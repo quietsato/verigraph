@@ -4,11 +4,15 @@ import { flowEndpoints, type LayoutDirection } from '../graph/direction';
 
 export type { LayoutDirection };
 
-/** Fixed node footprint so ELK and the rendered DOM always agree. */
+/**
+ * Fixed node footprint so ELK and the rendered DOM always agree. Widths leave
+ * room for two clean lines of a Japanese title without a one-character widow;
+ * hypotheses are the widest because they are the canvas centerpiece.
+ */
 export const NODE_SIZE: Record<NodeKind, { width: number; height: number }> = {
-  symptom: { width: 280, height: 118 },
-  hypothesis: { width: 280, height: 132 },
-  evidence: { width: 280, height: 118 },
+  symptom: { width: 268, height: 108 },
+  hypothesis: { width: 288, height: 122 },
+  evidence: { width: 276, height: 108 },
 };
 
 export interface Point {
@@ -65,7 +69,7 @@ export async function computeElkLayout(
       ...BASE_OPTIONS,
       'elk.direction': direction,
       // Horizontal layouts need extra room between layers for edge labels.
-      'elk.layered.spacing.nodeNodeBetweenLayers': direction === 'RIGHT' ? '170' : '100',
+      'elk.layered.spacing.nodeNodeBetweenLayers': direction === 'RIGHT' ? '150' : '96',
     },
     children: nodes.map((n) => ({ id: n.id, ...NODE_SIZE[n.kind] })),
     edges: edges

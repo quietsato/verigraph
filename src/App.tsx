@@ -5,11 +5,12 @@ import { SCENARIO_INCIDENT } from './agent/scenarioRunner';
 import { SAMPLE_INCIDENT } from './data/sampleGraph';
 import type { LayoutDirection } from './graph/direction';
 import { applyFilter, computeStats, createDefaultFilter, type GraphFilter } from './graph/filter';
-import { DagCanvas, FIT_VIEW_OPTIONS } from './components/DagCanvas';
+import { DagCanvas, FIT_VIEW_OPTIONS, type FocusRequest } from './components/DagCanvas';
 import { EventLog } from './components/EventLog';
 import { FilterBar } from './components/FilterBar';
 import { InspectorPanel } from './components/InspectorPanel';
-import { StreamBar } from './components/StreamBar';
+import { NodeRefProvider } from './components/NodeRefContext';
+import { StreamControls } from './components/StreamBar';
 import { StreamEmptyState } from './components/StreamEmptyState';
 import { localizeEdge, localizeGraph, localizeNode, localizedSearchText } from './i18n/demoContent';
 import { LanguageToggle, useI18n } from './i18n/I18nContext';
@@ -33,6 +34,7 @@ function Workbench() {
   const [filter, setFilter] = useState<GraphFilter>(createDefaultFilter);
   const [direction, setDirection] = useState<LayoutDirection>('RIGHT');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
   const [logOpen, setLogOpen] = useState(false);
 
   const stats = useMemo(() => computeStats(graph), [graph]);
@@ -61,16 +63,14 @@ function Workbench() {
 
   const handleFitView = useCallback(() => void fitView(FIT_VIEW_OPTIONS), [fitView]);
 
-  /** Selecting from the inspector or event log also brings the node into view. */
-  const focusNode = useCallback(
-    (id: string | null) => {
-      setSelectedId(id);
-      if (id && visibleIds.has(id)) {
-        void fitView({ nodes: [{ id }], duration: 450, maxZoom: 1.1, padding: 0.6 });
-      }
-    },
-    [fitView, visibleIds],
-  );
+  /**
+   * Selecting from a node reference (inspector, event log) also asks the canvas
+   * to center on the node. The nonce re-triggers the jump for an already selected node.
+   */
+  const jumpToNode = useCallback((id: string) => {
+    setSelectedId(id);
+    setFocusRequest((prev) => ({ id, nonce: (prev?.nonce ?? 0) + 1 }));
+  }, []);
 
   const incident = mode === 'static' ? SAMPLE_INCIDENT : SCENARIO_INCIDENT;
   const streaming = mode !== 'static';
@@ -79,38 +79,40 @@ function Workbench() {
   return (
     <div className="app">
       <header className="app-header">
-        <div className="brand">
-          <span className="brand-mark">
-            <GitFork size={16} strokeWidth={2.4} />
-          </span>
-          <span className="brand-name">Verigraph</span>
-          <span className="brand-sub">{t.header.brandSub}</span>
+        <div className="header-lead">
+          <div className="brand" title={t.header.brandSub}>
+            <span className="brand-mark">
+              <GitFork size={14} strokeWidth={2.4} />
+            </span>
+            <span className="brand-name">Verigraph</span>
+          </div>
+          <span className="header-sep" aria-hidden />
+          <div className="incident">
+            <span className="incident-id">{incident.id}</span>
+            <span className="incident-title" title={content(incident.title)}>
+              {content(incident.title)}
+            </span>
+          </div>
         </div>
-        <div className="incident">
-          <span className="incident-id">{incident.id}</span>
-          <span className="incident-title">{content(incident.title)}</span>
-        </div>
-        <div className="header-meta">
-          <span className={`live-dot ${streaming && connection !== 'disconnected' ? 'is-live' : ''} ${status?.playing ? 'is-pulsing' : ''}`} />
-          {t.header.modeMeta[mode]} · v{graph.version}
-          {streaming && ` · seq ${stream.lastSeq}`}
-        </div>
+
+        <StreamControls
+          mode={mode}
+          connection={connection}
+          status={status}
+          controls={controls}
+          busy={busy}
+          error={error}
+          received={received}
+          ignored={ignored}
+          version={graph.version}
+          lastSeq={stream.lastSeq}
+          logOpen={logOpen}
+          onModeChange={handleModeChange}
+          onToggleLog={() => setLogOpen((open) => !open)}
+        />
+        <span className="header-sep" aria-hidden />
         <LanguageToggle />
       </header>
-
-      <StreamBar
-        mode={mode}
-        connection={connection}
-        status={status}
-        controls={controls}
-        busy={busy}
-        error={error}
-        received={received}
-        ignored={ignored}
-        logOpen={logOpen}
-        onModeChange={handleModeChange}
-        onToggleLog={() => setLogOpen((open) => !open)}
-      />
 
       <FilterBar
         filter={filter}
@@ -123,45 +125,50 @@ function Workbench() {
         onReset={() => setFilter(createDefaultFilter())}
       />
 
-      <main className="app-main">
-        <div className="canvas-column">
-          <DagCanvas
-            nodes={visible.nodes}
-            edges={visible.edges}
-            direction={direction}
-            selectedId={selectedId}
-            onSelect={setSelectedId}
-            hideEmptyHint={streaming && nodeCount === 0}
-          />
-          {streaming && nodeCount === 0 && (
-            <StreamEmptyState
-              mode={mode}
-              ready={ready}
-              total={status?.progress.total ?? 0}
-              incidentId={incident.id}
-              controls={controls}
-              onSwitchToStatic={() => handleModeChange('static')}
-            />
-          )}
-          {streaming && logOpen && (
-            <EventLog
-              events={stream.recentEvents}
-              received={received}
-              ignored={ignored}
+      <NodeRefProvider graph={displayGraph} visibleIds={visibleIds} jumpTo={jumpToNode}>
+        <main className="app-main">
+          <div className="canvas-column">
+            <DagCanvas
+              nodes={visible.nodes}
+              edges={visible.edges}
+              direction={direction}
               selectedId={selectedId}
-              onSelectNode={focusNode}
-              onClose={() => setLogOpen(false)}
+              focusRequest={focusRequest}
+              onSelect={setSelectedId}
+              hideEmptyHint={streaming && nodeCount === 0}
             />
-          )}
-        </div>
-        <InspectorPanel
-          graph={displayGraph}
-          stats={stats}
-          selectedId={selectedId}
-          visibleIds={visibleIds}
-          onSelect={focusNode}
-        />
-      </main>
+            {streaming && nodeCount === 0 && (
+              <StreamEmptyState
+                mode={mode}
+                ready={ready}
+                total={status?.progress.total ?? 0}
+                incidentId={incident.id}
+                controls={controls}
+                onSwitchToStatic={() => handleModeChange('static')}
+              />
+            )}
+            {streaming && logOpen && (
+              <EventLog
+                events={stream.recentEvents}
+                received={received}
+                ignored={ignored}
+                version={graph.version}
+                lastSeq={stream.lastSeq}
+                selectedId={selectedId}
+                onSelectNode={jumpToNode}
+                onClose={() => setLogOpen(false)}
+              />
+            )}
+          </div>
+          <InspectorPanel
+            graph={displayGraph}
+            stats={stats}
+            selectedId={selectedId}
+            visibleIds={visibleIds}
+            onSelect={setSelectedId}
+          />
+        </main>
+      </NodeRefProvider>
     </div>
   );
 }

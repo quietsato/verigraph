@@ -4,18 +4,30 @@ import type { GraphEvent } from '../domain/events';
 import { useI18n } from '../i18n/I18nContext';
 import { formatEventTime, summarizeEvent } from './eventSummary';
 import { EVENT_TYPE_META } from './presentation';
+import { RichNodeText } from './RichNodeText';
 
 interface EventLogProps {
   /** Newest first. */
   events: readonly GraphEvent[];
   received: number;
   ignored: number;
+  version: number;
+  lastSeq: number;
   selectedId: string | null;
   onSelectNode: (id: string) => void;
   onClose: () => void;
 }
 
-export function EventLog({ events, received, ignored, selectedId, onSelectNode, onClose }: EventLogProps) {
+export function EventLog({
+  events,
+  received,
+  ignored,
+  version,
+  lastSeq,
+  selectedId,
+  onSelectNode,
+  onClose,
+}: EventLogProps) {
   const { t, content: localize } = useI18n();
   return (
     <section className="event-log" aria-label={t.eventLog.region}>
@@ -23,6 +35,9 @@ export function EventLog({ events, received, ignored, selectedId, onSelectNode, 
         <span className="event-log-title">{t.eventLog.title}</span>
         <span className="event-log-meta">
           {t.eventLog.meta(received, ignored, events.length)}
+        </span>
+        <span className="event-log-cursor">
+          v{version} · seq {lastSeq}
         </span>
         <button type="button" className="icon-btn" onClick={onClose} aria-label={t.eventLog.close}>
           <X size={14} />
@@ -41,26 +56,26 @@ export function EventLog({ events, received, ignored, selectedId, onSelectNode, 
                 <span className="event-pill" style={{ '--pill-color': meta.color } as CSSProperties}>
                   {meta.label}
                 </span>
-                <span className="event-target">{text}</span>
+                <span className="event-target">
+                  {/* Only node-scoped events carry IDs; edge IDs and snapshot counts stay plain. */}
+                  {nodeId ? <RichNodeText text={text} placement="top" /> : text}
+                </span>
                 <time className="event-time" dateTime={event.timestamp}>
                   {formatEventTime(event.timestamp)}
                 </time>
               </>
             );
+            // The row is a plain container so the NodeRefTag buttons inside stay valid,
+            // individually focusable HTML. Clicking elsewhere on the row is a mouse shortcut.
             return (
               <li key={event.id}>
-                {nodeId ? (
-                  <button
-                    type="button"
-                    className={`event-row is-clickable ${nodeId === selectedId ? 'is-selected' : ''}`}
-                    onClick={() => onSelectNode(nodeId)}
-                    title={t.eventLog.select(nodeId)}
-                  >
-                    {content}
-                  </button>
-                ) : (
-                  <div className="event-row">{content}</div>
-                )}
+                <div
+                  className={`event-row ${nodeId ? 'is-clickable' : ''} ${nodeId && nodeId === selectedId ? 'is-selected' : ''}`}
+                  onClick={nodeId ? () => onSelectNode(nodeId) : undefined}
+                  title={nodeId ? t.eventLog.select(nodeId) : undefined}
+                >
+                  {content}
+                </div>
               </li>
             );
           })}

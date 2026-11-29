@@ -33,6 +33,7 @@ export interface Messages {
     step: string;
     runAll: string;
     reset: string;
+    resetTitle: string;
     playTitle: string;
     replayTitle: string;
     nextStep: (title: string) => string;
@@ -64,9 +65,15 @@ export interface Messages {
     noMatchTitle: string;
     noMatchHint: string;
     layoutFailed: string;
+    showMiniMap: string;
+    hideMiniMap: string;
   };
   inspector: {
     panel: string;
+    overview: string;
+    legend: string;
+    connections: string;
+    evidence: string;
     nodes: string;
     edges: string;
     distribution: string;
@@ -111,6 +118,11 @@ export interface Messages {
   events: {
     snapshot: (nodes: number, edges: number, version: number) => string;
     updated: string;
+  };
+  nodeRef: {
+    jumpHint: string;
+    edgeCount: (inCount: number, outCount: number) => string;
+    hidden: string;
   };
 }
 
@@ -161,6 +173,7 @@ const en: Messages = {
     step: 'Step',
     runAll: 'Run All',
     reset: 'Reset',
+    resetTitle: 'Reset scenario',
     playTitle: 'Play the scenario',
     replayTitle: 'Replay from the first step',
     nextStep: (title) => `Next: ${title}`,
@@ -176,7 +189,7 @@ const en: Messages = {
     status: 'Status',
     hideInvalidated: 'Hide invalidated',
     hideInvalidatedTitle: 'Quickly hide ruled-out hypotheses',
-    searchPlaceholder: 'Search id, title, summary, query…',
+    searchPlaceholder: 'ID, title, query…',
     searchLabel: 'Search nodes',
     clearSearch: 'Clear search',
     direction: 'Layout direction',
@@ -184,7 +197,7 @@ const en: Messages = {
     topToBottom: 'Top → bottom',
     fit: 'Fit',
     fitTitle: 'Fit graph to view',
-    reset: 'Reset',
+    reset: 'Clear',
     resetTitle: 'Reset all filters',
     visibleTitle: 'Visible nodes / total nodes',
   },
@@ -192,9 +205,15 @@ const en: Messages = {
     noMatchTitle: 'No nodes match the current filters',
     noMatchHint: 'Adjust status, kind, or search — or reset filters.',
     layoutFailed: 'Layout failed',
+    showMiniMap: 'Show minimap',
+    hideMiniMap: 'Hide minimap',
   },
   inspector: {
     panel: 'Node inspector',
+    overview: 'Graph overview',
+    legend: 'Edge legend',
+    connections: 'Causal connections',
+    evidence: 'Technical evidence',
     nodes: 'Nodes',
     edges: 'Edges',
     distribution: 'Hypothesis status distribution',
@@ -241,6 +260,11 @@ const en: Messages = {
   events: {
     snapshot: (nodes, edges, version) => `${nodes} nodes · ${edges} edges · v${version}`,
     updated: 'updated',
+  },
+  nodeRef: {
+    jumpHint: 'Click to jump in graph',
+    edgeCount: (inCount, outCount) => `${inCount} in · ${outCount} out`,
+    hidden: 'Hidden by current filters',
   },
 };
 
@@ -291,6 +315,7 @@ const ja: Messages = {
     step: '1ステップ',
     runAll: 'すべて実行',
     reset: 'リセット',
+    resetTitle: 'シナリオをリセット',
     playTitle: '調査シナリオを自動再生',
     replayTitle: '最初のステップからやり直す',
     nextStep: (title) => `次のステップ: ${title}`,
@@ -306,7 +331,7 @@ const ja: Messages = {
     status: 'ステータス',
     hideInvalidated: '棄却を非表示',
     hideInvalidatedTitle: '棄却済みの仮説をグラフから非表示にする',
-    searchPlaceholder: 'ID・タイトル・クエリで検索…',
+    searchPlaceholder: 'ID・タイトル・クエリ…',
     searchLabel: 'ノードを検索',
     clearSearch: '検索をクリア',
     direction: 'レイアウト方向',
@@ -314,7 +339,7 @@ const ja: Messages = {
     topToBottom: '上 → 下',
     fit: '全体表示',
     fitTitle: 'グラフ全体を画面に収める',
-    reset: 'リセット',
+    reset: 'フィルタ解除',
     resetTitle: 'フィルタ条件をすべてリセット',
     visibleTitle: '表示中ノード数 / 全ノード数',
   },
@@ -322,9 +347,15 @@ const ja: Messages = {
     noMatchTitle: '条件に一致するノードがありません',
     noMatchHint: '種別・ステータス・検索語を調整するか、フィルタをリセットしてください。',
     layoutFailed: 'レイアウトの計算に失敗しました',
+    showMiniMap: 'ミニマップを表示',
+    hideMiniMap: 'ミニマップを隠す',
   },
   inspector: {
     panel: 'ノード詳細インスペクタ',
+    overview: 'グラフ概要',
+    legend: 'エッジの凡例',
+    connections: '因果関係',
+    evidence: '技術的根拠',
     nodes: 'ノード',
     edges: 'エッジ',
     distribution: '仮説ステータスの内訳',
@@ -371,6 +402,11 @@ const ja: Messages = {
   events: {
     snapshot: (nodes, edges, version) => `${nodes} ノード · ${edges} エッジ · v${version}`,
     updated: '更新',
+  },
+  nodeRef: {
+    jumpHint: 'クリックでグラフへ移動',
+    edgeCount: (inCount, outCount) => `入力 ${inCount} · 出力 ${outCount}`,
+    hidden: '現在のフィルタで非表示中',
   },
 };
 

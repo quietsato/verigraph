@@ -43,19 +43,31 @@ export function FilterBar({
 
   return (
     <div className="filter-bar" role="toolbar" aria-label={t.filter.toolbar}>
-      <div className="filter-group">
-        <span className="filter-label">{t.filter.kind}</span>
+      <button
+        type="button"
+        className={`chip chip-quick ${hidingInvalidated ? 'is-on' : 'is-off'}`}
+        aria-pressed={hidingInvalidated}
+        onClick={() => toggleStatus('invalidated')}
+        title={t.filter.hideInvalidatedTitle}
+      >
+        <EyeOff size={12} />
+        {t.filter.hideInvalidated}
+      </button>
+
+      <span className="bar-sep" aria-hidden />
+
+      <div className="filter-group" role="group" aria-label={t.filter.kind}>
         {NODE_KINDS.map((kind) => {
           const Icon = KIND_META[kind].icon;
           return (
             <button
               key={kind}
               type="button"
-              className={`chip chip-kind kind-${kind} ${filter.kinds[kind] ? 'is-on' : 'is-off'}`}
+              className={`chip ${filter.kinds[kind] ? 'is-on' : 'is-off'}`}
               aria-pressed={filter.kinds[kind]}
               onClick={() => toggleKind(kind)}
             >
-              <Icon size={12} strokeWidth={2.25} />
+              <Icon size={12} strokeWidth={2} />
               {t.kind[kind]}
               <span className="chip-count">{stats.kinds[kind]}</span>
             </button>
@@ -63,15 +75,14 @@ export function FilterBar({
         })}
       </div>
 
-      <div className="filter-divider" />
+      <span className="bar-sep" aria-hidden />
 
-      <div className="filter-group">
-        <span className="filter-label">{t.filter.status}</span>
+      <div className="filter-group" role="group" aria-label={t.filter.status}>
         {HYPOTHESIS_STATUSES.map((status) => (
           <button
             key={status}
             type="button"
-            className={`chip chip-status status-${status} ${filter.statuses[status] ? 'is-on' : 'is-off'}`}
+            className={`chip status-${status} ${filter.statuses[status] ? 'is-on' : 'is-off'}`}
             aria-pressed={filter.statuses[status]}
             onClick={() => toggleStatus(status)}
             disabled={!filter.kinds.hypothesis}
@@ -81,83 +92,69 @@ export function FilterBar({
             <span className="chip-count">{stats.statuses[status]}</span>
           </button>
         ))}
+      </div>
+
+      <div className="bar-spacer" />
+
+      <label className="search-box">
+        <Search size={12} />
+        <input
+          type="search"
+          placeholder={t.filter.searchPlaceholder}
+          value={filter.search}
+          onChange={(e) => onFilterChange({ ...filter, search: e.target.value })}
+          aria-label={t.filter.searchLabel}
+        />
+        {filter.search && (
+          <button
+            type="button"
+            className="search-clear"
+            aria-label={t.filter.clearSearch}
+            onClick={() => onFilterChange({ ...filter, search: '' })}
+          >
+            <X size={11} />
+          </button>
+        )}
+      </label>
+
+      <div className="segmented" role="group" aria-label={t.filter.direction}>
         <button
           type="button"
-          className={`btn btn-ghost ${hidingInvalidated ? 'is-active' : ''}`}
-          aria-pressed={hidingInvalidated}
-          onClick={() => toggleStatus('invalidated')}
-          title={t.filter.hideInvalidatedTitle}
+          className={direction === 'RIGHT' ? 'is-on' : ''}
+          aria-pressed={direction === 'RIGHT'}
+          onClick={() => onDirectionChange('RIGHT')}
+          title={t.filter.leftToRight}
         >
-          <EyeOff size={13} />
-          {t.filter.hideInvalidated}
+          <ArrowRight size={12} />
+          LR
+        </button>
+        <button
+          type="button"
+          className={direction === 'DOWN' ? 'is-on' : ''}
+          aria-pressed={direction === 'DOWN'}
+          onClick={() => onDirectionChange('DOWN')}
+          title={t.filter.topToBottom}
+        >
+          <ArrowDown size={12} />
+          TB
         </button>
       </div>
 
-      <div className="filter-spacer" />
+      <button type="button" className="btn btn-quiet" onClick={onFitView} title={t.filter.fitTitle}>
+        <Maximize size={12} />
+        {t.filter.fit}
+      </button>
 
-      <div className="filter-group">
-        <label className="search-box">
-          <Search size={13} />
-          <input
-            type="search"
-            placeholder={t.filter.searchPlaceholder}
-            value={filter.search}
-            onChange={(e) => onFilterChange({ ...filter, search: e.target.value })}
-            aria-label={t.filter.searchLabel}
-          />
-          {filter.search && (
-            <button
-              type="button"
-              className="search-clear"
-              aria-label={t.filter.clearSearch}
-              onClick={() => onFilterChange({ ...filter, search: '' })}
-            >
-              <X size={12} />
-            </button>
-          )}
-        </label>
-
-        <div className="segmented" role="group" aria-label={t.filter.direction}>
-          <button
-            type="button"
-            className={direction === 'RIGHT' ? 'is-on' : ''}
-            aria-pressed={direction === 'RIGHT'}
-            onClick={() => onDirectionChange('RIGHT')}
-            title={t.filter.leftToRight}
-          >
-            <ArrowRight size={13} />
-            LR
-          </button>
-          <button
-            type="button"
-            className={direction === 'DOWN' ? 'is-on' : ''}
-            aria-pressed={direction === 'DOWN'}
-            onClick={() => onDirectionChange('DOWN')}
-            title={t.filter.topToBottom}
-          >
-            <ArrowDown size={13} />
-            TB
-          </button>
-        </div>
-
-        <button type="button" className="btn" onClick={onFitView} title={t.filter.fitTitle}>
-          <Maximize size={13} />
-          {t.filter.fit}
-        </button>
-        <button
-          type="button"
-          className="btn"
-          onClick={onReset}
-          disabled={isDefaultFilter(filter)}
-          title={t.filter.resetTitle}
-        >
-          <RotateCcw size={13} />
+      {!isDefaultFilter(filter) && (
+        <button type="button" className="btn btn-quiet" onClick={onReset} title={t.filter.resetTitle}>
+          <RotateCcw size={12} />
           {t.filter.reset}
         </button>
-        <span className="visible-count" title={t.filter.visibleTitle}>
-          {visibleCount}/{totalNodes}
-        </span>
-      </div>
+      )}
+
+      <span className="visible-count" title={t.filter.visibleTitle}>
+        {visibleCount}/{totalNodes}
+      </span>
     </div>
   );
 }
