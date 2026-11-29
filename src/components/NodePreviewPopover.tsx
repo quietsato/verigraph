@@ -3,66 +3,17 @@ import { createPortal } from 'react-dom';
 import { EyeOff, MousePointerClick } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
 import { ConfidenceBar, SeverityBadge, StatusBadge } from './DagNode';
-import { InlineCodeText } from './RichNodeText';
+import { MarkdownSummary } from './MarkdownSummary';
 import { useNodeRefs } from './NodeRefContext';
 import { KIND_META, nodeSource } from './presentation';
+import { computePopoverPosition, type PopoverPosition, type PreviewPlacement } from './popoverPosition';
 
-/** Preferred side relative to the trigger; the popover flips when that side lacks room. */
-export type PreviewPlacement = 'top' | 'bottom' | 'left';
+export type { PreviewPlacement } from './popoverPosition';
 
-const GAP = 8;
-const MARGIN = 8;
 const OPEN_DELAY_MS = 120;
 
-type Side = 'top' | 'bottom' | 'left' | 'right';
-
-const FALLBACKS: Record<PreviewPlacement, Side[]> = {
-  top: ['top', 'bottom', 'right', 'left'],
-  bottom: ['bottom', 'top', 'right', 'left'],
-  left: ['left', 'bottom', 'top', 'right'],
-};
-
-interface Position {
-  x: number;
-  y: number;
-  side: Side;
-}
-
-/** Picks the first side where the popover fits entirely, then clamps it into the viewport. */
-export function computePopoverPosition(
-  anchor: { left: number; top: number; right: number; bottom: number; width: number; height: number },
-  size: { width: number; height: number },
-  viewport: { width: number; height: number },
-  placement: PreviewPlacement,
-): Position {
-  const { width: w, height: h } = size;
-  const place = (side: Side): Position => {
-    switch (side) {
-      case 'top':
-        return { side, x: anchor.left + anchor.width / 2 - w / 2, y: anchor.top - GAP - h };
-      case 'bottom':
-        return { side, x: anchor.left + anchor.width / 2 - w / 2, y: anchor.bottom + GAP };
-      case 'left':
-        return { side, x: anchor.left - GAP - w, y: anchor.top + anchor.height / 2 - h / 2 };
-      case 'right':
-        return { side, x: anchor.right + GAP, y: anchor.top + anchor.height / 2 - h / 2 };
-    }
-  };
-  const fits = ({ side, x, y }: Position) => {
-    if (side === 'top') return y >= MARGIN;
-    if (side === 'bottom') return y + h <= viewport.height - MARGIN;
-    if (side === 'left') return x >= MARGIN;
-    return x + w <= viewport.width - MARGIN;
-  };
-  const sides = FALLBACKS[placement];
-  const chosen = sides.map(place).find(fits) ?? place(placement);
-  const clamp = (v: number, max: number) => Math.max(MARGIN, Math.min(v, max - MARGIN));
-  return {
-    side: chosen.side,
-    x: clamp(chosen.x, viewport.width - w),
-    y: clamp(chosen.y, viewport.height - h),
-  };
-}
+/** Containers whose text a left-placed popover must not cover. */
+const BOUNDARY_SELECTOR = '.side-panel, .inspector';
 
 interface NodePreviewPopoverProps {
   popoverId: string;
@@ -76,7 +27,7 @@ export function NodePreviewPopover({ popoverId, nodeId, anchor, placement }: Nod
   const { t } = useI18n();
   const { graph, visibleIds } = useNodeRefs();
   const ref = useRef<HTMLDivElement>(null);
-  const [position, setPosition] = useState<Position | null>(null);
+  const [position, setPosition] = useState<PopoverPosition | null>(null);
   const node = graph.nodes[nodeId];
 
   let inCount = 0;
@@ -90,12 +41,16 @@ export function NodePreviewPopover({ popoverId, nodeId, anchor, placement }: Nod
     const el = ref.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
+    // Triggers inside the side panel float the popover over the canvas, left of the panel border.
+    const container = placement === 'left' ? anchor.closest(BOUNDARY_SELECTOR) : null;
+    const boundary = container?.getBoundingClientRect();
     setPosition(
       computePopoverPosition(
         anchor.getBoundingClientRect(),
         { width: rect.width, height: rect.height },
         { width: window.innerWidth, height: window.innerHeight },
         placement,
+        boundary ? { left: boundary.left, right: boundary.right } : undefined,
       ),
     );
   }, [anchor, placement, node]);
@@ -146,9 +101,7 @@ export function NodePreviewPopover({ popoverId, nodeId, anchor, placement }: Nod
       )}
 
       {node.summary && (
-        <p className="node-preview-summary">
-          <InlineCodeText text={node.summary} />
-        </p>
+        <MarkdownSummary text={node.summary} variant="compact" className="node-preview-summary" />
       )}
 
       {hidden && (

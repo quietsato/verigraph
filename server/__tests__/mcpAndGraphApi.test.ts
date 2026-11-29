@@ -172,6 +172,110 @@ describe('/api/graph REST API', () => {
   });
 });
 
+describe('references', () => {
+  const DOCS = { title: 'PostgreSQL docs: pg_stat_activity view', url: 'https://www.postgresql.org/docs/current/monitoring-stats.html#MONITORING-PG-STAT-ACTIVITY-VIEW' };
+  const PR = { title: 'PR #1234: retry payment capture', url: 'https://github.com/acme/checkout/pull/1234', faviconUrl: 'https://github.com/favicon.ico' };
+  const STATUS = { title: 'Stripe system status', url: 'https://status.stripe.com/' };
+
+  it('accepts, persists and streams references over REST', async () => {
+    const { runtime, baseUrl, api } = await setup();
+    const conn = await connectSse(baseUrl);
+    cleanups.push(() => conn.close());
+    await conn.waitForEvents(1);
+
+    const s1 = await api<{ node: GraphNode }>('POST', '/symptoms', { title: 'p99 spike', references: [STATUS] });
+    expect(s1.status).toBe(201);
+    expect(s1.body.node.references).toEqual([STATUS]);
+    const h1 = await api<{ node: GraphNode }>('POST', '/hypotheses', {
+      title: 'Pool exhausted',
+      references: [DOCS],
+      links: [{ fromNodeId: 'S1', relation: 'suggests' }],
+    });
+    expect(h1.body.node.references).toEqual([DOCS]);
+    const e1 = await api<{ node: GraphNode }>('POST', '/evidence', {
+      title: 'idle in transaction = 147',
+      references: [DOCS, PR],
+      evaluations: [{ hypothesisId: 'H1', relation: 'supports' }],
+    });
+    expect(e1.body.node.references).toEqual([DOCS, PR]);
+
+    const status = await api<{ node: GraphNode }>('PATCH', '/hypotheses/H1/status', { status: 'validated', references: [DOCS, PR] });
+    expect(status.body.node.references).toEqual([DOCS, PR]);
+    const kept = await api<{ node: GraphNode }>('PATCH', '/hypotheses/H1/status', { status: 'validated', confidence: 95 });
+    expect(kept.body.node.references).toEqual([DOCS, PR]);
+    const patched = await api<{ node: GraphNode }>('PATCH', '/nodes/E1', { references: [PR] });
+    expect(patched.body.node.references).toEqual([PR]);
+    const assessed = await api<{ node: GraphNode }>('PATCH', '/nodes/H1', { confidence: 97, references: [DOCS] });
+    expect(assessed.body.node).toMatchObject({ confidence: 97, references: [DOCS] });
+
+    const graph = await api<{ graph: HypothesisGraph }>('GET', '');
+    expect(graph.body.graph.nodes.S1?.references).toEqual([STATUS]);
+    expect(graph.body.graph.nodes.H1?.references).toEqual([DOCS]);
+    expect(graph.body.graph.nodes.E1?.references).toEqual([PR]);
+
+    const events = await conn.waitForEvents(1 + runtime.controller.store.seq);
+    const added = events.find((e) => e.type === 'node_added' && e.payload.node.id === 'E1');
+    expect(added?.type === 'node_added' && added.payload.node.references).toEqual([DOCS, PR]);
+    const statusEvent = events.find((e) => e.type === 'status_changed' && e.payload.references !== undefined);
+    expect(statusEvent?.payload).toMatchObject({ hypothesisId: 'H1', references: [DOCS, PR] });
+    const updatedEvent = [...events].reverse().find((e) => e.type === 'node_updated' && e.payload.nodeId === 'H1');
+    expect(updatedEvent?.type === 'node_updated' && updatedEvent.payload.node.references).toEqual([DOCS]);
+  });
+
+  it('rejects unsafe or malformed references', async () => {
+    const { api, runtime } = await setup();
+    const js = await api<{ error: { code: string } }>('POST', '/symptoms', { title: 'x', references: [{ title: 'x', url: 'javascript:alert(1)' }] });
+    expect(js).toMatchObject({ status: 400, body: { error: { code: 'INVALID_REFERENCE' } } });
+    const data = await api<{ error: { code: string } }>('POST', '/evidence', { title: 'x', references: [{ title: 'x', url: 'data:text/html,hi' }] });
+    expect(data.body.error.code).toBe('INVALID_REFERENCE');
+    const noTitle = await api<{ error: { code: string } }>('POST', '/symptoms', { title: 'x', references: [{ url: 'https://example.com' }] });
+    expect(noTitle).toMatchObject({ status: 400, body: { error: { code: 'INVALID_REQUEST' } } });
+    const extra = await api<{ error: { code: string } }>('POST', '/symptoms', { title: 'x', references: [{ title: 'x', url: 'https://example.com', note: 'y' }] });
+    expect(extra.body.error.code).toBe('INVALID_REQUEST');
+    expect(runtime.controller.store.getGraph().nodes).toEqual({});
+  });
+
+  it('accepts references through MCP tools/call and advertises them in tools/list', async () => {
+    const { rpc, callTool, runtime } = await setup();
+    const { tools } = (await rpc('tools/list')).result as {
+      tools: Array<{ name: string; inputSchema: { properties: Record<string, { type: string; description: string; items?: unknown }> } }>;
+    };
+    for (const name of [
+      'verigraph_add_symptom',
+      'verigraph_add_hypothesis',
+      'verigraph_add_evidence',
+      'verigraph_update_hypothesis_status',
+      'verigraph_update_node',
+    ]) {
+      const prop = tools.find((t) => t.name === name)?.inputSchema.properties.references;
+      expect(prop, name).toMatchObject({
+        type: 'array',
+        items: { type: 'object', required: ['title', 'url'], additionalProperties: false },
+      });
+      expect(prop?.description, name).toMatch(/primary source/i);
+    }
+
+    await callTool('verigraph_add_symptom', { title: 'Latency', references: [STATUS] });
+    await callTool('verigraph_add_hypothesis', { title: 'Pool', links: [{ fromNodeId: 'S1', relation: 'suggests' }] });
+    const evidence = await callTool('verigraph_add_evidence', {
+      title: 'pg_stat_activity',
+      references: [DOCS],
+      evaluations: [{ hypothesisId: 'H1', relation: 'supports' }],
+    });
+    expect(evidence.structuredContent.node.references).toEqual([DOCS]);
+    const status = await callTool('verigraph_update_hypothesis_status', { id: 'H1', status: 'validated', references: [PR] });
+    expect(status.structuredContent.node.references).toEqual([PR]);
+    const update = await callTool('verigraph_update_node', { id: 'S1', references: [] });
+    expect(update.structuredContent.node.references).toEqual([]);
+
+    const bad = await callTool('verigraph_add_evidence', { title: 'x', references: [{ title: 'x', url: 'javascript:void(0)' }] });
+    expect(bad.isError).toBe(true);
+    expect(JSON.parse(bad.content[0].text).error.code).toBe('INVALID_REFERENCE');
+
+    expect(runtime.controller.store.getNode('E1')?.references).toEqual([DOCS]);
+  });
+});
+
 describe('/mcp Streamable HTTP', () => {
   it('speaks MCP JSON-RPC and exposes only domain tools', async () => {
     const { baseUrl, rpc, rpcRaw, callTool, runtime } = await setup();
@@ -320,10 +424,30 @@ describe('scripts', () => {
     const h = await cli('add-hypothesis', '--title', 'Log rotation broken', '--from', 'S1:suggests,S2', '--confidence', '60');
     expect(h.node).toMatchObject({ id: 'H1', confidence: 60 });
     await cli('add-hypothesis', '--json', JSON.stringify({ title: 'Backup job', query: 'du -sh /var/*\n| sort -h' }), '--from', 'S1');
-    const e = await cli('add-evidence', '--title', 'logrotate.status stale', '--supports', 'H1', '--refutes', 'H2');
+    const e = await cli(
+      'add-evidence',
+      '--title',
+      'logrotate.status stale',
+      '--supports',
+      'H1',
+      '--refutes',
+      'H2',
+      '--ref',
+      'logrotate(8) man page=https://man7.org/linux/man-pages/man8/logrotate.8.html',
+      '--ref=Runbook: disk full=https://wiki.example.com/runbooks/disk?section=a=b',
+    );
     expect(e.node.id).toBe('E1');
-    const s = await cli('set-status', '--id', 'H1', '--status', 'validated', '--confidence', '90');
-    expect(s.node).toMatchObject({ status: 'validated', confidence: 90 });
+    expect(e.node.references).toEqual([
+      { title: 'logrotate(8) man page', url: 'https://man7.org/linux/man-pages/man8/logrotate.8.html' },
+      { title: 'Runbook: disk full', url: 'https://wiki.example.com/runbooks/disk?section=a=b' },
+    ]);
+    const s = await cli('set-status', '--id', 'H1', '--status', 'validated', '--confidence', '90', '--ref', 'Ticket OPS-42=https://example.com/OPS-42');
+    expect(s.node).toMatchObject({ status: 'validated', confidence: 90, references: [{ title: 'Ticket OPS-42', url: 'https://example.com/OPS-42' }] });
+    const u = await cli('update-node', '--id', 'S1', '--ref', 'Grafana: disk=https://grafana.example.com/d/disk');
+    expect(u.node.references).toEqual([{ title: 'Grafana: disk', url: 'https://grafana.example.com/d/disk' }]);
+    const badRef = await runScript('verigraph-cli.mjs', ['add-symptom', '--title', 'x', '--ref', 'no url here'], { VERIGRAPH_URL: baseUrl });
+    expect(badRef.code).toBe(64);
+    expect(badRef.stderr).toContain('Title=https://');
 
     const got = await cli('get');
     expect(got.graph).toEqual(JSON.parse(JSON.stringify(runtime.controller.store.getGraph())));

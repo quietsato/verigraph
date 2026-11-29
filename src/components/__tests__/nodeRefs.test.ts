@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { splitInlineCode, tokenizeNodeRefs, type NodeRefToken } from '../nodeRefs';
+import { computePopoverPosition } from '../popoverPosition';
 
 const IDS = ['S1', 'H1', 'H2', 'H3', 'H5', 'H10', 'E1', 'E3'];
 
@@ -94,5 +95,49 @@ describe('splitInlineCode', () => {
       .map((t) => (t.type === 'code' ? `\`${t.text}\`` : t.text))
       .join('');
     expect(joined).toBe(text);
+  });
+});
+
+describe('computePopoverPosition', () => {
+  const viewport = { width: 1440, height: 900 };
+  const size = { width: 288, height: 160 };
+  // An inline H5 tag in the middle of the side panel, which spans x = 1060..1440.
+  const anchor = { left: 1200, top: 300, right: 1220, bottom: 318, width: 20, height: 18 };
+  const panel = { left: 1060, right: 1440 };
+
+  it('places a left popover next to the anchor without a boundary', () => {
+    const pos = computePopoverPosition(anchor, size, viewport, 'left');
+    expect(pos.side).toBe('left');
+    expect(pos.x).toBe(1200 - 8 - 288);
+    // That overlaps the panel, which is the bug the boundary fixes.
+    expect(pos.x + size.width).toBeGreaterThan(panel.left);
+  });
+
+  it('floats outside the container boundary, vertically centered on the anchor', () => {
+    const pos = computePopoverPosition(anchor, size, viewport, 'left', panel);
+    expect(pos.side).toBe('left');
+    expect(pos.x).toBe(1060 - 12 - 288);
+    expect(pos.x + size.width).toBeLessThan(panel.left);
+    expect(pos.y).toBe(300 + 9 - 80);
+  });
+
+  it('clamps the vertical position into the viewport', () => {
+    const low = { ...anchor, top: 880, bottom: 898 };
+    const pos = computePopoverPosition(low, size, viewport, 'left', panel);
+    expect(pos.y).toBe(900 - 8 - 160);
+  });
+
+  it('falls back to another side when the viewport is too narrow', () => {
+    const narrow = { width: 400, height: 900 };
+    const pos = computePopoverPosition(
+      { left: 100, top: 300, right: 120, bottom: 318, width: 20, height: 18 },
+      size,
+      narrow,
+      'left',
+      { left: 0, right: 400 },
+    );
+    expect(pos.side).toBe('bottom');
+    expect(pos.x).toBeGreaterThanOrEqual(8);
+    expect(pos.x + size.width).toBeLessThanOrEqual(400 - 8);
   });
 });

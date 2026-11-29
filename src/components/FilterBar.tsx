@@ -1,11 +1,10 @@
-import { ArrowDown, ArrowRight, EyeOff, Maximize, RotateCcw, Search, X } from 'lucide-react';
+import { RotateCcw, Search, X } from 'lucide-react';
 import {
   HYPOTHESIS_STATUSES,
   NODE_KINDS,
   type HypothesisStatus,
   type NodeKind,
 } from '../domain/types';
-import type { LayoutDirection } from '../graph/direction';
 import { isDefaultFilter, type GraphFilter, type GraphStats } from '../graph/filter';
 import { useI18n } from '../i18n/I18nContext';
 import { KIND_META } from './presentation';
@@ -14,23 +13,12 @@ interface FilterBarProps {
   filter: GraphFilter;
   stats: GraphStats;
   visibleCount: number;
-  direction: LayoutDirection;
   onFilterChange: (filter: GraphFilter) => void;
-  onDirectionChange: (direction: LayoutDirection) => void;
-  onFitView: () => void;
   onReset: () => void;
 }
 
-export function FilterBar({
-  filter,
-  stats,
-  visibleCount,
-  direction,
-  onFilterChange,
-  onDirectionChange,
-  onFitView,
-  onReset,
-}: FilterBarProps) {
+/** Row 2: what to show. Viewport controls (fit, direction) live on the canvas. */
+export function FilterBar({ filter, stats, visibleCount, onFilterChange, onReset }: FilterBarProps) {
   const { t } = useI18n();
   const toggleStatus = (status: HypothesisStatus) =>
     onFilterChange({ ...filter, statuses: { ...filter.statuses, [status]: !filter.statuses[status] } });
@@ -38,64 +26,10 @@ export function FilterBar({
   const toggleKind = (kind: NodeKind) =>
     onFilterChange({ ...filter, kinds: { ...filter.kinds, [kind]: !filter.kinds[kind] } });
 
-  const hidingInvalidated = !filter.statuses.invalidated;
   const totalNodes = NODE_KINDS.reduce((sum, k) => sum + stats.kinds[k], 0);
 
   return (
     <div className="filter-bar" role="toolbar" aria-label={t.filter.toolbar}>
-      <button
-        type="button"
-        className={`chip chip-quick ${hidingInvalidated ? 'is-on' : 'is-off'}`}
-        aria-pressed={hidingInvalidated}
-        onClick={() => toggleStatus('invalidated')}
-        title={t.filter.hideInvalidatedTitle}
-      >
-        <EyeOff size={12} />
-        {t.filter.hideInvalidated}
-      </button>
-
-      <span className="bar-sep" aria-hidden />
-
-      <div className="filter-group" role="group" aria-label={t.filter.kind}>
-        {NODE_KINDS.map((kind) => {
-          const Icon = KIND_META[kind].icon;
-          return (
-            <button
-              key={kind}
-              type="button"
-              className={`chip ${filter.kinds[kind] ? 'is-on' : 'is-off'}`}
-              aria-pressed={filter.kinds[kind]}
-              onClick={() => toggleKind(kind)}
-            >
-              <Icon size={12} strokeWidth={2} />
-              {t.kind[kind]}
-              <span className="chip-count">{stats.kinds[kind]}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      <span className="bar-sep" aria-hidden />
-
-      <div className="filter-group" role="group" aria-label={t.filter.status}>
-        {HYPOTHESIS_STATUSES.map((status) => (
-          <button
-            key={status}
-            type="button"
-            className={`chip status-${status} ${filter.statuses[status] ? 'is-on' : 'is-off'}`}
-            aria-pressed={filter.statuses[status]}
-            onClick={() => toggleStatus(status)}
-            disabled={!filter.kinds.hypothesis}
-          >
-            <span className="status-dot" />
-            {t.status[status]}
-            <span className="chip-count">{stats.statuses[status]}</span>
-          </button>
-        ))}
-      </div>
-
-      <div className="bar-spacer" />
-
       <label className="search-box">
         <Search size={12} />
         <input
@@ -117,33 +51,53 @@ export function FilterBar({
         )}
       </label>
 
-      <div className="segmented" role="group" aria-label={t.filter.direction}>
-        <button
-          type="button"
-          className={direction === 'RIGHT' ? 'is-on' : ''}
-          aria-pressed={direction === 'RIGHT'}
-          onClick={() => onDirectionChange('RIGHT')}
-          title={t.filter.leftToRight}
-        >
-          <ArrowRight size={12} />
-          LR
-        </button>
-        <button
-          type="button"
-          className={direction === 'DOWN' ? 'is-on' : ''}
-          aria-pressed={direction === 'DOWN'}
-          onClick={() => onDirectionChange('DOWN')}
-          title={t.filter.topToBottom}
-        >
-          <ArrowDown size={12} />
-          TB
-        </button>
+      <span className="bar-sep" aria-hidden />
+
+      <div className="filter-group" role="group" aria-label={t.filter.kind}>
+        {NODE_KINDS.map((kind) => {
+          const Icon = KIND_META[kind].icon;
+          const on = filter.kinds[kind];
+          return (
+            <button
+              key={kind}
+              type="button"
+              className={`chip ${on ? 'is-on' : 'is-off'}`}
+              aria-pressed={on}
+              onClick={() => toggleKind(kind)}
+              title={on ? t.filter.hideChip(t.kind[kind]) : t.filter.showChip(t.kind[kind])}
+            >
+              <Icon size={12} strokeWidth={2} />
+              <span className="chip-label">{t.kind[kind]}</span>
+              <span className="chip-count">{stats.kinds[kind]}</span>
+            </button>
+          );
+        })}
       </div>
 
-      <button type="button" className="btn btn-quiet" onClick={onFitView} title={t.filter.fitTitle}>
-        <Maximize size={12} />
-        {t.filter.fit}
-      </button>
+      <span className="bar-sep" aria-hidden />
+
+      <div className="filter-group" role="group" aria-label={t.filter.status}>
+        {HYPOTHESIS_STATUSES.map((status) => {
+          const on = filter.statuses[status];
+          return (
+            <button
+              key={status}
+              type="button"
+              className={`chip status-${status} ${on ? 'is-on' : 'is-off'}`}
+              aria-pressed={on}
+              onClick={() => toggleStatus(status)}
+              disabled={!filter.kinds.hypothesis}
+              title={on ? t.filter.hideChip(t.status[status]) : t.filter.showChip(t.status[status])}
+            >
+              <span className="status-dot" />
+              <span className="chip-label">{t.status[status]}</span>
+              <span className="chip-count">{stats.statuses[status]}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="bar-spacer" />
 
       {!isDefaultFilter(filter) && (
         <button type="button" className="btn btn-quiet" onClick={onReset} title={t.filter.resetTitle}>

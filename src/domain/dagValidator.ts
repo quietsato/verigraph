@@ -8,6 +8,7 @@ import {
   type GraphNode,
   type HypothesisGraph,
   type NodeKind,
+  type NodeReference,
 } from './types';
 
 /**
@@ -27,6 +28,7 @@ export type DagValidationCode =
   | 'INVALID_STATUS'
   | 'CONFIDENCE_OUT_OF_RANGE'
   | 'INVALID_PATCH'
+  | 'INVALID_REFERENCE'
   | 'DUPLICATE_EDGE_ID'
   | 'EDGE_ID_MISMATCH'
   | 'EDGE_NOT_FOUND'
@@ -200,6 +202,52 @@ export function validateConfidence(value: unknown, nodeId?: string): DagValidati
   );
 }
 
+/** True for an absolute `http:` / `https:` URL with a host. */
+export function isHttpUrl(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  let url: URL;
+  try {
+    url = new URL(value.trim());
+  } catch {
+    return false;
+  }
+  return (url.protocol === 'http:' || url.protocol === 'https:') && url.hostname.length > 0;
+}
+
+/**
+ * Checks a node's `references`: an array of `{ title, url, faviconUrl? }`
+ * where `title` is non-blank and both URLs are `http:` / `https:`. Other
+ * schemes such as `javascript:` or `data:` are rejected because the UI turns
+ * them into links and images.
+ */
+export function validateReferences(references: unknown, nodeId?: string): DagValidationError[] {
+  if (references === undefined) return [];
+  const on = nodeId ? ` on ${nodeId}` : '';
+  const fail = (message: string, value: unknown) =>
+    new DagValidationError('INVALID_REFERENCE', `${message}${on}`, { nodeId, value });
+  if (!Array.isArray(references)) return [fail('references must be an array', references)];
+
+  const errors: DagValidationError[] = [];
+  references.forEach((ref: unknown, i) => {
+    const at = `references[${i}]`;
+    if (typeof ref !== 'object' || ref === null || Array.isArray(ref)) {
+      errors.push(fail(`${at} must be an object with title and url`, ref));
+      return;
+    }
+    const { title, url, faviconUrl } = ref as Partial<Record<keyof NodeReference, unknown>>;
+    if (typeof title !== 'string' || title.trim().length === 0) {
+      errors.push(fail(`${at}.title must be a non-empty string`, title));
+    }
+    if (!isHttpUrl(url)) {
+      errors.push(fail(`${at}.url must be an http(s) URL (got ${JSON.stringify(url)})`, url));
+    }
+    if (faviconUrl !== undefined && !isHttpUrl(faviconUrl)) {
+      errors.push(fail(`${at}.faviconUrl must be an http(s) URL (got ${JSON.stringify(faviconUrl)})`, faviconUrl));
+    }
+  });
+  return errors;
+}
+
 /** Field-level checks that do not depend on the rest of the graph. */
 export function validateNode(node: GraphNode): DagValidationError[] {
   const errors: DagValidationError[] = [];
@@ -212,6 +260,7 @@ export function validateNode(node: GraphNode): DagValidationError[] {
     );
     return errors;
   }
+  errors.push(...validateReferences(node.references, node.id));
   if (node.kind === 'hypothesis') {
     if (!(HYPOTHESIS_STATUSES as readonly string[]).includes(node.status)) {
       errors.push(

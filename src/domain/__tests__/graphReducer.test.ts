@@ -265,3 +265,39 @@ describe('applyGraphEvent with the INC-4127 scenario', () => {
     expect(Object.keys(state.graph.nodes)).toEqual(['S1']);
   });
 });
+
+describe('applyGraphEvent references', () => {
+  const REF = { title: 'Spring @Transactional', url: 'https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/annotations.html' };
+  const REF2 = { title: 'Stripe status', url: 'https://status.stripe.com/' };
+
+  it('mirrors references through node_added, node_updated, status_changed and snapshot', () => {
+    const store = new GraphStore({ now: () => '2026-11-30T09:00:00.000Z' });
+    const events: GraphEvent[] = [];
+    store.subscribe((e) => events.push(e));
+    store.addNode({
+      id: 'H1',
+      kind: 'hypothesis',
+      title: 'H1',
+      status: 'pending',
+      confidence: 50,
+      references: [REF],
+      createdAt: '2026-11-30T09:00:00.000Z',
+      updatedAt: '2026-11-30T09:00:00.000Z',
+    });
+    let state = applyGraphEvents(createInitialStreamState(), events);
+    expect(state.graph.nodes.H1?.references).toEqual([REF]);
+
+    store.updateNode('H1', { references: [REF, REF2] });
+    store.changeHypothesisStatus('H1', { status: 'investigating' });
+    state = applyGraphEvents(state, events);
+    expect(state.graph.nodes.H1?.references).toEqual([REF, REF2]);
+
+    store.changeHypothesisStatus('H1', { status: 'validated', references: [REF2] });
+    state = applyGraphEvents(state, events);
+    expect(state.graph.nodes.H1?.references).toEqual([REF2]);
+    expect(state.graph).toEqual({ ...store.getGraph() });
+
+    const fresh = applyGraphEvent(createInitialStreamState(), store.createSnapshotEvent());
+    expect(fresh.graph.nodes.H1?.references).toEqual([REF2]);
+  });
+});

@@ -38,25 +38,19 @@ export interface Messages {
     replayTitle: string;
     nextStep: (title: string) => string;
     complete: string;
-    events: (n: number) => string;
     duplicates: (n: number) => string;
     ignoredTitle: (n: number) => string;
-    showEventsTitle: string;
+    playing: string;
   };
   filter: {
     toolbar: string;
     kind: string;
     status: string;
-    hideInvalidated: string;
-    hideInvalidatedTitle: string;
+    showChip: (label: string) => string;
+    hideChip: (label: string) => string;
     searchPlaceholder: string;
     searchLabel: string;
     clearSearch: string;
-    direction: string;
-    leftToRight: string;
-    topToBottom: string;
-    fit: string;
-    fitTitle: string;
     reset: string;
     resetTitle: string;
     visibleTitle: string;
@@ -67,6 +61,13 @@ export interface Messages {
     layoutFailed: string;
     showMiniMap: string;
     hideMiniMap: string;
+    direction: Record<'RIGHT' | 'DOWN', string>;
+    directionTitle: (current: string) => string;
+  };
+  panel: {
+    tabs: string;
+    details: string;
+    events: (n: number) => string;
   };
   inspector: {
     panel: string;
@@ -77,8 +78,9 @@ export interface Messages {
     nodes: string;
     edges: string;
     distribution: string;
-    emptyTitle: string;
-    emptyHint: string;
+    keyHypotheses: string;
+    keyHypothesesEmpty: string;
+    selectHint: string;
     close: string;
     hidden: string;
     status: string;
@@ -87,6 +89,9 @@ export interface Messages {
     source: string;
     updated: string;
     summary: string;
+    references: string;
+    referencesEmpty: string;
+    openReference: (title: string) => string;
     query: string;
     output: string;
     copy: string;
@@ -111,7 +116,6 @@ export interface Messages {
     region: string;
     title: string;
     meta: (received: number, ignored: number, shown: number) => string;
-    close: string;
     empty: string;
     select: (id: string) => string;
   };
@@ -178,26 +182,20 @@ const en: Messages = {
     replayTitle: 'Replay from the first step',
     nextStep: (title) => `Next: ${title}`,
     complete: 'Scenario complete',
-    events: (n) => `Events (${n})`,
     duplicates: (n) => `${n} dup`,
     ignoredTitle: (n) => `${n} duplicate/stale event(s) ignored by the reducer`,
-    showEventsTitle: 'Show received events',
+    playing: 'Playing',
   },
   filter: {
     toolbar: 'Graph filters',
     kind: 'Kind',
     status: 'Status',
-    hideInvalidated: 'Hide invalidated',
-    hideInvalidatedTitle: 'Quickly hide ruled-out hypotheses',
-    searchPlaceholder: 'ID, title, query…',
+    showChip: (label) => `Show ${label}`,
+    hideChip: (label) => `Hide ${label}`,
+    searchPlaceholder: 'Search ID, title, query…',
     searchLabel: 'Search nodes',
     clearSearch: 'Clear search',
-    direction: 'Layout direction',
-    leftToRight: 'Left → right',
-    topToBottom: 'Top → bottom',
-    fit: 'Fit',
-    fitTitle: 'Fit graph to view',
-    reset: 'Clear',
+    reset: 'Clear filters',
     resetTitle: 'Reset all filters',
     visibleTitle: 'Visible nodes / total nodes',
   },
@@ -207,6 +205,13 @@ const en: Messages = {
     layoutFailed: 'Layout failed',
     showMiniMap: 'Show minimap',
     hideMiniMap: 'Hide minimap',
+    direction: { RIGHT: 'Left → right (LR)', DOWN: 'Top → bottom (TB)' },
+    directionTitle: (current) => `Layout: ${current} · click to switch`,
+  },
+  panel: {
+    tabs: 'Side panel',
+    details: 'Details',
+    events: (n) => `Events (${n})`,
   },
   inspector: {
     panel: 'Node inspector',
@@ -217,9 +222,9 @@ const en: Messages = {
     nodes: 'Nodes',
     edges: 'Edges',
     distribution: 'Hypothesis status distribution',
-    emptyTitle: 'Select a node to inspect',
-    emptyHint:
-      'Click any symptom, hypothesis, or evidence node to see its query, raw output, and how it connects to the rest of the investigation.',
+    keyHypotheses: 'Key hypotheses',
+    keyHypothesesEmpty: 'No hypotheses to show with the current filters.',
+    selectHint: 'Click any node to see its query, output, and connections.',
     close: 'Close inspector',
     hidden: 'Hidden by current filters',
     status: 'Status',
@@ -228,6 +233,9 @@ const en: Messages = {
     source: 'Source',
     updated: 'Updated',
     summary: 'Summary',
+    references: 'References',
+    referencesEmpty: 'No source links yet. Attach primary docs, dashboards, or PR URLs to ground this node.',
+    openReference: (title) => `Open “${title}” in a new tab`,
     query: 'Query',
     output: 'Output',
     copy: 'Copy',
@@ -253,7 +261,6 @@ const en: Messages = {
     region: 'Event log',
     title: 'Event stream',
     meta: (received, ignored, shown) => `${received} received · ${ignored} ignored · showing latest ${shown}`,
-    close: 'Close event log',
     empty: 'No events yet. Press Play or Step to drive the investigation.',
     select: (id) => `Select ${id}`,
   },
@@ -320,25 +327,19 @@ const ja: Messages = {
     replayTitle: '最初のステップからやり直す',
     nextStep: (title) => `次のステップ: ${title}`,
     complete: '全ステップ完了',
-    events: (n) => `イベント (${n})`,
     duplicates: (n) => `重複 ${n}`,
     ignoredTitle: (n) => `重複・古いイベント ${n} 件を冪等スキップしました`,
-    showEventsTitle: '受信イベントのログを表示',
+    playing: '再生中',
   },
   filter: {
     toolbar: 'グラフフィルタ',
     kind: '種別',
     status: 'ステータス',
-    hideInvalidated: '棄却を非表示',
-    hideInvalidatedTitle: '棄却済みの仮説をグラフから非表示にする',
-    searchPlaceholder: 'ID・タイトル・クエリ…',
+    showChip: (label) => `${label}を表示する`,
+    hideChip: (label) => `${label}を非表示にする`,
+    searchPlaceholder: 'ID・タイトル・クエリで検索…',
     searchLabel: 'ノードを検索',
     clearSearch: '検索をクリア',
-    direction: 'レイアウト方向',
-    leftToRight: '左 → 右',
-    topToBottom: '上 → 下',
-    fit: '全体表示',
-    fitTitle: 'グラフ全体を画面に収める',
     reset: 'フィルタ解除',
     resetTitle: 'フィルタ条件をすべてリセット',
     visibleTitle: '表示中ノード数 / 全ノード数',
@@ -349,6 +350,13 @@ const ja: Messages = {
     layoutFailed: 'レイアウトの計算に失敗しました',
     showMiniMap: 'ミニマップを表示',
     hideMiniMap: 'ミニマップを隠す',
+    direction: { RIGHT: '左 → 右 (LR)', DOWN: '上 → 下 (TB)' },
+    directionTitle: (current) => `レイアウト方向: ${current} · クリックで切り替え`,
+  },
+  panel: {
+    tabs: 'サイドパネル',
+    details: '詳細',
+    events: (n) => `イベント (${n})`,
   },
   inspector: {
     panel: 'ノード詳細インスペクタ',
@@ -359,9 +367,9 @@ const ja: Messages = {
     nodes: 'ノード',
     edges: 'エッジ',
     distribution: '仮説ステータスの内訳',
-    emptyTitle: 'ノードを選択してください',
-    emptyHint:
-      'グラフ上の事象・仮説・証拠をクリックすると、検証サマリーやクエリ、実行ログ、関連ノードとの接続を確認できます。',
+    keyHypotheses: '注目の仮説',
+    keyHypothesesEmpty: '現在のフィルタで表示できる仮説はありません。',
+    selectHint: 'ノードをクリックすると、検証サマリーやクエリ、接続を確認できます。',
     close: 'インスペクタを閉じる',
     hidden: '現在のフィルタで非表示中',
     status: 'ステータス',
@@ -370,6 +378,9 @@ const ja: Messages = {
     source: '取得元',
     updated: '更新日時',
     summary: '検証サマリー',
+    references: '出典',
+    referencesEmpty: '出典リンクは未登録です。根拠となるドキュメント・ダッシュボード・PR の URL を紐づけられます。',
+    openReference: (title) => `「${title}」を新しいタブで開く`,
     query: 'クエリ',
     output: '出力ログ',
     copy: 'コピー',
@@ -395,7 +406,6 @@ const ja: Messages = {
     region: 'イベントログ',
     title: 'イベントストリーム',
     meta: (received, ignored, shown) => `受信 ${received} 件 · 冪等スキップ ${ignored} 件 · 最新 ${shown} 件を表示`,
-    close: 'イベントログを閉じる',
     empty: 'イベントはまだ受信していません。「再生」または「1ステップ」で調査を開始してください。',
     select: (id) => `${id} を選択`,
   },

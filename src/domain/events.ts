@@ -1,4 +1,4 @@
-import type { GraphEdge, GraphNode, HypothesisGraph, HypothesisStatus, Timestamp } from './types';
+import type { GraphEdge, GraphNode, HypothesisGraph, HypothesisStatus, NodeReference, Timestamp } from './types';
 
 /**
  * Domain events emitted by `GraphStore`. They describe graph changes only;
@@ -44,6 +44,8 @@ export interface StatusChangedPayload {
   status: HypothesisStatus;
   confidence: number;
   summary?: string;
+  /** Present only when the status change also replaced the references. */
+  references?: readonly NodeReference[];
   updatedAt: Timestamp;
 }
 

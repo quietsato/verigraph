@@ -185,3 +185,69 @@ describe('GraphStore', () => {
     expect(store.version).toBe(2);
   });
 });
+
+describe('GraphStore references', () => {
+  const REF = { title: 'HikariCP README', url: 'https://github.com/brettwooldridge/HikariCP#frequently-used' };
+  const REF2 = { title: 'PostgreSQL docs', url: 'https://www.postgresql.org/docs/current/monitoring-stats.html' };
+  const T0 = '2026-11-30T09:00:00.000Z';
+  const hypothesis = (id: string): HypothesisNode => ({
+    id,
+    kind: 'hypothesis',
+    title: id,
+    status: 'pending',
+    confidence: 50,
+    createdAt: T0,
+    updatedAt: T0,
+  });
+
+  it('stores a frozen copy on addNode', () => {
+    const store = new GraphStore({ now: () => T0 });
+    const refs = [{ ...REF }];
+    const added = store.addNode({ ...hypothesis('H1'), references: refs });
+    refs[0]!.url = 'javascript:alert(1)';
+    refs.push(REF2);
+    expect(added.references).toEqual([REF]);
+    expect(Object.isFrozen(added.references)).toBe(true);
+    expect(Object.isFrozen(added.references![0])).toBe(true);
+  });
+
+  it('replaces and clears references through updateNode', () => {
+    const store = new GraphStore({ now: () => T0 });
+    store.addNode({ ...hypothesis('H1'), references: [REF] });
+    const events: GraphEvent[] = [];
+    store.subscribe((e) => events.push(e));
+    expect(store.updateNode('H1', { references: [REF, REF2] }).references).toEqual([REF, REF2]);
+    expect(events[0]).toMatchObject({ type: 'node_updated', payload: { patch: { references: [REF, REF2] } } });
+    expect(store.updateNode('H1', { references: [] }).references).toEqual([]);
+  });
+
+  it('rejects unsafe references without committing', () => {
+    const store = new GraphStore({ now: () => T0 });
+    store.addNode(hypothesis('H1'));
+    const version = store.version;
+    expect(() => store.updateNode('H1', { references: [{ title: 'x', url: 'javascript:alert(1)' }] })).toThrow(DagValidationError);
+    expect(() =>
+      store.addNode({ ...hypothesis('H2'), references: [{ title: ' ', url: 'https://example.com' }] }),
+    ).toThrow(/title/);
+    expect(() => store.changeHypothesisStatus('H1', { status: 'validated', references: [{ title: 'x', url: 'data:,x' }] })).toThrow(
+      DagValidationError,
+    );
+    expect(store.version).toBe(version);
+    expect(store.getNode('H1')?.references).toBeUndefined();
+  });
+
+  it('changeHypothesisStatus updates references only when provided', () => {
+    const store = new GraphStore({ now: () => T0 });
+    store.addNode({ ...hypothesis('H1'), references: [REF] });
+    const events: GraphEvent[] = [];
+    store.subscribe((e) => events.push(e));
+
+    store.changeHypothesisStatus('H1', { status: 'investigating' });
+    expect(store.getNode('H1')?.references).toEqual([REF]);
+    expect(events[0]?.payload).not.toHaveProperty('references');
+
+    store.changeHypothesisStatus('H1', { status: 'validated', references: [REF2] });
+    expect(store.getNode('H1')?.references).toEqual([REF2]);
+    expect(events[1]).toMatchObject({ type: 'status_changed', payload: { references: [REF2] } });
+  });
+});

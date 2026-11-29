@@ -7,7 +7,7 @@ import type {
 } from '../src/agent/investigationAgent';
 import { CycleDetectedError, DagValidationError } from '../src/domain/dagValidator';
 import type { GraphStore, NodePatch } from '../src/domain/graphStore';
-import type { HypothesisStatus } from '../src/domain/types';
+import type { HypothesisStatus, NodeReference } from '../src/domain/types';
 
 /**
  * Domain-only operations exposed to external investigation agents through
@@ -118,6 +118,31 @@ const FIELDS = {
   } satisfies JsonSchema,
 };
 
+const REFERENCE_ITEM: JsonSchema = {
+  type: 'object',
+  description: 'One primary source a human can open to verify this node.',
+  properties: {
+    title: str(
+      'Descriptive link title naming the source and what it shows, e.g. "PostgreSQL docs: pg_stat_activity", "PR #1234: retry payment capture", "Grafana: checkout p99 (09:00-09:30 UTC)".',
+      1,
+    ),
+    url: str('Absolute http(s) URL of the source. Other schemes (javascript:, data:, file:) are rejected.', 1),
+    faviconUrl: str('Optional http(s) favicon URL. Omit it; the UI derives one from the URL host.', 1),
+  },
+  required: ['title', 'url'],
+  additionalProperties: false,
+};
+
+const referencesField = (extra = ''): JsonSchema => ({
+  type: 'array',
+  description:
+    'Primary sources backing this node: official docs, dashboards, PRs, commits, runbooks, status pages, issue tracker tickets. ' +
+    'Attach every source you actually opened and verified, with a descriptive title, so a human can check the claim in one click. ' +
+    'Prefer specific deep links (a doc section, a dashboard panel with a time range, a commit hash) over home pages. Never invent URLs.' +
+    extra,
+  items: REFERENCE_ITEM,
+});
+
 const idField = (prefix: string): JsonSchema =>
   str(`Optional explicit node id. Generated as ${prefix}1, ${prefix}2, ... when omitted.`, 1);
 
@@ -171,7 +196,7 @@ export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_add_symptom',
     description:
-      'Add a symptom node: an observed problem (alert, error spike, user report). Symptoms are roots of the DAG and point to hypotheses via "suggests".',
+      'Add a symptom node: an observed problem (alert, error spike, user report). Symptoms are roots of the DAG and point to hypotheses via "suggests". Cite the alert, dashboard or ticket in references.',
     inputSchema: objectSchema(
       {
         id: idField('S'),
@@ -181,6 +206,7 @@ export const GRAPH_OPERATIONS = [
         summary: FIELDS.summary,
         query: FIELDS.query,
         snippet: FIELDS.snippet,
+        references: referencesField(),
       },
       ['title'],
     ),
@@ -200,6 +226,7 @@ export const GRAPH_OPERATIONS = [
         summary: FIELDS.summary,
         query: FIELDS.query,
         snippet: FIELDS.snippet,
+        references: referencesField(),
         links: {
           type: 'array',
           description: 'Upstream nodes this hypothesis comes from.',
@@ -221,7 +248,7 @@ export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_add_evidence',
     description:
-      'Add an evidence node (a query result, log excerpt, experiment) and its evaluations in one atomic step. One evidence can simultaneously support some hypotheses and refute others.',
+      'Add an evidence node (a query result, log excerpt, experiment) and its evaluations in one atomic step. One evidence can simultaneously support some hypotheses and refute others. Cite the dashboard, doc, commit or PR you verified in references.',
     inputSchema: objectSchema(
       {
         id: idField('E'),
@@ -230,6 +257,7 @@ export const GRAPH_OPERATIONS = [
         summary: FIELDS.summary,
         query: FIELDS.query,
         snippet: FIELDS.snippet,
+        references: referencesField(),
         evaluations: {
           type: 'array',
           description: 'Hypotheses this evidence bears on.',
@@ -258,6 +286,9 @@ export const GRAPH_OPERATIONS = [
         status: FIELDS.status,
         confidence: FIELDS.confidence,
         summary: str('Conclusion or current reasoning for this status. Omit to keep the current summary.'),
+        references: referencesField(
+          ' Replaces the existing list; omit to keep it. When validating or invalidating, cite the sources that settled the verdict.',
+        ),
       },
       ['id', 'status'],
     ),
@@ -266,13 +297,14 @@ export const GRAPH_OPERATIONS = [
       node: agent.updateHypothesisStatus(input.id as string, input.status as HypothesisStatus, {
         confidence: input.confidence as number | undefined,
         summary: input.summary as string | undefined,
+        references: input.references as NodeReference[] | undefined,
       }),
     }),
   },
   {
     name: 'verigraph_update_node',
     description:
-      'Edit content fields of an existing node without changing hypothesis status: title, summary, query, snippet; confidence (hypotheses only); severity (symptoms only); source (symptoms and evidence).',
+      'Edit content fields of an existing node without changing hypothesis status: title, summary, query, snippet, references; confidence (hypotheses only); severity (symptoms only); source (symptoms and evidence).',
     inputSchema: objectSchema(
       {
         id: str('Node id, e.g. "H1", "S2", "E3".', 1),
@@ -283,6 +315,7 @@ export const GRAPH_OPERATIONS = [
         confidence: { ...FIELDS.confidence, description: `${FIELDS.confidence.description} Hypotheses only.` },
         severity: { ...FIELDS.severity, description: 'Symptoms only.' },
         source: { ...FIELDS.source, description: `${FIELDS.source.description} Symptoms and evidence only.` },
+        references: referencesField(' Replaces the existing list (send the full list, including sources to keep); [] clears it.'),
       },
       ['id'],
       { minProperties: 2 },
@@ -291,7 +324,9 @@ export const GRAPH_OPERATIONS = [
     run: ({ agent, store }, input) => {
       const { id, ...patch } = input as unknown as { id: string } & NodePatch;
       const node = store.getNode(id);
-      const assessmentOnly = Object.keys(patch).every((k) => ['confidence', 'summary', 'query', 'snippet'].includes(k));
+      const assessmentOnly = Object.keys(patch).every((k) =>
+        ['confidence', 'summary', 'query', 'snippet', 'references'].includes(k),
+      );
       if (node?.kind === 'hypothesis' && patch.confidence !== undefined && assessmentOnly) {
         return { node: agent.updateHypothesisAssessment(id, patch) };
       }

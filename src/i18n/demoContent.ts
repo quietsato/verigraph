@@ -1,4 +1,4 @@
-import type { GraphEdge, GraphNode, HypothesisGraph } from '../domain/types';
+import type { GraphEdge, GraphNode, HypothesisGraph, NodeReference } from '../domain/types';
 import type { Locale } from './locale';
 
 /**
@@ -29,6 +29,15 @@ const JA: Readonly<Record<string, string>> = {
   'Slow query log: 38s lock wait on orders': 'スロークエリ: orders で最大 38 秒のロック待ち',
   'Stripe P95 within weekly envelope': 'Stripe P95 は週次通常レンジ内',
   'Thread dump: capture retries inside OrderTransaction': 'スレッドダンプ: OrderTransaction 内の決済リトライ滞留',
+
+  // ── Reference titles (URLs are never translated) ─────────────────────
+  'Prometheus docs: histogram_quantile()': 'Prometheus ドキュメント: histogram_quantile()',
+  'HikariCP README: frequently used settings': 'HikariCP README: よく使う設定項目',
+  'PostgreSQL docs: pg_stat_activity view': 'PostgreSQL ドキュメント: pg_stat_activity ビュー',
+  'PostgreSQL docs: explicit locking': 'PostgreSQL ドキュメント: 明示的ロック',
+  'PostgreSQL docs: log_lock_waits': 'PostgreSQL ドキュメント: log_lock_waits 設定',
+  'Spring Framework docs: @Transactional settings': 'Spring Framework ドキュメント: @Transactional の設定',
+  'Stripe system status': 'Stripe システムステータス',
 
   // ── Node summaries (static sample) ─────────────────────────────────────
   'P99 latency on /api/v2/checkout and /api/v2/cart jumped from ~380ms to 4.2s+ at 09:02 UTC, sustained for 18 minutes. P50 only moved from 92ms to 140ms, pointing to a saturated shared resource rather than uniformly slower code.':
@@ -148,12 +157,34 @@ export function localizeNode(node: GraphNode, locale: Locale): GraphNode {
   if (cached) return cached;
   const title = localizeText(node.title, locale);
   const summary = localizeText(node.summary, locale);
+  const references = localizeReferences(node.references, locale);
   const localized =
-    title === node.title && summary === node.summary
+    title === node.title && summary === node.summary && references === node.references
       ? node
-      : { ...node, title, ...(summary !== undefined ? { summary } : {}) };
+      : {
+          ...node,
+          title,
+          ...(summary !== undefined ? { summary } : {}),
+          ...(references !== undefined ? { references } : {}),
+        };
   nodeCache[locale].set(node, localized);
   return localized;
+}
+
+/** Translates known reference titles; returns the same array when nothing changes. */
+function localizeReferences(
+  references: readonly NodeReference[] | undefined,
+  locale: Locale,
+): readonly NodeReference[] | undefined {
+  if (!references) return references;
+  let changed = false;
+  const out = references.map((ref) => {
+    const title = localizeText(ref.title, locale);
+    if (title === ref.title) return ref;
+    changed = true;
+    return { ...ref, title };
+  });
+  return changed ? out : references;
 }
 
 export function localizeEdge(edge: GraphEdge, locale: Locale): GraphEdge {

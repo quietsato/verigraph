@@ -20,6 +20,7 @@ import {
   type HypothesisNode,
   type HypothesisStatus,
   type NodeKind,
+  type NodeReference,
   type Severity,
   type Timestamp,
 } from './types';
@@ -47,9 +48,11 @@ export interface NodePatch {
   severity?: Severity;
   /** Symptom and evidence only. */
   source?: string;
+  /** Replaces the whole reference list; `[]` clears it. */
+  references?: readonly NodeReference[];
 }
 
-const COMMON_PATCH_KEYS = ['title', 'summary', 'query', 'snippet'] as const;
+const COMMON_PATCH_KEYS = ['title', 'summary', 'query', 'snippet', 'references'] as const;
 const PATCH_KEYS_BY_KIND: Record<NodeKind, ReadonlySet<string>> = {
   symptom: new Set([...COMMON_PATCH_KEYS, 'severity', 'source']),
   hypothesis: new Set([...COMMON_PATCH_KEYS, 'confidence']),
@@ -61,6 +64,8 @@ export interface HypothesisStatusChange {
   confidence?: number;
   /** Omit to keep the current summary. */
   summary?: string;
+  /** Omit to keep the current references; otherwise replaces them. */
+  references?: readonly NodeReference[];
 }
 
 export type GraphMutation =
@@ -277,11 +282,28 @@ function assertNodeFields(node: GraphNode): void {
   if (first) throw first;
 }
 
+/**
+ * Detached, frozen copy of a reference list so a caller mutating its own
+ * array afterwards cannot change committed state. Only known keys are kept.
+ */
+function freezeReferences(references: readonly NodeReference[]): readonly NodeReference[] {
+  return Object.freeze(
+    references.map((r) =>
+      Object.freeze({ title: r.title, url: r.url, ...(r.faviconUrl !== undefined ? { faviconUrl: r.faviconUrl } : {}) }),
+    ),
+  );
+}
+
+/** Copies `references` (when present and well-formed) into frozen form. */
+function withFrozenReferences<T extends { references?: readonly NodeReference[] }>(value: T): T {
+  return Array.isArray(value.references) ? { ...value, references: freezeReferences(value.references) } : value;
+}
+
 function applyMutation(draft: Draft, mutation: GraphMutation, timestamp: Timestamp): PendingEvent {
   switch (mutation.type) {
     case 'addNode': {
       assertValidNodeAddition(draft, mutation.node);
-      const node = Object.freeze({ ...mutation.node });
+      const node = Object.freeze(withFrozenReferences({ ...mutation.node }));
       draft.nodes[node.id] = node;
       draft.version += 1;
       return { type: 'node_added', payload: { node }, version: draft.version };
@@ -301,9 +323,9 @@ function applyMutation(draft: Draft, mutation: GraphMutation, timestamp: Timesta
           { nodeId: current.id, value: rejected },
         );
       }
-      const patch = { ...mutation.patch } as Partial<GraphNode>;
+      assertNodeFields({ ...current, ...mutation.patch } as GraphNode);
+      const patch = withFrozenReferences({ ...mutation.patch }) as Partial<GraphNode>;
       const node = { ...current, ...patch, updatedAt: timestamp } as GraphNode;
-      assertNodeFields(node);
       draft.nodes[node.id] = Object.freeze(node);
       draft.version += 1;
       return { type: 'node_updated', payload: { nodeId: node.id, patch, node }, version: draft.version };
@@ -329,7 +351,12 @@ function applyMutation(draft: Draft, mutation: GraphMutation, timestamp: Timesta
         ...(mutation.summary !== undefined ? { summary: mutation.summary } : {}),
         updatedAt: timestamp,
       };
-      assertNodeFields(node);
+      if (mutation.references !== undefined) {
+        assertNodeFields({ ...node, references: mutation.references });
+        node.references = freezeReferences(mutation.references);
+      } else {
+        assertNodeFields(node);
+      }
       draft.nodes[node.id] = Object.freeze(node);
       draft.version += 1;
       return {
@@ -340,6 +367,7 @@ function applyMutation(draft: Draft, mutation: GraphMutation, timestamp: Timesta
           status: node.status,
           confidence: node.confidence,
           ...(node.summary !== undefined ? { summary: node.summary } : {}),
+          ...(mutation.references !== undefined ? { references: node.references } : {}),
           updatedAt: node.updatedAt,
         },
         version: draft.version,

@@ -10,17 +10,22 @@ Commands:
   get                                   Print the current graph
   reset                                 Clear the graph
   add-symptom    --title T [--id S1] [--severity low|medium|high|critical]
-                 [--source ..] [--summary ..] [--query ..] [--snippet ..]
+                 [--source ..] [--summary ..] [--query ..] [--snippet ..] [--ref ..]...
   add-hypothesis --title T [--id H1] [--status pending|investigating|validated|invalidated|inconclusive]
-                 [--confidence 0..100] [--summary ..] [--query ..] [--snippet ..]
+                 [--confidence 0..100] [--summary ..] [--query ..] [--snippet ..] [--ref ..]...
                  [--from S1:suggests,H1:derives]   (relation defaults: S* -> suggests, H* -> derives)
   add-evidence   --title T [--id E1] [--source ..] [--summary ..] [--query ..] [--snippet ..]
-                 [--supports H1,H5] [--refutes H2]
-  set-status     --id H1 --status validated [--confidence 92] [--summary ..]
+                 [--supports H1,H5] [--refutes H2] [--ref ..]...
+  set-status     --id H1 --status validated [--confidence 92] [--summary ..] [--ref ..]...
   update-node    --id H1 [--title ..] [--summary ..] [--query ..] [--snippet ..]
-                 [--confidence ..] [--severity ..] [--source ..]
+                 [--confidence ..] [--severity ..] [--source ..] [--ref ..]...
   link           --source S1 --target H1 --relation suggests|derives|supports|refutes [--label ..] [--edge-id ..]
   unlink         --id <edgeId>
+
+References (primary sources: docs, dashboards, PRs, commits, runbooks, status pages):
+  --ref "Title=https://..."   Repeatable. Attaches a cited source to the node. On set-status and
+                              update-node the list replaces the existing references, so pass every
+                              source to keep. For faviconUrl use --json '{"references":[...]}'.
 
 Global options:
   --json '<payload>'   JSON request body merged under the flags (use --json - to read stdin,
@@ -31,7 +36,8 @@ Global options:
 Examples:
   verigraph-cli add-symptom --title "p99 latency 4s on /checkout" --severity high
   verigraph-cli add-hypothesis --title "DB connection pool exhausted" --from S1:suggests,S2:suggests
-  verigraph-cli add-evidence --title "pool wait histogram" --supports H1 --refutes H2
+  verigraph-cli add-evidence --title "pool wait histogram" --supports H1 --refutes H2 \\
+    --ref "HikariCP: pool sizing=https://github.com/brettwooldridge/HikariCP/wiki/About-Pool-Sizing"
   verigraph-cli set-status --id H1 --status validated --confidence 92
   echo '{"query":"SELECT ...\\nFROM ..."}' | verigraph-cli update-node --id H1 --json -
 `;
@@ -39,30 +45,37 @@ Examples:
 const COMMANDS = {
   get: { flags: [], method: 'GET', path: () => '' },
   reset: { flags: [], method: 'POST', path: () => '/reset' },
-  'add-symptom': { flags: ['id', 'title', 'severity', 'source', 'summary', 'query', 'snippet'], method: 'POST', path: () => '/symptoms' },
+  'add-symptom': {
+    flags: ['id', 'title', 'severity', 'source', 'summary', 'query', 'snippet', 'ref'],
+    method: 'POST',
+    path: () => '/symptoms',
+  },
   'add-hypothesis': {
-    flags: ['id', 'title', 'status', 'confidence', 'summary', 'query', 'snippet', 'from'],
+    flags: ['id', 'title', 'status', 'confidence', 'summary', 'query', 'snippet', 'from', 'ref'],
     method: 'POST',
     path: () => '/hypotheses',
   },
   'add-evidence': {
-    flags: ['id', 'title', 'source', 'summary', 'query', 'snippet', 'supports', 'refutes'],
+    flags: ['id', 'title', 'source', 'summary', 'query', 'snippet', 'supports', 'refutes', 'ref'],
     method: 'POST',
     path: () => '/evidence',
   },
   'set-status': {
-    flags: ['id', 'status', 'confidence', 'summary'],
+    flags: ['id', 'status', 'confidence', 'summary', 'ref'],
     method: 'PATCH',
     path: (b) => `/hypotheses/${encodeURIComponent(take(b, 'id'))}/status`,
   },
   'update-node': {
-    flags: ['id', 'title', 'summary', 'query', 'snippet', 'confidence', 'severity', 'source'],
+    flags: ['id', 'title', 'summary', 'query', 'snippet', 'confidence', 'severity', 'source', 'ref'],
     method: 'PATCH',
     path: (b) => `/nodes/${encodeURIComponent(take(b, 'id'))}`,
   },
   link: { flags: ['source', 'target', 'relation', 'label', 'edge-id'], method: 'POST', path: () => '/edges' },
   unlink: { flags: ['id'], method: 'DELETE', path: (b) => `/edges/${encodeURIComponent(take(b, 'id'))}` },
 };
+
+/** Flags that may be given more than once; their values are collected into an array. */
+const REPEATABLE = new Set(['ref']);
 
 class UsageError extends Error {}
 
@@ -88,7 +101,8 @@ function parseArgs(argv) {
     const name = eq > 0 ? arg.slice(2, eq) : arg.slice(2);
     const value = eq > 0 ? arg.slice(eq + 1) : rest[++i];
     if (value === undefined) throw new UsageError(`--${name} needs a value`);
-    flags[name] = value;
+    if (REPEATABLE.has(name)) flags[name] = [...(flags[name] ?? []), value];
+    else flags[name] = value;
   }
   return { command, flags };
 }
@@ -126,6 +140,14 @@ function parseFrom(value) {
   });
 }
 
+/** Parses `Title=https://...`; the title ends at the first `=` that starts an http(s) URL. */
+function parseRef(value) {
+  const match = /^(.*?)=(https?:\/\/\S+)$/.exec(value.trim());
+  const title = match?.[1].trim();
+  if (!match || !title) throw new UsageError(`--ref "${value}": expected "Title=https://..."`);
+  return { title, url: match[2] };
+}
+
 function buildBody(command, flags) {
   const spec = COMMANDS[command];
   const body = flags.json !== undefined ? readJsonOption(flags.json) : {};
@@ -134,6 +156,7 @@ function buildBody(command, flags) {
     if (!spec.flags.includes(name)) throw new UsageError(`Unknown option --${name} for ${command}`);
     if (name === 'confidence') body.confidence = toNumber(name, value);
     else if (name === 'from') body.links = [...(body.links ?? []), ...parseFrom(value)];
+    else if (name === 'ref') body.references = [...(body.references ?? []), ...value.map(parseRef)];
     else if (name === 'supports' || name === 'refutes') {
       body.evaluations = [...(body.evaluations ?? []), ...splitList(value).map((hypothesisId) => ({ hypothesisId, relation: name }))];
     } else if (name === 'edge-id') body.id = value;

@@ -63,8 +63,34 @@ export function applyFilter(
   filter: GraphFilter,
   extraText?: SearchTextProvider,
 ): VisibleGraph {
-  const nodes = Object.values(graph.nodes).filter((n) => isNodeVisible(n, filter, extraText));
-  const visibleIds = new Set(nodes.map((n) => n.id));
+  let nodes = Object.values(graph.nodes).filter((n) => isNodeVisible(n, filter, extraText));
+  let visibleIds = new Set(nodes.map((n) => n.id));
+
+  // Evidence exists to support or refute hypotheses. When a status filter hides
+  // every hypothesis an evidence node bears on, that node would float alone on
+  // the canvas, so it is hidden too. Turning the hypothesis kind off is an
+  // explicit request to look at evidence by itself, so pruning is skipped then.
+  const statusFiltered = HYPOTHESIS_STATUSES.some((s) => !filter.statuses[s]);
+  if (filter.kinds.hypothesis && statusFiltered) {
+    const linkedTargets = new Map<string, string[]>();
+    for (const e of Object.values(graph.edges)) {
+      if (e.relation !== 'supports' && e.relation !== 'refutes') continue;
+      if (graph.nodes[e.source]?.kind !== 'evidence') continue;
+      const targets = linkedTargets.get(e.source) ?? [];
+      targets.push(e.target);
+      linkedTargets.set(e.source, targets);
+    }
+    const orphaned = (n: GraphNode) => {
+      if (n.kind !== 'evidence') return false;
+      const targets = linkedTargets.get(n.id);
+      return targets !== undefined && !targets.some((id) => visibleIds.has(id));
+    };
+    if (nodes.some(orphaned)) {
+      nodes = nodes.filter((n) => !orphaned(n));
+      visibleIds = new Set(nodes.map((n) => n.id));
+    }
+  }
+
   const edges = Object.values(graph.edges).filter(
     (e) => visibleIds.has(e.source) && visibleIds.has(e.target),
   );

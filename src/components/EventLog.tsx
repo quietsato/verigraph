@@ -1,5 +1,4 @@
 import type { CSSProperties } from 'react';
-import { X } from 'lucide-react';
 import type { GraphEvent } from '../domain/events';
 import { useI18n } from '../i18n/I18nContext';
 import { formatEventTime, summarizeEvent } from './eventSummary';
@@ -15,9 +14,9 @@ interface EventLogProps {
   lastSeq: number;
   selectedId: string | null;
   onSelectNode: (id: string) => void;
-  onClose: () => void;
 }
 
+/** The event stream, shown full height in the side panel's events tab. */
 export function EventLog({
   events,
   received,
@@ -26,22 +25,18 @@ export function EventLog({
   lastSeq,
   selectedId,
   onSelectNode,
-  onClose,
 }: EventLogProps) {
   const { t, content: localize } = useI18n();
   return (
     <section className="event-log" aria-label={t.eventLog.region}>
       <header className="event-log-header">
-        <span className="event-log-title">{t.eventLog.title}</span>
-        <span className="event-log-meta">
-          {t.eventLog.meta(received, ignored, events.length)}
-        </span>
-        <span className="event-log-cursor">
-          v{version} · seq {lastSeq}
-        </span>
-        <button type="button" className="icon-btn" onClick={onClose} aria-label={t.eventLog.close}>
-          <X size={14} />
-        </button>
+        <div className="event-log-heading">
+          <span className="event-log-title">{t.eventLog.title}</span>
+          <span className="event-log-cursor">
+            v{version} · seq {lastSeq}
+          </span>
+        </div>
+        <span className="event-log-meta">{t.eventLog.meta(received, ignored, events.length)}</span>
       </header>
       {events.length === 0 ? (
         <p className="event-log-empty">{t.eventLog.empty}</p>
@@ -58,7 +53,7 @@ export function EventLog({
                 </span>
                 <span className="event-target">
                   {/* Only node-scoped events carry IDs; edge IDs and snapshot counts stay plain. */}
-                  {nodeId ? <RichNodeText text={text} placement="top" /> : text}
+                  {nodeId ? <RichNodeText text={text} placement="left" /> : text}
                 </span>
                 <time className="event-time" dateTime={event.timestamp}>
                   {formatEventTime(event.timestamp)}

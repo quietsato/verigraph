@@ -8,6 +8,7 @@ import type {
   HypothesisGraph,
   HypothesisNode,
   HypothesisStatus,
+  NodeReference,
   Severity,
   SymptomNode,
 } from '../domain/types';
@@ -27,6 +28,8 @@ interface NodeContentInput {
   summary?: string;
   query?: string;
   snippet?: string;
+  /** Primary sources (docs, dashboards, PRs, runbooks, ...) backing this node. */
+  references?: readonly NodeReference[];
 }
 
 export interface AddSymptomInput extends NodeContentInput {
@@ -65,6 +68,8 @@ export interface AddEvidenceInput extends NodeContentInput {
 export interface HypothesisStatusOptions {
   confidence?: number;
   summary?: string;
+  /** Replaces the references in the same event; omit to keep them. */
+  references?: readonly NodeReference[];
 }
 
 export interface HypothesisAssessmentInput {
@@ -72,6 +77,8 @@ export interface HypothesisAssessmentInput {
   summary?: string;
   query?: string;
   snippet?: string;
+  /** Replaces the references; omit to keep them. */
+  references?: readonly NodeReference[];
 }
 
 export interface LinkNodesInput {
@@ -112,6 +119,7 @@ export class InvestigationAgent {
         snippet: input.snippet,
         severity: input.severity,
         source: input.source,
+        references: input.references,
       }),
       createdAt: now,
       updatedAt: now,
@@ -129,7 +137,7 @@ export class InvestigationAgent {
       title: input.title,
       status: input.status ?? 'pending',
       confidence: input.confidence ?? DEFAULT_HYPOTHESIS_CONFIDENCE,
-      ...defined({ summary: input.summary, query: input.query, snippet: input.snippet }),
+      ...defined({ summary: input.summary, query: input.query, snippet: input.snippet, references: input.references }),
       createdAt: now,
       updatedAt: now,
     };
@@ -149,7 +157,13 @@ export class InvestigationAgent {
       id: input.id ?? this.#nextNodeId('evidence'),
       kind: 'evidence',
       title: input.title,
-      ...defined({ summary: input.summary, query: input.query, snippet: input.snippet, source: input.source }),
+      ...defined({
+        summary: input.summary,
+        query: input.query,
+        snippet: input.snippet,
+        source: input.source,
+        references: input.references,
+      }),
       createdAt: now,
       updatedAt: now,
     };
@@ -167,7 +181,7 @@ export class InvestigationAgent {
     return this.#store.changeHypothesisStatus(id, { status, ...defined(options) });
   }
 
-  /** Revises confidence/summary/query/snippet without changing status. */
+  /** Revises confidence/summary/query/snippet/references without changing status. */
   updateHypothesisAssessment(id: string, options: HypothesisAssessmentInput): HypothesisNode {
     this.#requireHypothesis(id);
     const patch: NodePatch = defined({
@@ -175,6 +189,7 @@ export class InvestigationAgent {
       summary: options.summary,
       query: options.query,
       snippet: options.snippet,
+      references: options.references,
     });
     return this.#store.updateNode(id, patch) as HypothesisNode;
   }

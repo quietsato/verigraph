@@ -128,6 +128,30 @@ describe('demo content localization', () => {
     expect(localizeGraph(sampleGraph, 'en')).toBe(sampleGraph);
   });
 
+  it('translates every demo reference title and never touches URLs', () => {
+    const refs = [
+      ...Object.values(sampleGraph.nodes).flatMap((n) => n.references ?? []),
+      ...new ScenarioController().runAll().flatMap((r) =>
+        r.events.flatMap((e) =>
+          e.type === 'node_added' || e.type === 'node_updated'
+            ? (e.payload.node.references ?? [])
+            : e.type === 'status_changed'
+              ? (e.payload.references ?? [])
+              : [],
+        ),
+      ),
+    ];
+    expect(refs.length).toBeGreaterThan(0);
+    expect(refs.filter((r) => localizeText(r.title, 'ja') === r.title).map((r) => r.title)).toEqual([]);
+
+    const ja = localizeGraph(sampleGraph, 'ja');
+    for (const node of Object.values(sampleGraph.nodes)) {
+      const localized = ja.nodes[node.id]?.references;
+      expect(localized?.map((r) => r.url), node.id).toEqual(node.references?.map((r) => r.url));
+      if (node.references?.length) expect(localized?.[0]?.title, node.id).not.toBe(node.references[0]?.title);
+    }
+  });
+
   it('covers every streamed scenario node, edge label and step title', () => {
     const controller = new ScenarioController();
     const titles = new Set<string>();

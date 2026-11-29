@@ -4,9 +4,13 @@ import {
   CycleDetectedError,
   DagValidationError,
   assertValidEdgeAddition,
+  assertValidNodeAddition,
   findCycle,
+  isHttpUrl,
   validateEdgeAddition,
   validateGraph,
+  validateNode,
+  validateReferences,
   wouldCreateCycle,
 } from '../dagValidator';
 import type { EdgeRelation, GraphEdge, GraphNode, HypothesisGraph, NodeKind } from '../types';
@@ -205,5 +209,68 @@ describe('confidence bounds', () => {
 
   it.each([0, 100, 42.5])('accepts %s', (confidence) => {
     expect(validateGraph(graph([node('H1', 'hypothesis', confidence)])).valid).toBe(true);
+  });
+});
+
+describe('references', () => {
+  const withRefs = (references: unknown): GraphNode => ({ ...node('E1', 'evidence'), references } as GraphNode);
+
+  it('accepts http and https references, with or without a favicon', () => {
+    const refs = [
+      { title: 'PostgreSQL docs: pg_stat_activity', url: 'https://www.postgresql.org/docs/current/monitoring-stats.html#MONITORING-PG-STAT-ACTIVITY-VIEW' },
+      { title: 'Internal runbook', url: 'http://wiki.internal:8080/runbooks/db-pool', faviconUrl: 'https://wiki.internal/favicon.ico' },
+    ];
+    expect(validateReferences(refs, 'E1')).toEqual([]);
+    expect(validateNode(withRefs(refs))).toEqual([]);
+    expect(validateNode(withRefs([]))).toEqual([]);
+    expect(validateNode(node('E1', 'evidence'))).toEqual([]);
+  });
+
+  it.each([
+    ['javascript: URL', { title: 'x', url: 'javascript:alert(1)' }],
+    ['data: URL', { title: 'x', url: 'data:text/html,<script>alert(1)</script>' }],
+    ['file: URL', { title: 'x', url: 'file:///etc/passwd' }],
+    ['malformed URL', { title: 'x', url: 'not a url' }],
+    ['relative URL', { title: 'x', url: '/docs/page' }],
+    ['missing URL', { title: 'x' }],
+    ['empty title', { title: '', url: 'https://example.com' }],
+    ['blank title', { title: '   ', url: 'https://example.com' }],
+    ['non-string title', { title: 42, url: 'https://example.com' }],
+    ['javascript: favicon', { title: 'x', url: 'https://example.com', faviconUrl: 'javascript:alert(1)' }],
+    ['data: favicon', { title: 'x', url: 'https://example.com', faviconUrl: 'data:image/png;base64,AAAA' }],
+  ])('rejects a %s', (_label, ref) => {
+    const errors = validateReferences([ref], 'E1');
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toBeInstanceOf(DagValidationError);
+    expect(errors[0]?.code).toBe('INVALID_REFERENCE');
+    expect(errors[0]?.details.nodeId).toBe('E1');
+  });
+
+  it('rejects non-array lists and non-object items', () => {
+    expect(validateReferences('https://example.com')[0]?.code).toBe('INVALID_REFERENCE');
+    expect(validateReferences([null, 'https://example.com'])).toHaveLength(2);
+  });
+
+  it('throws DagValidationError when adding a node with an unsafe reference', () => {
+    const bad = withRefs([{ title: 'Click me', url: 'javascript:alert(1)' }]);
+    expect(() => assertValidNodeAddition(graph([]), bad)).toThrow(DagValidationError);
+    expect(validateGraph(graph([bad])).errors.map((e) => e.code)).toEqual(['INVALID_REFERENCE']);
+  });
+
+  it('isHttpUrl only admits absolute http(s) URLs', () => {
+    expect(isHttpUrl('https://status.stripe.com/')).toBe(true);
+    expect(isHttpUrl('HTTP://EXAMPLE.COM')).toBe(true);
+    expect(isHttpUrl('ftp://example.com')).toBe(false);
+    expect(isHttpUrl('https://')).toBe(false);
+    expect(isHttpUrl(undefined)).toBe(false);
+  });
+
+  it('the static sample cites only valid references', () => {
+    const cited = Object.values(sampleGraph.nodes).filter((n) => n.references?.length);
+    expect(cited.length).toBeGreaterThan(0);
+    expect(validateGraph(sampleGraph).valid).toBe(true);
+    // Some nodes deliberately have no references to show the empty state.
+    expect(sampleGraph.nodes.H4?.references).toBeUndefined();
+    expect(sampleGraph.nodes.H6?.references).toBeUndefined();
   });
 });

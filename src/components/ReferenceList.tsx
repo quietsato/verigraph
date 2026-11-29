@@ -1,0 +1,79 @@
+import { useState } from 'react';
+import { ExternalLink, Globe } from 'lucide-react';
+import type { NodeReference } from '../domain/types';
+import { useI18n } from '../i18n/I18nContext';
+import { describeReferenceUrl, parseHttpUrl, resolveFaviconUrl } from './references';
+
+/**
+ * Cited sources of a node as a stack of link cards. With no references it
+ * renders a quiet placeholder so the slot stays visible and invites citing.
+ */
+export function ReferenceList({ references }: { references: readonly NodeReference[] | undefined }) {
+  const { t } = useI18n();
+  if (!references || references.length === 0) {
+    return <p className="ref-empty">{t.inspector.referencesEmpty}</p>;
+  }
+  return (
+    <ul className="ref-list">
+      {references.map((ref, i) => (
+        <li key={`${i}:${ref.url}`}>
+          <ReferenceCard reference={ref} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function ReferenceCard({ reference }: { reference: NodeReference }) {
+  const { t } = useI18n();
+  // The domain validator only admits http(s); re-check so a malformed
+  // payload can never become a live `javascript:` link.
+  const safeUrl = parseHttpUrl(reference.url)?.href;
+  const body = (
+    <>
+      <Favicon src={resolveFaviconUrl(reference)} />
+      <span className="ref-card-body">
+        <span className="ref-card-title">{reference.title}</span>
+        <span className="ref-card-url">{describeReferenceUrl(reference.url)}</span>
+      </span>
+      {safeUrl && <ExternalLink size={12} className="ref-card-external" aria-hidden />}
+    </>
+  );
+  if (!safeUrl) return <span className="ref-card is-disabled">{body}</span>;
+  return (
+    <a
+      href={safeUrl}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="ref-card"
+      title={reference.url}
+      aria-label={t.inspector.openReference(reference.title)}
+    >
+      {body}
+    </a>
+  );
+}
+
+/** Favicon badge that falls back to a globe when the image cannot load (offline, internal hosts). */
+function Favicon({ src }: { src: string | null }) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const failed = !src || failedSrc === src;
+  return (
+    <span className="ref-favicon" aria-hidden>
+      {failed ? (
+        <Globe size={11} strokeWidth={1.75} />
+      ) : (
+        <img
+          src={src}
+          alt=""
+          width={16}
+          height={16}
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onError={() => setFailedSrc(src)}
+        />
+      )}
+    </span>
+  );
+}

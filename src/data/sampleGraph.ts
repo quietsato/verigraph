@@ -1,4 +1,5 @@
 import type { EdgeRelation, GraphEdge, GraphNode, HypothesisGraph } from '../domain/types';
+import { DEMO_REFERENCES as REF } from './demoReferences';
 
 /**
  * Static sample incident: checkout latency regression (INC-4127).
@@ -29,6 +30,7 @@ const nodeList: GraphNode[] = [
       'histogram_quantile(0.99,\n  sum by (le, route) (\n    rate(http_server_request_duration_seconds_bucket{service="api-gateway", route=~"/api/v2/(checkout|cart)"}[5m])\n  )\n)',
     snippet:
       'route=/api/v2/checkout  08:55 0.381s  09:00 0.402s  09:02 2.914s  09:05 4.217s  09:10 4.388s\nroute=/api/v2/cart      08:55 0.212s  09:00 0.230s  09:02 1.804s  09:05 3.952s  09:10 4.106s',
+    references: [REF.prometheusHistogramQuantile],
     createdAt: t(4),
     updatedAt: t(4),
   },
@@ -76,6 +78,7 @@ const nodeList: GraphNode[] = [
       'max by (pod) (hikaricp_connections_active{pool="checkout-primary"})\n/ max by (pod) (hikaricp_connections_max{pool="checkout-primary"})',
     snippet:
       'pod=checkout-7d9f-2xkq  active/max=50/50  pending=187\npod=checkout-7d9f-8mvn  active/max=50/50  pending=203\npod=checkout-7d9f-qq4t  active/max=50/50  pending=176',
+    references: [REF.hikariSettings, REF.pgStatActivity],
     createdAt: t(7),
     updatedAt: t(26),
   },
@@ -103,6 +106,7 @@ const nodeList: GraphNode[] = [
     query:
       'histogram_quantile(0.95, sum by (le) (rate(http_client_request_duration_seconds_bucket{peer="api.stripe.com"}[5m])))',
     snippet: 'peer=api.stripe.com p95 08:55 0.61s  09:00 0.74s  09:05 1.12s  09:10 0.98s',
+    references: [REF.stripeStatus],
     createdAt: t(8),
     updatedAt: t(22),
   },
@@ -130,6 +134,7 @@ const nodeList: GraphNode[] = [
     query: 'git log --oneline v2.30.4..v2.31.0 -- services/checkout/src/payment/',
     snippet:
       'a91c3f2 feat(payment): retry capture with exponential backoff (max 4)\n6be0d17 refactor(payment): move capture into OrderTransaction scope',
+    references: [REF.springTransactional],
     createdAt: t(16),
     updatedAt: t(16),
   },
@@ -159,6 +164,7 @@ const nodeList: GraphNode[] = [
       "SELECT state, count(*) AS sessions, max(now() - state_change) AS longest\nFROM pg_stat_activity\nWHERE datname = 'checkout'\nGROUP BY state ORDER BY sessions DESC;",
     snippet:
       '        state        | sessions |     longest\n---------------------+----------+-----------------\n idle in transaction |      147 | 00:04:51.204\n active              |       12 | 00:00:38.917\n idle                |        3 | 00:00:00.412\n(3 rows)\n\nhikaricp_connections_pending{pool="checkout-primary"} 203\nredis_db_keys_expired_rate_5m 3.1/s (baseline 2.9/s)',
+    references: [REF.pgStatActivity, REF.hikariSettings],
     createdAt: t(18),
     updatedAt: t(18),
   },
@@ -184,6 +190,7 @@ const nodeList: GraphNode[] = [
     query: '{job="postgres"} |= "still waiting for" |= "orders" | logfmt',
     snippet:
       '2026-11-30 09:04:17 UTC [51877] LOG:  process 51877 still waiting for ShareLock on transaction 99812734 after 1000.112 ms\n2026-11-30 09:04:17 UTC [51877] DETAIL:  Process holding the lock: 48211. Wait queue: 51877, 51902, 51911.\n2026-11-30 09:04:54 UTC [51877] LOG:  duration: 38012.448 ms  statement: UPDATE orders SET status = $1 WHERE id = $2',
+    references: [REF.pgLogLockWaits, REF.pgExplicitLocking],
     createdAt: t(21),
     updatedAt: t(21),
   },
@@ -197,6 +204,7 @@ const nodeList: GraphNode[] = [
     query:
       'histogram_quantile(0.95, sum by (le) (rate(http_client_request_duration_seconds_bucket{peer="api.stripe.com"}[5m] offset 1w)))',
     snippet: 'this_week_peak_p95=1.12s  last_week_peak_p95=1.05s  stddev=0.18s',
+    references: [REF.stripeStatus],
     createdAt: t(22),
     updatedAt: t(22),
   },

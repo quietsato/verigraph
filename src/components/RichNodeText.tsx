@@ -4,44 +4,28 @@ import { NodeRefTag } from './NodeRefTag';
 import type { PreviewPlacement } from './NodePreviewPopover';
 import { splitInlineCode, tokenizeNodeRefs } from './nodeRefs';
 
-/**
- * Renders free text with `` `code` `` spans as `<code>` and every mention of an
- * existing node ID outside them as a `NodeRefTag`.
- */
-export function RichNodeText({ text, placement }: { text: string; placement?: PreviewPlacement }) {
+/** Renders plain text with every mention of an existing node ID as a `NodeRefTag`. No other syntax. */
+export function NodeRefText({ text, placement }: { text: string; placement?: PreviewPlacement }) {
   const { nodeIds } = useNodeRefs();
-  const segments = useMemo(
-    () =>
-      splitInlineCode(text).map((segment) =>
-        segment.type === 'code' ? segment : { type: 'refs' as const, tokens: tokenizeNodeRefs(segment.text, nodeIds) },
-      ),
-    [text, nodeIds],
-  );
+  const tokens = useMemo(() => tokenizeNodeRefs(text, nodeIds), [text, nodeIds]);
   return (
     <>
-      {segments.map((segment, i) =>
-        segment.type === 'code' ? (
-          <code key={i} className="inline-code">
-            {segment.text}
-          </code>
+      {tokens.map((token, i) =>
+        token.type === 'ref' ? (
+          <NodeRefTag key={i} id={token.id} placement={placement} />
         ) : (
-          <Fragment key={i}>
-            {segment.tokens.map((token, j) =>
-              token.type === 'ref' ? (
-                <NodeRefTag key={j} id={token.id} placement={placement} />
-              ) : (
-                <Fragment key={j}>{token.text}</Fragment>
-              ),
-            )}
-          </Fragment>
+          <Fragment key={i}>{token.text}</Fragment>
         ),
       )}
     </>
   );
 }
 
-/** Code spans only, for places where nested interactive tags are not allowed (e.g. a tooltip). */
-export function InlineCodeText({ text }: { text: string }) {
+/**
+ * Renders free text with `` `code` `` spans as `<code>` and every mention of an
+ * existing node ID outside them as a `NodeRefTag`.
+ */
+export function RichNodeText({ text, placement }: { text: string; placement?: PreviewPlacement }) {
   const segments = useMemo(() => splitInlineCode(text), [text]);
   return (
     <>
@@ -51,7 +35,7 @@ export function InlineCodeText({ text }: { text: string }) {
             {segment.text}
           </code>
         ) : (
-          <Fragment key={i}>{segment.text}</Fragment>
+          <NodeRefText key={i} text={segment.text} placement={placement} />
         ),
       )}
     </>

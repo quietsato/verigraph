@@ -22,6 +22,18 @@ export type Severity = 'low' | 'medium' | 'high' | 'critical';
 /** ISO-8601 timestamp string. */
 export type Timestamp = string;
 
+/**
+ * A primary source backing a node: documentation, dashboard, PR, commit,
+ * runbook, status page, issue tracker, ... Only `http:` / `https:` URLs are
+ * accepted (see `validateReferences`).
+ */
+export interface NodeReference {
+  title: string;
+  url: string;
+  /** Explicit favicon. The UI derives one from the URL host when omitted. */
+  faviconUrl?: string;
+}
+
 export interface BaseNode {
   id: string;
   kind: NodeKind;
@@ -31,6 +43,8 @@ export interface BaseNode {
   query?: string;
   /** Raw output excerpt (log lines, metric samples, ...). */
   snippet?: string;
+  /** Primary sources a human can open to verify this node. */
+  references?: readonly NodeReference[];
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }

@@ -17,7 +17,7 @@ import { useI18n } from '../i18n/I18nContext';
 import { HANDLE_IDS, flowEndpoints, type LayoutDirection } from '../graph/direction';
 import { NODE_SIZE, computeElkLayout, type Point } from '../layout/elkLayout';
 import { DagNode, type DagFlowNode } from './DagNode';
-import { Map as MapIcon } from 'lucide-react';
+import { ArrowDown, ArrowRight, Map as MapIcon } from 'lucide-react';
 import { RELATION_META, minimapColor } from './presentation';
 
 const nodeTypes: NodeTypes = { dag: DagNode };
@@ -37,6 +37,7 @@ interface DagCanvasProps {
   nodes: GraphNode[];
   edges: GraphEdge[];
   direction: LayoutDirection;
+  onDirectionChange: (direction: LayoutDirection) => void;
   selectedId: string | null;
   focusRequest?: FocusRequest | null;
   onSelect: (id: string | null) => void;
@@ -56,6 +57,7 @@ export function DagCanvas({
   nodes,
   edges,
   direction,
+  onDirectionChange,
   selectedId,
   focusRequest = null,
   onSelect,
@@ -221,6 +223,16 @@ export function DagCanvas({
       >
         <Background variant={BackgroundVariant.Dots} gap={24} size={1} color="#1a2130" />
         <Controls showInteractive={false} position="bottom-left">
+          {/* Layout direction sits with zoom and fit: all of them change how the graph is viewed. */}
+          <ControlButton
+            onClick={() => onDirectionChange(direction === 'RIGHT' ? 'DOWN' : 'RIGHT')}
+            className="dir-toggle"
+            title={t.canvas.directionTitle(t.canvas.direction[direction])}
+            aria-label={t.canvas.directionTitle(t.canvas.direction[direction])}
+          >
+            {direction === 'RIGHT' ? <ArrowRight size={10} /> : <ArrowDown size={10} />}
+            <span className="dir-toggle-label">{direction === 'RIGHT' ? 'LR' : 'TB'}</span>
+          </ControlButton>
           <ControlButton
             onClick={() => setShowMiniMap((on) => !on)}
             className={showMiniMap ? 'is-active' : ''}

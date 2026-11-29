@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ReactFlowProvider, useReactFlow } from '@xyflow/react';
+import { ReactFlowProvider } from '@xyflow/react';
 import { GitFork } from 'lucide-react';
 import { SCENARIO_INCIDENT } from './agent/scenarioRunner';
 import { SAMPLE_INCIDENT } from './data/sampleGraph';
 import type { LayoutDirection } from './graph/direction';
 import { applyFilter, computeStats, createDefaultFilter, type GraphFilter } from './graph/filter';
-import { DagCanvas, FIT_VIEW_OPTIONS, type FocusRequest } from './components/DagCanvas';
-import { EventLog } from './components/EventLog';
+import { DagCanvas, type FocusRequest } from './components/DagCanvas';
 import { FilterBar } from './components/FilterBar';
-import { InspectorPanel } from './components/InspectorPanel';
+import { InspectorPanel, type SidePanelTab } from './components/InspectorPanel';
 import { NodeRefProvider } from './components/NodeRefContext';
-import { StreamControls } from './components/StreamBar';
+import { PlaybackDock } from './components/PlaybackDock';
+import { SourceControl } from './components/StreamBar';
 import { StreamEmptyState } from './components/StreamEmptyState';
 import { localizeEdge, localizeGraph, localizeNode, localizedSearchText } from './i18n/demoContent';
 import { LanguageToggle, useI18n } from './i18n/I18nContext';
@@ -26,7 +26,6 @@ export function App() {
 }
 
 function Workbench() {
-  const { fitView } = useReactFlow();
   const { locale, t, content } = useI18n();
   const [mode, setMode] = useState<StreamMode>(() => readModeFromUrl());
   const { graph, stream, received, ignored, connection, status, error, busy, controls } = useGraphStream(mode);
@@ -35,7 +34,7 @@ function Workbench() {
   const [direction, setDirection] = useState<LayoutDirection>('RIGHT');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
-  const [logOpen, setLogOpen] = useState(false);
+  const [panelTab, setPanelTab] = useState<SidePanelTab>('details');
 
   const stats = useMemo(() => computeStats(graph), [graph]);
   // Search runs on the original graph and also matches the localized demo
@@ -61,20 +60,29 @@ function Workbench() {
     writeModeToUrl(next);
   }, []);
 
-  const handleFitView = useCallback(() => void fitView(FIT_VIEW_OPTIONS), [fitView]);
+  /** Selecting a node always brings its details forward in the side panel. */
+  const selectNode = useCallback((id: string | null) => {
+    setSelectedId(id);
+    if (id !== null) setPanelTab('details');
+  }, []);
 
   /**
    * Selecting from a node reference (inspector, event log) also asks the canvas
    * to center on the node. The nonce re-triggers the jump for an already selected node.
    */
-  const jumpToNode = useCallback((id: string) => {
-    setSelectedId(id);
-    setFocusRequest((prev) => ({ id, nonce: (prev?.nonce ?? 0) + 1 }));
-  }, []);
+  const jumpToNode = useCallback(
+    (id: string) => {
+      selectNode(id);
+      setFocusRequest((prev) => ({ id, nonce: (prev?.nonce ?? 0) + 1 }));
+    },
+    [selectNode],
+  );
 
   const incident = mode === 'static' ? SAMPLE_INCIDENT : SCENARIO_INCIDENT;
   const streaming = mode !== 'static';
   const ready = status !== null && !busy && (mode === 'mock' || connection === 'connected');
+  // Before the first node the empty state carries the playback actions itself.
+  const showDock = streaming && nodeCount > 0;
 
   return (
     <div className="app">
@@ -95,20 +103,14 @@ function Workbench() {
           </div>
         </div>
 
-        <StreamControls
+        <SourceControl
           mode={mode}
           connection={connection}
           status={status}
-          controls={controls}
-          busy={busy}
           error={error}
-          received={received}
-          ignored={ignored}
           version={graph.version}
           lastSeq={stream.lastSeq}
-          logOpen={logOpen}
           onModeChange={handleModeChange}
-          onToggleLog={() => setLogOpen((open) => !open)}
         />
         <span className="header-sep" aria-hidden />
         <LanguageToggle />
@@ -118,23 +120,21 @@ function Workbench() {
         filter={filter}
         stats={stats}
         visibleCount={visible.nodes.length}
-        direction={direction}
         onFilterChange={setFilter}
-        onDirectionChange={setDirection}
-        onFitView={handleFitView}
         onReset={() => setFilter(createDefaultFilter())}
       />
 
       <NodeRefProvider graph={displayGraph} visibleIds={visibleIds} jumpTo={jumpToNode}>
         <main className="app-main">
-          <div className="canvas-column">
+          <div className={`canvas-column ${showDock ? 'has-dock' : ''}`}>
             <DagCanvas
               nodes={visible.nodes}
               edges={visible.edges}
               direction={direction}
+              onDirectionChange={setDirection}
               selectedId={selectedId}
               focusRequest={focusRequest}
-              onSelect={setSelectedId}
+              onSelect={selectNode}
               hideEmptyHint={streaming && nodeCount === 0}
             />
             {streaming && nodeCount === 0 && (
@@ -147,25 +147,21 @@ function Workbench() {
                 onSwitchToStatic={() => handleModeChange('static')}
               />
             )}
-            {streaming && logOpen && (
-              <EventLog
-                events={stream.recentEvents}
-                received={received}
-                ignored={ignored}
-                version={graph.version}
-                lastSeq={stream.lastSeq}
-                selectedId={selectedId}
-                onSelectNode={jumpToNode}
-                onClose={() => setLogOpen(false)}
-              />
-            )}
+            {showDock && <PlaybackDock status={status} controls={controls} ready={ready} />}
           </div>
           <InspectorPanel
             graph={displayGraph}
             stats={stats}
             selectedId={selectedId}
             visibleIds={visibleIds}
-            onSelect={setSelectedId}
+            onSelect={selectNode}
+            tab={panelTab}
+            onTabChange={setPanelTab}
+            stream={
+              streaming
+                ? { events: stream.recentEvents, received, ignored, version: graph.version, lastSeq: stream.lastSeq }
+                : null
+            }
           />
         </main>
       </NodeRefProvider>

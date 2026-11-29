@@ -1,6 +1,7 @@
 import type { GraphEvent, GraphEventListener, SnapshotEvent } from '../domain/events';
 import { GraphStore } from '../domain/graphStore';
 import type { Timestamp } from '../domain/types';
+import { DEMO_REFERENCES as REF } from '../data/demoReferences';
 import { InvestigationAgent } from './investigationAgent';
 
 /**
@@ -48,6 +49,7 @@ export const INC_4127_STEPS: readonly InvestigationStep[] = [
         query:
           'histogram_quantile(0.99, sum by (le, route) (rate(http_server_request_duration_seconds_bucket{service="api-gateway"}[5m])))',
         snippet: 'route=/api/v2/checkout  08:55 0.381s  09:02 2.914s  09:05 4.217s  09:10 4.388s',
+        references: [REF.prometheusHistogramQuantile],
       });
     },
   },
@@ -81,6 +83,7 @@ export const INC_4127_STEPS: readonly InvestigationStep[] = [
         title: 'Postgres connection pool exhaustion',
         confidence: 40,
         summary: 'A 30s "timeout acquiring resource" matches the HikariCP acquire timeout and would explain both the tail and the 503s.',
+        references: [REF.hikariSettings],
         links: [
           { fromNodeId: 'S1', relation: 'suggests' },
           { fromNodeId: 'S2', relation: 'suggests', label: 'acquire timeout = 30s' },
@@ -114,6 +117,7 @@ export const INC_4127_STEPS: readonly InvestigationStep[] = [
         title: 'Payment gateway (Stripe) degradation',
         confidence: 30,
         summary: 'POST /orders captures payment synchronously; a slow provider would stall order creation.',
+        references: [REF.stripeStatus],
         links: [{ fromNodeId: 'S2', relation: 'suggests' }],
       });
     },
@@ -153,6 +157,7 @@ export const INC_4127_STEPS: readonly InvestigationStep[] = [
           'Pool pinned at 50/50 with ~200 pending acquires per pod and 147 `idle in transaction` sessions, while cache-driven read traffic stayed flat.',
         query: "SELECT state, count(*) FROM pg_stat_activity WHERE datname = 'checkout' GROUP BY state;",
         snippet: 'idle in transaction | 147\nactive              |  12\nhikaricp_connections_pending 203\nredis_hit_ratio 0.991',
+        references: [REF.pgStatActivity, REF.hikariSettings],
         evaluations: [
           { hypothesisId: 'H1', relation: 'supports' },
           { hypothesisId: 'H2', relation: 'refutes', label: 'cache traffic flat' },
@@ -183,6 +188,7 @@ export const INC_4127_STEPS: readonly InvestigationStep[] = [
         summary: 'All 50 HikariCP connections are checked out on every pod; requests queue until the 30s acquire timeout.',
         query: 'max by (pod) (hikaricp_connections_active{pool="checkout-primary"}) / max by (pod) (hikaricp_connections_max{pool="checkout-primary"})',
         snippet: 'pod=checkout-7d9f-2xkq  active/max=50/50  pending=187\npod=checkout-7d9f-8mvn  active/max=50/50  pending=203',
+        references: [REF.hikariSettings, REF.pgStatActivity],
       });
     },
   },
@@ -200,6 +206,7 @@ export const INC_4127_STEPS: readonly InvestigationStep[] = [
         confidence: 35,
         summary: 'v2.31 retries payment capture inside an open DB transaction; slow captures plus retries would pin connections.',
         query: 'git log --oneline v2.30.4..v2.31.0 -- services/checkout/src/payment/',
+        references: [REF.springTransactional],
         links: [
           { fromNodeId: 'H1', relation: 'derives', label: 'who holds connections?' },
           { fromNodeId: 'H3', relation: 'derives', label: 'slow capture × retries' },
@@ -234,6 +241,7 @@ export const INC_4127_STEPS: readonly InvestigationStep[] = [
         source: 'Grafana · external deps',
         summary: 'Provider P95 peaked at 1.12s vs 1.05s at the same hour last week; not enough for a 4s P99 alone.',
         snippet: 'this_week_peak_p95=1.12s  last_week_peak_p95=1.05s  stddev=0.18s',
+        references: [REF.stripeStatus],
         evaluations: [{ hypothesisId: 'H3', relation: 'refutes', label: 'within variance' }],
       });
     },
@@ -272,6 +280,7 @@ export const INC_4127_STEPS: readonly InvestigationStep[] = [
         summary: '46 of 50 pool-holding threads are sleeping in RetryPolicy.backoff() inside OrderTransaction.commit().',
         snippet:
           '"http-nio-8080-exec-41" TIMED_WAITING\n  at RetryPolicy.backoff(RetryPolicy.java:88)\n  at PaymentCapture.captureWithRetry(PaymentCapture.java:57)\n  at OrderTransaction.commit(OrderTransaction.java:112)',
+        references: [REF.springTransactional],
         evaluations: [
           { hypothesisId: 'H5', relation: 'supports', label: 'retries hold connections' },
           { hypothesisId: 'H1', relation: 'supports' },
@@ -300,6 +309,7 @@ export const INC_4127_STEPS: readonly InvestigationStep[] = [
       agent.updateHypothesisStatus('H5', 'validated', {
         confidence: 88,
         summary: 'Root cause: v2.31 retries payment capture inside the order transaction, pinning pool connections during backoff.',
+        references: [REF.springTransactional, REF.hikariSettings],
       });
     },
   },
