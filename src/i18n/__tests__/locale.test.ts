@@ -1,0 +1,178 @@
+import { describe, expect, it } from 'vitest';
+import { INC_4127_STEPS, SCENARIO_INCIDENT, ScenarioController } from '../../agent/scenarioRunner';
+import { sampleGraph } from '../../data/sampleGraph';
+import { applyFilter, createDefaultFilter } from '../../graph/filter';
+import { localizeGraph, localizeText, localizedSearchText } from '../demoContent';
+import {
+  DEFAULT_LOCALE,
+  LOCALE_STORAGE_KEY,
+  applyDocumentLocale,
+  loadLocale,
+  saveLocale,
+  type Locale,
+  type LocaleStorage,
+} from '../locale';
+import { MESSAGES } from '../messages';
+
+function memoryStorage(initial: Record<string, string> = {}): LocaleStorage & { data: Record<string, string> } {
+  const data = { ...initial };
+  return {
+    data,
+    getItem: (key) => (Object.hasOwn(data, key) ? (data[key] ?? null) : null),
+    setItem: (key, value) => {
+      data[key] = String(value);
+    },
+  };
+}
+
+function throwingStorage(): LocaleStorage {
+  const fail = () => {
+    throw new DOMException('The operation is insecure.', 'SecurityError');
+  };
+  return { getItem: fail, setItem: fail };
+}
+
+describe('loadLocale', () => {
+  it('defaults to Japanese', () => {
+    expect(DEFAULT_LOCALE).toBe('ja');
+  });
+
+  it('returns ja when storage is empty', () => {
+    expect(loadLocale(memoryStorage())).toBe('ja');
+  });
+
+  it.each(['', 'fr', 'EN', 'ja-JP', 'null'])('returns ja for the invalid stored value %j', (value) => {
+    expect(loadLocale(memoryStorage({ [LOCALE_STORAGE_KEY]: value }))).toBe('ja');
+  });
+
+  it('returns ja when no storage is available', () => {
+    expect(loadLocale(undefined)).toBe('ja');
+  });
+
+  it('does not throw in the Node test environment with the default storage', () => {
+    expect(() => loadLocale()).not.toThrow();
+    expect(() => saveLocale('en')).not.toThrow();
+  });
+});
+
+describe('saveLocale', () => {
+  it.each<Locale>(['en', 'ja'])('round-trips %s', (locale) => {
+    const storage = memoryStorage();
+    expect(saveLocale(locale, storage)).toBe(true);
+    expect(storage.data[LOCALE_STORAGE_KEY]).toBe(locale);
+    expect(loadLocale(storage)).toBe(locale);
+  });
+
+  it('overwrites a previous choice', () => {
+    const storage = memoryStorage();
+    saveLocale('en', storage);
+    saveLocale('ja', storage);
+    expect(loadLocale(storage)).toBe('ja');
+  });
+});
+
+describe('restricted storage', () => {
+  it('falls back to ja when reading throws a SecurityError', () => {
+    expect(loadLocale(throwingStorage())).toBe('ja');
+  });
+
+  it('reports failure instead of throwing when writing throws', () => {
+    expect(saveLocale('en', throwingStorage())).toBe(false);
+    expect(saveLocale('en', undefined)).toBe(false);
+  });
+});
+
+describe('applyDocumentLocale', () => {
+  it('sets <html lang>', () => {
+    const doc = { documentElement: { lang: 'en' } } as unknown as Document;
+    applyDocumentLocale('ja', doc);
+    expect(doc.documentElement.lang).toBe('ja');
+    applyDocumentLocale('en', doc);
+    expect(doc.documentElement.lang).toBe('en');
+  });
+
+  it('is a no-op without a document', () => {
+    expect(() => applyDocumentLocale('ja', undefined)).not.toThrow();
+  });
+});
+
+describe('messages', () => {
+  it('uses the agreed Japanese labels', () => {
+    expect(MESSAGES.ja.relation).toEqual({ suggests: '示唆', derives: '派生', supports: '支持', refutes: '反証' });
+    expect(MESSAGES.ja.header.brandSub).toBe('仮説 DAG');
+    expect(MESSAGES.en.header.brandSub).toBe('Hypothesis DAG');
+  });
+});
+
+describe('demo content localization', () => {
+  it('translates known demo text in ja and passes it through in en', () => {
+    expect(localizeText(SCENARIO_INCIDENT.title, 'ja')).toBe('チェックアウト API レイテンシ悪化');
+    expect(localizeText(SCENARIO_INCIDENT.title, 'en')).toBe(SCENARIO_INCIDENT.title);
+  });
+
+  it('leaves text from other agents untouched', () => {
+    expect(localizeText('Kafka consumer lag on payments', 'ja')).toBe('Kafka consumer lag on payments');
+    expect(localizeText(undefined, 'ja')).toBeUndefined();
+    expect(localizeText('toString', 'ja')).toBe('toString');
+  });
+
+  it('covers every static sample title, summary and edge label', () => {
+    const ja = localizeGraph(sampleGraph, 'ja');
+    for (const node of Object.values(sampleGraph.nodes)) {
+      expect(ja.nodes[node.id]?.title, node.id).not.toBe(node.title);
+      if (node.summary) expect(ja.nodes[node.id]?.summary, node.id).not.toBe(node.summary);
+    }
+    for (const edge of Object.values(sampleGraph.edges)) {
+      if (edge.label) expect(ja.edges[edge.id]?.label, edge.id).not.toBe(edge.label);
+    }
+    expect(localizeGraph(sampleGraph, 'en')).toBe(sampleGraph);
+  });
+
+  it('covers every streamed scenario node, edge label and step title', () => {
+    const controller = new ScenarioController();
+    const titles = new Set<string>();
+    const add = (text: string | undefined) => {
+      if (text) titles.add(text);
+    };
+    for (const result of controller.runAll()) {
+      add(result.step.title);
+      for (const event of result.events) {
+        if (event.type === 'node_added') {
+          add(event.payload.node.title);
+          add(event.payload.node.summary);
+        } else if (event.type === 'node_updated') {
+          add(event.payload.node.summary);
+        } else if (event.type === 'status_changed') {
+          add(event.payload.summary);
+        } else if (event.type === 'edge_added') {
+          add(event.payload.edge.label);
+        }
+      }
+    }
+    expect(titles.size).toBeGreaterThan(INC_4127_STEPS.length);
+    const missing = [...titles].filter((text) => localizeText(text, 'ja') === text);
+    expect(missing).toEqual([]);
+  });
+});
+
+describe('localized filter search', () => {
+  const search = (term: string, locale: Locale) =>
+    applyFilter(sampleGraph, { ...createDefaultFilter(), search: term }, (n) => localizedSearchText(n, locale))
+      .nodes.map((n) => n.id)
+      .sort();
+
+  it('matches Japanese keywords in ja', () => {
+    expect(search('コネクションプール', 'ja')).toEqual(['H1']);
+    expect(search('スタンピード', 'ja')).toContain('H2');
+  });
+
+  it('still matches the English originals in ja', () => {
+    expect(search('connection pool', 'ja')).toEqual(['H1']);
+    expect(search('stampede', 'ja')).toContain('H2');
+  });
+
+  it('matches English keywords in en and ignores Japanese ones', () => {
+    expect(search('connection pool', 'en')).toEqual(['H1']);
+    expect(search('コネクションプール', 'en')).toEqual([]);
+  });
+});

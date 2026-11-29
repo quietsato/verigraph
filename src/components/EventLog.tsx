@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
 import { X } from 'lucide-react';
 import type { GraphEvent } from '../domain/events';
+import { useI18n } from '../i18n/I18nContext';
 import { formatEventTime, summarizeEvent } from './eventSummary';
 import { EVENT_TYPE_META } from './presentation';
 
@@ -15,23 +16,24 @@ interface EventLogProps {
 }
 
 export function EventLog({ events, received, ignored, selectedId, onSelectNode, onClose }: EventLogProps) {
+  const { t, content: localize } = useI18n();
   return (
-    <section className="event-log" aria-label="Event log">
+    <section className="event-log" aria-label={t.eventLog.region}>
       <header className="event-log-header">
-        <span className="event-log-title">Event stream</span>
+        <span className="event-log-title">{t.eventLog.title}</span>
         <span className="event-log-meta">
-          {received} received · {ignored} ignored · showing latest {events.length}
+          {t.eventLog.meta(received, ignored, events.length)}
         </span>
-        <button type="button" className="icon-btn" onClick={onClose} aria-label="Close event log">
+        <button type="button" className="icon-btn" onClick={onClose} aria-label={t.eventLog.close}>
           <X size={14} />
         </button>
       </header>
       {events.length === 0 ? (
-        <p className="event-log-empty">No events yet. Press Play or Step to drive the investigation.</p>
+        <p className="event-log-empty">{t.eventLog.empty}</p>
       ) : (
         <ol className="event-log-list">
           {events.map((event) => {
-            const { text, nodeId } = summarizeEvent(event);
+            const { text, nodeId } = summarizeEvent(event, t, localize);
             const meta = EVENT_TYPE_META[event.type];
             const content = (
               <>
@@ -52,7 +54,7 @@ export function EventLog({ events, received, ignored, selectedId, onSelectNode, 
                     type="button"
                     className={`event-row is-clickable ${nodeId === selectedId ? 'is-selected' : ''}`}
                     onClick={() => onSelectNode(nodeId)}
-                    title={`Select ${nodeId}`}
+                    title={t.eventLog.select(nodeId)}
                   >
                     {content}
                   </button>

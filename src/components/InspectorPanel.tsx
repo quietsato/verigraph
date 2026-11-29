@@ -20,7 +20,8 @@ import {
 } from '../domain/types';
 import type { GraphStats } from '../graph/filter';
 import { ConfidenceBar, StatusBadge } from './DagNode';
-import { KIND_META, RELATION_META, SEVERITY_META, STATUS_META } from './presentation';
+import { useI18n } from '../i18n/I18nContext';
+import { KIND_META, RELATION_META } from './presentation';
 
 interface InspectorPanelProps {
   graph: HypothesisGraph;
@@ -31,10 +32,11 @@ interface InspectorPanelProps {
 }
 
 export function InspectorPanel({ graph, stats, selectedId, visibleIds, onSelect }: InspectorPanelProps) {
+  const { t } = useI18n();
   const node = selectedId ? graph.nodes[selectedId] : undefined;
 
   return (
-    <aside className="inspector" aria-label="Node inspector">
+    <aside className="inspector" aria-label={t.inspector.panel}>
       <GraphSummary stats={stats} />
       {node ? (
         <NodeDetails
@@ -52,32 +54,27 @@ export function InspectorPanel({ graph, stats, selectedId, visibleIds, onSelect 
   );
 }
 
-const KIND_PLURAL = {
-  symptom: 'Symptoms',
-  hypothesis: 'Hypotheses',
-  evidence: 'Evidence',
-} as const;
-
 function GraphSummary({ stats }: { stats: GraphStats }) {
+  const { t } = useI18n();
   const total = NODE_KINDS.reduce((sum, k) => sum + stats.kinds[k], 0);
   const hypotheses = stats.kinds.hypothesis || 1;
   return (
     <section className="graph-summary">
       <div className="summary-stats">
-        <Stat label="Nodes" value={total} />
+        <Stat label={t.inspector.nodes} value={total} />
         {NODE_KINDS.map((k) => (
-          <Stat key={k} label={KIND_PLURAL[k]} value={stats.kinds[k]} accent={KIND_META[k].color} />
+          <Stat key={k} label={t.kindPlural[k]} value={stats.kinds[k]} accent={KIND_META[k].color} />
         ))}
-        <Stat label="Edges" value={stats.edges} />
+        <Stat label={t.inspector.edges} value={stats.edges} />
       </div>
-      <div className="status-distribution" aria-label="Hypothesis status distribution">
+      <div className="status-distribution" aria-label={t.inspector.distribution}>
         {HYPOTHESIS_STATUSES.map((s) =>
           stats.statuses[s] > 0 ? (
             <span
               key={s}
               className={`status-segment status-${s}`}
               style={{ flexGrow: stats.statuses[s] / hypotheses }}
-              title={`${STATUS_META[s].label}: ${stats.statuses[s]}`}
+              title={`${t.status[s]}: ${stats.statuses[s]}`}
             />
           ) : null,
         )}
@@ -98,16 +95,14 @@ function Stat({ label, value, accent }: { label: string; value: number; accent?:
 }
 
 function EmptyState() {
+  const { t } = useI18n();
   return (
     <div className="inspector-empty">
       <div className="inspector-empty-icon">
         <MousePointerClick size={22} />
       </div>
-      <p className="inspector-empty-title">Select a node to inspect</p>
-      <p className="inspector-empty-hint">
-        Click any symptom, hypothesis, or evidence node to see its query, raw output, and how it
-        connects to the rest of the investigation.
-      </p>
+      <p className="inspector-empty-title">{t.inspector.emptyTitle}</p>
+      <p className="inspector-empty-hint">{t.inspector.emptyHint}</p>
       <ul className="legend">
         {(['suggests', 'derives', 'supports', 'refutes'] as const).map((r) => (
           <li key={r}>
@@ -115,7 +110,7 @@ function EmptyState() {
               className={`legend-line ${RELATION_META[r].dashed ? 'is-dashed' : ''}`}
               style={{ borderColor: RELATION_META[r].color }}
             />
-            <span style={{ color: RELATION_META[r].color }}>{RELATION_META[r].label}</span>
+            <span style={{ color: RELATION_META[r].color }}>{t.relation[r]}</span>
           </li>
         ))}
       </ul>
@@ -132,6 +127,7 @@ interface NodeDetailsProps {
 }
 
 function NodeDetails({ graph, node, hidden, visibleIds, onSelect }: NodeDetailsProps) {
+  const { t } = useI18n();
   const meta = KIND_META[node.kind];
   const Icon = meta.icon;
   const allEdges = Object.values(graph.edges);
@@ -146,11 +142,11 @@ function NodeDetails({ graph, node, hidden, visibleIds, onSelect }: NodeDetailsP
         <div className="inspector-header-row">
           <span className={`kind-badge kind-${node.kind}`}>
             <Icon size={12} strokeWidth={2.25} />
-            {meta.label}
+            {t.kind[node.kind]}
           </span>
           <code className="inspector-id">{node.id}</code>
           <span className="dag-node-spacer" />
-          <button type="button" className="icon-btn" aria-label="Close inspector" onClick={() => onSelect(null)}>
+          <button type="button" className="icon-btn" aria-label={t.inspector.close} onClick={() => onSelect(null)}>
             <X size={14} />
           </button>
         </div>
@@ -159,18 +155,18 @@ function NodeDetails({ graph, node, hidden, visibleIds, onSelect }: NodeDetailsP
         </h2>
         {hidden && (
           <p className="hidden-note">
-            <EyeOff size={12} /> Hidden by current filters
+            <EyeOff size={12} /> {t.inspector.hidden}
           </p>
         )}
 
         <dl className="meta-grid">
           {node.kind === 'hypothesis' && (
             <>
-              <dt>Status</dt>
+              <dt>{t.inspector.status}</dt>
               <dd>
                 <StatusBadge status={node.status} />
               </dd>
-              <dt>Confidence</dt>
+              <dt>{t.inspector.confidence}</dt>
               <dd>
                 <ConfidenceBar value={node.confidence} />
               </dd>
@@ -178,35 +174,35 @@ function NodeDetails({ graph, node, hidden, visibleIds, onSelect }: NodeDetailsP
           )}
           {node.kind === 'symptom' && node.severity && (
             <>
-              <dt>Severity</dt>
+              <dt>{t.inspector.severity}</dt>
               <dd>
                 <span className={`severity-pill severity-${node.severity}`}>
-                  {SEVERITY_META[node.severity].label}
+                  {t.severity[node.severity]}
                 </span>
               </dd>
             </>
           )}
           {node.kind !== 'hypothesis' && node.source && (
             <>
-              <dt>Source</dt>
+              <dt>{t.inspector.source}</dt>
               <dd>
                 <span className="source-tag">{node.source}</span>
               </dd>
             </>
           )}
-          <dt>Updated</dt>
+          <dt>{t.inspector.updated}</dt>
           <dd className="mono-muted">{formatTime(node.updatedAt)}</dd>
         </dl>
       </header>
 
       {node.summary && (
-        <Section icon={<FileText size={13} />} title="Summary">
+        <Section icon={<FileText size={13} />} title={t.inspector.summary}>
           <p className="summary-text">{node.summary}</p>
         </Section>
       )}
 
       {node.query && (
-        <Section icon={<Workflow size={13} />} title="Query" action={<CopyButton text={node.query} />}>
+        <Section icon={<Workflow size={13} />} title={t.inspector.query} action={<CopyButton text={node.query} />}>
           <pre className="code-block code-query">
             <code>{node.query}</code>
           </pre>
@@ -214,17 +210,17 @@ function NodeDetails({ graph, node, hidden, visibleIds, onSelect }: NodeDetailsP
       )}
 
       {node.snippet && (
-        <Section icon={<ScrollText size={13} />} title="Output" action={<CopyButton text={node.snippet} />}>
+        <Section icon={<ScrollText size={13} />} title={t.inspector.output} action={<CopyButton text={node.snippet} />}>
           <pre className="code-block code-snippet">
             <code>{node.snippet}</code>
           </pre>
         </Section>
       )}
 
-      <Section icon={<ArrowLeft size={13} />} title={`Incoming (${incoming.length})`}>
+      <Section icon={<ArrowLeft size={13} />} title={t.inspector.incoming(incoming.length)}>
         <EdgeList edges={incoming} graph={graph} side="source" visibleIds={visibleIds} onSelect={onSelect} />
       </Section>
-      <Section icon={<ArrowRight size={13} />} title={`Outgoing (${outgoing.length})`}>
+      <Section icon={<ArrowRight size={13} />} title={t.inspector.outgoing(outgoing.length)}>
         <EdgeList edges={outgoing} graph={graph} side="target" visibleIds={visibleIds} onSelect={onSelect} />
       </Section>
     </div>
@@ -270,7 +266,8 @@ function EdgeList({
   visibleIds: ReadonlySet<string>;
   onSelect: (id: string) => void;
 }) {
-  if (edges.length === 0) return <p className="muted-note">None</p>;
+  const { t } = useI18n();
+  if (edges.length === 0) return <p className="muted-note">{t.inspector.none}</p>;
   return (
     <ul className="edge-list">
       {edges.map((edge) => {
@@ -284,7 +281,7 @@ function EdgeList({
               className={`edge-item ${visibleIds.has(other.id) ? '' : 'is-hidden'}`}
               onClick={() => onSelect(other.id)}
             >
-              <span className={`relation-badge relation-${edge.relation}`}>{RELATION_META[edge.relation].label}</span>
+              <span className={`relation-badge relation-${edge.relation}`}>{t.relation[edge.relation]}</span>
               <span className={`edge-item-kind kind-${other.kind}`}>
                 <OtherIcon size={12} />
               </span>
@@ -304,6 +301,7 @@ function EdgeList({
 }
 
 function CopyButton({ text }: { text: string }) {
+  const { t } = useI18n();
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -324,7 +322,7 @@ function CopyButton({ text }: { text: string }) {
   return (
     <button type="button" className={`copy-btn ${copied ? 'is-copied' : ''}`} onClick={() => void copy()}>
       {copied ? <Check size={12} /> : <Copy size={12} />}
-      {copied ? 'Copied' : 'Copy'}
+      {copied ? t.inspector.copied : t.inspector.copy}
     </button>
   );
 }

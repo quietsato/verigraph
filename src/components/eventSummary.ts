@@ -1,5 +1,5 @@
 import type { GraphEvent } from '../domain/events';
-import { STATUS_META } from './presentation';
+import type { Messages } from '../i18n/messages';
 
 export interface EventSummary {
   /** Short human-readable description of what the event touched. */
@@ -8,31 +8,39 @@ export interface EventSummary {
   nodeId?: string;
 }
 
-export function summarizeEvent(event: GraphEvent): EventSummary {
+/** Localizes free text carried by an event; identity for unknown text. */
+export type ContentLocalizer = (text: string) => string;
+
+export function summarizeEvent(
+  event: GraphEvent,
+  t: Messages,
+  content: ContentLocalizer = (text) => text,
+): EventSummary {
   switch (event.type) {
     case 'snapshot': {
       const { nodes, edges } = event.payload.graph;
-      return { text: `${Object.keys(nodes).length} nodes · ${Object.keys(edges).length} edges · v${event.version}` };
+      return { text: t.events.snapshot(Object.keys(nodes).length, Object.keys(edges).length, event.version) };
     }
     case 'node_added': {
       const { node } = event.payload;
-      return { text: `${node.id} · ${node.title}`, nodeId: node.id };
+      return { text: `${node.id} · ${content(node.title)}`, nodeId: node.id };
     }
     case 'node_updated': {
       const { nodeId, patch } = event.payload;
+      // Patch keys are field names from the wire format, kept verbatim for engineers.
       const fields = Object.keys(patch);
-      return { text: `${nodeId} · ${fields.length > 0 ? fields.join(', ') : 'updated'}`, nodeId };
+      return { text: `${nodeId} · ${fields.length > 0 ? fields.join(', ') : t.events.updated}`, nodeId };
     }
     case 'status_changed': {
       const { hypothesisId, previousStatus, status, confidence } = event.payload;
       return {
-        text: `${hypothesisId} · ${STATUS_META[previousStatus].label} → ${STATUS_META[status].label} · ${confidence}%`,
+        text: `${hypothesisId} · ${t.status[previousStatus]} → ${t.status[status]} · ${confidence}%`,
         nodeId: hypothesisId,
       };
     }
     case 'edge_added': {
       const { edge } = event.payload;
-      return { text: `${edge.source} —${edge.relation}→ ${edge.target}`, nodeId: edge.target };
+      return { text: `${edge.source} —${t.relation[edge.relation]}→ ${edge.target}`, nodeId: edge.target };
     }
     case 'edge_removed':
       return { text: event.payload.edgeId };

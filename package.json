@@ -8,7 +8,9 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "mcp": "node scripts/verigraph-mcp.mjs",
+    "cli": "node scripts/verigraph-cli.mjs"
   },
   "dependencies": {
     "@xyflow/react": "^13.0.3",

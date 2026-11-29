@@ -383,6 +383,15 @@ export class ScenarioController {
     return results;
   }
 
+  /**
+   * Moves the store clock to `at`. Used when something other than a scenario
+   * step (e.g. an external investigation agent) mutates the graph, so its
+   * events carry real timestamps instead of the last scenario step's time.
+   */
+  setClock(at: Timestamp): void {
+    this.#clock = at;
+  }
+
   /** Empties the graph, rewinds to the first step and emits a `snapshot`. */
   reset(): SnapshotEvent {
     this.#index = 0;

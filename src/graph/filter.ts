@@ -33,18 +33,23 @@ export function isDefaultFilter(filter: GraphFilter): boolean {
   );
 }
 
-export function matchesSearch(node: GraphNode, search: string): boolean {
+/**
+ * Supplies additional searchable text per node, e.g. a localized title, so the
+ * filter stays independent of how the UI renders a node.
+ */
+export type SearchTextProvider = (node: GraphNode) => readonly string[];
+
+export function matchesSearch(node: GraphNode, search: string, extraText?: SearchTextProvider): boolean {
   const needle = search.trim().toLowerCase();
   if (!needle) return true;
-  return [node.id, node.title, node.summary, node.query].some(
-    (field) => field !== undefined && field.toLowerCase().includes(needle),
-  );
+  const fields = [node.id, node.title, node.summary, node.query, ...(extraText?.(node) ?? [])];
+  return fields.some((field) => field !== undefined && field.toLowerCase().includes(needle));
 }
 
-export function isNodeVisible(node: GraphNode, filter: GraphFilter): boolean {
+export function isNodeVisible(node: GraphNode, filter: GraphFilter, extraText?: SearchTextProvider): boolean {
   if (!filter.kinds[node.kind]) return false;
   if (node.kind === 'hypothesis' && !filter.statuses[node.status]) return false;
-  return matchesSearch(node, filter.search);
+  return matchesSearch(node, filter.search, extraText);
 }
 
 export interface VisibleGraph {
@@ -53,8 +58,12 @@ export interface VisibleGraph {
   edges: GraphEdge[];
 }
 
-export function applyFilter(graph: HypothesisGraph, filter: GraphFilter): VisibleGraph {
-  const nodes = Object.values(graph.nodes).filter((n) => isNodeVisible(n, filter));
+export function applyFilter(
+  graph: HypothesisGraph,
+  filter: GraphFilter,
+  extraText?: SearchTextProvider,
+): VisibleGraph {
+  const nodes = Object.values(graph.nodes).filter((n) => isNodeVisible(n, filter, extraText));
   const visibleIds = new Set(nodes.map((n) => n.id));
   const edges = Object.values(graph.edges).filter(
     (e) => visibleIds.has(e.source) && visibleIds.has(e.target),

@@ -2,21 +2,16 @@ import { FastForward, Pause, Play, RotateCcw, ScrollText, StepForward } from 'lu
 import type { ScenarioStatus } from '../sse/protocol';
 import { STREAM_MODES, type StreamMode } from '../sse/streamMode';
 import type { PlaybackControls, StreamConnection } from '../sse/useGraphStream';
+import { useI18n } from '../i18n/I18nContext';
 import { phaseLabel } from './presentation';
 
-const MODE_LABEL: Record<StreamMode, string> = {
-  live: 'Live SSE',
-  mock: 'Local Mock',
-  static: 'Static Sample',
-};
-
-const CONNECTION_META: Record<StreamConnection, { label: string; tone: 'ok' | 'warn' | 'off' | 'error' }> = {
-  connected: { label: 'SSE Connected', tone: 'ok' },
-  connecting: { label: 'Connecting', tone: 'warn' },
-  reconnecting: { label: 'Reconnecting', tone: 'warn' },
-  disconnected: { label: 'Disconnected', tone: 'error' },
-  local: { label: 'In-browser', tone: 'ok' },
-  static: { label: 'Static', tone: 'off' },
+const CONNECTION_TONE: Record<StreamConnection, 'ok' | 'warn' | 'off' | 'error'> = {
+  connected: 'ok',
+  connecting: 'warn',
+  reconnecting: 'warn',
+  disconnected: 'error',
+  local: 'ok',
+  static: 'off',
 };
 
 interface StreamBarProps {
@@ -46,7 +41,8 @@ export function StreamBar({
   onModeChange,
   onToggleLog,
 }: StreamBarProps) {
-  const conn = CONNECTION_META[connection];
+  const { t, content } = useI18n();
+  const tone = CONNECTION_TONE[connection];
   const streaming = mode !== 'static';
   const ready = status !== null && !busy && (mode === 'mock' || connection === 'connected');
   const playing = status?.playing ?? false;
@@ -54,8 +50,8 @@ export function StreamBar({
   const progress = status?.progress;
 
   return (
-    <div className="stream-bar" role="toolbar" aria-label="Stream and playback">
-      <div className="segmented" role="tablist" aria-label="Data source">
+    <div className="stream-bar" role="toolbar" aria-label={t.stream.toolbar}>
+      <div className="segmented" role="tablist" aria-label={t.stream.dataSource}>
         {STREAM_MODES.map((m) => (
           <button
             key={m}
@@ -65,24 +61,24 @@ export function StreamBar({
             className={mode === m ? 'is-on' : ''}
             onClick={() => onModeChange(m)}
           >
-            {MODE_LABEL[m]}
+            {t.stream.mode[m]}
           </button>
         ))}
       </div>
 
-      <span className={`conn-badge tone-${conn.tone}`} role="status" title={streaming && status ? `${status.clients} SSE client(s)` : undefined}>
+      <span className={`conn-badge tone-${tone}`} role="status" title={streaming && status ? t.stream.clients(status.clients) : undefined}>
         <span className="conn-dot" />
-        {conn.label}
+        {t.stream.connection[connection]}
       </span>
 
       {streaming && (
         <>
           <div className="filter-divider" />
-          <div className="playback" role="group" aria-label="Playback">
+          <div className="playback" role="group" aria-label={t.stream.playback}>
             {playing ? (
               <button type="button" className="btn btn-primary" onClick={controls.pause} disabled={!ready}>
                 <Pause size={13} />
-                Pause
+                {t.stream.pause}
               </button>
             ) : (
               <button
@@ -90,31 +86,31 @@ export function StreamBar({
                 className="btn btn-primary"
                 onClick={controls.play}
                 disabled={!ready}
-                title={complete ? 'Replay from the first step' : 'Play the scenario'}
+                title={complete ? t.stream.replayTitle : t.stream.playTitle}
               >
                 <Play size={13} />
-                {complete ? 'Replay' : 'Play'}
+                {complete ? t.stream.replay : t.stream.play}
               </button>
             )}
             <button type="button" className="btn" onClick={controls.step} disabled={!ready || playing || complete}>
               <StepForward size={13} />
-              Step
+              {t.stream.step}
             </button>
             <button type="button" className="btn" onClick={controls.runAll} disabled={!ready || complete}>
               <FastForward size={13} />
-              Run All
+              {t.stream.runAll}
             </button>
             <button type="button" className="btn" onClick={controls.reset} disabled={!ready || (progress?.completed ?? 0) === 0}>
               <RotateCcw size={13} />
-              Reset
+              {t.stream.reset}
             </button>
           </div>
           {progress && (
-            <span className="step-badge" title={progress.nextStep ? `Next: ${progress.nextStep.title}` : 'Scenario complete'}>
+            <span className="step-badge" title={progress.nextStep ? t.stream.nextStep(content(progress.nextStep.title)) : t.stream.complete}>
               <span className="step-count">
                 {progress.completed}/{progress.total}
               </span>
-              {progress.phase && <span className="step-phase">{phaseLabel(progress.phase)}</span>}
+              {progress.phase && <span className="step-phase">{phaseLabel(progress.phase, t)}</span>}
               <span className="step-track" aria-hidden>
                 <span style={{ width: `${(progress.completed / Math.max(progress.total, 1)) * 100}%` }} />
               </span>
@@ -137,11 +133,11 @@ export function StreamBar({
           className={`btn btn-ghost ${logOpen ? 'is-active' : ''}`}
           aria-pressed={logOpen}
           onClick={onToggleLog}
-          title={ignored > 0 ? `${ignored} duplicate/stale event(s) ignored by the reducer` : 'Show received events'}
+          title={ignored > 0 ? t.stream.ignoredTitle(ignored) : t.stream.showEventsTitle}
         >
           <ScrollText size={13} />
-          Events ({received})
-          {ignored > 0 && <span className="chip-count">{ignored} dup</span>}
+          {t.stream.events(received)}
+          {ignored > 0 && <span className="chip-count">{t.stream.duplicates(ignored)}</span>}
         </button>
       )}
     </div>

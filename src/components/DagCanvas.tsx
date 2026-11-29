@@ -12,6 +12,7 @@ import {
   type NodeTypes,
 } from '@xyflow/react';
 import type { GraphEdge, GraphNode } from '../domain/types';
+import { useI18n } from '../i18n/I18nContext';
 import { HANDLE_IDS, flowEndpoints, type LayoutDirection } from '../graph/direction';
 import { NODE_SIZE, computeElkLayout, type Point } from '../layout/elkLayout';
 import { DagNode, type DagFlowNode } from './DagNode';
@@ -41,6 +42,7 @@ interface LayoutSnapshot {
 
 export function DagCanvas({ nodes, edges, direction, selectedId, onSelect, hideEmptyHint = false }: DagCanvasProps) {
   const { fitView } = useReactFlow();
+  const { t } = useI18n();
   const [layout, setLayout] = useState<LayoutSnapshot | null>(null);
   const [layoutError, setLayoutError] = useState<string | null>(null);
 
@@ -118,7 +120,7 @@ export function DagCanvas({ nodes, edges, direction, selectedId, onSelect, hideE
         sourceHandle: handles.source,
         targetHandle: handles.target,
         type: 'default',
-        label: edge.label ?? meta.label,
+        label: edge.label ?? t.relation[edge.relation],
         ...(reversed ? { markerStart: marker } : { markerEnd: marker }),
         animated: touchesSelection && !meta.dashed,
         selectable: false,
@@ -136,7 +138,7 @@ export function DagCanvas({ nodes, edges, direction, selectedId, onSelect, hideE
         zIndex: touchesSelection ? 10 : 0,
       };
     });
-  }, [layout, selectedId]);
+  }, [layout, selectedId, t]);
 
   const handleNodeClick = useCallback<NodeMouseHandler>(
     (_event, node) => onSelect(node.id),
@@ -176,13 +178,13 @@ export function DagCanvas({ nodes, edges, direction, selectedId, onSelect, hideE
 
       {layout && layout.nodes.length === 0 && !hideEmptyHint && (
         <div className="canvas-overlay">
-          <p className="canvas-overlay-title">No nodes match the current filters</p>
-          <p className="canvas-overlay-hint">Adjust status, kind, or search — or reset filters.</p>
+          <p className="canvas-overlay-title">{t.canvas.noMatchTitle}</p>
+          <p className="canvas-overlay-hint">{t.canvas.noMatchHint}</p>
         </div>
       )}
       {layoutError && (
         <div className="canvas-overlay is-error">
-          <p className="canvas-overlay-title">Layout failed</p>
+          <p className="canvas-overlay-title">{t.canvas.layoutFailed}</p>
           <p className="canvas-overlay-hint">{layoutError}</p>
         </div>
       )}

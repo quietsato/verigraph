@@ -179,6 +179,14 @@ export class InvestigationAgent {
     return this.#store.updateNode(id, patch) as HypothesisNode;
   }
 
+  /**
+   * Edits content fields of any node without touching hypothesis status.
+   * Which keys are allowed depends on the node kind (see `NodePatch`).
+   */
+  updateNode(id: string, patch: NodePatch): GraphNode {
+    return this.#store.updateNode(id, defined(patch));
+  }
+
   linkNodes(input: LinkNodesInput): GraphEdge {
     const edge = this.#buildEdge(input, new Set());
     return this.#store.addEdge(edge);

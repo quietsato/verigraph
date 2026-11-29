@@ -21,7 +21,7 @@ function mount(server: ViteDevServer | PreviewServer, options: VerigraphSsePlugi
   // own middlewares, e.g. the SPA fallback.
   server.middlewares.use(runtime.middleware);
   server.httpServer?.once('close', () => runtime.dispose());
-  server.config.logger.info(`[verigraph-sse] ${label}: SSE stream at /api/events, playback API at /api/scenario/*`, {
+  server.config.logger.info(`[verigraph-sse] ${label}: SSE stream at /api/events, playback API at /api/scenario/*, graph API at /api/graph/*, MCP at /mcp`, {
     timestamp: true,
   });
 }

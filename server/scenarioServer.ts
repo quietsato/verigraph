@@ -8,6 +8,10 @@ import {
   type StartRequest,
   type StepResponse,
 } from '../src/sse/protocol';
+import { createGraphApi, isGraphApiPath } from './graphApi';
+import type { GraphContext } from './graphOperations';
+import { HttpError, readJsonObject, sendJson } from './http';
+import { MCP_PATH, createMcpHandler } from './mcpHandler';
 import { SseBroker, type SseBrokerOptions } from './sseBroker';
 
 /**
@@ -18,6 +22,10 @@ import { SseBroker, type SseBrokerOptions } from './sseBroker';
  *
  * Data flow is strictly one-way:
  * ScenarioController -> InvestigationAgent -> GraphStore -> SseBroker -> HTTP.
+ *
+ * External agents use the same path through `/api/graph/*` and `/mcp`:
+ * graph operations -> InvestigationAgent -> GraphStore -> SseBroker. They can
+ * only reach domain operations, never the broker or playback controls.
  */
 
 export interface ScenarioServerOptions {
@@ -34,7 +42,7 @@ export type NextFunction = (error?: unknown) => void;
 export interface ScenarioServer {
   readonly controller: ScenarioController;
   readonly broker: SseBroker;
-  /** Handles `/api/*` routes; calls `next()` for everything else. */
+  /** Handles `/api/*` and `/mcp`; calls `next()` for everything else. */
   middleware: (req: IncomingMessage, res: ServerResponse, next: NextFunction) => void;
   getStatus: () => ScenarioStatus;
   dispose: () => void;
@@ -46,41 +54,7 @@ const MAX_BODY_BYTES = 16 * 1024;
 
 const clampInterval = (ms: number): number => Math.min(MAX_INTERVAL_MS, Math.max(MIN_INTERVAL_MS, Math.round(ms)));
 
-class HttpError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-  ) {
-    super(message);
-  }
-}
-
-function sendJson(res: ServerResponse, status: number, body: unknown): void {
-  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-  res.end(JSON.stringify(body));
-}
-
-async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
-  let size = 0;
-  const chunks: Buffer[] = [];
-  for await (const chunk of req as AsyncIterable<Buffer>) {
-    size += chunk.length;
-    if (size > MAX_BODY_BYTES) throw new HttpError(413, 'Request body too large');
-    chunks.push(chunk);
-  }
-  const text = Buffer.concat(chunks).toString('utf8').trim();
-  if (!text) return {};
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    throw new HttpError(400, 'Invalid JSON body');
-  }
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-    throw new HttpError(400, 'JSON body must be an object');
-  }
-  return parsed as Record<string, unknown>;
-}
+const readJsonBody = (req: IncomingMessage) => readJsonObject(req, MAX_BODY_BYTES);
 
 export function createScenarioServer(options: ScenarioServerOptions = {}): ScenarioServer {
   const controller = options.controller ?? new ScenarioController();
@@ -127,6 +101,21 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     timer = setInterval(tick, intervalMs);
     timer.unref();
   };
+
+  const graphContext: GraphContext = {
+    agent: controller.agent,
+    store,
+    beforeWrite: () => {
+      pause();
+      controller.setClock(new Date().toISOString());
+    },
+    resetGraph: () => {
+      pause();
+      controller.reset();
+    },
+  };
+  const graphApi = createGraphApi(graphContext, log);
+  const mcp = createMcpHandler(graphContext, log);
 
   const routes: Record<string, { method: 'GET' | 'POST'; handle: (req: IncomingMessage, res: ServerResponse) => Promise<void> | void }> = {
     [API_PATHS.events]: { method: 'GET', handle: (req, res) => broker.handleStreamRequest(req, res) },
@@ -191,6 +180,17 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
 
   const middleware: ScenarioServer['middleware'] = (req, res, next) => {
     const pathname = new URL(req.url ?? '/', 'http://localhost').pathname;
+    const external = pathname === MCP_PATH ? mcp : isGraphApiPath(pathname) ? graphApi : null;
+    if (external) {
+      Promise.resolve()
+        .then(() => external(req, res, pathname))
+        .catch((error: unknown) => {
+          log(`${req.method} ${pathname} failed: ${error instanceof Error ? error.message : String(error)}`);
+          if (!res.headersSent) sendJson(res, 500, { error: 'Internal error' });
+          else if (!res.writableEnded) res.end();
+        });
+      return;
+    }
     const route = Object.hasOwn(routes, pathname) ? routes[pathname] : undefined;
     if (!route) {
       next();

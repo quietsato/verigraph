@@ -2,7 +2,8 @@ import { memo } from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import type { GraphNode, HypothesisNode } from '../domain/types';
 import { HANDLE_IDS, type LayoutDirection } from '../graph/direction';
-import { KIND_META, SEVERITY_META, STATUS_META, nodeSource } from './presentation';
+import { useI18n } from '../i18n/I18nContext';
+import { KIND_META, nodeSource } from './presentation';
 
 export type DagNodeData = {
   node: GraphNode;
@@ -14,18 +15,20 @@ export type DagNodeData = {
 export type DagFlowNode = Node<DagNodeData, 'dag'>;
 
 export function StatusBadge({ status }: { status: HypothesisNode['status'] }) {
+  const { t } = useI18n();
   return (
     <span className={`status-badge status-${status}`}>
       <span className="status-dot" />
-      {STATUS_META[status].label}
+      {t.status[status]}
     </span>
   );
 }
 
 export function ConfidenceBar({ value, compact = false }: { value: number; compact?: boolean }) {
+  const { t } = useI18n();
   const pct = Math.max(0, Math.min(100, Math.round(value)));
   return (
-    <div className={`confidence ${compact ? 'confidence-compact' : ''}`} title={`Confidence ${pct}%`}>
+    <div className={`confidence ${compact ? 'confidence-compact' : ''}`} title={t.confidenceTitle(pct)}>
       <div className="confidence-track">
         <div className="confidence-fill" style={{ width: `${pct}%` }} />
       </div>
@@ -36,6 +39,7 @@ export function ConfidenceBar({ value, compact = false }: { value: number; compa
 
 function DagNodeComponent({ data, selected }: NodeProps<DagFlowNode>) {
   const { node, direction, related } = data;
+  const { t } = useI18n();
   const meta = KIND_META[node.kind];
   const Icon = meta.icon;
   const source = nodeSource(node);
@@ -73,13 +77,13 @@ function DagNodeComponent({ data, selected }: NodeProps<DagFlowNode>) {
       <div className="dag-node-header">
         <span className="dag-node-kind">
           <Icon size={13} strokeWidth={2.25} />
-          {meta.label}
+          {t.kind[node.kind]}
         </span>
         <span className="dag-node-id">{node.id}</span>
         <span className="dag-node-spacer" />
         {node.kind === 'symptom' && node.severity && (
           <span className={`severity-pill severity-${node.severity}`}>
-            {SEVERITY_META[node.severity].label}
+            {t.severity[node.severity]}
           </span>
         )}
         {node.kind === 'hypothesis' && <StatusBadge status={node.status} />}

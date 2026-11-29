@@ -7,7 +7,8 @@ import {
 } from '../domain/types';
 import type { LayoutDirection } from '../graph/direction';
 import { isDefaultFilter, type GraphFilter, type GraphStats } from '../graph/filter';
-import { KIND_META, STATUS_META } from './presentation';
+import { useI18n } from '../i18n/I18nContext';
+import { KIND_META } from './presentation';
 
 interface FilterBarProps {
   filter: GraphFilter;
@@ -30,6 +31,7 @@ export function FilterBar({
   onFitView,
   onReset,
 }: FilterBarProps) {
+  const { t } = useI18n();
   const toggleStatus = (status: HypothesisStatus) =>
     onFilterChange({ ...filter, statuses: { ...filter.statuses, [status]: !filter.statuses[status] } });
 
@@ -40,9 +42,9 @@ export function FilterBar({
   const totalNodes = NODE_KINDS.reduce((sum, k) => sum + stats.kinds[k], 0);
 
   return (
-    <div className="filter-bar" role="toolbar" aria-label="Graph filters">
+    <div className="filter-bar" role="toolbar" aria-label={t.filter.toolbar}>
       <div className="filter-group">
-        <span className="filter-label">Kind</span>
+        <span className="filter-label">{t.filter.kind}</span>
         {NODE_KINDS.map((kind) => {
           const Icon = KIND_META[kind].icon;
           return (
@@ -54,7 +56,7 @@ export function FilterBar({
               onClick={() => toggleKind(kind)}
             >
               <Icon size={12} strokeWidth={2.25} />
-              {KIND_META[kind].label}
+              {t.kind[kind]}
               <span className="chip-count">{stats.kinds[kind]}</span>
             </button>
           );
@@ -64,7 +66,7 @@ export function FilterBar({
       <div className="filter-divider" />
 
       <div className="filter-group">
-        <span className="filter-label">Status</span>
+        <span className="filter-label">{t.filter.status}</span>
         {HYPOTHESIS_STATUSES.map((status) => (
           <button
             key={status}
@@ -75,7 +77,7 @@ export function FilterBar({
             disabled={!filter.kinds.hypothesis}
           >
             <span className="status-dot" />
-            {STATUS_META[status].label}
+            {t.status[status]}
             <span className="chip-count">{stats.statuses[status]}</span>
           </button>
         ))}
@@ -84,10 +86,10 @@ export function FilterBar({
           className={`btn btn-ghost ${hidingInvalidated ? 'is-active' : ''}`}
           aria-pressed={hidingInvalidated}
           onClick={() => toggleStatus('invalidated')}
-          title="Quickly hide ruled-out hypotheses"
+          title={t.filter.hideInvalidatedTitle}
         >
           <EyeOff size={13} />
-          Hide invalidated
+          {t.filter.hideInvalidated}
         </button>
       </div>
 
@@ -98,16 +100,16 @@ export function FilterBar({
           <Search size={13} />
           <input
             type="search"
-            placeholder="Search id, title, summary, query…"
+            placeholder={t.filter.searchPlaceholder}
             value={filter.search}
             onChange={(e) => onFilterChange({ ...filter, search: e.target.value })}
-            aria-label="Search nodes"
+            aria-label={t.filter.searchLabel}
           />
           {filter.search && (
             <button
               type="button"
               className="search-clear"
-              aria-label="Clear search"
+              aria-label={t.filter.clearSearch}
               onClick={() => onFilterChange({ ...filter, search: '' })}
             >
               <X size={12} />
@@ -115,13 +117,13 @@ export function FilterBar({
           )}
         </label>
 
-        <div className="segmented" role="group" aria-label="Layout direction">
+        <div className="segmented" role="group" aria-label={t.filter.direction}>
           <button
             type="button"
             className={direction === 'RIGHT' ? 'is-on' : ''}
             aria-pressed={direction === 'RIGHT'}
             onClick={() => onDirectionChange('RIGHT')}
-            title="Left → right"
+            title={t.filter.leftToRight}
           >
             <ArrowRight size={13} />
             LR
@@ -131,28 +133,28 @@ export function FilterBar({
             className={direction === 'DOWN' ? 'is-on' : ''}
             aria-pressed={direction === 'DOWN'}
             onClick={() => onDirectionChange('DOWN')}
-            title="Top → bottom"
+            title={t.filter.topToBottom}
           >
             <ArrowDown size={13} />
             TB
           </button>
         </div>
 
-        <button type="button" className="btn" onClick={onFitView} title="Fit graph to view">
+        <button type="button" className="btn" onClick={onFitView} title={t.filter.fitTitle}>
           <Maximize size={13} />
-          Fit
+          {t.filter.fit}
         </button>
         <button
           type="button"
           className="btn"
           onClick={onReset}
           disabled={isDefaultFilter(filter)}
-          title="Reset all filters"
+          title={t.filter.resetTitle}
         >
           <RotateCcw size={13} />
-          Reset
+          {t.filter.reset}
         </button>
-        <span className="visible-count" title="Visible nodes / total nodes">
+        <span className="visible-count" title={t.filter.visibleTitle}>
           {visibleCount}/{totalNodes}
         </span>
       </div>

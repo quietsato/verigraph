@@ -11,6 +11,8 @@ import { FilterBar } from './components/FilterBar';
 import { InspectorPanel } from './components/InspectorPanel';
 import { StreamBar } from './components/StreamBar';
 import { StreamEmptyState } from './components/StreamEmptyState';
+import { localizeEdge, localizeGraph, localizeNode, localizedSearchText } from './i18n/demoContent';
+import { LanguageToggle, useI18n } from './i18n/I18nContext';
 import { readModeFromUrl, writeModeToUrl, type StreamMode } from './sse/streamMode';
 import { useGraphStream } from './sse/useGraphStream';
 
@@ -22,10 +24,9 @@ export function App() {
   );
 }
 
-const MODE_META_LABEL: Record<StreamMode, string> = { live: 'live sse', mock: 'local mock', static: 'static sample' };
-
 function Workbench() {
   const { fitView } = useReactFlow();
+  const { locale, t, content } = useI18n();
   const [mode, setMode] = useState<StreamMode>(() => readModeFromUrl());
   const { graph, stream, received, ignored, connection, status, error, busy, controls } = useGraphStream(mode);
 
@@ -35,7 +36,16 @@ function Workbench() {
   const [logOpen, setLogOpen] = useState(false);
 
   const stats = useMemo(() => computeStats(graph), [graph]);
-  const visible = useMemo(() => applyFilter(graph, filter), [graph, filter]);
+  // Search runs on the original graph and also matches the localized demo
+  // text; the canvas and inspector then render the localized copy.
+  const visible = useMemo(() => {
+    const { nodes, edges } = applyFilter(graph, filter, (n) => localizedSearchText(n, locale));
+    return {
+      nodes: nodes.map((n) => localizeNode(n, locale)),
+      edges: edges.map((e) => localizeEdge(e, locale)),
+    };
+  }, [graph, filter, locale]);
+  const displayGraph = useMemo(() => localizeGraph(graph, locale), [graph, locale]);
   const visibleIds = useMemo(() => new Set(visible.nodes.map((n) => n.id)), [visible]);
   const nodeCount = Object.keys(graph.nodes).length;
 
@@ -74,17 +84,18 @@ function Workbench() {
             <GitFork size={16} strokeWidth={2.4} />
           </span>
           <span className="brand-name">Verigraph</span>
-          <span className="brand-sub">Hypothesis DAG</span>
+          <span className="brand-sub">{t.header.brandSub}</span>
         </div>
         <div className="incident">
           <span className="incident-id">{incident.id}</span>
-          <span className="incident-title">{incident.title}</span>
+          <span className="incident-title">{content(incident.title)}</span>
         </div>
         <div className="header-meta">
           <span className={`live-dot ${streaming && connection !== 'disconnected' ? 'is-live' : ''} ${status?.playing ? 'is-pulsing' : ''}`} />
-          {MODE_META_LABEL[mode]} · v{graph.version}
+          {t.header.modeMeta[mode]} · v{graph.version}
           {streaming && ` · seq ${stream.lastSeq}`}
         </div>
+        <LanguageToggle />
       </header>
 
       <StreamBar
@@ -127,6 +138,7 @@ function Workbench() {
               mode={mode}
               ready={ready}
               total={status?.progress.total ?? 0}
+              incidentId={incident.id}
               controls={controls}
               onSwitchToStatic={() => handleModeChange('static')}
             />
@@ -143,7 +155,7 @@ function Workbench() {
           )}
         </div>
         <InspectorPanel
-          graph={graph}
+          graph={displayGraph}
           stats={stats}
           selectedId={selectedId}
           visibleIds={visibleIds}
