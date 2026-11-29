@@ -1,0 +1,368 @@
+import {
+  DagValidationError,
+  assertValidEdgeAddition,
+  assertValidGraph,
+  assertValidNodeAddition,
+  validateNode,
+} from './dagValidator';
+import type {
+  GraphEvent,
+  GraphEventListener,
+  GraphEventPayloadMap,
+  GraphEventType,
+  SnapshotEvent,
+} from './events';
+import {
+  HYPOTHESIS_STATUSES,
+  type GraphEdge,
+  type GraphNode,
+  type HypothesisGraph,
+  type HypothesisNode,
+  type HypothesisStatus,
+  type NodeKind,
+  type Severity,
+  type Timestamp,
+} from './types';
+
+/**
+ * In-memory owner of the Hypothesis DAG.
+ *
+ * - Every mutation is validated against a draft first; on failure nothing is
+ *   committed and no event is emitted.
+ * - Committed graphs are frozen and replaced copy-on-write, so the object
+ *   returned by `getGraph()` and carried in events never changes afterwards.
+ * - Each applied mutation bumps `graph.version` and `seq` by one and emits a
+ *   single `GraphEvent`.
+ */
+
+/** Editable node fields. Identity, kind, status and timestamps are not patchable. */
+export interface NodePatch {
+  title?: string;
+  summary?: string;
+  query?: string;
+  snippet?: string;
+  /** Hypothesis only. */
+  confidence?: number;
+  /** Symptom only. */
+  severity?: Severity;
+  /** Symptom and evidence only. */
+  source?: string;
+}
+
+const COMMON_PATCH_KEYS = ['title', 'summary', 'query', 'snippet'] as const;
+const PATCH_KEYS_BY_KIND: Record<NodeKind, ReadonlySet<string>> = {
+  symptom: new Set([...COMMON_PATCH_KEYS, 'severity', 'source']),
+  hypothesis: new Set([...COMMON_PATCH_KEYS, 'confidence']),
+  evidence: new Set([...COMMON_PATCH_KEYS, 'source']),
+};
+
+export interface HypothesisStatusChange {
+  status: HypothesisStatus;
+  confidence?: number;
+  /** Omit to keep the current summary. */
+  summary?: string;
+}
+
+export type GraphMutation =
+  | { type: 'addNode'; node: GraphNode }
+  | { type: 'updateNode'; nodeId: string; patch: NodePatch }
+  | ({ type: 'changeHypothesisStatus'; hypothesisId: string } & HypothesisStatusChange)
+  | { type: 'addEdge'; edge: GraphEdge }
+  | { type: 'removeEdge'; edgeId: string };
+
+export interface GraphStoreOptions {
+  /** Graph restored by `reset()` without arguments. Defaults to an empty graph. */
+  initialGraph?: HypothesisGraph;
+  /** Clock used for event timestamps and `updatedAt`. Inject for determinism. */
+  now?: () => Timestamp;
+  /**
+   * Called when a subscriber throws. The store keeps notifying the remaining
+   * subscribers either way. Defaults to rethrowing asynchronously so the
+   * error is reported without undoing an already committed mutation.
+   */
+  onListenerError?: (error: unknown, event: GraphEvent) => void;
+}
+
+type PendingEvent = { [K in GraphEventType]: { type: K; payload: GraphEventPayloadMap[K]; version: number } }[GraphEventType];
+
+interface Draft {
+  nodes: Record<string, GraphNode>;
+  edges: Record<string, GraphEdge>;
+  version: number;
+}
+
+const defaultNow = (): Timestamp => new Date().toISOString();
+
+const defaultListenerError = (error: unknown): void => {
+  queueMicrotask(() => {
+    throw error;
+  });
+};
+
+function freezeGraph(draft: Draft): HypothesisGraph {
+  return Object.freeze({
+    nodes: Object.freeze(draft.nodes),
+    edges: Object.freeze(draft.edges),
+    version: draft.version,
+  });
+}
+
+/** Deep-copies and freezes an externally supplied graph. */
+function importGraph(graph: HypothesisGraph, version: number): HypothesisGraph {
+  const copy = structuredClone(graph);
+  return freezeGraph({
+    nodes: Object.fromEntries(Object.entries(copy.nodes).map(([id, n]) => [id, Object.freeze(n)])),
+    edges: Object.fromEntries(Object.entries(copy.edges).map(([id, e]) => [id, Object.freeze(e)])),
+    version,
+  });
+}
+
+const EMPTY_GRAPH: HypothesisGraph = { nodes: {}, edges: {}, version: 0 };
+
+export class GraphStore {
+  #graph: HypothesisGraph;
+  #seq = 0;
+  readonly #initialGraph: HypothesisGraph;
+  readonly #listeners = new Set<GraphEventListener>();
+  readonly #now: () => Timestamp;
+  readonly #onListenerError: (error: unknown, event: GraphEvent) => void;
+
+  constructor(options: GraphStoreOptions = {}) {
+    const initial = options.initialGraph ?? EMPTY_GRAPH;
+    assertValidGraph(initial);
+    this.#initialGraph = importGraph(initial, initial.version);
+    this.#graph = this.#initialGraph;
+    this.#now = options.now ?? defaultNow;
+    this.#onListenerError = options.onListenerError ?? defaultListenerError;
+  }
+
+  // ── Reads ──────────────────────────────────────────────────────────────
+
+  /** Current frozen graph. Safe to hold on to; later mutations replace it. */
+  getGraph(): HypothesisGraph {
+    return this.#graph;
+  }
+
+  getNode(id: string): GraphNode | undefined {
+    return Object.hasOwn(this.#graph.nodes, id) ? this.#graph.nodes[id] : undefined;
+  }
+
+  getEdge(id: string): GraphEdge | undefined {
+    return Object.hasOwn(this.#graph.edges, id) ? this.#graph.edges[id] : undefined;
+  }
+
+  get version(): number {
+    return this.#graph.version;
+  }
+
+  /** Seq of the last emitted event (0 before any change). */
+  get seq(): number {
+    return this.#seq;
+  }
+
+  now(): Timestamp {
+    return this.#now();
+  }
+
+  // ── Subscriptions ──────────────────────────────────────────────────────
+
+  subscribe(listener: GraphEventListener): () => void {
+    this.#listeners.add(listener);
+    return () => {
+      this.#listeners.delete(listener);
+    };
+  }
+
+  /**
+   * Snapshot of the current state for a newly attached consumer. Does not
+   * advance `seq` or `version` and is not broadcast to subscribers.
+   */
+  createSnapshotEvent(): SnapshotEvent {
+    return {
+      id: `snapshot@${this.#seq}`,
+      seq: this.#seq,
+      type: 'snapshot',
+      timestamp: this.#now(),
+      version: this.#graph.version,
+      payload: { graph: this.#graph },
+    };
+  }
+
+  // ── Mutations ──────────────────────────────────────────────────────────
+
+  addNode(node: GraphNode): GraphNode {
+    this.commit([{ type: 'addNode', node }]);
+    return this.#graph.nodes[node.id]!;
+  }
+
+  updateNode(nodeId: string, patch: NodePatch): GraphNode {
+    this.commit([{ type: 'updateNode', nodeId, patch }]);
+    return this.#graph.nodes[nodeId]!;
+  }
+
+  changeHypothesisStatus(hypothesisId: string, change: HypothesisStatusChange): HypothesisNode {
+    this.commit([{ type: 'changeHypothesisStatus', hypothesisId, ...change }]);
+    return this.#graph.nodes[hypothesisId] as HypothesisNode;
+  }
+
+  addEdge(edge: GraphEdge): GraphEdge {
+    this.commit([{ type: 'addEdge', edge }]);
+    return this.#graph.edges[edge.id]!;
+  }
+
+  /** Removes an edge and returns it. */
+  removeEdge(edgeId: string): GraphEdge {
+    const edge = this.getEdge(edgeId);
+    this.commit([{ type: 'removeEdge', edgeId }]);
+    return edge!;
+  }
+
+  /**
+   * Replaces the whole graph (the constructor's `initialGraph` by default)
+   * and emits a `snapshot`. `version` keeps increasing across resets.
+   */
+  reset(graph: HypothesisGraph = this.#initialGraph): SnapshotEvent {
+    assertValidGraph(graph);
+    this.#graph = importGraph(graph, this.#graph.version + 1);
+    const [event] = this.#emit([{ type: 'snapshot', payload: { graph: this.#graph }, version: this.#graph.version }], this.#now());
+    return event as SnapshotEvent;
+  }
+
+  /**
+   * Applies mutations atomically: all are validated in order against a
+   * draft, and only if every one succeeds is the result committed and the
+   * events emitted. Throws the first `DagValidationError` otherwise.
+   */
+  commit(mutations: readonly GraphMutation[]): GraphEvent[] {
+    if (mutations.length === 0) return [];
+    const timestamp = this.#now();
+    const draft: Draft = {
+      nodes: { ...this.#graph.nodes },
+      edges: { ...this.#graph.edges },
+      version: this.#graph.version,
+    };
+    const pending = mutations.map((m) => applyMutation(draft, m, timestamp));
+    this.#graph = freezeGraph(draft);
+    return this.#emit(pending, timestamp);
+  }
+
+  #emit(pending: PendingEvent[], timestamp: Timestamp): GraphEvent[] {
+    const events = pending.map((p): GraphEvent => {
+      this.#seq += 1;
+      return { id: `evt-${this.#seq}`, seq: this.#seq, timestamp, ...p } as GraphEvent;
+    });
+    for (const event of events) {
+      for (const listener of [...this.#listeners]) {
+        try {
+          listener(event);
+        } catch (error) {
+          this.#onListenerError(error, event);
+        }
+      }
+    }
+    return events;
+  }
+}
+
+// ── Mutation application (draft only) ────────────────────────────────────
+
+function requireNode(draft: Draft, nodeId: string): GraphNode {
+  const node = Object.hasOwn(draft.nodes, nodeId) ? draft.nodes[nodeId] : undefined;
+  if (!node) throw new DagValidationError('NODE_NOT_FOUND', `Node ${nodeId} does not exist`, { nodeId });
+  return node;
+}
+
+function assertNodeFields(node: GraphNode): void {
+  const [first] = validateNode(node);
+  if (first) throw first;
+}
+
+function applyMutation(draft: Draft, mutation: GraphMutation, timestamp: Timestamp): PendingEvent {
+  switch (mutation.type) {
+    case 'addNode': {
+      assertValidNodeAddition(draft, mutation.node);
+      const node = Object.freeze({ ...mutation.node });
+      draft.nodes[node.id] = node;
+      draft.version += 1;
+      return { type: 'node_added', payload: { node }, version: draft.version };
+    }
+
+    case 'updateNode': {
+      const current = requireNode(draft, mutation.nodeId);
+      const keys = Object.keys(mutation.patch);
+      const allowed = PATCH_KEYS_BY_KIND[current.kind];
+      const rejected = keys.filter((k) => !allowed.has(k));
+      if (keys.length === 0 || rejected.length > 0) {
+        throw new DagValidationError(
+          'INVALID_PATCH',
+          keys.length === 0
+            ? `Empty patch for ${current.id}`
+            : `Cannot patch ${rejected.join(', ')} on ${current.kind} ${current.id}`,
+          { nodeId: current.id, value: rejected },
+        );
+      }
+      const patch = { ...mutation.patch } as Partial<GraphNode>;
+      const node = { ...current, ...patch, updatedAt: timestamp } as GraphNode;
+      assertNodeFields(node);
+      draft.nodes[node.id] = Object.freeze(node);
+      draft.version += 1;
+      return { type: 'node_updated', payload: { nodeId: node.id, patch, node }, version: draft.version };
+    }
+
+    case 'changeHypothesisStatus': {
+      const current = requireNode(draft, mutation.hypothesisId);
+      if (current.kind !== 'hypothesis') {
+        throw new DagValidationError('NOT_A_HYPOTHESIS', `${current.id} is a ${current.kind}, not a hypothesis`, {
+          nodeId: current.id,
+        });
+      }
+      if (!(HYPOTHESIS_STATUSES as readonly string[]).includes(mutation.status)) {
+        throw new DagValidationError('INVALID_STATUS', `Unknown hypothesis status "${String(mutation.status)}"`, {
+          nodeId: current.id,
+          value: mutation.status,
+        });
+      }
+      const node: HypothesisNode = {
+        ...current,
+        status: mutation.status,
+        confidence: mutation.confidence ?? current.confidence,
+        ...(mutation.summary !== undefined ? { summary: mutation.summary } : {}),
+        updatedAt: timestamp,
+      };
+      assertNodeFields(node);
+      draft.nodes[node.id] = Object.freeze(node);
+      draft.version += 1;
+      return {
+        type: 'status_changed',
+        payload: {
+          hypothesisId: node.id,
+          previousStatus: current.status,
+          status: node.status,
+          confidence: node.confidence,
+          ...(node.summary !== undefined ? { summary: node.summary } : {}),
+          updatedAt: node.updatedAt,
+        },
+        version: draft.version,
+      };
+    }
+
+    case 'addEdge': {
+      assertValidEdgeAddition(draft, mutation.edge);
+      const edge = Object.freeze({ ...mutation.edge });
+      draft.edges[edge.id] = edge;
+      draft.version += 1;
+      return { type: 'edge_added', payload: { edge }, version: draft.version };
+    }
+
+    case 'removeEdge': {
+      if (!Object.hasOwn(draft.edges, mutation.edgeId)) {
+        throw new DagValidationError('EDGE_NOT_FOUND', `Edge ${mutation.edgeId} does not exist`, {
+          edgeId: mutation.edgeId,
+        });
+      }
+      delete draft.edges[mutation.edgeId];
+      draft.version += 1;
+      return { type: 'edge_removed', payload: { edgeId: mutation.edgeId }, version: draft.version };
+    }
+  }
+}

@@ -1,0 +1,267 @@
+import { describe, expect, it } from 'vitest';
+import { ScenarioController } from '../../agent/scenarioRunner';
+import type { GraphEvent } from '../events';
+import {
+  RECENT_EVENT_LIMIT,
+  applyGraphEvent,
+  applyGraphEvents,
+  createInitialStreamState,
+  type GraphStreamState,
+} from '../graphReducer';
+import { GraphStore } from '../graphStore';
+import type { GraphEdge, GraphNode, HypothesisNode } from '../types';
+
+const T0 = '2026-11-30T09:00:00.000Z';
+const T1 = '2026-11-30T09:05:00.000Z';
+
+const symptom = (id: string): GraphNode => ({ id, kind: 'symptom', title: id, createdAt: T0, updatedAt: T0 });
+const hypothesis = (id: string, confidence = 50): HypothesisNode => ({
+  id,
+  kind: 'hypothesis',
+  title: id,
+  status: 'pending',
+  confidence,
+  createdAt: T0,
+  updatedAt: T0,
+});
+const edge = (source: string, target: string, relation: GraphEdge['relation'], id?: string): GraphEdge => ({
+  id: id ?? `${source}-${relation}-${target}`,
+  source,
+  target,
+  relation,
+  createdAt: T0,
+});
+
+/** Records every event a store emits while `build` runs. */
+function record(build: (store: GraphStore) => void): { store: GraphStore; events: GraphEvent[] } {
+  const store = new GraphStore({ now: () => T1 });
+  const events: GraphEvent[] = [];
+  store.subscribe((e) => events.push(e));
+  build(store);
+  return { store, events };
+}
+
+function reduce(events: readonly GraphEvent[], state: GraphStreamState = createInitialStreamState()): GraphStreamState {
+  return applyGraphEvents(state, events);
+}
+
+/** Builds an incremental event with an id/seq the store never issued. */
+function forged<E extends GraphEvent>(event: E, seq: number): E {
+  return { ...event, id: `forged-${seq}`, seq, version: seq };
+}
+
+describe('applyGraphEvent', () => {
+  it('applies node_added, node_updated, status_changed, edge_added and edge_removed', () => {
+    const { store, events } = record((s) => {
+      s.addNode(symptom('S1'));
+      s.addNode(hypothesis('H1'));
+      s.addEdge(edge('S1', 'H1', 'suggests'));
+      s.updateNode('H1', { title: 'Pool exhaustion', confidence: 60 });
+      s.changeHypothesisStatus('H1', { status: 'validated', confidence: 90, summary: 'confirmed' });
+      s.removeEdge('S1-suggests-H1');
+    });
+    expect(events.map((e) => e.type)).toEqual([
+      'node_added',
+      'node_added',
+      'edge_added',
+      'node_updated',
+      'status_changed',
+      'edge_removed',
+    ]);
+
+    const state = reduce(events);
+    expect(state.graph).toEqual(store.getGraph());
+    expect(state.lastSeq).toBe(6);
+    expect(state.graph.version).toBe(6);
+    expect(state.graph.nodes.H1).toMatchObject({
+      title: 'Pool exhaustion',
+      status: 'validated',
+      confidence: 90,
+      summary: 'confirmed',
+      updatedAt: T1,
+    });
+    expect(state.graph.edges).toEqual({});
+    expect(state.seenEventIds.size).toBe(6);
+  });
+
+  it('keeps recentEvents newest first and bounded', () => {
+    const { events } = record((s) => {
+      for (let i = 0; i < RECENT_EVENT_LIMIT + 20; i += 1) s.addNode(symptom(`S${i}`));
+    });
+    const state = reduce(events);
+    expect(state.recentEvents).toHaveLength(RECENT_EVENT_LIMIT);
+    expect(state.recentEvents[0]).toBe(events.at(-1));
+    expect(state.recentEvents.at(-1)).toBe(events[20]);
+  });
+
+  it('returns the same state for a re-delivered event', () => {
+    const { events } = record((s) => s.addNode(symptom('S1')));
+    const once = reduce(events);
+    expect(applyGraphEvent(once, events[0]!)).toBe(once);
+  });
+
+  it('ignores stale seq even under a new id', () => {
+    const { events } = record((s) => {
+      s.addNode(hypothesis('H1'));
+      s.changeHypothesisStatus('H1', { status: 'investigating' });
+    });
+    const state = reduce(events);
+    const stale = { ...events[1]!, id: 'replayed-with-new-id' };
+    expect(applyGraphEvent(state, stale)).toBe(state);
+  });
+
+  it('treats a duplicate node_added as an upsert without duplicating the node', () => {
+    const { events } = record((s) => s.addNode(symptom('S1')));
+    const dup = forged(events[0]!, 2);
+    const state = reduce([events[0]!, dup]);
+    expect(Object.keys(state.graph.nodes)).toEqual(['S1']);
+    expect(state.lastSeq).toBe(2);
+  });
+
+  it('ignores node_updated and status_changed for missing or wrong-kind nodes', () => {
+    const { events } = record((s) => {
+      s.addNode(symptom('S1'));
+      s.addNode(hypothesis('H1'));
+      s.updateNode('H1', { confidence: 70 });
+      s.changeHypothesisStatus('H1', { status: 'investigating' });
+    });
+    const [, , updated, status] = events as [GraphEvent, GraphEvent, GraphEvent, GraphEvent];
+    if (updated.type !== 'node_updated' || status.type !== 'status_changed') throw new Error('unexpected events');
+
+    // Only S1 exists on the client.
+    const base = reduce([events[0]!]);
+    const afterUpdate = applyGraphEvent(base, updated);
+    expect(afterUpdate.graph.nodes).toEqual(base.graph.nodes);
+    expect(afterUpdate.lastSeq).toBe(3);
+
+    const wrongKind = forged({ ...status, payload: { ...status.payload, hypothesisId: 'S1' } }, 4);
+    const afterStatus = applyGraphEvent(afterUpdate, wrongKind);
+    expect(afterStatus.graph.nodes.S1).toEqual(symptom('S1'));
+    expect(afterStatus.seenEventIds.has(wrongKind.id)).toBe(true);
+  });
+
+  it('treats duplicate edge_added (same id or same endpoints) as a no-op', () => {
+    const { events } = record((s) => {
+      s.addNode(symptom('S1'));
+      s.addNode(hypothesis('H1'));
+      s.addEdge(edge('S1', 'H1', 'suggests'));
+    });
+    const added = events[2]!;
+    if (added.type !== 'edge_added') throw new Error('expected edge_added');
+    const base = reduce(events);
+
+    const sameId = applyGraphEvent(base, forged(added, 4));
+    expect(sameId.graph.edges).toBe(base.graph.edges);
+    expect(sameId.lastSeq).toBe(4);
+    expect(sameId.seenEventIds.has('forged-4')).toBe(true);
+
+    const twin = forged({ ...added, payload: { edge: edge('S1', 'H1', 'suggests', 'other-id') } }, 5);
+    const sameEndpoints = applyGraphEvent(sameId, twin);
+    expect(Object.keys(sameEndpoints.graph.edges)).toEqual(['S1-suggests-H1']);
+    expect(sameEndpoints.lastSeq).toBe(5);
+  });
+
+  it('rejects cyclic and dangling edge_added', () => {
+    const { events } = record((s) => {
+      s.addNode(hypothesis('H1'));
+      s.addNode(hypothesis('H2'));
+      s.addEdge(edge('H1', 'H2', 'derives'));
+    });
+    const added = events[2]!;
+    if (added.type !== 'edge_added') throw new Error('expected edge_added');
+    const base = reduce(events);
+
+    const cyclic = forged({ ...added, payload: { edge: edge('H2', 'H1', 'derives') } }, 4);
+    const afterCycle = applyGraphEvent(base, cyclic);
+    expect(Object.keys(afterCycle.graph.edges)).toEqual(['H1-derives-H2']);
+
+    const dangling = forged({ ...added, payload: { edge: edge('H1', 'H9', 'derives') } }, 5);
+    const afterDangling = applyGraphEvent(afterCycle, dangling);
+    expect(Object.keys(afterDangling.graph.edges)).toEqual(['H1-derives-H2']);
+    expect(afterDangling.lastSeq).toBe(5);
+  });
+
+  it('treats removing a nonexistent edge as a no-op', () => {
+    const { events } = record((s) => {
+      s.addNode(symptom('S1'));
+      s.addNode(hypothesis('H1'));
+      s.addEdge(edge('S1', 'H1', 'suggests'));
+      s.removeEdge('S1-suggests-H1');
+    });
+    const removed = events[3]!;
+    const state = reduce(events);
+    const again = applyGraphEvent(state, forged(removed, 5));
+    expect(again.graph.edges).toBe(state.graph.edges);
+    expect(again.graph.nodes).toBe(state.graph.nodes);
+    expect(again.lastSeq).toBe(5);
+  });
+
+  it('resets cleanly on snapshot and ignores pre-snapshot events afterwards', () => {
+    const { store, events } = record((s) => {
+      s.addNode(symptom('S1'));
+      s.addNode(hypothesis('H1'));
+    });
+    const before = reduce(events);
+    const snapshot = store.reset();
+    const after = applyGraphEvent(before, snapshot);
+
+    expect(after.graph).toBe(snapshot.payload.graph);
+    expect(after.graph.nodes).toEqual({});
+    expect(after.lastSeq).toBe(snapshot.seq);
+    expect([...after.seenEventIds]).toEqual([snapshot.id]);
+    expect(after.recentEvents[0]).toBe(snapshot);
+
+    // Re-delivered snapshot and old events are no-ops.
+    expect(applyGraphEvent(after, snapshot)).toBe(after);
+    expect(reduce(events, after)).toBe(after);
+  });
+
+  it('accepts a late-join snapshot and continues with the following events', () => {
+    const store = new GraphStore({ now: () => T1 });
+    store.addNode(symptom('S1'));
+    const late = createInitialStreamState();
+    const snapshot = store.createSnapshotEvent();
+    const tail: GraphEvent[] = [];
+    store.subscribe((e) => tail.push(e));
+    store.addNode(hypothesis('H1'));
+    store.addEdge(edge('S1', 'H1', 'suggests'));
+
+    const state = reduce([snapshot, ...tail], late);
+    expect(state.graph).toEqual(store.getGraph());
+  });
+});
+
+describe('applyGraphEvent with the INC-4127 scenario', () => {
+  it('reproduces store.getGraph() from a stream replayed twice with duplicates injected', () => {
+    const controller = new ScenarioController();
+    const events: GraphEvent[] = [controller.store.createSnapshotEvent()];
+    controller.subscribe((e) => events.push(e));
+    controller.runAll();
+    const types = new Set(events.map((e) => e.type));
+    expect([...types].sort()).toEqual(
+      ['edge_added', 'edge_removed', 'node_added', 'node_updated', 'snapshot', 'status_changed'].sort(),
+    );
+
+    // Every event delivered twice in a row, then the whole stream again.
+    const noisy = [...events.flatMap((e) => [e, e]), ...events];
+    const state = reduce(noisy);
+
+    expect(state.graph).toEqual(controller.store.getGraph());
+    expect(state.lastSeq).toBe(controller.store.seq);
+    expect(state.seenEventIds.size).toBe(events.length);
+  });
+
+  it('follows a reset mid-stream', () => {
+    const controller = new ScenarioController();
+    const events: GraphEvent[] = [];
+    controller.subscribe((e) => events.push(e));
+    controller.step();
+    controller.step();
+    controller.reset();
+    controller.step();
+
+    const state = reduce([...events, ...events]);
+    expect(state.graph).toEqual(controller.store.getGraph());
+    expect(Object.keys(state.graph.nodes)).toEqual(['S1']);
+  });
+});

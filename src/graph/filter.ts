@@ -1,0 +1,82 @@
+import {
+  HYPOTHESIS_STATUSES,
+  NODE_KINDS,
+  type GraphEdge,
+  type GraphNode,
+  type HypothesisGraph,
+  type HypothesisStatus,
+  type NodeKind,
+} from '../domain/types';
+
+export interface GraphFilter {
+  statuses: Record<HypothesisStatus, boolean>;
+  kinds: Record<NodeKind, boolean>;
+  search: string;
+}
+
+export function createDefaultFilter(): GraphFilter {
+  return {
+    statuses: Object.fromEntries(HYPOTHESIS_STATUSES.map((s) => [s, true])) as Record<
+      HypothesisStatus,
+      boolean
+    >,
+    kinds: Object.fromEntries(NODE_KINDS.map((k) => [k, true])) as Record<NodeKind, boolean>,
+    search: '',
+  };
+}
+
+export function isDefaultFilter(filter: GraphFilter): boolean {
+  return (
+    filter.search.trim() === '' &&
+    HYPOTHESIS_STATUSES.every((s) => filter.statuses[s]) &&
+    NODE_KINDS.every((k) => filter.kinds[k])
+  );
+}
+
+export function matchesSearch(node: GraphNode, search: string): boolean {
+  const needle = search.trim().toLowerCase();
+  if (!needle) return true;
+  return [node.id, node.title, node.summary, node.query].some(
+    (field) => field !== undefined && field.toLowerCase().includes(needle),
+  );
+}
+
+export function isNodeVisible(node: GraphNode, filter: GraphFilter): boolean {
+  if (!filter.kinds[node.kind]) return false;
+  if (node.kind === 'hypothesis' && !filter.statuses[node.status]) return false;
+  return matchesSearch(node, filter.search);
+}
+
+export interface VisibleGraph {
+  nodes: GraphNode[];
+  /** Only edges whose endpoints are both visible. */
+  edges: GraphEdge[];
+}
+
+export function applyFilter(graph: HypothesisGraph, filter: GraphFilter): VisibleGraph {
+  const nodes = Object.values(graph.nodes).filter((n) => isNodeVisible(n, filter));
+  const visibleIds = new Set(nodes.map((n) => n.id));
+  const edges = Object.values(graph.edges).filter(
+    (e) => visibleIds.has(e.source) && visibleIds.has(e.target),
+  );
+  return { nodes, edges };
+}
+
+export interface GraphStats {
+  kinds: Record<NodeKind, number>;
+  statuses: Record<HypothesisStatus, number>;
+  edges: number;
+}
+
+export function computeStats(graph: HypothesisGraph): GraphStats {
+  const kinds = Object.fromEntries(NODE_KINDS.map((k) => [k, 0])) as Record<NodeKind, number>;
+  const statuses = Object.fromEntries(HYPOTHESIS_STATUSES.map((s) => [s, 0])) as Record<
+    HypothesisStatus,
+    number
+  >;
+  for (const node of Object.values(graph.nodes)) {
+    kinds[node.kind] += 1;
+    if (node.kind === 'hypothesis') statuses[node.status] += 1;
+  }
+  return { kinds, statuses, edges: Object.keys(graph.edges).length };
+}

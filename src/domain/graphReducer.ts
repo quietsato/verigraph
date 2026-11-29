@@ -1,0 +1,127 @@
+import { validateEdgeAddition } from './dagValidator';
+import type { GraphEvent } from './events';
+import type { GraphEdge, GraphNode, HypothesisGraph } from './types';
+
+/**
+ * Client-side projection of a `GraphEvent` stream.
+ *
+ * `applyGraphEvent` is pure and idempotent: re-delivered events (same id) and
+ * stale events (seq already applied) leave the state untouched, so it is safe
+ * to feed it from an at-least-once transport such as SSE with reconnects.
+ */
+
+/** Maximum number of events kept in `recentEvents`. */
+export const RECENT_EVENT_LIMIT = 100;
+
+export interface GraphStreamState {
+  graph: HypothesisGraph;
+  /** Highest seq applied so far (0 before any event). */
+  lastSeq: number;
+  /** Ids applied since the last snapshot. */
+  seenEventIds: ReadonlySet<string>;
+  /** Applied events, newest first, bounded by `RECENT_EVENT_LIMIT`. */
+  recentEvents: readonly GraphEvent[];
+}
+
+const EMPTY_GRAPH: HypothesisGraph = { nodes: {}, edges: {}, version: 0 };
+
+export function createInitialStreamState(graph: HypothesisGraph = EMPTY_GRAPH): GraphStreamState {
+  return { graph, lastSeq: 0, seenEventIds: new Set(), recentEvents: [] };
+}
+
+function recordEvent(recent: readonly GraphEvent[], event: GraphEvent): readonly GraphEvent[] {
+  return [event, ...recent].slice(0, RECENT_EVENT_LIMIT);
+}
+
+function hasNode(graph: HypothesisGraph, id: string): boolean {
+  return Object.hasOwn(graph.nodes, id);
+}
+
+/** Returns the next `nodes`/`edges` maps, or the current ones when the event is a no-op. */
+function reduceGraphContent(
+  graph: HypothesisGraph,
+  event: Exclude<GraphEvent, { type: 'snapshot' }>,
+): Pick<HypothesisGraph, 'nodes' | 'edges'> {
+  const unchanged = { nodes: graph.nodes, edges: graph.edges };
+
+  switch (event.type) {
+    case 'node_added': {
+      const { node } = event.payload;
+      return { nodes: { ...graph.nodes, [node.id]: node }, edges: graph.edges };
+    }
+
+    case 'node_updated': {
+      const { nodeId, node, patch } = event.payload;
+      if (!hasNode(graph, nodeId)) return unchanged;
+      const current = graph.nodes[nodeId]!;
+      const next: GraphNode =
+        node && node.id === nodeId && node.kind === current.kind
+          ? node
+          : ({ ...current, ...patch, id: nodeId, kind: current.kind } as GraphNode);
+      return { nodes: { ...graph.nodes, [nodeId]: next }, edges: graph.edges };
+    }
+
+    case 'status_changed': {
+      const { hypothesisId, status, confidence, summary, updatedAt } = event.payload;
+      if (!hasNode(graph, hypothesisId)) return unchanged;
+      const current = graph.nodes[hypothesisId]!;
+      if (current.kind !== 'hypothesis') return unchanged;
+      const next: GraphNode = {
+        ...current,
+        status,
+        confidence,
+        ...(summary !== undefined ? { summary } : {}),
+        updatedAt,
+      };
+      return { nodes: { ...graph.nodes, [hypothesisId]: next }, edges: graph.edges };
+    }
+
+    case 'edge_added': {
+      const { edge } = event.payload;
+      // Covers duplicate ids, duplicate (source, target, relation), dangling
+      // endpoints and cycles: any of them leaves the client graph untouched.
+      if (validateEdgeAddition(graph, edge).length > 0) return unchanged;
+      return { nodes: graph.nodes, edges: { ...graph.edges, [edge.id]: edge } };
+    }
+
+    case 'edge_removed': {
+      const { edgeId } = event.payload;
+      if (!Object.hasOwn(graph.edges, edgeId)) return unchanged;
+      const edges: Record<string, GraphEdge> = { ...graph.edges };
+      delete edges[edgeId];
+      return { nodes: graph.nodes, edges };
+    }
+  }
+}
+
+export function applyGraphEvent(state: GraphStreamState, event: GraphEvent): GraphStreamState {
+  if (state.seenEventIds.has(event.id)) return state;
+
+  if (event.type === 'snapshot') {
+    return {
+      graph: event.payload.graph,
+      lastSeq: event.seq,
+      seenEventIds: new Set([event.id]),
+      recentEvents: recordEvent(state.recentEvents, event),
+    };
+  }
+
+  if (event.seq > 0 && event.seq <= state.lastSeq) return state;
+
+  const content = reduceGraphContent(state.graph, event);
+  const seenEventIds = new Set(state.seenEventIds);
+  seenEventIds.add(event.id);
+  return {
+    graph: { ...content, version: Math.max(state.graph.version, event.version) },
+    lastSeq: Math.max(state.lastSeq, event.seq),
+    seenEventIds,
+    recentEvents: recordEvent(state.recentEvents, event),
+  };
+}
+
+/** Folds a sequence of events into a state. */
+export function applyGraphEvents(state: GraphStreamState, events: Iterable<GraphEvent>): GraphStreamState {
+  let next = state;
+  for (const event of events) next = applyGraphEvent(next, event);
+  return next;
+}

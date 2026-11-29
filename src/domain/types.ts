@@ -1,0 +1,106 @@
+/**
+ * Core domain model for the Hypothesis DAG.
+ *
+ * These types are deliberately UI-agnostic: React Flow / ELK representations
+ * are derived from them in `src/graph` and `src/layout`, so later phases
+ * (validators, agent layer, SSE streaming) can operate on the same model.
+ */
+
+export type NodeKind = 'symptom' | 'hypothesis' | 'evidence';
+
+export type HypothesisStatus =
+  | 'pending'
+  | 'investigating'
+  | 'validated'
+  | 'invalidated'
+  | 'inconclusive';
+
+export type EdgeRelation = 'suggests' | 'derives' | 'supports' | 'refutes';
+
+export type Severity = 'low' | 'medium' | 'high' | 'critical';
+
+/** ISO-8601 timestamp string. */
+export type Timestamp = string;
+
+export interface BaseNode {
+  id: string;
+  kind: NodeKind;
+  title: string;
+  summary?: string;
+  /** Query used to gather/verify this node (PromQL, SQL, LogQL, ...). */
+  query?: string;
+  /** Raw output excerpt (log lines, metric samples, ...). */
+  snippet?: string;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
+}
+
+export interface SymptomNode extends BaseNode {
+  kind: 'symptom';
+  severity?: Severity;
+  source?: string;
+}
+
+export interface HypothesisNode extends BaseNode {
+  kind: 'hypothesis';
+  status: HypothesisStatus;
+  /** Confidence in the range 0..100. */
+  confidence: number;
+}
+
+export interface EvidenceNode extends BaseNode {
+  kind: 'evidence';
+  source?: string;
+}
+
+export type GraphNode = SymptomNode | HypothesisNode | EvidenceNode;
+
+export interface GraphEdge {
+  id: string;
+  /** Upstream node id. */
+  source: string;
+  /** Downstream node id. */
+  target: string;
+  relation: EdgeRelation;
+  label?: string;
+  createdAt: Timestamp;
+}
+
+export interface HypothesisGraph {
+  nodes: Record<string, GraphNode>;
+  edges: Record<string, GraphEdge>;
+  /** Monotonic version, bumped on every mutation. */
+  version: number;
+}
+
+export const NODE_KINDS: readonly NodeKind[] = ['symptom', 'hypothesis', 'evidence'];
+
+export const HYPOTHESIS_STATUSES: readonly HypothesisStatus[] = [
+  'pending',
+  'investigating',
+  'validated',
+  'invalidated',
+  'inconclusive',
+];
+
+export const EDGE_RELATIONS: readonly EdgeRelation[] = ['suggests', 'derives', 'supports', 'refutes'];
+
+/**
+ * Evidential relations are stored as `evidence -> hypothesis` but rendered
+ * downstream of the hypothesis (see `src/graph/direction.ts`).
+ */
+export function isEvidentialRelation(relation: EdgeRelation): boolean {
+  return relation === 'supports' || relation === 'refutes';
+}
+
+export function isHypothesis(node: GraphNode): node is HypothesisNode {
+  return node.kind === 'hypothesis';
+}
+
+export function isSymptom(node: GraphNode): node is SymptomNode {
+  return node.kind === 'symptom';
+}
+
+export function isEvidence(node: GraphNode): node is EvidenceNode {
+  return node.kind === 'evidence';
+}

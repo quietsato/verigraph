@@ -1,0 +1,399 @@
+import {
+  EDGE_RELATIONS,
+  HYPOTHESIS_STATUSES,
+  NODE_KINDS,
+  isEvidentialRelation,
+  type EdgeRelation,
+  type GraphEdge,
+  type GraphNode,
+  type HypothesisGraph,
+  type NodeKind,
+} from './types';
+
+/**
+ * Pure integrity rules for the Hypothesis DAG.
+ *
+ * Everything here is side-effect free: functions take a graph (and a
+ * candidate change) and either return structured errors or throw a typed
+ * `DagValidationError`. `GraphStore` runs these before every mutation.
+ */
+
+export type DagValidationCode =
+  | 'DUPLICATE_NODE_ID'
+  | 'NODE_ID_MISMATCH'
+  | 'NODE_NOT_FOUND'
+  | 'NOT_A_HYPOTHESIS'
+  | 'INVALID_NODE_KIND'
+  | 'INVALID_STATUS'
+  | 'CONFIDENCE_OUT_OF_RANGE'
+  | 'INVALID_PATCH'
+  | 'DUPLICATE_EDGE_ID'
+  | 'EDGE_ID_MISMATCH'
+  | 'EDGE_NOT_FOUND'
+  | 'DUPLICATE_EDGE'
+  | 'DANGLING_REFERENCE'
+  | 'INVALID_RELATION'
+  | 'INVALID_EDGE_ENDPOINTS'
+  | 'CYCLE_DETECTED';
+
+export interface DagValidationDetails {
+  nodeId?: string;
+  edgeId?: string;
+  source?: string;
+  target?: string;
+  relation?: string;
+  value?: unknown;
+}
+
+export class DagValidationError extends Error {
+  readonly code: DagValidationCode;
+  readonly details: DagValidationDetails;
+
+  constructor(code: DagValidationCode, message: string, details: DagValidationDetails = {}) {
+    super(message);
+    this.name = 'DagValidationError';
+    this.code = code;
+    this.details = details;
+  }
+}
+
+export class CycleDetectedError extends DagValidationError {
+  /** Closed node path, e.g. `['H1', 'H2', 'H1']`; a self-loop is `['H1', 'H1']`. */
+  readonly cyclePath: string[];
+
+  constructor(cyclePath: string[], details: DagValidationDetails = {}) {
+    super('CYCLE_DETECTED', `Cycle detected: ${cyclePath.join(' -> ')}`, details);
+    this.name = 'CycleDetectedError';
+    this.cyclePath = cyclePath;
+  }
+}
+
+export interface GraphValidationResult {
+  valid: boolean;
+  errors: DagValidationError[];
+}
+
+/** Allowed endpoint kinds per relation, in stored (semantic) direction. */
+export const EDGE_ENDPOINT_RULES: Readonly<Record<EdgeRelation, { source: NodeKind; target: NodeKind }>> = {
+  suggests: { source: 'symptom', target: 'hypothesis' },
+  derives: { source: 'hypothesis', target: 'hypothesis' },
+  supports: { source: 'evidence', target: 'hypothesis' },
+  refutes: { source: 'evidence', target: 'hypothesis' },
+};
+
+// ── Cycle detection ──────────────────────────────────────────────────────
+
+/**
+ * `semantic` follows stored `source -> target`. `flow` mirrors
+ * `src/graph/direction.ts`, which draws evidential edges as
+ * `hypothesis -> evidence`.
+ */
+export type CycleProjection = 'semantic' | 'flow';
+
+type EdgeLike = Pick<GraphEdge, 'source' | 'target' | 'relation'>;
+
+function project(edge: EdgeLike, projection: CycleProjection): [from: string, to: string] {
+  return projection === 'flow' && isEvidentialRelation(edge.relation)
+    ? [edge.target, edge.source]
+    : [edge.source, edge.target];
+}
+
+function buildAdjacency(edges: Iterable<EdgeLike>, projection: CycleProjection): Map<string, string[]> {
+  const adjacency = new Map<string, string[]>();
+  for (const edge of edges) {
+    const [from, to] = project(edge, projection);
+    const list = adjacency.get(from);
+    if (list) list.push(to);
+    else adjacency.set(from, [to]);
+  }
+  return adjacency;
+}
+
+/** Returns a closed cycle path (first node repeated at the end), or null. */
+export function findCycle(graph: HypothesisGraph, projection: CycleProjection = 'semantic'): string[] | null {
+  const adjacency = buildAdjacency(Object.values(graph.edges), projection);
+  const onStack = new Set<string>();
+  const done = new Set<string>();
+  const stack: string[] = [];
+
+  const visit = (id: string): string[] | null => {
+    onStack.add(id);
+    stack.push(id);
+    for (const next of adjacency.get(id) ?? []) {
+      if (onStack.has(next)) return [...stack.slice(stack.indexOf(next)), next];
+      if (!done.has(next)) {
+        const cycle = visit(next);
+        if (cycle) return cycle;
+      }
+    }
+    stack.pop();
+    onStack.delete(id);
+    done.add(id);
+    return null;
+  };
+
+  for (const id of new Set([...Object.keys(graph.nodes), ...adjacency.keys()])) {
+    if (done.has(id)) continue;
+    const cycle = visit(id);
+    if (cycle) return cycle;
+  }
+  return null;
+}
+
+/** Shortest path `from -> ... -> to` (BFS), or null. */
+function findPath(adjacency: Map<string, string[]>, from: string, to: string): string[] | null {
+  const parent = new Map<string, string | null>([[from, null]]);
+  const queue = [from];
+  for (let i = 0; i < queue.length; i += 1) {
+    const id = queue[i]!;
+    if (id === to) {
+      const path: string[] = [];
+      for (let cur: string | null = id; cur !== null; cur = parent.get(cur) ?? null) path.unshift(cur);
+      return path;
+    }
+    for (const next of adjacency.get(id) ?? []) {
+      if (!parent.has(next)) {
+        parent.set(next, id);
+        queue.push(next);
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Would adding `source -> target` close a cycle? Detects self-loops and
+ * indirect cycles on the stored direction. When `relation` is given, the
+ * flow projection used for rendering is checked as well.
+ *
+ * Returns the closed cycle path, e.g. `['H1', 'H2', 'H1']` for adding
+ * `H1 -> H2` while `H2 -> H1` exists.
+ */
+export function wouldCreateCycle(
+  graph: HypothesisGraph,
+  source: string,
+  target: string,
+  relation?: EdgeRelation,
+): string[] | null {
+  if (source === target) return [source, source];
+  const edges = Object.values(graph.edges);
+  const candidates: Array<[CycleProjection, string, string]> = [['semantic', source, target]];
+  if (relation) {
+    const [from, to] = project({ source, target, relation }, 'flow');
+    candidates.push(['flow', from, to]);
+  }
+  for (const [projection, from, to] of candidates) {
+    const back = findPath(buildAdjacency(edges, projection), to, from);
+    if (back) return [from, ...back];
+  }
+  return null;
+}
+
+// ── Node rules ───────────────────────────────────────────────────────────
+
+export function validateConfidence(value: unknown, nodeId?: string): DagValidationError | null {
+  if (typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100) return null;
+  return new DagValidationError(
+    'CONFIDENCE_OUT_OF_RANGE',
+    `Confidence must be a number in 0..100 (got ${String(value)})${nodeId ? ` on ${nodeId}` : ''}`,
+    { nodeId, value },
+  );
+}
+
+/** Field-level checks that do not depend on the rest of the graph. */
+export function validateNode(node: GraphNode): DagValidationError[] {
+  const errors: DagValidationError[] = [];
+  if (!(NODE_KINDS as readonly string[]).includes(node.kind)) {
+    errors.push(
+      new DagValidationError('INVALID_NODE_KIND', `Unknown node kind "${String(node.kind)}" on ${node.id}`, {
+        nodeId: node.id,
+        value: node.kind,
+      }),
+    );
+    return errors;
+  }
+  if (node.kind === 'hypothesis') {
+    if (!(HYPOTHESIS_STATUSES as readonly string[]).includes(node.status)) {
+      errors.push(
+        new DagValidationError('INVALID_STATUS', `Unknown hypothesis status "${String(node.status)}" on ${node.id}`, {
+          nodeId: node.id,
+          value: node.status,
+        }),
+      );
+    }
+    const confidenceError = validateConfidence(node.confidence, node.id);
+    if (confidenceError) errors.push(confidenceError);
+  }
+  return errors;
+}
+
+export function assertValidNodeAddition(graph: HypothesisGraph, node: GraphNode): void {
+  if (Object.hasOwn(graph.nodes, node.id)) {
+    throw new DagValidationError('DUPLICATE_NODE_ID', `Node ${node.id} already exists`, { nodeId: node.id });
+  }
+  const [first] = validateNode(node);
+  if (first) throw first;
+}
+
+// ── Edge rules ───────────────────────────────────────────────────────────
+
+function validateEdgeShape(
+  nodes: HypothesisGraph['nodes'],
+  edge: GraphEdge,
+): { errors: DagValidationError[]; resolvable: boolean } {
+  const details: DagValidationDetails = {
+    edgeId: edge.id,
+    source: edge.source,
+    target: edge.target,
+    relation: edge.relation,
+  };
+  if (!(EDGE_RELATIONS as readonly string[]).includes(edge.relation)) {
+    return {
+      errors: [new DagValidationError('INVALID_RELATION', `Unknown relation "${String(edge.relation)}" on ${edge.id}`, details)],
+      resolvable: false,
+    };
+  }
+
+  const errors: DagValidationError[] = [];
+  const sourceNode = nodes[edge.source];
+  const targetNode = nodes[edge.target];
+  for (const [end, id, node] of [
+    ['source', edge.source, sourceNode],
+    ['target', edge.target, targetNode],
+  ] as const) {
+    if (!node) {
+      errors.push(
+        new DagValidationError('DANGLING_REFERENCE', `Edge ${edge.id} ${end} ${id} does not exist`, {
+          ...details,
+          nodeId: id,
+        }),
+      );
+    }
+  }
+  if (!sourceNode || !targetNode) return { errors, resolvable: false };
+
+  const rule = EDGE_ENDPOINT_RULES[edge.relation];
+  if (sourceNode.kind !== rule.source || targetNode.kind !== rule.target) {
+    errors.push(
+      new DagValidationError(
+        'INVALID_EDGE_ENDPOINTS',
+        `"${edge.relation}" must connect ${rule.source} -> ${rule.target}, ` +
+          `got ${sourceNode.kind} ${edge.source} -> ${targetNode.kind} ${edge.target}`,
+        details,
+      ),
+    );
+  }
+  return { errors, resolvable: true };
+}
+
+function semanticKey(edge: EdgeLike): string {
+  return `${edge.source}\u0000${edge.target}\u0000${edge.relation}`;
+}
+
+/** All reasons `edge` cannot be added to `graph`; empty when it is valid. */
+export function validateEdgeAddition(graph: HypothesisGraph, edge: GraphEdge): DagValidationError[] {
+  const details: DagValidationDetails = {
+    edgeId: edge.id,
+    source: edge.source,
+    target: edge.target,
+    relation: edge.relation,
+  };
+  const errors: DagValidationError[] = [];
+  if (Object.hasOwn(graph.edges, edge.id)) {
+    errors.push(new DagValidationError('DUPLICATE_EDGE_ID', `Edge ${edge.id} already exists`, details));
+  }
+
+  const shape = validateEdgeShape(graph.nodes, edge);
+  errors.push(...shape.errors);
+  if (!shape.resolvable) return errors;
+
+  const key = semanticKey(edge);
+  const twin = Object.values(graph.edges).find((e) => semanticKey(e) === key);
+  if (twin) {
+    errors.push(
+      new DagValidationError(
+        'DUPLICATE_EDGE',
+        `${edge.source} --${edge.relation}--> ${edge.target} already exists as ${twin.id}`,
+        details,
+      ),
+    );
+  }
+
+  const cycle = wouldCreateCycle(graph, edge.source, edge.target, edge.relation);
+  if (cycle) errors.push(new CycleDetectedError(cycle, details));
+  return errors;
+}
+
+export function assertValidEdgeAddition(graph: HypothesisGraph, edge: GraphEdge): void {
+  const [first] = validateEdgeAddition(graph, edge);
+  if (first) throw first;
+}
+
+// ── Whole-graph validation ──────────────────────────────────────────────
+
+export function validateGraph(graph: HypothesisGraph): GraphValidationResult {
+  const errors: DagValidationError[] = [];
+
+  const seenNodeIds = new Set<string>();
+  for (const [key, node] of Object.entries(graph.nodes)) {
+    if (key !== node.id) {
+      errors.push(
+        new DagValidationError('NODE_ID_MISMATCH', `Node stored under "${key}" has id "${node.id}"`, {
+          nodeId: node.id,
+          value: key,
+        }),
+      );
+    }
+    if (seenNodeIds.has(node.id)) {
+      errors.push(new DagValidationError('DUPLICATE_NODE_ID', `Node id ${node.id} appears more than once`, { nodeId: node.id }));
+    }
+    seenNodeIds.add(node.id);
+    errors.push(...validateNode(node));
+  }
+
+  const seenEdgeIds = new Set<string>();
+  const seenSemantic = new Map<string, string>();
+  for (const [key, edge] of Object.entries(graph.edges)) {
+    const details: DagValidationDetails = {
+      edgeId: edge.id,
+      source: edge.source,
+      target: edge.target,
+      relation: edge.relation,
+    };
+    if (key !== edge.id) {
+      errors.push(
+        new DagValidationError('EDGE_ID_MISMATCH', `Edge stored under "${key}" has id "${edge.id}"`, { ...details, value: key }),
+      );
+    }
+    if (seenEdgeIds.has(edge.id)) {
+      errors.push(new DagValidationError('DUPLICATE_EDGE_ID', `Edge id ${edge.id} appears more than once`, details));
+    }
+    seenEdgeIds.add(edge.id);
+
+    errors.push(...validateEdgeShape(graph.nodes, edge).errors);
+
+    const semantic = semanticKey(edge);
+    const twin = seenSemantic.get(semantic);
+    if (twin !== undefined) {
+      errors.push(
+        new DagValidationError(
+          'DUPLICATE_EDGE',
+          `${edge.source} --${edge.relation}--> ${edge.target} is duplicated by ${twin} and ${edge.id}`,
+          details,
+        ),
+      );
+    } else {
+      seenSemantic.set(semantic, edge.id);
+    }
+  }
+
+  const cycle = findCycle(graph, 'semantic') ?? findCycle(graph, 'flow');
+  if (cycle) errors.push(new CycleDetectedError(cycle));
+
+  return { valid: errors.length === 0, errors };
+}
+
+export function assertValidGraph(graph: HypothesisGraph): void {
+  const [first] = validateGraph(graph).errors;
+  if (first) throw first;
+}

@@ -1,0 +1,407 @@
+import type { GraphEvent, GraphEventListener, SnapshotEvent } from '../domain/events';
+import { GraphStore } from '../domain/graphStore';
+import type { Timestamp } from '../domain/types';
+import { InvestigationAgent } from './investigationAgent';
+
+/**
+ * Deterministic, scripted replay of incident INC-4127 (checkout latency
+ * regression). Each step talks only to `InvestigationAgent`; the controller
+ * owns a `GraphStore` with a virtual clock pinned to each step's time, so a
+ * replay produces identical events every run.
+ */
+
+export type InvestigationPhase = 'triage' | 'hypotheses' | 'evidence' | 'convergence' | 'resolution';
+
+export interface InvestigationStep {
+  id: string;
+  phase: InvestigationPhase;
+  title: string;
+  /** Virtual wall-clock time at which the step happens. */
+  at: Timestamp;
+  run: (agent: InvestigationAgent) => void;
+}
+
+export const SCENARIO_INCIDENT = {
+  id: 'INC-4127',
+  title: 'Checkout latency regression',
+} as const;
+
+const at = (minute: number): Timestamp => new Date(Date.UTC(2026, 10, 30, 9, minute, 0)).toISOString();
+
+export const SCENARIO_START: Timestamp = at(0);
+
+export const INC_4127_STEPS: readonly InvestigationStep[] = [
+  // ── Phase A: Triage ───────────────────────────────────────────────────
+  {
+    id: 'triage-latency',
+    phase: 'triage',
+    title: 'Alert: API P99 latency spike',
+    at: at(4),
+    run: (agent) => {
+      agent.addSymptom({
+        id: 'S1',
+        title: 'API P99 Latency Spike (>4.2s)',
+        severity: 'critical',
+        source: 'Prometheus · api-gateway',
+        summary:
+          'P99 on /api/v2/checkout and /api/v2/cart jumped from ~380ms to 4.2s+ at 09:02 UTC while P50 barely moved, pointing to a saturated shared resource.',
+        query:
+          'histogram_quantile(0.99, sum by (le, route) (rate(http_server_request_duration_seconds_bucket{service="api-gateway"}[5m])))',
+        snippet: 'route=/api/v2/checkout  08:55 0.381s  09:02 2.914s  09:05 4.217s  09:10 4.388s',
+      });
+    },
+  },
+  {
+    id: 'triage-503',
+    phase: 'triage',
+    title: 'Alert: checkout 503 error rate',
+    at: at(5),
+    run: (agent) => {
+      agent.addSymptom({
+        id: 'S2',
+        title: 'Checkout 503 Error Rate 12%',
+        severity: 'high',
+        source: 'ALB access logs · Loki',
+        summary: 'checkout-service returns 503 on ~12% of POST /orders, starting within a minute of the latency spike.',
+        query: 'sum by (status) (count_over_time({app="checkout-service"} | json | status=~"5.." [1m]))',
+        snippet: '09:03:12 POST /orders 503 upstream_response_time=30.001 err="request timeout acquiring resource"',
+      });
+    },
+  },
+
+  // ── Phase B: Hypotheses ───────────────────────────────────────────────
+  {
+    id: 'hypothesis-pool',
+    phase: 'hypotheses',
+    title: 'Both symptoms point at DB pool exhaustion',
+    at: at(7),
+    run: (agent) => {
+      agent.addHypothesis({
+        id: 'H1',
+        title: 'Postgres connection pool exhaustion',
+        confidence: 40,
+        summary: 'A 30s "timeout acquiring resource" matches the HikariCP acquire timeout and would explain both the tail and the 503s.',
+        links: [
+          { fromNodeId: 'S1', relation: 'suggests' },
+          { fromNodeId: 'S2', relation: 'suggests', label: 'acquire timeout = 30s' },
+        ],
+      });
+    },
+  },
+  {
+    id: 'hypothesis-cache',
+    phase: 'hypotheses',
+    title: 'Latency could come from a cache stampede',
+    at: at(7),
+    run: (agent) => {
+      agent.addHypothesis({
+        id: 'H2',
+        title: 'Redis cache stampede on product catalog',
+        confidence: 30,
+        summary: 'A mass TTL expiry of catalog keys could push read load onto Postgres.',
+        links: [{ fromNodeId: 'S1', relation: 'suggests' }],
+      });
+    },
+  },
+  {
+    id: 'hypothesis-gateway',
+    phase: 'hypotheses',
+    title: '503s could come from the payment gateway',
+    at: at(8),
+    run: (agent) => {
+      agent.addHypothesis({
+        id: 'H3',
+        title: 'Payment gateway (Stripe) degradation',
+        confidence: 30,
+        summary: 'POST /orders captures payment synchronously; a slow provider would stall order creation.',
+        links: [{ fromNodeId: 'S2', relation: 'suggests' }],
+      });
+    },
+  },
+  {
+    id: 'investigate-pool-and-cache',
+    phase: 'hypotheses',
+    title: 'Start investigating H1 and H2',
+    at: at(9),
+    run: (agent) => {
+      agent.updateHypothesisStatus('H1', 'investigating', { confidence: 55 });
+      agent.updateHypothesisStatus('H2', 'investigating');
+    },
+  },
+  {
+    id: 'investigate-gateway',
+    phase: 'hypotheses',
+    title: 'Start investigating H3',
+    at: at(10),
+    run: (agent) => {
+      agent.updateHypothesisStatus('H3', 'investigating', { confidence: 35 });
+    },
+  },
+
+  // ── Phase C: Evidence & cross-impact ──────────────────────────────────
+  {
+    id: 'evidence-pool-telemetry',
+    phase: 'evidence',
+    title: 'Pool telemetry supports H1 and refutes H2',
+    at: at(18),
+    run: (agent) => {
+      agent.addEvidence({
+        id: 'E1',
+        title: 'Pool telemetry + pg_stat_activity snapshot',
+        source: 'HikariCP metrics · Postgres',
+        summary:
+          'Pool pinned at 50/50 with ~200 pending acquires per pod and 147 `idle in transaction` sessions, while cache-driven read traffic stayed flat.',
+        query: "SELECT state, count(*) FROM pg_stat_activity WHERE datname = 'checkout' GROUP BY state;",
+        snippet: 'idle in transaction | 147\nactive              |  12\nhikaricp_connections_pending 203\nredis_hit_ratio 0.991',
+        evaluations: [
+          { hypothesisId: 'H1', relation: 'supports' },
+          { hypothesisId: 'H2', relation: 'refutes', label: 'cache traffic flat' },
+        ],
+      });
+    },
+  },
+  {
+    id: 'invalidate-cache',
+    phase: 'evidence',
+    title: 'Rule out the cache stampede',
+    at: at(19),
+    run: (agent) => {
+      agent.updateHypothesisStatus('H2', 'invalidated', {
+        confidence: 6,
+        summary: 'Ruled out: cache hit ratio stayed at 99.1% and no key-expiry burst was observed.',
+      });
+    },
+  },
+  {
+    id: 'raise-pool-confidence',
+    phase: 'evidence',
+    title: 'Record pool saturation on H1',
+    at: at(19),
+    run: (agent) => {
+      agent.updateHypothesisAssessment('H1', {
+        confidence: 78,
+        summary: 'All 50 HikariCP connections are checked out on every pod; requests queue until the 30s acquire timeout.',
+        query: 'max by (pod) (hikaricp_connections_active{pool="checkout-primary"}) / max by (pod) (hikaricp_connections_max{pool="checkout-primary"})',
+        snippet: 'pod=checkout-7d9f-2xkq  active/max=50/50  pending=187\npod=checkout-7d9f-8mvn  active/max=50/50  pending=203',
+      });
+    },
+  },
+
+  // ── Phase D: Convergence & deepening ──────────────────────────────────
+  {
+    id: 'hypothesis-retry-leak',
+    phase: 'convergence',
+    title: 'H1 and H3 converge on a retry-induced connection leak',
+    at: at(20),
+    run: (agent) => {
+      agent.addHypothesis({
+        id: 'H5',
+        title: 'Retry storm leaking connections in checkout v2.31',
+        confidence: 35,
+        summary: 'v2.31 retries payment capture inside an open DB transaction; slow captures plus retries would pin connections.',
+        query: 'git log --oneline v2.30.4..v2.31.0 -- services/checkout/src/payment/',
+        links: [
+          { fromNodeId: 'H1', relation: 'derives', label: 'who holds connections?' },
+          { fromNodeId: 'H3', relation: 'derives', label: 'slow capture × retries' },
+        ],
+      });
+    },
+  },
+  {
+    id: 'hypothesis-analytics-locks',
+    phase: 'convergence',
+    title: 'Alternative holder: analytics job row locks',
+    at: at(21),
+    run: (agent) => {
+      agent.addHypothesis({
+        id: 'H4',
+        title: 'Analytics job holding row locks on orders',
+        confidence: 20,
+        summary: "Last week's cron change moved the revenue-rollup job to 09:00 UTC; a long transaction could pin pool connections.",
+        links: [{ fromNodeId: 'H1', relation: 'derives' }],
+      });
+    },
+  },
+  {
+    id: 'evidence-gateway-baseline',
+    phase: 'convergence',
+    title: 'Stripe latency is within its weekly envelope',
+    at: at(22),
+    run: (agent) => {
+      agent.addEvidence({
+        id: 'E2',
+        title: 'Stripe P95 within weekly envelope',
+        source: 'Grafana · external deps',
+        summary: 'Provider P95 peaked at 1.12s vs 1.05s at the same hour last week; not enough for a 4s P99 alone.',
+        snippet: 'this_week_peak_p95=1.12s  last_week_peak_p95=1.05s  stddev=0.18s',
+        evaluations: [{ hypothesisId: 'H3', relation: 'refutes', label: 'within variance' }],
+      });
+    },
+  },
+  {
+    id: 'gateway-inconclusive',
+    phase: 'convergence',
+    title: 'Gateway degradation stays inconclusive',
+    at: at(22),
+    run: (agent) => {
+      agent.updateHypothesisStatus('H3', 'inconclusive', {
+        confidence: 41,
+        summary: 'Provider latency is elevated but within normal variance; it may amplify retries but is not a root cause on its own.',
+      });
+    },
+  },
+  {
+    id: 'investigate-retry-leak',
+    phase: 'convergence',
+    title: 'Start investigating H5',
+    at: at(23),
+    run: (agent) => {
+      agent.updateHypothesisStatus('H5', 'investigating', { confidence: 55 });
+    },
+  },
+  {
+    id: 'evidence-thread-dump',
+    phase: 'convergence',
+    title: 'Thread dump shows retries inside open transactions',
+    at: at(24),
+    run: (agent) => {
+      agent.addEvidence({
+        id: 'E3',
+        title: 'Thread dump: capture retries inside OrderTransaction',
+        source: 'jstack · checkout-7d9f-8mvn',
+        summary: '46 of 50 pool-holding threads are sleeping in RetryPolicy.backoff() inside OrderTransaction.commit().',
+        snippet:
+          '"http-nio-8080-exec-41" TIMED_WAITING\n  at RetryPolicy.backoff(RetryPolicy.java:88)\n  at PaymentCapture.captureWithRetry(PaymentCapture.java:57)\n  at OrderTransaction.commit(OrderTransaction.java:112)',
+        evaluations: [
+          { hypothesisId: 'H5', relation: 'supports', label: 'retries hold connections' },
+          { hypothesisId: 'H1', relation: 'supports' },
+        ],
+      });
+    },
+  },
+
+  // ── Phase E: Resolution & edge revision ───────────────────────────────
+  {
+    id: 'revise-gateway-link',
+    phase: 'resolution',
+    title: 'Downgrade H3 -> H5 to an amplifier link',
+    at: at(25),
+    run: (agent) => {
+      agent.unlinkNodes('H3-derives-H5');
+      agent.linkNodes({ source: 'H3', target: 'H5', relation: 'derives', label: 'amplifier only' });
+    },
+  },
+  {
+    id: 'validate-retry-leak',
+    phase: 'resolution',
+    title: 'Validate H5 as root cause',
+    at: at(27),
+    run: (agent) => {
+      agent.updateHypothesisStatus('H5', 'validated', {
+        confidence: 88,
+        summary: 'Root cause: v2.31 retries payment capture inside the order transaction, pinning pool connections during backoff.',
+      });
+    },
+  },
+  {
+    id: 'validate-pool',
+    phase: 'resolution',
+    title: 'Validate H1 as the failure mechanism',
+    at: at(28),
+    run: (agent) => {
+      agent.updateHypothesisStatus('H1', 'validated', {
+        confidence: 92,
+        summary: 'Pool exhaustion caused by connections held across payment retries (H5) explains both the P99 spike and the 503s.',
+      });
+    },
+  },
+];
+
+export interface StepResult {
+  step: InvestigationStep;
+  /** 0-based index of the step that ran. */
+  index: number;
+  events: GraphEvent[];
+}
+
+export interface ScenarioProgress {
+  completed: number;
+  total: number;
+  /** Phase of the next step, or of the last step once complete. */
+  phase: InvestigationPhase | null;
+  nextStep: Pick<InvestigationStep, 'id' | 'title' | 'phase'> | null;
+}
+
+export interface ScenarioControllerOptions {
+  steps?: readonly InvestigationStep[];
+  startAt?: Timestamp;
+}
+
+export class ScenarioController {
+  readonly store: GraphStore;
+  readonly agent: InvestigationAgent;
+  readonly #steps: readonly InvestigationStep[];
+  readonly #startAt: Timestamp;
+  #clock: Timestamp;
+  #index = 0;
+
+  constructor(options: ScenarioControllerOptions = {}) {
+    this.#steps = options.steps ?? INC_4127_STEPS;
+    this.#startAt = options.startAt ?? SCENARIO_START;
+    this.#clock = this.#startAt;
+    this.store = new GraphStore({ now: () => this.#clock });
+    this.agent = new InvestigationAgent(this.store);
+  }
+
+  subscribe(listener: GraphEventListener): () => void {
+    return this.store.subscribe(listener);
+  }
+
+  /**
+   * Runs the next step and returns the events it produced, or null when the
+   * scenario is complete. If a step throws, the index does not advance.
+   */
+  step(): StepResult | null {
+    const index = this.#index;
+    const step = this.#steps[index];
+    if (!step) return null;
+    this.#clock = step.at;
+    const events: GraphEvent[] = [];
+    const unsubscribe = this.store.subscribe((e) => events.push(e));
+    try {
+      step.run(this.agent);
+    } finally {
+      unsubscribe();
+    }
+    this.#index = index + 1;
+    return { step, index, events };
+  }
+
+  runAll(): StepResult[] {
+    const results: StepResult[] = [];
+    for (let r = this.step(); r; r = this.step()) results.push(r);
+    return results;
+  }
+
+  /** Empties the graph, rewinds to the first step and emits a `snapshot`. */
+  reset(): SnapshotEvent {
+    this.#index = 0;
+    this.#clock = this.#startAt;
+    return this.store.reset();
+  }
+
+  isComplete(): boolean {
+    return this.#index >= this.#steps.length;
+  }
+
+  getProgress(): ScenarioProgress {
+    const next = this.#steps[this.#index];
+    const last = this.#steps[this.#steps.length - 1];
+    return {
+      completed: this.#index,
+      total: this.#steps.length,
+      phase: next?.phase ?? (this.#index > 0 ? (last?.phase ?? null) : null),
+      nextStep: next ? { id: next.id, title: next.title, phase: next.phase } : null,
+    };
+  }
+}
