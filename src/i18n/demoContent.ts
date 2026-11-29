@@ -104,7 +104,7 @@ const JA: Readonly<Record<string, string>> = {
   // ── Scenario step titles ───────────────────────────────────────────────
   'Alert: API P99 latency spike': 'アラート検知: API P99 レイテンシ急騰',
   'Alert: checkout 503 error rate': 'アラート検知: チェックアウト 503 エラー率上昇',
-  'Both symptoms point at DB pool exhaustion': '2 つの症状から DB プール枯渇を立案',
+  'Both symptoms point at DB pool exhaustion': '2 つの事象から DB プール枯渇を立案',
   'Latency could come from a cache stampede': 'キャッシュスタンピードを原因候補に追加',
   '503s could come from the payment gateway': '決済ゲートウェイ劣化を原因候補に追加',
   'Start investigating H1 and H2': 'H1・H2 の検証を開始',

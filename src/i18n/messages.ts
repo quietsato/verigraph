@@ -251,8 +251,8 @@ const ja: Messages = {
     modeMeta: { live: 'ライブ SSE', mock: 'ローカルモック', static: '静的サンプル' },
     languageGroup: '表示言語',
   },
-  kind: { symptom: '症状', hypothesis: '仮説', evidence: '証拠' },
-  kindPlural: { symptom: '症状', hypothesis: '仮説', evidence: '証拠' },
+  kind: { symptom: '事象', hypothesis: '仮説', evidence: '証拠' },
+  kindPlural: { symptom: '事象', hypothesis: '仮説', evidence: '証拠' },
   status: {
     pending: '未検証',
     investigating: '検証中',
@@ -330,7 +330,7 @@ const ja: Messages = {
     distribution: '仮説ステータスの内訳',
     emptyTitle: 'ノードを選択してください',
     emptyHint:
-      'グラフ上の症状・仮説・証拠をクリックすると、検証サマリーやクエリ、実行ログ、関連ノードとの接続を確認できます。',
+      'グラフ上の事象・仮説・証拠をクリックすると、検証サマリーやクエリ、実行ログ、関連ノードとの接続を確認できます。',
     close: 'インスペクタを閉じる',
     hidden: '現在のフィルタで非表示中',
     status: 'ステータス',
