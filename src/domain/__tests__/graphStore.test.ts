@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CycleDetectedError, DagValidationError } from '../dagValidator';
+import { CycleDetectedError, DagValidationError, VersionConflictError } from '../dagValidator';
 import type { GraphEvent } from '../events';
 import { GraphStore } from '../graphStore';
 import type { GraphEdge, GraphNode, HypothesisNode } from '../types';
@@ -249,5 +249,130 @@ describe('GraphStore references', () => {
     store.changeHypothesisStatus('H1', { status: 'validated', references: [REF2] });
     expect(store.getNode('H1')?.references).toEqual([REF2]);
     expect(events[1]).toMatchObject({ type: 'status_changed', payload: { references: [REF2] } });
+  });
+
+  describe('actor attribution', () => {
+    const DB = { sessionId: 'claude-db', label: 'Claude (DB)' };
+    const APP = { sessionId: 'agy-app' };
+
+    it('stamps createdBy/updatedBy on nodes, createdBy on edges and actor on events', () => {
+      const { store, events } = recordingStore();
+
+      store.addNode(symptom('S1'), { actor: DB });
+      store.addNode(hypothesis('H1'), { actor: DB });
+      store.addEdge(edge('S1', 'H1', 'suggests'), { actor: APP });
+      store.updateNode('H1', { summary: 'pool saturated' }, { actor: APP });
+
+      expect(store.getNode('S1')).toMatchObject({ createdBy: DB, updatedBy: DB });
+      expect(store.getNode('H1')).toMatchObject({ createdBy: DB, updatedBy: APP });
+      expect(store.getEdge('S1-suggests-H1')?.createdBy).toEqual(APP);
+      expect(events.map((e) => e.actor?.sessionId)).toEqual(['claude-db', 'claude-db', 'agy-app', 'agy-app']);
+
+      store.changeHypothesisStatus('H1', { status: 'validated' }, { actor: DB });
+      expect(store.getNode('H1')).toMatchObject({ createdBy: DB, updatedBy: DB });
+      expect(events.at(-1)).toMatchObject({ type: 'status_changed', actor: DB, payload: { updatedBy: DB } });
+
+      store.removeEdge('S1-suggests-H1', { actor: APP });
+      store.reset(undefined, { actor: DB });
+      expect(events.slice(-2).map((e) => [e.type, e.actor?.sessionId])).toEqual([
+        ['edge_removed', 'agy-app'],
+        ['snapshot', 'claude-db'],
+      ]);
+    });
+
+    it('omits attribution for unattributed writes and clears updatedBy on unattributed updates', () => {
+      const { store, events } = recordingStore();
+      store.addNode(hypothesis('H1'));
+      expect(store.getNode('H1')).not.toHaveProperty('createdBy');
+      expect(events[0]).not.toHaveProperty('actor');
+
+      store.updateNode('H1', { summary: 'a' }, { actor: DB });
+      store.updateNode('H1', { summary: 'b' });
+      expect(store.getNode('H1')).not.toHaveProperty('updatedBy');
+      store.changeHypothesisStatus('H1', { status: 'investigating' });
+      expect(events.at(-1)?.payload).not.toHaveProperty('updatedBy');
+    });
+
+    it('normalises the actor and rejects a blank sessionId without committing', () => {
+      const { store, events } = recordingStore();
+      store.addNode(symptom('S1'), { actor: { sessionId: '  claude-db  ' } });
+      expect(store.getNode('S1')?.createdBy).toEqual({ sessionId: 'claude-db' });
+      expect(Object.isFrozen(store.getNode('S1')?.createdBy)).toBe(true);
+
+      expect(() => store.addNode(symptom('S2'), { actor: { sessionId: '   ' } })).toThrow(
+        expect.objectContaining({ code: 'INVALID_ACTOR' }),
+      );
+      expect(() => store.addNode({ ...symptom('S3'), createdBy: { sessionId: '' } })).toThrow(DagValidationError);
+      expect(store.getNode('S2')).toBeUndefined();
+      expect(events).toHaveLength(1);
+    });
+  });
+
+  describe('expectedVersion', () => {
+    it('applies the write when expectedVersion matches', () => {
+      const { store } = recordingStore();
+      store.addNode(symptom('S1'), { expectedVersion: 0 });
+      store.addNode(hypothesis('H1'), { expectedVersion: 1 });
+      store.commit([{ type: 'addEdge', edge: edge('S1', 'H1', 'suggests') }], { expectedVersion: 2 });
+      expect(store.version).toBe(3);
+    });
+
+    it('throws VersionConflictError and leaves state, seq and subscribers untouched on mismatch', () => {
+      const { store, events } = recordingStore();
+      store.addNode(symptom('S1'));
+      store.addNode(hypothesis('H1'));
+      const graph = store.getGraph();
+      const seq = store.seq;
+      const emitted = events.length;
+
+      let thrown: unknown;
+      try {
+        store.addEdge(edge('S1', 'H1', 'suggests'), { expectedVersion: 1, actor: { sessionId: 'agy-app' } });
+      } catch (error) {
+        thrown = error;
+      }
+      expect(thrown).toBeInstanceOf(VersionConflictError);
+      expect(thrown).toMatchObject({ code: 'VERSION_CONFLICT', expectedVersion: 1, currentVersion: 2 });
+
+      expect(() => store.updateNode('H1', { summary: 'x' }, { expectedVersion: 5 })).toThrow(VersionConflictError);
+      expect(() => store.changeHypothesisStatus('H1', { status: 'validated' }, { expectedVersion: 0 })).toThrow(
+        VersionConflictError,
+      );
+      expect(() => store.removeEdge('nope', { expectedVersion: 0 })).toThrow(VersionConflictError);
+      expect(() => store.commit([], { expectedVersion: 0 })).toThrow(VersionConflictError);
+      expect(() => store.reset(undefined, { expectedVersion: 0 })).toThrow(VersionConflictError);
+
+      expect(store.getGraph()).toBe(graph);
+      expect(store.seq).toBe(seq);
+      expect(events).toHaveLength(emitted);
+    });
+  });
+
+  describe('restored state', () => {
+    it('resumes from restoredGraph and initialSeq while reset() still returns to initialGraph', () => {
+      const source = new GraphStore({ now: () => T0 });
+      source.addNode(symptom('S1'), { actor: { sessionId: 'claude-db' } });
+      source.addNode(hypothesis('H1'));
+      const saved = JSON.parse(JSON.stringify(source.getGraph()));
+
+      const store = new GraphStore({ now: () => T0, restoredGraph: saved, initialSeq: source.seq });
+      const events: GraphEvent[] = [];
+      store.subscribe((e) => events.push(e));
+      expect(store.version).toBe(2);
+      expect(store.seq).toBe(2);
+      expect(store.getNode('S1')?.createdBy).toEqual({ sessionId: 'claude-db' });
+
+      store.addEdge(edge('S1', 'H1', 'suggests'));
+      expect(events[0]).toMatchObject({ id: 'evt-3', seq: 3, version: 3 });
+
+      store.reset();
+      expect(Object.keys(store.getGraph().nodes)).toEqual([]);
+      expect(store.version).toBe(4);
+    });
+
+    it('rejects a negative or fractional initialSeq', () => {
+      expect(() => new GraphStore({ initialSeq: -1 })).toThrow(RangeError);
+      expect(() => new GraphStore({ initialSeq: 1.5 })).toThrow(RangeError);
+    });
   });
 });

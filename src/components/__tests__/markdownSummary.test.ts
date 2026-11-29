@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 import type { GraphNode, HypothesisGraph } from '../../domain/types';
 import { MarkdownSummary } from '../MarkdownSummary';
 import { NodeRefProvider } from '../NodeRefContext';
-import { parseInline, parseMarkdown, sanitizeHref } from '../markdown';
+import { parseInline, parseMarkdown, sanitizeHref, sanitizeImageSrc } from '../markdown';
+import { appendMarkdownBlock, composeVerificationDetail, insertMarkdownAt } from '../verificationDetail';
 
 const TS = '2026-01-01T00:00:00Z';
 
@@ -34,7 +35,8 @@ function render(text: string, variant: 'block' | 'compact' = 'block'): string {
 }
 
 /** IDs rendered as `NodeRefTag` buttons, in document order. */
-const tags = (html: string) => [...html.matchAll(/<button[^>]*class="node-ref-tag[^"]*"[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]);
+const tags = (html: string) =>
+  [...html.matchAll(/<button[^>]*class="node-ref-tag[^"]*"[^>]*data-node-id="([^"]+)"[^>]*>/g)].map((m) => m[1]);
 
 describe('parseMarkdown', () => {
   it('parses headings, paragraphs, lists, quotes, code and rules', () => {
@@ -200,7 +202,7 @@ describe('MarkdownSummary', () => {
   it('opens previews to the left inside the Inspector', () => {
     // The popover only mounts on hover, so check the tag itself renders as a focusable button.
     const html = render('H5');
-    expect(html).toMatch(/<button type="button" class="node-ref-tag variant-inline kind-hypothesis[^"]*">H5<\/button>/);
+    expect(html).toMatch(/<button type="button" class="node-ref-tag variant-inline kind-hypothesis[^"]*" data-node-id="H5">H5<\/button>/);
   });
 
   it('keeps node IDs literal inside inline code and fenced code', () => {
@@ -224,5 +226,159 @@ describe('MarkdownSummary', () => {
     expect(html).not.toMatch(/<(?:button|a|div|ul|ol|li|h\d|pre)[\s>]/);
     expect(html).toContain('<strong>重要</strong>');
     expect(html).toContain('<code class="inline-code">H5</code>');
+  });
+});
+
+const PNG_DATA = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+describe('sanitizeImageSrc', () => {
+  it('allows http(s), uploaded asset paths and base64 raster data URIs', () => {
+    expect(sanitizeImageSrc('https://example.com/chart.png')).toBe('https://example.com/chart.png');
+    expect(sanitizeImageSrc('http://grafana.local/render?panel=2')).toBe('http://grafana.local/render?panel=2');
+    expect(sanitizeImageSrc('/api/assets/abc.png')).toBe('/api/assets/abc.png');
+    expect(sanitizeImageSrc('/api/assets/2f1c9a3e-0000-4000-8000-000000000000.webp')).toBe(
+      '/api/assets/2f1c9a3e-0000-4000-8000-000000000000.webp',
+    );
+    expect(sanitizeImageSrc(PNG_DATA)).toBe(PNG_DATA);
+    for (const type of ['jpeg', 'jpg', 'webp', 'gif']) {
+      expect(sanitizeImageSrc(`data:image/${type};base64,AAAA`)).toBe(`data:image/${type};base64,AAAA`);
+    }
+  });
+
+  it('rejects SVG, scripts, files, relative paths, traversal and obfuscation', () => {
+    for (const url of [
+      'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=',
+      'data:image/svg+xml,<svg onload=alert(1)>',
+      'data:image/png,rawbytes',
+      'data:text/html;base64,PHNjcmlwdD4=',
+      'javascript:alert(1)',
+      'JAVASCRIPT:alert(1)',
+      'java\tscript:alert(1)',
+      'file:///etc/passwd',
+      'vbscript:x',
+      'chart.png',
+      './chart.png',
+      '/etc/passwd',
+      '/api/assets/../state.json',
+      '/api/assets/..%2Fstate.json',
+      '/api/assets/a/b.png',
+      '/api/assets/x.svg',
+      '//evil.example/x.png',
+      'https://',
+      ' https://example.com/a b.png',
+      '',
+    ]) {
+      expect(sanitizeImageSrc(url), url).toBeNull();
+    }
+  });
+});
+
+describe('Markdown images', () => {
+  it('parses inline images with optional titles', () => {
+    expect(parseInline('see ![p99 *latency*](https://example.com/a.png "Grafana") now')).toEqual([
+      { type: 'text', text: 'see ' },
+      { type: 'image', src: 'https://example.com/a.png', alt: 'p99 latency', title: 'Grafana' },
+      { type: 'text', text: ' now' },
+    ]);
+    expect(parseInline('![x](javascript:alert(1))')).toEqual([{ type: 'image', src: null, alt: 'x' }]);
+  });
+
+  it('turns a paragraph of only images into image blocks', () => {
+    expect(parseMarkdown('![a](/api/assets/abc.png)\n![b](https://example.com/b.gif)')).toEqual([
+      { type: 'image', src: '/api/assets/abc.png', alt: 'a' },
+      { type: 'image', src: 'https://example.com/b.gif', alt: 'b' },
+    ]);
+    expect(parseMarkdown('text ![a](/api/assets/abc.png)')[0]).toMatchObject({ type: 'paragraph' });
+  });
+
+  it('renders standalone images as figures with an alt caption and a zoom button', () => {
+    const html = render('![p99 latency](https://example.com/p99.png)');
+    expect(html).toContain('<figure class="md-figure">');
+    expect(html).toContain('<img class="md-image" src="https://example.com/p99.png" alt="p99 latency" loading="lazy"');
+    expect(html).toContain('<figcaption>p99 latency</figcaption>');
+    expect(html).toMatch(/<button type="button" class="md-image-button" aria-label="画像を拡大表示: p99 latency"/);
+  });
+
+  it('renders uploaded assets and safe data URIs, without a caption for empty alt', () => {
+    const asset = render('![](/api/assets/abc.png)');
+    expect(asset).toContain('src="/api/assets/abc.png"');
+    expect(asset).not.toContain('<figcaption>');
+    const data = render(`![dot](${PNG_DATA})`);
+    expect(data).toContain(`src="${PNG_DATA}"`);
+  });
+
+  it('renders inline images inside prose', () => {
+    const html = render('before ![icon](https://example.com/i.png) after');
+    expect(html).toMatch(/<p>.*<img class="md-image" src="https:\/\/example.com\/i.png" alt="icon".*<\/p>/);
+    expect(html).not.toContain('<figure');
+  });
+
+  it('never renders SVG or script image sources', () => {
+    const html = render(
+      '![svg](data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=)\n\n![js](javascript:alert(1))\n\n![rel](../secret.png)',
+    );
+    expect(html).not.toContain('<img');
+    expect(html).not.toMatch(/src="(?:data:image\/svg|javascript:|\.\.)/i);
+    expect(html).toContain('表示できない画像 URL です: svg');
+    expect(html).toContain('表示できない画像 URL です: js');
+  });
+
+  it('keeps images as text placeholders in compact previews', () => {
+    const html = render('見た目: ![p99 グラフ](https://example.com/p99.png)\n\n![](/api/assets/abc.png)', 'compact');
+    expect(html).not.toContain('<img');
+    expect(html).not.toMatch(/<(?:button|a|div|figure)[\s>]/);
+    expect(html).toContain('[画像: p99 グラフ]');
+    expect(html).toContain('[画像: 無題]');
+  });
+
+  it('adds a copy button and language label to fenced code', () => {
+    const html = render('```promql\nrate(errors[5m])\n```');
+    expect(html).toContain('<span class="md-code-lang">promql</span>');
+    expect(html).toMatch(/<button type="button" class="md-code-copy[^"]*" aria-label="promql のコードをコピー"/);
+    expect(html).toContain('<span>コピー</span>');
+    expect(html).toContain('<pre class="md-code-block" data-lang="promql"><code>rate(errors[5m])</code></pre>');
+  });
+});
+
+describe('composeVerificationDetail', () => {
+  const t = { inspector: { query: 'クエリ', output: '出力ログ' } };
+
+  it('returns detail as is when there is nothing legacy to add', () => {
+    expect(composeVerificationDetail({ detail: '#### メモ\n本文\n' }, t)).toBe('#### メモ\n本文');
+    expect(composeVerificationDetail({}, t)).toBe('');
+  });
+
+  it('turns legacy query and snippet into fenced sections', () => {
+    expect(composeVerificationDetail({ query: 'SELECT 1;', snippet: 'ERROR pool exhausted' }, t)).toBe(
+      '#### クエリ\n```\nSELECT 1;\n```\n\n#### 出力ログ\n```\nERROR pool exhausted\n```',
+    );
+  });
+
+  it('appends legacy fields after detail unless detail already contains them', () => {
+    expect(composeVerificationDetail({ detail: '![a](/api/assets/a.png)', query: 'up' }, t)).toBe(
+      '![a](/api/assets/a.png)\n\n#### クエリ\n```\nup\n```',
+    );
+    const saved = composeVerificationDetail({ query: 'up', snippet: '1' }, t);
+    expect(composeVerificationDetail({ detail: saved, query: 'up', snippet: '1' }, t)).toBe(saved);
+  });
+
+  it('uses a longer fence when the content contains backticks', () => {
+    expect(composeVerificationDetail({ snippet: 'a ``` b' }, t)).toBe('#### 出力ログ\n````\na ``` b\n````');
+  });
+
+  it('renders legacy-only nodes as headed code blocks with copy buttons', () => {
+    const html = render(composeVerificationDetail({ query: 'rate(x[5m])', snippet: 'H5 spike' }, t));
+    expect(html).toContain('<h6 class="md-heading md-h4">クエリ</h6>');
+    expect(html).toContain('<code>rate(x[5m])</code>');
+    expect(html).toContain('<code>H5 spike</code>');
+    expect(tags(html)).toEqual([]);
+    expect(html.match(/class="md-code-copy/g)).toHaveLength(2);
+  });
+
+  it('inserts and appends images on their own paragraph', () => {
+    expect(appendMarkdownBlock('text\n\n', '![a](u)')).toBe('text\n\n![a](u)');
+    expect(appendMarkdownBlock('', '![a](u)')).toBe('![a](u)');
+    expect(insertMarkdownAt('abcdef', 3, 3, '![a](u)')).toEqual({ text: 'abc\n\n![a](u)\ndef', caret: 13 });
+    expect(insertMarkdownAt('', 0, 0, '![a](u)')).toEqual({ text: '\n![a](u)\n', caret: 9 });
   });
 });

@@ -1,17 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import {
-  ArrowLeft,
-  ArrowRight,
-  Check,
-  Copy,
-  EyeOff,
-  Link2,
-  MousePointerClick,
-  ScrollText,
-  Target,
-  Workflow,
-  X,
-} from 'lucide-react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { ArrowLeft, ArrowRight, EyeOff, Link2, MousePointerClick, PanelRightClose, Pencil, Target, X } from 'lucide-react';
 import {
   HYPOTHESIS_STATUSES,
   NODE_KINDS,
@@ -22,16 +10,22 @@ import {
   type HypothesisStatus,
 } from '../domain/types';
 import type { GraphEvent } from '../domain/events';
-import type { GraphStats } from '../graph/filter';
-import { ConfidenceBar, SeverityBadge, StatusBadge } from './DagNode';
+import type { ActorMeta } from '../domain/workspace';
+import { actorLabel, computeEvidenceCounts, evidenceCountsOf, type EvidenceCounts, type GraphStats } from '../graph/filter';
+import { EvidenceCountPills, SeverityBadge, StatusBadge } from './DagNode';
 import { EventLog } from './EventLog';
+import { InlineRenameForm } from './InlineRenameForm';
 import { useI18n } from '../i18n/I18nContext';
 import { useNodeRefs } from './NodeRefContext';
 import { useNodePreview } from './NodePreviewPopover';
 import { NodeRefTag } from './NodeRefTag';
-import { KIND_META, RELATION_META } from './presentation';
+import { KIND_META } from './presentation';
 import { MarkdownSummary } from './MarkdownSummary';
 import { ReferenceList } from './ReferenceList';
+import { PanelResizeHandle } from './PanelResizeHandle';
+import { VerificationDetailSection } from './VerificationDetailSection';
+
+export { composeVerificationDetail } from './verificationDetail';
 
 export type SidePanelTab = 'details' | 'events';
 
@@ -51,9 +45,17 @@ interface InspectorPanelProps {
   selectedId: string | null;
   visibleIds: ReadonlySet<string>;
   onSelect: (id: string | null) => void;
+  /** Renames a node; resolves to false on failure. Omit to make titles read-only. */
+  onRenameNode?: (nodeId: string, title: string) => Promise<boolean>;
   tab: SidePanelTab;
   onTabChange: (tab: SidePanelTab) => void;
   stream: EventStreamInfo | null;
+  /** Collapsed panels stay mounted (tab and scroll state survive) but hidden. */
+  open: boolean;
+  width: number;
+  onResize: (width: number, commit: boolean) => void;
+  onResetWidth: () => void;
+  onCollapse: () => void;
 }
 
 /** The right side panel: node details, plus the event stream as a second tab while streaming. */
@@ -63,9 +65,15 @@ export function InspectorPanel({
   selectedId,
   visibleIds,
   onSelect,
+  onRenameNode,
   tab,
   onTabChange,
   stream,
+  open,
+  width,
+  onResize,
+  onResetWidth,
+  onCollapse,
 }: InspectorPanelProps) {
   const { t } = useI18n();
   const { jumpTo } = useNodeRefs();
@@ -75,33 +83,53 @@ export function InspectorPanel({
   const panelId = (which: SidePanelTab) => `side-panel-${which}`;
 
   return (
-    <aside className="side-panel" aria-label={t.inspector.panel}>
+    <aside
+      id="side-panel"
+      className="side-panel"
+      aria-label={t.inspector.panel}
+      hidden={!open}
+      style={{ '--right-panel-width': `${width}px` } as CSSProperties}
+    >
+      <PanelResizeHandle width={width} onResize={onResize} onReset={onResetWidth} />
       {stream && (
-        <div className="panel-tabs" role="tablist" aria-label={t.panel.tabs}>
-          {(['details', 'events'] as const).map((which) => (
-            <button
-              key={which}
-              type="button"
-              role="tab"
-              id={tabId(which)}
-              aria-selected={activeTab === which}
-              aria-controls={panelId(which)}
-              tabIndex={activeTab === which ? 0 : -1}
-              className={`panel-tab ${activeTab === which ? 'is-active' : ''}`}
-              onClick={() => onTabChange(which)}
-              onKeyDown={(e) => {
-                if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-                  e.preventDefault();
-                  const next = which === 'details' ? 'events' : 'details';
-                  onTabChange(next);
-                  document.getElementById(tabId(next))?.focus();
-                }
-              }}
-              title={which === 'events' && stream.ignored > 0 ? t.stream.ignoredTitle(stream.ignored) : undefined}
-            >
-              {which === 'details' ? t.panel.details : t.panel.events(stream.received)}
-            </button>
-          ))}
+        <div className="panel-tabs-row">
+          <div className="panel-tabs" role="tablist" aria-label={t.panel.tabs}>
+            {(['details', 'events'] as const).map((which) => (
+              <button
+                key={which}
+                type="button"
+                role="tab"
+                id={tabId(which)}
+                aria-selected={activeTab === which}
+                aria-controls={panelId(which)}
+                tabIndex={activeTab === which ? 0 : -1}
+                className={`panel-tab ${activeTab === which ? 'is-active' : ''}`}
+                onClick={() => onTabChange(which)}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                    e.preventDefault();
+                    const next = which === 'details' ? 'events' : 'details';
+                    onTabChange(next);
+                    document.getElementById(tabId(next))?.focus();
+                  }
+                }}
+                title={which === 'events' && stream.ignored > 0 ? t.stream.ignoredTitle(stream.ignored) : undefined}
+              >
+                {which === 'details' ? t.panel.details : t.panel.events(stream.received)}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            className="panel-collapse-btn"
+            aria-label={t.layout.closeRightPanel}
+            title={t.layout.closeRightPanel}
+            aria-controls="side-panel"
+            aria-expanded={open}
+            onClick={onCollapse}
+          >
+            <PanelRightClose size={14} strokeWidth={2} />
+          </button>
         </div>
       )}
 
@@ -131,6 +159,7 @@ export function InspectorPanel({
               hidden={!visibleIds.has(node.id)}
               visibleIds={visibleIds}
               onSelect={onSelect}
+              {...(onRenameNode ? { onRename: onRenameNode } : {})}
             />
           ) : (
             <>
@@ -155,15 +184,31 @@ const STATUS_PRIORITY: Record<HypothesisStatus, number> = {
 
 const KEY_HYPOTHESES_LIMIT = 5;
 
-/** Visible, still-relevant hypotheses: concluded first, then active, then by confidence. */
+export interface RankedHypothesis {
+  node: HypothesisNode;
+  evidence: EvidenceCounts;
+}
+
+/**
+ * Visible, still-relevant hypotheses: concluded first, then active, then by
+ * the net weight of recorded evidence (supports minus refutes), then by how
+ * much support was recorded at all.
+ */
 export function rankKeyHypotheses(
   graph: HypothesisGraph,
   visibleIds: ReadonlySet<string>,
   limit = KEY_HYPOTHESES_LIMIT,
-): HypothesisNode[] {
+): RankedHypothesis[] {
+  const counts = computeEvidenceCounts(graph);
   return Object.values(graph.nodes)
     .filter((n): n is HypothesisNode => n.kind === 'hypothesis' && n.status !== 'invalidated' && visibleIds.has(n.id))
-    .sort((a, b) => STATUS_PRIORITY[a.status] - STATUS_PRIORITY[b.status] || b.confidence - a.confidence)
+    .map((node) => ({ node, evidence: evidenceCountsOf(counts, node.id) }))
+    .sort(
+      (a, b) =>
+        STATUS_PRIORITY[a.node.status] - STATUS_PRIORITY[b.node.status] ||
+        b.evidence.supports - b.evidence.refutes - (a.evidence.supports - a.evidence.refutes) ||
+        b.evidence.supports - a.evidence.supports,
+    )
     .slice(0, limit);
 }
 
@@ -180,9 +225,9 @@ function KeyHypotheses({ graph, visibleIds }: { graph: HypothesisGraph; visibleI
         <p className="muted-note">{t.inspector.keyHypothesesEmpty}</p>
       ) : (
         <ol className="key-hypothesis-list">
-          {ranked.map((h) => (
-            <li key={h.id}>
-              <KeyHypothesisRow node={h} />
+          {ranked.map(({ node, evidence }) => (
+            <li key={node.id}>
+              <KeyHypothesisRow node={node} evidence={evidence} />
             </li>
           ))}
         </ol>
@@ -192,7 +237,7 @@ function KeyHypotheses({ graph, visibleIds }: { graph: HypothesisGraph; visibleI
 }
 
 /** One ranked hypothesis: hover or focus previews it beside the panel, click jumps to it. */
-function KeyHypothesisRow({ node }: { node: HypothesisNode }) {
+function KeyHypothesisRow({ node, evidence }: { node: HypothesisNode; evidence: EvidenceCounts }) {
   const { t } = useI18n();
   const { jumpTo } = useNodeRefs();
   const { triggerProps, popover, close } = useNodePreview(node.id, 'left');
@@ -211,8 +256,19 @@ function KeyHypothesisRow({ node }: { node: HypothesisNode }) {
         <span className="status-dot" aria-hidden />
         <span className={`node-ref-tag variant-inline kind-hypothesis status-${node.status}`}>{node.id}</span>
         <span className="key-hypothesis-title">{node.title}</span>
-        <span className="key-hypothesis-confidence" aria-label={t.confidenceTitle(node.confidence)}>
-          {node.confidence}%
+        <span
+          className="key-hypothesis-evidence"
+          title={t.evidence.evidenceCounts(evidence.supports, evidence.refutes)}
+          aria-label={t.evidence.evidenceCounts(evidence.supports, evidence.refutes)}
+        >
+          {evidence.supports === 0 && evidence.refutes === 0 ? (
+            <span className="is-none">—</span>
+          ) : (
+            <>
+              {evidence.supports > 0 && <span className="relation-supports">+{evidence.supports}</span>}
+              {evidence.refutes > 0 && <span className="relation-refutes">−{evidence.refutes}</span>}
+            </>
+          )}
         </span>
       </button>
       {popover}
@@ -272,15 +328,6 @@ function EmptyState() {
   const { t } = useI18n();
   return (
     <div className="inspector-empty">
-      <h3 className="panel-eyebrow">{t.inspector.legend}</h3>
-      <ul className="legend">
-        {(['supports', 'refutes', 'suggests', 'derives'] as const).map((r) => (
-          <li key={r} className={`relation-${r}`}>
-            <span className={`legend-line ${RELATION_META[r].dashed ? 'is-dashed' : ''}`} />
-            <span>{t.relation[r]}</span>
-          </li>
-        ))}
-      </ul>
       <p className="inspector-empty-hint">
         <MousePointerClick size={12} aria-hidden />
         {t.inspector.selectHint}
@@ -295,9 +342,10 @@ interface NodeDetailsProps {
   hidden: boolean;
   visibleIds: ReadonlySet<string>;
   onSelect: (id: string | null) => void;
+  onRename?: (nodeId: string, title: string) => Promise<boolean>;
 }
 
-function NodeDetails({ graph, node, hidden, visibleIds, onSelect }: NodeDetailsProps) {
+function NodeDetails({ graph, node, hidden, visibleIds, onSelect, onRename }: NodeDetailsProps) {
   const { t } = useI18n();
   const Icon = KIND_META[node.kind].icon;
   const allEdges = Object.values(graph.edges);
@@ -326,7 +374,9 @@ function NodeDetails({ graph, node, hidden, visibleIds, onSelect }: NodeDetailsP
           </button>
         </div>
 
-        <h2 className={`inspector-title ${statusClass}`}>{node.title}</h2>
+        <NodeTitle node={node} statusClass={statusClass} onRename={onRename} />
+
+        <Contributors createdBy={node.createdBy} updatedBy={node.updatedBy} />
 
         {hidden && (
           <p className="hidden-note">
@@ -338,9 +388,9 @@ function NodeDetails({ graph, node, hidden, visibleIds, onSelect }: NodeDetailsP
           <div className={`conclusion-card status-${node.status}`}>
             <div className="conclusion-row">
               <StatusBadge status={node.status} />
-              <span className="conclusion-label">{t.inspector.confidence}</span>
+              <span className="conclusion-label">{t.inspector.evidenceCounts}</span>
             </div>
-            <ConfidenceBar value={node.confidence} size="hero" />
+            <EvidenceCountPills counts={evidenceCountsOf(computeEvidenceCounts(graph), node.id)} size="hero" />
           </div>
         ) : (
           (severity || source) && (
@@ -380,21 +430,92 @@ function NodeDetails({ graph, node, hidden, visibleIds, onSelect }: NodeDetailsP
         <EdgeList edges={outgoing} graph={graph} side="target" visibleIds={visibleIds} />
       </Section>
 
-      {/* 4. Raw technical evidence */}
-      {node.query && (
-        <Section icon={<Workflow size={12} />} title={t.inspector.query} action={<CopyButton text={node.query} />}>
-          <pre className="code-block code-query">
-            <code>{node.query}</code>
-          </pre>
-        </Section>
-      )}
+      {/* 4. How it was verified: queries, logs, tables and screenshots (detail, plus legacy query/snippet) */}
+      <VerificationDetailSection node={node} />
+    </div>
+  );
+}
 
-      {node.snippet && (
-        <Section icon={<ScrollText size={12} />} title={t.inspector.output} action={<CopyButton text={node.snippet} />}>
-          <pre className="code-block code-snippet">
-            <code>{node.snippet}</code>
-          </pre>
-        </Section>
+/**
+ * The node title, renamable for every node kind: the pencil button or a
+ * double-click swaps the heading for an inline editor.
+ */
+function NodeTitle({
+  node,
+  statusClass,
+  onRename,
+}: {
+  node: GraphNode;
+  statusClass: string;
+  onRename: ((nodeId: string, title: string) => Promise<boolean>) | undefined;
+}) {
+  const { t } = useI18n();
+  const [editing, setEditing] = useState(false);
+
+  // Another node is another title: never carry an open editor over.
+  useEffect(() => {
+    setEditing(false);
+  }, [node.id]);
+
+  if (editing && onRename) {
+    return (
+      <div className="inspector-title-row is-editing">
+        <InlineRenameForm
+          key={node.id}
+          size="title"
+          initialValue={node.title}
+          label={t.rename.nodeInput}
+          onCancel={() => setEditing(false)}
+          onSubmit={async (title) => {
+            const ok = await onRename(node.id, title);
+            if (ok) setEditing(false);
+            return ok;
+          }}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="inspector-title-row">
+      <h2
+        className={`inspector-title ${statusClass}`}
+        onDoubleClick={onRename ? () => setEditing(true) : undefined}
+        title={onRename ? t.rename.hint : undefined}
+      >
+        {node.title}
+      </h2>
+      {onRename && (
+        <button
+          type="button"
+          className="inline-rename-trigger"
+          aria-label={t.rename.node}
+          title={t.rename.node}
+          onClick={() => setEditing(true)}
+        >
+          <Pencil size={12} strokeWidth={2} />
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Quiet attribution of the sessions that wrote this node. */
+function Contributors({ createdBy, updatedBy }: { createdBy?: ActorMeta; updatedBy?: ActorMeta }) {
+  const { t } = useI18n();
+  if (!createdBy && !updatedBy) return null;
+  const showUpdated = updatedBy && updatedBy.sessionId !== createdBy?.sessionId;
+  return (
+    <div className="contributor-row" aria-label={t.inspector.contributors}>
+      {createdBy && (
+        <span className="actor-chip" title={createdBy.sessionId}>
+          {t.inspector.createdBy(actorLabel(createdBy))}
+        </span>
+      )}
+      {showUpdated && (
+        <span className="actor-chip" title={updatedBy.sessionId}>
+          {t.inspector.updatedBy(actorLabel(updatedBy))}
+        </span>
       )}
     </div>
   );
@@ -456,17 +577,25 @@ function EdgeList({
   );
 }
 
+/** Row accent: a hypothesis neighbour shows its status, evidence its relation. */
+function edgeItemTone(edge: GraphEdge, other: GraphNode): string {
+  if (other.kind === 'hypothesis') return `status-${other.status}`;
+  if (other.kind === 'evidence' && (edge.relation === 'supports' || edge.relation === 'refutes')) return `tone-${edge.relation}`;
+  return '';
+}
+
 /** A neighbour row: hover or focus previews the neighbour, click jumps to it. */
 function EdgeItem({ edge, other, hidden }: { edge: GraphEdge; other: GraphNode; hidden: boolean }) {
   const { t } = useI18n();
   const { jumpTo } = useNodeRefs();
   const { triggerProps, popover, close } = useNodePreview(other.id, 'left');
   const OtherIcon = KIND_META[other.kind].icon;
+  const tone = edgeItemTone(edge, other);
   return (
     <>
       <button
         type="button"
-        className={`edge-item ${hidden ? 'is-hidden' : ''}`}
+        className={`edge-item kind-${other.kind} ${tone} ${hidden ? 'is-hidden' : ''}`}
         onClick={() => {
           close();
           jumpTo(other.id);
@@ -479,41 +608,15 @@ function EdgeItem({ edge, other, hidden }: { edge: GraphEdge; other: GraphNode; 
         </span>
         <span className="edge-item-body">
           <span className="edge-item-title">
-            <code>{other.id}</code> {other.title}
+            <code>{other.id}</code> <span className="edge-item-name">{other.title}</span>
           </span>
           {edge.label && <span className="edge-item-label">“{edge.label}”</span>}
         </span>
-        {other.kind === 'hypothesis' && <span className={`status-dot-only status-${other.status}`} />}
+        {other.kind === 'hypothesis' && <StatusBadge status={other.status} />}
+        {other.kind === 'symptom' && other.severity && <SeverityBadge severity={other.severity} />}
       </button>
       {popover}
     </>
-  );
-}
-
-function CopyButton({ text }: { text: string }) {
-  const { t } = useI18n();
-  const [copied, setCopied] = useState(false);
-
-  useEffect(() => {
-    if (!copied) return;
-    const timer = window.setTimeout(() => setCopied(false), 1500);
-    return () => window.clearTimeout(timer);
-  }, [copied]);
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-    } catch {
-      // Clipboard can be unavailable (insecure context); fail quietly.
-    }
-  };
-
-  return (
-    <button type="button" className={`copy-btn ${copied ? 'is-copied' : ''}`} onClick={() => void copy()}>
-      {copied ? <Check size={11} /> : <Copy size={11} />}
-      {copied ? t.inspector.copied : t.inspector.copy}
-    </button>
   );
 }
 

@@ -4,22 +4,42 @@ import { sampleGraph } from '../data/sampleGraph';
 import { GRAPH_EVENT_TYPES, type GraphEvent } from '../domain/events';
 import { applyGraphEvent, createInitialStreamState, type GraphStreamState } from '../domain/graphReducer';
 import type { HypothesisGraph } from '../domain/types';
-import { API_PATHS, DEFAULT_PLAYBACK_INTERVAL_MS, type ScenarioStatus, type StartRequest } from './protocol';
+import {
+  DEFAULT_PLAYBACK_INTERVAL_MS,
+  workspacePaths,
+  type ScenarioAction,
+  type ScenarioStatus,
+  type StartRequest,
+} from './protocol';
 import type { StreamMode } from './streamMode';
+import { postJson, requestJson, sendJson } from './http';
 
 /**
  * Feeds the graph UI from one of three sources, always through the same
  * idempotent `applyGraphEvent` reducer:
  *
- * - `live`: `EventSource` on the localhost SSE endpoint, with playback driven
- *   through the `/api/scenario/*` HTTP API.
+ * - `live`: `EventSource` on the selected investigation's SSE endpoint
+ *   (`/api/projects/:pid/investigations/:iid/events`). Demo investigations
+ *   are driven through their `.../scenario/*` HTTP API; agent-driven ones
+ *   have no scenario, so playback stays unavailable.
  * - `mock`: an in-browser `ScenarioController` (no server needed).
  * - `static`: the Phase 1 sample graph, no events.
+ *
+ * The browser never edits verification details: AI agents author `detail`
+ * and upload images through MCP, the CLI or the REST API.
  */
 
 export type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'disconnected';
 
 export type StreamConnection = ConnectionStatus | 'local' | 'static';
+
+/** The investigation a live stream is scoped to. */
+export interface StreamTarget {
+  projectId: string;
+  investigationId: string;
+  /** True when the investigation is backed by the scripted demo scenario. */
+  hasScenario: boolean;
+}
 
 export interface PlaybackControls {
   play: () => void;
@@ -43,6 +63,15 @@ export interface GraphStreamResult {
   error: string | null;
   busy: boolean;
   controls: PlaybackControls;
+  /** False for agent-driven live investigations, which have no scripted scenario to play. */
+  scenarioAvailable: boolean;
+  /**
+   * Renames a node of the shown graph. Live mode patches the server (which
+   * persists and broadcasts `node_updated`), mock mode goes through the
+   * in-browser agent, static mode edits the local sample copy. Resolves to
+   * false and sets `error` when the rename fails.
+   */
+  updateNodeTitle: (nodeId: string, title: string) => Promise<boolean>;
 }
 
 // ── Reducer wrapper ─────────────────────────────────────────────────────
@@ -53,10 +82,30 @@ interface HookState {
   ignored: number;
 }
 
-type HookAction = { type: 'event'; event: GraphEvent } | { type: 'reset'; graph?: HypothesisGraph };
+type HookAction =
+  | { type: 'event'; event: GraphEvent }
+  | { type: 'reset'; graph?: HypothesisGraph }
+  /** Static mode only: there is no event source, so the local copy is edited in place. */
+  | { type: 'renameLocalNode'; nodeId: string; title: string; updatedAt: string };
 
 function hookReducer(state: HookState, action: HookAction): HookState {
   if (action.type === 'reset') return initHookState(action.graph);
+  if (action.type === 'renameLocalNode') {
+    const { graph } = state.stream;
+    const node = graph.nodes[action.nodeId];
+    if (!node) return state;
+    return {
+      ...state,
+      stream: {
+        ...state.stream,
+        graph: {
+          ...graph,
+          nodes: { ...graph.nodes, [node.id]: { ...node, title: action.title, updatedAt: action.updatedAt } },
+          version: graph.version + 1,
+        },
+      },
+    };
+  }
   const stream = applyGraphEvent(state.stream, action.event);
   return {
     stream,
@@ -94,29 +143,6 @@ function parseGraphEvent(data: unknown): GraphEvent | null {
   return null;
 }
 
-async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, { headers: { Accept: 'application/json' }, cache: 'no-store', ...init });
-  if (!res.ok) {
-    let message = `${res.status} ${res.statusText}`;
-    try {
-      const body = (await res.json()) as { error?: string };
-      if (body.error) message = body.error;
-    } catch {
-      // keep status text
-    }
-    throw new Error(message);
-  }
-  return (await res.json()) as T;
-}
-
-function postJson<T>(path: string, body?: unknown): Promise<T> {
-  return requestJson<T>(path, {
-    method: 'POST',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-    body: JSON.stringify(body ?? {}),
-  });
-}
-
 /** Responses either are a status or wrap one as `{ status }`. */
 function extractStatus(body: ScenarioStatus | { status: ScenarioStatus }): ScenarioStatus {
   return 'progress' in body ? body : body.status;
@@ -130,7 +156,15 @@ const MAX_RECONNECT_DELAY_MS = 10_000;
 
 // ── Hook ────────────────────────────────────────────────────────────────
 
-export function useGraphStream(mode: StreamMode): GraphStreamResult {
+export function useGraphStream(mode: StreamMode, target: StreamTarget | null = null): GraphStreamResult {
+  const projectId = target?.projectId ?? null;
+  const investigationId = target?.investigationId ?? null;
+  const hasScenario = target?.hasScenario ?? false;
+  /** Identity of the live target; everything live is rebuilt when it changes. */
+  const targetKey = mode === 'live' && projectId && investigationId ? `${projectId}/${investigationId}` : null;
+  const targetKeyRef = useRef(targetKey);
+  targetKeyRef.current = targetKey;
+
   const [state, dispatch] = useReducer(hookReducer, graphForMode(mode), initHookState);
   const [connection, setConnection] = useState<StreamConnection>(mode === 'live' ? 'connecting' : mode === 'mock' ? 'local' : 'static');
   const [status, setStatus] = useState<ScenarioStatus | null>(null);
@@ -144,7 +178,7 @@ export function useGraphStream(mode: StreamMode): GraphStreamResult {
   // Mock mode
   const mockRef = useRef<{ controller: ScenarioController; timer: ReturnType<typeof setInterval> | null } | null>(null);
 
-  // Reset everything when the mode changes.
+  // Reset everything when the mode or the live target changes.
   useEffect(() => {
     dispatch({ type: 'reset', graph: graphForMode(mode) });
     setStatus(null);
@@ -152,11 +186,13 @@ export function useGraphStream(mode: StreamMode): GraphStreamResult {
     setBusy(false);
     setConnection(mode === 'live' ? 'connecting' : mode === 'mock' ? 'local' : 'static');
     lastEventIdRef.current = null;
-  }, [mode]);
+  }, [mode, targetKey]);
 
   // ── Live: EventSource + status polling ──────────────────────────────
   useEffect(() => {
-    if (mode !== 'live') return;
+    if (mode !== 'live' || !projectId || !investigationId) return;
+    const eventsPath = workspacePaths.events(projectId, investigationId);
+    const statusPath = hasScenario ? workspacePaths.scenario(projectId, investigationId, 'status') : null;
     let disposed = false;
     let source: EventSource | null = null;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -164,7 +200,8 @@ export function useGraphStream(mode: StreamMode): GraphStreamResult {
     let attempt = 0;
 
     const fetchStatus = () => {
-      requestJson<ScenarioStatus>(API_PATHS.status)
+      if (!statusPath) return;
+      requestJson<ScenarioStatus>(statusPath)
         .then((s) => {
           if (!disposed) setStatus(s);
         })
@@ -190,7 +227,7 @@ export function useGraphStream(mode: StreamMode): GraphStreamResult {
     const open = () => {
       if (disposed) return;
       const lastId = lastEventIdRef.current;
-      const url = lastId ? `${API_PATHS.events}?lastEventId=${encodeURIComponent(lastId)}` : API_PATHS.events;
+      const url = lastId ? `${eventsPath}?lastEventId=${encodeURIComponent(lastId)}` : eventsPath;
       const es = new EventSource(url);
       source = es;
       setConnection(attempt === 0 ? 'connecting' : 'reconnecting');
@@ -220,7 +257,7 @@ export function useGraphStream(mode: StreamMode): GraphStreamResult {
 
     open();
     fetchStatus();
-    const poll = setInterval(fetchStatus, STATUS_POLL_MS);
+    const poll = statusPath ? setInterval(fetchStatus, STATUS_POLL_MS) : undefined;
 
     return () => {
       disposed = true;
@@ -228,10 +265,10 @@ export function useGraphStream(mode: StreamMode): GraphStreamResult {
       source = null;
       if (retryTimer) clearTimeout(retryTimer);
       if (statusTimer) clearTimeout(statusTimer);
-      clearInterval(poll);
+      if (poll) clearInterval(poll);
       refreshStatusRef.current = () => {};
     };
-  }, [mode]);
+  }, [mode, projectId, investigationId, hasScenario]);
 
   // ── Mock: in-browser ScenarioController ─────────────────────────────
   const mockStatus = useCallback((): ScenarioStatus | null => {
@@ -286,31 +323,40 @@ export function useGraphStream(mode: StreamMode): GraphStreamResult {
   }, []);
 
   // ── Controls ────────────────────────────────────────────────────────
-  const live = useCallback(
-    (path: string, body?: StartRequest) => {
-      setBusy(true);
-      postJson<ScenarioStatus | { status: ScenarioStatus }>(path, body)
-        .then((res) => {
-          setStatus(extractStatus(res));
-          setError(null);
-        })
-        .catch((e: unknown) => setError(errorMessage(e)))
-        .finally(() => {
-          setBusy(false);
-          refreshStatusRef.current();
-        });
-    },
-    [],
-  );
+  const live = useCallback((path: string, body?: StartRequest) => {
+    // A response for an investigation the user has since left is dropped.
+    const issuedFor = targetKeyRef.current;
+    const current = () => targetKeyRef.current === issuedFor;
+    setBusy(true);
+    postJson<ScenarioStatus | { status: ScenarioStatus }>(path, body)
+      .then((res) => {
+        if (!current()) return;
+        setStatus(extractStatus(res));
+        setError(null);
+      })
+      .catch((e: unknown) => {
+        if (current()) setError(errorMessage(e));
+      })
+      .finally(() => {
+        if (!current()) return;
+        setBusy(false);
+        refreshStatusRef.current();
+      });
+  }, []);
 
   const controls = useMemo<PlaybackControls>(() => {
     if (mode === 'live') {
+      if (!projectId || !investigationId || !hasScenario) {
+        const noop = () => {};
+        return { play: noop, pause: noop, step: noop, runAll: noop, reset: noop };
+      }
+      const path = (action: ScenarioAction) => workspacePaths.scenario(projectId, investigationId, action);
       return {
-        play: () => live(API_PATHS.start),
-        pause: () => live(API_PATHS.pause),
-        step: () => live(API_PATHS.step),
-        runAll: () => live(API_PATHS.runAll),
-        reset: () => live(API_PATHS.reset),
+        play: () => live(path('start')),
+        pause: () => live(path('pause')),
+        step: () => live(path('step')),
+        runAll: () => live(path('run-all')),
+        reset: () => live(path('reset')),
       };
     }
     if (mode === 'mock') {
@@ -353,7 +399,42 @@ export function useGraphStream(mode: StreamMode): GraphStreamResult {
     }
     const noop = () => {};
     return { play: noop, pause: noop, step: noop, runAll: noop, reset: noop };
-  }, [mode, live, mockAction, mockPause, mockStatus]);
+  }, [mode, projectId, investigationId, hasScenario, live, mockAction, mockPause, mockStatus]);
+
+  const updateNodeTitle = useCallback(
+    async (nodeId: string, title: string): Promise<boolean> => {
+      const trimmed = title.trim();
+      if (!trimmed) return false;
+      if (mode === 'live') {
+        if (!projectId || !investigationId) return false;
+        const issuedFor = targetKeyRef.current;
+        try {
+          await sendJson('PATCH', workspacePaths.graphNode(projectId, investigationId, nodeId), { title: trimmed });
+          if (targetKeyRef.current === issuedFor) setError(null);
+          return true;
+        } catch (e) {
+          if (targetKeyRef.current === issuedFor) setError(errorMessage(e));
+          return false;
+        }
+      }
+      if (mode === 'mock') {
+        const mock = mockRef.current;
+        if (!mock) return false;
+        try {
+          // The store emits `node_updated`, which reaches the reducer and the event log.
+          mock.controller.agent.updateNode(nodeId, { title: trimmed });
+          setError(null);
+          return true;
+        } catch (e) {
+          setError(errorMessage(e));
+          return false;
+        }
+      }
+      dispatch({ type: 'renameLocalNode', nodeId, title: trimmed, updatedAt: new Date().toISOString() });
+      return true;
+    },
+    [mode, projectId, investigationId],
+  );
 
   return {
     graph: state.stream.graph,
@@ -365,5 +446,7 @@ export function useGraphStream(mode: StreamMode): GraphStreamResult {
     error,
     busy,
     controls,
+    scenarioAvailable: mode === 'mock' || (mode === 'live' && hasScenario),
+    updateNodeTitle,
   };
 }

@@ -13,10 +13,13 @@ export function readModeFromUrl(search: string = window.location.search): Stream
   return isStreamMode(mode) ? mode : DEFAULT_STREAM_MODE;
 }
 
-/** Mirrors the mode into the URL without adding a history entry. */
-export function writeModeToUrl(mode: StreamMode): void {
+/** Mirrors the mode into the URL; pushes a history entry by default for Back/Forward navigation. */
+export function writeModeToUrl(mode: StreamMode, options: { push?: boolean } = {}): void {
   const url = new URL(window.location.href);
   if (mode === DEFAULT_STREAM_MODE) url.searchParams.delete('mode');
   else url.searchParams.set('mode', mode);
-  window.history.replaceState(window.history.state, '', url);
+  url.searchParams.delete('node');
+  if (url.toString() === window.location.href) return;
+  if (options.push === false) window.history.replaceState(window.history.state, '', url);
+  else window.history.pushState(null, '', url);
 }

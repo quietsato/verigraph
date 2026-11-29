@@ -1,0 +1,561 @@
+import { useMemo, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react';
+import { ArrowUpDown, ChevronRight, FolderTree, PanelLeftClose, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react';
+import { HYPOTHESIS_STATUSES } from '../domain/types';
+import type { InvestigationStatus, InvestigationSummary, ProjectSummary } from '../domain/workspace';
+import { useI18n } from '../i18n/I18nContext';
+import { formatRelativeTime } from '../i18n/relativeTime';
+import {
+  loadWorkspaceGroupByProject,
+  loadWorkspaceSort,
+  saveWorkspaceGroupByProject,
+  saveWorkspaceSort,
+} from '../layout/panelPrefs';
+import {
+  WORKSPACE_SORT_ORDERS,
+  flattenInvestigations,
+  projectDagUpdatedAt,
+  sortProjects,
+  type WorkspaceSortOrder,
+} from '../layout/workspaceSort';
+import { InlineRenameForm } from './InlineRenameForm';
+import { PanelResizeHandle } from './PanelResizeHandle';
+import { NEXT_INVESTIGATION_STATUS, type WorkspacesResult } from '../sse/useWorkspaces';
+
+export const WORKSPACE_SIDEBAR_ID = 'workspace-sidebar';
+
+/** Below this width the sidebar floats over the canvas, so picking an investigation closes it. */
+const OVERLAY_QUERY = '(max-width: 820px)';
+
+/** Moves focus to the shown investigation's row, once the sidebar is interactive again. */
+export function focusCurrentInvestigation(): void {
+  requestAnimationFrame(() => {
+    const row = document.querySelector<HTMLElement>(`#${WORKSPACE_SIDEBAR_ID} .ws-tree-inv-btn[aria-current="true"]`);
+    row?.scrollIntoView({ block: 'nearest' });
+    row?.focus({ preventScroll: true });
+  });
+}
+
+interface WorkspaceSidebarProps {
+  workspaces: WorkspacesResult;
+  open: boolean;
+  width: number;
+  onResize: (width: number, commit: boolean) => void;
+  onResetWidth: () => void;
+  onCollapse: () => void;
+}
+
+/** Left sidebar: every project with its investigations, sort order, status bar, and resize handle. */
+export function WorkspaceSidebar({ workspaces, open, width, onResize, onResetWidth, onCollapse }: WorkspaceSidebarProps) {
+  const { t, content, locale } = useI18n();
+  const { snapshot, state, project, investigation, actions, error } = workspaces;
+  const rawProjects = snapshot?.projects ?? [];
+  const [sortOrder, setSortOrder] = useState<WorkspaceSortOrder>(loadWorkspaceSort);
+  const [groupByProject, setGroupByProject] = useState<boolean>(loadWorkspaceGroupByProject);
+  const projects = useMemo(() => sortProjects(rawProjects, sortOrder, locale), [rawProjects, sortOrder, locale]);
+  const flatInvestigations = useMemo(
+    () => (groupByProject ? [] : flattenInvestigations(rawProjects, sortOrder, locale)),
+    [groupByProject, rawProjects, sortOrder, locale],
+  );
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
+  const [creatingProject, setCreatingProject] = useState(false);
+  const [addingTo, setAddingTo] = useState<string | null>(null);
+
+  const handleSortChange = (next: WorkspaceSortOrder) => {
+    setSortOrder(next);
+    saveWorkspaceSort(next);
+  };
+
+  const toggleGroupByProject = () => {
+    setGroupByProject((prev) => {
+      const next = !prev;
+      saveWorkspaceGroupByProject(next);
+      return next;
+    });
+  };
+
+  const toggleProject = (id: string) =>
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  const startInvestigation = (projectId: string) => {
+    setCollapsed((prev) => {
+      if (!prev.has(projectId)) return prev;
+      const next = new Set(prev);
+      next.delete(projectId);
+      return next;
+    });
+    setAddingTo((prev) => (prev === projectId ? null : projectId));
+  };
+
+  const afterNavigate = () => {
+    if (window.matchMedia?.(OVERLAY_QUERY).matches) onCollapse();
+  };
+
+  const style = { '--left-sidebar-width': `${width}px` } as CSSProperties;
+
+  return (
+    <aside
+      id={WORKSPACE_SIDEBAR_ID}
+      className={`ws-sidebar ${open ? 'is-open' : ''}`}
+      style={style}
+      aria-label={t.workspace.projects}
+      aria-hidden={!open}
+      inert={!open}
+    >
+      <div className="ws-sidebar-inner">
+        <div className="ws-sidebar-header">
+          <h2 className="ws-sidebar-title">{groupByProject ? t.workspace.projects : t.workspace.investigations}</h2>
+          <label className="ws-sort-select" title={t.workspace.sortLabel}>
+            <ArrowUpDown size={11} aria-hidden />
+            <span className="visually-hidden">{t.workspace.sortLabel}</span>
+            <select value={sortOrder} onChange={(e) => handleSortChange(e.target.value as WorkspaceSortOrder)}>
+              {WORKSPACE_SORT_ORDERS.map((order) => (
+                <option key={order} value={order}>
+                  {t.workspace.sortOrder[order]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            className={`ws-icon-btn ws-group-toggle ${groupByProject ? 'is-active' : ''}`}
+            aria-label={t.workspace.groupByProject}
+            title={t.workspace.groupByProject}
+            aria-pressed={groupByProject}
+            onClick={toggleGroupByProject}
+          >
+            <FolderTree size={13} />
+          </button>
+          <button
+            type="button"
+            className={`ws-icon-btn ${creatingProject ? 'is-active' : ''}`}
+            aria-label={t.workspace.newProject}
+            title={t.workspace.newProject}
+            aria-pressed={creatingProject}
+            disabled={!snapshot}
+            onClick={() => setCreatingProject((v) => !v)}
+          >
+            <Plus size={14} />
+          </button>
+          <button
+            type="button"
+            className="ws-icon-btn"
+            aria-label={t.layout.closeLeftSidebar}
+            title={t.layout.closeLeftSidebar}
+            aria-controls={WORKSPACE_SIDEBAR_ID}
+            aria-expanded={open}
+            onClick={onCollapse}
+          >
+            <PanelLeftClose size={14} strokeWidth={2} />
+          </button>
+        </div>
+
+        {creatingProject && (
+          <div className="ws-sidebar-create">
+            <InlineForm
+              label={t.workspace.newProject}
+              placeholder={t.workspace.projectNamePlaceholder}
+              onCancel={() => setCreatingProject(false)}
+              onSubmit={async (name) => {
+                const created = await actions.createProject(name);
+                if (!created) return false;
+                setCreatingProject(false);
+                if (!groupByProject) {
+                  setGroupByProject(true);
+                  saveWorkspaceGroupByProject(true);
+                }
+                setAddingTo(created.id);
+                return true;
+              }}
+            />
+          </div>
+        )}
+
+        {error && (
+          <p className="ws-sidebar-error" role="alert">
+            {error}
+          </p>
+        )}
+
+        <div className="ws-tree">
+          {!snapshot ? (
+            <p className="ws-empty">{state === 'error' ? t.workspace.unavailable : t.workspace.loading}</p>
+          ) : groupByProject ? (
+            <ul className="ws-tree-projects">
+              {projects.map((p) => (
+                <ProjectNode
+                  key={p.id}
+                  project={p}
+                  expanded={!collapsed.has(p.id)}
+                  isCurrentProject={p.id === project?.id}
+                  currentInvestigationId={p.id === project?.id ? (investigation?.id ?? null) : null}
+                  deletable={projects.length > 1}
+                  adding={addingTo === p.id}
+                  actions={actions}
+                  onToggle={() => toggleProject(p.id)}
+                  onStartAdding={() => startInvestigation(p.id)}
+                  onStopAdding={() => setAddingTo(null)}
+                  onNavigate={afterNavigate}
+                />
+              ))}
+            </ul>
+          ) : flatInvestigations.length === 0 ? (
+            <p className="ws-empty">{t.workspace.noInvestigations}</p>
+          ) : (
+            <ul className="ws-tree-investigations ws-tree-flat">
+              {flatInvestigations.map(({ project: p, investigation: inv }) => (
+                <InvestigationNode
+                  key={`${p.id}/${inv.id}`}
+                  investigation={inv}
+                  title={content(inv.title)}
+                  projectName={p.name}
+                  current={p.id === project?.id && inv.id === investigation?.id}
+                  onSelect={() => {
+                    actions.select({ projectId: p.id, investigationId: inv.id });
+                    afterNavigate();
+                  }}
+                  onStatus={(status) => void actions.updateInvestigation(p.id, inv.id, { status })}
+                  onRename={(title) => actions.updateInvestigation(p.id, inv.id, { title })}
+                  onDelete={() => {
+                    if (window.confirm(t.workspace.confirmDeleteInvestigation(content(inv.title)))) {
+                      void actions.deleteInvestigation(p.id, inv.id);
+                    }
+                  }}
+                />
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+      {open && <PanelResizeHandle side="left" width={width} onResize={onResize} onReset={onResetWidth} />}
+    </aside>
+  );
+}
+
+interface ProjectNodeProps {
+  project: ProjectSummary;
+  expanded: boolean;
+  isCurrentProject: boolean;
+  currentInvestigationId: string | null;
+  deletable: boolean;
+  adding: boolean;
+  actions: WorkspacesResult['actions'];
+  onToggle: () => void;
+  onStartAdding: () => void;
+  onStopAdding: () => void;
+  onNavigate: () => void;
+}
+
+function ProjectNode({
+  project,
+  expanded,
+  isCurrentProject,
+  currentInvestigationId,
+  deletable,
+  adding,
+  actions,
+  onToggle,
+  onStartAdding,
+  onStopAdding,
+  onNavigate,
+}: ProjectNodeProps) {
+  const { t, content, locale } = useI18n();
+  const [renaming, setRenaming] = useState(false);
+  const listId = `ws-tree-project-${project.id}`;
+  const updatedRelative = formatRelativeTime(projectDagUpdatedAt(project), locale);
+  return (
+    <li className={`ws-tree-project ${isCurrentProject ? 'is-current' : ''}`}>
+      {renaming ? (
+        <div className="ws-tree-project-row is-renaming">
+          <InlineRenameForm
+            initialValue={project.name}
+            label={t.rename.projectInput}
+            maxLength={120}
+            onCancel={() => setRenaming(false)}
+            onSubmit={async (name) => {
+              // Failures surface in the sidebar error banner.
+              await actions.updateProject(project.id, { name });
+              setRenaming(false);
+              return true;
+            }}
+          />
+        </div>
+      ) : (
+        <div className="ws-tree-project-row">
+          <button
+            type="button"
+            className="ws-tree-project-btn"
+            aria-expanded={expanded}
+            aria-controls={listId}
+            title={`${expanded ? t.workspace.collapseProject(project.name) : t.workspace.expandProject(project.name)} · ${t.workspace.lastDagUpdate(updatedRelative)}`}
+            onClick={onToggle}
+            onDoubleClick={() => setRenaming(true)}
+          >
+            <ChevronRight size={13} className={`ws-tree-chevron ${expanded ? 'is-open' : ''}`} aria-hidden />
+            <span className="ws-tree-project-name">{project.name}</span>
+            <span className="ws-tree-count">{project.investigations.length}</span>
+          </button>
+          <button
+            type="button"
+            className="ws-icon-btn ws-tree-rename"
+            aria-label={t.rename.project}
+            title={t.rename.project}
+            onClick={() => setRenaming(true)}
+          >
+            <Pencil size={11} />
+          </button>
+          <button
+            type="button"
+            className={`ws-icon-btn ws-tree-add ${adding ? 'is-active' : ''}`}
+            aria-label={t.workspace.newInvestigationIn(project.name)}
+            title={t.workspace.newInvestigationIn(project.name)}
+            aria-pressed={adding}
+            onClick={onStartAdding}
+          >
+            <Plus size={13} />
+          </button>
+          {deletable && (
+            <button
+              type="button"
+              className="ws-icon-btn ws-tree-delete"
+              aria-label={t.workspace.deleteProject(project.name)}
+              title={t.workspace.deleteProject(project.name)}
+              onClick={() => {
+                if (window.confirm(t.workspace.confirmDeleteProject(project.name))) void actions.deleteProject(project.id);
+              }}
+            >
+              <Trash2 size={12} />
+            </button>
+          )}
+        </div>
+      )}
+
+      {expanded && (
+        <div id={listId} className="ws-tree-children">
+          {project.investigations.length === 0 && !adding ? (
+            <p className="ws-empty ws-tree-empty">{t.workspace.noInvestigations}</p>
+          ) : (
+            <ul className="ws-tree-investigations">
+              {project.investigations.map((inv) => (
+                <InvestigationNode
+                  key={inv.id}
+                  investigation={inv}
+                  title={content(inv.title)}
+                  current={inv.id === currentInvestigationId}
+                  onSelect={() => {
+                    actions.select({ projectId: project.id, investigationId: inv.id });
+                    onNavigate();
+                  }}
+                  onStatus={(status) => void actions.updateInvestigation(project.id, inv.id, { status })}
+                  onRename={(title) => actions.updateInvestigation(project.id, inv.id, { title })}
+                  onDelete={() => {
+                    if (window.confirm(t.workspace.confirmDeleteInvestigation(content(inv.title)))) {
+                      void actions.deleteInvestigation(project.id, inv.id);
+                    }
+                  }}
+                />
+              ))}
+            </ul>
+          )}
+          {adding && (
+            <div className="ws-tree-create">
+              <InlineForm
+                label={t.workspace.newInvestigation}
+                placeholder={t.workspace.investigationTitlePlaceholder}
+                onCancel={onStopAdding}
+                onSubmit={async (title) => {
+                  const created = await actions.createInvestigation(project.id, title);
+                  if (!created) return false;
+                  onStopAdding();
+                  onNavigate();
+                  return true;
+                }}
+              />
+            </div>
+          )}
+        </div>
+      )}
+    </li>
+  );
+}
+
+function InvestigationNode({
+  investigation,
+  title,
+  projectName,
+  current,
+  onSelect,
+  onStatus,
+  onRename,
+  onDelete,
+}: {
+  investigation: InvestigationSummary;
+  title: string;
+  projectName?: string;
+  current: boolean;
+  onSelect: () => void;
+  onStatus: (status: InvestigationStatus) => void;
+  onRename: (title: string) => Promise<void>;
+  onDelete: () => void;
+}) {
+  const { t, locale } = useI18n();
+  const [renaming, setRenaming] = useState(false);
+  const next = NEXT_INVESTIGATION_STATUS[investigation.status];
+  const sessions = investigation.activeSessions.length;
+  const statusLabel = t.workspace.status[investigation.status];
+  const changeLabel = t.workspace.changeStatus(t.workspace.status[next]);
+  const updatedRelative = formatRelativeTime(investigation.updatedAt, locale);
+  const statuses = investigation.hypothesisStatuses;
+  const totalHypotheses = statuses
+    ? HYPOTHESIS_STATUSES.reduce((sum, s) => sum + (statuses[s] ?? 0), 0)
+    : 0;
+
+  if (renaming) {
+    return (
+      <li className={`ws-tree-inv is-renaming ${current ? 'is-current' : ''}`}>
+        <InlineRenameForm
+          initialValue={title}
+          label={t.rename.investigationInput}
+          maxLength={120}
+          onCancel={() => setRenaming(false)}
+          onSubmit={async (nextTitle) => {
+            // Failures surface in the sidebar error banner.
+            await onRename(nextTitle);
+            setRenaming(false);
+            return true;
+          }}
+        />
+      </li>
+    );
+  }
+
+  return (
+    <li className={`ws-tree-inv ${current ? 'is-current' : ''}`}>
+      <div className="status-distribution ws-inv-topline" aria-label={t.inspector.distribution}>
+        {statuses &&
+          totalHypotheses > 0 &&
+          HYPOTHESIS_STATUSES.map((s) =>
+            (statuses[s] ?? 0) > 0 ? (
+              <span
+                key={s}
+                className={`status-segment status-${s}`}
+                style={{ flexGrow: (statuses[s] ?? 0) / totalHypotheses }}
+                title={t.status[s]}
+              />
+            ) : null,
+          )}
+      </div>
+      <button
+        type="button"
+        className="ws-tree-inv-btn"
+        aria-current={current ? 'true' : undefined}
+        title={`${projectName ? `${projectName} / ` : ''}${title} · ${statusLabel} · ${t.workspace.lastDagUpdate(updatedRelative)}`}
+        onClick={onSelect}
+        onDoubleClick={() => setRenaming(true)}
+      >
+        <span className={`inv-status-dot inv-status-${investigation.status}`} aria-hidden />
+        <span className="ws-tree-inv-body">
+          {projectName && <span className="ws-inv-project">{projectName}</span>}
+          <span className="ws-tree-inv-title">{title}</span>
+          <span className="ws-tree-inv-meta">
+            <span className="visually-hidden">{statusLabel}</span>
+            {investigation.isDemo && <span className="ws-tag">{t.workspace.demo}</span>}
+            <span className="ws-count">{t.workspace.nodeCount(investigation.nodeCount)}</span>
+            <span className="ws-updated">{updatedRelative}</span>
+            {sessions > 0 && <span className="ws-session-pill">{t.sessions.count(sessions)}</span>}
+          </span>
+        </span>
+      </button>
+      <div className="ws-tree-inv-actions">
+        <button
+          type="button"
+          className="ws-icon-btn"
+          aria-label={t.rename.investigation}
+          title={t.rename.investigation}
+          onClick={() => setRenaming(true)}
+        >
+          <Pencil size={11} />
+        </button>
+        <button
+          type="button"
+          className="ws-icon-btn"
+          aria-label={`${statusLabel} · ${changeLabel}`}
+          title={changeLabel}
+          onClick={() => onStatus(next)}
+        >
+          <RefreshCw size={11} />
+        </button>
+        <button
+          type="button"
+          className="ws-icon-btn ws-tree-delete-inv"
+          aria-label={t.workspace.deleteInvestigation(title)}
+          title={t.workspace.deleteInvestigation(title)}
+          onClick={onDelete}
+        >
+          <Trash2 size={11} />
+        </button>
+      </div>
+    </li>
+  );
+}
+
+/** One-line create form: Enter submits, Escape cancels. */
+function InlineForm({
+  label,
+  placeholder,
+  onSubmit,
+  onCancel,
+}: {
+  label: string;
+  placeholder: string;
+  onSubmit: (value: string) => Promise<boolean>;
+  onCancel: () => void;
+}) {
+  const { t } = useI18n();
+  const [value, setValue] = useState('');
+  const [pending, setPending] = useState(false);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    const trimmed = value.trim();
+    if (!trimmed || pending) return;
+    setPending(true);
+    const ok = await onSubmit(trimmed);
+    setPending(false);
+    if (ok) setValue('');
+  };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      onCancel();
+    }
+  };
+
+  return (
+    <form className="ws-create" onSubmit={(e) => void submit(e)}>
+      <input
+        autoFocus
+        type="text"
+        value={value}
+        placeholder={placeholder}
+        aria-label={label}
+        maxLength={120}
+        disabled={pending}
+        onChange={(e) => setValue(e.target.value)}
+        onKeyDown={onKeyDown}
+      />
+      <button type="submit" className="btn btn-primary ws-create-submit" disabled={!value.trim() || pending}>
+        {t.workspace.create}
+      </button>
+      <button type="button" className="ws-icon-btn" aria-label={t.workspace.cancel} title={t.workspace.cancel} onClick={onCancel}>
+        <X size={12} />
+      </button>
+    </form>
+  );
+}

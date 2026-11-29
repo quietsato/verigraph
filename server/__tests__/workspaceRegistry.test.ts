@@ -1,0 +1,451 @@
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { INC_4127_STEPS } from '../../src/agent/scenarioRunner';
+import { VersionConflictError } from '../../src/domain/dagValidator';
+import { isValidWorkspaceId, slugifyId, type WorkspaceSnapshot } from '../../src/domain/workspace';
+import {
+  FileWorkspacePersistence,
+  MemoryWorkspacePersistence,
+  resolveDataFilePath,
+} from '../persistence';
+import {
+  DEFAULT_INVESTIGATION_ID,
+  DEFAULT_PROJECT_ID,
+  WorkspaceError,
+  WorkspaceRegistry,
+  type WorkspaceRegistryOptions,
+} from '../workspaceRegistry';
+
+const DB = { sessionId: 'claude-db', label: 'Claude (DB)' };
+const APP = { sessionId: 'agy-app', label: 'Antigravity (App)' };
+
+/** Manually advanced clock, starting 2026-11-30T10:00Z. */
+function manualClock() {
+  let ms = Date.UTC(2026, 10, 30, 10, 0, 0);
+  return {
+    now: () => new Date(ms).toISOString(),
+    advance: (minutes: number) => {
+      ms += minutes * 60_000;
+    },
+  };
+}
+
+const cleanups: (() => unknown)[] = [];
+afterEach(async () => {
+  for (const fn of cleanups.splice(0).reverse()) await fn();
+});
+
+function createRegistry(options: WorkspaceRegistryOptions = {}) {
+  const registry = new WorkspaceRegistry({ log: () => {}, ...options });
+  cleanups.push(() => registry.dispose());
+  return registry;
+}
+
+function tempDir(): string {
+  const dir = mkdtempSync(path.join(tmpdir(), 'verigraph-registry-'));
+  cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+describe('workspace ids', () => {
+  it('accepts only lowercase alphanumerics, "-" and "_" up to 64 characters', () => {
+    expect(isValidWorkspaceId('inc-4127')).toBe(true);
+    expect(isValidWorkspaceId('a_b-1')).toBe(true);
+    for (const bad of ['', '..', '../etc', 'a/b', 'a\\b', 'Upper', 'a.b', 'x'.repeat(65), 'sp ace']) {
+      expect(isValidWorkspaceId(bad)).toBe(false);
+    }
+  });
+
+  it('slugifies free text and falls back to a prefixed random id', () => {
+    expect(slugifyId('Checkout Latency: Regression!')).toBe('checkout-latency-regression');
+    expect(slugifyId('../../etc/passwd')).toBe('etc-passwd');
+    expect(slugifyId('x'.repeat(100))).toHaveLength(64);
+    const fallback = slugifyId('決済の遅延', 'inv');
+    expect(fallback).toMatch(/^inv-[a-z0-9]{8}$/);
+    expect(isValidWorkspaceId(fallback)).toBe(true);
+  });
+});
+
+describe('WorkspaceRegistry', () => {
+  it('seeds demo / inc-4127 backed by the scenario on an empty start', () => {
+    const registry = createRegistry();
+    const snapshot = registry.listProjects();
+
+    expect(snapshot.defaultTarget).toEqual({ projectId: DEFAULT_PROJECT_ID, investigationId: DEFAULT_INVESTIGATION_ID });
+    expect(snapshot.projects).toHaveLength(1);
+    expect(snapshot.projects[0]).toMatchObject({ id: 'demo', name: 'Demo' });
+    expect(snapshot.projects[0]!.investigations).toEqual([
+      expect.objectContaining({
+        id: 'inc-4127',
+        projectId: 'demo',
+        title: 'Checkout latency regression',
+        status: 'active',
+        isDemo: true,
+        nodeCount: 0,
+      }),
+    ]);
+
+    const runtime = registry.getDefaultInvestigation();
+    expect(runtime.scenarioController).toBeDefined();
+    expect(runtime.store).toBe(runtime.scenarioController!.store);
+    runtime.scenarioController!.runAll();
+    expect(registry.listInvestigations('demo')[0]!.nodeCount).toBeGreaterThan(0);
+  });
+
+  it('hosts several projects and investigations whose graphs never leak into each other', () => {
+    const registry = createRegistry();
+    const payments = registry.createProject({ name: 'Payments Platform', description: 'checkout + billing' });
+    expect(payments.id).toBe('payments-platform');
+    const search = registry.createProject({ id: 'search', name: 'Search' });
+
+    const a = registry.createInvestigation(payments.id, { title: 'Card auth timeouts' });
+    const b = registry.createInvestigation(payments.id, { title: 'Card auth timeouts' });
+    const c = registry.createInvestigation(search.id, { id: 'idx-lag', title: 'Index lag' });
+    expect([a.meta.id, b.meta.id, c.meta.id]).toEqual(['card-auth-timeouts', 'card-auth-timeouts-2', 'idx-lag']);
+
+    a.agent.addSymptom({ title: 'Auth p99 > 3s' });
+    a.agent.addHypothesis({ title: 'Issuer gateway slow', links: [{ fromNodeId: 'S1', relation: 'suggests' }] });
+    c.agent.addSymptom({ title: 'Stale results' });
+
+    expect(Object.keys(a.store.getGraph().nodes)).toEqual(['S1', 'H1']);
+    expect(Object.keys(b.store.getGraph().nodes)).toEqual([]);
+    expect(c.store.getNode('S1')?.title).toBe('Stale results');
+    expect(a.store).not.toBe(b.store);
+    expect(a.broker).not.toBe(b.broker);
+
+    expect(registry.listInvestigations(payments.id).map((s) => [s.id, s.nodeCount, s.edgeCount])).toEqual([
+      ['card-auth-timeouts', 2, 1],
+      ['card-auth-timeouts-2', 0, 0],
+    ]);
+    expect(registry.listProjects().projects.map((p) => p.id)).toEqual(['demo', 'payments-platform', 'search']);
+  });
+
+  it('shares one graph between sessions while attributing and tracking each session', () => {
+    const clock = manualClock();
+    const registry = createRegistry({ now: clock.now });
+    const { runtime, created } = registry.openInvestigation({
+      projectId: 'shop',
+      investigationId: 'inc-9001',
+      title: 'Cart errors',
+      projectName: 'Shop',
+      actor: DB,
+    });
+    expect(created).toBe(true);
+    expect(registry.getProject('shop')?.name).toBe('Shop');
+
+    clock.advance(1);
+    const second = registry.openInvestigation({ projectId: 'shop', investigationId: 'inc-9001', actor: APP });
+    expect(second).toEqual({ runtime, created: false });
+
+    const db = runtime.agent.withActor(DB);
+    const app = runtime.agent.withActor(APP);
+    db.addSymptom({ id: 'S1', title: 'Cart 500s' });
+    db.addHypothesis({ id: 'H1', title: 'DB lock contention', links: [{ fromNodeId: 'S1', relation: 'suggests' }] });
+    app.addEvidence({ id: 'E1', title: 'Deploy at 09:58', evaluations: [{ hypothesisId: 'H1', relation: 'refutes' }] });
+    app.updateHypothesisStatus('H1', 'invalidated', { confidence: 10 });
+    // Per-call options override the handle's default actor.
+    app.updateNode('S1', { summary: 'started 09:59' }, { actor: DB });
+
+    const graph = runtime.store.getGraph();
+    expect(graph.nodes.H1).toMatchObject({ createdBy: DB, updatedBy: APP, status: 'invalidated' });
+    expect(graph.nodes.E1).toMatchObject({ createdBy: APP });
+    expect(graph.nodes.S1).toMatchObject({ createdBy: DB, updatedBy: DB });
+    expect(graph.edges['E1-refutes-H1']?.createdBy).toEqual(APP);
+
+    const sessions = registry.getActiveSessions(runtime);
+    expect(sessions.map((s) => [s.sessionId, s.label, s.writes])).toEqual(
+      expect.arrayContaining([
+        ['claude-db', 'Claude (DB)', 4],
+        ['agy-app', 'Antigravity (App)', 3],
+      ]),
+    );
+    expect(registry.hasOtherActiveSessions(runtime, 'claude-db').map((s) => s.sessionId)).toEqual(['agy-app']);
+    expect(registry.hasOtherActiveSessions(runtime).map((s) => s.sessionId).sort()).toEqual(['agy-app', 'claude-db']);
+
+    // Optimistic concurrency between the two sessions.
+    const seen = runtime.store.version;
+    db.updateNode('S1', { severity: 'high' }, { expectedVersion: seen });
+    expect(() => app.updateNode('S1', { severity: 'low' }, { expectedVersion: seen })).toThrow(VersionConflictError);
+    expect(runtime.store.getNode('S1')).toMatchObject({ severity: 'high' });
+
+    // Sessions fall out of the active window after 15 minutes of silence.
+    clock.advance(10);
+    registry.recordSessionActivity(runtime, DB);
+    clock.advance(6);
+    expect(registry.hasOtherActiveSessions(runtime, 'claude-db')).toEqual([]);
+    expect(registry.listInvestigations('shop')[0]!.activeSessions.map((s) => s.sessionId)).toEqual(['claude-db']);
+  });
+
+  it('opens investigations by title idempotently and respects createIfMissing: false', () => {
+    const registry = createRegistry();
+    const first = registry.openInvestigation({ projectId: 'ops', title: 'Disk Full on db-1' });
+    const again = registry.openInvestigation({ projectId: 'ops', title: 'disk full on DB-1' });
+    expect(first.created).toBe(true);
+    expect(again).toEqual({ runtime: first.runtime, created: false });
+    expect(first.runtime.meta.id).toBe('disk-full-on-db-1');
+
+    expect(() => registry.openInvestigation({ projectId: 'ops', investigationId: 'nope', createIfMissing: false })).toThrow(
+      expect.objectContaining({ code: 'NOT_FOUND' }),
+    );
+    expect(() => registry.openInvestigation({ projectId: '../etc', investigationId: 'x' })).toThrow(WorkspaceError);
+    expect(() => registry.openInvestigation({ projectId: 'ops', title: 'x', actor: { sessionId: ' ' } })).toThrow(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+  });
+
+  it('updates and deletes investigations and projects, guarding the edge cases', () => {
+    const registry = createRegistry();
+    const inv = registry.createInvestigation('team', { title: 'Flaky deploys', createProjectIfMissing: true, projectName: 'Team' });
+    expect(registry.getProject('team')?.name).toBe('Team');
+    expect(() => registry.createInvestigation('missing', { title: 'x' })).toThrow(expect.objectContaining({ code: 'NOT_FOUND' }));
+    expect(() => registry.createProject({ id: 'team', name: 'Dup' })).toThrow(expect.objectContaining({ code: 'CONFLICT' }));
+
+    const meta = registry.updateInvestigation('team', inv.meta.id, { title: 'Flaky deploys (CI)', status: 'resolved' });
+    expect(meta).toMatchObject({ title: 'Flaky deploys (CI)', status: 'resolved' });
+    expect(inv.meta).toBe(meta);
+    expect(() => registry.updateInvestigation('team', inv.meta.id, { status: 'bogus' as never })).toThrow(WorkspaceError);
+    expect(() => registry.updateInvestigation('team', inv.meta.id, {})).toThrow(WorkspaceError);
+
+    registry.deleteInvestigation('team', inv.meta.id);
+    expect(registry.getInvestigation('team', inv.meta.id)).toBeUndefined();
+    expect(registry.listInvestigations('team')).toEqual([]);
+
+    // Deleting the default project falls back to another investigation.
+    const other = registry.createInvestigation('team', { title: 'Other' });
+    registry.deleteProject(DEFAULT_PROJECT_ID);
+    expect(registry.getDefaultInvestigation()).toBe(other);
+    expect(registry.listProjects().defaultTarget).toEqual({ projectId: 'team', investigationId: other.meta.id });
+
+    // The last project cannot be deleted.
+    expect(() => registry.deleteProject('team')).toThrow(expect.objectContaining({ code: 'CONFLICT' }));
+
+    // With no investigation left anywhere, the demo is seeded again.
+    registry.deleteInvestigation('team', other.meta.id);
+    const reseeded = registry.getDefaultInvestigation();
+    expect(reseeded.meta).toMatchObject({ projectId: 'demo', id: 'inc-4127' });
+    expect(reseeded.scenarioController).toBeDefined();
+  });
+
+  it('ends SSE streams by disposing the broker of a deleted investigation', () => {
+    const registry = createRegistry();
+    const inv = registry.createInvestigation('demo', { title: 'Temp' });
+    let disposed = false;
+    const original = inv.broker.dispose.bind(inv.broker);
+    inv.broker.dispose = () => {
+      disposed = true;
+      original();
+    };
+    registry.deleteInvestigation('demo', inv.meta.id);
+    expect(disposed).toBe(true);
+  });
+
+  it('coalesces workspace change notifications per synchronous burst', async () => {
+    const registry = createRegistry();
+    const snapshots: WorkspaceSnapshot[] = [];
+    const unsubscribe = registry.subscribeWorkspaceChanges((s) => snapshots.push(s));
+
+    registry.getDefaultInvestigation().scenarioController!.runAll();
+    await Promise.resolve();
+    expect(snapshots).toHaveLength(1);
+    expect(snapshots[0]!.projects[0]!.investigations[0]!.nodeCount).toBeGreaterThan(0);
+
+    registry.createProject({ name: 'New' });
+    await Promise.resolve();
+    expect(snapshots).toHaveLength(2);
+    expect(snapshots[1]!.projects.map((p) => p.id)).toContain('new');
+
+    unsubscribe();
+    registry.createProject({ name: 'Silent' });
+    await Promise.resolve();
+    expect(snapshots).toHaveLength(2);
+  });
+
+  it('renames projects, guarding blank names and unknown projects, and notifies listeners', async () => {
+    const clock = manualClock();
+    const registry = createRegistry({ now: clock.now });
+    const project = registry.createProject({ id: 'payments', name: 'Payments' });
+    const snapshots: WorkspaceSnapshot[] = [];
+    registry.subscribeWorkspaceChanges((s) => snapshots.push(s));
+    clock.advance(5);
+
+    const renamed = registry.updateProject('payments', { name: '  Billing  ' });
+    expect(renamed).toMatchObject({ id: 'payments', name: 'Billing', createdAt: project.createdAt });
+    expect(renamed.updatedAt > project.updatedAt).toBe(true);
+    expect(registry.getProject('payments')?.name).toBe('Billing');
+    await Promise.resolve();
+    expect(snapshots.at(-1)!.projects.find((p) => p.id === 'payments')?.name).toBe('Billing');
+
+    expect(registry.updateProject('payments', { description: 'Card flows' })).toMatchObject({
+      name: 'Billing',
+      description: 'Card flows',
+    });
+
+    for (const bad of ['', '   ']) {
+      expect(() => registry.updateProject('payments', { name: bad })).toThrow(
+        expect.objectContaining({ code: 'INVALID_INPUT' }) as unknown as Error,
+      );
+    }
+    expect(() => registry.updateProject('payments', {})).toThrow(WorkspaceError);
+    expect(() => registry.updateProject('missing', { name: 'x' })).toThrow(
+      expect.objectContaining({ code: 'NOT_FOUND' }) as unknown as Error,
+    );
+    expect(registry.getProject('payments')?.name).toBe('Billing');
+  });
+
+  it('keeps a renamed project across a reload', async () => {
+    const persistence = new MemoryWorkspacePersistence();
+    const first = new WorkspaceRegistry({ persistence, log: () => {} });
+    first.updateProject(DEFAULT_PROJECT_ID, { name: 'Renamed demo' });
+    await first.dispose();
+
+    const second = createRegistry({ persistence });
+    expect(second.getProject(DEFAULT_PROJECT_ID)?.name).toBe('Renamed demo');
+  });
+
+  it('restores from MemoryWorkspacePersistence without touching disk', async () => {
+    const persistence = new MemoryWorkspacePersistence();
+    const first = new WorkspaceRegistry({ persistence, log: () => {} });
+    first.createInvestigation('demo', { id: 'mem', title: 'In memory' }).agent.addSymptom({ title: 'x' });
+    await first.dispose();
+
+    const second = createRegistry({ persistence });
+    expect(second.getInvestigation('demo', 'mem')?.store.getNode('S1')?.title).toBe('x');
+  });
+});
+
+describe('FileWorkspacePersistence', () => {
+  it('resolves the data file from VERIGRAPH_DATA_DIR or the home directory', () => {
+    expect(resolveDataFilePath({ VERIGRAPH_DATA_DIR: '/tmp/vg' })).toBe(path.join('/tmp/vg', 'state.json'));
+    expect(resolveDataFilePath({})).toMatch(/[/\\]\.verigraph[/\\]state\.json$/);
+  });
+
+  it('round-trips projects, investigations, graphs, version, seq and actors through a fresh registry', async () => {
+    const dir = tempDir();
+    const filePath = path.join(dir, 'nested', 'state.json');
+    const clock = manualClock();
+
+    const first = new WorkspaceRegistry({ persistence: new FileWorkspacePersistence({ filePath, log: () => {} }), now: clock.now, log: () => {} });
+    const demo = first.getDefaultInvestigation();
+    demo.scenarioController!.step();
+    demo.scenarioController!.step();
+
+    first.createProject({ id: 'payments', name: 'Payments', description: 'card flows' });
+    const { runtime } = first.openInvestigation({ projectId: 'payments', investigationId: 'inc-1', title: 'Auth timeouts', actor: DB });
+    const db = runtime.agent.withActor(DB);
+    const app = runtime.agent.withActor(APP);
+    db.addSymptom({ id: 'S1', title: 'Auth p99 > 3s', references: [{ title: 'Dashboard', url: 'https://grafana.example/d/auth' }] });
+    db.addHypothesis({ id: 'H1', title: 'Issuer slow', links: [{ fromNodeId: 'S1', relation: 'suggests' }] });
+    app.updateHypothesisStatus('H1', 'investigating', { confidence: 60 });
+    first.updateInvestigation('payments', 'inc-1', { status: 'resolved' });
+    const expectedGraph = structuredClone(runtime.store.getGraph());
+    const expectedSeq = runtime.store.seq;
+    const demoGraph = structuredClone(demo.store.getGraph());
+    const demoSeq = demo.store.seq;
+
+    await first.dispose();
+
+    // Atomic write: only the final file remains, no temp files.
+    expect(readdirSync(path.dirname(filePath))).toEqual(['state.json']);
+    const raw = JSON.parse(readFileSync(filePath, 'utf8'));
+    expect(raw).toMatchObject({ schemaVersion: 1, projects: [{ id: 'demo' }, { id: 'payments' }] });
+
+    const second = createRegistry({ persistence: new FileWorkspacePersistence({ filePath, log: () => {} }) });
+    expect(second.getProject('payments')).toMatchObject({ name: 'Payments', description: 'card flows' });
+
+    const restored = second.getInvestigation('payments', 'inc-1')!;
+    expect(restored.meta).toMatchObject({ title: 'Auth timeouts', status: 'resolved' });
+    expect(restored.store.getGraph()).toEqual(expectedGraph);
+    expect(restored.store.version).toBe(expectedGraph.version);
+    expect(restored.store.seq).toBe(expectedSeq);
+    expect(restored.store.getNode('S1')).toMatchObject({ createdBy: DB, updatedBy: DB });
+    expect(restored.store.getNode('H1')).toMatchObject({ createdBy: DB, updatedBy: APP, status: 'investigating' });
+    expect(restored.store.getEdge('S1-suggests-H1')?.createdBy).toEqual(DB);
+    expect(restored.scenarioController).toBeUndefined();
+
+    // seq resumes monotonically after the restart.
+    const events: number[] = [];
+    restored.store.subscribe((e) => events.push(e.seq));
+    restored.agent.addEvidence({ title: 'Issuer status page green', evaluations: [{ hypothesisId: 'H1', relation: 'refutes' }] });
+    expect(events).toEqual([expectedSeq + 1, expectedSeq + 2]);
+
+    // The demo keeps its scenario controller and playback position.
+    const restoredDemo = second.getDefaultInvestigation();
+    expect(restoredDemo.scenarioController).toBeDefined();
+    expect(restoredDemo.store.getGraph()).toEqual(demoGraph);
+    expect(restoredDemo.store.seq).toBe(demoSeq);
+    expect(restoredDemo.scenarioController!.getProgress().completed).toBe(2);
+    expect(restoredDemo.scenarioController!.runAll()).toHaveLength(INC_4127_STEPS.length - 2);
+  });
+
+  it('coalesces scheduled saves and writes them on flush', async () => {
+    const dir = tempDir();
+    const filePath = path.join(dir, 'state.json');
+    const persistence = new FileWorkspacePersistence({ filePath, debounceMs: 10_000, log: () => {} });
+    const registry = createRegistry({ persistence });
+    registry.createProject({ id: 'p1', name: 'P1' });
+    registry.createProject({ id: 'p2', name: 'P2' });
+    expect(readdirSync(dir)).toEqual([]);
+
+    await persistence.flush();
+    const saved = persistence.load();
+    expect(saved?.projects.map((p) => p.id)).toEqual(['demo', 'p1', 'p2']);
+  });
+
+  it('returns null for a missing, corrupt or malformed file instead of throwing', () => {
+    const dir = tempDir();
+    const filePath = path.join(dir, 'state.json');
+    const logs: string[] = [];
+    const persistence = new FileWorkspacePersistence({ filePath, log: (m) => logs.push(m) });
+
+    expect(persistence.load()).toBeNull();
+    expect(logs).toEqual([]);
+
+    writeFileSync(filePath, '{ not json');
+    expect(persistence.load()).toBeNull();
+    writeFileSync(filePath, JSON.stringify({ schemaVersion: 2, savedAt: 'x', projects: [], investigations: [] }));
+    expect(persistence.load()).toBeNull();
+    writeFileSync(
+      filePath,
+      JSON.stringify({ schemaVersion: 1, savedAt: 'x', projects: [{ id: '../evil', name: 'x', createdAt: 'x', updatedAt: 'x' }], investigations: [] }),
+    );
+    expect(persistence.load()).toBeNull();
+    expect(logs).toHaveLength(3);
+
+    // A registry over an unusable file falls back to the seeded demo.
+    const registry = createRegistry({ persistence });
+    expect(registry.getDefaultInvestigation().meta.id).toBe('inc-4127');
+  });
+
+  it('keeps an investigation whose graph fails validation instead of dropping it on the next save', async () => {
+    const dir = tempDir();
+    const filePath = path.join(dir, 'state.json');
+    const persistence = new FileWorkspacePersistence({ filePath, log: () => {} });
+    const now = '2026-11-30T10:00:00.000Z';
+    const broken = {
+      meta: { id: 'broken', projectId: 'p', title: 'Broken', status: 'active', createdAt: now, updatedAt: now },
+      graph: {
+        nodes: {},
+        edges: { e1: { id: 'e1', source: 'A', target: 'B', relation: 'suggests', createdAt: now } },
+        version: 3,
+      },
+      seq: 3,
+    };
+    persistence.saveSync({
+      schemaVersion: 1,
+      savedAt: now,
+      projects: [{ id: 'p', name: 'P', createdAt: now, updatedAt: now }],
+      investigations: [broken as never],
+    });
+
+    const logs: string[] = [];
+    const registry = new WorkspaceRegistry({ persistence, log: (m) => logs.push(m) });
+    expect(registry.getInvestigation('p', 'broken')).toBeUndefined();
+    expect(logs.join('\n')).toMatch(/could not restore p\/broken/);
+    registry.createInvestigation('p', { title: 'Fresh' });
+    await registry.dispose();
+
+    expect(persistence.load()?.investigations.map((i) => i.meta.id).sort()).toEqual(['broken', 'fresh']);
+  });
+});

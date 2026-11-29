@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
 import type { GraphEvent } from '../domain/events';
 import { useI18n } from '../i18n/I18nContext';
+import { actorLabel } from '../graph/filter';
 import { formatEventTime, summarizeEvent } from './eventSummary';
 import { EVENT_TYPE_META } from './presentation';
 import { RichNodeText } from './RichNodeText';
@@ -45,6 +46,7 @@ export function EventLog({
           {events.map((event) => {
             const { text, nodeId } = summarizeEvent(event, t, localize);
             const meta = EVENT_TYPE_META[event.type];
+            const actor = event.actor ? actorLabel(event.actor) : null;
             const content = (
               <>
                 <span className="event-seq">#{event.seq}</span>
@@ -55,9 +57,16 @@ export function EventLog({
                   {/* Only node-scoped events carry IDs; edge IDs and snapshot counts stay plain. */}
                   {nodeId ? <RichNodeText text={text} placement="left" /> : text}
                 </span>
-                <time className="event-time" dateTime={event.timestamp}>
-                  {formatEventTime(event.timestamp)}
-                </time>
+                <span className="event-meta">
+                  {actor && (
+                    <span className="actor-chip" title={t.eventLog.actorTitle(actor)}>
+                      {actor}
+                    </span>
+                  )}
+                  <time className="event-time" dateTime={event.timestamp}>
+                    {formatEventTime(event.timestamp)}
+                  </time>
+                </span>
               </>
             );
             // The row is a plain container so the NodeRefTag buttons inside stay valid,

@@ -1,3 +1,5 @@
+import type { ActorMeta } from './workspace';
+
 /**
  * Core domain model for the Hypothesis DAG.
  *
@@ -39,14 +41,24 @@ export interface BaseNode {
   kind: NodeKind;
   title: string;
   summary?: string;
-  /** Query used to gather/verify this node (PromQL, SQL, LogQL, ...). */
+  /**
+   * Verification details as Markdown: queries and log excerpts in fenced
+   * code blocks, tables, and `![alt](url)` screenshots or diagrams.
+   * Supersedes `query` / `snippet`, which remain for older nodes.
+   */
+  detail?: string;
+  /** Legacy: query used to gather/verify this node (PromQL, SQL, LogQL, ...). Prefer `detail`. */
   query?: string;
-  /** Raw output excerpt (log lines, metric samples, ...). */
+  /** Legacy: raw output excerpt (log lines, metric samples, ...). Prefer `detail`. */
   snippet?: string;
   /** Primary sources a human can open to verify this node. */
   references?: readonly NodeReference[];
   createdAt: Timestamp;
   updatedAt: Timestamp;
+  /** Session that added the node, when the write was attributed. */
+  createdBy?: ActorMeta;
+  /** Session behind the latest change; absent when that change was unattributed. */
+  updatedBy?: ActorMeta;
 }
 
 export interface SymptomNode extends BaseNode {
@@ -78,6 +90,8 @@ export interface GraphEdge {
   relation: EdgeRelation;
   label?: string;
   createdAt: Timestamp;
+  /** Session that added the edge, when the write was attributed. */
+  createdBy?: ActorMeta;
 }
 
 export interface HypothesisGraph {

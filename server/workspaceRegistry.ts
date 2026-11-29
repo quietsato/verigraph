@@ -1,0 +1,684 @@
+import { InvestigationAgent } from '../src/agent/investigationAgent';
+import { ScenarioController } from '../src/agent/scenarioRunner';
+import { validateActor } from '../src/domain/dagValidator';
+import { GraphStore } from '../src/domain/graphStore';
+import type { Timestamp } from '../src/domain/types';
+import {
+  INVESTIGATION_STATUSES,
+  isValidWorkspaceId,
+  slugifyId,
+  type ActorMeta,
+  type InvestigationMeta,
+  type InvestigationStatus,
+  type InvestigationSummary,
+  type ProjectMeta,
+  type ProjectSummary,
+  type SessionPresence,
+  type WorkspaceSnapshot,
+} from '../src/domain/workspace';
+import {
+  MemoryWorkspacePersistence,
+  type PersistedInvestigation,
+  type PersistedWorkspaceState,
+  type WorkspacePersistence,
+} from './persistence';
+import { SseBroker, type SseBrokerOptions } from './sseBroker';
+
+/**
+ * Server-side owner of every project and investigation behind one endpoint.
+ *
+ * Each investigation gets its own `GraphStore`, `InvestigationAgent` and
+ * `SseBroker`, so writes and streams never cross investigations. Several
+ * agent sessions may share one investigation; their writes are attributed
+ * through `ActorMeta` and tracked as `SessionPresence`.
+ *
+ * Every structural or graph change schedules a save through the injected
+ * `WorkspacePersistence` and a (microtask-coalesced) workspace notification.
+ */
+
+export const DEFAULT_PROJECT_ID = 'demo';
+export const DEFAULT_PROJECT_NAME = 'Demo';
+export const DEFAULT_INVESTIGATION_ID = 'inc-4127';
+export const DEFAULT_INVESTIGATION_TITLE = 'Checkout latency regression';
+/** A session counts as active for this long after its last activity. */
+export const DEFAULT_SESSION_WINDOW_MS = 15 * 60 * 1000;
+
+export type WorkspaceErrorCode = 'NOT_FOUND' | 'CONFLICT' | 'INVALID_INPUT';
+
+export class WorkspaceError extends Error {
+  readonly code: WorkspaceErrorCode;
+
+  constructor(code: WorkspaceErrorCode, message: string) {
+    super(message);
+    this.name = 'WorkspaceError';
+    this.code = code;
+  }
+}
+
+export interface InvestigationRuntime {
+  /** Replaced (never mutated) by the registry on every change. */
+  meta: InvestigationMeta;
+  readonly store: GraphStore;
+  readonly agent: InvestigationAgent;
+  readonly broker: SseBroker;
+  /** Present for investigations backed by the scripted demo scenario. */
+  readonly scenarioController?: ScenarioController;
+  /** Keyed by `sessionId`; includes sessions outside the active window. */
+  readonly sessions: Map<string, SessionPresence>;
+}
+
+export interface WorkspaceRegistryOptions {
+  /** Defaults to `MemoryWorkspacePersistence`, which never touches disk. */
+  persistence?: WorkspacePersistence;
+  broker?: SseBrokerOptions;
+  /** Clock for metadata and session presence. */
+  now?: () => Timestamp;
+  sessionWindowMs?: number;
+  log?: (message: string) => void;
+}
+
+export interface CreateProjectInput {
+  id?: string;
+  name: string;
+  description?: string;
+}
+
+export interface UpdateProjectInput {
+  name?: string;
+  description?: string;
+}
+
+export interface CreateInvestigationInput {
+  id?: string;
+  title: string;
+  /** Back the investigation with the scripted INC-4127 scenario. */
+  seedDemo?: boolean;
+  createProjectIfMissing?: boolean;
+  /** Name for a project created through `createProjectIfMissing`. */
+  projectName?: string;
+}
+
+export interface OpenInvestigationInput {
+  projectId: string;
+  /** Omit to find an investigation by `title`, or create one from it. */
+  investigationId?: string;
+  title?: string;
+  /** Create the project and/or investigation when missing. Defaults to true. */
+  createIfMissing?: boolean;
+  projectName?: string;
+  actor?: ActorMeta;
+}
+
+export interface UpdateInvestigationInput {
+  title?: string;
+  status?: InvestigationStatus;
+}
+
+export type WorkspaceListener = (snapshot: WorkspaceSnapshot) => void;
+
+interface RuntimeEntry {
+  runtime: InvestigationRuntime;
+  unsubscribe: () => void;
+}
+
+const defaultNow = (): Timestamp => new Date().toISOString();
+
+function requireText(value: unknown, field: string): string {
+  if (typeof value !== 'string' || value.trim().length === 0) {
+    throw new WorkspaceError('INVALID_INPUT', `${field} must be a non-empty string`);
+  }
+  return value.trim();
+}
+
+function requireId(value: unknown, field: string): string {
+  if (!isValidWorkspaceId(value)) {
+    throw new WorkspaceError(
+      'INVALID_INPUT',
+      `${field} must be 1-64 characters of lowercase letters, digits, "-" or "_" (got ${JSON.stringify(value)})`,
+    );
+  }
+  return value;
+}
+
+/** `base`, or `base-2`, `base-3`, ... whichever is free, within 64 characters. */
+function uniqueId(base: string, taken: (id: string) => boolean): string {
+  if (!taken(base)) return base;
+  for (let n = 2; ; n += 1) {
+    const suffix = `-${n}`;
+    const candidate = `${base.slice(0, 64 - suffix.length)}${suffix}`;
+    if (!taken(candidate)) return candidate;
+  }
+}
+
+export class WorkspaceRegistry {
+  readonly #projects = new Map<string, ProjectMeta>();
+  readonly #investigations = new Map<string, Map<string, RuntimeEntry>>();
+  readonly #listeners = new Set<WorkspaceListener>();
+  readonly #persistence: WorkspacePersistence;
+  readonly #brokerOptions: SseBrokerOptions | undefined;
+  readonly #now: () => Timestamp;
+  readonly #sessionWindowMs: number;
+  readonly #log: (message: string) => void;
+  /** Saved investigations that could not be rebuilt; written back untouched. */
+  readonly #unrestorable: PersistedInvestigation[] = [];
+  #notifyQueued = false;
+  #disposed = false;
+
+  constructor(options: WorkspaceRegistryOptions = {}) {
+    this.#persistence = options.persistence ?? new MemoryWorkspacePersistence();
+    this.#brokerOptions = options.broker;
+    this.#now = options.now ?? defaultNow;
+    this.#sessionWindowMs = options.sessionWindowMs ?? DEFAULT_SESSION_WINDOW_MS;
+    this.#log = options.log ?? ((message) => console.warn(`[verigraph] ${message}`));
+
+    const saved = this.#persistence.load();
+    if (saved && saved.projects.length > 0) {
+      this.#restore(saved);
+    } else {
+      this.#seedDefault();
+    }
+  }
+
+  // ── Projects ───────────────────────────────────────────────────────────
+
+  listProjects(): WorkspaceSnapshot {
+    const projects: ProjectSummary[] = [...this.#projects.values()].map((project) => ({
+      ...project,
+      investigations: this.#summaries(project.id),
+    }));
+    const fallback = this.#resolveDefault();
+    return {
+      projects,
+      defaultTarget: fallback
+        ? { projectId: fallback.meta.projectId, investigationId: fallback.meta.id }
+        : { projectId: DEFAULT_PROJECT_ID, investigationId: DEFAULT_INVESTIGATION_ID },
+    };
+  }
+
+  getProject(projectId: string): ProjectMeta | undefined {
+    return this.#projects.get(projectId);
+  }
+
+  createProject(input: CreateProjectInput): ProjectMeta {
+    const name = requireText(input.name, 'name');
+    let id: string;
+    if (input.id !== undefined) {
+      id = requireId(input.id, 'project id');
+      if (this.#projects.has(id)) throw new WorkspaceError('CONFLICT', `Project ${id} already exists`);
+    } else {
+      id = uniqueId(slugifyId(name, 'project'), (candidate) => this.#projects.has(candidate));
+    }
+    const now = this.#now();
+    const project: ProjectMeta = {
+      id,
+      name,
+      ...(input.description !== undefined ? { description: String(input.description) } : {}),
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.#projects.set(id, project);
+    this.#investigations.set(id, new Map());
+    this.#changed();
+    return project;
+  }
+
+  /** Renames a project and/or replaces its description. */
+  updateProject(projectId: string, patch: UpdateProjectInput): ProjectMeta {
+    const project = this.#requireProject(projectId);
+    if (patch.name === undefined && patch.description === undefined) {
+      throw new WorkspaceError('INVALID_INPUT', 'Nothing to update: pass name and/or description');
+    }
+    const name = patch.name !== undefined ? requireText(patch.name, 'name') : undefined;
+    if (patch.description !== undefined && typeof patch.description !== 'string') {
+      throw new WorkspaceError('INVALID_INPUT', 'description must be a string');
+    }
+    const next: ProjectMeta = {
+      ...project,
+      ...(name !== undefined ? { name } : {}),
+      ...(patch.description !== undefined ? { description: patch.description } : {}),
+      updatedAt: this.#now(),
+    };
+    this.#projects.set(projectId, next);
+    this.#changed();
+    return next;
+  }
+
+  /**
+   * Deletes a project and every investigation in it, disposing their
+   * brokers (which ends their SSE streams). The last remaining project
+   * cannot be deleted. Deleting the default project is allowed;
+   * `getDefaultInvestigation()` then falls back to another investigation.
+   */
+  deleteProject(projectId: string): void {
+    this.#requireProject(projectId);
+    if (this.#projects.size === 1) {
+      throw new WorkspaceError('CONFLICT', `Cannot delete ${projectId}: it is the last remaining project`);
+    }
+    for (const entry of this.#investigations.get(projectId)?.values() ?? []) this.#disposeEntry(entry);
+    this.#investigations.delete(projectId);
+    this.#projects.delete(projectId);
+    this.#changed();
+  }
+
+  // ── Investigations ─────────────────────────────────────────────────────
+
+  listInvestigations(projectId: string): InvestigationSummary[] {
+    this.#requireProject(projectId);
+    return this.#summaries(projectId);
+  }
+
+  getInvestigation(projectId: string, investigationId: string): InvestigationRuntime | undefined {
+    return this.#investigations.get(projectId)?.get(investigationId)?.runtime;
+  }
+
+  /** Summary (counts, version, active sessions) of one investigation. */
+  getInvestigationSummary(projectId: string, investigationId: string): InvestigationSummary {
+    this.#requireEntry(projectId, investigationId);
+    return this.#summaries(projectId).find((s) => s.id === investigationId)!;
+  }
+
+  createInvestigation(projectId: string, input: CreateInvestigationInput): InvestigationRuntime {
+    const title = requireText(input.title, 'title');
+    if (!this.#projects.has(projectId)) {
+      if (!input.createProjectIfMissing) throw new WorkspaceError('NOT_FOUND', `Project ${projectId} does not exist`);
+      this.createProject({ id: requireId(projectId, 'project id'), name: input.projectName?.trim() || projectId });
+    }
+    const siblings = this.#investigations.get(projectId)!;
+    let id: string;
+    if (input.id !== undefined) {
+      id = requireId(input.id, 'investigation id');
+      if (siblings.has(id)) throw new WorkspaceError('CONFLICT', `Investigation ${projectId}/${id} already exists`);
+    } else {
+      id = uniqueId(slugifyId(title, 'inv'), (candidate) => siblings.has(candidate));
+    }
+    const now = this.#now();
+    const meta: InvestigationMeta = { id, projectId, title, status: 'active', createdAt: now, updatedAt: now };
+    const entry = this.#createEntry(meta, input.seedDemo === true);
+    siblings.set(id, entry);
+    this.#touchProject(projectId);
+    this.#changed();
+    return entry.runtime;
+  }
+
+  /**
+   * Resolves (and by default creates) the investigation an agent session
+   * wants to work on:
+   * - with `investigationId`: that investigation, created with `title` (or
+   *   the id) as its title when missing;
+   * - without it: an investigation in the project whose title matches
+   *   `title` (case-insensitively), or a new one with that title.
+   * The project is created as well when missing. `actor` is recorded as a
+   * session present on the investigation.
+   */
+  openInvestigation(input: OpenInvestigationInput): { runtime: InvestigationRuntime; created: boolean } {
+    const projectId = requireId(input.projectId, 'projectId');
+    const createIfMissing = input.createIfMissing !== false;
+    if (input.actor !== undefined) this.#assertActor(input.actor);
+
+    let runtime: InvestigationRuntime | undefined;
+    if (input.investigationId !== undefined) {
+      runtime = this.getInvestigation(projectId, requireId(input.investigationId, 'investigationId'));
+    } else {
+      const title = requireText(input.title, 'title');
+      const wanted = title.toLowerCase();
+      runtime = [...(this.#investigations.get(projectId)?.values() ?? [])]
+        .map((e) => e.runtime)
+        .find((r) => r.meta.title.toLowerCase() === wanted);
+    }
+
+    let created = false;
+    if (!runtime) {
+      if (!createIfMissing) {
+        const what = input.investigationId ?? input.title;
+        throw new WorkspaceError(
+          'NOT_FOUND',
+          this.#projects.has(projectId)
+            ? `Investigation ${projectId}/${String(what)} does not exist`
+            : `Project ${projectId} does not exist`,
+        );
+      }
+      runtime = this.createInvestigation(projectId, {
+        ...(input.investigationId !== undefined ? { id: input.investigationId } : {}),
+        title: input.title?.trim() || input.investigationId || '',
+        createProjectIfMissing: true,
+        ...(input.projectName !== undefined ? { projectName: input.projectName } : {}),
+      });
+      created = true;
+    }
+    if (input.actor) this.recordSessionActivity(runtime, input.actor);
+    return { runtime, created };
+  }
+
+  updateInvestigation(projectId: string, investigationId: string, input: UpdateInvestigationInput): InvestigationMeta {
+    const entry = this.#requireEntry(projectId, investigationId);
+    if (input.title === undefined && input.status === undefined) {
+      throw new WorkspaceError('INVALID_INPUT', 'Nothing to update: pass title and/or status');
+    }
+    if (input.status !== undefined && !INVESTIGATION_STATUSES.includes(input.status)) {
+      throw new WorkspaceError(
+        'INVALID_INPUT',
+        `status must be one of ${INVESTIGATION_STATUSES.join(', ')} (got ${JSON.stringify(input.status)})`,
+      );
+    }
+    const title = input.title !== undefined ? requireText(input.title, 'title') : undefined;
+    const runtime = entry.runtime;
+    runtime.meta = {
+      ...runtime.meta,
+      ...(title !== undefined ? { title } : {}),
+      ...(input.status !== undefined ? { status: input.status } : {}),
+      updatedAt: this.#now(),
+    };
+    this.#changed();
+    return runtime.meta;
+  }
+
+  /** Removes the investigation and disposes its broker (ending its SSE streams). */
+  deleteInvestigation(projectId: string, investigationId: string): void {
+    const entry = this.#requireEntry(projectId, investigationId);
+    this.#disposeEntry(entry);
+    this.#investigations.get(projectId)!.delete(investigationId);
+    this.#touchProject(projectId);
+    this.#changed();
+  }
+
+  /**
+   * `demo / inc-4127` when present, otherwise the first investigation of the
+   * first project that has one. When no investigation is left at all, the
+   * demo investigation is seeded again so callers always get a target.
+   */
+  getDefaultInvestigation(): InvestigationRuntime {
+    const existing = this.#resolveDefault();
+    if (existing) return existing;
+    return this.#seedDefault();
+  }
+
+  // ── Sessions ───────────────────────────────────────────────────────────
+
+  /** Marks `actor` as present on `runtime` without counting a write. */
+  recordSessionActivity(runtime: InvestigationRuntime, actor?: ActorMeta): void {
+    if (!actor) return;
+    this.#assertActor(actor);
+    this.#touchSession(runtime, actor, 0);
+    this.#queueNotify();
+  }
+
+  /** Sessions active within the window, most recent first. */
+  getActiveSessions(runtime: InvestigationRuntime): SessionPresence[] {
+    const cutoff = Date.parse(this.#now()) - this.#sessionWindowMs;
+    return [...runtime.sessions.values()]
+      .filter((s) => Date.parse(s.lastSeenAt) >= cutoff)
+      .sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt));
+  }
+
+  /**
+   * Active sessions other than `currentSessionId`. A non-empty result means
+   * someone else is working on the investigation, so destructive actions
+   * such as a reset should be confirmed first.
+   */
+  hasOtherActiveSessions(runtime: InvestigationRuntime, currentSessionId?: string): SessionPresence[] {
+    const current = currentSessionId?.trim();
+    return this.getActiveSessions(runtime).filter((s) => s.sessionId !== current);
+  }
+
+  // ── Change notifications & lifecycle ───────────────────────────────────
+
+  /**
+   * Notifies `listener` with a fresh snapshot after projects, investigations,
+   * graphs or session presence change. Synchronous bursts (e.g. a scenario
+   * `runAll()`) are coalesced into one notification.
+   */
+  subscribeWorkspaceChanges(listener: WorkspaceListener): () => void {
+    this.#listeners.add(listener);
+    return () => {
+      this.#listeners.delete(listener);
+    };
+  }
+
+  /** Whole workspace in its persisted form. */
+  toPersistedState(): PersistedWorkspaceState {
+    const investigations: PersistedInvestigation[] = [];
+    for (const projectEntries of this.#investigations.values()) {
+      for (const { runtime } of projectEntries.values()) {
+        const controller = runtime.scenarioController;
+        investigations.push({
+          meta: runtime.meta,
+          graph: runtime.store.getGraph(),
+          seq: runtime.store.seq,
+          ...(controller ? { isDemo: true, scenario: { completedSteps: controller.getProgress().completed } } : {}),
+        });
+      }
+    }
+    for (const raw of this.#unrestorable) {
+      if (this.#projects.has(raw.meta.projectId) && !this.getInvestigation(raw.meta.projectId, raw.meta.id)) {
+        investigations.push(raw);
+      }
+    }
+    return {
+      schemaVersion: 1,
+      savedAt: this.#now(),
+      projects: [...this.#projects.values()],
+      investigations,
+    };
+  }
+
+  /** Writes the final state, then disposes every broker. Idempotent. */
+  async dispose(): Promise<void> {
+    if (this.#disposed) return;
+    this.#persistence.scheduleSave(() => this.toPersistedState());
+    this.#disposed = true;
+    this.#listeners.clear();
+    for (const projectEntries of this.#investigations.values()) {
+      for (const entry of projectEntries.values()) {
+        entry.unsubscribe();
+        entry.runtime.broker.dispose();
+      }
+    }
+    await this.#persistence.flush();
+  }
+
+  // ── Internals ──────────────────────────────────────────────────────────
+
+  #createEntry(
+    meta: InvestigationMeta,
+    demo: boolean,
+    restore?: { graph: PersistedInvestigation['graph']; seq: number; completedSteps?: number },
+  ): RuntimeEntry {
+    let store: GraphStore;
+    let agent: InvestigationAgent;
+    let scenarioController: ScenarioController | undefined;
+    if (demo) {
+      scenarioController = new ScenarioController(
+        restore
+          ? {
+              restore: {
+                graph: restore.graph,
+                seq: restore.seq,
+                // Older saves lack the playback position: treat a non-empty
+                // graph as fully played so steps never re-add existing nodes.
+                completedSteps:
+                  restore.completedSteps ?? (Object.keys(restore.graph.nodes).length > 0 ? Number.MAX_SAFE_INTEGER : 0),
+              },
+            }
+          : {},
+      );
+      store = scenarioController.store;
+      agent = scenarioController.agent;
+    } else {
+      store = new GraphStore(restore ? { restoredGraph: restore.graph, initialSeq: restore.seq } : {});
+      agent = new InvestigationAgent(store);
+    }
+    const runtime: InvestigationRuntime = {
+      meta,
+      store,
+      agent,
+      broker: new SseBroker(store, this.#brokerOptions),
+      ...(scenarioController ? { scenarioController } : {}),
+      sessions: new Map(),
+    };
+    const unsubscribe = store.subscribe((event) => {
+      if (event.actor) this.#touchSession(runtime, event.actor, 1);
+      runtime.meta = { ...runtime.meta, updatedAt: this.#now() };
+      this.#changed();
+    });
+    return { runtime, unsubscribe };
+  }
+
+  #restore(state: PersistedWorkspaceState): void {
+    for (const project of state.projects) {
+      if (this.#projects.has(project.id)) {
+        this.#log(`skipping duplicate saved project ${project.id}`);
+        continue;
+      }
+      this.#projects.set(project.id, { ...project });
+      this.#investigations.set(project.id, new Map());
+    }
+    for (const saved of state.investigations) {
+      const { meta } = saved;
+      const siblings = this.#investigations.get(meta.projectId);
+      const label = `${meta.projectId}/${meta.id}`;
+      if (!siblings) {
+        this.#log(`skipping saved investigation ${label}: its project is missing`);
+        continue;
+      }
+      if (siblings.has(meta.id)) {
+        this.#log(`skipping duplicate saved investigation ${label}`);
+        continue;
+      }
+      try {
+        const entry = this.#createEntry({ ...meta }, saved.isDemo === true, {
+          graph: saved.graph,
+          seq: saved.seq,
+          ...(saved.scenario ? { completedSteps: saved.scenario.completedSteps } : {}),
+        });
+        siblings.set(meta.id, entry);
+      } catch (error) {
+        // Kept verbatim and written back on the next save, so a graph this
+        // build rejects is not lost.
+        this.#unrestorable.push(saved);
+        this.#log(`could not restore ${label}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+  }
+
+  #seedDefault(): InvestigationRuntime {
+    if (!this.#projects.has(DEFAULT_PROJECT_ID)) {
+      this.createProject({ id: DEFAULT_PROJECT_ID, name: DEFAULT_PROJECT_NAME });
+    }
+    return (
+      this.getInvestigation(DEFAULT_PROJECT_ID, DEFAULT_INVESTIGATION_ID) ??
+      this.createInvestigation(DEFAULT_PROJECT_ID, {
+        id: DEFAULT_INVESTIGATION_ID,
+        title: DEFAULT_INVESTIGATION_TITLE,
+        seedDemo: true,
+      })
+    );
+  }
+
+  #resolveDefault(): InvestigationRuntime | undefined {
+    const preferred = this.getInvestigation(DEFAULT_PROJECT_ID, DEFAULT_INVESTIGATION_ID);
+    if (preferred) return preferred;
+    for (const projectEntries of this.#investigations.values()) {
+      const first = projectEntries.values().next();
+      if (!first.done) return first.value.runtime;
+    }
+    return undefined;
+  }
+
+  #summaries(projectId: string): InvestigationSummary[] {
+    return [...(this.#investigations.get(projectId)?.values() ?? [])].map(({ runtime }) => {
+      const graph = runtime.store.getGraph();
+      const hypothesisStatuses = {
+        pending: 0,
+        investigating: 0,
+        validated: 0,
+        invalidated: 0,
+        inconclusive: 0,
+      };
+      const nodes = Object.values(graph.nodes);
+      for (const node of nodes) {
+        if (node.kind === 'hypothesis') hypothesisStatuses[node.status]++;
+      }
+      return {
+        ...runtime.meta,
+        nodeCount: nodes.length,
+        edgeCount: Object.keys(graph.edges).length,
+        graphVersion: graph.version,
+        hypothesisStatuses,
+        activeSessions: this.getActiveSessions(runtime),
+        ...(runtime.scenarioController ? { isDemo: true } : {}),
+      };
+    });
+  }
+
+  #touchSession(runtime: InvestigationRuntime, actor: ActorMeta, writes: number): void {
+    const sessionId = actor.sessionId.trim();
+    const previous = runtime.sessions.get(sessionId);
+    const label = actor.label ?? previous?.label;
+    runtime.sessions.set(sessionId, {
+      sessionId,
+      ...(label !== undefined ? { label } : {}),
+      lastSeenAt: this.#now(),
+      writes: (previous?.writes ?? 0) + writes,
+    });
+    this.#pruneSessions(runtime);
+  }
+
+  /** Drops sessions idle for more than twice the window to bound memory. */
+  #pruneSessions(runtime: InvestigationRuntime): void {
+    const cutoff = Date.parse(this.#now()) - 2 * this.#sessionWindowMs;
+    for (const [id, session] of runtime.sessions) {
+      if (Date.parse(session.lastSeenAt) < cutoff) runtime.sessions.delete(id);
+    }
+  }
+
+  #assertActor(actor: ActorMeta): void {
+    const error = validateActor(actor);
+    if (error) throw new WorkspaceError('INVALID_INPUT', error.message);
+  }
+
+  #requireProject(projectId: string): ProjectMeta {
+    const project = this.#projects.get(projectId);
+    if (!project) throw new WorkspaceError('NOT_FOUND', `Project ${projectId} does not exist`);
+    return project;
+  }
+
+  #requireEntry(projectId: string, investigationId: string): RuntimeEntry {
+    this.#requireProject(projectId);
+    const entry = this.#investigations.get(projectId)?.get(investigationId);
+    if (!entry) throw new WorkspaceError('NOT_FOUND', `Investigation ${projectId}/${investigationId} does not exist`);
+    return entry;
+  }
+
+  #touchProject(projectId: string): void {
+    const project = this.#projects.get(projectId);
+    if (project) this.#projects.set(projectId, { ...project, updatedAt: this.#now() });
+  }
+
+  #disposeEntry(entry: RuntimeEntry): void {
+    entry.unsubscribe();
+    entry.runtime.broker.dispose();
+  }
+
+  #changed(): void {
+    if (this.#disposed) return;
+    this.#persistence.scheduleSave(() => this.toPersistedState());
+    this.#queueNotify();
+  }
+
+  #queueNotify(): void {
+    if (this.#notifyQueued || this.#disposed || this.#listeners.size === 0) return;
+    this.#notifyQueued = true;
+    queueMicrotask(() => {
+      this.#notifyQueued = false;
+      if (this.#disposed || this.#listeners.size === 0) return;
+      const snapshot = this.listProjects();
+      for (const listener of [...this.#listeners]) {
+        try {
+          listener(snapshot);
+        } catch (error) {
+          this.#log(`workspace listener failed: ${error instanceof Error ? error.message : String(error)}`);
+        }
+      }
+    });
+  }
+}

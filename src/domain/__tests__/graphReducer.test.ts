@@ -300,4 +300,43 @@ describe('applyGraphEvent references', () => {
     const fresh = applyGraphEvent(createInitialStreamState(), store.createSnapshotEvent());
     expect(fresh.graph.nodes.H1?.references).toEqual([REF2]);
   });
+
+  it('preserves createdBy/updatedBy and actor across every event type', () => {
+    const DB = { sessionId: 'claude-db' };
+    const APP = { sessionId: 'agy-app', label: 'Antigravity' };
+    const store = new GraphStore({ now: () => T0 });
+    const events: GraphEvent[] = [];
+    store.subscribe((e) => events.push(e));
+
+    store.addNode(symptom('S1'), { actor: DB });
+    store.addNode(hypothesis('H1'), { actor: DB });
+    store.addEdge(edge('S1', 'H1', 'suggests'), { actor: APP });
+    store.updateNode('H1', { summary: 'x' }, { actor: APP });
+    store.changeHypothesisStatus('H1', { status: 'validated' }, { actor: DB });
+
+    const state = applyGraphEvents(createInitialStreamState(), events);
+    expect(state.graph.nodes).toEqual(store.getGraph().nodes);
+    expect(state.graph.edges).toEqual(store.getGraph().edges);
+    expect(state.graph.nodes.H1).toMatchObject({ createdBy: DB, updatedBy: DB });
+    expect(state.recentEvents.map((e) => e.actor?.sessionId)).toEqual([
+      'claude-db',
+      'agy-app',
+      'agy-app',
+      'claude-db',
+      'claude-db',
+    ]);
+
+    // Patch-only node_updated falls back to the event actor for updatedBy.
+    const fallback = { ...events[3]!, id: 'patch-only', seq: 99 } as GraphEvent;
+    (fallback.payload as { node?: unknown }).node = undefined;
+    const patched = applyGraphEvent(applyGraphEvents(createInitialStreamState(), events.slice(0, 3)), fallback);
+    expect(patched.graph.nodes.H1).toMatchObject({ createdBy: DB, updatedBy: APP, summary: 'x' });
+
+    store.removeEdge('S1-suggests-H1', { actor: APP });
+    store.reset(store.getGraph(), { actor: DB });
+    const final = applyGraphEvents(state, events.slice(5));
+    expect(final.recentEvents[0]).toMatchObject({ type: 'snapshot', actor: DB });
+    expect(final.graph.nodes.S1?.createdBy).toEqual(DB);
+    expect(final.graph.edges).toEqual({});
+  });
 });

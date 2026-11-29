@@ -5,13 +5,16 @@ import {
   type GraphContext,
   type GraphOperationName,
 } from './graphOperations';
-import { HttpError, isLocalOrigin, readJsonObject, sendJson } from './http';
+import { HttpError, isLocalOrigin, readJsonObject, readQuery, sendJson } from './http';
 
 /**
- * Local Graph Mutation API under `/api/graph`.
+ * Local Graph Mutation API, mounted at `/api/graph` (default investigation)
+ * and at `/api/projects/:pid/investigations/:iid/graph` (scoped).
  *
  * Thin REST mapping onto `GRAPH_OPERATIONS`; validation, playback pausing and
  * all graph changes happen there (and in `InvestigationAgent` / `GraphStore`).
+ * The target investigation and the acting session are resolved per request
+ * by the caller-supplied resolver.
  */
 
 export const GRAPH_API_PREFIX = '/api/graph';
@@ -33,7 +36,7 @@ const empty = () => ({});
 
 const ROUTES: Route[] = [
   { method: 'GET', pattern: /^$/, operation: 'verigraph_get_graph', status: 200, input: empty },
-  { method: 'POST', pattern: /^\/reset$/, operation: 'verigraph_reset_graph', status: 200, input: empty },
+  { method: 'POST', pattern: /^\/reset$/, operation: 'verigraph_reset_graph', status: 200, input: bodyOnly },
   { method: 'POST', pattern: /^\/symptoms$/, operation: 'verigraph_add_symptom', status: 201, input: bodyOnly },
   { method: 'POST', pattern: /^\/hypotheses$/, operation: 'verigraph_add_hypothesis', status: 201, input: bodyOnly },
   { method: 'POST', pattern: /^\/evidence$/, operation: 'verigraph_add_evidence', status: 201, input: bodyOnly },
@@ -57,7 +60,7 @@ const ROUTES: Route[] = [
     pattern: /^\/edges\/([^/]+)$/,
     operation: 'verigraph_unlink_nodes',
     status: 200,
-    input: ([edgeId]) => ({ edgeId }),
+    input: ([edgeId], body) => ({ ...body, edgeId }),
   },
 ];
 
@@ -68,13 +71,23 @@ export function isGraphApiPath(pathname: string): boolean {
   return pathname === GRAPH_API_PREFIX || pathname.startsWith(`${GRAPH_API_PREFIX}/`);
 }
 
-export function createGraphApi(ctx: GraphContext, log: (message: string) => void = () => {}) {
-  return async function handleGraphApi(req: IncomingMessage, res: ServerResponse, pathname: string): Promise<void> {
+/** Resolves the investigation (and actor) a request targets; may throw `WorkspaceError`. */
+export type GraphContextResolver = (req: IncomingMessage) => GraphContext;
+
+export function createGraphApi(resolve: GraphContext | GraphContextResolver, log: (message: string) => void = () => {}) {
+  const resolveContext: GraphContextResolver = typeof resolve === 'function' ? resolve : () => resolve;
+  /** `subPath` is the part after the graph prefix; defaults to `pathname` minus `/api/graph`. */
+  return async function handleGraphApi(
+    req: IncomingMessage,
+    res: ServerResponse,
+    pathname: string,
+    subPath: string = pathname.slice(GRAPH_API_PREFIX.length),
+  ): Promise<void> {
     if (!isLocalOrigin(req)) {
       sendError(res, 403, 'FORBIDDEN_ORIGIN', 'Cross-origin requests are not allowed');
       return;
     }
-    const rest = pathname.slice(GRAPH_API_PREFIX.length).replace(/\/$/, '');
+    const rest = subPath.replace(/\/$/, '');
     const matching = ROUTES.map((route) => ({ route, match: route.pattern.exec(rest) })).filter((m) => m.match);
     if (matching.length === 0) {
       sendError(res, 404, 'NOT_FOUND', `No graph API route for ${pathname}`);
@@ -88,9 +101,14 @@ export function createGraphApi(ctx: GraphContext, log: (message: string) => void
     }
 
     try {
-      const body = hit.route.method === 'GET' || hit.route.method === 'DELETE' ? {} : await readJsonObject(req, MAX_BODY_BYTES);
+      const body = hit.route.method === 'GET' ? {} : await readJsonObject(req, MAX_BODY_BYTES);
+      if (hit.route.method === 'DELETE') {
+        // DELETE bodies are unusual; also accept the version guard as a query parameter.
+        const guard = readQuery(req, 'expectedVersion');
+        if (guard !== undefined) body.expectedVersion = /^\d+$/.test(guard) ? Number(guard) : guard;
+      }
       const params = hit.match!.slice(1).map((p) => decodeURIComponent(p!));
-      const result = runOperation(ctx, hit.route.operation, hit.route.input(params, body));
+      const result = runOperation(resolveContext(req), hit.route.operation, hit.route.input(params, body));
       sendJson(res, hit.route.status, result);
     } catch (error) {
       const mapped = describeGraphError(error);

@@ -1,26 +1,53 @@
 #!/usr/bin/env node
-// Verigraph CLI: records an investigation in a running Verigraph via /api/graph/*.
+// Verigraph CLI: records an investigation in a running Verigraph via /api/graph/*
+// (or /api/projects/:pid/investigations/:iid/graph/* when a target is given).
 // Zero dependencies; Node 20+. Run `node scripts/verigraph-cli.mjs --help`.
 
 import { readFileSync } from 'node:fs';
+import { extname } from 'node:path';
 
 const HELP = `Usage: verigraph-cli <command> [options]
 
-Commands:
+Workspace commands:
+  projects                              List projects and their investigations
+  create-project --name N [--id checkout] [--description ..]
+  investigations [--project P]          List investigations of a project (all projects if omitted)
+  create-investigation --title T --project P [--id inc-42]
+
+Graph commands (target the investigation given by --project and --investigation,
+or the default investigation when neither is set):
   get                                   Print the current graph
-  reset                                 Clear the graph
+  reset          [--force]              Clear the graph. Refused while other sessions are active
+                                        unless --force (only with the owner's consent).
   add-symptom    --title T [--id S1] [--severity low|medium|high|critical]
-                 [--source ..] [--summary ..] [--query ..] [--snippet ..] [--ref ..]...
+                 [--source ..] [--summary ..] [--detail ..] [--ref ..]...
   add-hypothesis --title T [--id H1] [--status pending|investigating|validated|invalidated|inconclusive]
-                 [--confidence 0..100] [--summary ..] [--query ..] [--snippet ..] [--ref ..]...
+                 [--summary ..] [--detail ..] [--ref ..]...
                  [--from S1:suggests,H1:derives]   (relation defaults: S* -> suggests, H* -> derives)
-  add-evidence   --title T [--id E1] [--source ..] [--summary ..] [--query ..] [--snippet ..]
+  add-evidence   --title T [--id E1] [--source ..] [--summary ..] [--detail ..]
                  [--supports H1,H5] [--refutes H2] [--ref ..]...
-  set-status     --id H1 --status validated [--confidence 92] [--summary ..] [--ref ..]...
-  update-node    --id H1 [--title ..] [--summary ..] [--query ..] [--snippet ..]
-                 [--confidence ..] [--severity ..] [--source ..] [--ref ..]...
+  set-status     --id H1 --status validated [--summary ..] [--detail ..] [--ref ..]... [--expected-version N]
+  update-node    --id H1 [--title ..] [--summary ..] [--detail ..]
+                 [--severity ..] [--source ..] [--ref ..]... [--expected-version N]
   link           --source S1 --target H1 --relation suggests|derives|supports|refutes [--label ..] [--edge-id ..]
-  unlink         --id <edgeId>
+                 [--expected-version N]
+  unlink         --id <edgeId> [--expected-version N]
+
+  Omit --id on add-* when other sessions share the investigation; the server assigns
+  collision-free ids. --expected-version N rejects the write with VERSION_CONFLICT when
+  the graph version is no longer N (read it with "get"). --confidence 0..100 is still
+  accepted on add-hypothesis, set-status and update-node but is optional.
+
+Image commands:
+  upload-image <file> [--alt ..]        Upload a PNG/JPEG/WebP/GIF (max 10 MB) and print { url, markdown }.
+                                        Paste the markdown into --detail to show the image.
+
+Verification details:
+  --detail <markdown>  Markdown shown in the node's "Verification details" section: fenced code
+                       blocks for queries and logs (\`\`\`promql, \`\`\`sql, \`\`\`log), tables, and
+                       images as ![alt](url) (use upload-image for local screenshots). Replaces the
+                       legacy --query / --snippet, which are still accepted. For multi-line Markdown
+                       use --json '{"detail":"..."}' or --json @file.json.
 
 References (primary sources: docs, dashboards, PRs, commits, runbooks, status pages):
   --ref "Title=https://..."   Repeatable. Attaches a cited source to the node. On set-status and
@@ -28,54 +55,93 @@ References (primary sources: docs, dashboards, PRs, commits, runbooks, status pa
                               source to keep. For faviconUrl use --json '{"references":[...]}'.
 
 Global options:
-  --json '<payload>'   JSON request body merged under the flags (use --json - to read stdin,
-                       --json @file.json to read a file). Handy for multi-line query/snippet.
-  --url <base>         Verigraph base URL (default: $VERIGRAPH_URL or http://127.0.0.1:5173)
-  -h, --help           Show this help
+  --project <id>         Project to target (default: $VERIGRAPH_PROJECT)
+  --investigation <id>   Investigation to target (default: $VERIGRAPH_INVESTIGATION)
+  --session <id>         Session id writes are attributed to (default: $VERIGRAPH_SESSION)
+  --actor <label>        Human-readable session label (default: $VERIGRAPH_ACTOR)
+  --json '<payload>'     JSON request body merged under the flags (use --json - to read stdin,
+                         --json @file.json to read a file). Handy for multi-line query/snippet.
+  --url <base>           Verigraph base URL (default: $VERIGRAPH_URL or http://127.0.0.1:5173)
+  -h, --help             Show this help
 
 Examples:
   verigraph-cli add-symptom --title "p99 latency 4s on /checkout" --severity high
   verigraph-cli add-hypothesis --title "DB connection pool exhausted" --from S1:suggests,S2:suggests
   verigraph-cli add-evidence --title "pool wait histogram" --supports H1 --refutes H2 \\
     --ref "HikariCP: pool sizing=https://github.com/brettwooldridge/HikariCP/wiki/About-Pool-Sizing"
-  verigraph-cli set-status --id H1 --status validated --confidence 92
-  echo '{"query":"SELECT ...\\nFROM ..."}' | verigraph-cli update-node --id H1 --json -
+  verigraph-cli set-status --id H1 --status validated --summary "Pool saturated during every spike"
+  verigraph-cli create-project --name "Checkout" --id checkout
+  verigraph-cli create-investigation --project checkout --title "p99 regression" --id inc-42
+  verigraph-cli --project checkout --investigation inc-42 --actor claude-db add-symptom --title "p99 4s"
+  echo '{"detail":"\`\`\`sql\\nSELECT ...\\n\`\`\`"}' | verigraph-cli update-node --id H1 --json -
+  verigraph-cli upload-image ./p99.png --alt "p99 latency during the incident"
 `;
 
 const COMMANDS = {
+  projects: { api: 'workspace', flags: [], method: 'GET', path: () => '/api/projects' },
+  'create-project': { api: 'workspace', flags: ['name', 'id', 'description'], method: 'POST', path: () => '/api/projects' },
+  investigations: {
+    api: 'workspace',
+    flags: [],
+    method: 'GET',
+    path: (_b, t) => (t.project ? `/api/projects/${encodeURIComponent(t.project)}/investigations` : '/api/projects'),
+  },
+  'create-investigation': {
+    api: 'workspace',
+    flags: ['title', 'id'],
+    method: 'POST',
+    path: (_b, t) => {
+      if (!t.project) throw new UsageError('--project (or VERIGRAPH_PROJECT) is required');
+      return `/api/projects/${encodeURIComponent(t.project)}/investigations`;
+    },
+  },
   get: { flags: [], method: 'GET', path: () => '' },
-  reset: { flags: [], method: 'POST', path: () => '/reset' },
+  reset: { flags: ['force'], method: 'POST', path: () => '/reset' },
   'add-symptom': {
-    flags: ['id', 'title', 'severity', 'source', 'summary', 'query', 'snippet', 'ref'],
+    flags: ['id', 'title', 'severity', 'source', 'summary', 'detail', 'query', 'snippet', 'ref'],
     method: 'POST',
     path: () => '/symptoms',
   },
   'add-hypothesis': {
-    flags: ['id', 'title', 'status', 'confidence', 'summary', 'query', 'snippet', 'from', 'ref'],
+    flags: ['id', 'title', 'status', 'confidence', 'summary', 'detail', 'query', 'snippet', 'from', 'ref'],
     method: 'POST',
     path: () => '/hypotheses',
   },
   'add-evidence': {
-    flags: ['id', 'title', 'source', 'summary', 'query', 'snippet', 'supports', 'refutes', 'ref'],
+    flags: ['id', 'title', 'source', 'summary', 'detail', 'query', 'snippet', 'supports', 'refutes', 'ref'],
     method: 'POST',
     path: () => '/evidence',
   },
   'set-status': {
-    flags: ['id', 'status', 'confidence', 'summary', 'ref'],
+    flags: ['id', 'status', 'confidence', 'summary', 'detail', 'ref', 'expected-version'],
     method: 'PATCH',
     path: (b) => `/hypotheses/${encodeURIComponent(take(b, 'id'))}/status`,
   },
   'update-node': {
-    flags: ['id', 'title', 'summary', 'query', 'snippet', 'confidence', 'severity', 'source', 'ref'],
+    flags: ['id', 'title', 'summary', 'detail', 'query', 'snippet', 'confidence', 'severity', 'source', 'ref', 'expected-version'],
     method: 'PATCH',
     path: (b) => `/nodes/${encodeURIComponent(take(b, 'id'))}`,
   },
-  link: { flags: ['source', 'target', 'relation', 'label', 'edge-id'], method: 'POST', path: () => '/edges' },
-  unlink: { flags: ['id'], method: 'DELETE', path: (b) => `/edges/${encodeURIComponent(take(b, 'id'))}` },
+  'upload-image': { api: 'asset', flags: ['alt'], method: 'POST', path: () => '/api/assets', positional: 'file' },
+  link: { flags: ['source', 'target', 'relation', 'label', 'edge-id', 'expected-version'], method: 'POST', path: () => '/edges' },
+  unlink: {
+    flags: ['id', 'expected-version'],
+    method: 'DELETE',
+    path: (b) => {
+      const edge = `/edges/${encodeURIComponent(take(b, 'id'))}`;
+      const guard = b.expectedVersion;
+      delete b.expectedVersion;
+      return guard === undefined ? edge : `${edge}?expectedVersion=${encodeURIComponent(guard)}`;
+    },
+  },
 };
 
 /** Flags that may be given more than once; their values are collected into an array. */
 const REPEATABLE = new Set(['ref']);
+/** Flags that take no value. */
+const BOOLEAN = new Set(['force']);
+/** Flags accepted by every command; they select the target, not the body. */
+const GLOBAL = new Set(['json', 'url', 'project', 'investigation', 'session', 'actor']);
 
 class UsageError extends Error {}
 
@@ -88,23 +154,33 @@ function take(body, key) {
 }
 
 function parseArgs(argv) {
-  const [command, ...rest] = argv;
+  // Options may come before or after the command: `verigraph-cli --project p get`.
+  let command;
+  const positionals = [];
   const flags = {};
-  for (let i = 0; i < rest.length; i += 1) {
-    const arg = rest[i];
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
     if (arg === '-h' || arg === '--help') {
       flags.help = true;
       continue;
     }
-    if (!arg.startsWith('--')) throw new UsageError(`Unexpected argument: ${arg}`);
+    if (!arg.startsWith('--')) {
+      if (command === undefined) command = arg;
+      else positionals.push(arg);
+      continue;
+    }
     const eq = arg.indexOf('=');
     const name = eq > 0 ? arg.slice(2, eq) : arg.slice(2);
-    const value = eq > 0 ? arg.slice(eq + 1) : rest[++i];
+    if (BOOLEAN.has(name) && eq < 0) {
+      flags[name] = true;
+      continue;
+    }
+    const value = eq > 0 ? arg.slice(eq + 1) : argv[++i];
     if (value === undefined) throw new UsageError(`--${name} needs a value`);
     if (REPEATABLE.has(name)) flags[name] = [...(flags[name] ?? []), value];
     else flags[name] = value;
   }
-  return { command, flags };
+  return { command, positionals, flags };
 }
 
 function readJsonOption(raw) {
@@ -152,9 +228,14 @@ function buildBody(command, flags) {
   const spec = COMMANDS[command];
   const body = flags.json !== undefined ? readJsonOption(flags.json) : {};
   for (const [name, value] of Object.entries(flags)) {
-    if (name === 'json' || name === 'url') continue;
+    if (GLOBAL.has(name)) continue;
     if (!spec.flags.includes(name)) throw new UsageError(`Unknown option --${name} for ${command}`);
     if (name === 'confidence') body.confidence = toNumber(name, value);
+    else if (name === 'expected-version') {
+      const n = toNumber(name, value);
+      if (!Number.isInteger(n) || n < 0) throw new UsageError('--expected-version must be a non-negative integer');
+      body.expectedVersion = n;
+    } else if (name === 'force') body.force = value === true || value === 'true';
     else if (name === 'from') body.links = [...(body.links ?? []), ...parseFrom(value)];
     else if (name === 'ref') body.references = [...(body.references ?? []), ...value.map(parseRef)];
     else if (name === 'supports' || name === 'refutes') {
@@ -165,8 +246,48 @@ function buildBody(command, flags) {
   return body;
 }
 
+const IMAGE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif' };
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+
+/** Reads the image given to `upload-image`; the MIME type comes from the extension. */
+function readImageUpload(file, flags) {
+  if (!file) throw new UsageError('upload-image needs a file path');
+  for (const name of Object.keys(flags)) {
+    if (!GLOBAL.has(name) && name !== 'alt') throw new UsageError(`Unknown option --${name} for upload-image`);
+  }
+  const mimeType = IMAGE_TYPES[extname(file).toLowerCase()];
+  if (!mimeType) throw new UsageError(`${file}: only .png, .jpg, .jpeg, .webp and .gif images are supported`);
+  let data;
+  try {
+    data = readFileSync(file);
+  } catch (error) {
+    throw new UsageError(`Cannot read ${file}: ${error.message}`);
+  }
+  if (data.length > MAX_IMAGE_BYTES) throw new UsageError(`${file} is larger than 10 MB`);
+  const alt = typeof flags.alt === 'string' ? flags.alt : undefined;
+  return { data, mimeType, alt };
+}
+
+function flagOrEnv(flags, name, envName) {
+  const value = flags[name] ?? process.env[envName];
+  return typeof value === 'string' && value.trim() ? value.trim() : undefined;
+}
+
+const headerSafe = (value) => (/^[\x20-\x7E]*$/.test(value) ? value : encodeURIComponent(value));
+
+/** `/api/graph`, or the scoped graph API when a project and investigation are selected. */
+function graphBase(target) {
+  if (!target.project && !target.investigation) return '/api/graph';
+  if (!target.project || !target.investigation) {
+    throw new UsageError(
+      'Graph commands need both --project and --investigation (or VERIGRAPH_PROJECT and VERIGRAPH_INVESTIGATION), or neither for the default investigation',
+    );
+  }
+  return `/api/projects/${encodeURIComponent(target.project)}/investigations/${encodeURIComponent(target.investigation)}/graph`;
+}
+
 async function main() {
-  const { command, flags } = parseArgs(process.argv.slice(2));
+  const { command, positionals, flags } = parseArgs(process.argv.slice(2));
   if (!command || command === '-h' || command === '--help' || flags.help) {
     process.stdout.write(HELP);
     return;
@@ -174,20 +295,37 @@ async function main() {
   if (!Object.hasOwn(COMMANDS, command)) throw new UsageError(`Unknown command: ${command}`);
 
   const spec = COMMANDS[command];
-  const body = buildBody(command, flags);
-  const path = spec.path(body);
+  const allowedPositionals = spec.positional ? 1 : 0;
+  if (positionals.length > allowedPositionals) throw new UsageError(`Unexpected argument: ${positionals[allowedPositionals]}`);
+  const target = {
+    project: flagOrEnv(flags, 'project', 'VERIGRAPH_PROJECT'),
+    investigation: flagOrEnv(flags, 'investigation', 'VERIGRAPH_INVESTIGATION'),
+    session: flagOrEnv(flags, 'session', 'VERIGRAPH_SESSION'),
+    actor: flagOrEnv(flags, 'actor', 'VERIGRAPH_ACTOR'),
+  };
+  const upload = spec.api === 'asset' ? readImageUpload(positionals[0], flags) : undefined;
+  const body = upload ? {} : buildBody(command, flags);
+  const path = upload
+    ? `${spec.path()}${upload.alt ? `?alt=${encodeURIComponent(upload.alt)}` : ''}`
+    : spec.api === 'workspace'
+      ? spec.path(body, target)
+      : `${graphBase(target)}${spec.path(body, target)}`;
   const explicitUrl = flags.url ?? process.env.VERIGRAPH_URL;
   const bases = explicitUrl ? [explicitUrl.replace(/\/+$/, '')] : ['http://127.0.0.1:5173', 'http://localhost:5173'];
   const hasBody = spec.method === 'POST' || spec.method === 'PATCH';
+  const headers = upload ? { 'Content-Type': upload.mimeType } : hasBody ? { 'Content-Type': 'application/json' } : {};
+  // Header values must be Latin-1; the server decodes percent-encoded labels.
+  if (target.session) headers['X-Verigraph-Session'] = headerSafe(target.session);
+  if (target.actor) headers['X-Verigraph-Actor'] = headerSafe(target.actor);
 
   let res;
   let lastError;
   for (const base of bases) {
     try {
-      res = await fetch(`${base}/api/graph${path}`, {
+      res = await fetch(`${base}${path}`, {
         method: spec.method,
-        headers: hasBody ? { 'Content-Type': 'application/json' } : {},
-        body: hasBody ? JSON.stringify(body) : undefined,
+        headers,
+        body: upload ? upload.data : hasBody ? JSON.stringify(body) : undefined,
       });
       break;
     } catch (error) {
@@ -206,7 +344,8 @@ async function main() {
   const text = await res.text();
   let output = text;
   try {
-    output = JSON.stringify(JSON.parse(text), null, 2);
+    const parsed = JSON.parse(text);
+    output = JSON.stringify(upload && res.ok ? { url: parsed.url, markdown: parsed.markdown } : parsed, null, 2);
   } catch {
     // Not JSON; print as is.
   }

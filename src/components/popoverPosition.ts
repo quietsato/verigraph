@@ -1,5 +1,5 @@
 /** Preferred side relative to the trigger; the popover flips when that side lacks room. */
-export type PreviewPlacement = 'top' | 'bottom' | 'left';
+export type PreviewPlacement = 'top' | 'bottom' | 'left' | 'right';
 
 export type PopoverSide = 'top' | 'bottom' | 'left' | 'right';
 
@@ -29,6 +29,7 @@ const FALLBACKS: Record<PreviewPlacement, PopoverSide[]> = {
   top: ['top', 'bottom', 'right', 'left'],
   bottom: ['bottom', 'top', 'right', 'left'],
   left: ['left', 'bottom', 'top', 'right'],
+  right: ['right', 'left', 'bottom', 'top'],
 };
 
 /**

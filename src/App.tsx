@@ -1,21 +1,36 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
-import { GitFork } from 'lucide-react';
+import { GitFork, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { SCENARIO_INCIDENT } from './agent/scenarioRunner';
 import { SAMPLE_INCIDENT } from './data/sampleGraph';
 import type { LayoutDirection } from './graph/direction';
-import { applyFilter, computeStats, createDefaultFilter, type GraphFilter } from './graph/filter';
+import {
+  applyFilter,
+  collectSessionActors,
+  computeEvidenceCounts,
+  computeStats,
+  createDefaultFilter,
+  type GraphFilter,
+} from './graph/filter';
 import { DagCanvas, type FocusRequest } from './components/DagCanvas';
 import { FilterBar } from './components/FilterBar';
 import { InspectorPanel, type SidePanelTab } from './components/InspectorPanel';
 import { NodeRefProvider } from './components/NodeRefContext';
 import { PlaybackDock } from './components/PlaybackDock';
+import { SessionPresence } from './components/SessionPresence';
 import { SourceControl } from './components/StreamBar';
 import { StreamEmptyState } from './components/StreamEmptyState';
+import { WorkspaceBreadcrumb } from './components/WorkspaceBreadcrumb';
+import { WorkspaceSidebar, WORKSPACE_SIDEBAR_ID, focusCurrentInvestigation } from './components/WorkspaceSidebar';
 import { localizeEdge, localizeGraph, localizeNode, localizedSearchText } from './i18n/demoContent';
 import { LanguageToggle, useI18n } from './i18n/I18nContext';
 import { readModeFromUrl, writeModeToUrl, type StreamMode } from './sse/streamMode';
-import { useGraphStream } from './sse/useGraphStream';
+import { useGraphStream, type StreamTarget } from './sse/useGraphStream';
+import { useWorkspaces } from './sse/useWorkspaces';
+import { readNodeFromSearch, withNodeInUrl } from './sse/workspaceTarget';
+import { ThemeToggle } from './theme/ThemeContext';
+import { usePanelLayout } from './layout/usePanelLayout';
+import { loadLayoutDirection, saveLayoutDirection } from './layout/panelPrefs';
 
 export function App() {
   return (
@@ -28,15 +43,43 @@ export function App() {
 function Workbench() {
   const { locale, t, content } = useI18n();
   const [mode, setMode] = useState<StreamMode>(() => readModeFromUrl());
-  const { graph, stream, received, ignored, connection, status, error, busy, controls } = useGraphStream(mode);
+  const live = mode === 'live';
+
+  // Live mode shows one investigation of the local workspace; the others use built-in data.
+  const workspaces = useWorkspaces(live);
+  const { investigation } = workspaces;
+  const targetProjectId = workspaces.target?.projectId ?? null;
+  const targetInvestigationId = workspaces.target?.investigationId ?? null;
+  const hasScenario = investigation?.isDemo === true;
+  const streamTarget = useMemo<StreamTarget | null>(
+    () =>
+      live && targetProjectId && targetInvestigationId
+        ? { projectId: targetProjectId, investigationId: targetInvestigationId, hasScenario }
+        : null,
+    [live, targetProjectId, targetInvestigationId, hasScenario],
+  );
+  const targetKey = streamTarget ? `${streamTarget.projectId}/${streamTarget.investigationId}` : null;
+
+  const { graph, stream, received, ignored, connection, status, error, busy, controls, scenarioAvailable, updateNodeTitle } =
+    useGraphStream(mode, streamTarget);
 
   const [filter, setFilter] = useState<GraphFilter>(createDefaultFilter);
-  const [direction, setDirection] = useState<LayoutDirection>('RIGHT');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // One direction for every project and investigation, remembered across reloads.
+  const [direction, setDirectionState] = useState<LayoutDirection>(() => loadLayoutDirection());
+  const setDirection = useCallback((next: LayoutDirection) => {
+    setDirectionState(next);
+    saveLayoutDirection(next);
+  }, []);
+  const [expandEvidence, setExpandEvidence] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(() => readNodeFromSearch(window.location.search));
   const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
   const [panelTab, setPanelTab] = useState<SidePanelTab>('details');
+  const panels = usePanelLayout();
+  const { setRightOpen, setLeftOpen } = panels;
 
   const stats = useMemo(() => computeStats(graph), [graph]);
+  const evidenceCounts = useMemo(() => computeEvidenceCounts(graph), [graph]);
+  const sessions = useMemo(() => collectSessionActors(graph), [graph]);
   // Search runs on the original graph and also matches the localized demo
   // text; the canvas and inspector then render the localized copy.
   const visible = useMemo(() => {
@@ -50,21 +93,84 @@ function Workbench() {
   const visibleIds = useMemo(() => new Set(visible.nodes.map((n) => n.id)), [visible]);
   const nodeCount = Object.keys(graph.nodes).length;
 
-  // Keep the selection across incremental updates; drop it only if the node is gone (e.g. after Reset).
+  // Keep the selection across incremental updates; drop it only once a populated graph
+  // (or an explicit reset snapshot) confirms the node is gone.
   useEffect(() => {
-    if (selectedId && !Object.hasOwn(graph.nodes, selectedId)) setSelectedId(null);
-  }, [graph, selectedId]);
+    if (!selectedId) return;
+    if (nodeCount === 0 && live && connection !== 'connected') return;
+    if (!Object.hasOwn(graph.nodes, selectedId)) {
+      if (nodeCount > 0 || !live) {
+        setSelectedId(null);
+        if (readNodeFromSearch(window.location.search) === selectedId) {
+          window.history.replaceState(window.history.state, '', withNodeInUrl(window.location.href, null));
+        }
+      }
+    }
+  }, [graph, selectedId, nodeCount, live, connection]);
+
+  // Another investigation is another graph: align selection with URL (supports Back/Forward) and clear session filter.
+  useEffect(() => {
+    const urlNode = readNodeFromSearch(window.location.search);
+    setSelectedId(urlNode);
+    if (urlNode !== null) {
+      setPanelTab('details');
+      setRightOpen(true);
+      setFocusRequest((prev) => ({ id: urlNode, nonce: (prev?.nonce ?? 0) + 1 }));
+    }
+    setFilter((f) => (f.sessionId === null ? f : { ...f, sessionId: null }));
+  }, [targetKey, setRightOpen]);
+
+  // Restore mode and selected node on browser Back / Forward navigation.
+  useEffect(() => {
+    const onPopState = () => {
+      setMode(readModeFromUrl());
+      const nextNode = readNodeFromSearch(window.location.search);
+      setSelectedId(nextNode);
+      if (nextNode !== null) {
+        setPanelTab('details');
+        setRightOpen(true);
+        setFocusRequest((prev) => ({ id: nextNode, nonce: (prev?.nonce ?? 0) + 1 }));
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [setRightOpen]);
+
+  // A session filter for a session that no longer wrote anything here would hide everything.
+  useEffect(() => {
+    if (filter.sessionId !== null && !sessions.some((s) => s.sessionId === filter.sessionId)) {
+      setFilter((f) => ({ ...f, sessionId: null }));
+    }
+  }, [filter.sessionId, sessions]);
 
   const handleModeChange = useCallback((next: StreamMode) => {
     setMode(next);
-    writeModeToUrl(next);
+    setSelectedId(null);
+    writeModeToUrl(next, { push: true });
   }, []);
 
-  /** Selecting a node always brings its details forward in the side panel. */
-  const selectNode = useCallback((id: string | null) => {
-    setSelectedId(id);
-    if (id !== null) setPanelTab('details');
-  }, []);
+  /**
+   * Selecting a node brings its details forward (expanding a collapsed panel)
+   * and pushes a browser history entry. Clearing the selection leaves the panel as is.
+   */
+  const selectNode = useCallback(
+    (id: string | null) => {
+      setSelectedId(id);
+      if (id !== null) {
+        setPanelTab('details');
+        setRightOpen(true);
+      }
+      if (readNodeFromSearch(window.location.search) !== id) {
+        window.history.pushState(null, '', withNodeInUrl(window.location.href, id));
+      }
+    },
+    [setRightOpen],
+  );
+
+  const activateBreadcrumb = useCallback(() => {
+    setLeftOpen(true);
+    focusCurrentInvestigation();
+  }, [setLeftOpen]);
 
   /**
    * Selecting from a node reference (inspector, event log) also asks the canvas
@@ -82,7 +188,13 @@ function Workbench() {
   const streaming = mode !== 'static';
   const ready = status !== null && !busy && (mode === 'mock' || connection === 'connected');
   // Before the first node the empty state carries the playback actions itself.
-  const showDock = streaming && nodeCount > 0;
+  const showDock = streaming && scenarioAvailable && nodeCount > 0;
+  const agentDriven =
+    live && investigation && streamTarget && !scenarioAvailable
+      ? { title: content(investigation.title), projectId: streamTarget.projectId, investigationId: streamTarget.investigationId }
+      : null;
+  // Wait for the workspace before offering playback for a target that is not known yet.
+  const showEmptyState = streaming && nodeCount === 0 && (!live || investigation !== null);
 
   return (
     <div className="app">
@@ -94,13 +206,30 @@ function Workbench() {
             </span>
             <span className="brand-name">Verigraph</span>
           </div>
+          {live && (
+            <button
+              type="button"
+              className="header-icon-btn"
+              aria-label={panels.leftOpen ? t.layout.closeLeftSidebar : t.layout.openLeftSidebar}
+              title={panels.leftOpen ? t.layout.closeLeftSidebar : t.layout.openLeftSidebar}
+              aria-controls={WORKSPACE_SIDEBAR_ID}
+              aria-expanded={panels.leftOpen}
+              onClick={panels.toggleLeft}
+            >
+              {panels.leftOpen ? <PanelLeftClose size={14} strokeWidth={2} /> : <PanelLeftOpen size={14} strokeWidth={2} />}
+            </button>
+          )}
           <span className="header-sep" aria-hidden />
-          <div className="incident">
-            <span className="incident-id">{incident.id}</span>
-            <span className="incident-title" title={content(incident.title)}>
-              {content(incident.title)}
-            </span>
-          </div>
+          {live ? (
+            <WorkspaceBreadcrumb workspaces={workspaces} sidebarOpen={panels.leftOpen} onActivate={activateBreadcrumb} />
+          ) : (
+            <div className="incident">
+              <span className="incident-id">{incident.id}</span>
+              <span className="incident-title" title={content(incident.title)}>
+                {content(incident.title)}
+              </span>
+            </div>
+          )}
         </div>
 
         <SourceControl
@@ -112,38 +241,66 @@ function Workbench() {
           lastSeq={stream.lastSeq}
           onModeChange={handleModeChange}
         />
+        {live && investigation && <SessionPresence sessions={investigation.activeSessions} />}
         <span className="header-sep" aria-hidden />
         <LanguageToggle />
+        <ThemeToggle />
+        <button
+          type="button"
+          className="header-icon-btn"
+          aria-label={panels.rightOpen ? t.layout.closeRightPanel : t.layout.openRightPanel}
+          title={panels.rightOpen ? t.layout.closeRightPanel : t.layout.openRightPanel}
+          aria-controls="side-panel"
+          aria-expanded={panels.rightOpen}
+          onClick={panels.toggleRight}
+        >
+          {panels.rightOpen ? <PanelRightClose size={14} strokeWidth={2} /> : <PanelRightOpen size={14} strokeWidth={2} />}
+        </button>
       </header>
 
       <FilterBar
         filter={filter}
         stats={stats}
         visibleCount={visible.nodes.length}
+        sessions={sessions}
         onFilterChange={setFilter}
         onReset={() => setFilter(createDefaultFilter())}
       />
 
       <NodeRefProvider graph={displayGraph} visibleIds={visibleIds} jumpTo={jumpToNode}>
         <main className="app-main">
+          {live && (
+            <WorkspaceSidebar
+              workspaces={workspaces}
+              open={panels.leftOpen}
+              width={panels.leftWidth}
+              onResize={panels.setLeftWidth}
+              onResetWidth={panels.resetLeftWidth}
+              onCollapse={() => setLeftOpen(false)}
+            />
+          )}
           <div className={`canvas-column ${showDock ? 'has-dock' : ''}`}>
             <DagCanvas
               nodes={visible.nodes}
               edges={visible.edges}
+              evidenceCounts={evidenceCounts}
               direction={direction}
               onDirectionChange={setDirection}
+              expandEvidence={expandEvidence}
+              onExpandEvidenceChange={setExpandEvidence}
               selectedId={selectedId}
               focusRequest={focusRequest}
               onSelect={selectNode}
               hideEmptyHint={streaming && nodeCount === 0}
             />
-            {streaming && nodeCount === 0 && (
+            {showEmptyState && streaming && (
               <StreamEmptyState
                 mode={mode}
                 ready={ready}
                 total={status?.progress.total ?? 0}
                 incidentId={incident.id}
                 controls={controls}
+                agentDriven={agentDriven}
                 onSwitchToStatic={() => handleModeChange('static')}
               />
             )}
@@ -155,6 +312,7 @@ function Workbench() {
             selectedId={selectedId}
             visibleIds={visibleIds}
             onSelect={selectNode}
+            onRenameNode={updateNodeTitle}
             tab={panelTab}
             onTabChange={setPanelTab}
             stream={
@@ -162,6 +320,11 @@ function Workbench() {
                 ? { events: stream.recentEvents, received, ignored, version: graph.version, lastSeq: stream.lastSeq }
                 : null
             }
+            open={panels.rightOpen}
+            width={panels.rightWidth}
+            onResize={panels.setRightWidth}
+            onResetWidth={panels.resetRightWidth}
+            onCollapse={() => setRightOpen(false)}
           />
         </main>
       </NodeRefProvider>

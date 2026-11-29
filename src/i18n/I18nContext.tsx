@@ -49,6 +49,14 @@ export function useI18n(): I18nValue {
   return value;
 }
 
+/**
+ * UI strings for components that may also render outside `<I18nProvider>`
+ * (e.g. static rendering in tests); falls back to Japanese, the default locale.
+ */
+export function useMessages(): Messages {
+  return useContext(I18nContext)?.t ?? MESSAGES.ja;
+}
+
 const LOCALE_LABEL: Record<Locale, { short: string; full: string }> = {
   ja: { short: '日本語', full: '日本語' },
   en: { short: 'EN', full: 'English' },

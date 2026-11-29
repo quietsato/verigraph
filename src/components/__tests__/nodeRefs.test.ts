@@ -140,4 +140,20 @@ describe('computePopoverPosition', () => {
     expect(pos.x).toBeGreaterThanOrEqual(8);
     expect(pos.x + size.width).toBeLessThanOrEqual(400 - 8);
   });
+
+  it('places a canvas preview to the right of the card', () => {
+    const card = { left: 300, top: 200, right: 560, bottom: 300, width: 260, height: 100 };
+    const pos = computePopoverPosition(card, size, viewport, 'right');
+    expect(pos.side).toBe('right');
+    expect(pos.x).toBe(560 + 8);
+    expect(pos.y).toBe(250 - 80);
+  });
+
+  it('flips a canvas preview left when the space up to the side panel is too narrow', () => {
+    // The caller passes the side panel's left edge (1060) as the usable width.
+    const card = { left: 700, top: 200, right: 960, bottom: 300, width: 260, height: 100 };
+    const pos = computePopoverPosition(card, size, { width: 1060, height: 900 }, 'right');
+    expect(pos.side).toBe('left');
+    expect(pos.x + size.width).toBeLessThanOrEqual(700);
+  });
 });

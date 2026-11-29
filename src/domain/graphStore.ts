@@ -1,8 +1,10 @@
 import {
   DagValidationError,
+  VersionConflictError,
   assertValidEdgeAddition,
   assertValidGraph,
   assertValidNodeAddition,
+  validateActor,
   validateNode,
 } from './dagValidator';
 import type {
@@ -24,6 +26,7 @@ import {
   type Severity,
   type Timestamp,
 } from './types';
+import type { ActorMeta } from './workspace';
 
 /**
  * In-memory owner of the Hypothesis DAG.
@@ -34,13 +37,31 @@ import {
  *   returned by `getGraph()` and carried in events never changes afterwards.
  * - Each applied mutation bumps `graph.version` and `seq` by one and emits a
  *   single `GraphEvent`.
+ * - A write may name its `actor` (stamped onto `createdBy` / `updatedBy` and
+ *   the emitted events) and an `expectedVersion` for optimistic concurrency.
  */
+
+/** Per-write options shared by every mutating method. */
+export interface MutationOptions {
+  /** Session making the change; recorded on nodes, edges and events. */
+  actor?: ActorMeta;
+  /**
+   * Graph version the caller based this write on. When it differs from the
+   * current version the write is rejected with `VersionConflictError`
+   * before anything is changed or emitted.
+   */
+  expectedVersion?: number;
+}
 
 /** Editable node fields. Identity, kind, status and timestamps are not patchable. */
 export interface NodePatch {
   title?: string;
   summary?: string;
+  /** Markdown verification details (code blocks, tables, images). */
+  detail?: string;
+  /** Legacy; prefer `detail`. */
   query?: string;
+  /** Legacy; prefer `detail`. */
   snippet?: string;
   /** Hypothesis only. */
   confidence?: number;
@@ -52,7 +73,7 @@ export interface NodePatch {
   references?: readonly NodeReference[];
 }
 
-const COMMON_PATCH_KEYS = ['title', 'summary', 'query', 'snippet', 'references'] as const;
+const COMMON_PATCH_KEYS = ['title', 'summary', 'detail', 'query', 'snippet', 'references'] as const;
 const PATCH_KEYS_BY_KIND: Record<NodeKind, ReadonlySet<string>> = {
   symptom: new Set([...COMMON_PATCH_KEYS, 'severity', 'source']),
   hypothesis: new Set([...COMMON_PATCH_KEYS, 'confidence']),
@@ -64,6 +85,8 @@ export interface HypothesisStatusChange {
   confidence?: number;
   /** Omit to keep the current summary. */
   summary?: string;
+  /** Omit to keep the current verification details; otherwise replaces them. */
+  detail?: string;
   /** Omit to keep the current references; otherwise replaces them. */
   references?: readonly NodeReference[];
 }
@@ -78,6 +101,17 @@ export type GraphMutation =
 export interface GraphStoreOptions {
   /** Graph restored by `reset()` without arguments. Defaults to an empty graph. */
   initialGraph?: HypothesisGraph;
+  /**
+   * Graph to resume from, e.g. one loaded from disk after a restart. The
+   * store starts in this state while `reset()` still goes back to
+   * `initialGraph`. Defaults to `initialGraph`.
+   */
+  restoredGraph?: HypothesisGraph;
+  /**
+   * Seq of the last event emitted before the restart, so seq stays
+   * monotonic across restarts. Defaults to 0.
+   */
+  initialSeq?: number;
   /** Clock used for event timestamps and `updatedAt`. Inject for determinism. */
   now?: () => Timestamp;
   /**
@@ -89,6 +123,14 @@ export interface GraphStoreOptions {
 }
 
 type PendingEvent = { [K in GraphEventType]: { type: K; payload: GraphEventPayloadMap[K]; version: number } }[GraphEventType];
+
+/** Detached, frozen copy of an actor with a trimmed `sessionId`. */
+function freezeActor(actor: ActorMeta): ActorMeta {
+  return Object.freeze({
+    sessionId: actor.sessionId.trim(),
+    ...(actor.label !== undefined ? { label: actor.label } : {}),
+  });
+}
 
 interface Draft {
   nodes: Record<string, GraphNode>;
@@ -126,7 +168,7 @@ const EMPTY_GRAPH: HypothesisGraph = { nodes: {}, edges: {}, version: 0 };
 
 export class GraphStore {
   #graph: HypothesisGraph;
-  #seq = 0;
+  #seq: number;
   readonly #initialGraph: HypothesisGraph;
   readonly #listeners = new Set<GraphEventListener>();
   readonly #now: () => Timestamp;
@@ -136,7 +178,17 @@ export class GraphStore {
     const initial = options.initialGraph ?? EMPTY_GRAPH;
     assertValidGraph(initial);
     this.#initialGraph = importGraph(initial, initial.version);
-    this.#graph = this.#initialGraph;
+    if (options.restoredGraph) {
+      assertValidGraph(options.restoredGraph);
+      this.#graph = importGraph(options.restoredGraph, options.restoredGraph.version);
+    } else {
+      this.#graph = this.#initialGraph;
+    }
+    const initialSeq = options.initialSeq ?? 0;
+    if (!Number.isSafeInteger(initialSeq) || initialSeq < 0) {
+      throw new RangeError(`initialSeq must be a non-negative integer (got ${String(initialSeq)})`);
+    }
+    this.#seq = initialSeq;
     this.#now = options.now ?? defaultNow;
     this.#onListenerError = options.onListenerError ?? defaultListenerError;
   }
@@ -195,30 +247,34 @@ export class GraphStore {
 
   // ── Mutations ──────────────────────────────────────────────────────────
 
-  addNode(node: GraphNode): GraphNode {
-    this.commit([{ type: 'addNode', node }]);
+  addNode(node: GraphNode, options: MutationOptions = {}): GraphNode {
+    this.commit([{ type: 'addNode', node }], options);
     return this.#graph.nodes[node.id]!;
   }
 
-  updateNode(nodeId: string, patch: NodePatch): GraphNode {
-    this.commit([{ type: 'updateNode', nodeId, patch }]);
+  updateNode(nodeId: string, patch: NodePatch, options: MutationOptions = {}): GraphNode {
+    this.commit([{ type: 'updateNode', nodeId, patch }], options);
     return this.#graph.nodes[nodeId]!;
   }
 
-  changeHypothesisStatus(hypothesisId: string, change: HypothesisStatusChange): HypothesisNode {
-    this.commit([{ type: 'changeHypothesisStatus', hypothesisId, ...change }]);
+  changeHypothesisStatus(
+    hypothesisId: string,
+    change: HypothesisStatusChange,
+    options: MutationOptions = {},
+  ): HypothesisNode {
+    this.commit([{ type: 'changeHypothesisStatus', hypothesisId, ...change }], options);
     return this.#graph.nodes[hypothesisId] as HypothesisNode;
   }
 
-  addEdge(edge: GraphEdge): GraphEdge {
-    this.commit([{ type: 'addEdge', edge }]);
+  addEdge(edge: GraphEdge, options: MutationOptions = {}): GraphEdge {
+    this.commit([{ type: 'addEdge', edge }], options);
     return this.#graph.edges[edge.id]!;
   }
 
   /** Removes an edge and returns it. */
-  removeEdge(edgeId: string): GraphEdge {
+  removeEdge(edgeId: string, options: MutationOptions = {}): GraphEdge {
     const edge = this.getEdge(edgeId);
-    this.commit([{ type: 'removeEdge', edgeId }]);
+    this.commit([{ type: 'removeEdge', edgeId }], options);
     return edge!;
   }
 
@@ -226,19 +282,26 @@ export class GraphStore {
    * Replaces the whole graph (the constructor's `initialGraph` by default)
    * and emits a `snapshot`. `version` keeps increasing across resets.
    */
-  reset(graph: HypothesisGraph = this.#initialGraph): SnapshotEvent {
+  reset(graph: HypothesisGraph = this.#initialGraph, options: MutationOptions = {}): SnapshotEvent {
+    const actor = this.#checkPreconditions(options);
     assertValidGraph(graph);
     this.#graph = importGraph(graph, this.#graph.version + 1);
-    const [event] = this.#emit([{ type: 'snapshot', payload: { graph: this.#graph }, version: this.#graph.version }], this.#now());
+    const [event] = this.#emit(
+      [{ type: 'snapshot', payload: { graph: this.#graph }, version: this.#graph.version }],
+      this.#now(),
+      actor,
+    );
     return event as SnapshotEvent;
   }
 
   /**
    * Applies mutations atomically: all are validated in order against a
    * draft, and only if every one succeeds is the result committed and the
-   * events emitted. Throws the first `DagValidationError` otherwise.
+   * events emitted. Throws `VersionConflictError` when `expectedVersion` is
+   * stale, or the first `DagValidationError` otherwise.
    */
-  commit(mutations: readonly GraphMutation[]): GraphEvent[] {
+  commit(mutations: readonly GraphMutation[], options: MutationOptions = {}): GraphEvent[] {
+    const actor = this.#checkPreconditions(options);
     if (mutations.length === 0) return [];
     const timestamp = this.#now();
     const draft: Draft = {
@@ -246,15 +309,26 @@ export class GraphStore {
       edges: { ...this.#graph.edges },
       version: this.#graph.version,
     };
-    const pending = mutations.map((m) => applyMutation(draft, m, timestamp));
+    const pending = mutations.map((m) => applyMutation(draft, m, timestamp, actor));
     this.#graph = freezeGraph(draft);
-    return this.#emit(pending, timestamp);
+    return this.#emit(pending, timestamp, actor);
   }
 
-  #emit(pending: PendingEvent[], timestamp: Timestamp): GraphEvent[] {
+  /** Validates write options; returns the normalised actor. Mutates nothing. */
+  #checkPreconditions(options: MutationOptions): ActorMeta | undefined {
+    const { actor, expectedVersion } = options;
+    if (expectedVersion !== undefined && expectedVersion !== this.#graph.version) {
+      throw new VersionConflictError(expectedVersion, this.#graph.version);
+    }
+    const actorError = validateActor(actor);
+    if (actorError) throw actorError;
+    return actor ? freezeActor(actor) : undefined;
+  }
+
+  #emit(pending: PendingEvent[], timestamp: Timestamp, actor?: ActorMeta): GraphEvent[] {
     const events = pending.map((p): GraphEvent => {
       this.#seq += 1;
-      return { id: `evt-${this.#seq}`, seq: this.#seq, timestamp, ...p } as GraphEvent;
+      return { id: `evt-${this.#seq}`, seq: this.#seq, timestamp, ...(actor ? { actor } : {}), ...p } as GraphEvent;
     });
     for (const event of events) {
       for (const listener of [...this.#listeners]) {
@@ -299,11 +373,44 @@ function withFrozenReferences<T extends { references?: readonly NodeReference[] 
   return Array.isArray(value.references) ? { ...value, references: freezeReferences(value.references) } : value;
 }
 
-function applyMutation(draft: Draft, mutation: GraphMutation, timestamp: Timestamp): PendingEvent {
+/**
+ * Copies stored actor metadata into frozen form. For attributed writes the
+ * actor overrides whatever the caller put on the node or edge.
+ */
+function withActorFields<T extends { createdBy?: ActorMeta; updatedBy?: ActorMeta }>(
+  value: T,
+  actor: ActorMeta | undefined,
+  fields: readonly ('createdBy' | 'updatedBy')[],
+): T {
+  const next = { ...value };
+  for (const field of fields) {
+    if (actor) next[field] = actor;
+    else if (next[field] && typeof next[field] === 'object' && typeof next[field].sessionId === 'string') {
+      next[field] = freezeActor(next[field]);
+    }
+  }
+  return next;
+}
+
+/** Applies the change's attribution: `updatedBy` is the actor, or absent. */
+function stampUpdatedBy<T extends GraphNode>(node: T, actor: ActorMeta | undefined): T {
+  if (actor) return { ...node, updatedBy: actor };
+  const { updatedBy: _previous, ...rest } = node;
+  return rest as T;
+}
+
+function applyMutation(
+  draft: Draft,
+  mutation: GraphMutation,
+  timestamp: Timestamp,
+  actor: ActorMeta | undefined,
+): PendingEvent {
   switch (mutation.type) {
     case 'addNode': {
       assertValidNodeAddition(draft, mutation.node);
-      const node = Object.freeze(withFrozenReferences({ ...mutation.node }));
+      const node = Object.freeze(
+        withActorFields(withFrozenReferences({ ...mutation.node }), actor, ['createdBy', 'updatedBy']),
+      );
       draft.nodes[node.id] = node;
       draft.version += 1;
       return { type: 'node_added', payload: { node }, version: draft.version };
@@ -325,7 +432,7 @@ function applyMutation(draft: Draft, mutation: GraphMutation, timestamp: Timesta
       }
       assertNodeFields({ ...current, ...mutation.patch } as GraphNode);
       const patch = withFrozenReferences({ ...mutation.patch }) as Partial<GraphNode>;
-      const node = { ...current, ...patch, updatedAt: timestamp } as GraphNode;
+      const node = stampUpdatedBy({ ...current, ...patch, updatedAt: timestamp } as GraphNode, actor);
       draft.nodes[node.id] = Object.freeze(node);
       draft.version += 1;
       return { type: 'node_updated', payload: { nodeId: node.id, patch, node }, version: draft.version };
@@ -344,13 +451,17 @@ function applyMutation(draft: Draft, mutation: GraphMutation, timestamp: Timesta
           value: mutation.status,
         });
       }
-      const node: HypothesisNode = {
-        ...current,
-        status: mutation.status,
-        confidence: mutation.confidence ?? current.confidence,
-        ...(mutation.summary !== undefined ? { summary: mutation.summary } : {}),
-        updatedAt: timestamp,
-      };
+      const node: HypothesisNode = stampUpdatedBy(
+        {
+          ...current,
+          status: mutation.status,
+          confidence: mutation.confidence ?? current.confidence,
+          ...(mutation.summary !== undefined ? { summary: mutation.summary } : {}),
+          ...(mutation.detail !== undefined ? { detail: mutation.detail } : {}),
+          updatedAt: timestamp,
+        },
+        actor,
+      );
       if (mutation.references !== undefined) {
         assertNodeFields({ ...node, references: mutation.references });
         node.references = freezeReferences(mutation.references);
@@ -367,8 +478,10 @@ function applyMutation(draft: Draft, mutation: GraphMutation, timestamp: Timesta
           status: node.status,
           confidence: node.confidence,
           ...(node.summary !== undefined ? { summary: node.summary } : {}),
+          ...(mutation.detail !== undefined ? { detail: node.detail } : {}),
           ...(mutation.references !== undefined ? { references: node.references } : {}),
           updatedAt: node.updatedAt,
+          ...(node.updatedBy ? { updatedBy: node.updatedBy } : {}),
         },
         version: draft.version,
       };
@@ -376,7 +489,7 @@ function applyMutation(draft: Draft, mutation: GraphMutation, timestamp: Timesta
 
     case 'addEdge': {
       assertValidEdgeAddition(draft, mutation.edge);
-      const edge = Object.freeze({ ...mutation.edge });
+      const edge = Object.freeze(withActorFields({ ...mutation.edge }, actor, ['createdBy']));
       draft.edges[edge.id] = edge;
       draft.version += 1;
       return { type: 'edge_added', payload: { edge }, version: draft.version };

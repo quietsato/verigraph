@@ -1,3 +1,4 @@
+import type { ActorMeta } from './workspace';
 import type { GraphEdge, GraphNode, HypothesisGraph, HypothesisStatus, NodeReference, Timestamp } from './types';
 
 /**
@@ -44,9 +45,13 @@ export interface StatusChangedPayload {
   status: HypothesisStatus;
   confidence: number;
   summary?: string;
+  /** Present only when the status change also replaced the verification details. */
+  detail?: string;
   /** Present only when the status change also replaced the references. */
   references?: readonly NodeReference[];
   updatedAt: Timestamp;
+  /** Session behind this change; absent when it was unattributed. */
+  updatedBy?: ActorMeta;
 }
 
 export interface EdgeAddedPayload {
@@ -78,6 +83,8 @@ export interface GraphEventEnvelope<T extends GraphEventType = GraphEventType> {
   timestamp: Timestamp;
   /** `graph.version` after this event was applied. */
   version: number;
+  /** Session whose write produced this event, when attributed. */
+  actor?: ActorMeta;
   payload: GraphEventPayloadMap[T];
 }
 

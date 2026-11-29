@@ -1,4 +1,8 @@
-import { Fragment, useMemo, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { Check, Copy, ImageOff, X } from 'lucide-react';
+import { useMessages } from '../i18n/I18nContext';
+import type { Messages } from '../i18n/messages';
 import type { PreviewPlacement } from './NodePreviewPopover';
 import { NodeRefText } from './RichNodeText';
 import { parseMarkdown, type Block, type Inline } from './markdown';
@@ -10,9 +14,14 @@ interface MarkdownSummaryProps {
   /**
    * `block` renders the full document with interactive node refs and links.
    * `compact` flattens it into one inline run with no interactive elements,
-   * for line-clamped previews inside a tooltip.
+   * for one-line previews.
    */
   variant?: 'block' | 'compact';
+  /**
+   * Leave node-ID mentions as plain text instead of `NodeRefTag` buttons, e.g.
+   * inside a node preview where a nested preview would stack popovers.
+   */
+  plainRefs?: boolean;
   className?: string;
 }
 
@@ -21,21 +30,177 @@ interface InlineContext {
   refs: boolean;
   /** Render links as `<a>` and line breaks as `<br>`; off in compact previews. */
   interactive: boolean;
+  /** Inside a link label, where a zoom button would nest interactive elements. */
+  inLink?: boolean;
   placement?: PreviewPlacement;
+  messages: Messages['markdown'];
 }
 
 /**
  * Renders a verification summary as Markdown. The output is built only from
  * React elements and text nodes, so raw HTML in the summary is shown as text.
+ * Images are rendered only for sources `sanitizeImageSrc` accepted.
  */
-export function MarkdownSummary({ text, placement, variant = 'block', className = '' }: MarkdownSummaryProps) {
+export function MarkdownSummary({ text, placement, variant = 'block', plainRefs = false, className = '' }: MarkdownSummaryProps) {
+  const messages = useMessages().markdown;
   const blocks = useMemo(() => parseMarkdown(text), [text]);
 
   if (variant === 'compact') {
-    return <p className={`md-summary md-compact ${className}`.trim()}>{renderCompact(blocks)}</p>;
+    return <p className={`md-summary md-compact ${className}`.trim()}>{renderCompact(blocks, messages)}</p>;
   }
-  const ctx: InlineContext = { refs: true, interactive: true, placement };
+  const ctx: InlineContext = { refs: !plainRefs, interactive: true, placement, messages };
   return <div className={`md-summary ${className}`.trim()}>{renderBlocks(blocks, ctx)}</div>;
+}
+
+// ---------------------------------------------------------------------------
+// Images
+// ---------------------------------------------------------------------------
+
+interface MarkdownImageProps {
+  src: string | null;
+  alt: string;
+  title?: string;
+  /** Standalone images render as a figure with the alt text as caption. */
+  figure: boolean;
+  messages: Messages['markdown'];
+}
+
+function MarkdownImage({ src, alt, title, figure, messages }: MarkdownImageProps) {
+  const [broken, setBroken] = useState(false);
+  const [zoomed, setZoomed] = useState(false);
+
+  if (src === null || broken) {
+    const label = src === null ? messages.imageBlocked(alt) : alt ? `${messages.imageBroken}: ${alt}` : messages.imageBroken;
+    return (
+      <span className={`md-image-fallback ${figure ? 'is-block' : ''}`} role="img" aria-label={label} title={title}>
+        <ImageOff size={13} aria-hidden />
+        <span>{label}</span>
+      </span>
+    );
+  }
+
+  const image = (
+    <button
+      type="button"
+      className="md-image-button"
+      onClick={() => setZoomed(true)}
+      aria-label={alt ? `${messages.zoomImage}: ${alt}` : messages.zoomImage}
+      title={title ?? messages.zoomImage}
+    >
+      <img className="md-image" src={src} alt={alt} loading="lazy" decoding="async" onError={() => setBroken(true)} />
+    </button>
+  );
+  const lightbox = zoomed ? (
+    <ImageLightbox src={src} alt={alt} title={title} messages={messages} onClose={() => setZoomed(false)} />
+  ) : null;
+
+  if (!figure) {
+    return (
+      <>
+        {image}
+        {lightbox}
+      </>
+    );
+  }
+  const caption = title ?? alt;
+  return (
+    <figure className="md-figure">
+      {image}
+      {caption && <figcaption>{caption}</figcaption>}
+      {lightbox}
+    </figure>
+  );
+}
+
+function ImageLightbox({
+  src,
+  alt,
+  title,
+  messages,
+  onClose,
+}: {
+  src: string;
+  alt: string;
+  title?: string;
+  messages: Messages['markdown'];
+  onClose: () => void;
+}) {
+  const closeRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    closeRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      previous?.focus();
+    };
+  }, [onClose]);
+
+  const caption = title ?? alt;
+  return createPortal(
+    <div className="image-lightbox" role="dialog" aria-modal="true" aria-label={caption || messages.imageViewer} onClick={onClose}>
+      <button ref={closeRef} type="button" className="image-lightbox-close" aria-label={messages.closeImage} title={messages.closeImage}>
+        <X size={16} />
+      </button>
+      <figure className="image-lightbox-figure">
+        <img src={src} alt={alt} />
+        {caption && <figcaption>{caption}</figcaption>}
+      </figure>
+    </div>,
+    document.body,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Code blocks
+// ---------------------------------------------------------------------------
+
+function CodeBlock({ lang, text, messages }: { lang: string; text: string; messages: Messages['markdown'] }) {
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 1500);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+    } catch {
+      // Clipboard can be unavailable (insecure context); fail quietly.
+    }
+  };
+
+  return (
+    <div className="md-code" data-lang={lang || undefined}>
+      <div className="md-code-toolbar">
+        {lang && <span className="md-code-lang">{lang}</span>}
+        <button
+          type="button"
+          className={`md-code-copy ${copied ? 'is-copied' : ''}`}
+          onClick={() => void copy()}
+          aria-label={messages.copyCodeLabel(lang)}
+          title={messages.copyCodeLabel(lang)}
+        >
+          {copied ? <Check size={11} aria-hidden /> : <Copy size={11} aria-hidden />}
+          <span>{copied ? messages.copied : messages.copyCode}</span>
+        </button>
+      </div>
+      <pre className="md-code-block" data-lang={lang || undefined}>
+        <code>{text}</code>
+      </pre>
+    </div>
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -50,7 +215,7 @@ function renderInline(node: Inline, key: number, ctx: InlineContext): ReactNode 
   switch (node.type) {
     case 'text':
       return ctx.refs ? (
-        <NodeRefText key={key} text={node.text} placement={ctx.placement} />
+        <NodeRefText key={key} text={node.text} placement={ctx.placement} showTitle />
       ) : (
         <Fragment key={key}>{node.text}</Fragment>
       );
@@ -69,9 +234,16 @@ function renderInline(node: Inline, key: number, ctx: InlineContext): ReactNode 
       return <em key={key}>{renderInlines(node.children, ctx)}</em>;
     case 'del':
       return <del key={key}>{renderInlines(node.children, ctx)}</del>;
+    case 'image':
+      if (!ctx.interactive) return <Fragment key={key}>{imagePlaceholder(node.alt, ctx.messages)}</Fragment>;
+      // Inside a link the image is the link's content; a zoom button would nest interactive elements.
+      if (ctx.inLink && node.src !== null) {
+        return <img key={key} className="md-image is-inline" src={node.src} alt={node.alt} title={node.title} loading="lazy" />;
+      }
+      return <MarkdownImage key={key} src={node.src} alt={node.alt} title={node.title} figure={false} messages={ctx.messages} />;
     case 'link': {
       // A `<button>` inside `<a>` is invalid HTML, so link labels never carry node-ref tags.
-      const label = renderInlines(node.children, { ...ctx, refs: false });
+      const label = renderInlines(node.children, { ...ctx, refs: false, inLink: true });
       if (!ctx.interactive || node.href === null) {
         return (
           <span key={key} className={node.href === null ? 'md-link-blocked' : 'md-link-text'}>
@@ -140,11 +312,9 @@ function renderBlock(block: Block, key: number, ctx: InlineContext): ReactNode {
     case 'blockquote':
       return <blockquote key={key}>{renderBlocks(block.children, ctx)}</blockquote>;
     case 'code':
-      return (
-        <pre key={key} className="md-code-block" data-lang={block.lang || undefined}>
-          <code>{block.text}</code>
-        </pre>
-      );
+      return <CodeBlock key={key} lang={block.lang} text={block.text} messages={ctx.messages} />;
+    case 'image':
+      return <MarkdownImage key={key} src={block.src} alt={block.alt} title={block.title} figure messages={ctx.messages} />;
     case 'rule':
       return <hr key={key} />;
     case 'table':
@@ -178,13 +348,16 @@ function renderBlock(block: Block, key: number, ctx: InlineContext): ReactNode {
 }
 
 // ---------------------------------------------------------------------------
-// Compact (tooltip preview)
+// Compact (one-line preview)
 // ---------------------------------------------------------------------------
 
-const COMPACT: InlineContext = { refs: false, interactive: false };
+function imagePlaceholder(alt: string, messages: Messages['markdown']): string {
+  return messages.imagePlaceholder(alt || messages.imageUntitled);
+}
 
-/** Flattens blocks into one inline run, keeping inline formatting but no block layout. */
-function renderCompact(blocks: Block[]): ReactNode[] {
+/** Flattens blocks into one inline run, keeping inline formatting but no block layout. Images become `[Image: alt]`. */
+function renderCompact(blocks: Block[], messages: Messages['markdown']): ReactNode[] {
+  const COMPACT: InlineContext = { refs: false, interactive: false, messages };
   const parts: ReactNode[] = [];
   const push = (node: ReactNode) => {
     if (parts.length > 0) parts.push(' ');
@@ -230,6 +403,13 @@ function renderCompact(blocks: Block[]): ReactNode[] {
               </Fragment>,
             );
           }
+          break;
+        case 'image':
+          push(
+            <span key={parts.length} className="md-compact-image">
+              {imagePlaceholder(block.alt, messages)}
+            </span>,
+          );
           break;
         case 'rule':
           break;

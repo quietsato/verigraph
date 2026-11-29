@@ -2,7 +2,8 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type 
 import { createPortal } from 'react-dom';
 import { EyeOff, MousePointerClick } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
-import { ConfidenceBar, SeverityBadge, StatusBadge } from './DagNode';
+import { countHypothesisEvidence } from '../graph/filter';
+import { EvidenceCountPills, SeverityBadge, StatusBadge } from './DagNode';
 import { MarkdownSummary } from './MarkdownSummary';
 import { useNodeRefs } from './NodeRefContext';
 import { KIND_META, nodeSource } from './presentation';
@@ -10,23 +11,58 @@ import { computePopoverPosition, type PopoverPosition, type PreviewPlacement } f
 
 export type { PreviewPlacement } from './popoverPosition';
 
-const OPEN_DELAY_MS = 120;
+/** Hover delay before a preview opens from a tag or row. */
+export const OPEN_DELAY_MS = 120;
+/** Gentler delay on the canvas, so sweeping the cursor across cards does not flash previews. */
+export const CANVAS_HOVER_DELAY_MS = 280;
+/** Grace period after the cursor leaves, long enough to move it onto the preview. */
+export const CLOSE_DELAY_MS = 180;
 
 /** Containers whose text a left-placed popover must not cover. */
 const BOUNDARY_SELECTOR = '.side-panel, .inspector';
+/** The open side panel, which a right-placed canvas popover must not cover. */
+const SIDE_PANEL_SELECTOR = '.side-panel:not([hidden])';
 
-interface NodePreviewPopoverProps {
+export interface PreviewTarget {
+  nodeId: string;
+  anchor: HTMLElement;
+}
+
+const sameTarget = (a: PreviewTarget | null, b: PreviewTarget | null) =>
+  a === b || (a !== null && b !== null && a.nodeId === b.nodeId && a.anchor === b.anchor);
+
+interface PopoverHoverProps {
+  onMouseEnter: () => void;
+  onMouseLeave: () => void;
+  popoverRef: (el: HTMLDivElement | null) => void;
+}
+
+interface NodePreviewPopoverProps extends PopoverHoverProps {
   popoverId: string;
   nodeId: string;
   anchor: HTMLElement;
   placement: PreviewPlacement;
+  /** Footer hint; canvas cards select on click instead of jumping. */
+  hint?: 'jump' | 'select';
 }
 
-/** Card-like preview of a DAG node, portaled to `<body>` so no `overflow` container clips it. */
-export function NodePreviewPopover({ popoverId, nodeId, anchor, placement }: NodePreviewPopoverProps) {
+/**
+ * Card-like preview of a DAG node, portaled to `<body>` so no `overflow`
+ * container clips it. The cursor can move onto it to select and copy text.
+ */
+export function NodePreviewPopover({
+  popoverId,
+  nodeId,
+  anchor,
+  placement,
+  hint = 'jump',
+  onMouseEnter,
+  onMouseLeave,
+  popoverRef,
+}: NodePreviewPopoverProps) {
   const { t } = useI18n();
   const { graph, visibleIds } = useNodeRefs();
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLDivElement | null>(null);
   const [position, setPosition] = useState<PopoverPosition | null>(null);
   const node = graph.nodes[nodeId];
 
@@ -37,22 +73,41 @@ export function NodePreviewPopover({ popoverId, nodeId, anchor, placement }: Nod
     if (edge.source === nodeId) outCount++;
   }
 
+  const setRef = useCallback(
+    (el: HTMLDivElement | null) => {
+      ref.current = el;
+      popoverRef(el);
+    },
+    [popoverRef],
+  );
+
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const rect = el.getBoundingClientRect();
-    // Triggers inside the side panel float the popover over the canvas, left of the panel border.
-    const container = placement === 'left' ? anchor.closest(BOUNDARY_SELECTOR) : null;
-    const boundary = container?.getBoundingClientRect();
-    setPosition(
-      computePopoverPosition(
-        anchor.getBoundingClientRect(),
-        { width: rect.width, height: rect.height },
-        { width: window.innerWidth, height: window.innerHeight },
-        placement,
-        boundary ? { left: boundary.left, right: boundary.right } : undefined,
-      ),
-    );
+    const measure = () => {
+      const rect = el.getBoundingClientRect();
+      // Triggers inside the side panel float the popover over the canvas, left of the panel border.
+      const container = placement === 'left' ? anchor.closest(BOUNDARY_SELECTOR) : null;
+      const boundary = container?.getBoundingClientRect();
+      // Canvas previews stay left of the open side panel.
+      const panel = placement === 'right' && !anchor.closest(BOUNDARY_SELECTOR) ? document.querySelector(SIDE_PANEL_SELECTOR) : null;
+      const panelLeft = panel?.getBoundingClientRect().left;
+      const viewportWidth = panelLeft !== undefined && panelLeft > 0 ? Math.min(window.innerWidth, panelLeft) : window.innerWidth;
+      setPosition(
+        computePopoverPosition(
+          anchor.getBoundingClientRect(),
+          { width: rect.width, height: rect.height },
+          { width: viewportWidth, height: window.innerHeight },
+          placement,
+          boundary ? { left: boundary.left, right: boundary.right } : undefined,
+        ),
+      );
+    };
+    measure();
+    // Images in the summary load late and change the height.
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    observer?.observe(el);
+    return () => observer?.disconnect();
   }, [anchor, placement, node]);
 
   if (!node) return null;
@@ -67,15 +122,20 @@ export function NodePreviewPopover({ popoverId, nodeId, anchor, placement }: Nod
 
   return createPortal(
     <div
-      ref={ref}
+      ref={setRef}
       id={popoverId}
-      role="tooltip"
+      role="dialog"
+      aria-modal="false"
+      aria-label={node.title}
       className={`node-preview kind-${node.kind} ${node.kind === 'hypothesis' ? `status-${node.status}` : ''} ${
         node.kind === 'symptom' && node.severity ? `severity-${node.severity}` : ''
-      } ${
-        position ? `side-${position.side}` : ''
-      }`}
+      } ${position ? `side-${position.side}` : ''}`}
       style={style}
+      onMouseEnter={onMouseEnter}
+      onMouseLeave={onMouseLeave}
+      // The popover is a React child of its trigger's parent; keep its clicks from reaching row handlers.
+      onClick={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
     >
       <div className="node-preview-header">
         <span className="kind-label">
@@ -91,7 +151,7 @@ export function NodePreviewPopover({ popoverId, nodeId, anchor, placement }: Nod
       <p className="node-preview-title">{node.title}</p>
 
       {node.kind === 'hypothesis' ? (
-        <ConfidenceBar value={node.confidence} />
+        <EvidenceCountPills counts={countHypothesisEvidence(graph, node.id)} />
       ) : (
         source && (
           <span className="source-tag node-preview-source" title={source}>
@@ -100,9 +160,7 @@ export function NodePreviewPopover({ popoverId, nodeId, anchor, placement }: Nod
         )
       )}
 
-      {node.summary && (
-        <MarkdownSummary text={node.summary} variant="compact" className="node-preview-summary" />
-      )}
+      {node.summary && <MarkdownSummary text={node.summary} plainRefs className="node-preview-summary" />}
 
       {hidden && (
         <p className="node-preview-hidden">
@@ -113,12 +171,126 @@ export function NodePreviewPopover({ popoverId, nodeId, anchor, placement }: Nod
       <div className="node-preview-footer">
         <span>{t.nodeRef.edgeCount(inCount, outCount)}</span>
         <span className="node-preview-hint">
-          <MousePointerClick size={11} /> {t.nodeRef.jumpHint}
+          <MousePointerClick size={11} /> {hint === 'select' ? t.nodeRef.selectHint : t.nodeRef.jumpHint}
         </span>
       </div>
     </div>,
     document.body,
   );
+}
+
+/**
+ * Open/close timing shared by every preview trigger. Leaving the trigger
+ * closes after `CLOSE_DELAY_MS`; entering the popover cancels that, so the
+ * cursor can reach the preview and select text in it.
+ */
+export function usePreviewController(openDelay: number = OPEN_DELAY_MS) {
+  const [target, setTarget] = useState<PreviewTarget | null>(null);
+  const targetRef = useRef<PreviewTarget | null>(null);
+  const openTimer = useRef<number | undefined>(undefined);
+  const closeTimer = useRef<number | undefined>(undefined);
+  const popoverEl = useRef<HTMLDivElement | null>(null);
+  const overPopover = useRef(false);
+
+  const clearTimers = useCallback(() => {
+    if (openTimer.current !== undefined) window.clearTimeout(openTimer.current);
+    if (closeTimer.current !== undefined) window.clearTimeout(closeTimer.current);
+    openTimer.current = undefined;
+    closeTimer.current = undefined;
+  }, []);
+
+  const commit = useCallback((next: PreviewTarget | null) => {
+    if (sameTarget(targetRef.current, next)) return;
+    targetRef.current = next;
+    if (next === null) overPopover.current = false;
+    setTarget(next);
+  }, []);
+
+  const show = useCallback(
+    (next: PreviewTarget) => {
+      clearTimers();
+      commit(next);
+    },
+    [clearTimers, commit],
+  );
+
+  const openSoon = useCallback(
+    (next: PreviewTarget) => {
+      clearTimers();
+      if (sameTarget(targetRef.current, next)) return;
+      openTimer.current = window.setTimeout(() => commit(next), openDelay);
+    },
+    [clearTimers, commit, openDelay],
+  );
+
+  const scheduleClose = useCallback(() => {
+    clearTimers();
+    closeTimer.current = window.setTimeout(() => commit(null), CLOSE_DELAY_MS);
+  }, [clearTimers, commit]);
+
+  const close = useCallback(() => {
+    clearTimers();
+    commit(null);
+  }, [clearTimers, commit]);
+
+  /** Blur closes, unless the cursor or focus went to the popover (e.g. to select text). */
+  const closeOnBlur = useCallback(
+    (related: EventTarget | null) => {
+      if (overPopover.current) return;
+      if (related instanceof Node && popoverEl.current?.contains(related)) return;
+      close();
+    },
+    [close],
+  );
+
+  const open = target !== null;
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close();
+    };
+    // A scroll or resize moves the anchor; closing is simpler and less jumpy than tracking it.
+    // Scrolling inside a long popover is the exception.
+    const onScroll = (e: Event) => {
+      if (e.target instanceof Node && popoverEl.current?.contains(e.target)) return;
+      close();
+    };
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('resize', close);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('resize', close);
+    };
+  }, [open, close]);
+
+  useEffect(() => clearTimers, [clearTimers]);
+
+  const onPopoverEnter = useCallback(() => {
+    overPopover.current = true;
+    clearTimers();
+  }, [clearTimers]);
+
+  const onPopoverLeave = useCallback(() => {
+    overPopover.current = false;
+    scheduleClose();
+  }, [scheduleClose]);
+
+  const popoverRef = useCallback((el: HTMLDivElement | null) => {
+    popoverEl.current = el;
+  }, []);
+
+  return {
+    target,
+    show,
+    openSoon,
+    scheduleClose,
+    close,
+    closeOnBlur,
+    popoverProps: { onMouseEnter: onPopoverEnter, onMouseLeave: onPopoverLeave, popoverRef } satisfies PopoverHoverProps,
+  };
 }
 
 /**
@@ -128,49 +300,7 @@ export function NodePreviewPopover({ popoverId, nodeId, anchor, placement }: Nod
 export function useNodePreview(nodeId: string, placement: PreviewPlacement) {
   const popoverId = useId();
   const triggerRef = useRef<HTMLElement | null>(null);
-  const timer = useRef<number | undefined>(undefined);
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-
-  const clearTimer = () => {
-    if (timer.current !== undefined) window.clearTimeout(timer.current);
-    timer.current = undefined;
-  };
-
-  const openNow = useCallback(() => {
-    clearTimer();
-    if (triggerRef.current) setAnchor(triggerRef.current);
-  }, []);
-
-  const openSoon = useCallback(() => {
-    clearTimer();
-    timer.current = window.setTimeout(openNow, OPEN_DELAY_MS);
-  }, [openNow]);
-
-  const close = useCallback(() => {
-    clearTimer();
-    setAnchor(null);
-  }, []);
-
-  const open = anchor !== null;
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close();
-    };
-    // Any scroll or resize moves the anchor; closing is simpler and less jumpy than tracking it.
-    const onMove = () => close();
-    document.addEventListener('keydown', onKey);
-    window.addEventListener('scroll', onMove, true);
-    window.addEventListener('resize', onMove);
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      window.removeEventListener('scroll', onMove, true);
-      window.removeEventListener('resize', onMove);
-    };
-  }, [open, close]);
-
-  useEffect(() => clearTimer, []);
+  const { target, show, openSoon, scheduleClose, close, closeOnBlur, popoverProps } = usePreviewController(OPEN_DELAY_MS);
 
   const setTriggerRef = useCallback((el: HTMLElement | null) => {
     triggerRef.current = el;
@@ -180,14 +310,24 @@ export function useNodePreview(nodeId: string, placement: PreviewPlacement) {
     close,
     triggerProps: {
       ref: setTriggerRef,
-      onMouseEnter: openSoon,
-      onMouseLeave: close,
-      onFocus: openNow,
-      onBlur: close,
-      'aria-describedby': open ? popoverId : undefined,
+      onMouseEnter: () => {
+        if (triggerRef.current) openSoon({ nodeId, anchor: triggerRef.current });
+      },
+      onMouseLeave: scheduleClose,
+      onFocus: () => {
+        if (triggerRef.current) show({ nodeId, anchor: triggerRef.current });
+      },
+      onBlur: (e: { relatedTarget: EventTarget | null }) => closeOnBlur(e.relatedTarget),
+      'aria-describedby': target ? popoverId : undefined,
     },
-    popover: anchor ? (
-      <NodePreviewPopover popoverId={popoverId} nodeId={nodeId} anchor={anchor} placement={placement} />
+    popover: target ? (
+      <NodePreviewPopover
+        popoverId={popoverId}
+        nodeId={target.nodeId}
+        anchor={target.anchor}
+        placement={placement}
+        {...popoverProps}
+      />
     ) : null,
   };
 }

@@ -1,30 +1,68 @@
+import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { ActorMeta } from '../src/domain/workspace';
+import {
+  ASSET_MIME_TYPE_LIST,
+  AssetError,
+  MAX_ASSET_BYTES,
+  MemoryAssetStore,
+  decodeBase64Image,
+  describeUpload,
+  type AssetStore,
+} from './assetStore';
 import {
   GRAPH_OPERATIONS,
+  InvalidRequestError,
   describeGraphError,
   findOperation,
+  objectSchema,
   runOperation,
+  validateInput,
   type GraphContext,
   type GraphOperationName,
+  type JsonSchema,
 } from './graphOperations';
-import { HttpError, isLocalOrigin, readBodyText, sendJson } from './http';
+import { HttpError, decodeHeaderText, isLocalOrigin, readBodyText, readHeader, readQuery, sendJson } from './http';
+import { WorkspaceError, type InvestigationRuntime, type WorkspaceRegistry } from './workspaceRegistry';
 
 /**
- * MCP Streamable HTTP endpoint (`POST /mcp`), stateless and JSON-only.
+ * MCP Streamable HTTP endpoint (`POST /mcp`), JSON-only.
  *
- * Exposes exactly the domain operations in `GRAPH_OPERATIONS` as tools.
- * Streaming, SSE clients and playback are deliberately not reachable here.
+ * Exposes the domain operations in `GRAPH_OPERATIONS`, three workspace
+ * tools for discovering and joining investigations, and
+ * `verigraph_upload_image` for attaching images to verification details. Streaming, SSE clients
+ * and playback are deliberately not reachable here.
+ *
+ * `initialize` hands out an `Mcp-Session-Id`. The session remembers the
+ * client name and the investigation chosen with `verigraph_open_investigation`,
+ * so later tool calls on the same session land there without repeating ids.
+ *
+ * Target resolution for graph tools, highest priority first:
+ * 1. `projectId` / `investigationId` tool arguments,
+ * 2. `X-Verigraph-Project` / `X-Verigraph-Investigation` headers (or
+ *    `?project=` / `?investigation=`),
+ * 3. the investigation bound to the MCP session,
+ * 4. the registry's default investigation.
  */
 
 export const MCP_PATH = '/mcp';
 export const SUPPORTED_PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'] as const;
 export const SERVER_INFO = { name: 'verigraph', version: '0.1.0' } as const;
+/** Actor session id used when a request carries no session identity at all. */
+export const FALLBACK_MCP_SESSION_ID = 'mcp-client';
 
-const MAX_BODY_BYTES = 1024 * 1024;
+/** Room for one base64-encoded image at the asset size cap plus the JSON-RPC envelope. */
+const MAX_BODY_BYTES = Math.ceil((MAX_ASSET_BYTES * 4) / 3) + 256 * 1024;
+const DEFAULT_MAX_SESSIONS = 1000;
+/** MCP session ids must be visible ASCII. */
+const SESSION_ID_PATTERN = /^[\x21-\x7E]{1,128}$/;
 
 const INSTRUCTIONS =
   'Verigraph records a root-cause investigation as a hypothesis DAG that a human watches live in the browser. ' +
-  'Add symptoms, then hypotheses linked from them, then evidence that supports or refutes hypotheses, and move hypothesis status/confidence as you learn. ' +
+  'Pick the investigation first with verigraph_open_investigation (verigraph_list_projects shows what exists); later calls on this session go there. ' +
+  'Add symptoms, then hypotheses linked from them, then evidence that supports or refutes hypotheses, and move hypothesis status as you learn, with a Markdown summary and cited references. ' +
+  'Put queries, log excerpts, tables and screenshots in the Markdown detail field; upload images with verigraph_upload_image and embed the returned markdown. ' +
+  'Other sessions may share the investigation: omit ids on add_* tools, pass expectedVersion when updating shared nodes, and never reset with force: true without the user\'s consent. ' +
   'Call verigraph_get_graph to see existing ids.';
 
 export const JSON_RPC_ERRORS = {
@@ -58,100 +96,361 @@ class RpcError extends Error {
   }
 }
 
-export const MCP_TOOLS = GRAPH_OPERATIONS.map((op) => ({
+// ── Tool definitions ─────────────────────────────────────────────────────
+
+const idText = (description: string): JsonSchema => ({ type: 'string', description, minLength: 1 });
+
+const TARGET_PROPERTIES: Record<string, JsonSchema> = {
+  projectId: idText('Optional project id. Overrides the investigation selected with verigraph_open_investigation for this call only.'),
+  investigationId: idText('Optional investigation id within projectId. Overrides the selected investigation for this call only.'),
+};
+
+const withTarget = (schema: JsonSchema): JsonSchema => ({
+  ...schema,
+  properties: { ...schema.properties, ...TARGET_PROPERTIES },
+});
+
+const GRAPH_TOOLS = GRAPH_OPERATIONS.map((op) => ({
   name: op.name,
   description: op.description,
-  inputSchema: op.inputSchema,
+  inputSchema: withTarget(op.inputSchema),
   annotations: { readOnlyHint: !op.write, destructiveHint: op.name === 'verigraph_reset_graph' || op.name === 'verigraph_unlink_nodes' },
 }));
+
+const WORKSPACE_TOOLS = [
+  {
+    name: 'verigraph_list_projects',
+    description:
+      'List every project with its investigations (node/edge counts, graph version, active sessions) and the default target. Use it to find an investigation to join.',
+    inputSchema: objectSchema({}),
+    annotations: { readOnlyHint: true, destructiveHint: false },
+  },
+  {
+    name: 'verigraph_list_investigations',
+    description: 'List the investigations of one project, or of every project when projectId is omitted.',
+    inputSchema: objectSchema({ projectId: idText('Project id. Omit to list all projects.') }),
+    annotations: { readOnlyHint: true, destructiveHint: false },
+  },
+  {
+    name: 'verigraph_open_investigation',
+    description:
+      'Select the investigation this session works on, creating the project and/or investigation when missing. ' +
+      'Every later graph tool call on this MCP session targets it. Returns the investigation, its graph version and the sessions currently active on it. ' +
+      'Pass investigationId to join a specific one, or only title to find one by title (or create it).',
+    inputSchema: objectSchema(
+      {
+        projectId: idText('Project id: lowercase letters, digits, "-" or "_" (max 64), e.g. "checkout".'),
+        investigationId: idText('Investigation id with the same character rules, e.g. "inc-4127". Omit to match or create by title.'),
+        title: idText('Investigation title, used when creating it or when investigationId is omitted.'),
+        projectName: idText('Display name for the project if it has to be created.'),
+        createIfMissing: { type: 'boolean', description: 'Create the project/investigation when missing. Defaults to true.' },
+      },
+      ['projectId'],
+    ),
+    annotations: { readOnlyHint: false, destructiveHint: false },
+  },
+  {
+    name: 'verigraph_upload_image',
+    description:
+      'Upload a raster image (screenshot, chart, diagram) and get back { url, markdown }. ' +
+      'Embed the markdown (e.g. "![p99 latency](/api/assets/<id>.png)") in the detail field of verigraph_add_* or verigraph_update_node so the human sees it in the node\'s verification details. ' +
+      `PNG, JPEG, WebP and GIF only (SVG is rejected); at most ${MAX_ASSET_BYTES / (1024 * 1024)} MB.`,
+    inputSchema: objectSchema(
+      {
+        dataBase64: idText('Image bytes as base64. A "data:image/png;base64," prefix is accepted.'),
+        mimeType: { type: 'string', enum: ASSET_MIME_TYPE_LIST, description: 'Image MIME type.' },
+        alt: { type: 'string', description: 'Alt text / caption describing what the image shows.' },
+      },
+      ['dataBase64', 'mimeType'],
+    ),
+    annotations: { readOnlyHint: false, destructiveHint: false },
+  },
+] as const;
+
+type WorkspaceToolName = (typeof WORKSPACE_TOOLS)[number]['name'];
+
+export const MCP_TOOLS = [...GRAPH_TOOLS, ...WORKSPACE_TOOLS];
+
+const WORKSPACE_TOOLS_BY_NAME = new Map<string, (typeof WORKSPACE_TOOLS)[number]>(WORKSPACE_TOOLS.map((t) => [t.name, t]));
 
 function toolResult(payload: Record<string, unknown>, isError = false) {
   const text = JSON.stringify(payload, null, 2);
   return isError ? { isError: true, content: [{ type: 'text', text }] } : { content: [{ type: 'text', text }], structuredContent: payload };
 }
 
-function callTool(ctx: GraphContext, params: unknown): unknown {
-  const { name, arguments: args } = (params ?? {}) as { name?: unknown; arguments?: unknown };
-  if (typeof name !== 'string' || !findOperation(name)) {
-    throw new RpcError(JSON_RPC_ERRORS.invalidParams, `Unknown tool: ${String(name)}`);
-  }
-  try {
-    return toolResult(runOperation(ctx, name as GraphOperationName, args ?? {}));
-  } catch (error) {
-    const mapped = describeGraphError(error);
-    if (mapped) return toolResult(mapped.body as unknown as Record<string, unknown>, true);
-    throw error;
-  }
+// ── Sessions & request scope ─────────────────────────────────────────────
+
+export interface McpSession {
+  sessionId: string;
+  /** `clientInfo.name` from `initialize`. */
+  label?: string;
+  projectId?: string;
+  investigationId?: string;
 }
 
-function dispatch(ctx: GraphContext, method: string, params: unknown): unknown {
-  switch (method) {
-    case 'initialize': {
-      const requested = (params as { protocolVersion?: unknown } | undefined)?.protocolVersion;
-      const protocolVersion = SUPPORTED_PROTOCOL_VERSIONS.includes(requested as never)
-        ? (requested as string)
-        : SUPPORTED_PROTOCOL_VERSIONS[0];
-      return {
-        protocolVersion,
-        capabilities: { tools: { listChanged: false } },
-        serverInfo: SERVER_INFO,
-        instructions: INSTRUCTIONS,
-      };
-    }
-    case 'ping':
-      return {};
-    case 'tools/list':
-      return { tools: MCP_TOOLS };
-    case 'tools/call':
-      return callTool(ctx, params);
-    default:
-      throw new RpcError(JSON_RPC_ERRORS.methodNotFound, `Method not found: ${method}`);
-  }
+interface TargetSelector {
+  projectId?: string;
+  investigationId?: string;
+}
+
+/** What one HTTP request tells us about who is calling and where. */
+interface RequestScope {
+  /** `Mcp-Session-Id` sent by the client, or the one `initialize` just issued. */
+  mcpSessionId?: string;
+  /** Set when `initialize` issued or confirmed a session in this request. */
+  issuedSessionId?: string;
+  /** `X-Verigraph-Session` / `?session=`. */
+  explicitSessionId?: string;
+  /** `X-Verigraph-Actor` / `?actor=`. */
+  actorLabel?: string;
+  /** `X-Verigraph-Project` / `X-Verigraph-Investigation` (or query). */
+  target: TargetSelector;
+}
+
+function readScope(req: IncomingMessage): RequestScope {
+  const mcpSessionId = readHeader(req, 'mcp-session-id');
+  const explicitSessionId = readHeader(req, 'x-verigraph-session') ?? readQuery(req, 'session');
+  const actorHeader = readHeader(req, 'x-verigraph-actor');
+  const actorLabel = actorHeader !== undefined ? decodeHeaderText(actorHeader) : readQuery(req, 'actor');
+  const projectId = readHeader(req, 'x-verigraph-project') ?? readQuery(req, 'project');
+  const investigationId = readHeader(req, 'x-verigraph-investigation') ?? readQuery(req, 'investigation');
+  return {
+    ...(mcpSessionId && SESSION_ID_PATTERN.test(mcpSessionId) ? { mcpSessionId } : {}),
+    ...(explicitSessionId ? { explicitSessionId } : {}),
+    ...(actorLabel ? { actorLabel } : {}),
+    target: { ...(projectId ? { projectId } : {}), ...(investigationId ? { investigationId } : {}) },
+  };
+}
+
+export interface McpHandlerOptions {
+  registry: WorkspaceRegistry;
+  /** Builds the graph context for one tool call on `runtime` by `actor`. */
+  contextFor: (runtime: InvestigationRuntime, actor: ActorMeta | undefined) => GraphContext;
+  /** Image storage for `verigraph_upload_image`. Defaults to in-memory. */
+  assets?: AssetStore;
+  log?: (message: string) => void;
+  /** Sessions remembered before the least recently used one is forgotten. */
+  maxSessions?: number;
+}
+
+export interface McpHandler {
+  (req: IncomingMessage, res: ServerResponse): Promise<void>;
+  /** Detached copy of a session's state (for tests and diagnostics). */
+  getSession: (sessionId: string) => McpSession | undefined;
 }
 
 const isValidId = (id: unknown): id is string | number => typeof id === 'string' || typeof id === 'number';
 
-/** Handles one JSON-RPC message; returns null for notifications and client responses. */
-export function handleJsonRpcMessage(ctx: GraphContext, message: unknown, log: (m: string) => void = () => {}): JsonRpcResponse | null {
-  const msg = (typeof message === 'object' && message !== null && !Array.isArray(message) ? message : {}) as JsonRpcMessage;
-  const hasId = Object.hasOwn(msg, 'id');
-  const id: JsonRpcId = isValidId(msg.id) ? msg.id : null;
+export function createMcpHandler(options: McpHandlerOptions): McpHandler {
+  const { registry, contextFor } = options;
+  const assets = options.assets ?? new MemoryAssetStore();
+  const log = options.log ?? (() => {});
+  const maxSessions = options.maxSessions ?? DEFAULT_MAX_SESSIONS;
+  /** Insertion order doubles as LRU order. */
+  const sessions = new Map<string, McpSession>();
 
-  if (msg.jsonrpc !== '2.0' || (hasId && !isValidId(msg.id))) {
-    return { jsonrpc: '2.0', id, error: { code: JSON_RPC_ERRORS.invalidRequest, message: 'Invalid JSON-RPC 2.0 message' } };
-  }
-  if (typeof msg.method !== 'string') {
-    // A response from the client (to a server request we never send): ignore.
-    if (hasId && (Object.hasOwn(msg, 'result') || Object.hasOwn(msg, 'error'))) return null;
-    return { jsonrpc: '2.0', id, error: { code: JSON_RPC_ERRORS.invalidRequest, message: 'Missing method' } };
-  }
-  if (!hasId) return null; // Notification (e.g. notifications/initialized): nothing to reply.
+  const upsertSession = (sessionId: string, patch: Partial<McpSession> = {}): McpSession => {
+    const next: McpSession = { ...(sessions.get(sessionId) ?? { sessionId }), ...patch, sessionId };
+    sessions.delete(sessionId);
+    sessions.set(sessionId, next);
+    while (sessions.size > maxSessions) sessions.delete(sessions.keys().next().value!);
+    return next;
+  };
 
-  try {
-    return { jsonrpc: '2.0', id, result: dispatch(ctx, msg.method, msg.params) };
-  } catch (error) {
-    if (error instanceof RpcError) {
-      return { jsonrpc: '2.0', id, error: { code: error.code, message: error.message, ...(error.data ? { data: error.data } : {}) } };
+  /** Session that holds the binding: the MCP session, else the explicit Verigraph session. */
+  const bindingKey = (scope: RequestScope): string | undefined => scope.mcpSessionId ?? scope.explicitSessionId;
+
+  const resolveActor = (scope: RequestScope): ActorMeta => {
+    const key = bindingKey(scope);
+    const label = scope.actorLabel ?? (key ? sessions.get(key)?.label : undefined);
+    return {
+      sessionId: scope.explicitSessionId ?? scope.mcpSessionId ?? FALLBACK_MCP_SESSION_ID,
+      ...(label !== undefined ? { label } : {}),
+    };
+  };
+
+  const resolveTarget = (scope: RequestScope, explicit: TargetSelector): InvestigationRuntime => {
+    const key = bindingKey(scope);
+    const bound = key ? sessions.get(key) : undefined;
+    const levels: TargetSelector[] = [explicit, scope.target, bound ?? {}];
+    const level = levels.findIndex((l) => l.investigationId);
+    if (level < 0) {
+      const fallback = registry.getDefaultInvestigation();
+      const projectId = levels.find((l) => l.projectId)?.projectId;
+      if (projectId && projectId !== fallback.meta.projectId) {
+        throw new WorkspaceError(
+          'INVALID_INPUT',
+          `No investigation selected in project ${projectId}: pass investigationId or call verigraph_open_investigation first`,
+        );
+      }
+      return fallback;
     }
-    const message = error instanceof Error ? error.message : String(error);
-    log(`MCP ${msg.method} failed: ${message}`);
-    return { jsonrpc: '2.0', id, error: { code: JSON_RPC_ERRORS.internalError, message } };
-  }
-}
+    const investigationId = levels[level]!.investigationId!;
+    const projectId =
+      levels.slice(0, level + 1).find((l) => l.projectId)?.projectId ??
+      levels.slice(level + 1).find((l) => l.projectId)?.projectId ??
+      registry.getDefaultInvestigation().meta.projectId;
+    const runtime = registry.getInvestigation(projectId, investigationId);
+    if (!runtime) {
+      throw new WorkspaceError(
+        'NOT_FOUND',
+        `Investigation ${projectId}/${investigationId} does not exist (use verigraph_list_projects or verigraph_open_investigation)`,
+      );
+    }
+    return runtime;
+  };
 
-export function createMcpHandler(ctx: GraphContext, log: (message: string) => void = () => {}) {
-  return async function handleMcp(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const runWorkspaceTool = (scope: RequestScope, name: WorkspaceToolName, args: Record<string, unknown>): Record<string, unknown> => {
+    switch (name) {
+      case 'verigraph_list_projects':
+        return { ...registry.listProjects() };
+      case 'verigraph_list_investigations': {
+        const projectId = args.projectId as string | undefined;
+        if (projectId === undefined) return { projects: registry.listProjects().projects };
+        const investigations = registry.listInvestigations(projectId);
+        return { project: registry.getProject(projectId), investigations };
+      }
+      case 'verigraph_open_investigation': {
+        const actor = resolveActor(scope);
+        const { runtime, created } = registry.openInvestigation({
+          projectId: args.projectId as string,
+          ...(args.investigationId !== undefined ? { investigationId: args.investigationId as string } : {}),
+          ...(args.title !== undefined ? { title: args.title as string } : {}),
+          ...(args.projectName !== undefined ? { projectName: args.projectName as string } : {}),
+          ...(args.createIfMissing !== undefined ? { createIfMissing: args.createIfMissing as boolean } : {}),
+          actor,
+        });
+        const { projectId, id: investigationId } = runtime.meta;
+        const key = bindingKey(scope);
+        if (key) upsertSession(key, { projectId, investigationId });
+        return {
+          projectId,
+          investigationId,
+          created,
+          bound: key !== undefined,
+          investigation: registry.getInvestigationSummary(projectId, investigationId),
+          graphVersion: runtime.store.version,
+          activeSessions: registry.getActiveSessions(runtime),
+        };
+      }
+      case 'verigraph_upload_image': {
+        const { data, mimeType } = decodeBase64Image(args.dataBase64 as string, args.mimeType as string);
+        return { ...describeUpload(assets.save(data, mimeType), args.alt) };
+      }
+    }
+  };
+
+  const callTool = (scope: RequestScope, params: unknown): unknown => {
+    const { name, arguments: rawArgs } = (params ?? {}) as { name?: unknown; arguments?: unknown };
+    const workspaceTool = typeof name === 'string' ? WORKSPACE_TOOLS_BY_NAME.get(name) : undefined;
+    const graphOperation = typeof name === 'string' ? findOperation(name) : undefined;
+    if (!workspaceTool && !graphOperation) {
+      throw new RpcError(JSON_RPC_ERRORS.invalidParams, `Unknown tool: ${String(name)}`);
+    }
+    const args = rawArgs ?? {};
+    try {
+      if (workspaceTool) {
+        validateInput(workspaceTool.inputSchema, args);
+        return toolResult(runWorkspaceTool(scope, workspaceTool.name, args as Record<string, unknown>));
+      }
+      validateInput(withTarget(graphOperation!.inputSchema), args);
+      const { projectId, investigationId, ...input } = args as Record<string, unknown>;
+      const runtime = resolveTarget(scope, {
+        ...(typeof projectId === 'string' ? { projectId } : {}),
+        ...(typeof investigationId === 'string' ? { investigationId } : {}),
+      });
+      return toolResult(runOperation(contextFor(runtime, resolveActor(scope)), name as GraphOperationName, input));
+    } catch (error) {
+      if (error instanceof AssetError) return toolResult({ error: { code: error.code, message: error.message } }, true);
+      const mapped = describeGraphError(error);
+      if (mapped) return toolResult(mapped.body as unknown as Record<string, unknown>, true);
+      throw error;
+    }
+  };
+
+  const initialize = (scope: RequestScope, params: unknown) => {
+    const { protocolVersion: requested, clientInfo } = (params ?? {}) as { protocolVersion?: unknown; clientInfo?: { name?: unknown } };
+    const sessionId = scope.mcpSessionId ?? randomUUID();
+    const clientName = typeof clientInfo?.name === 'string' && clientInfo.name.trim() ? clientInfo.name.trim() : undefined;
+    upsertSession(sessionId, clientName ? { label: clientName } : {});
+    scope.mcpSessionId = sessionId;
+    scope.issuedSessionId = sessionId;
+    const protocolVersion = SUPPORTED_PROTOCOL_VERSIONS.includes(requested as never)
+      ? (requested as string)
+      : SUPPORTED_PROTOCOL_VERSIONS[0];
+    return {
+      protocolVersion,
+      capabilities: { tools: { listChanged: false } },
+      serverInfo: SERVER_INFO,
+      instructions: INSTRUCTIONS,
+    };
+  };
+
+  const dispatch = (scope: RequestScope, method: string, params: unknown): unknown => {
+    switch (method) {
+      case 'initialize':
+        return initialize(scope, params);
+      case 'ping':
+        return {};
+      case 'tools/list':
+        return { tools: MCP_TOOLS };
+      case 'tools/call':
+        return callTool(scope, params);
+      default:
+        throw new RpcError(JSON_RPC_ERRORS.methodNotFound, `Method not found: ${method}`);
+    }
+  };
+
+  /** Handles one JSON-RPC message; returns null for notifications and client responses. */
+  const handleMessage = (scope: RequestScope, message: unknown): JsonRpcResponse | null => {
+    const msg = (typeof message === 'object' && message !== null && !Array.isArray(message) ? message : {}) as JsonRpcMessage;
+    const hasId = Object.hasOwn(msg, 'id');
+    const id: JsonRpcId = isValidId(msg.id) ? msg.id : null;
+
+    if (msg.jsonrpc !== '2.0' || (hasId && !isValidId(msg.id))) {
+      return { jsonrpc: '2.0', id, error: { code: JSON_RPC_ERRORS.invalidRequest, message: 'Invalid JSON-RPC 2.0 message' } };
+    }
+    if (typeof msg.method !== 'string') {
+      // A response from the client (to a server request we never send): ignore.
+      if (hasId && (Object.hasOwn(msg, 'result') || Object.hasOwn(msg, 'error'))) return null;
+      return { jsonrpc: '2.0', id, error: { code: JSON_RPC_ERRORS.invalidRequest, message: 'Missing method' } };
+    }
+    if (!hasId) return null; // Notification (e.g. notifications/initialized): nothing to reply.
+
+    try {
+      return { jsonrpc: '2.0', id, result: dispatch(scope, msg.method, msg.params) };
+    } catch (error) {
+      if (error instanceof RpcError) {
+        return { jsonrpc: '2.0', id, error: { code: error.code, message: error.message, ...(error.data ? { data: error.data } : {}) } };
+      }
+      if (error instanceof InvalidRequestError) {
+        return { jsonrpc: '2.0', id, error: { code: JSON_RPC_ERRORS.invalidParams, message: error.message } };
+      }
+      const message = error instanceof Error ? error.message : String(error);
+      log(`MCP ${msg.method} failed: ${message}`);
+      return { jsonrpc: '2.0', id, error: { code: JSON_RPC_ERRORS.internalError, message } };
+    }
+  };
+
+  const handleMcp = async function handleMcp(req: IncomingMessage, res: ServerResponse): Promise<void> {
     if (!isLocalOrigin(req)) {
       sendJson(res, 403, { jsonrpc: '2.0', id: null, error: { code: JSON_RPC_ERRORS.invalidRequest, message: 'Forbidden origin' } });
       return;
     }
     if (req.method === 'OPTIONS') {
-      res.writeHead(204, { Allow: 'POST, OPTIONS' }).end();
+      res.writeHead(204, { Allow: 'POST, DELETE, OPTIONS' }).end();
+      return;
+    }
+    if (req.method === 'DELETE') {
+      // Explicit session termination by the client.
+      const sessionId = readScope(req).mcpSessionId;
+      if (sessionId) sessions.delete(sessionId);
+      res.writeHead(sessionId ? 204 : 400).end();
       return;
     }
     if (req.method !== 'POST') {
       // No server-initiated stream: this server never sends requests or notifications.
-      res.writeHead(405, { Allow: 'POST, OPTIONS', 'Content-Type': 'text/plain; charset=utf-8' }).end('Use POST for MCP JSON-RPC requests\n');
+      res.writeHead(405, { Allow: 'POST, DELETE, OPTIONS', 'Content-Type': 'text/plain; charset=utf-8' }).end('Use POST for MCP JSON-RPC requests\n');
       return;
     }
 
@@ -175,11 +474,22 @@ export function createMcpHandler(ctx: GraphContext, log: (message: string) => vo
       sendJson(res, 400, { jsonrpc: '2.0', id: null, error: { code: JSON_RPC_ERRORS.invalidRequest, message: 'Empty batch' } });
       return;
     }
-    const responses = messages.map((m) => handleJsonRpcMessage(ctx, m, log)).filter((r): r is JsonRpcResponse => r !== null);
+    const scope = readScope(req);
+    // A session id the server forgot (e.g. after a restart) is adopted rather than rejected.
+    if (scope.mcpSessionId) upsertSession(scope.mcpSessionId);
+    const responses = messages.map((m) => handleMessage(scope, m)).filter((r): r is JsonRpcResponse => r !== null);
+    const headers: Record<string, string> = scope.issuedSessionId ? { 'Mcp-Session-Id': scope.issuedSessionId } : {};
     if (responses.length === 0) {
-      res.writeHead(202).end();
+      res.writeHead(202, headers).end();
       return;
     }
-    sendJson(res, 200, batch ? responses : responses[0]);
+    sendJson(res, 200, batch ? responses : responses[0], headers);
   };
+
+  return Object.assign(handleMcp, {
+    getSession: (sessionId: string) => {
+      const session = sessions.get(sessionId);
+      return session ? { ...session } : undefined;
+    },
+  });
 }

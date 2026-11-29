@@ -7,11 +7,14 @@ import {
   type HypothesisStatus,
   type NodeKind,
 } from '../domain/types';
+import type { ActorMeta } from '../domain/workspace';
 
 export interface GraphFilter {
   statuses: Record<HypothesisStatus, boolean>;
   kinds: Record<NodeKind, boolean>;
   search: string;
+  /** Only nodes created or last updated by this session; `null` shows every session. */
+  sessionId: string | null;
 }
 
 export function createDefaultFilter(): GraphFilter {
@@ -22,12 +25,14 @@ export function createDefaultFilter(): GraphFilter {
     >,
     kinds: Object.fromEntries(NODE_KINDS.map((k) => [k, true])) as Record<NodeKind, boolean>,
     search: '',
+    sessionId: null,
   };
 }
 
 export function isDefaultFilter(filter: GraphFilter): boolean {
   return (
     filter.search.trim() === '' &&
+    filter.sessionId === null &&
     HYPOTHESIS_STATUSES.every((s) => filter.statuses[s]) &&
     NODE_KINDS.every((k) => filter.kinds[k])
   );
@@ -49,7 +54,13 @@ export function matchesSearch(node: GraphNode, search: string, extraText?: Searc
 export function isNodeVisible(node: GraphNode, filter: GraphFilter, extraText?: SearchTextProvider): boolean {
   if (!filter.kinds[node.kind]) return false;
   if (node.kind === 'hypothesis' && !filter.statuses[node.status]) return false;
+  if (filter.sessionId !== null && !touchedBySession(node, filter.sessionId)) return false;
   return matchesSearch(node, filter.search, extraText);
+}
+
+/** True when the session created the node or made its latest change. */
+export function touchedBySession(node: GraphNode, sessionId: string): boolean {
+  return node.createdBy?.sessionId === sessionId || node.updatedBy?.sessionId === sessionId;
 }
 
 export interface VisibleGraph {
@@ -114,4 +125,60 @@ export function computeStats(graph: HypothesisGraph): GraphStats {
     if (node.kind === 'hypothesis') statuses[node.status] += 1;
   }
   return { kinds, statuses, edges: Object.keys(graph.edges).length };
+}
+
+// ── Grounded evidence counts ────────────────────────────────────────────
+
+export interface EvidenceCounts {
+  supports: number;
+  refutes: number;
+}
+
+const NO_EVIDENCE: EvidenceCounts = Object.freeze({ supports: 0, refutes: 0 });
+
+/**
+ * Counts the `supports` and `refutes` edges that target a hypothesis. These
+ * are facts recorded in the DAG, unlike a model-reported confidence score.
+ */
+export function countHypothesisEvidence(graph: HypothesisGraph, hypothesisId: string): EvidenceCounts {
+  return computeEvidenceCounts(graph)[hypothesisId] ?? NO_EVIDENCE;
+}
+
+/** Evidence counts for every node that is the target of a `supports` or `refutes` edge. */
+export function computeEvidenceCounts(graph: HypothesisGraph): Record<string, EvidenceCounts> {
+  const counts: Record<string, EvidenceCounts> = {};
+  for (const edge of Object.values(graph.edges)) {
+    if (edge.relation !== 'supports' && edge.relation !== 'refutes') continue;
+    const entry = (counts[edge.target] ??= { supports: 0, refutes: 0 });
+    entry[edge.relation] += 1;
+  }
+  return counts;
+}
+
+export function evidenceCountsOf(counts: Record<string, EvidenceCounts>, id: string): EvidenceCounts {
+  return counts[id] ?? NO_EVIDENCE;
+}
+
+// ── Contributing sessions ───────────────────────────────────────────────
+
+/**
+ * Distinct sessions that created or last updated a node, ordered by first
+ * appearance. The label comes from the most recent attribution that has one.
+ */
+export function collectSessionActors(graph: HypothesisGraph): ActorMeta[] {
+  const actors = new Map<string, ActorMeta>();
+  const nodes = Object.values(graph.nodes).sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
+  for (const node of nodes) {
+    for (const actor of [node.createdBy, node.updatedBy]) {
+      if (!actor) continue;
+      const known = actors.get(actor.sessionId);
+      if (!known) actors.set(actor.sessionId, { ...actor });
+      else if (actor.label) known.label = actor.label;
+    }
+  }
+  return [...actors.values()];
+}
+
+export function actorLabel(actor: ActorMeta): string {
+  return actor.label?.trim() || actor.sessionId;
 }

@@ -1,225 +1,658 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { ScenarioController } from '../src/agent/scenarioRunner';
+import type { ScenarioController } from '../src/agent/scenarioRunner';
+import type { MutationOptions } from '../src/domain/graphStore';
+import type { ActorMeta, WorkspaceSnapshot } from '../src/domain/workspace';
 import {
   API_PATHS,
   DEFAULT_PLAYBACK_INTERVAL_MS,
+  WORKSPACE_API_PATHS,
+  WORKSPACE_SSE_EVENT,
   type RunAllResponse,
+  type ScenarioAction,
   type ScenarioStatus,
   type StartRequest,
   type StepResponse,
 } from '../src/sse/protocol';
-import { createGraphApi, isGraphApiPath } from './graphApi';
-import type { GraphContext } from './graphOperations';
-import { HttpError, readJsonObject, sendJson } from './http';
-import { MCP_PATH, createMcpHandler } from './mcpHandler';
-import { SseBroker, type SseBrokerOptions } from './sseBroker';
+import {
+  ASSET_URL_PREFIX,
+  AssetError,
+  MAX_ASSET_BYTES,
+  MemoryAssetStore,
+  decodeBase64Image,
+  describeUpload,
+  isValidAssetFilename,
+  parseAssetMimeType,
+  type AssetStore,
+} from './assetStore';
+import { GRAPH_API_PREFIX, createGraphApi, isGraphApiPath } from './graphApi';
+import { describeGraphError, objectSchema, validateInput, type GraphContext, type JsonSchema } from './graphOperations';
+import { HttpError, isLocalOrigin, readActor, readBodyBuffer, readJsonObject, sendJson } from './http';
+import { MCP_PATH, createMcpHandler, type McpHandler } from './mcpHandler';
+import type { WorkspacePersistence } from './persistence';
+import { SSE_HEADERS, type SseBroker, type SseBrokerOptions } from './sseBroker';
+import { WorkspaceRegistry, type InvestigationRuntime } from './workspaceRegistry';
 
 /**
- * Localhost scenario runtime: owns the `ScenarioController` (and through it
- * the `InvestigationAgent` and `GraphStore`), a playback timer, and the
- * `SseBroker` that streams the store's events. Exposed as a connect-style
- * middleware so it can be mounted on Vite's dev and preview servers.
+ * Localhost runtime behind one endpoint: owns a `WorkspaceRegistry` (every
+ * project and investigation, each with its own `GraphStore`,
+ * `InvestigationAgent` and `SseBroker`), per-investigation demo playback
+ * timers and a workspace meta stream. Exposed as a connect-style middleware
+ * so it can be mounted on Vite's dev and preview servers.
  *
- * Data flow is strictly one-way:
- * ScenarioController -> InvestigationAgent -> GraphStore -> SseBroker -> HTTP.
+ * Data flow is strictly one-way per investigation:
+ * ScenarioController / external agent -> InvestigationAgent -> GraphStore -> SseBroker -> HTTP.
  *
- * External agents use the same path through `/api/graph/*` and `/mcp`:
- * graph operations -> InvestigationAgent -> GraphStore -> SseBroker. They can
- * only reach domain operations, never the broker or playback controls.
+ * Endpoints:
+ * - `/api/events`, `/api/scenario/*`, `/api/graph/*`: the default investigation
+ *   (unchanged single-investigation API).
+ * - `/api/workspaces/events`: workspace meta stream (`WorkspaceSnapshot` frames).
+ * - `/api/projects[/:pid[/investigations[/:iid[/events|/graph/*|/scenario/*]]]]`.
+ * - `/api/assets`, `/api/assets/:filename`: image upload and download for verification details.
+ * - `/mcp`: MCP tools (domain operations, workspace selection and image upload).
+ *
+ * External agents only reach domain operations, never brokers or playback.
  */
 
 export interface ScenarioServerOptions {
   /** Delay between playback steps. */
   intervalMs?: number;
   broker?: SseBrokerOptions;
-  /** Injected for tests; defaults to the INC-4127 scenario. */
-  controller?: ScenarioController;
+  /** Defaults to in-memory persistence, so tests never touch `~/.verigraph`. Ignored when `registry` is given. */
+  persistence?: WorkspacePersistence;
+  /** Injected for tests; created otherwise. Disposed with the server either way. */
+  registry?: WorkspaceRegistry;
+  /** Image storage for `/api/assets` and `verigraph_upload_image`. Defaults to in-memory, so tests never touch `~/.verigraph`. */
+  assets?: AssetStore;
+  /** Interval between workspace stream keep-alive comments. */
+  workspaceHeartbeatMs?: number;
   log?: (message: string) => void;
 }
 
 export type NextFunction = (error?: unknown) => void;
 
 export interface ScenarioServer {
+  readonly registry: WorkspaceRegistry;
+  readonly assets: AssetStore;
+  /** Scenario controller of the default investigation; throws when it has none. */
   readonly controller: ScenarioController;
+  /** SSE broker of the default investigation. */
   readonly broker: SseBroker;
   /** Handles `/api/*` and `/mcp`; calls `next()` for everything else. */
   middleware: (req: IncomingMessage, res: ServerResponse, next: NextFunction) => void;
+  /** Playback status of the default investigation. */
   getStatus: () => ScenarioStatus;
-  dispose: () => void;
+  /** Playback status of any demo-backed investigation. */
+  getInvestigationStatus: (runtime: InvestigationRuntime) => ScenarioStatus;
+  /** Stops timers and streams, then flushes and disposes the registry. */
+  dispose: () => Promise<void>;
 }
 
 const MIN_INTERVAL_MS = 100;
 const MAX_INTERVAL_MS = 10_000;
 const MAX_BODY_BYTES = 16 * 1024;
+const DEFAULT_WORKSPACE_HEARTBEAT_MS = 15_000;
+/** Base64 inflates by 4/3; leave room for the JSON envelope and alt text. */
+const MAX_ASSET_JSON_BYTES = Math.ceil((MAX_ASSET_BYTES * 4) / 3) + 64 * 1024;
+const ASSET_FILE_PATH = new RegExp(`^${ASSET_URL_PREFIX}/([^/]+)$`);
 
 const clampInterval = (ms: number): number => Math.min(MAX_INTERVAL_MS, Math.max(MIN_INTERVAL_MS, Math.round(ms)));
 
 const readJsonBody = (req: IncomingMessage) => readJsonObject(req, MAX_BODY_BYTES);
 
+const keyOf = (runtime: InvestigationRuntime): string => `${runtime.meta.projectId}/${runtime.meta.id}`;
+
+const errorMessage = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+/** A demo-backed investigation; scenario endpoints reject anything else. */
+class NoScenarioError extends Error {
+  readonly status = 404;
+  readonly code = 'NO_SCENARIO';
+}
+
+const SCENARIO_ACTIONS: Record<ScenarioAction, 'GET' | 'POST'> = {
+  status: 'GET',
+  start: 'POST',
+  pause: 'POST',
+  step: 'POST',
+  'run-all': 'POST',
+  reset: 'POST',
+};
+
+const DEFAULT_SCENARIO_ROUTES: Record<string, ScenarioAction> = {
+  [API_PATHS.status]: 'status',
+  [API_PATHS.start]: 'start',
+  [API_PATHS.pause]: 'pause',
+  [API_PATHS.step]: 'step',
+  [API_PATHS.runAll]: 'run-all',
+  [API_PATHS.reset]: 'reset',
+};
+
+const text = (description: string): JsonSchema => ({ type: 'string', description, minLength: 1 });
+
+const CREATE_PROJECT_SCHEMA = objectSchema(
+  { id: text('Project id'), name: text('Project name'), description: { type: 'string', description: 'Description' } },
+  ['name'],
+);
+const UPDATE_PROJECT_SCHEMA = objectSchema(
+  { name: text('Project name'), description: { type: 'string', description: 'Description' } },
+  [],
+  { minProperties: 1 },
+);
+const CREATE_INVESTIGATION_SCHEMA = objectSchema(
+  {
+    id: text('Investigation id'),
+    title: text('Investigation title'),
+    seedDemo: { type: 'boolean' },
+    createProjectIfMissing: { type: 'boolean' },
+    projectName: text('Name for a project created on the fly'),
+  },
+  ['title'],
+);
+const UPDATE_INVESTIGATION_SCHEMA = objectSchema(
+  { title: text('Investigation title'), status: { type: 'string', enum: ['active', 'resolved', 'archived'] } },
+  [],
+  { minProperties: 1 },
+);
+
+// ── Workspace routes ─────────────────────────────────────────────────────
+
+type WorkspaceRouteName =
+  | 'projects'
+  | 'project'
+  | 'investigations'
+  | 'investigation'
+  | 'events'
+  | 'graph'
+  | 'scenario';
+
+const ID = '([^/]+)';
+const WORKSPACE_ROUTES: Array<{ name: WorkspaceRouteName; pattern: RegExp }> = [
+  { name: 'projects', pattern: /^\/api\/projects\/?$/ },
+  { name: 'project', pattern: new RegExp(`^/api/projects/${ID}/?$`) },
+  { name: 'investigations', pattern: new RegExp(`^/api/projects/${ID}/investigations/?$`) },
+  { name: 'investigation', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/?$`) },
+  { name: 'events', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/events$`) },
+  { name: 'graph', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/graph(/.*)?$`) },
+  { name: 'scenario', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/scenario/([^/]+)$`) },
+];
+
+const isWorkspacePath = (pathname: string): boolean =>
+  pathname === WORKSPACE_API_PATHS.projects || pathname.startsWith(`${WORKSPACE_API_PATHS.projects}/`);
+
+const sendApiError = (res: ServerResponse, status: number, code: string, message: string, headers: Record<string, string> = {}) =>
+  sendJson(res, status, { error: { code, message } }, headers);
+
 export function createScenarioServer(options: ScenarioServerOptions = {}): ScenarioServer {
-  const controller = options.controller ?? new ScenarioController();
-  const store = controller.store;
-  const broker = new SseBroker(store, options.broker);
   const log = options.log ?? (() => {});
-  let intervalMs = clampInterval(options.intervalMs ?? DEFAULT_PLAYBACK_INTERVAL_MS);
-  let timer: ReturnType<typeof setInterval> | null = null;
+  const registry = options.registry ?? new WorkspaceRegistry({ ...(options.persistence ? { persistence: options.persistence } : {}), ...(options.broker ? { broker: options.broker } : {}), log });
+  const defaultIntervalMs = clampInterval(options.intervalMs ?? DEFAULT_PLAYBACK_INTERVAL_MS);
+  const workspaceHeartbeatMs = options.workspaceHeartbeatMs ?? DEFAULT_WORKSPACE_HEARTBEAT_MS;
+  const assets = options.assets ?? new MemoryAssetStore();
 
-  const getStatus = (): ScenarioStatus => ({
-    playing: timer !== null,
-    intervalMs,
-    clients: broker.getClientCount(),
-    progress: controller.getProgress(),
-    complete: controller.isComplete(),
-    graphVersion: store.version,
-    seq: store.seq,
-  });
+  // ── Playback (per investigation) ──────────────────────────────────────
 
-  const pause = (): void => {
+  const timers = new Map<string, ReturnType<typeof setInterval>>();
+  const intervals = new Map<string, number>();
+
+  const requireController = (runtime: InvestigationRuntime): ScenarioController => {
+    if (!runtime.scenarioController) {
+      throw new NoScenarioError(`Investigation ${keyOf(runtime)} has no scenario attached; playback is only available for demo investigations`);
+    }
+    return runtime.scenarioController;
+  };
+
+  const getInvestigationStatus = (runtime: InvestigationRuntime): ScenarioStatus => {
+    const controller = requireController(runtime);
+    return {
+      playing: timers.has(keyOf(runtime)),
+      intervalMs: intervals.get(keyOf(runtime)) ?? defaultIntervalMs,
+      clients: runtime.broker.getClientCount(),
+      progress: controller.getProgress(),
+      complete: controller.isComplete(),
+      graphVersion: runtime.store.version,
+      seq: runtime.store.seq,
+    };
+  };
+
+  const stopTimer = (key: string): void => {
+    const timer = timers.get(key);
     if (!timer) return;
     clearInterval(timer);
-    timer = null;
+    timers.delete(key);
   };
 
-  const tick = (): void => {
-    try {
-      controller.step();
-    } catch (error) {
-      pause();
-      log(`scenario step failed: ${error instanceof Error ? error.message : String(error)}`);
-      return;
+  const pause = (runtime: InvestigationRuntime): void => stopTimer(keyOf(runtime));
+
+  /** Stops timers of investigations that no longer exist (or were replaced). */
+  const pruneTimers = (): void => {
+    for (const key of [...timers.keys()]) {
+      const [projectId, investigationId] = key.split('/') as [string, string];
+      if (!registry.getInvestigation(projectId, investigationId)?.scenarioController) stopTimer(key);
     }
-    if (controller.isComplete()) pause();
+    for (const key of [...intervals.keys()]) {
+      const [projectId, investigationId] = key.split('/') as [string, string];
+      if (!registry.getInvestigation(projectId, investigationId)) intervals.delete(key);
+    }
   };
 
-  const start = (request: StartRequest): void => {
-    if (request.intervalMs !== undefined) intervalMs = clampInterval(request.intervalMs);
+  const start = (runtime: InvestigationRuntime, request: StartRequest): void => {
+    const controller = requireController(runtime);
+    const key = keyOf(runtime);
+    if (request.intervalMs !== undefined) intervals.set(key, clampInterval(request.intervalMs));
     if (request.restart || controller.isComplete()) {
-      pause();
+      pause(runtime);
       controller.reset();
     }
-    if (timer) return;
-    timer = setInterval(tick, intervalMs);
+    if (timers.has(key)) return;
+    const timer = setInterval(() => {
+      // The investigation may have been deleted (or replaced under the same id).
+      if (registry.getInvestigation(runtime.meta.projectId, runtime.meta.id) !== runtime) {
+        stopTimer(key);
+        return;
+      }
+      try {
+        controller.step();
+      } catch (error) {
+        stopTimer(key);
+        log(`scenario step failed for ${key}: ${errorMessage(error)}`);
+        return;
+      }
+      if (controller.isComplete()) stopTimer(key);
+    }, intervals.get(key) ?? defaultIntervalMs);
     timer.unref();
+    timers.set(key, timer);
   };
 
-  const graphContext: GraphContext = {
-    agent: controller.agent,
-    store,
-    beforeWrite: () => {
-      pause();
-      controller.setClock(new Date().toISOString());
-    },
-    resetGraph: () => {
-      pause();
-      controller.reset();
-    },
-  };
-  const graphApi = createGraphApi(graphContext, log);
-  const mcp = createMcpHandler(graphContext, log);
-
-  const routes: Record<string, { method: 'GET' | 'POST'; handle: (req: IncomingMessage, res: ServerResponse) => Promise<void> | void }> = {
-    [API_PATHS.events]: { method: 'GET', handle: (req, res) => broker.handleStreamRequest(req, res) },
-    [API_PATHS.status]: { method: 'GET', handle: (_req, res) => sendJson(res, 200, getStatus()) },
-    [API_PATHS.start]: {
-      method: 'POST',
-      handle: async (req, res) => {
+  const runScenarioAction = async (
+    runtime: InvestigationRuntime,
+    action: ScenarioAction,
+    req: IncomingMessage,
+  ): Promise<ScenarioStatus | StepResponse | RunAllResponse> => {
+    const controller = requireController(runtime);
+    switch (action) {
+      case 'status':
+        return getInvestigationStatus(runtime);
+      case 'start': {
         const body = await readJsonBody(req);
-        const request: StartRequest = {
+        start(runtime, {
           restart: body.restart === true,
           ...(typeof body.intervalMs === 'number' && Number.isFinite(body.intervalMs) ? { intervalMs: body.intervalMs } : {}),
-        };
-        start(request);
-        sendJson(res, 200, getStatus());
-      },
-    },
-    [API_PATHS.pause]: {
-      method: 'POST',
-      handle: (_req, res) => {
-        pause();
-        sendJson(res, 200, getStatus());
-      },
-    },
-    [API_PATHS.step]: {
-      method: 'POST',
-      handle: (_req, res) => {
+        });
+        return getInvestigationStatus(runtime);
+      }
+      case 'pause':
+        pause(runtime);
+        return getInvestigationStatus(runtime);
+      case 'step': {
         const result = controller.step();
-        if (controller.isComplete()) pause();
-        const body: StepResponse = {
-          status: getStatus(),
+        if (controller.isComplete()) pause(runtime);
+        return {
+          status: getInvestigationStatus(runtime),
           step: result
-            ? {
-                index: result.index,
-                id: result.step.id,
-                title: result.step.title,
-                phase: result.step.phase,
-                eventCount: result.events.length,
-              }
+            ? { index: result.index, id: result.step.id, title: result.step.title, phase: result.step.phase, eventCount: result.events.length }
             : null,
         };
-        sendJson(res, 200, body);
-      },
-    },
-    [API_PATHS.runAll]: {
-      method: 'POST',
-      handle: (_req, res) => {
-        pause();
+      }
+      case 'run-all': {
+        pause(runtime);
         const results = controller.runAll();
-        const body: RunAllResponse = { status: getStatus(), stepsRun: results.length };
-        sendJson(res, 200, body);
-      },
-    },
-    [API_PATHS.reset]: {
-      method: 'POST',
-      handle: (_req, res) => {
-        pause();
+        return { status: getInvestigationStatus(runtime), stepsRun: results.length };
+      }
+      case 'reset':
+        pause(runtime);
         controller.reset();
-        sendJson(res, 200, getStatus());
-      },
+        return getInvestigationStatus(runtime);
+    }
+  };
+
+  // ── Graph contexts ────────────────────────────────────────────────────
+
+  const contextFor = (runtime: InvestigationRuntime, actor: ActorMeta | undefined): GraphContext => ({
+    agent: runtime.agent,
+    store: runtime.store,
+    ...(actor ? { actor } : {}),
+    beforeWrite: () => {
+      pause(runtime);
+      runtime.scenarioController?.setClock(new Date().toISOString());
     },
+    resetGraph: (mutation: MutationOptions = {}) => {
+      pause(runtime);
+      if (runtime.scenarioController) runtime.scenarioController.reset();
+      else runtime.store.reset(undefined, mutation);
+    },
+    otherActiveSessions: () => registry.hasOtherActiveSessions(runtime, actor?.sessionId),
+    recordActivity: () => registry.recordSessionActivity(runtime, actor),
+  });
+
+  const defaultGraphApi = createGraphApi((req) => contextFor(registry.getDefaultInvestigation(), readActor(req)), log);
+  /** Scoped graph API; the target runtime is attached per request. */
+  const scopedTargets = new WeakMap<IncomingMessage, InvestigationRuntime>();
+  const scopedGraphApi = createGraphApi((req) => contextFor(scopedTargets.get(req)!, readActor(req)), log);
+  const mcp: McpHandler = createMcpHandler({ registry, contextFor, assets, log });
+
+  // ── Workspace meta stream ─────────────────────────────────────────────
+
+  const workspaceClients = new Set<ServerResponse>();
+  let workspaceHeartbeat: ReturnType<typeof setInterval> | null = null;
+  let unsubscribeWorkspace: (() => void) | null = null;
+  let disposed = false;
+
+  const workspaceFrame = (snapshot: WorkspaceSnapshot): string =>
+    `event: ${WORKSPACE_SSE_EVENT}\ndata: ${JSON.stringify(snapshot)}\n\n`;
+
+  const stopWorkspaceFeed = (): void => {
+    if (workspaceHeartbeat) clearInterval(workspaceHeartbeat);
+    workspaceHeartbeat = null;
+    unsubscribeWorkspace?.();
+    unsubscribeWorkspace = null;
+  };
+
+  const dropWorkspaceClient = (res: ServerResponse): void => {
+    workspaceClients.delete(res);
+    if (workspaceClients.size === 0) stopWorkspaceFeed();
+  };
+
+  const broadcastWorkspace = (snapshot: WorkspaceSnapshot): void => {
+    const frame = workspaceFrame(snapshot);
+    for (const client of [...workspaceClients]) {
+      if (client.writableEnded || client.destroyed) dropWorkspaceClient(client);
+      else client.write(frame);
+    }
+  };
+
+  const handleWorkspaceStream = (req: IncomingMessage, res: ServerResponse): void => {
+    if (disposed) {
+      res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8' }).end('Server disposed\n');
+      return;
+    }
+    res.writeHead(200, SSE_HEADERS);
+    res.flushHeaders();
+    req.socket.setKeepAlive?.(true);
+    req.socket.setNoDelay?.(true);
+    res.write(`retry: 1500\n\n${workspaceFrame(registry.listProjects())}`);
+    workspaceClients.add(res);
+    if (!unsubscribeWorkspace) {
+      unsubscribeWorkspace = registry.subscribeWorkspaceChanges((snapshot) => {
+        pruneTimers();
+        broadcastWorkspace(snapshot);
+      });
+    }
+    if (!workspaceHeartbeat) {
+      workspaceHeartbeat = setInterval(() => {
+        for (const client of workspaceClients) client.write(': keep-alive\n\n');
+      }, workspaceHeartbeatMs);
+      workspaceHeartbeat.unref();
+    }
+    const cleanup = () => dropWorkspaceClient(res);
+    req.on('close', cleanup);
+    res.on('close', cleanup);
+  };
+
+  // ── Workspace REST ────────────────────────────────────────────────────
+
+  const requireRuntime = (projectId: string, investigationId: string): InvestigationRuntime => {
+    // Throws WorkspaceError NOT_FOUND for a missing project or investigation.
+    registry.getInvestigationSummary(projectId, investigationId);
+    return registry.getInvestigation(projectId, investigationId)!;
+  };
+
+  const methodNotAllowed = (res: ServerResponse, req: IncomingMessage, allowed: string[]): void =>
+    sendApiError(res, 405, 'METHOD_NOT_ALLOWED', `Method ${req.method ?? '?'} not allowed`, { Allow: allowed.join(', ') });
+
+  const handleWorkspaceRequest = async (req: IncomingMessage, res: ServerResponse, pathname: string): Promise<void> => {
+    if (!isLocalOrigin(req)) {
+      sendApiError(res, 403, 'FORBIDDEN_ORIGIN', 'Cross-origin requests are not allowed');
+      return;
+    }
+    const hit = WORKSPACE_ROUTES.map((route) => ({ route, match: route.pattern.exec(pathname) })).find((m) => m.match);
+    if (!hit) {
+      sendApiError(res, 404, 'NOT_FOUND', `No workspace API route for ${pathname}`);
+      return;
+    }
+    const [, rawProject, rawInvestigation, rawRest] = hit.match!;
+    const method = req.method ?? 'GET';
+    try {
+      const projectId = rawProject !== undefined ? decodeURIComponent(rawProject) : '';
+      const investigationId = rawInvestigation !== undefined ? decodeURIComponent(rawInvestigation) : '';
+      switch (hit.route.name) {
+        case 'projects': {
+          if (method === 'GET') return sendJson(res, 200, registry.listProjects());
+          if (method !== 'POST') return methodNotAllowed(res, req, ['GET', 'POST']);
+          const body = await readJsonBody(req);
+          validateInput(CREATE_PROJECT_SCHEMA, body, 'body');
+          const project = registry.createProject(body as { id?: string; name: string; description?: string });
+          return sendJson(res, 201, { project });
+        }
+        case 'project': {
+          if (method === 'GET') {
+            const investigations = registry.listInvestigations(projectId);
+            return sendJson(res, 200, { project: registry.getProject(projectId), investigations });
+          }
+          if (method === 'PATCH') {
+            const body = await readJsonBody(req);
+            validateInput(UPDATE_PROJECT_SCHEMA, body, 'body');
+            const project = registry.updateProject(projectId, body as { name?: string; description?: string });
+            return sendJson(res, 200, { project });
+          }
+          if (method !== 'DELETE') return methodNotAllowed(res, req, ['GET', 'PATCH', 'DELETE']);
+          registry.deleteProject(projectId);
+          pruneTimers();
+          return sendJson(res, 200, { projectId });
+        }
+        case 'investigations': {
+          if (method === 'GET') {
+            const investigations = registry.listInvestigations(projectId);
+            return sendJson(res, 200, { project: registry.getProject(projectId), investigations });
+          }
+          if (method !== 'POST') return methodNotAllowed(res, req, ['GET', 'POST']);
+          const body = await readJsonBody(req);
+          validateInput(CREATE_INVESTIGATION_SCHEMA, body, 'body');
+          const runtime = registry.createInvestigation(projectId, body as { title: string });
+          const investigation = registry.getInvestigationSummary(runtime.meta.projectId, runtime.meta.id);
+          return sendJson(res, 201, { investigation });
+        }
+        case 'investigation': {
+          if (method === 'GET') {
+            return sendJson(res, 200, { investigation: registry.getInvestigationSummary(projectId, investigationId) });
+          }
+          if (method === 'PATCH') {
+            const body = await readJsonBody(req);
+            validateInput(UPDATE_INVESTIGATION_SCHEMA, body, 'body');
+            registry.updateInvestigation(projectId, investigationId, body);
+            return sendJson(res, 200, { investigation: registry.getInvestigationSummary(projectId, investigationId) });
+          }
+          if (method !== 'DELETE') return methodNotAllowed(res, req, ['GET', 'PATCH', 'DELETE']);
+          const runtime = requireRuntime(projectId, investigationId);
+          pause(runtime);
+          registry.deleteInvestigation(projectId, investigationId);
+          pruneTimers();
+          return sendJson(res, 200, { projectId, investigationId });
+        }
+        case 'events': {
+          if (method !== 'GET') return methodNotAllowed(res, req, ['GET']);
+          requireRuntime(projectId, investigationId).broker.handleStreamRequest(req, res);
+          return;
+        }
+        case 'graph': {
+          scopedTargets.set(req, requireRuntime(projectId, investigationId));
+          await scopedGraphApi(req, res, pathname, rawRest ?? '');
+          return;
+        }
+        case 'scenario': {
+          const action = decodeURIComponent(rawRest!) as ScenarioAction;
+          if (!Object.hasOwn(SCENARIO_ACTIONS, action)) {
+            return sendApiError(res, 404, 'NOT_FOUND', `Unknown scenario action: ${action}`);
+          }
+          if (method !== SCENARIO_ACTIONS[action]) return methodNotAllowed(res, req, [SCENARIO_ACTIONS[action]]);
+          return sendJson(res, 200, await runScenarioAction(requireRuntime(projectId, investigationId), action, req));
+        }
+      }
+    } catch (error) {
+      const mapped = describeGraphError(error);
+      if (mapped) return sendJson(res, mapped.status, mapped.body);
+      if (error instanceof NoScenarioError) return sendApiError(res, error.status, error.code, error.message);
+      if (error instanceof URIError) return sendApiError(res, 400, 'INVALID_REQUEST', `Malformed path: ${pathname}`);
+      if (error instanceof HttpError) {
+        return sendApiError(res, error.status, error.status === 413 ? 'PAYLOAD_TOO_LARGE' : 'INVALID_REQUEST', error.message);
+      }
+      throw error;
+    }
+  };
+
+  // ── Assets ────────────────────────────────────────────────────────────
+
+  const handleAssetUpload = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    if (!isLocalOrigin(req)) return sendApiError(res, 403, 'FORBIDDEN_ORIGIN', 'Cross-origin requests are not allowed');
+    if (req.method !== 'POST') return methodNotAllowed(res, req, ['POST']);
+    try {
+      const contentType = req.headers['content-type'] ?? '';
+      const rawMime = parseAssetMimeType(contentType);
+      let upload: { data: Buffer; mimeType: string; alt?: unknown };
+      if (rawMime) {
+        const alt = new URL(req.url ?? '/', 'http://localhost').searchParams.get('alt') ?? undefined;
+        upload = { data: await readBodyBuffer(req, MAX_ASSET_BYTES), mimeType: rawMime, alt };
+      } else if (/^application\/json\b/i.test(contentType) || contentType === '') {
+        const body = await readJsonObject(req, MAX_ASSET_JSON_BYTES);
+        if (typeof body.dataBase64 !== 'string') throw new AssetError('INVALID_INPUT', 'body.dataBase64 must be a base64 string');
+        if (body.mimeType !== undefined && typeof body.mimeType !== 'string') {
+          throw new AssetError('INVALID_INPUT', 'body.mimeType must be a string');
+        }
+        if (body.alt !== undefined && typeof body.alt !== 'string') throw new AssetError('INVALID_INPUT', 'body.alt must be a string');
+        upload = { ...decodeBase64Image(body.dataBase64, body.mimeType as string | undefined), alt: body.alt };
+      } else {
+        throw new AssetError(
+          'INVALID_INPUT',
+          `Unsupported Content-Type ${JSON.stringify(contentType)}: send image/png, image/jpeg, image/webp, image/gif or application/json`,
+        );
+      }
+      const stored = assets.save(upload.data, upload.mimeType);
+      sendJson(res, 201, describeUpload(stored, upload.alt));
+    } catch (error) {
+      if (error instanceof AssetError) return sendApiError(res, error.status, error.code, error.message);
+      if (error instanceof HttpError) {
+        const tooLarge = error.status === 413;
+        return sendApiError(res, error.status, tooLarge ? 'PAYLOAD_TOO_LARGE' : 'INVALID_INPUT', tooLarge ? `Image exceeds ${MAX_ASSET_BYTES} bytes` : error.message);
+      }
+      throw error;
+    }
+  };
+
+  const handleAssetDownload = (req: IncomingMessage, res: ServerResponse, rawName: string): void => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return methodNotAllowed(res, req, ['GET', 'HEAD']);
+    let filename: string;
+    try {
+      filename = decodeURIComponent(rawName);
+    } catch {
+      return sendApiError(res, 400, 'INVALID_INPUT', 'Malformed asset name');
+    }
+    if (!isValidAssetFilename(filename)) return sendApiError(res, 400, 'INVALID_INPUT', 'Invalid asset name');
+    const file = assets.get(filename);
+    if (!file) return sendApiError(res, 404, 'NOT_FOUND', `Asset ${filename} not found`);
+    res.writeHead(200, {
+      'Content-Type': file.mimeType,
+      'Content-Length': String(file.data.length),
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'public, max-age=31536000, immutable',
+      'Content-Security-Policy': "default-src 'none'; sandbox",
+    });
+    res.end(req.method === 'HEAD' ? undefined : file.data);
+  };
+
+  // ── Default (single-investigation) routes ─────────────────────────────
+
+  const handleDefaultScenario = async (req: IncomingMessage, res: ServerResponse, action: ScenarioAction): Promise<void> => {
+    const expected = SCENARIO_ACTIONS[action];
+    if (req.method !== expected) {
+      res.setHeader('Allow', expected);
+      sendJson(res, 405, { error: `Method ${req.method ?? '?'} not allowed` });
+      return;
+    }
+    try {
+      sendJson(res, 200, await runScenarioAction(registry.getDefaultInvestigation(), action, req));
+    } catch (error) {
+      // Kept in the original `{ error: message }` shape for backward compatibility.
+      if (error instanceof NoScenarioError) sendJson(res, error.status, { error: error.message, code: error.code });
+      else if (error instanceof HttpError) sendJson(res, error.status, { error: error.message });
+      else throw error;
+    }
+  };
+
+  const handleDefaultEvents = (req: IncomingMessage, res: ServerResponse): void => {
+    if (req.method !== 'GET') {
+      res.setHeader('Allow', 'GET');
+      sendJson(res, 405, { error: `Method ${req.method ?? '?'} not allowed` });
+      return;
+    }
+    const actor = readActor(req);
+    const runtime = registry.getDefaultInvestigation();
+    if (actor) registry.recordSessionActivity(runtime, actor);
+    runtime.broker.handleStreamRequest(req, res);
+  };
+
+  const handleWorkspaceEvents = (req: IncomingMessage, res: ServerResponse): void => {
+    if (!isLocalOrigin(req)) {
+      sendApiError(res, 403, 'FORBIDDEN_ORIGIN', 'Cross-origin requests are not allowed');
+      return;
+    }
+    if (req.method !== 'GET') {
+      methodNotAllowed(res, req, ['GET']);
+      return;
+    }
+    handleWorkspaceStream(req, res);
+  };
+
+  const route = (pathname: string): ((req: IncomingMessage, res: ServerResponse) => Promise<void> | void) | null => {
+    if (pathname === MCP_PATH) return mcp;
+    if (pathname === ASSET_URL_PREFIX || pathname === `${ASSET_URL_PREFIX}/`) return handleAssetUpload;
+    const asset = ASSET_FILE_PATH.exec(pathname);
+    if (asset) return (req, res) => handleAssetDownload(req, res, asset[1]!);
+    if (isGraphApiPath(pathname)) return (req, res) => defaultGraphApi(req, res, pathname, pathname.slice(GRAPH_API_PREFIX.length));
+    if (pathname === API_PATHS.events) return handleDefaultEvents;
+    if (pathname === WORKSPACE_API_PATHS.events) return handleWorkspaceEvents;
+    if (isWorkspacePath(pathname)) return (req, res) => handleWorkspaceRequest(req, res, pathname);
+    const action = Object.hasOwn(DEFAULT_SCENARIO_ROUTES, pathname) ? DEFAULT_SCENARIO_ROUTES[pathname] : undefined;
+    if (action) return (req, res) => handleDefaultScenario(req, res, action);
+    return null;
   };
 
   const middleware: ScenarioServer['middleware'] = (req, res, next) => {
     const pathname = new URL(req.url ?? '/', 'http://localhost').pathname;
-    const external = pathname === MCP_PATH ? mcp : isGraphApiPath(pathname) ? graphApi : null;
-    if (external) {
-      Promise.resolve()
-        .then(() => external(req, res, pathname))
-        .catch((error: unknown) => {
-          log(`${req.method} ${pathname} failed: ${error instanceof Error ? error.message : String(error)}`);
-          if (!res.headersSent) sendJson(res, 500, { error: 'Internal error' });
-          else if (!res.writableEnded) res.end();
-        });
-      return;
-    }
-    const route = Object.hasOwn(routes, pathname) ? routes[pathname] : undefined;
-    if (!route) {
+    const handler = route(pathname);
+    if (!handler) {
       next();
       return;
     }
-    if (req.method !== route.method) {
-      res.setHeader('Allow', route.method);
-      sendJson(res, 405, { error: `Method ${req.method ?? '?'} not allowed` });
-      return;
-    }
     Promise.resolve()
-      .then(() => route.handle(req, res))
+      .then(() => handler(req, res))
       .catch((error: unknown) => {
-        const status = error instanceof HttpError ? error.status : 500;
-        const message = error instanceof Error ? error.message : String(error);
-        if (status === 500) log(`${req.method} ${pathname} failed: ${message}`);
-        if (!res.headersSent) sendJson(res, status, { error: message });
+        log(`${req.method} ${pathname} failed: ${errorMessage(error)}`);
+        if (!res.headersSent) sendJson(res, 500, { error: { code: 'INTERNAL_ERROR', message: errorMessage(error) } });
         else if (!res.writableEnded) res.end();
       });
   };
 
+  const defaultController = (): ScenarioController => requireController(registry.getDefaultInvestigation());
+
   return {
-    controller,
-    broker,
+    registry,
+    assets,
+    get controller() {
+      return defaultController();
+    },
+    get broker() {
+      return registry.getDefaultInvestigation().broker;
+    },
     middleware,
-    getStatus,
-    dispose: () => {
-      pause();
-      broker.dispose();
+    getStatus: () => getInvestigationStatus(registry.getDefaultInvestigation()),
+    getInvestigationStatus,
+    dispose: async () => {
+      if (disposed) return;
+      disposed = true;
+      for (const key of [...timers.keys()]) stopTimer(key);
+      stopWorkspaceFeed();
+      for (const client of workspaceClients) client.end();
+      workspaceClients.clear();
+      await registry.dispose();
     },
   };
 }

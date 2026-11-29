@@ -5,9 +5,11 @@ import type {
   InvestigationAgent,
   LinkNodesInput,
 } from '../src/agent/investigationAgent';
-import { CycleDetectedError, DagValidationError } from '../src/domain/dagValidator';
-import type { GraphStore, NodePatch } from '../src/domain/graphStore';
+import { CycleDetectedError, DagValidationError, VersionConflictError } from '../src/domain/dagValidator';
+import type { GraphStore, MutationOptions, NodePatch } from '../src/domain/graphStore';
 import type { HypothesisStatus, NodeReference } from '../src/domain/types';
+import type { ActorMeta, SessionPresence } from '../src/domain/workspace';
+import { WorkspaceError } from './workspaceRegistry';
 
 /**
  * Domain-only operations exposed to external investigation agents through
@@ -36,6 +38,25 @@ export interface JsonSchema {
 
 export class InvalidRequestError extends Error {
   readonly code = 'INVALID_REQUEST';
+}
+
+/**
+ * A reset was refused because other sessions are working on the same
+ * investigation. Retrying with `force: true` overrides it; agents should
+ * only do that with the user's consent.
+ */
+export class ActiveSessionsError extends Error {
+  readonly code = 'ACTIVE_OTHER_SESSIONS';
+  readonly activeSessions: readonly SessionPresence[];
+
+  constructor(activeSessions: readonly SessionPresence[]) {
+    const who = activeSessions.map((s) => (s.label ? `${s.label} (${s.sessionId})` : s.sessionId)).join(', ');
+    super(
+      `Refusing to reset: other sessions are active on this investigation (${who}). ` +
+        'Ask the user before resetting, then retry with force: true.',
+    );
+    this.activeSessions = activeSessions;
+  }
 }
 
 const typeOf = (value: unknown): string =>
@@ -100,8 +121,13 @@ const str = (description: string, minLength?: number): JsonSchema => ({
 const FIELDS = {
   title: str('Short human-readable title shown on the node.', 1),
   summary: str('One or two sentences explaining the node: what was observed, believed or concluded.'),
-  query: str('Query used to gather or verify this node (PromQL, SQL, LogQL, shell command, ...). Multi-line is fine.'),
-  snippet: str('Raw output excerpt backing the node (log lines, metric samples, stack trace, ...). Multi-line is fine.'),
+  detail: str(
+    'Verification details as Markdown, shown in the node\'s "Verification details" section: the queries you ran and the output you saw in fenced code blocks ' +
+      '(```promql / ```sql / ```log), tables, and images as ![alt](url). Upload screenshots and charts with verigraph_upload_image and paste its markdown here. ' +
+      'Prefer this over the legacy query/snippet fields.',
+  ),
+  query: str('Legacy: query used to gather or verify this node. Prefer a fenced code block in detail.'),
+  snippet: str('Legacy: raw output excerpt backing the node. Prefer a fenced code block in detail.'),
   severity: { type: 'string', enum: SEVERITIES, description: 'Impact of the symptom.' } satisfies JsonSchema,
   source: str('Where this came from, e.g. "Grafana: api-latency", "PagerDuty", "kubectl logs".'),
   status: {
@@ -114,7 +140,14 @@ const FIELDS = {
     type: 'number',
     minimum: 0,
     maximum: 100,
-    description: 'Confidence that the hypothesis is the cause, 0..100 (50 = neutral prior).',
+    description:
+      'Optional legacy score 0..100. Leave it out: express the assessment through status, supporting/refuting evidence and the summary instead of inventing a percentage.',
+  } satisfies JsonSchema,
+  expectedVersion: {
+    type: 'integer',
+    minimum: 0,
+    description:
+      'Optional optimistic-concurrency guard: the graph version you based this change on (from verigraph_get_graph). If the graph has changed since, the write is rejected with VERSION_CONFLICT; re-read and retry. Recommended when other sessions edit the same investigation.',
   } satisfies JsonSchema,
 };
 
@@ -144,7 +177,10 @@ const referencesField = (extra = ''): JsonSchema => ({
 });
 
 const idField = (prefix: string): JsonSchema =>
-  str(`Optional explicit node id. Generated as ${prefix}1, ${prefix}2, ... when omitted.`, 1);
+  str(
+    `Optional explicit node id. Generated as ${prefix}1, ${prefix}2, ... when omitted. Omit it when other sessions share the investigation so ids never collide.`,
+    1,
+  );
 
 // ── Operations ───────────────────────────────────────────────────────────
 
@@ -154,7 +190,13 @@ export interface GraphContext {
   /** Pauses demo playback and aligns the clock before an external write. */
   beforeWrite: () => void;
   /** Clears the graph (emits a `snapshot`). */
-  resetGraph: () => void;
+  resetGraph: (options?: MutationOptions) => void;
+  /** Session the operation is attributed to; writes stay unattributed without it. */
+  actor?: ActorMeta;
+  /** Active sessions other than `actor`; a non-empty result blocks an unforced reset. */
+  otherActiveSessions?: () => readonly SessionPresence[];
+  /** Records the actor's presence; called for every read and write. */
+  recordActivity?: () => void;
 }
 
 export interface GraphOperation {
@@ -163,10 +205,18 @@ export interface GraphOperation {
   description: string;
   inputSchema: JsonSchema;
   write: boolean;
+  /** Runs before `beforeWrite`, so a refused operation has no side effects. */
+  precheck?: (ctx: GraphContext, input: Record<string, unknown>) => void;
   run: (ctx: GraphContext, input: Record<string, unknown>) => Record<string, unknown>;
 }
 
-const objectSchema = (properties: Record<string, JsonSchema>, required: string[] = [], extra: Partial<JsonSchema> = {}): JsonSchema => ({
+/** Agent whose writes are attributed to the context's actor. */
+const agentOf = (ctx: GraphContext): InvestigationAgent => (ctx.actor ? ctx.agent.withActor(ctx.actor) : ctx.agent);
+
+const versionGuard = (input: Record<string, unknown>): MutationOptions =>
+  typeof input.expectedVersion === 'number' ? { expectedVersion: input.expectedVersion } : {};
+
+export const objectSchema = (properties: Record<string, JsonSchema>, required: string[] = [], extra: Partial<JsonSchema> = {}): JsonSchema => ({
   type: 'object',
   properties,
   required,
@@ -185,11 +235,23 @@ export const GRAPH_OPERATIONS = [
   },
   {
     name: 'verigraph_reset_graph',
-    description: 'Clear the whole graph to start a new investigation. Open Verigraph browser tabs update live.',
-    inputSchema: objectSchema({}),
+    description:
+      'Clear the whole graph of the current investigation. Open Verigraph browser tabs update live. ' +
+      'Refused with ACTIVE_OTHER_SESSIONS while other sessions are working on the same investigation; only pass force: true after the user agreed to wipe their work.',
+    inputSchema: objectSchema({
+      force: {
+        type: 'boolean',
+        description: 'Reset even though other sessions are active on this investigation. Requires the user\'s consent.',
+      },
+    }),
     write: true,
+    precheck: (ctx, input) => {
+      if (input.force === true) return;
+      const others = ctx.otherActiveSessions?.() ?? [];
+      if (others.length > 0) throw new ActiveSessionsError(others);
+    },
     run: (ctx) => {
-      ctx.resetGraph();
+      ctx.resetGraph(ctx.actor ? { actor: ctx.actor } : {});
       return { graph: ctx.store.getGraph() };
     },
   },
@@ -204,6 +266,7 @@ export const GRAPH_OPERATIONS = [
         severity: FIELDS.severity,
         source: FIELDS.source,
         summary: FIELDS.summary,
+        detail: FIELDS.detail,
         query: FIELDS.query,
         snippet: FIELDS.snippet,
         references: referencesField(),
@@ -211,7 +274,7 @@ export const GRAPH_OPERATIONS = [
       ['title'],
     ),
     write: true,
-    run: ({ agent }, input) => ({ node: agent.addSymptom(input as unknown as AddSymptomInput) }),
+    run: (ctx, input) => ({ node: agentOf(ctx).addSymptom(input as unknown as AddSymptomInput) }),
   },
   {
     name: 'verigraph_add_hypothesis',
@@ -222,8 +285,9 @@ export const GRAPH_OPERATIONS = [
         id: idField('H'),
         title: FIELDS.title,
         status: { ...FIELDS.status, description: `${FIELDS.status.description} Defaults to pending.` },
-        confidence: { ...FIELDS.confidence, description: `${FIELDS.confidence.description} Defaults to 50.` },
+        confidence: { ...FIELDS.confidence, description: `${FIELDS.confidence.description} Stored as 50 when omitted.` },
         summary: FIELDS.summary,
+        detail: FIELDS.detail,
         query: FIELDS.query,
         snippet: FIELDS.snippet,
         references: referencesField(),
@@ -243,7 +307,7 @@ export const GRAPH_OPERATIONS = [
       ['title'],
     ),
     write: true,
-    run: ({ agent }, input) => ({ node: agent.addHypothesis(input as unknown as AddHypothesisInput) }),
+    run: (ctx, input) => ({ node: agentOf(ctx).addHypothesis(input as unknown as AddHypothesisInput) }),
   },
   {
     name: 'verigraph_add_evidence',
@@ -255,6 +319,7 @@ export const GRAPH_OPERATIONS = [
         title: FIELDS.title,
         source: FIELDS.source,
         summary: FIELDS.summary,
+        detail: FIELDS.detail,
         query: FIELDS.query,
         snippet: FIELDS.snippet,
         references: referencesField(),
@@ -274,63 +339,75 @@ export const GRAPH_OPERATIONS = [
       ['title'],
     ),
     write: true,
-    run: ({ agent }, input) => ({ node: agent.addEvidence(input as unknown as AddEvidenceInput) }),
+    run: (ctx, input) => ({ node: agentOf(ctx).addEvidence(input as unknown as AddEvidenceInput) }),
   },
   {
     name: 'verigraph_update_hypothesis_status',
     description:
-      'Transition a hypothesis status (pending | investigating | validated | invalidated | inconclusive), optionally revising confidence and summary in the same event.',
+      'Transition a hypothesis status (pending | investigating | validated | invalidated | inconclusive), optionally revising its summary, verification detail and references in the same event.',
     inputSchema: objectSchema(
       {
         id: str('Hypothesis id, e.g. "H1".', 1),
         status: FIELDS.status,
         confidence: FIELDS.confidence,
         summary: str('Conclusion or current reasoning for this status. Omit to keep the current summary.'),
+        detail: { ...FIELDS.detail, description: `${FIELDS.detail.description} Replaces the current details; omit to keep them.` },
         references: referencesField(
           ' Replaces the existing list; omit to keep it. When validating or invalidating, cite the sources that settled the verdict.',
         ),
+        expectedVersion: FIELDS.expectedVersion,
       },
       ['id', 'status'],
     ),
     write: true,
-    run: ({ agent }, input) => ({
-      node: agent.updateHypothesisStatus(input.id as string, input.status as HypothesisStatus, {
-        confidence: input.confidence as number | undefined,
-        summary: input.summary as string | undefined,
-        references: input.references as NodeReference[] | undefined,
-      }),
+    run: (ctx, input) => ({
+      node: agentOf(ctx).updateHypothesisStatus(
+        input.id as string,
+        input.status as HypothesisStatus,
+        {
+          confidence: input.confidence as number | undefined,
+          summary: input.summary as string | undefined,
+          detail: input.detail as string | undefined,
+          references: input.references as NodeReference[] | undefined,
+        },
+        versionGuard(input),
+      ),
     }),
   },
   {
     name: 'verigraph_update_node',
     description:
-      'Edit content fields of an existing node without changing hypothesis status: title, summary, query, snippet, references; confidence (hypotheses only); severity (symptoms only); source (symptoms and evidence).',
+      'Edit content fields of an existing node without changing hypothesis status: title, summary, detail (Markdown verification details), references, legacy query/snippet; severity (symptoms only); source (symptoms and evidence); optional legacy confidence (hypotheses only).',
     inputSchema: objectSchema(
       {
         id: str('Node id, e.g. "H1", "S2", "E3".', 1),
         title: FIELDS.title,
         summary: FIELDS.summary,
+        detail: FIELDS.detail,
         query: FIELDS.query,
         snippet: FIELDS.snippet,
         confidence: { ...FIELDS.confidence, description: `${FIELDS.confidence.description} Hypotheses only.` },
         severity: { ...FIELDS.severity, description: 'Symptoms only.' },
         source: { ...FIELDS.source, description: `${FIELDS.source.description} Symptoms and evidence only.` },
         references: referencesField(' Replaces the existing list (send the full list, including sources to keep); [] clears it.'),
+        expectedVersion: FIELDS.expectedVersion,
       },
       ['id'],
       { minProperties: 2 },
     ),
     write: true,
-    run: ({ agent, store }, input) => {
-      const { id, ...patch } = input as unknown as { id: string } & NodePatch;
-      const node = store.getNode(id);
+    run: (ctx, input) => {
+      const { id, expectedVersion: _guard, ...patch } = input as unknown as { id: string; expectedVersion?: number } & NodePatch;
+      const agent = agentOf(ctx);
+      const options = versionGuard(input);
+      const node = ctx.store.getNode(id);
       const assessmentOnly = Object.keys(patch).every((k) =>
-        ['confidence', 'summary', 'query', 'snippet', 'references'].includes(k),
+        ['confidence', 'summary', 'detail', 'query', 'snippet', 'references'].includes(k),
       );
       if (node?.kind === 'hypothesis' && patch.confidence !== undefined && assessmentOnly) {
-        return { node: agent.updateHypothesisAssessment(id, patch) };
+        return { node: agent.updateHypothesisAssessment(id, patch, options) };
       }
-      return { node: agent.updateNode(id, patch) };
+      return { node: agent.updateNode(id, patch, options) };
     },
   },
   {
@@ -344,19 +421,23 @@ export const GRAPH_OPERATIONS = [
         relation: { type: 'string', enum: RELATIONS, description: 'Edge relation; must match the endpoint kinds.' },
         label: str('Optional edge label.'),
         id: str('Optional explicit edge id. Generated as "<source>-<relation>-<target>" when omitted.', 1),
+        expectedVersion: FIELDS.expectedVersion,
       },
       ['source', 'target', 'relation'],
     ),
     write: true,
-    run: ({ agent }, input) => ({ edge: agent.linkNodes(input as unknown as LinkNodesInput) }),
+    run: (ctx, input) => {
+      const { expectedVersion: _guard, ...link } = input;
+      return { edge: agentOf(ctx).linkNodes(link as unknown as LinkNodesInput, versionGuard(input)) };
+    },
   },
   {
     name: 'verigraph_unlink_nodes',
     description: 'Remove one edge by id (see verigraph_get_graph for edge ids).',
-    inputSchema: objectSchema({ edgeId: str('Edge id to remove.', 1) }, ['edgeId']),
+    inputSchema: objectSchema({ edgeId: str('Edge id to remove.', 1), expectedVersion: FIELDS.expectedVersion }, ['edgeId']),
     write: true,
-    run: ({ agent }, input) => {
-      agent.unlinkNodes(input.edgeId as string);
+    run: (ctx, input) => {
+      agentOf(ctx).unlinkNodes(input.edgeId as string, versionGuard(input));
       return { edgeId: input.edgeId };
     },
   },
@@ -370,19 +451,35 @@ export function findOperation(name: string): GraphOperation | undefined {
   return OPERATIONS_BY_NAME.get(name);
 }
 
-/** Validates input, pauses playback for writes and runs the operation. */
+/**
+ * Validates input, records the actor's presence, pauses playback for
+ * writes and runs the operation.
+ */
 export function runOperation(ctx: GraphContext, name: GraphOperationName, input: unknown): Record<string, unknown> {
   const op = OPERATIONS_BY_NAME.get(name)!;
   validateInput(op.inputSchema, input ?? {});
+  const args = (input ?? {}) as Record<string, unknown>;
+  op.precheck?.(ctx, args);
+  ctx.recordActivity?.();
   if (op.write) ctx.beforeWrite();
-  return op.run(ctx, (input ?? {}) as Record<string, unknown>);
+  return op.run(ctx, args);
 }
 
 // ── Error mapping ────────────────────────────────────────────────────────
 
 export interface GraphErrorBody {
-  error: { code: string; message: string; cyclePath?: string[]; details?: unknown };
+  error: {
+    code: string;
+    message: string;
+    cyclePath?: string[];
+    details?: unknown;
+    expectedVersion?: number;
+    currentVersion?: number;
+    activeSessions?: readonly SessionPresence[];
+  };
 }
+
+const WORKSPACE_ERROR_STATUS = { NOT_FOUND: 404, CONFLICT: 409, INVALID_INPUT: 400 } as const;
 
 /** Maps domain/validation errors to an HTTP status and body; null for unexpected errors. */
 export function describeGraphError(error: unknown): { status: number; body: GraphErrorBody } | null {
@@ -394,6 +491,25 @@ export function describeGraphError(error: unknown): { status: number; body: Grap
   }
   if (error instanceof InvalidRequestError) {
     return { status: 400, body: { error: { code: error.code, message: error.message } } };
+  }
+  if (error instanceof VersionConflictError) {
+    return {
+      status: 409,
+      body: {
+        error: {
+          code: error.code,
+          message: error.message,
+          expectedVersion: error.expectedVersion,
+          currentVersion: error.currentVersion,
+        },
+      },
+    };
+  }
+  if (error instanceof ActiveSessionsError) {
+    return { status: 409, body: { error: { code: error.code, message: error.message, activeSessions: error.activeSessions } } };
+  }
+  if (error instanceof WorkspaceError) {
+    return { status: WORKSPACE_ERROR_STATUS[error.code], body: { error: { code: error.code, message: error.message } } };
   }
   return null;
 }

@@ -10,6 +10,7 @@ import {
   type NodeKind,
   type NodeReference,
 } from './types';
+import type { ActorMeta } from './workspace';
 
 /**
  * Pure integrity rules for the Hypothesis DAG.
@@ -29,6 +30,7 @@ export type DagValidationCode =
   | 'CONFIDENCE_OUT_OF_RANGE'
   | 'INVALID_PATCH'
   | 'INVALID_REFERENCE'
+  | 'INVALID_ACTOR'
   | 'DUPLICATE_EDGE_ID'
   | 'EDGE_ID_MISMATCH'
   | 'EDGE_NOT_FOUND'
@@ -67,6 +69,24 @@ export class CycleDetectedError extends DagValidationError {
     super('CYCLE_DETECTED', `Cycle detected: ${cyclePath.join(' -> ')}`, details);
     this.name = 'CycleDetectedError';
     this.cyclePath = cyclePath;
+  }
+}
+
+/**
+ * Thrown when a write carries `expectedVersion` and the graph has moved on.
+ * Not a `DagValidationError`: the write itself may be valid, it was just
+ * based on a stale view of the graph.
+ */
+export class VersionConflictError extends Error {
+  readonly code = 'VERSION_CONFLICT' as const;
+  readonly expectedVersion: number;
+  readonly currentVersion: number;
+
+  constructor(expectedVersion: number, currentVersion: number) {
+    super(`Version conflict: expected graph version ${expectedVersion}, current version is ${currentVersion}`);
+    this.name = 'VersionConflictError';
+    this.expectedVersion = expectedVersion;
+    this.currentVersion = currentVersion;
   }
 }
 
@@ -248,6 +268,38 @@ export function validateReferences(references: unknown, nodeId?: string): DagVal
   return errors;
 }
 
+/**
+ * Checks an optional `ActorMeta`: an object whose `sessionId` is a non-blank
+ * string and whose `label`, when present, is a string. `field` names the
+ * property in error messages (e.g. `createdBy`).
+ */
+export function validateActor(
+  actor: unknown,
+  field = 'actor',
+  details: DagValidationDetails = {},
+): DagValidationError | null {
+  if (actor === undefined) return null;
+  const at = details.nodeId ?? details.edgeId;
+  const on = at ? ` on ${at}` : '';
+  if (typeof actor !== 'object' || actor === null || Array.isArray(actor)) {
+    return new DagValidationError('INVALID_ACTOR', `${field} must be an object with a sessionId${on}`, {
+      ...details,
+      value: actor,
+    });
+  }
+  const { sessionId, label } = actor as Partial<Record<keyof ActorMeta, unknown>>;
+  if (typeof sessionId !== 'string' || sessionId.trim().length === 0) {
+    return new DagValidationError('INVALID_ACTOR', `${field}.sessionId must be a non-empty string${on}`, {
+      ...details,
+      value: sessionId,
+    });
+  }
+  if (label !== undefined && typeof label !== 'string') {
+    return new DagValidationError('INVALID_ACTOR', `${field}.label must be a string${on}`, { ...details, value: label });
+  }
+  return null;
+}
+
 /** Field-level checks that do not depend on the rest of the graph. */
 export function validateNode(node: GraphNode): DagValidationError[] {
   const errors: DagValidationError[] = [];
@@ -260,7 +312,19 @@ export function validateNode(node: GraphNode): DagValidationError[] {
     );
     return errors;
   }
+  for (const field of ['summary', 'detail', 'query', 'snippet'] as const) {
+    const value: unknown = node[field];
+    if (value !== undefined && typeof value !== 'string') {
+      errors.push(
+        new DagValidationError('INVALID_PATCH', `${field} must be a string on ${node.id}`, { nodeId: node.id, value }),
+      );
+    }
+  }
   errors.push(...validateReferences(node.references, node.id));
+  for (const field of ['createdBy', 'updatedBy'] as const) {
+    const actorError = validateActor(node[field], field, { nodeId: node.id });
+    if (actorError) errors.push(actorError);
+  }
   if (node.kind === 'hypothesis') {
     if (!(HYPOTHESIS_STATUSES as readonly string[]).includes(node.status)) {
       errors.push(
@@ -304,6 +368,8 @@ function validateEdgeShape(
   }
 
   const errors: DagValidationError[] = [];
+  const actorError = validateActor(edge.createdBy, 'createdBy', details);
+  if (actorError) errors.push(actorError);
   const sourceNode = nodes[edge.source];
   const targetNode = nodes[edge.target];
   for (const [end, id, node] of [

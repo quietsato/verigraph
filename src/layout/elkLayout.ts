@@ -11,9 +11,77 @@ export type { LayoutDirection };
  */
 export const NODE_SIZE: Record<NodeKind, { width: number; height: number }> = {
   symptom: { width: 268, height: 108 },
-  hypothesis: { width: 288, height: 122 },
+  hypothesis: { width: 288, height: 116 },
   evidence: { width: 276, height: 108 },
 };
+
+export interface NodeSize {
+  width: number;
+  height: number;
+}
+
+/** One attached evidence row inside a hypothesis card (single-line baseline). */
+export const EVIDENCE_ROW_HEIGHT = 26;
+/** Line height of a wrapped attached evidence title inside `.attached-evidence-row`. */
+export const EVIDENCE_LINE_HEIGHT = 17;
+/** Vertical padding per `.attached-evidence-row`. */
+export const EVIDENCE_ROW_VERTICAL_PADDING = 10;
+/** Drawer chrome around the rows: border plus vertical padding, minus the card padding it absorbs. */
+export const EVIDENCE_SECTION_PADDING = 14;
+
+/** Estimates rendered visual width (in px) for mixed CJK/ASCII text at a given font size. */
+function estimateTextWidthPx(text: string, fontSize: number): number {
+  const fullWidth = fontSize * 1.02;
+  const asciiWidth = fontSize * 0.58;
+  let width = 0;
+  for (const ch of text) {
+    width += ch.charCodeAt(0) > 0x2e7f ? fullWidth : asciiWidth;
+  }
+  return width;
+}
+
+/** Estimates height of one wrapped attached evidence row inside a 288px hypothesis card. */
+export function estimateEvidenceRowHeight(title: string, shared: boolean): number {
+  // 288px card - padding - mark(14) - id(~22) - gaps - optional shared badge(~44)
+  const availableWidth = shared ? 160 : 196;
+  const lines = Math.max(1, Math.ceil(estimateTextWidthPx(title, 11.5) / availableWidth));
+  return lines * EVIDENCE_LINE_HEIGHT + EVIDENCE_ROW_VERTICAL_PADDING;
+}
+
+/** Estimates extra vertical height needed when a node's own title wraps beyond 2 lines. */
+function extraTitleHeight(node: GraphNode): number {
+  const cardWidth = NODE_SIZE[node.kind].width;
+  const availableWidth = cardWidth - 30;
+  const fontSize = node.kind === 'evidence' ? 12.5 : 13;
+  // Slightly conservative factor for Japanese phrase-boundary (`word-break: auto-phrase`) wrapping.
+  const lines = Math.max(1, Math.ceil((estimateTextWidthPx(node.title, fontSize) * 1.12) / availableWidth));
+  return lines > 2 ? (lines - 2) * 20 : 0;
+}
+
+/** Height of a hypothesis card that hosts `attachedCount` single-line evidence rows. */
+export function hypothesisHeight(attachedCount: number): number {
+  const base = NODE_SIZE.hypothesis.height;
+  return attachedCount > 0 ? base + attachedCount * EVIDENCE_ROW_HEIGHT + EVIDENCE_SECTION_PADDING : base;
+}
+
+/** Computes accurate ELK size for any node, accounting for wrapped titles and attached evidence rows. */
+export function estimateNodeSize(
+  node: GraphNode,
+  attachedRows: readonly { title: string; shared: boolean }[] = [],
+): NodeSize {
+  const base = NODE_SIZE[node.kind];
+  let height = base.height + extraTitleHeight(node);
+  if (node.kind === 'hypothesis' && attachedRows.length > 0) {
+    const rowsHeight = attachedRows.reduce((sum, r) => sum + estimateEvidenceRowHeight(r.title, r.shared), 0);
+    height += rowsHeight + EVIDENCE_SECTION_PADDING + 8;
+  }
+  return { width: base.width, height };
+}
+
+/** Rendered size of a node; `sizes` overrides the per-kind default (e.g. taller hypothesis cards). */
+export function nodeSize(node: GraphNode, sizes?: Readonly<Record<string, NodeSize>>): NodeSize {
+  return sizes?.[node.id] ?? NODE_SIZE[node.kind];
+}
 
 export interface Point {
   x: number;
@@ -49,17 +117,18 @@ const BASE_OPTIONS: Record<string, string> = {
   'elk.layered.crossingMinimization.greedySwitch.type': 'TWO_SIDED',
   'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
   'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',
-  'elk.layered.spacing.edgeNodeBetweenLayers': '40',
-  'elk.spacing.nodeNode': '44',
-  'elk.spacing.edgeNode': '30',
-  'elk.spacing.edgeEdge': '18',
-  'elk.padding': '[top=24,left=24,bottom=24,right=24]',
+  'elk.layered.spacing.edgeNodeBetweenLayers': '56',
+  'elk.spacing.nodeNode': '72',
+  'elk.spacing.edgeNode': '44',
+  'elk.spacing.edgeEdge': '24',
+  'elk.padding': '[top=36,left=36,bottom=36,right=36]',
 };
 
 export async function computeElkLayout(
   nodes: readonly GraphNode[],
   edges: readonly GraphEdge[],
   direction: LayoutDirection,
+  sizes?: Readonly<Record<string, NodeSize>>,
 ): Promise<LayoutResult> {
   const nodeIds = new Set(nodes.map((n) => n.id));
 
@@ -69,9 +138,9 @@ export async function computeElkLayout(
       ...BASE_OPTIONS,
       'elk.direction': direction,
       // Horizontal layouts need extra room between layers for edge labels.
-      'elk.layered.spacing.nodeNodeBetweenLayers': direction === 'RIGHT' ? '150' : '96',
+      'elk.layered.spacing.nodeNodeBetweenLayers': direction === 'RIGHT' ? '200' : '132',
     },
-    children: nodes.map((n) => ({ id: n.id, ...NODE_SIZE[n.kind] })),
+    children: nodes.map((n) => ({ id: n.id, ...nodeSize(n, sizes) })),
     edges: edges
       .filter((e) => nodeIds.has(e.source) && nodeIds.has(e.target))
       .map((e) => {

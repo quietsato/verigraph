@@ -1,11 +1,12 @@
-import { RotateCcw, Search, X } from 'lucide-react';
+import { ChevronDown, RotateCcw, Search, Users, X } from 'lucide-react';
 import {
   HYPOTHESIS_STATUSES,
   NODE_KINDS,
   type HypothesisStatus,
   type NodeKind,
 } from '../domain/types';
-import { isDefaultFilter, type GraphFilter, type GraphStats } from '../graph/filter';
+import type { ActorMeta } from '../domain/workspace';
+import { actorLabel, isDefaultFilter, type GraphFilter, type GraphStats } from '../graph/filter';
 import { useI18n } from '../i18n/I18nContext';
 import { KIND_META } from './presentation';
 
@@ -13,12 +14,14 @@ interface FilterBarProps {
   filter: GraphFilter;
   stats: GraphStats;
   visibleCount: number;
+  /** Sessions that wrote nodes in this graph; the session filter only appears for two or more. */
+  sessions: readonly ActorMeta[];
   onFilterChange: (filter: GraphFilter) => void;
   onReset: () => void;
 }
 
 /** Row 2: what to show. Viewport controls (fit, direction) live on the canvas. */
-export function FilterBar({ filter, stats, visibleCount, onFilterChange, onReset }: FilterBarProps) {
+export function FilterBar({ filter, stats, visibleCount, sessions, onFilterChange, onReset }: FilterBarProps) {
   const { t } = useI18n();
   const toggleStatus = (status: HypothesisStatus) =>
     onFilterChange({ ...filter, statuses: { ...filter.statuses, [status]: !filter.statuses[status] } });
@@ -96,6 +99,28 @@ export function FilterBar({ filter, stats, visibleCount, onFilterChange, onReset
           );
         })}
       </div>
+
+      {(sessions.length >= 2 || filter.sessionId !== null) && (
+        <>
+          <span className="bar-sep" aria-hidden />
+          <label className={`session-select ${filter.sessionId !== null ? 'is-filtered' : ''}`} title={t.filter.session}>
+            <Users size={12} aria-hidden />
+            <span className="visually-hidden">{t.filter.session}</span>
+            <select
+              value={filter.sessionId ?? ''}
+              onChange={(e) => onFilterChange({ ...filter, sessionId: e.target.value || null })}
+            >
+              <option value="">{t.filter.allSessions}</option>
+              {sessions.map((actor) => (
+                <option key={actor.sessionId} value={actor.sessionId}>
+                  {actorLabel(actor)}
+                </option>
+              ))}
+            </select>
+            <ChevronDown size={11} aria-hidden />
+          </label>
+        </>
+      )}
 
       <div className="bar-spacer" />
 

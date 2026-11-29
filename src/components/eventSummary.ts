@@ -32,9 +32,9 @@ export function summarizeEvent(
       return { text: `${nodeId} · ${fields.length > 0 ? fields.join(', ') : t.events.updated}`, nodeId };
     }
     case 'status_changed': {
-      const { hypothesisId, previousStatus, status, confidence } = event.payload;
+      const { hypothesisId, previousStatus, status } = event.payload;
       return {
-        text: `${hypothesisId} · ${t.status[previousStatus]} → ${t.status[status]} · ${confidence}%`,
+        text: `${hypothesisId} · ${t.status[previousStatus]} → ${t.status[status]}`,
         nodeId: hypothesisId,
       };
     }

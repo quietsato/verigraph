@@ -1,9 +1,37 @@
-import { memo } from 'react';
+import { createContext, memo, useContext, type MouseEvent } from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import type { GraphNode, HypothesisNode, Severity } from '../domain/types';
 import { HANDLE_IDS, type LayoutDirection } from '../graph/direction';
+import type { AttachedEvidence } from '../graph/evidence';
+import type { EvidenceCounts } from '../graph/filter';
 import { useI18n } from '../i18n/I18nContext';
 import { KIND_META, nodeSource } from './presentation';
+
+export interface EvidenceInteraction {
+  /** Evidence row to emphasize everywhere it appears (hovered, else selected). */
+  activeEvidenceId: string | null;
+  selectedId: string | null;
+  onSelect: (id: string) => void;
+  onHover: (id: string | null) => void;
+}
+
+/**
+ * Carried via context instead of `node.data` so hovering an attached evidence
+ * row never rebuilds React Flow's `nodes` array or triggers re-measurement.
+ */
+export const EvidenceInteractionContext = createContext<EvidenceInteraction | undefined>(undefined);
+
+/** Opens and closes the canvas node preview. The value is stable, so hovering never re-renders cards. */
+export interface CanvasHover {
+  enter: (nodeId: string, anchor: HTMLElement) => void;
+  leave: () => void;
+  close: () => void;
+}
+
+export const CanvasHoverContext = createContext<CanvasHover | undefined>(undefined);
+
+/** The React Flow wrapper of the card that hosts `el`. */
+const hostCard = (el: HTMLElement): HTMLElement | null => el.closest<HTMLElement>('.react-flow__node');
 
 export type DagNodeData = {
   node: GraphNode;
@@ -12,6 +40,10 @@ export type DagNodeData = {
   related: boolean;
   /** Set briefly after a jump; a new value restarts the focus pulse. */
   pulse?: number;
+  /** Grounded `supports` / `refutes` counts over the whole graph (hypotheses only). */
+  evidence?: EvidenceCounts;
+  /** Evidence folded into this hypothesis card, in attached mode. */
+  attached?: readonly AttachedEvidence[];
 };
 
 export type DagFlowNode = Node<DagNodeData, 'dag'>;
@@ -36,29 +68,108 @@ export function SeverityBadge({ severity }: { severity: Severity }) {
   );
 }
 
-/** `node` is the canvas card, `hero` the inspector conclusion card, `default` the preview popover. */
-export function ConfidenceBar({ value, size = 'default' }: { value: number; size?: 'default' | 'node' | 'hero' }) {
+/**
+ * Grounded evidence counts: how many recorded `supports` / `refutes` edges
+ * target the hypothesis. Zero counts are omitted; no evidence reads as a quiet note.
+ */
+export function EvidenceCountPills({ counts, size = 'default' }: { counts: EvidenceCounts; size?: 'default' | 'hero' }) {
   const { t } = useI18n();
-  const pct = Math.max(0, Math.min(100, Math.round(value)));
+  if (counts.supports === 0 && counts.refutes === 0) {
+    return <span className={`evidence-counts evidence-counts-${size} is-empty`}>{t.evidence.noEvidence}</span>;
+  }
   return (
-    <div className={`confidence confidence-${size}`} title={t.confidenceTitle(pct)}>
-      <div className="confidence-track">
-        <div className="confidence-fill" style={{ width: `${pct}%` }} />
-      </div>
-      <span className="confidence-value">
-        {pct}
-        <span className="confidence-unit">%</span>
-      </span>
-    </div>
+    <span
+      className={`evidence-counts evidence-counts-${size}`}
+      title={t.evidence.evidenceCounts(counts.supports, counts.refutes)}
+    >
+      {counts.supports > 0 && (
+        <span className="evidence-count relation-supports">
+          <span className="evidence-count-mark" aria-hidden />
+          {t.evidence.supportingCount(counts.supports)}
+        </span>
+      )}
+      {counts.refutes > 0 && (
+        <span className="evidence-count relation-refutes">
+          <span className="evidence-count-mark" aria-hidden />
+          {t.evidence.refutingCount(counts.refutes)}
+        </span>
+      )}
+    </span>
+  );
+}
+
+function AttachedEvidenceList({
+  hostId,
+  rows,
+  interaction,
+}: {
+  hostId: string;
+  rows: readonly AttachedEvidence[];
+  interaction: EvidenceInteraction | undefined;
+}) {
+  const { t } = useI18n();
+  const hover = useContext(CanvasHoverContext);
+  return (
+    <ul className="attached-evidence" aria-label={t.evidence.attachedList}>
+      {rows.map(({ evidence, relation, hostCount }) => {
+        const active = interaction?.activeEvidenceId === evidence.id;
+        const selected = interaction?.selectedId === evidence.id;
+        const select = (e: MouseEvent) => {
+          // The row selects the evidence, not the hosting hypothesis card.
+          e.stopPropagation();
+          hover?.close();
+          interaction?.onSelect(evidence.id);
+        };
+        return (
+          <li key={evidence.id}>
+            <button
+              type="button"
+              className={`attached-evidence-row relation-${relation} ${active ? 'is-active' : ''} ${selected ? 'is-selected' : ''}`}
+              onClick={select}
+              onMouseEnter={(e) => {
+                interaction?.onHover(evidence.id);
+                hover?.enter(evidence.id, e.currentTarget);
+              }}
+              onMouseLeave={(e) => {
+                interaction?.onHover(null);
+                // Back on the card, its own preview returns; leaving the card too closes it.
+                const card = hostCard(e.currentTarget);
+                if (card) hover?.enter(hostId, card);
+              }}
+              onFocus={() => interaction?.onHover(evidence.id)}
+              onBlur={() => interaction?.onHover(null)}
+              aria-label={`${t.evidence[relation]} ${evidence.id} ${evidence.title}`}
+              aria-pressed={selected}
+            >
+              <span className="attached-evidence-mark" aria-hidden>
+                {relation === 'supports' ? '+' : '−'}
+              </span>
+              <span className="attached-evidence-id">{evidence.id}</span>
+              <span className="attached-evidence-title">{evidence.title}</span>
+              {hostCount > 1 && (
+                <span className="attached-evidence-shared" title={t.evidence.sharedHypsTitle(hostCount)}>
+                  {t.evidence.sharedHyps(hostCount)}
+                </span>
+              )}
+            </button>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
 function DagNodeComponent({ data, selected }: NodeProps<DagFlowNode>) {
-  const { node, direction, related, pulse } = data;
+  const { node, direction, related, pulse, evidence, attached } = data;
+  const interaction = useContext(EvidenceInteractionContext);
   const { t } = useI18n();
   const meta = KIND_META[node.kind];
   const Icon = meta.icon;
   const source = nodeSource(node);
+  const hostsActive =
+    attached !== undefined &&
+    interaction?.activeEvidenceId != null &&
+    attached.some((a) => a.evidence.id === interaction.activeEvidenceId);
 
   const classes = [
     'dag-node',
@@ -67,12 +178,13 @@ function DagNodeComponent({ data, selected }: NodeProps<DagFlowNode>) {
     node.kind === 'symptom' && node.severity ? `severity-${node.severity}` : '',
     selected ? 'is-selected' : '',
     related ? 'is-related' : '',
+    hostsActive ? 'hosts-active-evidence' : '',
+    attached && attached.length > 0 ? 'has-attached' : '',
   ]
     .filter(Boolean)
     .join(' ');
 
-  const handleClass = (dir: LayoutDirection) =>
-    `dag-handle ${dir === direction ? 'is-active' : 'is-inactive'}`;
+  const handleClass = (dir: LayoutDirection) => `dag-handle ${dir === direction ? 'is-active' : 'is-inactive'}`;
 
   return (
     <div className={classes}>
@@ -103,19 +215,20 @@ function DagNodeComponent({ data, selected }: NodeProps<DagFlowNode>) {
         {node.kind === 'hypothesis' && <StatusBadge status={node.status} />}
       </div>
 
-      <div className="dag-node-title" title={node.title}>
-        {node.title}
-      </div>
+      {/* The hover preview shows the full title and summary, so no native tooltip here. */}
+      <div className="dag-node-title">{node.title}</div>
 
       <div className="dag-node-footer">
         {node.kind === 'hypothesis' ? (
-          <ConfidenceBar value={node.confidence} size="node" />
+          <EvidenceCountPills counts={evidence ?? { supports: 0, refutes: 0 }} />
         ) : source ? (
           <span className="source-tag" title={source}>
             {source}
           </span>
         ) : null}
       </div>
+
+      {attached && attached.length > 0 && <AttachedEvidenceList hostId={node.id} rows={attached} interaction={interaction} />}
 
       <Handle
         id={HANDLE_IDS.RIGHT.source}

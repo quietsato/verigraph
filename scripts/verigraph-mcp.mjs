@@ -8,13 +8,37 @@
 // Zero dependencies; Node 20+. Logs go to stderr only.
 //
 //   VERIGRAPH_URL=http://127.0.0.1:5173 node scripts/verigraph-mcp.mjs
+//
+// Optional environment:
+//   VERIGRAPH_SESSION        Session id this process writes as (default: mcp-<random>)
+//   VERIGRAPH_ACTOR          Human-readable session label, e.g. "claude-db"
+//   VERIGRAPH_PROJECT        Project to target by default
+//   VERIGRAPH_INVESTIGATION  Investigation (within the project) to target by default
+//
+// The `Mcp-Session-Id` returned by `initialize` is sent on every later
+// request, so the investigation chosen with `verigraph_open_investigation`
+// stays selected for the life of this process.
 
+import { randomUUID } from 'node:crypto';
 import { createInterface } from 'node:readline';
 
 const DEFAULT_URLS = ['http://127.0.0.1:5173', 'http://localhost:5173'];
 const candidates = process.env.VERIGRAPH_URL ? [process.env.VERIGRAPH_URL.replace(/\/+$/, '')] : DEFAULT_URLS;
 let activeBase = candidates[0];
-let sessionId = null;
+let mcpSessionId = null;
+
+const env = (name) => process.env[name]?.trim() || undefined;
+const verigraphSession = env('VERIGRAPH_SESSION') ?? `mcp-${randomUUID().slice(0, 8)}`;
+const fixedHeaders = { 'X-Verigraph-Session': verigraphSession };
+for (const [name, header] of [
+  ['VERIGRAPH_ACTOR', 'X-Verigraph-Actor'],
+  ['VERIGRAPH_PROJECT', 'X-Verigraph-Project'],
+  ['VERIGRAPH_INVESTIGATION', 'X-Verigraph-Investigation'],
+]) {
+  const value = env(name);
+  // Header values must be Latin-1; the server decodes percent-encoded labels.
+  if (value) fixedHeaders[header] = /^[\x20-\x7E]*$/.test(value) ? value : encodeURIComponent(value);
+}
 
 const log = (message) => process.stderr.write(`[verigraph-mcp] ${message}\n`);
 const write = (message) => process.stdout.write(`${JSON.stringify(message)}\n`);
@@ -24,8 +48,8 @@ const unreachableMessage = () =>
   'Start it with `npm run dev` in the verigraph repository (or set VERIGRAPH_URL), then retry.';
 
 async function post(base, body) {
-  const headers = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' };
-  if (sessionId) headers['Mcp-Session-Id'] = sessionId;
+  const headers = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...fixedHeaders };
+  if (mcpSessionId) headers['Mcp-Session-Id'] = mcpSessionId;
   return fetch(`${base}/mcp`, { method: 'POST', headers, body });
 }
 
@@ -94,7 +118,7 @@ async function handleLine(line) {
   }
 
   const newSession = res.headers.get('mcp-session-id');
-  if (newSession) sessionId = newSession;
+  if (newSession) mcpSessionId = newSession;
   const text = await res.text();
   if (res.status === 202 || !text.trim()) return;
 

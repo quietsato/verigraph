@@ -1,4 +1,5 @@
 import type { InvestigationPhase, ScenarioProgress } from '../agent/scenarioRunner';
+import type { InvestigationStatus, InvestigationSummary, ProjectMeta } from '../domain/workspace';
 
 /**
  * Wire contract between the localhost SSE server (`server/`) and the browser
@@ -17,6 +18,141 @@ export const API_PATHS = {
 } as const;
 
 export const DEFAULT_PLAYBACK_INTERVAL_MS = 900;
+
+// ── Multi-project workspace ──────────────────────────────────────────────
+
+/** Fixed workspace-level endpoints. */
+export const WORKSPACE_API_PATHS = {
+  /** Meta stream: one `workspaces` frame on connect, then one per change. */
+  events: '/api/workspaces/events',
+  projects: '/api/projects',
+} as const;
+
+// ── Image assets ─────────────────────────────────────────────────────────
+
+/** `POST` uploads an image; `GET /api/assets/<filename>` serves it. */
+export const ASSET_API_PATH = '/api/assets';
+export const MAX_ASSET_BYTES = 10 * 1024 * 1024;
+
+/** Raster image types accepted for verification details, with their file extension. SVG is never accepted. */
+export const ASSET_MIME_TYPES = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+} as const;
+
+export type AssetMimeType = keyof typeof ASSET_MIME_TYPES;
+
+/** JSON form of an upload; a raw image body with `Content-Type: image/*` (and `?alt=`) works as well. */
+export interface AssetUploadRequest {
+  dataBase64: string;
+  mimeType: AssetMimeType;
+  alt?: string;
+}
+
+export interface AssetUploadResponse {
+  id: string;
+  /** Same-origin path, e.g. `/api/assets/<uuid>.png`. */
+  url: string;
+  mimeType: AssetMimeType;
+  bytes: number;
+  /** Ready to paste into `detail`: `![alt](url)`. */
+  markdown: string;
+}
+
+/** SSE event name of the frames sent by `WORKSPACE_API_PATHS.events`. */
+export const WORKSPACE_SSE_EVENT = 'workspaces';
+
+/** Request headers that select a target or attribute a write. */
+export const VERIGRAPH_HEADERS = {
+  session: 'X-Verigraph-Session',
+  actor: 'X-Verigraph-Actor',
+  project: 'X-Verigraph-Project',
+  investigation: 'X-Verigraph-Investigation',
+  mcpSession: 'Mcp-Session-Id',
+} as const;
+
+export type ScenarioAction = 'status' | 'start' | 'pause' | 'step' | 'run-all' | 'reset';
+
+const seg = (id: string): string => encodeURIComponent(id);
+
+/** URL builders for project- and investigation-scoped endpoints. */
+export const workspacePaths = {
+  project: (projectId: string): string => `${WORKSPACE_API_PATHS.projects}/${seg(projectId)}`,
+  investigations: (projectId: string): string => `${workspacePaths.project(projectId)}/investigations`,
+  investigation: (projectId: string, investigationId: string): string =>
+    `${workspacePaths.investigations(projectId)}/${seg(investigationId)}`,
+  events: (projectId: string, investigationId: string): string =>
+    `${workspacePaths.investigation(projectId, investigationId)}/events`,
+  /** `subPath` is appended as is, e.g. `/symptoms` or `/nodes/H1`. */
+  graph: (projectId: string, investigationId: string, subPath = ''): string =>
+    `${workspacePaths.investigation(projectId, investigationId)}/graph${subPath}`,
+  /** `PATCH` target for editing one node's content fields. */
+  graphNode: (projectId: string, investigationId: string, nodeId: string): string =>
+    workspacePaths.graph(projectId, investigationId, `/nodes/${seg(nodeId)}`),
+  scenario: (projectId: string, investigationId: string, action: ScenarioAction): string =>
+    `${workspacePaths.investigation(projectId, investigationId)}/scenario/${action}`,
+} as const;
+
+export type { InvestigationSummary, ProjectMeta, ProjectSummary, SessionPresence, WorkspaceSnapshot } from '../domain/workspace';
+
+export interface CreateProjectRequest {
+  id?: string;
+  name: string;
+  description?: string;
+}
+
+export interface CreateProjectResponse {
+  project: ProjectMeta;
+}
+
+/** Body of `PATCH /api/projects/:pid`; at least one field is required. */
+export interface UpdateProjectRequest {
+  name?: string;
+  description?: string;
+}
+
+export interface ProjectResponse {
+  project: ProjectMeta;
+}
+
+export interface DeleteProjectResponse {
+  projectId: string;
+}
+
+export interface ListInvestigationsResponse {
+  project: ProjectMeta;
+  investigations: InvestigationSummary[];
+}
+
+export interface CreateInvestigationRequest {
+  id?: string;
+  title: string;
+  /** Back the investigation with the scripted demo scenario. */
+  seedDemo?: boolean;
+  createProjectIfMissing?: boolean;
+  projectName?: string;
+}
+
+export interface UpdateInvestigationRequest {
+  title?: string;
+  status?: InvestigationStatus;
+}
+
+export interface InvestigationResponse {
+  investigation: InvestigationSummary;
+}
+
+export interface DeleteInvestigationResponse {
+  projectId: string;
+  investigationId: string;
+}
+
+/** Body of every non-2xx response from the workspace and graph APIs. */
+export interface ApiErrorBody {
+  error: { code: string; message: string; [key: string]: unknown };
+}
 
 export interface ScenarioStatus {
   playing: boolean;

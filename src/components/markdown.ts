@@ -6,7 +6,11 @@
  * literal text and cannot inject markup. Supported syntax is the subset agents
  * actually write in summaries: ATX headings, paragraphs, bullet/ordered lists
  * (nested by indentation), blockquotes, fenced code, thematic breaks, GFM
- * tables, and inline code, bold, italic, strikethrough, links and bare URLs.
+ * tables, images, and inline code, bold, italic, strikethrough, links and
+ * bare URLs.
+ *
+ * Image sources go through `sanitizeImageSrc`: only http(s) URLs, uploaded
+ * `/api/assets/...` files and base64 raster data URIs survive, never SVG.
  */
 
 export type Inline =
@@ -15,7 +19,11 @@ export type Inline =
   | { type: 'strong' | 'em' | 'del'; children: Inline[] }
   /** `href` is `null` when the URL scheme is not allowed; the label is then shown as plain text. */
   | { type: 'link'; href: string | null; children: Inline[] }
+  /** `src` is `null` when the image URL is not allowed; the alt text is then shown instead. */
+  | { type: 'image'; src: string | null; alt: string; title?: string }
   | { type: 'break' };
+
+export type ImageInline = Extract<Inline, { type: 'image' }>;
 
 export type TableAlign = 'left' | 'center' | 'right' | null;
 
@@ -26,6 +34,8 @@ export type Block =
   | { type: 'blockquote'; children: Block[] }
   | { type: 'code'; lang: string; text: string }
   | { type: 'table'; align: TableAlign[]; header: Inline[][]; rows: Inline[][][] }
+  /** An image standing alone in its paragraph; rendered as a figure with a caption. */
+  | { type: 'image'; src: string | null; alt: string; title?: string }
   | { type: 'rule' };
 
 /** Nesting limit for lists, quotes and inline emphasis, so hostile input cannot blow the stack. */
@@ -45,6 +55,33 @@ export function sanitizeHref(raw: string): string | null {
   const url = raw.trim();
   if (url.length === 0 || UNSAFE_URL_CHAR.test(url)) return null;
   return SAFE_URL.test(url) ? url : null;
+}
+
+const SAFE_DATA_IMAGE = /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i;
+const HTTP_URL = /^https?:\/\//i;
+/** Files served by the local asset API; the name pattern rules out `..` and extra path segments. */
+const ASSET_PATH = /^\/api\/assets\/[A-Za-z0-9_-]+\.(png|jpe?g|webp|gif)$/i;
+
+/**
+ * Returns an image URL that is safe to put in `<img src>`, otherwise `null`.
+ * Allowed: absolute `http:` / `https:` URLs, uploaded `/api/assets/<name>`
+ * files and base64 PNG/JPEG/WebP/GIF data URIs. Everything else is refused,
+ * including SVG data URIs (which can carry script), `javascript:`, `file:`
+ * and other relative paths.
+ */
+export function sanitizeImageSrc(raw: string): string | null {
+  const url = raw.trim();
+  if (url.length === 0) return null;
+  if (SAFE_DATA_IMAGE.test(url)) return url.replace(/\s+/g, '');
+  if (UNSAFE_URL_CHAR.test(url)) return null;
+  if (HTTP_URL.test(url)) {
+    try {
+      return new URL(url).hostname.length > 0 ? url : null;
+    } catch {
+      return null;
+    }
+  }
+  return ASSET_PATH.test(url) ? url : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -86,7 +123,7 @@ function matchCodeSpan(src: string, i: number): { text: string; end: number } | 
 }
 
 /** Matches `[label](url)` or `[label](url "title")` opening at `i`. */
-function matchLink(src: string, i: number): { label: string; href: string; end: number } | null {
+function matchLink(src: string, i: number): { label: string; href: string; title?: string; end: number } | null {
   let depth = 0;
   let j = i;
   for (; j < src.length; j++) {
@@ -134,16 +171,23 @@ function matchLink(src: string, i: number): { label: string; href: string; end: 
     href = src.slice(start, k);
   }
   while (src[k] === ' ') k++;
-  // Optional title, which is accepted but not rendered.
+  // Optional title: rendered for images, accepted but ignored for links.
+  let title: string | undefined;
   const quote = src[k];
   if (quote === '"' || quote === "'") {
     const close = src.indexOf(quote, k + 1);
     if (close < 0) return null;
+    title = src.slice(k + 1, close);
     k = close + 1;
     while (src[k] === ' ') k++;
   }
   if (src[k] !== ')') return null;
-  return { label, href: href.replace(/\\([!-/:-@[-`{-~])/g, '$1'), end: k + 1 };
+  return {
+    label,
+    href: href.replace(/\\([!-/:-@[-`{-~])/g, '$1'),
+    ...(title ? { title } : {}),
+    end: k + 1,
+  };
 }
 
 /**
@@ -217,6 +261,15 @@ function matchEmphasis(
   return { node, end: closer.end };
 }
 
+/** Alt text is plain text: emphasis markers and escapes are dropped, whitespace collapsed. */
+function plainAlt(label: string): string {
+  return label
+    .replace(/\\([!-/:-@[-`{-~])/g, '$1')
+    .replace(/[*_`~]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function trimAutolink(url: string): string {
   let out = url.replace(/[.,:;!?*_~]+$/, '');
   // Keep a closing paren only when the URL itself opened one: `(see https://x/y)`.
@@ -268,6 +321,21 @@ export function parseInline(src: string, depth = 0, inLink = false): Inline[] {
         i += run;
       }
       continue;
+    }
+
+    if (ch === '!' && src[i + 1] === '[' && depth < MAX_DEPTH) {
+      const image = matchLink(src, i + 1);
+      if (image) {
+        flush();
+        out.push({
+          type: 'image',
+          src: sanitizeImageSrc(image.href),
+          alt: plainAlt(image.label),
+          ...(image.title ? { title: image.title } : {}),
+        });
+        i = image.end;
+        continue;
+      }
     }
 
     if (ch === '[' && !inLink && depth < MAX_DEPTH) {
@@ -532,9 +600,23 @@ function parseBlocks(lines: string[], depth: number): Block[] {
       para.push(lines[i]!.trim());
       i++;
     }
-    blocks.push({ type: 'paragraph', children: parseInline(para.join('\n'), depth) });
+    const children = parseInline(para.join('\n'), depth);
+    const images = standaloneImages(children);
+    if (images) blocks.push(...images.map(({ src, alt, title }): Block => ({ type: 'image', src, alt, ...(title ? { title } : {}) })));
+    else blocks.push({ type: 'paragraph', children });
   }
   return blocks;
+}
+
+/** The images of a paragraph made only of images (and whitespace), otherwise null. */
+function standaloneImages(children: Inline[]): ImageInline[] | null {
+  const images: ImageInline[] = [];
+  for (const child of children) {
+    if (child.type === 'image') images.push(child);
+    else if (child.type === 'break' || (child.type === 'text' && child.text.trim() === '')) continue;
+    else return null;
+  }
+  return images.length > 0 ? images : null;
 }
 
 /** Parses a Markdown document into blocks. Pure; never throws on malformed input. */

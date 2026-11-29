@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { ActorMeta } from '../src/domain/workspace';
 
 /** Small HTTP helpers shared by the scenario, graph and MCP endpoints. */
 
@@ -16,7 +17,14 @@ export function sendJson(res: ServerResponse, status: number, body: unknown, hea
   res.end(JSON.stringify(body));
 }
 
-export async function readBodyText(req: IncomingMessage, maxBytes: number): Promise<string> {
+/** Raw request body; throws `HttpError` 413 once it exceeds `maxBytes`. */
+export async function readBodyBuffer(req: IncomingMessage, maxBytes: number): Promise<Buffer> {
+  const declared = Number(req.headers['content-length']);
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    // Drain so the client sees the response instead of a reset connection.
+    req.resume();
+    throw new HttpError(413, 'Request body too large');
+  }
   let size = 0;
   const chunks: Buffer[] = [];
   for await (const chunk of req as AsyncIterable<Buffer>) {
@@ -24,7 +32,11 @@ export async function readBodyText(req: IncomingMessage, maxBytes: number): Prom
     if (size > maxBytes) throw new HttpError(413, 'Request body too large');
     chunks.push(chunk);
   }
-  return Buffer.concat(chunks).toString('utf8').trim();
+  return Buffer.concat(chunks);
+}
+
+export async function readBodyText(req: IncomingMessage, maxBytes: number): Promise<string> {
+  return (await readBodyBuffer(req, maxBytes)).toString('utf8').trim();
 }
 
 /** Parses an optional JSON object body; an empty body yields `{}`. */
@@ -41,6 +53,47 @@ export async function readJsonObject(req: IncomingMessage, maxBytes: number): Pr
     throw new HttpError(400, 'JSON body must be an object');
   }
   return parsed as Record<string, unknown>;
+}
+
+/** First value of a request header, trimmed; undefined when absent or blank. */
+export function readHeader(req: IncomingMessage, name: string): string | undefined {
+  const raw = req.headers[name.toLowerCase()];
+  const value = (Array.isArray(raw) ? raw[0] : raw)?.trim();
+  return value ? value : undefined;
+}
+
+/** Query parameter of the request URL, trimmed; undefined when absent or blank. */
+export function readQuery(req: IncomingMessage, name: string): string | undefined {
+  const value = new URL(req.url ?? '/', 'http://localhost').searchParams.get(name)?.trim();
+  return value ? value : undefined;
+}
+
+/**
+ * Decodes a percent-encoded header value (clients encode non-ASCII labels
+ * because header values must be Latin-1); returns other values unchanged.
+ */
+export function decodeHeaderText(value: string): string {
+  if (!/%[0-9A-Fa-f]{2}/.test(value)) return value;
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+/**
+ * Actor attributed to a REST write: `X-Verigraph-Session` (or `?session=`)
+ * and `X-Verigraph-Actor` (or `?actor=`). A label alone doubles as the
+ * session id. Undefined when neither is sent, so the write stays
+ * unattributed as before.
+ */
+export function readActor(req: IncomingMessage): ActorMeta | undefined {
+  const sessionId = readHeader(req, 'x-verigraph-session') ?? readQuery(req, 'session');
+  const header = readHeader(req, 'x-verigraph-actor');
+  const label = header !== undefined ? decodeHeaderText(header) : readQuery(req, 'actor');
+  const id = sessionId ?? label;
+  if (!id) return undefined;
+  return { sessionId: id, ...(label !== undefined ? { label } : {}) };
 }
 
 const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]']);

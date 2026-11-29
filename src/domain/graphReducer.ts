@@ -37,6 +37,16 @@ function hasNode(graph: HypothesisGraph, id: string): boolean {
   return Object.hasOwn(graph.nodes, id);
 }
 
+/**
+ * Mirrors `GraphStore`: an update's `updatedBy` is its actor, and an
+ * unattributed update clears it. `createdBy` is never touched by updates.
+ */
+function withUpdatedBy(node: GraphNode, updatedBy: GraphNode['updatedBy']): GraphNode {
+  if (updatedBy) return { ...node, updatedBy } as GraphNode;
+  const { updatedBy: _previous, ...rest } = node;
+  return rest as GraphNode;
+}
+
 /** Returns the next `nodes`/`edges` maps, or the current ones when the event is a no-op. */
 function reduceGraphContent(
   graph: HypothesisGraph,
@@ -54,26 +64,32 @@ function reduceGraphContent(
       const { nodeId, node, patch } = event.payload;
       if (!hasNode(graph, nodeId)) return unchanged;
       const current = graph.nodes[nodeId]!;
+      // The full node carries createdBy/updatedBy as the store committed them;
+      // the patch-only fallback rebuilds attribution from the event actor.
       const next: GraphNode =
         node && node.id === nodeId && node.kind === current.kind
           ? node
-          : ({ ...current, ...patch, id: nodeId, kind: current.kind } as GraphNode);
+          : withUpdatedBy({ ...current, ...patch, id: nodeId, kind: current.kind } as GraphNode, event.actor);
       return { nodes: { ...graph.nodes, [nodeId]: next }, edges: graph.edges };
     }
 
     case 'status_changed': {
-      const { hypothesisId, status, confidence, summary, references, updatedAt } = event.payload;
+      const { hypothesisId, status, confidence, summary, detail, references, updatedAt, updatedBy } = event.payload;
       if (!hasNode(graph, hypothesisId)) return unchanged;
       const current = graph.nodes[hypothesisId]!;
       if (current.kind !== 'hypothesis') return unchanged;
-      const next: GraphNode = {
-        ...current,
-        status,
-        confidence,
-        ...(summary !== undefined ? { summary } : {}),
-        ...(references !== undefined ? { references } : {}),
-        updatedAt,
-      };
+      const next: GraphNode = withUpdatedBy(
+        {
+          ...current,
+          status,
+          confidence,
+          ...(summary !== undefined ? { summary } : {}),
+          ...(detail !== undefined ? { detail } : {}),
+          ...(references !== undefined ? { references } : {}),
+          updatedAt,
+        },
+        updatedBy ?? event.actor,
+      );
       return { nodes: { ...graph.nodes, [hypothesisId]: next }, edges: graph.edges };
     }
 

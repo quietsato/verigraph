@@ -1,6 +1,6 @@
 import type { GraphEvent, GraphEventListener, SnapshotEvent } from '../domain/events';
 import { GraphStore } from '../domain/graphStore';
-import type { Timestamp } from '../domain/types';
+import type { HypothesisGraph, Timestamp } from '../domain/types';
 import { DEMO_REFERENCES as REF } from '../data/demoReferences';
 import { InvestigationAgent } from './investigationAgent';
 
@@ -342,9 +342,20 @@ export interface ScenarioProgress {
   nextStep: Pick<InvestigationStep, 'id' | 'title' | 'phase'> | null;
 }
 
+/** Persisted state a controller resumes from after a restart. */
+export interface ScenarioRestoreState {
+  graph: HypothesisGraph;
+  /** Seq of the last event emitted before the restart. */
+  seq: number;
+  /** Steps already applied to `graph`; clamped to the step count. */
+  completedSteps: number;
+}
+
 export interface ScenarioControllerOptions {
   steps?: readonly InvestigationStep[];
   startAt?: Timestamp;
+  /** Resume from saved state instead of an empty graph. `reset()` still empties it. */
+  restore?: ScenarioRestoreState;
 }
 
 export class ScenarioController {
@@ -359,7 +370,16 @@ export class ScenarioController {
     this.#steps = options.steps ?? INC_4127_STEPS;
     this.#startAt = options.startAt ?? SCENARIO_START;
     this.#clock = this.#startAt;
-    this.store = new GraphStore({ now: () => this.#clock });
+    const restore = options.restore;
+    if (restore) {
+      const completed = Number.isSafeInteger(restore.completedSteps) ? restore.completedSteps : 0;
+      this.#index = Math.min(this.#steps.length, Math.max(0, completed));
+      this.#clock = this.#steps[this.#index - 1]?.at ?? this.#startAt;
+    }
+    this.store = new GraphStore({
+      now: () => this.#clock,
+      ...(restore ? { restoredGraph: restore.graph, initialSeq: restore.seq } : {}),
+    });
     this.agent = new InvestigationAgent(this.store);
   }
 

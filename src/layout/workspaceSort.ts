@@ -1,0 +1,96 @@
+import type { InvestigationSummary, ProjectSummary } from '../domain/workspace';
+import type { Locale } from '../i18n/locale';
+
+export type WorkspaceSortOrder = 'updated' | 'name' | 'created';
+
+export const WORKSPACE_SORT_ORDERS: readonly WorkspaceSortOrder[] = ['updated', 'name', 'created'];
+export const DEFAULT_WORKSPACE_SORT: WorkspaceSortOrder = 'updated';
+
+export const isWorkspaceSortOrder = (value: unknown): value is WorkspaceSortOrder =>
+  value === 'updated' || value === 'name' || value === 'created';
+
+function timestampMs(iso: string): number {
+  const ms = Date.parse(iso);
+  return Number.isFinite(ms) ? ms : 0;
+}
+
+/**
+ * Latest DAG activity timestamp for a project: the most recent `updatedAt`
+ * across all investigations inside the project, falling back to the project's
+ * own `updatedAt` when it has no investigations yet.
+ */
+export function projectDagUpdatedAt(project: ProjectSummary): string {
+  if (project.investigations.length === 0) return project.updatedAt;
+  let latest = project.investigations[0]!.updatedAt;
+  let latestMs = timestampMs(latest);
+  for (let i = 1; i < project.investigations.length; i++) {
+    const candidate = project.investigations[i]!.updatedAt;
+    const ms = timestampMs(candidate);
+    if (ms > latestMs) {
+      latest = candidate;
+      latestMs = ms;
+    }
+  }
+  return latest;
+}
+
+function compareInvestigations(a: InvestigationSummary, b: InvestigationSummary, order: WorkspaceSortOrder, locale: Locale): number {
+  if (order === 'updated') {
+    const diff = timestampMs(b.updatedAt) - timestampMs(a.updatedAt);
+    if (diff !== 0) return diff;
+  } else if (order === 'created') {
+    const diff = timestampMs(b.createdAt) - timestampMs(a.createdAt);
+    if (diff !== 0) return diff;
+  }
+  return a.title.localeCompare(b.title, locale, { sensitivity: 'base' });
+}
+
+/** Returns a new sorted array of projects with each project's investigations sorted in the same order. */
+export function sortProjects(
+  projects: readonly ProjectSummary[],
+  order: WorkspaceSortOrder,
+  locale: Locale,
+): ProjectSummary[] {
+  const withSortedChildren = projects.map((project) => ({
+    ...project,
+    investigations: [...project.investigations].sort((a, b) => compareInvestigations(a, b, order, locale)),
+  }));
+
+  withSortedChildren.sort((a, b) => {
+    if (order === 'updated') {
+      const diff = timestampMs(projectDagUpdatedAt(b)) - timestampMs(projectDagUpdatedAt(a));
+      if (diff !== 0) return diff;
+    } else if (order === 'created') {
+      const diff = timestampMs(b.createdAt) - timestampMs(a.createdAt);
+      if (diff !== 0) return diff;
+    }
+    return a.name.localeCompare(b.name, locale, { sensitivity: 'base' });
+  });
+
+  return withSortedChildren;
+}
+
+export interface FlatInvestigationEntry {
+  project: ProjectSummary;
+  investigation: InvestigationSummary;
+}
+
+/** Flattens every project's investigations into a single list sorted by the active order. */
+export function flattenInvestigations(
+  projects: readonly ProjectSummary[],
+  order: WorkspaceSortOrder,
+  locale: Locale,
+): FlatInvestigationEntry[] {
+  const entries: FlatInvestigationEntry[] = [];
+  for (const project of projects) {
+    for (const investigation of project.investigations) {
+      entries.push({ project, investigation });
+    }
+  }
+  entries.sort((a, b) => {
+    const diff = compareInvestigations(a.investigation, b.investigation, order, locale);
+    if (diff !== 0) return diff;
+    return a.project.name.localeCompare(b.project.name, locale, { sensitivity: 'base' });
+  });
+  return entries;
+}

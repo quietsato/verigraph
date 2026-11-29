@@ -1,5 +1,5 @@
 import { DagValidationError } from '../domain/dagValidator';
-import type { GraphMutation, GraphStore, NodePatch } from '../domain/graphStore';
+import type { GraphMutation, GraphStore, MutationOptions, NodePatch } from '../domain/graphStore';
 import type {
   EdgeRelation,
   EvidenceNode,
@@ -12,6 +12,7 @@ import type {
   Severity,
   SymptomNode,
 } from '../domain/types';
+import type { ActorMeta } from '../domain/workspace';
 
 /**
  * Investigation-facing API over `GraphStore`.
@@ -19,14 +20,26 @@ import type {
  * It speaks only in investigation terms (symptoms, hypotheses, evidence and
  * the links between them). Validation, atomicity and event emission are the
  * store's job; this class just turns intent into store mutations.
+ *
+ * Every write method takes an optional trailing `AgentCallOptions` to
+ * attribute the write to a session (`actor`) and/or guard it with an
+ * `expectedVersion`. `withActor()` returns a handle that attributes all of
+ * its writes to one session.
  */
+
+/** Per-call write options; see `MutationOptions`. */
+export type AgentCallOptions = MutationOptions;
 
 interface NodeContentInput {
   /** Explicit id. Generated as `S1`, `H1`, `E1`, ... when omitted. */
   id?: string;
   title: string;
   summary?: string;
+  /** Markdown verification details: fenced queries/logs, tables, `![alt](url)` images. */
+  detail?: string;
+  /** Legacy; prefer `detail`. */
   query?: string;
+  /** Legacy; prefer `detail`. */
   snippet?: string;
   /** Primary sources (docs, dashboards, PRs, runbooks, ...) backing this node. */
   references?: readonly NodeReference[];
@@ -68,6 +81,8 @@ export interface AddEvidenceInput extends NodeContentInput {
 export interface HypothesisStatusOptions {
   confidence?: number;
   summary?: string;
+  /** Replaces the verification details in the same event; omit to keep them. */
+  detail?: string;
   /** Replaces the references in the same event; omit to keep them. */
   references?: readonly NodeReference[];
 }
@@ -75,6 +90,7 @@ export interface HypothesisStatusOptions {
 export interface HypothesisAssessmentInput {
   confidence?: number;
   summary?: string;
+  detail?: string;
   query?: string;
   snippet?: string;
   /** Replaces the references; omit to keep them. */
@@ -102,12 +118,25 @@ function defined<T extends object>(value: T): { [K in keyof T]?: Exclude<T[K], u
 
 export class InvestigationAgent {
   readonly #store: GraphStore;
+  readonly #defaults: AgentCallOptions;
 
-  constructor(store: GraphStore) {
+  /** `defaults` apply to every write; per-call options override them. */
+  constructor(store: GraphStore, defaults: AgentCallOptions = {}) {
     this.#store = store;
+    this.#defaults = defined(defaults);
   }
 
-  addSymptom(input: AddSymptomInput): SymptomNode {
+  /** Actor this handle attributes writes to by default, if any. */
+  get actor(): ActorMeta | undefined {
+    return this.#defaults.actor;
+  }
+
+  /** Agent over the same store whose writes are attributed to `actor`. */
+  withActor(actor: ActorMeta): InvestigationAgent {
+    return new InvestigationAgent(this.#store, { ...this.#defaults, actor });
+  }
+
+  addSymptom(input: AddSymptomInput, options?: AgentCallOptions): SymptomNode {
     const now = this.#store.now();
     const node: SymptomNode = {
       id: input.id ?? this.#nextNodeId('symptom'),
@@ -115,6 +144,7 @@ export class InvestigationAgent {
       title: input.title,
       ...defined({
         summary: input.summary,
+        detail: input.detail,
         query: input.query,
         snippet: input.snippet,
         severity: input.severity,
@@ -124,12 +154,12 @@ export class InvestigationAgent {
       createdAt: now,
       updatedAt: now,
     };
-    this.#store.commit([{ type: 'addNode', node }]);
+    this.#store.commit([{ type: 'addNode', node }], this.#options(options));
     return this.#store.getNode(node.id) as SymptomNode;
   }
 
   /** Adds the hypothesis and all its incoming links in one atomic commit. */
-  addHypothesis(input: AddHypothesisInput): HypothesisNode {
+  addHypothesis(input: AddHypothesisInput, options?: AgentCallOptions): HypothesisNode {
     const now = this.#store.now();
     const node: HypothesisNode = {
       id: input.id ?? this.#nextNodeId('hypothesis'),
@@ -137,7 +167,10 @@ export class InvestigationAgent {
       title: input.title,
       status: input.status ?? 'pending',
       confidence: input.confidence ?? DEFAULT_HYPOTHESIS_CONFIDENCE,
-      ...defined({ summary: input.summary, query: input.query, snippet: input.snippet, references: input.references }),
+      ...defined({
+        summary: input.summary,
+        detail: input.detail,
+        query: input.query, snippet: input.snippet, references: input.references }),
       createdAt: now,
       updatedAt: now,
     };
@@ -146,12 +179,13 @@ export class InvestigationAgent {
     this.#commitWithEdges(
       { type: 'addNode', node },
       links.map((l) => ({ source: l.fromNodeId, target: node.id, relation: l.relation, label: l.label })),
+      options,
     );
     return this.#store.getNode(node.id) as HypothesisNode;
   }
 
   /** Adds the evidence and all its evaluations in one atomic commit. */
-  addEvidence(input: AddEvidenceInput): EvidenceNode {
+  addEvidence(input: AddEvidenceInput, options?: AgentCallOptions): EvidenceNode {
     const now = this.#store.now();
     const node: EvidenceNode = {
       id: input.id ?? this.#nextNodeId('evidence'),
@@ -159,6 +193,7 @@ export class InvestigationAgent {
       title: input.title,
       ...defined({
         summary: input.summary,
+        detail: input.detail,
         query: input.query,
         snippet: input.snippet,
         source: input.source,
@@ -172,43 +207,54 @@ export class InvestigationAgent {
     this.#commitWithEdges(
       { type: 'addNode', node },
       evaluations.map((e) => ({ source: node.id, target: e.hypothesisId, relation: e.relation, label: e.label })),
+      options,
     );
     return this.#store.getNode(node.id) as EvidenceNode;
   }
 
-  updateHypothesisStatus(id: string, status: HypothesisStatus, options: HypothesisStatusOptions = {}): HypothesisNode {
+  updateHypothesisStatus(
+    id: string,
+    status: HypothesisStatus,
+    options: HypothesisStatusOptions = {},
+    callOptions?: AgentCallOptions,
+  ): HypothesisNode {
     this.#requireHypothesis(id);
-    return this.#store.changeHypothesisStatus(id, { status, ...defined(options) });
+    return this.#store.changeHypothesisStatus(id, { status, ...defined(options) }, this.#options(callOptions));
   }
 
-  /** Revises confidence/summary/query/snippet/references without changing status. */
-  updateHypothesisAssessment(id: string, options: HypothesisAssessmentInput): HypothesisNode {
+  /** Revises confidence/summary/detail/query/snippet/references without changing status. */
+  updateHypothesisAssessment(
+    id: string,
+    options: HypothesisAssessmentInput,
+    callOptions?: AgentCallOptions,
+  ): HypothesisNode {
     this.#requireHypothesis(id);
     const patch: NodePatch = defined({
       confidence: options.confidence,
       summary: options.summary,
+      detail: options.detail,
       query: options.query,
       snippet: options.snippet,
       references: options.references,
     });
-    return this.#store.updateNode(id, patch) as HypothesisNode;
+    return this.#store.updateNode(id, patch, this.#options(callOptions)) as HypothesisNode;
   }
 
   /**
    * Edits content fields of any node without touching hypothesis status.
    * Which keys are allowed depends on the node kind (see `NodePatch`).
    */
-  updateNode(id: string, patch: NodePatch): GraphNode {
-    return this.#store.updateNode(id, defined(patch));
+  updateNode(id: string, patch: NodePatch, options?: AgentCallOptions): GraphNode {
+    return this.#store.updateNode(id, defined(patch), this.#options(options));
   }
 
-  linkNodes(input: LinkNodesInput): GraphEdge {
+  linkNodes(input: LinkNodesInput, options?: AgentCallOptions): GraphEdge {
     const edge = this.#buildEdge(input, new Set());
-    return this.#store.addEdge(edge);
+    return this.#store.addEdge(edge, this.#options(options));
   }
 
-  unlinkNodes(edgeId: string): void {
-    this.#store.removeEdge(edgeId);
+  unlinkNodes(edgeId: string, options?: AgentCallOptions): void {
+    this.#store.removeEdge(edgeId, this.#options(options));
   }
 
   /** Detached, mutable copy of the current graph. */
@@ -218,7 +264,11 @@ export class InvestigationAgent {
 
   // ── Internals ──────────────────────────────────────────────────────────
 
-  #commitWithEdges(nodeMutation: GraphMutation, edges: LinkNodesInput[]): void {
+  #options(options: AgentCallOptions | undefined): AgentCallOptions {
+    return options ? { ...this.#defaults, ...defined(options) } : this.#defaults;
+  }
+
+  #commitWithEdges(nodeMutation: GraphMutation, edges: LinkNodesInput[], options: AgentCallOptions | undefined): void {
     const reserved = new Set<string>();
     const mutations: GraphMutation[] = [nodeMutation];
     for (const input of edges) {
@@ -226,7 +276,7 @@ export class InvestigationAgent {
       reserved.add(edge.id);
       mutations.push({ type: 'addEdge', edge });
     }
-    this.#store.commit(mutations);
+    this.#store.commit(mutations, this.#options(options));
   }
 
   #buildEdge(input: LinkNodesInput, reserved: ReadonlySet<string>): GraphEdge {

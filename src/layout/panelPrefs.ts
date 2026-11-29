@@ -1,0 +1,176 @@
+import type { LayoutDirection } from '../graph/direction';
+import { DEFAULT_WORKSPACE_SORT, isWorkspaceSortOrder, type WorkspaceSortOrder } from './workspaceSort';
+
+/**
+ * Layout preferences: whether each sidebar is open, the right panel's width
+ * and the DAG layout direction. Pure helpers with an injectable storage, so they behave the
+ * same in Node tests, private browsing, or sandboxed iframes where touching
+ * `localStorage` throws.
+ */
+
+export const LEFT_SIDEBAR_OPEN_KEY = 'verigraph.leftSidebarOpen';
+export const LEFT_SIDEBAR_WIDTH_KEY = 'verigraph.leftSidebarWidth';
+export const RIGHT_SIDEBAR_OPEN_KEY = 'verigraph.rightSidebarOpen';
+export const RIGHT_SIDEBAR_WIDTH_KEY = 'verigraph.rightSidebarWidth';
+
+export const DEFAULT_LEFT_WIDTH = 252;
+export const MIN_LEFT_WIDTH = 200;
+export const MAX_LEFT_WIDTH = 440;
+/** The left sidebar never takes more than this share of the viewport. */
+export const MAX_LEFT_VIEWPORT_RATIO = 0.35;
+
+export const DEFAULT_RIGHT_WIDTH = 380;
+export const MIN_RIGHT_WIDTH = 300;
+/** Keep just enough horizontal room so the resize handle never scrolls off the left edge. */
+export const MIN_CANVAS_REMAINDER = 80;
+/** Keyboard resize step for both separators. */
+export const RIGHT_WIDTH_STEP = 20;
+
+/** The subset of `Storage` the helpers need. */
+export type PrefsStorage = Pick<Storage, 'getItem' | 'setItem'>;
+
+function getDefaultStorage(): PrefsStorage | undefined {
+  try {
+    const win = (globalThis as { window?: { localStorage?: PrefsStorage } }).window;
+    const storage = win?.localStorage;
+    return storage && typeof storage.getItem === 'function' ? storage : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function read(key: string, storage: PrefsStorage | undefined): string | null {
+  if (!storage) return null;
+  try {
+    return storage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function write(key: string, value: string, storage: PrefsStorage | undefined): boolean {
+  if (!storage) return false;
+  try {
+    storage.setItem(key, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function loadBoolean(
+  key: string,
+  fallback: boolean,
+  storage: PrefsStorage | undefined = getDefaultStorage(),
+): boolean {
+  const stored = read(key, storage);
+  if (stored === 'true') return true;
+  if (stored === 'false') return false;
+  return fallback;
+}
+
+/** Returns false when storage is unavailable or full. */
+export function saveBoolean(key: string, value: boolean, storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
+  return write(key, value ? 'true' : 'false', storage);
+}
+
+/** Upper bound for the left sidebar at the given viewport width, never below the minimum. */
+export function maxLeftWidth(viewportWidth?: number): number {
+  if (viewportWidth === undefined || !Number.isFinite(viewportWidth) || viewportWidth <= 0) return MAX_LEFT_WIDTH;
+  return Math.max(MIN_LEFT_WIDTH, Math.min(MAX_LEFT_WIDTH, Math.floor(viewportWidth * MAX_LEFT_VIEWPORT_RATIO)));
+}
+
+/** Rounds and clamps a left sidebar width into `[MIN_LEFT_WIDTH, maxLeftWidth(viewportWidth)]`. */
+export function clampLeftWidth(width: number, viewportWidth?: number): number {
+  if (!Number.isFinite(width)) return Math.min(DEFAULT_LEFT_WIDTH, maxLeftWidth(viewportWidth));
+  return Math.min(maxLeftWidth(viewportWidth), Math.max(MIN_LEFT_WIDTH, Math.round(width)));
+}
+
+export function loadLeftWidth(storage: PrefsStorage | undefined = getDefaultStorage()): number {
+  const stored = read(LEFT_SIDEBAR_WIDTH_KEY, storage);
+  if (stored === null || stored.trim() === '') return DEFAULT_LEFT_WIDTH;
+  const parsed = Number(stored);
+  return Number.isFinite(parsed) ? clampLeftWidth(parsed) : DEFAULT_LEFT_WIDTH;
+}
+
+export function saveLeftWidth(width: number, storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
+  return write(LEFT_SIDEBAR_WIDTH_KEY, String(clampLeftWidth(width)), storage);
+}
+
+/** Upper bound for the right panel: unrestricted up to the viewport width (leaving handle reach). */
+export function maxRightWidth(viewportWidth?: number): number {
+  if (viewportWidth === undefined || !Number.isFinite(viewportWidth) || viewportWidth <= 0) return Number.POSITIVE_INFINITY;
+  return Math.max(MIN_RIGHT_WIDTH, Math.floor(viewportWidth - MIN_CANVAS_REMAINDER));
+}
+
+/** Rounds and clamps a right panel width into `[MIN_RIGHT_WIDTH, maxRightWidth(viewportWidth)]`. */
+export function clampRightWidth(width: number, viewportWidth?: number): number {
+  if (!Number.isFinite(width)) return Math.min(DEFAULT_RIGHT_WIDTH, maxRightWidth(viewportWidth));
+  return Math.min(maxRightWidth(viewportWidth), Math.max(MIN_RIGHT_WIDTH, Math.round(width)));
+}
+
+/** The stored width, clamped only to the absolute bounds; the viewport bound is applied at render time. */
+export function loadRightWidth(storage: PrefsStorage | undefined = getDefaultStorage()): number {
+  const stored = read(RIGHT_SIDEBAR_WIDTH_KEY, storage);
+  if (stored === null || stored.trim() === '') return DEFAULT_RIGHT_WIDTH;
+  const parsed = Number(stored);
+  return Number.isFinite(parsed) ? clampRightWidth(parsed) : DEFAULT_RIGHT_WIDTH;
+}
+
+export function saveRightWidth(width: number, storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
+  return write(RIGHT_SIDEBAR_WIDTH_KEY, String(clampRightWidth(width)), storage);
+}
+
+// ── Layout direction ─────────────────────────────────────────────────────
+
+/** Global (not per-project) DAG layout direction: `RIGHT` is LR, `DOWN` is TB. */
+export const LAYOUT_DIRECTION_KEY = 'verigraph.layoutDirection';
+export const DEFAULT_LAYOUT_DIRECTION: LayoutDirection = 'RIGHT';
+
+const isLayoutDirection = (value: unknown): value is LayoutDirection => value === 'RIGHT' || value === 'DOWN';
+
+/** The stored direction, or `RIGHT` when nothing valid is stored or storage is unavailable. */
+export function loadLayoutDirection(storage: PrefsStorage | undefined = getDefaultStorage()): LayoutDirection {
+  const stored = read(LAYOUT_DIRECTION_KEY, storage);
+  return isLayoutDirection(stored) ? stored : DEFAULT_LAYOUT_DIRECTION;
+}
+
+export function saveLayoutDirection(
+  direction: LayoutDirection,
+  storage: PrefsStorage | undefined = getDefaultStorage(),
+): boolean {
+  if (!isLayoutDirection(direction)) return false;
+  return write(LAYOUT_DIRECTION_KEY, direction, storage);
+}
+
+// ── Workspace sidebar sort order ─────────────────────────────────────────
+
+export const WORKSPACE_SORT_KEY = 'verigraph.workspaceSort';
+
+export function loadWorkspaceSort(storage: PrefsStorage | undefined = getDefaultStorage()): WorkspaceSortOrder {
+  const stored = read(WORKSPACE_SORT_KEY, storage);
+  return isWorkspaceSortOrder(stored) ? stored : DEFAULT_WORKSPACE_SORT;
+}
+
+export function saveWorkspaceSort(
+  order: WorkspaceSortOrder,
+  storage: PrefsStorage | undefined = getDefaultStorage(),
+): boolean {
+  if (!isWorkspaceSortOrder(order)) return false;
+  return write(WORKSPACE_SORT_KEY, order, storage);
+}
+
+// ── Workspace sidebar grouping ───────────────────────────────────────────
+
+export const WORKSPACE_GROUP_BY_PROJECT_KEY = 'verigraph.workspaceGroupByProject';
+
+export function loadWorkspaceGroupByProject(storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
+  return loadBoolean(WORKSPACE_GROUP_BY_PROJECT_KEY, true, storage);
+}
+
+export function saveWorkspaceGroupByProject(
+  grouped: boolean,
+  storage: PrefsStorage | undefined = getDefaultStorage(),
+): boolean {
+  return saveBoolean(WORKSPACE_GROUP_BY_PROJECT_KEY, grouped, storage);
+}

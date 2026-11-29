@@ -1,0 +1,175 @@
+import { describe, expect, it } from 'vitest';
+import {
+  DEFAULT_LEFT_WIDTH,
+  DEFAULT_RIGHT_WIDTH,
+  LAYOUT_DIRECTION_KEY,
+  LEFT_SIDEBAR_OPEN_KEY,
+  LEFT_SIDEBAR_WIDTH_KEY,
+  MAX_LEFT_WIDTH,
+  MIN_CANVAS_REMAINDER,
+  MIN_LEFT_WIDTH,
+  MIN_RIGHT_WIDTH,
+  RIGHT_SIDEBAR_OPEN_KEY,
+  RIGHT_SIDEBAR_WIDTH_KEY,
+  WORKSPACE_GROUP_BY_PROJECT_KEY,
+  WORKSPACE_SORT_KEY,
+  clampLeftWidth,
+  clampRightWidth,
+  loadBoolean,
+  loadLayoutDirection,
+  loadLeftWidth,
+  loadRightWidth,
+  loadWorkspaceGroupByProject,
+  loadWorkspaceSort,
+  maxRightWidth,
+  saveBoolean,
+  saveLayoutDirection,
+  saveLeftWidth,
+  saveRightWidth,
+  saveWorkspaceGroupByProject,
+  saveWorkspaceSort,
+  type PrefsStorage,
+} from '../panelPrefs';
+
+function memoryStorage(initial: Record<string, string> = {}): PrefsStorage & { data: Record<string, string> } {
+  const data = { ...initial };
+  return {
+    data,
+    getItem: (key) => (Object.hasOwn(data, key) ? data[key]! : null),
+    setItem: (key, value) => {
+      data[key] = value;
+    },
+  };
+}
+
+function throwingStorage(): PrefsStorage {
+  const fail = () => {
+    throw new DOMException('The operation is insecure.', 'SecurityError');
+  };
+  return { getItem: fail, setItem: fail };
+}
+
+describe('panel open state', () => {
+  it('uses the documented keys', () => {
+    expect(LEFT_SIDEBAR_OPEN_KEY).toBe('verigraph.leftSidebarOpen');
+    expect(RIGHT_SIDEBAR_OPEN_KEY).toBe('verigraph.rightSidebarOpen');
+    expect(RIGHT_SIDEBAR_WIDTH_KEY).toBe('verigraph.rightSidebarWidth');
+  });
+
+  it('falls back to the default when nothing or garbage is stored', () => {
+    expect(loadBoolean(LEFT_SIDEBAR_OPEN_KEY, true, memoryStorage())).toBe(true);
+    expect(loadBoolean(LEFT_SIDEBAR_OPEN_KEY, true, memoryStorage({ [LEFT_SIDEBAR_OPEN_KEY]: 'yes' }))).toBe(true);
+    expect(loadBoolean(RIGHT_SIDEBAR_OPEN_KEY, false, memoryStorage())).toBe(false);
+  });
+
+  it('round-trips both values', () => {
+    const storage = memoryStorage();
+    expect(saveBoolean(RIGHT_SIDEBAR_OPEN_KEY, false, storage)).toBe(true);
+    expect(storage.data[RIGHT_SIDEBAR_OPEN_KEY]).toBe('false');
+    expect(loadBoolean(RIGHT_SIDEBAR_OPEN_KEY, true, storage)).toBe(false);
+    saveBoolean(RIGHT_SIDEBAR_OPEN_KEY, true, storage);
+    expect(loadBoolean(RIGHT_SIDEBAR_OPEN_KEY, false, storage)).toBe(true);
+  });
+
+  it('never throws when storage is restricted or missing', () => {
+    expect(loadBoolean(LEFT_SIDEBAR_OPEN_KEY, true, throwingStorage())).toBe(true);
+    expect(saveBoolean(LEFT_SIDEBAR_OPEN_KEY, false, throwingStorage())).toBe(false);
+    expect(loadBoolean(LEFT_SIDEBAR_OPEN_KEY, true, undefined)).toBe(true);
+    expect(saveBoolean(LEFT_SIDEBAR_OPEN_KEY, true, undefined)).toBe(false);
+  });
+});
+
+describe('right panel width', () => {
+  it('enforces only the minimum width without a fixed upper cap', () => {
+    expect(clampRightWidth(100)).toBe(MIN_RIGHT_WIDTH);
+    expect(clampRightWidth(1400)).toBe(1400);
+    expect(clampRightWidth(420.6)).toBe(421);
+    expect(clampRightWidth(Number.NaN)).toBe(DEFAULT_RIGHT_WIDTH);
+  });
+
+  it('bounds only to keep the handle reachable inside the viewport', () => {
+    expect(maxRightWidth(1000)).toBe(1000 - MIN_CANVAS_REMAINDER);
+    expect(clampRightWidth(980, 1000)).toBe(1000 - MIN_CANVAS_REMAINDER);
+    expect(maxRightWidth(2000)).toBe(2000 - MIN_CANVAS_REMAINDER);
+    expect(maxRightWidth(320)).toBe(MIN_RIGHT_WIDTH);
+    expect(clampRightWidth(500, 320)).toBe(MIN_RIGHT_WIDTH);
+  });
+
+  it('loads the default, a stored value, or the default for garbage', () => {
+    expect(loadRightWidth(memoryStorage())).toBe(DEFAULT_RIGHT_WIDTH);
+    expect(loadRightWidth(memoryStorage({ [RIGHT_SIDEBAR_WIDTH_KEY]: '512' }))).toBe(512);
+    expect(loadRightWidth(memoryStorage({ [RIGHT_SIDEBAR_WIDTH_KEY]: '1280' }))).toBe(1280);
+    expect(loadRightWidth(memoryStorage({ [RIGHT_SIDEBAR_WIDTH_KEY]: 'wide' }))).toBe(DEFAULT_RIGHT_WIDTH);
+    expect(loadRightWidth(memoryStorage({ [RIGHT_SIDEBAR_WIDTH_KEY]: '' }))).toBe(DEFAULT_RIGHT_WIDTH);
+  });
+
+  it('saves a clamped width', () => {
+    const storage = memoryStorage();
+    expect(saveRightWidth(10, storage)).toBe(true);
+    expect(storage.data[RIGHT_SIDEBAR_WIDTH_KEY]).toBe(String(MIN_RIGHT_WIDTH));
+  });
+
+  it('never throws when storage is restricted', () => {
+    expect(loadRightWidth(throwingStorage())).toBe(DEFAULT_RIGHT_WIDTH);
+    expect(saveRightWidth(400, throwingStorage())).toBe(false);
+  });
+});
+
+describe('layout direction', () => {
+  it('uses the documented key', () => {
+    expect(LAYOUT_DIRECTION_KEY).toBe('verigraph.layoutDirection');
+  });
+
+  it('defaults to RIGHT when nothing or garbage is stored', () => {
+    expect(loadLayoutDirection(memoryStorage())).toBe('RIGHT');
+    expect(loadLayoutDirection(memoryStorage({ [LAYOUT_DIRECTION_KEY]: 'LEFT' }))).toBe('RIGHT');
+    expect(loadLayoutDirection(memoryStorage({ [LAYOUT_DIRECTION_KEY]: '' }))).toBe('RIGHT');
+  });
+
+  it('round-trips both directions', () => {
+    const storage = memoryStorage();
+    expect(saveLayoutDirection('DOWN', storage)).toBe(true);
+    expect(storage.data[LAYOUT_DIRECTION_KEY]).toBe('DOWN');
+    expect(loadLayoutDirection(storage)).toBe('DOWN');
+    saveLayoutDirection('RIGHT', storage);
+    expect(loadLayoutDirection(storage)).toBe('RIGHT');
+  });
+
+  it('never throws when storage is restricted or missing', () => {
+    expect(loadLayoutDirection(throwingStorage())).toBe('RIGHT');
+    expect(saveLayoutDirection('DOWN', throwingStorage())).toBe(false);
+    expect(loadLayoutDirection(undefined)).toBe('RIGHT');
+    expect(saveLayoutDirection('DOWN', undefined)).toBe(false);
+  });
+});
+
+describe('left sidebar width & workspace sort', () => {
+  it('clamps and persists left sidebar width', () => {
+    expect(LEFT_SIDEBAR_WIDTH_KEY).toBe('verigraph.leftSidebarWidth');
+    expect(clampLeftWidth(50)).toBe(MIN_LEFT_WIDTH);
+    expect(clampLeftWidth(999)).toBe(MAX_LEFT_WIDTH);
+    const storage = memoryStorage();
+    expect(loadLeftWidth(storage)).toBe(DEFAULT_LEFT_WIDTH);
+    expect(saveLeftWidth(320, storage)).toBe(true);
+    expect(loadLeftWidth(storage)).toBe(320);
+  });
+
+  it('defaults workspace sort to updated and round-trips valid orders', () => {
+    expect(WORKSPACE_SORT_KEY).toBe('verigraph.workspaceSort');
+    const storage = memoryStorage();
+    expect(loadWorkspaceSort(storage)).toBe('updated');
+    expect(saveWorkspaceSort('name', storage)).toBe(true);
+    expect(loadWorkspaceSort(storage)).toBe('name');
+    expect(loadWorkspaceSort(memoryStorage({ [WORKSPACE_SORT_KEY]: 'invalid' }))).toBe('updated');
+  });
+
+  it('defaults group-by-project to true and persists false/true', () => {
+    expect(WORKSPACE_GROUP_BY_PROJECT_KEY).toBe('verigraph.workspaceGroupByProject');
+    const storage = memoryStorage();
+    expect(loadWorkspaceGroupByProject(storage)).toBe(true);
+    expect(saveWorkspaceGroupByProject(false, storage)).toBe(true);
+    expect(loadWorkspaceGroupByProject(storage)).toBe(false);
+    expect(saveWorkspaceGroupByProject(true, storage)).toBe(true);
+    expect(loadWorkspaceGroupByProject(storage)).toBe(true);
+  });
+});

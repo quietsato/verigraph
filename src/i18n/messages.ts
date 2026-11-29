@@ -1,5 +1,6 @@
 import type { InvestigationPhase } from '../agent/scenarioRunner';
 import type { EdgeRelation, HypothesisStatus, NodeKind, Severity } from '../domain/types';
+import type { InvestigationStatus } from '../domain/workspace';
 import type { StreamConnection } from '../sse/useGraphStream';
 import type { StreamMode } from '../sse/streamMode';
 import type { Locale } from './locale';
@@ -11,6 +12,8 @@ export interface Messages {
     brandSub: string;
     modeMeta: Record<StreamMode, string>;
     languageGroup: string;
+    switchToLight: string;
+    switchToDark: string;
   };
   kind: Record<NodeKind, string>;
   kindPlural: Record<NodeKind, string>;
@@ -19,7 +22,76 @@ export interface Messages {
   relation: Record<EdgeRelation, string>;
   phase: Record<InvestigationPhase, string>;
   phaseLabel: (letter: string, name: string) => string;
-  confidenceTitle: (pct: number) => string;
+  evidence: {
+    supports: string;
+    refutes: string;
+    supportingCount: (n: number) => string;
+    refutingCount: (n: number) => string;
+    evidenceCounts: (supports: number, refutes: number) => string;
+    noEvidence: string;
+    /** Badge for evidence attached to several hypotheses. */
+    sharedHyps: (n: number) => string;
+    sharedHypsTitle: (n: number) => string;
+    attachedList: string;
+    selectEvidence: (id: string) => string;
+  };
+  workspace: {
+    loading: string;
+    unavailable: string;
+    projects: string;
+    investigations: string;
+    newProject: string;
+    newInvestigation: string;
+    projectNamePlaceholder: string;
+    investigationTitlePlaceholder: string;
+    create: string;
+    cancel: string;
+    deleteProject: (name: string) => string;
+    deleteInvestigation: (title: string) => string;
+    confirmDeleteProject: (name: string) => string;
+    confirmDeleteInvestigation: (title: string) => string;
+    investigationCount: (n: number) => string;
+    nodeCount: (n: number) => string;
+    noInvestigations: string;
+    status: Record<InvestigationStatus, string>;
+    changeStatus: (next: string) => string;
+    demo: string;
+    newInvestigationIn: (project: string) => string;
+    expandProject: (name: string) => string;
+    collapseProject: (name: string) => string;
+    breadcrumbOpenSidebar: (project: string, investigation: string) => string;
+    breadcrumbShowInSidebar: (project: string, investigation: string) => string;
+    sortLabel: string;
+    sortOrder: Record<'updated' | 'name' | 'created', string>;
+    groupByProject: string;
+    lastDagUpdate: (relative: string) => string;
+  };
+  rename: {
+    node: string;
+    project: string;
+    investigation: string;
+    nodeInput: string;
+    projectInput: string;
+    investigationInput: string;
+    save: string;
+    cancel: string;
+    hint: string;
+    failed: string;
+  };
+  layout: {
+    openLeftSidebar: string;
+    closeLeftSidebar: string;
+    openRightPanel: string;
+    closeRightPanel: string;
+    resizeLeftSidebar: string;
+    resizeRightPanel: string;
+  };
+  sessions: {
+    count: (n: number) => string;
+    title: string;
+    writes: (n: number) => string;
+    lastSeen: (relative: string) => string;
+  };
   stream: {
     toolbar: string;
     dataSource: string;
@@ -54,6 +126,8 @@ export interface Messages {
     reset: string;
     resetTitle: string;
     visibleTitle: string;
+    session: string;
+    allSessions: string;
   };
   canvas: {
     noMatchTitle: string;
@@ -63,6 +137,13 @@ export interface Messages {
     hideMiniMap: string;
     direction: Record<'RIGHT' | 'DOWN', string>;
     directionTitle: (current: string) => string;
+    expandEvidence: string;
+    attachEvidence: string;
+    help: string;
+    legend: string;
+    statuses: string;
+    tips: string;
+    tipsText: string;
   };
   panel: {
     tabs: string;
@@ -72,7 +153,6 @@ export interface Messages {
   inspector: {
     panel: string;
     overview: string;
-    legend: string;
     connections: string;
     evidence: string;
     nodes: string;
@@ -84,7 +164,7 @@ export interface Messages {
     close: string;
     hidden: string;
     status: string;
-    confidence: string;
+    evidenceCounts: string;
     severity: string;
     source: string;
     updated: string;
@@ -96,9 +176,28 @@ export interface Messages {
     output: string;
     copy: string;
     copied: string;
+    detail: {
+      title: string;
+      empty: string;
+    };
     incoming: (n: number) => string;
     outgoing: (n: number) => string;
     none: string;
+    createdBy: (label: string) => string;
+    updatedBy: (label: string) => string;
+    contributors: string;
+  };
+  markdown: {
+    copyCode: string;
+    copied: string;
+    copyCodeLabel: (lang: string) => string;
+    imagePlaceholder: (alt: string) => string;
+    imageUntitled: string;
+    zoomImage: string;
+    closeImage: string;
+    imageViewer: string;
+    imageBroken: string;
+    imageBlocked: (alt: string) => string;
   };
   emptyState: {
     eyebrow: Record<'live' | 'mock', string>;
@@ -111,6 +210,9 @@ export interface Messages {
     waitingBefore: string;
     waitingOr: string;
     waitingAfter: string;
+    agentEyebrow: string;
+    agentTitle: string;
+    agentHint: (title: string) => string;
   };
   eventLog: {
     region: string;
@@ -118,6 +220,7 @@ export interface Messages {
     meta: (received: number, ignored: number, shown: number) => string;
     empty: string;
     select: (id: string) => string;
+    actorTitle: (label: string) => string;
   };
   events: {
     snapshot: (nodes: number, edges: number, version: number) => string;
@@ -125,6 +228,7 @@ export interface Messages {
   };
   nodeRef: {
     jumpHint: string;
+    selectHint: string;
     edgeCount: (inCount: number, outCount: number) => string;
     hidden: string;
   };
@@ -136,6 +240,8 @@ const en: Messages = {
     brandSub: 'Hypothesis DAG',
     modeMeta: { live: 'live sse', mock: 'local mock', static: 'static sample' },
     languageGroup: 'Language',
+    switchToLight: 'Switch to light theme',
+    switchToDark: 'Switch to dark theme',
   },
   kind: { symptom: 'Symptom', hypothesis: 'Hypothesis', evidence: 'Evidence' },
   kindPlural: { symptom: 'Symptoms', hypothesis: 'Hypotheses', evidence: 'Evidence' },
@@ -156,7 +262,75 @@ const en: Messages = {
     resolution: 'Resolution',
   },
   phaseLabel: (letter, name) => `Phase ${letter}: ${name}`,
-  confidenceTitle: (pct) => `Confidence ${pct}%`,
+  evidence: {
+    supports: 'Supporting',
+    refutes: 'Refuting',
+    supportingCount: (n) => `${n} supporting`,
+    refutingCount: (n) => `${n} refuting`,
+    evidenceCounts: (supports, refutes) => `${supports} supporting · ${refutes} refuting`,
+    noEvidence: 'No evidence yet',
+    sharedHyps: (n) => `${n} hyps`,
+    sharedHypsTitle: (n) => `Shared by ${n} hypotheses`,
+    attachedList: 'Linked evidence',
+    selectEvidence: (id) => `Show evidence ${id}`,
+  },
+  workspace: {
+    loading: 'Loading workspace…',
+    unavailable: 'Workspace unavailable',
+    projects: 'Projects',
+    investigations: 'Investigations',
+    newProject: 'New project',
+    newInvestigation: 'New investigation',
+    projectNamePlaceholder: 'Project name',
+    investigationTitlePlaceholder: 'Investigation title',
+    create: 'Create',
+    cancel: 'Cancel',
+    deleteProject: (name) => `Delete project “${name}”`,
+    deleteInvestigation: (title) => `Delete investigation “${title}”`,
+    confirmDeleteProject: (name) => `Delete project “${name}” and all of its investigations?`,
+    confirmDeleteInvestigation: (title) => `Delete investigation “${title}” and its graph?`,
+    investigationCount: (n) => `${n}`,
+    nodeCount: (n) => `${n} nodes`,
+    noInvestigations: 'No investigations yet.',
+    status: { active: 'Active', resolved: 'Resolved', archived: 'Archived' },
+    changeStatus: (next) => `Mark as ${next}`,
+    demo: 'Demo',
+    newInvestigationIn: (project) => `New investigation in “${project}”`,
+    expandProject: (name) => `Expand project “${name}”`,
+    collapseProject: (name) => `Collapse project “${name}”`,
+    breadcrumbOpenSidebar: (project, investigation) => `${project} / ${investigation} · click to open the project sidebar`,
+    breadcrumbShowInSidebar: (project, investigation) => `${project} / ${investigation} · click to show it in the sidebar`,
+    sortLabel: 'Sort',
+    sortOrder: { updated: 'Updated', name: 'Name', created: 'Created' },
+    groupByProject: 'Group by project',
+    lastDagUpdate: (relative) => `Last DAG update ${relative}`,
+  },
+  rename: {
+    node: 'Rename node',
+    project: 'Rename project',
+    investigation: 'Rename investigation',
+    nodeInput: 'Node title',
+    projectInput: 'Project name',
+    investigationInput: 'Investigation title',
+    save: 'Save',
+    cancel: 'Cancel',
+    hint: 'Double-click to rename',
+    failed: 'Could not save the new name. Try again.',
+  },
+  layout: {
+    openLeftSidebar: 'Open sidebar',
+    closeLeftSidebar: 'Close sidebar',
+    openRightPanel: 'Open details panel',
+    closeRightPanel: 'Close details panel',
+    resizeLeftSidebar: 'Drag to resize the sidebar (double-click to reset)',
+    resizeRightPanel: 'Drag to resize the panel (double-click to reset)',
+  },
+  sessions: {
+    count: (n) => `${n} ${n === 1 ? 'session' : 'sessions'}`,
+    title: 'Active sessions',
+    writes: (n) => `${n} ${n === 1 ? 'write' : 'writes'}`,
+    lastSeen: (relative) => `seen ${relative}`,
+  },
   stream: {
     toolbar: 'Stream and playback',
     dataSource: 'Data source',
@@ -198,6 +372,8 @@ const en: Messages = {
     reset: 'Clear filters',
     resetTitle: 'Reset all filters',
     visibleTitle: 'Visible nodes / total nodes',
+    session: 'Session',
+    allSessions: 'All sessions',
   },
   canvas: {
     noMatchTitle: 'No nodes match the current filters',
@@ -207,6 +383,13 @@ const en: Messages = {
     hideMiniMap: 'Hide minimap',
     direction: { RIGHT: 'Left → right (LR)', DOWN: 'Top → bottom (TB)' },
     directionTitle: (current) => `Layout: ${current} · click to switch`,
+    expandEvidence: 'Expand evidence nodes',
+    attachEvidence: 'Attach evidence to hypotheses',
+    help: 'Help & legend',
+    legend: 'Edge legend',
+    statuses: 'Hypothesis status',
+    tips: 'Tips',
+    tipsText: 'Click a node for details, hover to preview and copy its summary. Browser back and forward work too.',
   },
   panel: {
     tabs: 'Side panel',
@@ -216,7 +399,6 @@ const en: Messages = {
   inspector: {
     panel: 'Node inspector',
     overview: 'Graph overview',
-    legend: 'Edge legend',
     connections: 'Causal connections',
     evidence: 'Technical evidence',
     nodes: 'Nodes',
@@ -224,11 +406,11 @@ const en: Messages = {
     distribution: 'Hypothesis status distribution',
     keyHypotheses: 'Key hypotheses',
     keyHypothesesEmpty: 'No hypotheses to show with the current filters.',
-    selectHint: 'Click any node to see its query, output, and connections.',
+    selectHint: 'Click any node to see its verification details and connections.',
     close: 'Close inspector',
     hidden: 'Hidden by current filters',
     status: 'Status',
-    confidence: 'Confidence',
+    evidenceCounts: 'Recorded evidence',
     severity: 'Severity',
     source: 'Source',
     updated: 'Updated',
@@ -240,9 +422,28 @@ const en: Messages = {
     output: 'Output',
     copy: 'Copy',
     copied: 'Copied',
+    detail: {
+      title: 'Verification details',
+      empty: 'No verification details yet.',
+    },
     incoming: (n) => `Incoming (${n})`,
     outgoing: (n) => `Outgoing (${n})`,
     none: 'None',
+    createdBy: (label) => `Created by ${label}`,
+    updatedBy: (label) => `Updated by ${label}`,
+    contributors: 'Contributors',
+  },
+  markdown: {
+    copyCode: 'Copy',
+    copied: 'Copied',
+    copyCodeLabel: (lang) => (lang ? `Copy ${lang} code` : 'Copy code'),
+    imagePlaceholder: (alt) => `[Image: ${alt}]`,
+    imageUntitled: 'untitled',
+    zoomImage: 'Enlarge image',
+    closeImage: 'Close',
+    imageViewer: 'Image viewer',
+    imageBroken: 'Could not load the image',
+    imageBlocked: (alt) => (alt ? `Image not shown (unsupported URL): ${alt}` : 'Image not shown (unsupported URL)'),
   },
   emptyState: {
     eyebrow: { live: 'Live SSE · localhost', mock: 'Local mock stream' },
@@ -256,6 +457,10 @@ const en: Messages = {
     waitingBefore: 'Waiting for the SSE endpoint… run ',
     waitingOr: ' or ',
     waitingAfter: '.',
+    agentEyebrow: 'Agent-driven investigation',
+    agentTitle: 'Waiting for the first finding',
+    agentHint: (title) =>
+      `“${title}” has no scripted scenario. Nodes appear here as soon as an MCP client or the CLI writes to this investigation.`,
   },
   eventLog: {
     region: 'Event log',
@@ -263,6 +468,7 @@ const en: Messages = {
     meta: (received, ignored, shown) => `${received} received · ${ignored} ignored · showing latest ${shown}`,
     empty: 'No events yet. Press Play or Step to drive the investigation.',
     select: (id) => `Select ${id}`,
+    actorTitle: (label) => `Written by ${label}`,
   },
   events: {
     snapshot: (nodes, edges, version) => `${nodes} nodes · ${edges} edges · v${version}`,
@@ -270,6 +476,7 @@ const en: Messages = {
   },
   nodeRef: {
     jumpHint: 'Click to jump in graph',
+    selectHint: 'Click the card for details',
     edgeCount: (inCount, outCount) => `${inCount} in · ${outCount} out`,
     hidden: 'Hidden by current filters',
   },
@@ -281,6 +488,8 @@ const ja: Messages = {
     brandSub: '仮説 DAG',
     modeMeta: { live: 'ライブ SSE', mock: 'ローカルモック', static: '静的サンプル' },
     languageGroup: '表示言語',
+    switchToLight: 'ライトテーマに切り替え',
+    switchToDark: 'ダークテーマに切り替え',
   },
   kind: { symptom: '事象', hypothesis: '仮説', evidence: '証拠' },
   kindPlural: { symptom: '事象', hypothesis: '仮説', evidence: '証拠' },
@@ -301,7 +510,75 @@ const ja: Messages = {
     resolution: '特定完了',
   },
   phaseLabel: (letter, name) => `Phase ${letter}: ${name}`,
-  confidenceTitle: (pct) => `確信度 ${pct}%`,
+  evidence: {
+    supports: '支持',
+    refutes: '反証',
+    supportingCount: (n) => `支持 ${n}`,
+    refutingCount: (n) => `反証 ${n}`,
+    evidenceCounts: (supports, refutes) => `支持 ${supports} · 反証 ${refutes}`,
+    noEvidence: '証拠なし',
+    sharedHyps: (n) => `${n}仮説`,
+    sharedHypsTitle: (n) => `${n} 件の仮説で共有されている証拠`,
+    attachedList: '紐づく証拠',
+    selectEvidence: (id) => `証拠 ${id} の詳細を表示`,
+  },
+  workspace: {
+    loading: 'ワークスペースを読み込み中…',
+    unavailable: 'ワークスペースに接続できません',
+    projects: 'プロジェクト',
+    investigations: '調査',
+    newProject: '新規プロジェクト',
+    newInvestigation: '新規調査',
+    projectNamePlaceholder: 'プロジェクト名',
+    investigationTitlePlaceholder: '調査タイトル',
+    create: '作成',
+    cancel: 'キャンセル',
+    deleteProject: (name) => `プロジェクト「${name}」を削除`,
+    deleteInvestigation: (title) => `調査「${title}」を削除`,
+    confirmDeleteProject: (name) => `プロジェクト「${name}」とその調査をすべて削除しますか？`,
+    confirmDeleteInvestigation: (title) => `調査「${title}」とそのグラフを削除しますか？`,
+    investigationCount: (n) => `${n}`,
+    nodeCount: (n) => `${n} ノード`,
+    noInvestigations: '調査はまだありません。',
+    status: { active: '進行中', resolved: '解決済み', archived: 'アーカイブ' },
+    changeStatus: (next) => `「${next}」に変更`,
+    demo: 'デモ',
+    newInvestigationIn: (project) => `「${project}」に調査を追加`,
+    expandProject: (name) => `プロジェクト「${name}」を展開`,
+    collapseProject: (name) => `プロジェクト「${name}」を折りたたむ`,
+    breadcrumbOpenSidebar: (project, investigation) => `${project} / ${investigation} · クリックでサイドバーを開く`,
+    breadcrumbShowInSidebar: (project, investigation) => `${project} / ${investigation} · クリックでサイドバー内の位置を表示`,
+    sortLabel: '並び替え',
+    sortOrder: { updated: '更新順', name: '名前順', created: '作成順' },
+    groupByProject: 'プロジェクトごとにまとめる',
+    lastDagUpdate: (relative) => `DAG 最終更新 ${relative}`,
+  },
+  rename: {
+    node: 'タイトルを編集',
+    project: 'プロジェクト名を変更',
+    investigation: '調査名を変更',
+    nodeInput: 'ノードのタイトル',
+    projectInput: 'プロジェクト名',
+    investigationInput: '調査名',
+    save: '保存',
+    cancel: 'キャンセル',
+    hint: 'ダブルクリックで名前を変更',
+    failed: '名前を保存できませんでした。もう一度お試しください。',
+  },
+  layout: {
+    openLeftSidebar: 'サイドバーを開く',
+    closeLeftSidebar: 'サイドバーを閉じる',
+    openRightPanel: '詳細パネルを開く',
+    closeRightPanel: '詳細パネルを閉じる',
+    resizeLeftSidebar: 'サイドバー幅をドラッグで調整（ダブルクリックで初期幅）',
+    resizeRightPanel: 'パネル幅をドラッグで調整（ダブルクリックで初期幅）',
+  },
+  sessions: {
+    count: (n) => `${n} セッション`,
+    title: 'アクティブなセッション',
+    writes: (n) => `書き込み ${n} 件`,
+    lastSeen: (relative) => `最終更新 ${relative}`,
+  },
   stream: {
     toolbar: 'ストリームと再生操作',
     dataSource: 'データソース',
@@ -343,6 +620,8 @@ const ja: Messages = {
     reset: 'フィルタ解除',
     resetTitle: 'フィルタ条件をすべてリセット',
     visibleTitle: '表示中ノード数 / 全ノード数',
+    session: 'セッション',
+    allSessions: '全セッション',
   },
   canvas: {
     noMatchTitle: '条件に一致するノードがありません',
@@ -352,6 +631,13 @@ const ja: Messages = {
     hideMiniMap: 'ミニマップを隠す',
     direction: { RIGHT: '左 → 右 (LR)', DOWN: '上 → 下 (TB)' },
     directionTitle: (current) => `レイアウト方向: ${current} · クリックで切り替え`,
+    expandEvidence: '証拠をノード展開',
+    attachEvidence: '証拠を仮説カードにまとめる',
+    help: 'ヘルプ・凡例',
+    legend: 'エッジの凡例',
+    statuses: '仮説ステータス',
+    tips: '操作ヒント',
+    tipsText: 'クリックで詳細を表示し、ホバーでサマリーを表示してコピーできます。ブラウザの戻る／進むにも対応しています。',
   },
   panel: {
     tabs: 'サイドパネル',
@@ -361,7 +647,6 @@ const ja: Messages = {
   inspector: {
     panel: 'ノード詳細インスペクタ',
     overview: 'グラフ概要',
-    legend: 'エッジの凡例',
     connections: '因果関係',
     evidence: '技術的根拠',
     nodes: 'ノード',
@@ -369,11 +654,11 @@ const ja: Messages = {
     distribution: '仮説ステータスの内訳',
     keyHypotheses: '注目の仮説',
     keyHypothesesEmpty: '現在のフィルタで表示できる仮説はありません。',
-    selectHint: 'ノードをクリックすると、検証サマリーやクエリ、接続を確認できます。',
+    selectHint: 'ノードをクリックすると、検証サマリーや検証詳細、接続を確認できます。',
     close: 'インスペクタを閉じる',
     hidden: '現在のフィルタで非表示中',
     status: 'ステータス',
-    confidence: '確信度',
+    evidenceCounts: '記録された証拠',
     severity: '重要度',
     source: '取得元',
     updated: '更新日時',
@@ -385,9 +670,28 @@ const ja: Messages = {
     output: '出力ログ',
     copy: 'コピー',
     copied: 'コピー済み',
+    detail: {
+      title: '検証詳細',
+      empty: '検証詳細（クエリ・ログ・画像等）は未登録です。',
+    },
     incoming: (n) => `入力エッジ (${n})`,
     outgoing: (n) => `出力エッジ (${n})`,
     none: 'なし',
+    createdBy: (label) => `作成: ${label}`,
+    updatedBy: (label) => `更新: ${label}`,
+    contributors: '記録したセッション',
+  },
+  markdown: {
+    copyCode: 'コピー',
+    copied: 'コピー済み',
+    copyCodeLabel: (lang) => (lang ? `${lang} のコードをコピー` : 'コードをコピー'),
+    imagePlaceholder: (alt) => `[画像: ${alt}]`,
+    imageUntitled: '無題',
+    zoomImage: '画像を拡大表示',
+    closeImage: '閉じる',
+    imageViewer: '画像ビューア',
+    imageBroken: '画像を読み込めませんでした',
+    imageBlocked: (alt) => (alt ? `表示できない画像 URL です: ${alt}` : '表示できない画像 URL です'),
   },
   emptyState: {
     eyebrow: { live: 'ライブ SSE · localhost', mock: 'ローカルモック配信' },
@@ -401,6 +705,10 @@ const ja: Messages = {
     waitingBefore: 'SSE サーバーへの接続を待機しています。',
     waitingOr: ' または ',
     waitingAfter: ' を起動してください。',
+    agentEyebrow: 'エージェント駆動の調査',
+    agentTitle: '最初の調査結果を待っています',
+    agentHint: (title) =>
+      `「${title}」にはシナリオがありません。MCP クライアントや CLI がこの調査に書き込むと、ここにノードが表示されます。`,
   },
   eventLog: {
     region: 'イベントログ',
@@ -408,6 +716,7 @@ const ja: Messages = {
     meta: (received, ignored, shown) => `受信 ${received} 件 · 冪等スキップ ${ignored} 件 · 最新 ${shown} 件を表示`,
     empty: 'イベントはまだ受信していません。「再生」または「1ステップ」で調査を開始してください。',
     select: (id) => `${id} を選択`,
+    actorTitle: (label) => `書き込み元: ${label}`,
   },
   events: {
     snapshot: (nodes, edges, version) => `${nodes} ノード · ${edges} エッジ · v${version}`,
@@ -415,6 +724,7 @@ const ja: Messages = {
   },
   nodeRef: {
     jumpHint: 'クリックでグラフへ移動',
+    selectHint: 'カードをクリックで詳細を表示',
     edgeCount: (inCount, outCount) => `入力 ${inCount} · 出力 ${outCount}`,
     hidden: '現在のフィルタで非表示中',
   },

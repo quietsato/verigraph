@@ -4,9 +4,11 @@ export type LayoutDirection = 'RIGHT' | 'DOWN';
 
 /**
  * Evidence edges are stored semantically as `evidence -> hypothesis`, but the
- * investigation flows symptom -> hypothesis -> evidence. For layout and
- * rendering we draw evidential edges from the hypothesis to the evidence so
- * evidence sits downstream, and put the arrowhead back on the hypothesis end.
+ * investigation flows symptom -> hypothesis -> evidence. When evidence is
+ * expanded into its own nodes, layout and rendering draw evidential edges from
+ * the hypothesis to the evidence so evidence sits downstream; the canvas ends
+ * them in dots rather than an arrowhead, so no arrow ever points upstream.
+ * By default evidence is folded into hypothesis cards instead (`evidence.ts`).
  */
 export function isEvidential(relation: EdgeRelation): boolean {
   return isEvidentialRelation(relation);
@@ -17,7 +19,7 @@ export interface FlowEndpoints {
   from: string;
   /** Node drawn downstream. */
   to: string;
-  /** True when the arrowhead should sit at `from` rather than `to`. */
+  /** True when the drawn direction is the reverse of the stored `source -> target`. */
   reversed: boolean;
 }
 
