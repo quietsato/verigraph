@@ -8,9 +8,11 @@ import {
   MiniMap,
   ReactFlow,
   useReactFlow,
+  useUpdateNodeInternals,
   type Edge,
   type NodeMouseHandler,
   type NodeTypes,
+  type OnNodesChange,
 } from '@xyflow/react';
 import { ArrowDown, ArrowRight, CircleHelp, Layers, Map as MapIcon } from 'lucide-react';
 import type { GraphEdge, GraphNode } from '../domain/types';
@@ -36,7 +38,15 @@ import {
   type EvidenceInteraction,
 } from './DagNode';
 import { CANVAS_HOVER_DELAY_MS, NodePreviewPopover, usePreviewController } from './NodePreviewPopover';
-import { CANVAS_PALETTE, RELATION_META, minimapColor } from './presentation';
+import {
+  CANVAS_PALETTE,
+  RELATION_META,
+  formatCanvasEdgeLabel,
+  isInconclusiveConclusionEdge,
+  isInconclusiveOutgoingEdge,
+  isRuledOutConclusionEdge,
+  minimapColor,
+} from './presentation';
 
 const nodeTypes: NodeTypes = { dag: DagNode };
 
@@ -96,11 +106,25 @@ export function DagCanvas({
   hideEmptyHint = false,
 }: DagCanvasProps) {
   const { fitView, setCenter, getZoom } = useReactFlow();
+  const updateNodeInternals = useUpdateNodeInternals();
   const { t } = useI18n();
   const { theme } = useTheme();
   const palette = CANVAS_PALETTE[theme];
   const [layout, setLayout] = useState<LayoutSnapshot | null>(null);
   const [layoutError, setLayoutError] = useState<string | null>(null);
+  // Preserves React Flow's measured DOM dimensions across controlled `flowNodes`
+  // rebuilds (e.g. incremental SSE diffs). Without `measured`, `@xyflow/system`'s
+  // `parseHandles` wipes `internals.handleBounds` on unchanged nodes whose
+  // ResizeObserver won't fire again, causing their edges to disappear.
+  const measuredRef = useRef<Map<string, { width: number; height: number }>>(new Map());
+  const handleNodesChange = useCallback<OnNodesChange<DagFlowNode>>((changes) => {
+    for (const change of changes.getByType('dimensions')) {
+      if (change.dimensions) measuredRef.current.set(change.id, change.dimensions);
+    }
+    for (const change of changes.getByType('remove')) {
+      measuredRef.current.delete(change.id);
+    }
+  }, []);
   // Hidden by default: on a small graph it is only noise in the corner.
   const [showMiniMap, setShowMiniMap] = useState(false);
   const [hoveredEvidenceId, setHoveredEvidenceId] = useState<string | null>(null);
@@ -226,11 +250,26 @@ export function DagCanvas({
     if (hoveredEvidenceId && layout && !layout.hostsByEvidence[hoveredEvidenceId]) setHoveredEvidenceId(null);
   }, [hoveredEvidenceId, layout]);
 
+  // Force handle measurement after layout commits so newly streamed nodes,
+  // direction flips, and attached-evidence height changes always render edges.
+  useEffect(() => {
+    if (!layout) return;
+    const present = new Set(layout.nodes.map((n) => n.id));
+    for (const id of measuredRef.current.keys()) {
+      if (!present.has(id)) measuredRef.current.delete(id);
+    }
+    if (layout.nodes.length === 0) return;
+    const ids = layout.nodes.map((n) => n.id);
+    const frame = requestAnimationFrame(() => updateNodeInternals(ids));
+    return () => cancelAnimationFrame(frame);
+  }, [layout, updateNodeInternals]);
+
   const flowNodes = useMemo<DagFlowNode[]>(() => {
     if (!layout) return [];
     const selectedIsAttached = selectedId !== null && layout.hostsByEvidence[selectedId] !== undefined;
     return layout.nodes.map((node) => {
       const size = nodeSize(node, layout.sizes);
+      const measured = measuredRef.current.get(node.id);
       const dimmed = selectedId !== null && node.id !== selectedId && !neighbourIds.has(node.id);
       return {
         id: node.id,
@@ -238,6 +277,7 @@ export function DagCanvas({
         position: layout.positions[node.id] ?? { x: 0, y: 0 },
         initialWidth: size.width,
         initialHeight: size.height,
+        ...(measured ? { measured } : {}),
         style: { width: size.width, minHeight: size.height },
         selected: node.id === selectedId,
         className: dimmed ? 'is-dimmed' : '',
@@ -257,18 +297,26 @@ export function DagCanvas({
   const flowEdges = useMemo<Edge[]>(() => {
     if (!layout) return [];
     const handles = HANDLE_IDS[layout.direction];
+    const nodeById = new Map(layout.nodes.map((n) => [n.id, n]));
     return layout.edges.map((edge) => {
       const meta = RELATION_META[edge.relation];
-      const color = palette.relation[edge.relation];
+      const sourceNode = nodeById.get(edge.source);
+      const ruledOut = isRuledOutConclusionEdge(edge, sourceNode);
+      const inconclusive = isInconclusiveOutgoingEdge(edge, sourceNode);
+      const inconclusiveConcludes = isInconclusiveConclusionEdge(edge, sourceNode);
+      const color = inconclusive ? palette.inconclusiveEdge : palette.relation[edge.relation];
+      const dashed = meta.dashed || ruledOut || inconclusive;
       const { from, to } = flowEndpoints(edge);
       const touchesSelection = selectedId !== null && (edge.source === selectedId || edge.target === selectedId);
       const dimmed = selectedId !== null && !touchesSelection;
       // Signal relations keep their color; the rest stay slate. Selection sharpens
       // the touching edges and their labels, everything else recedes.
       const signal = isEvidential(edge.relation);
-      // `concludes` is forward flow (arrowhead) but keeps its emerald signal color.
+      // `concludes` is forward flow (arrowhead) but keeps its signal color
+      // (emerald for validated/ruled-out, violet for inconclusive).
       const concludes = edge.relation === 'concludes';
-      const colored = signal || concludes;
+      const colored = signal || concludes || inconclusive;
+      const emphasizedLabel = ruledOut || inconclusiveConcludes;
       const stroke = touchesSelection && !colored ? palette.edgeHighlight : color;
       // Evidential edges carry no direction of flow, so they end in quiet dots
       // instead of an arrowhead that would point back upstream.
@@ -282,23 +330,27 @@ export function DagCanvas({
         sourceHandle: handles.source,
         targetHandle: handles.target,
         type: 'default',
-        label: edge.label ?? t.relation[edge.relation],
+        label: formatCanvasEdgeLabel(edge, sourceNode, t),
         ...markers,
-        animated: touchesSelection && !meta.dashed,
+        animated: touchesSelection && !dashed,
         selectable: false,
         focusable: false,
-        className: `dag-edge relation-${edge.relation}${dimmed ? ' is-dimmed' : ''}${touchesSelection ? ' is-highlighted' : ''}`,
+        className: `dag-edge relation-${edge.relation}${ruledOut ? ' is-ruled-out' : ''}${inconclusive ? ' is-inconclusive' : ''}${dimmed ? ' is-dimmed' : ''}${touchesSelection ? ' is-highlighted' : ''}`,
         style: {
           stroke,
-          strokeWidth: concludes ? (touchesSelection ? 2.5 : 2) : touchesSelection ? 2 : signal ? 1.5 : 1.25,
-          strokeDasharray: meta.dashed ? '5 4' : undefined,
+          strokeWidth: concludes ? (touchesSelection ? 2.5 : 2) : touchesSelection ? 2 : signal || inconclusive ? 1.5 : 1.25,
+          strokeDasharray: dashed ? '5 4' : undefined,
         },
         labelStyle: touchesSelection
           ? { fill: colored ? color : palette.labelTextStrong, fontSize: 10.5, fontWeight: 600 }
-          : { fill: colored ? color : palette.labelText, fillOpacity: colored ? 0.85 : 1, fontSize: 10, fontWeight: 500 },
+          : emphasizedLabel
+            ? { fill: color, fillOpacity: 1, fontSize: 10, fontWeight: 600 }
+            : { fill: colored ? color : palette.labelText, fillOpacity: colored ? 0.85 : 1, fontSize: 10, fontWeight: 500 },
         labelBgStyle: touchesSelection
-          ? { fill: palette.labelBgStrong, fillOpacity: 1, stroke: palette.labelBorderStrong, strokeWidth: 1 }
-          : { fill: palette.labelBg, fillOpacity: palette.labelBgOpacity, strokeWidth: 0 },
+          ? { fill: palette.labelBgStrong, fillOpacity: 1, stroke: emphasizedLabel ? color : palette.labelBorderStrong, strokeWidth: 1 }
+          : emphasizedLabel
+            ? { fill: palette.labelBgStrong, fillOpacity: 0.92, stroke: color, strokeWidth: 0.85 }
+            : { fill: palette.labelBg, fillOpacity: palette.labelBgOpacity, strokeWidth: 0 },
         labelBgPadding: [5, 2] as [number, number],
         labelBgBorderRadius: 4,
         zIndex: touchesSelection ? 10 : 0,
@@ -358,6 +410,7 @@ export function DagCanvas({
         nodes={flowNodes}
         edges={flowEdges}
         nodeTypes={nodeTypes}
+        onNodesChange={handleNodesChange}
         onNodeClick={handleNodeClick}
         onNodeMouseEnter={handleNodeMouseEnter}
         onNodeMouseLeave={handleNodeMouseLeave}

@@ -1,7 +1,7 @@
 import { CircleCheck, Lightbulb, Siren, Terminal, type LucideIcon } from 'lucide-react';
 import type { InvestigationPhase } from '../agent/scenarioRunner';
 import type { GraphEventType } from '../domain/events';
-import type { EdgeRelation, GraphNode, HypothesisStatus, NodeKind, Severity } from '../domain/types';
+import type { EdgeRelation, GraphEdge, GraphNode, HypothesisStatus, NodeKind, Severity } from '../domain/types';
 import type { Messages } from '../i18n/messages';
 import type { Theme } from '../theme/theme';
 
@@ -60,6 +60,8 @@ export const RELATION_META: Record<EdgeRelation, { color: string; dashed: boolea
  */
 export interface CanvasPalette {
   relation: Record<EdgeRelation, string>;
+  /** Stroke for outgoing `concludes` / `derives` edges from an `inconclusive` hypothesis. */
+  inconclusiveEdge: string;
   /** Stroke of a selected neutral edge. */
   edgeHighlight: string;
   labelText: string;
@@ -84,6 +86,7 @@ export const CANVAS_PALETTE: Record<Theme, CanvasPalette> = {
       refutes: SIGNAL.rose,
       concludes: SIGNAL.emerald,
     },
+    inconclusiveEdge: SIGNAL.violet,
     edgeHighlight: '#94a3b8',
     labelText: '#7c8aa0',
     labelTextStrong: '#e2e8f0',
@@ -105,6 +108,7 @@ export const CANVAS_PALETTE: Record<Theme, CanvasPalette> = {
   },
   light: {
     relation: { suggests: '#94a3b8', derives: '#b4bfcd', supports: '#059669', refutes: '#e11d48', concludes: '#059669' },
+    inconclusiveEdge: '#7c3aed',
     edgeHighlight: '#475569',
     labelText: '#64748b',
     labelTextStrong: '#0f172a',
@@ -143,6 +147,61 @@ export function minimapColor(node: GraphNode, theme: Theme = 'dark'): string {
 
 export function nodeSource(node: GraphNode): string | undefined {
   return node.kind === 'symptom' || node.kind === 'evidence' ? node.source : undefined;
+}
+
+/**
+ * True when a `concludes` edge originates from an `invalidated` hypothesis:
+ * ruling out a risk or candidate cause is itself positive support for the
+ * conclusion (common in PR reviews and security/regression checks).
+ */
+export function isRuledOutConclusionEdge(
+  edge: Pick<GraphEdge, 'relation' | 'source'>,
+  sourceNode: GraphNode | undefined,
+): boolean {
+  return edge.relation === 'concludes' && sourceNode?.kind === 'hypothesis' && sourceNode.status === 'invalidated';
+}
+
+/**
+ * True when an outgoing edge (`concludes` or `derives`) leaves an `inconclusive`
+ * hypothesis. Painted violet instead of emerald/slate so uncertain reasoning is
+ * never mistaken for an affirmative confirmation.
+ */
+export function isInconclusiveOutgoingEdge(
+  edge: Pick<GraphEdge, 'relation' | 'source'>,
+  sourceNode: GraphNode | undefined,
+): boolean {
+  return (
+    (edge.relation === 'concludes' || edge.relation === 'derives') &&
+    sourceNode?.kind === 'hypothesis' &&
+    sourceNode.status === 'inconclusive'
+  );
+}
+
+/** True when a `concludes` edge originates from an `inconclusive` hypothesis. */
+export function isInconclusiveConclusionEdge(
+  edge: Pick<GraphEdge, 'relation' | 'source'>,
+  sourceNode: GraphNode | undefined,
+): boolean {
+  return edge.relation === 'concludes' && sourceNode?.kind === 'hypothesis' && sourceNode.status === 'inconclusive';
+}
+
+/**
+ * Label rendered on a canvas edge. Makes ruled-out (`invalidated`) and
+ * uncertain (`inconclusive`) `concludes` edges explicit so their polarity is
+ * unmistakable at a glance.
+ */
+export function formatCanvasEdgeLabel(
+  edge: Pick<GraphEdge, 'relation' | 'source' | 'label'>,
+  sourceNode: GraphNode | undefined,
+  t: Messages,
+): string {
+  if (isRuledOutConclusionEdge(edge, sourceNode)) {
+    return edge.label ? t.relationConcludesRuledOutWithLabel(edge.label) : t.relationConcludesRuledOut;
+  }
+  if (isInconclusiveConclusionEdge(edge, sourceNode)) {
+    return edge.label ? t.relationConcludesInconclusiveWithLabel(edge.label) : t.relationConcludesInconclusive;
+  }
+  return edge.label ?? t.relation[edge.relation];
 }
 
 /** Event type names are SSE protocol identifiers, so they are never translated. */

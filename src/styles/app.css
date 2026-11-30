@@ -1857,6 +1857,10 @@ body.is-resizing-panel * {
   color: var(--rel);
 }
 
+.legend .relation-concludes.is-inconclusive {
+  --rel: var(--sig-violet);
+}
+
 .legend-line {
   width: 22px;
   border-top: 2px solid var(--rel);
@@ -2557,7 +2561,8 @@ a.ref-card:focus-visible .ref-card-external {
 .edge-item.status-validated,
 .edge-item.tone-supports,
 .edge-item.tone-refutes,
-.edge-item.tone-concludes {
+.edge-item.tone-concludes,
+.edge-item.tone-inconclusive {
   --row-accent: var(--status-color, var(--rel));
   box-shadow: inset 2px 0 0 var(--row-accent);
   background: color-mix(in srgb, var(--row-accent) 6%, transparent);
@@ -2567,9 +2572,14 @@ a.ref-card:focus-visible .ref-card-external {
 .edge-item.tone-supports { --rel: var(--rel-supports); }
 .edge-item.tone-refutes { --rel: var(--rel-refutes); }
 .edge-item.tone-concludes { --rel: var(--rel-concludes); }
+.edge-item.tone-inconclusive { --rel: var(--sig-violet); border-style: dashed; }
 
 .edge-item.tone-concludes .edge-item-kind {
   color: var(--sig-emerald);
+}
+
+.edge-item.tone-inconclusive .edge-item-kind {
+  color: var(--sig-violet);
 }
 
 .edge-item.status-investigating:hover,
@@ -2577,11 +2587,13 @@ a.ref-card:focus-visible .ref-card-external {
 .edge-item.tone-supports:hover,
 .edge-item.tone-refutes:hover,
 .edge-item.tone-concludes:hover,
+.edge-item.tone-inconclusive:hover,
 .edge-item.status-investigating:focus-visible,
 .edge-item.status-validated:focus-visible,
 .edge-item.tone-supports:focus-visible,
 .edge-item.tone-refutes:focus-visible,
-.edge-item.tone-concludes:focus-visible {
+.edge-item.tone-concludes:focus-visible,
+.edge-item.tone-inconclusive:focus-visible {
   background: color-mix(in srgb, var(--row-accent) 11%, var(--bg-raised));
   border-color: color-mix(in srgb, var(--row-accent) 45%, var(--line));
 }
@@ -2638,6 +2650,17 @@ a.ref-card:focus-visible .ref-card-external {
   color: var(--sig-emerald);
   border-color: color-mix(in srgb, var(--sig-emerald) 35%, transparent);
   background: color-mix(in srgb, var(--sig-emerald) 8%, transparent);
+}
+
+.relation-badge.relation-concludes.is-ruled-out {
+  border-style: dashed;
+}
+
+.relation-badge.is-inconclusive {
+  color: var(--sig-violet);
+  border-color: color-mix(in srgb, var(--sig-violet) 40%, transparent);
+  border-style: dashed;
+  background: color-mix(in srgb, var(--sig-violet) 10%, transparent);
 }
 
 .relation-badge.relation-refutes {

@@ -21,7 +21,13 @@ import { useI18n } from '../i18n/I18nContext';
 import { useNodeRefs } from './NodeRefContext';
 import { useNodePreview } from './NodePreviewPopover';
 import { NodeRefTag } from './NodeRefTag';
-import { KIND_META, nodeSource } from './presentation';
+import {
+  KIND_META,
+  isInconclusiveConclusionEdge,
+  isInconclusiveOutgoingEdge,
+  isRuledOutConclusionEdge,
+  nodeSource,
+} from './presentation';
 import { MarkdownSummary } from './MarkdownSummary';
 import { ReferenceList } from './ReferenceList';
 import { PanelResizeHandle } from './PanelResizeHandle';
@@ -508,12 +514,21 @@ function ConcludedFrom({ graph, edges }: { graph: HypothesisGraph; edges: readon
         <p className="muted-note">{t.inspector.none}</p>
       ) : (
         <ul className="concluded-from-list">
-          {sources.map((e) => (
-            <li key={e.id}>
-              <NodeRefTag id={e.source} placement="left" showTitle />
-              {e.label && <span className="concluded-from-label">{e.label}</span>}
-            </li>
-          ))}
+          {sources.map((e) => {
+            const sourceNode = graph.nodes[e.source];
+            const ruledOut = isRuledOutConclusionEdge(e, sourceNode);
+            const inconclusive = isInconclusiveConclusionEdge(e, sourceNode);
+            return (
+              <li key={e.id}>
+                <NodeRefTag id={e.source} placement="left" showTitle />
+                {ruledOut && <span className="relation-badge relation-concludes is-ruled-out">{t.relationConcludesRuledOut}</span>}
+                {inconclusive && (
+                  <span className="relation-badge relation-concludes is-inconclusive">{t.relationConcludesInconclusive}</span>
+                )}
+                {e.label && <span className="concluded-from-label">{e.label}</span>}
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>
@@ -651,9 +666,12 @@ function EdgeList({
       {edges.map((edge) => {
         const other = graph.nodes[edge[side]];
         if (!other) return null;
+        const sourceNode = graph.nodes[edge.source];
+        const ruledOut = isRuledOutConclusionEdge(edge, sourceNode);
+        const inconclusive = isInconclusiveOutgoingEdge(edge, sourceNode);
         return (
           <li key={edge.id}>
-            <EdgeItem edge={edge} other={other} hidden={!visibleIds.has(other.id)} />
+            <EdgeItem edge={edge} other={other} ruledOut={ruledOut} inconclusive={inconclusive} hidden={!visibleIds.has(other.id)} />
           </li>
         );
       })}
@@ -661,8 +679,9 @@ function EdgeList({
   );
 }
 
-/** Row accent: a hypothesis neighbour shows its status, evidence its relation, a conclusion emerald. */
-function edgeItemTone(edge: GraphEdge, other: GraphNode): string {
+/** Row accent: inconclusive outgoing edges stay violet; otherwise hypothesis shows its status, evidence its relation, conclusion emerald. */
+function edgeItemTone(edge: GraphEdge, other: GraphNode, inconclusive: boolean): string {
+  if (inconclusive) return 'tone-inconclusive';
   if (other.kind === 'hypothesis') return `status-${other.status}`;
   if (other.kind === 'conclusion') return 'tone-concludes';
   if (other.kind === 'evidence' && (edge.relation === 'supports' || edge.relation === 'refutes')) return `tone-${edge.relation}`;
@@ -670,12 +689,29 @@ function edgeItemTone(edge: GraphEdge, other: GraphNode): string {
 }
 
 /** A neighbour row: hover or focus previews the neighbour, click jumps to it. */
-function EdgeItem({ edge, other, hidden }: { edge: GraphEdge; other: GraphNode; hidden: boolean }) {
+function EdgeItem({
+  edge,
+  other,
+  ruledOut,
+  inconclusive,
+  hidden,
+}: {
+  edge: GraphEdge;
+  other: GraphNode;
+  ruledOut: boolean;
+  inconclusive: boolean;
+  hidden: boolean;
+}) {
   const { t } = useI18n();
   const { jumpTo } = useNodeRefs();
   const { triggerProps, popover, close } = useNodePreview(other.id, 'left');
   const OtherIcon = KIND_META[other.kind].icon;
-  const tone = edgeItemTone(edge, other);
+  const tone = edgeItemTone(edge, other, inconclusive);
+  const badgeLabel = ruledOut
+    ? t.relationConcludesRuledOut
+    : inconclusive && edge.relation === 'concludes'
+      ? t.relationConcludesInconclusive
+      : t.relation[edge.relation];
   return (
     <>
       <button
@@ -687,7 +723,11 @@ function EdgeItem({ edge, other, hidden }: { edge: GraphEdge; other: GraphNode; 
         }}
         {...triggerProps}
       >
-        <span className={`relation-badge relation-${edge.relation}`}>{t.relation[edge.relation]}</span>
+        <span
+          className={`relation-badge relation-${edge.relation}${ruledOut ? ' is-ruled-out' : ''}${inconclusive ? ' is-inconclusive' : ''}`}
+        >
+          {badgeLabel}
+        </span>
         <span className={`edge-item-kind kind-${other.kind}`}>
           <OtherIcon size={12} strokeWidth={2} />
         </span>

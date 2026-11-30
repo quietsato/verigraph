@@ -20,6 +20,12 @@ export interface Messages {
   status: Record<HypothesisStatus, string>;
   severity: Record<Severity, string>;
   relation: Record<EdgeRelation, string>;
+  /** Label for a `concludes` edge whose source hypothesis is `invalidated` (ruled-out confirmation). */
+  relationConcludesRuledOut: string;
+  relationConcludesRuledOutWithLabel: (label: string) => string;
+  /** Label for a `concludes` edge whose source hypothesis is `inconclusive` (uncertain / violet). */
+  relationConcludesInconclusive: string;
+  relationConcludesInconclusiveWithLabel: (label: string) => string;
   phase: Record<InvestigationPhase, string>;
   phaseLabel: (letter: string, name: string) => string;
   evidence: {
@@ -146,6 +152,8 @@ export interface Messages {
     legend: string;
     /** One-line meaning of each relation, shown in the help legend. */
     relationHint: Record<EdgeRelation, string>;
+    relationHintRuledOut: string;
+    relationHintInconclusive: string;
     statuses: string;
     tips: string;
     tipsText: string;
@@ -261,6 +269,10 @@ const en: Messages = {
   },
   severity: { low: 'LOW', medium: 'MED', high: 'HIGH', critical: 'CRIT' },
   relation: { suggests: 'suggests', derives: 'derives', supports: 'supports', refutes: 'refutes', concludes: 'concludes' },
+  relationConcludesRuledOut: 'ruled out → concludes',
+  relationConcludesRuledOutWithLabel: (label) => `ruled out · ${label}`,
+  relationConcludesInconclusive: 'inconclusive → concludes',
+  relationConcludesInconclusiveWithLabel: (label) => `inconclusive · ${label}`,
   phase: {
     triage: 'Triage',
     hypotheses: 'Hypotheses',
@@ -408,6 +420,8 @@ const en: Messages = {
       derives: 'A hypothesis branches into a narrower one',
       concludes: 'A hypothesis leads to the conclusion',
     },
+    relationHintRuledOut: 'A ruled-out hypothesis positively backs the conclusion (e.g. PR risk cleared)',
+    relationHintInconclusive: 'An inconclusive hypothesis passes into a conclusion or follow-up hypothesis (dashed violet)',
     statuses: 'Hypothesis status',
     tips: 'Tips',
     tipsText: 'Click a node for details, hover to preview and copy its summary. Browser back and forward work too.',
@@ -525,6 +539,10 @@ const ja: Messages = {
   },
   severity: { low: '低', medium: '中', high: '高', critical: '重大' },
   relation: { suggests: '示唆', derives: '派生', supports: '支持', refutes: '反証', concludes: '結論づけ' },
+  relationConcludesRuledOut: '棄却により結論',
+  relationConcludesRuledOutWithLabel: (label) => `棄却確認 · ${label}`,
+  relationConcludesInconclusive: '保留のまま結論',
+  relationConcludesInconclusiveWithLabel: (label) => `判断保留 · ${label}`,
   phase: {
     triage: 'トリアージ',
     hypotheses: '仮説立案',
@@ -672,6 +690,8 @@ const ja: Messages = {
       derives: '仮説からより具体的な仮説を派生する',
       concludes: '仮説が結論を導く',
     },
+    relationHintRuledOut: '棄却された仮説が否定の根拠として結論を裏付ける（PRレビューの懸念除外など）',
+    relationHintInconclusive: '判断保留の仮説が未確定のまま結論や後続仮説へ渡る（紫破線）',
     statuses: '仮説ステータス',
     tips: '操作ヒント',
     tipsText: 'クリックで詳細を表示し、ホバーでサマリーを表示してコピーできます。ブラウザの戻る／進むにも対応しています。',

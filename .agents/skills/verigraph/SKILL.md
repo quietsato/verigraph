@@ -101,6 +101,7 @@ Model the real shape of the problem:
 - **Converging causes.** When several symptoms share one explanation, create one hypothesis with several `links` (`S1 suggests`, `S2 suggests`). When a sub-cause refines two parent hypotheses, give it two `derives` links.
 - **Cross-cutting evidence.** One evidence node can support one hypothesis and refute another in the same call via `evaluations`. Do not duplicate evidence per hypothesis.
 - **Converging conclusions.** Several hypotheses may conclude the same conclusion (e.g. the root cause `H5` and the failure mechanism `H1` both `concludes` `C1`), and an investigation may end in several conclusions.
+- **Affirmative disproof (PR reviews / risk checks).** When disproving a risk hypothesis (`invalidated`) is itself positive support for a conclusion (e.g. confirming no security/regression risk so a PR is safe to merge), link the `invalidated` hypothesis to the conclusion with `concludes`. Verigraph automatically renders the edge as a dashed emerald ruled-out confirmation (`棄却により結論` / `ruled out → concludes`). Outgoing `concludes` / `derives` edges from an `inconclusive` hypothesis render in dashed violet (`保留のまま結論` / `inconclusive → concludes`) so unconfirmed reasoning is never mistaken for emerald confirmation.
 - Create a hypothesis together with its links, evidence together with its evaluations, and a conclusion together with its `links` in one call, so the graph never shows orphans.
 
 Status lifecycle:

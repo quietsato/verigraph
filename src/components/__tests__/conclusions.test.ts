@@ -1,11 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { sampleGraph } from '../../data/sampleGraph';
 import type { EdgeAddedEvent } from '../../domain/events';
-import type { ConclusionNode, HypothesisGraph } from '../../domain/types';
+import type { ConclusionNode, HypothesisGraph, HypothesisNode } from '../../domain/types';
 import { MESSAGES } from '../../i18n/messages';
 import { summarizeEvent } from '../eventSummary';
 import { listConclusions } from '../InspectorPanel';
-import { CANVAS_PALETTE, KIND_META, RELATION_META, minimapColor, nodeSource } from '../presentation';
+import {
+  CANVAS_PALETTE,
+  KIND_META,
+  RELATION_META,
+  formatCanvasEdgeLabel,
+  isInconclusiveConclusionEdge,
+  isInconclusiveOutgoingEdge,
+  isRuledOutConclusionEdge,
+  minimapColor,
+  nodeSource,
+} from '../presentation';
 
 const TS = '2026-11-30T09:29:00.000Z';
 const conclusion = (id: string): ConclusionNode => ({ id, kind: 'conclusion', title: id, createdAt: TS, updatedAt: TS });
@@ -42,5 +52,71 @@ describe('conclusions in the UI', () => {
     };
     expect(summarizeEvent(event, MESSAGES.ja)).toEqual({ text: 'H5 —結論づけ→ C1', nodeId: 'C1' });
     expect(summarizeEvent(event, MESSAGES.en).text).toBe('H5 —concludes→ C1');
+  });
+
+  it('recognizes a concludes edge from an invalidated hypothesis as ruled-out confirmation', () => {
+    const hyp = (status: HypothesisNode['status']): HypothesisNode => ({
+      id: 'H1',
+      kind: 'hypothesis',
+      title: 'Cache key collision risk',
+      status,
+      confidence: 0,
+      createdAt: TS,
+      updatedAt: TS,
+    });
+    const edge = { relation: 'concludes' as const, source: 'H1' };
+    expect(isRuledOutConclusionEdge(edge, hyp('invalidated'))).toBe(true);
+    expect(isRuledOutConclusionEdge(edge, hyp('validated'))).toBe(false);
+    expect(isRuledOutConclusionEdge(edge, hyp('investigating'))).toBe(false);
+    expect(isRuledOutConclusionEdge(edge, hyp('pending'))).toBe(false);
+    expect(isRuledOutConclusionEdge(edge, hyp('inconclusive'))).toBe(false);
+    expect(isRuledOutConclusionEdge({ relation: 'derives', source: 'H1' }, hyp('invalidated'))).toBe(false);
+    expect(isRuledOutConclusionEdge(edge, undefined)).toBe(false);
+
+    // Canvas edge label: explicit ruled-out confirmation with and without custom label
+    expect(formatCanvasEdgeLabel(edge, hyp('invalidated'), MESSAGES.ja)).toBe('棄却により結論');
+    expect(formatCanvasEdgeLabel({ ...edge, label: '漏洩リスクなし' }, hyp('invalidated'), MESSAGES.ja)).toBe('棄却確認 · 漏洩リスクなし');
+    expect(formatCanvasEdgeLabel(edge, hyp('invalidated'), MESSAGES.en)).toBe('ruled out → concludes');
+    expect(formatCanvasEdgeLabel({ ...edge, label: 'no leak risk' }, hyp('invalidated'), MESSAGES.en)).toBe('ruled out · no leak risk');
+    // Validated hypothesis keeps normal label behavior
+    expect(formatCanvasEdgeLabel(edge, hyp('validated'), MESSAGES.ja)).toBe('結論づけ');
+    expect(formatCanvasEdgeLabel({ ...edge, label: '根本原因' }, hyp('validated'), MESSAGES.ja)).toBe('根本原因');
+  });
+
+  it('paints outgoing concludes and derives edges from an inconclusive hypothesis violet with explicit conclusion labels', () => {
+    const hyp = (status: HypothesisNode['status']): HypothesisNode => ({
+      id: 'H3',
+      kind: 'hypothesis',
+      title: 'Upstream gateway slowdown',
+      status,
+      confidence: 40,
+      createdAt: TS,
+      updatedAt: TS,
+    });
+    const concludesEdge = { relation: 'concludes' as const, source: 'H3' };
+    const derivesEdge = { relation: 'derives' as const, source: 'H3' };
+
+    expect(isInconclusiveOutgoingEdge(concludesEdge, hyp('inconclusive'))).toBe(true);
+    expect(isInconclusiveOutgoingEdge(derivesEdge, hyp('inconclusive'))).toBe(true);
+    expect(isInconclusiveOutgoingEdge(concludesEdge, hyp('validated'))).toBe(false);
+    expect(isInconclusiveOutgoingEdge(concludesEdge, hyp('invalidated'))).toBe(false);
+    expect(isInconclusiveOutgoingEdge({ relation: 'suggests', source: 'H3' }, hyp('inconclusive'))).toBe(false);
+
+    expect(isInconclusiveConclusionEdge(concludesEdge, hyp('inconclusive'))).toBe(true);
+    expect(isInconclusiveConclusionEdge(derivesEdge, hyp('inconclusive'))).toBe(false);
+
+    expect(CANVAS_PALETTE.dark.inconclusiveEdge).toBe('#a78bfa');
+    expect(CANVAS_PALETTE.light.inconclusiveEdge).toBe('#7c3aed');
+
+    expect(formatCanvasEdgeLabel(concludesEdge, hyp('inconclusive'), MESSAGES.ja)).toBe('保留のまま結論');
+    expect(formatCanvasEdgeLabel({ ...concludesEdge, label: '要経過観察' }, hyp('inconclusive'), MESSAGES.ja)).toBe(
+      '判断保留 · 要経過観察',
+    );
+    expect(formatCanvasEdgeLabel(concludesEdge, hyp('inconclusive'), MESSAGES.en)).toBe('inconclusive → concludes');
+    expect(formatCanvasEdgeLabel({ ...concludesEdge, label: 'monitor' }, hyp('inconclusive'), MESSAGES.en)).toBe(
+      'inconclusive · monitor',
+    );
+    // Derives from inconclusive keeps its own label (painted violet via isInconclusiveOutgoingEdge)
+    expect(formatCanvasEdgeLabel({ ...derivesEdge, label: '増幅要因のみ' }, hyp('inconclusive'), MESSAGES.ja)).toBe('増幅要因のみ');
   });
 });

@@ -60,13 +60,29 @@ export function CanvasHelpPopover({ id, onClose }: CanvasHelpPopoverProps) {
       <section className="canvas-help-section">
         <h3 className="panel-eyebrow">{t.canvas.legend}</h3>
         <ul className="legend">
-          {LEGEND_RELATIONS.map((r) => (
-            <li key={r} className={`relation-${r}`}>
-              <span className={`legend-line ${RELATION_META[r].dashed ? 'is-dashed' : ''}`} />
-              <span className="legend-label">{t.relation[r]}</span>
-              <span className="canvas-help-hint">{t.canvas.relationHint[r]}</span>
-            </li>
-          ))}
+          {LEGEND_RELATIONS.flatMap((r) => {
+            const row = (
+              <li key={r} className={`relation-${r}`}>
+                <span className={`legend-line ${RELATION_META[r].dashed ? 'is-dashed' : ''}`} />
+                <span className="legend-label">{t.relation[r]}</span>
+                <span className="canvas-help-hint">{t.canvas.relationHint[r]}</span>
+              </li>
+            );
+            if (r !== 'concludes') return [row];
+            return [
+              row,
+              <li key="concludes-ruled-out" className="relation-concludes is-ruled-out">
+                <span className="legend-line is-dashed" />
+                <span className="legend-label">{t.relationConcludesRuledOut}</span>
+                <span className="canvas-help-hint">{t.canvas.relationHintRuledOut}</span>
+              </li>,
+              <li key="concludes-inconclusive" className="relation-concludes is-inconclusive">
+                <span className="legend-line is-dashed" />
+                <span className="legend-label">{t.relationConcludesInconclusive}</span>
+                <span className="canvas-help-hint">{t.canvas.relationHintInconclusive}</span>
+              </li>,
+            ];
+          })}
         </ul>
       </section>
       <section className="canvas-help-section">
