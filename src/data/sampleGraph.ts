@@ -9,6 +9,7 @@ import { DEMO_REFERENCES as REF } from './demoReferences';
  * - H5 (retry-induced connection leak) is derived from both H1 and H3.
  * - E1 supports H1 while simultaneously refuting H2.
  * - H5 and H1 converge on the conclusion C1.
+ * - C1 proposes the next action A1.
  *
  * Edge direction convention: evidence edges point from the evidence to the
  * hypothesis they bear on (`E1 --supports--> H1`).
@@ -235,6 +236,32 @@ const nodeList: GraphNode[] = [
     createdAt: t(29),
     updatedAt: t(29),
   },
+
+  // ── Next action ───────────────────────────────────────────────────────
+  {
+    id: 'A1',
+    kind: 'next_action',
+    title: 'Ship fix PR: decouple capture retry and lower HikariCP timeout',
+    summary:
+      'Implements C1: move PaymentCapture.captureWithRetry outside OrderTransaction.commit(), lower HikariCP connectionTimeout from 30s to 3s, cap capture retries at 2, and add a pool-saturation regression test.',
+    detail: [
+      '**Implementation**',
+      '',
+      '1. Commit the order in `OrderTransaction.commit()`, then call `PaymentCapture.captureWithRetry` after the commit.',
+      '2. Lower HikariCP `connectionTimeout` from 30s to 3s.',
+      '3. Cap capture retries at 2 with jittered backoff.',
+      '4. Add a regression test that saturates the pool with slow captures and asserts no connection is held during backoff.',
+      '',
+      '**Rollout verification**',
+      '',
+      '1. Canary at 10% and watch HikariCP pending threads stay near 0.',
+      '2. Confirm checkout P99 returns below 1s and the `POST /orders` 503 rate below 0.1%.',
+      '3. Roll out to 100% and close INC-4127.',
+    ].join('\n'),
+    references: [REF.springTransactional, REF.hikariSettings],
+    createdAt: t(30),
+    updatedAt: t(30),
+  },
 ];
 
 let edgeSeq = 0;
@@ -281,6 +308,9 @@ const edgeList: GraphEdge[] = [
   // Conclusion — H5 and H1 converge on C1
   edge('H5', 'C1', 'concludes', 29, 'root cause'),
   edge('H1', 'C1', 'concludes', 29, 'mechanism'),
+
+  // Next action — C1 proposes the fix PR A1
+  edge('C1', 'A1', 'proposes', 30, 'fix PR'),
 ];
 
 export const sampleGraph: HypothesisGraph = {

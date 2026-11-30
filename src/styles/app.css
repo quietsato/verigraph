@@ -52,6 +52,7 @@
   --rel-supports: var(--sig-emerald);
   --rel-refutes: var(--sig-rose);
   --rel-concludes: var(--sig-emerald);
+  --rel-proposes: var(--sig-violet);
 
   --focus-ring: rgba(226, 232, 240, 0.55);
 
@@ -1363,6 +1364,66 @@ body.is-resizing-panel * {
   font-weight: 650;
 }
 
+/* Negative conclusion (block merge, rollback, unresolved): the same weight in rose. */
+.dag-node.kind-conclusion.polarity-negative {
+  --node-ring: var(--sig-rose);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--sig-rose) 9%, var(--bg-raised)) 0%, var(--bg-raised) 70%);
+  border-color: color-mix(in srgb, var(--sig-rose) 52%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--sig-rose) 12%, transparent),
+    0 16px 34px -16px color-mix(in srgb, var(--sig-rose) 38%, transparent);
+}
+
+.dag-node.kind-conclusion.polarity-negative::before {
+  background: var(--sig-rose);
+}
+
+.dag-node.kind-conclusion.polarity-negative:hover {
+  border-color: color-mix(in srgb, var(--sig-rose) 72%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--sig-rose) 20%, transparent),
+    0 16px 34px -14px color-mix(in srgb, var(--sig-rose) 45%, transparent);
+}
+
+.dag-node.kind-conclusion.polarity-negative.is-selected {
+  border-color: var(--sig-rose);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--sig-rose) 22%, transparent),
+    var(--shadow-selected);
+}
+
+.dag-node.kind-conclusion.polarity-negative .dag-node-kind {
+  color: var(--sig-rose);
+}
+
+/* Next action: the concrete work a conclusion or hypothesis proposes. */
+.dag-node.kind-next_action {
+  --node-ring: var(--sig-violet);
+  padding-left: 16px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--sig-violet) 8%, var(--bg-raised)) 0%, var(--bg-raised) 72%);
+  border-color: color-mix(in srgb, var(--sig-violet) 44%, var(--line));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--sig-violet) 10%, transparent);
+}
+
+.dag-node.kind-next_action::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3.5px;
+  background: var(--sig-violet);
+}
+
+.dag-node.kind-next_action:hover {
+  border-color: color-mix(in srgb, var(--sig-violet) 66%, var(--line));
+}
+
+.dag-node.kind-next_action .dag-node-kind {
+  color: var(--sig-violet);
+}
+
+.dag-node.kind-next_action .dag-node-title {
+  font-weight: 650;
+}
+
 .dag-node-summary {
   display: -webkit-box;
   margin: 0;
@@ -1603,6 +1664,13 @@ body.is-resizing-panel * {
   background: var(--bg-panel);
 }
 
+.stat.is-total {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  align-items: baseline;
+  gap: 6px;
+}
+
 .stat-value {
   font-size: 16px;
   font-weight: 650;
@@ -1662,17 +1730,27 @@ body.is-resizing-panel * {
   color: var(--text-3);
 }
 
-/* Conclusions: where the investigation landed, above the key hypotheses. */
-.key-conclusions {
+/*
+ * Conclusions (emerald) and next actions (violet): where the investigation
+ * landed and what to do next, above the key hypotheses.
+ */
+.key-conclusions,
+.key-next-actions {
   padding: 14px 16px;
   border-bottom: 1px solid var(--line);
 }
 
-.key-conclusions .panel-eyebrow {
-  color: var(--sig-emerald);
+.key-conclusions { --key-accent: var(--sig-emerald); }
+.key-next-actions { --key-accent: var(--sig-violet); }
+.key-conclusion.polarity-negative { --key-accent: var(--sig-rose); }
+
+.key-conclusions .panel-eyebrow,
+.key-next-actions .panel-eyebrow {
+  color: var(--key-accent);
 }
 
-.key-conclusion-list {
+.key-conclusion-list,
+.key-next-action-list {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -1681,7 +1759,8 @@ body.is-resizing-panel * {
   list-style: none;
 }
 
-.key-conclusion {
+.key-conclusion,
+.key-next-action {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -1689,39 +1768,45 @@ body.is-resizing-panel * {
   padding: 8px 10px 9px 12px;
   text-align: left;
   color: var(--text-1);
-  background: color-mix(in srgb, var(--sig-emerald) 6%, transparent);
-  border: 1px solid color-mix(in srgb, var(--sig-emerald) 32%, var(--line));
+  background: color-mix(in srgb, var(--key-accent) 6%, transparent);
+  border: 1px solid color-mix(in srgb, var(--key-accent) 32%, var(--line));
   border-radius: var(--radius);
-  box-shadow: inset 3px 0 0 var(--sig-emerald);
+  box-shadow: inset 3px 0 0 var(--key-accent);
   cursor: pointer;
   transition: background 120ms, border-color 120ms;
 }
 
 .key-conclusion:hover,
-.key-conclusion:focus-visible {
-  background: color-mix(in srgb, var(--sig-emerald) 11%, var(--bg-raised));
-  border-color: color-mix(in srgb, var(--sig-emerald) 50%, var(--line));
+.key-conclusion:focus-visible,
+.key-next-action:hover,
+.key-next-action:focus-visible {
+  background: color-mix(in srgb, var(--key-accent) 11%, var(--bg-raised));
+  border-color: color-mix(in srgb, var(--key-accent) 50%, var(--line));
 }
 
-.key-conclusion.is-hidden {
+.key-conclusion.is-hidden,
+.key-next-action.is-hidden {
   border-style: dashed;
   opacity: 0.7;
 }
 
-.key-conclusion-head {
+.key-conclusion-head,
+.key-next-action-head {
   display: flex;
   align-items: baseline;
   gap: 7px;
   min-width: 0;
 }
 
-.key-conclusion .node-ref-tag {
+.key-conclusion .node-ref-tag,
+.key-next-action .node-ref-tag {
   flex: none;
   margin: 0;
   font-size: 11px;
 }
 
-.key-conclusion-title {
+.key-conclusion-title,
+.key-next-action-title {
   min-width: 0;
   font-size: 12.5px;
   font-weight: 600;
@@ -1729,7 +1814,8 @@ body.is-resizing-panel * {
   color: var(--text-0);
 }
 
-.key-conclusion-summary {
+.key-conclusion-summary,
+.key-next-action-summary {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -1853,7 +1939,8 @@ body.is-resizing-panel * {
 
 .legend .relation-supports .legend-label,
 .legend .relation-refutes .legend-label,
-.legend .relation-concludes .legend-label {
+.legend .relation-concludes .legend-label,
+.legend .relation-proposes .legend-label {
   color: var(--rel);
 }
 
@@ -1899,6 +1986,11 @@ body.is-resizing-panel * {
 .canvas-help-kinds li.kind-conclusion svg,
 .canvas-help-kinds li.kind-conclusion .canvas-help-kind-label {
   color: var(--sig-emerald);
+}
+
+.canvas-help-kinds li.kind-next_action svg,
+.canvas-help-kinds li.kind-next_action .canvas-help-kind-label {
+  color: var(--sig-violet);
 }
 
 .canvas-help-kind-label {
@@ -2005,21 +2097,31 @@ body.is-resizing-panel * {
   border-color: color-mix(in srgb, var(--sig-sky) 40%, transparent);
 }
 
-/* Conclusion inspector: the hypotheses it was drawn from. */
-.concluded-from {
+/*
+ * Conclusion inspector: the hypotheses it was drawn from (emerald). Next
+ * action inspector: the conclusions or hypotheses that propose it (violet).
+ */
+.concluded-from,
+.proposed-from {
   margin-top: 14px;
   padding: 11px 13px 12px;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--sig-emerald) 6%, var(--bg-raised)), var(--bg-raised));
-  border: 1px solid color-mix(in srgb, var(--sig-emerald) 40%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--from-accent) 6%, var(--bg-raised)), var(--bg-raised));
+  border: 1px solid color-mix(in srgb, var(--from-accent) 40%, transparent);
   border-radius: var(--radius-lg);
 }
 
-.concluded-from .panel-eyebrow {
+.concluded-from { --from-accent: var(--sig-emerald); }
+.proposed-from { --from-accent: var(--sig-violet); }
+.inspector-details.polarity-negative .concluded-from { --from-accent: var(--sig-rose); }
+
+.concluded-from .panel-eyebrow,
+.proposed-from .panel-eyebrow {
   margin: 0 0 8px;
-  color: var(--sig-emerald);
+  color: var(--from-accent);
 }
 
-.concluded-from-list {
+.concluded-from-list,
+.proposed-from-list {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -2029,7 +2131,8 @@ body.is-resizing-panel * {
   font-size: 12px;
 }
 
-.concluded-from-list li {
+.concluded-from-list li,
+.proposed-from-list li {
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
@@ -2037,7 +2140,8 @@ body.is-resizing-panel * {
   min-width: 0;
 }
 
-.concluded-from-label {
+.concluded-from-label,
+.proposed-from-label {
   font-size: 11px;
   color: var(--text-3);
 }
@@ -2562,7 +2666,9 @@ a.ref-card:focus-visible .ref-card-external {
 .edge-item.tone-supports,
 .edge-item.tone-refutes,
 .edge-item.tone-concludes,
-.edge-item.tone-inconclusive {
+.edge-item.tone-proposes,
+.edge-item.tone-inconclusive,
+.edge-item.tone-negative-conclusion {
   --row-accent: var(--status-color, var(--rel));
   box-shadow: inset 2px 0 0 var(--row-accent);
   background: color-mix(in srgb, var(--row-accent) 6%, transparent);
@@ -2572,14 +2678,24 @@ a.ref-card:focus-visible .ref-card-external {
 .edge-item.tone-supports { --rel: var(--rel-supports); }
 .edge-item.tone-refutes { --rel: var(--rel-refutes); }
 .edge-item.tone-concludes { --rel: var(--rel-concludes); }
+.edge-item.tone-proposes { --rel: var(--rel-proposes); }
 .edge-item.tone-inconclusive { --rel: var(--sig-violet); border-style: dashed; }
+.edge-item.tone-negative-conclusion { --rel: var(--sig-rose); }
 
 .edge-item.tone-concludes .edge-item-kind {
   color: var(--sig-emerald);
 }
 
+.edge-item.tone-proposes .edge-item-kind {
+  color: var(--sig-violet);
+}
+
 .edge-item.tone-inconclusive .edge-item-kind {
   color: var(--sig-violet);
+}
+
+.edge-item.tone-negative-conclusion .edge-item-kind {
+  color: var(--sig-rose);
 }
 
 .edge-item.status-investigating:hover,
@@ -2587,13 +2703,17 @@ a.ref-card:focus-visible .ref-card-external {
 .edge-item.tone-supports:hover,
 .edge-item.tone-refutes:hover,
 .edge-item.tone-concludes:hover,
+.edge-item.tone-proposes:hover,
 .edge-item.tone-inconclusive:hover,
+.edge-item.tone-negative-conclusion:hover,
 .edge-item.status-investigating:focus-visible,
 .edge-item.status-validated:focus-visible,
 .edge-item.tone-supports:focus-visible,
 .edge-item.tone-refutes:focus-visible,
 .edge-item.tone-concludes:focus-visible,
-.edge-item.tone-inconclusive:focus-visible {
+.edge-item.tone-proposes:focus-visible,
+.edge-item.tone-inconclusive:focus-visible,
+.edge-item.tone-negative-conclusion:focus-visible {
   background: color-mix(in srgb, var(--row-accent) 11%, var(--bg-raised));
   border-color: color-mix(in srgb, var(--row-accent) 45%, var(--line));
 }
@@ -2626,6 +2746,7 @@ a.ref-card:focus-visible .ref-card-external {
 .relation-supports { --rel: var(--rel-supports); }
 .relation-refutes { --rel: var(--rel-refutes); }
 .relation-concludes { --rel: var(--rel-concludes); }
+.relation-proposes { --rel: var(--rel-proposes); }
 
 .relation-badge {
   flex: none;
@@ -2652,8 +2773,20 @@ a.ref-card:focus-visible .ref-card-external {
   background: color-mix(in srgb, var(--sig-emerald) 8%, transparent);
 }
 
+.relation-badge.relation-proposes {
+  color: var(--sig-violet);
+  border-color: color-mix(in srgb, var(--sig-violet) 35%, transparent);
+  background: color-mix(in srgb, var(--sig-violet) 8%, transparent);
+}
+
 .relation-badge.relation-concludes.is-ruled-out {
   border-style: dashed;
+}
+
+.relation-badge.relation-concludes.is-negative {
+  color: var(--sig-rose);
+  border-color: color-mix(in srgb, var(--sig-rose) 40%, transparent);
+  background: color-mix(in srgb, var(--sig-rose) 8%, transparent);
 }
 
 .relation-badge.is-inconclusive {
@@ -2905,6 +3038,16 @@ li:first-child > .event-row {
   border-color: color-mix(in srgb, var(--sig-emerald) 40%, transparent);
   background: color-mix(in srgb, var(--sig-emerald) 9%, transparent);
 }
+.node-ref-tag.kind-conclusion.polarity-negative {
+  --ref-color: var(--sig-rose);
+  border-color: color-mix(in srgb, var(--sig-rose) 40%, transparent);
+  background: color-mix(in srgb, var(--sig-rose) 9%, transparent);
+}
+.node-ref-tag.kind-next_action {
+  --ref-color: var(--sig-violet);
+  border-color: color-mix(in srgb, var(--sig-violet) 40%, transparent);
+  background: color-mix(in srgb, var(--sig-violet) 9%, transparent);
+}
 
 .node-ref-tag:hover {
   background: var(--tint-strong);
@@ -3005,6 +3148,26 @@ li:first-child > .event-row {
 .node-preview.kind-conclusion .kind-label,
 .inspector-details.kind-conclusion .kind-label {
   color: var(--sig-emerald);
+}
+
+.node-preview.kind-conclusion.polarity-negative {
+  border-color: color-mix(in srgb, var(--sig-rose) 50%, transparent);
+  border-left: 3px solid var(--sig-rose);
+}
+
+.node-preview.kind-conclusion.polarity-negative .kind-label,
+.inspector-details.kind-conclusion.polarity-negative .kind-label {
+  color: var(--sig-rose);
+}
+
+.node-preview.kind-next_action {
+  border-color: color-mix(in srgb, var(--sig-violet) 50%, transparent);
+  border-left: 3px solid var(--sig-violet);
+}
+
+.node-preview.kind-next_action .kind-label,
+.inspector-details.kind-next_action .kind-label {
+  color: var(--sig-violet);
 }
 
 .node-preview.kind-hypothesis.status-validated {
@@ -4262,6 +4425,14 @@ body.is-resizing-panel .ws-sidebar {
 
 [data-theme='light'] .dag-node.kind-conclusion {
   background: linear-gradient(180deg, color-mix(in srgb, var(--sig-emerald) 7%, var(--bg-panel)) 0%, var(--bg-panel) 72%);
+}
+
+[data-theme='light'] .dag-node.kind-conclusion.polarity-negative {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--sig-rose) 7%, var(--bg-panel)) 0%, var(--bg-panel) 70%);
+}
+
+[data-theme='light'] .dag-node.kind-next_action {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--sig-violet) 6%, var(--bg-panel)) 0%, var(--bg-panel) 72%);
 }
 
 [data-theme='light'] .dag-node.kind-evidence {

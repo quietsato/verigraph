@@ -175,6 +175,8 @@ export interface Messages {
     keyHypothesesEmpty: string;
     conclusions: string;
     concludedFrom: string;
+    nextActions: string;
+    proposedFrom: string;
     selectHint: string;
     close: string;
     hidden: string;
@@ -258,8 +260,14 @@ const en: Messages = {
     switchToLight: 'Switch to light theme',
     switchToDark: 'Switch to dark theme',
   },
-  kind: { symptom: 'Symptom', hypothesis: 'Hypothesis', evidence: 'Evidence', conclusion: 'Conclusion' },
-  kindPlural: { symptom: 'Symptoms', hypothesis: 'Hypotheses', evidence: 'Evidence', conclusion: 'Conclusions' },
+  kind: { symptom: 'Symptom', hypothesis: 'Hypothesis', evidence: 'Evidence', conclusion: 'Conclusion', next_action: 'Next action' },
+  kindPlural: {
+    symptom: 'Symptoms',
+    hypothesis: 'Hypotheses',
+    evidence: 'Evidence',
+    conclusion: 'Conclusions',
+    next_action: 'Next actions',
+  },
   status: {
     pending: 'Pending',
     investigating: 'Investigating',
@@ -268,7 +276,14 @@ const en: Messages = {
     inconclusive: 'Inconclusive',
   },
   severity: { low: 'LOW', medium: 'MED', high: 'HIGH', critical: 'CRIT' },
-  relation: { suggests: 'suggests', derives: 'derives', supports: 'supports', refutes: 'refutes', concludes: 'concludes' },
+  relation: {
+    suggests: 'suggests',
+    derives: 'derives',
+    supports: 'supports',
+    refutes: 'refutes',
+    concludes: 'concludes',
+    proposes: 'proposes',
+  },
   relationConcludesRuledOut: 'ruled out → concludes',
   relationConcludesRuledOutWithLabel: (label) => `ruled out · ${label}`,
   relationConcludesInconclusive: 'inconclusive → concludes',
@@ -410,7 +425,8 @@ const en: Messages = {
       symptom: 'An observed problem: alert, error or metric',
       hypothesis: 'A candidate cause under investigation',
       evidence: 'Data that supports or refutes a hypothesis',
-      conclusion: 'Final root cause and fix drawn from validated hypotheses',
+      conclusion: 'Final root cause and fix drawn from validated hypotheses; negative conclusions appear in red',
+      next_action: 'Concrete remediation or follow-up task drawn from a conclusion or hypothesis',
     },
     legend: 'Edge legend',
     relationHint: {
@@ -419,6 +435,7 @@ const en: Messages = {
       suggests: 'A symptom raises the hypothesis',
       derives: 'A hypothesis branches into a narrower one',
       concludes: 'A hypothesis leads to the conclusion',
+      proposes: 'A conclusion or hypothesis proposes a concrete next action',
     },
     relationHintRuledOut: 'A ruled-out hypothesis positively backs the conclusion (e.g. PR risk cleared)',
     relationHintInconclusive: 'An inconclusive hypothesis passes into a conclusion or follow-up hypothesis (dashed violet)',
@@ -443,6 +460,8 @@ const en: Messages = {
     keyHypothesesEmpty: 'No hypotheses to show with the current filters.',
     conclusions: 'Conclusions',
     concludedFrom: 'Concluded from',
+    nextActions: 'Next actions',
+    proposedFrom: 'Proposed from',
     selectHint: 'Click any node to see its verification details and connections.',
     close: 'Close inspector',
     hidden: 'Hidden by current filters',
@@ -528,8 +547,8 @@ const ja: Messages = {
     switchToLight: 'ライトテーマに切り替え',
     switchToDark: 'ダークテーマに切り替え',
   },
-  kind: { symptom: '事象', hypothesis: '仮説', evidence: '証拠', conclusion: '結論' },
-  kindPlural: { symptom: '事象', hypothesis: '仮説', evidence: '証拠', conclusion: '結論' },
+  kind: { symptom: '事象', hypothesis: '仮説', evidence: '証拠', conclusion: '結論', next_action: 'ネクストアクション' },
+  kindPlural: { symptom: '事象', hypothesis: '仮説', evidence: '証拠', conclusion: '結論', next_action: 'ネクストアクション' },
   status: {
     pending: '未検証',
     investigating: '検証中',
@@ -538,7 +557,7 @@ const ja: Messages = {
     inconclusive: '判断保留',
   },
   severity: { low: '低', medium: '中', high: '高', critical: '重大' },
-  relation: { suggests: '示唆', derives: '派生', supports: '支持', refutes: '反証', concludes: '結論づけ' },
+  relation: { suggests: '示唆', derives: '派生', supports: '支持', refutes: '反証', concludes: '結論づけ', proposes: '提案' },
   relationConcludesRuledOut: '棄却により結論',
   relationConcludesRuledOutWithLabel: (label) => `棄却確認 · ${label}`,
   relationConcludesInconclusive: '保留のまま結論',
@@ -680,7 +699,8 @@ const ja: Messages = {
       symptom: 'アラートやエラー、メトリクスなど観測された問題',
       hypothesis: '検証中の原因候補',
       evidence: '仮説を支持または反証するデータ',
-      conclusion: '検証済みの仮説から導かれた最終的な結論・対処方針',
+      conclusion: '検証済みの仮説から導かれた最終的な結論・対処方針。否定的な結論は赤で表示する',
+      next_action: '結論や仮説から導かれた具体的な対処・確認タスク',
     },
     legend: 'エッジの凡例',
     relationHint: {
@@ -689,6 +709,7 @@ const ja: Messages = {
       suggests: '事象が仮説を示唆する',
       derives: '仮説からより具体的な仮説を派生する',
       concludes: '仮説が結論を導く',
+      proposes: '結論や仮説から次のアクションを提案する',
     },
     relationHintRuledOut: '棄却された仮説が否定の根拠として結論を裏付ける（PRレビューの懸念除外など）',
     relationHintInconclusive: '判断保留の仮説が未確定のまま結論や後続仮説へ渡る（紫破線）',
@@ -713,6 +734,8 @@ const ja: Messages = {
     keyHypothesesEmpty: '現在のフィルタで表示できる仮説はありません。',
     conclusions: '結論',
     concludedFrom: '根拠となる仮説',
+    nextActions: 'ネクストアクション',
+    proposedFrom: '提案元',
     selectHint: 'ノードをクリックすると、検証サマリーや検証詳細、接続を確認できます。',
     close: 'インスペクタを閉じる',
     hidden: '現在のフィルタで非表示中',

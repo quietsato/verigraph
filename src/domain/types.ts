@@ -8,7 +8,7 @@ import type { ActorMeta } from './workspace';
  * (validators, agent layer, SSE streaming) can operate on the same model.
  */
 
-export type NodeKind = 'symptom' | 'hypothesis' | 'evidence' | 'conclusion';
+export type NodeKind = 'symptom' | 'hypothesis' | 'evidence' | 'conclusion' | 'next_action';
 
 export type HypothesisStatus =
   | 'pending'
@@ -17,9 +17,12 @@ export type HypothesisStatus =
   | 'invalidated'
   | 'inconclusive';
 
-export type EdgeRelation = 'suggests' | 'derives' | 'supports' | 'refutes' | 'concludes';
+export type EdgeRelation = 'suggests' | 'derives' | 'supports' | 'refutes' | 'concludes' | 'proposes';
 
 export type Severity = 'low' | 'medium' | 'high' | 'critical';
+
+/** Tone of a conclusion: a good outcome (fix confirmed) or a bad one (block merge, rollback). */
+export type ConclusionPolarity = 'positive' | 'negative';
 
 /** ISO-8601 timestamp string. */
 export type Timestamp = string;
@@ -85,9 +88,19 @@ export interface EvidenceNode extends BaseNode {
  */
 export interface ConclusionNode extends BaseNode {
   kind: 'conclusion';
+  /** Defaults to `'positive'` (emerald) when omitted; `'negative'` renders in rose/red. */
+  polarity?: ConclusionPolarity;
 }
 
-export type GraphNode = SymptomNode | HypothesisNode | EvidenceNode | ConclusionNode;
+/**
+ * A concrete remediation or follow-up task, proposed by a conclusion or a
+ * hypothesis via `proposes` edges.
+ */
+export interface NextActionNode extends BaseNode {
+  kind: 'next_action';
+}
+
+export type GraphNode = SymptomNode | HypothesisNode | EvidenceNode | ConclusionNode | NextActionNode;
 
 export interface GraphEdge {
   id: string;
@@ -109,7 +122,9 @@ export interface HypothesisGraph {
   version: number;
 }
 
-export const NODE_KINDS: readonly NodeKind[] = ['symptom', 'hypothesis', 'evidence', 'conclusion'];
+export const NODE_KINDS: readonly NodeKind[] = ['symptom', 'hypothesis', 'evidence', 'conclusion', 'next_action'];
+
+export const CONCLUSION_POLARITIES: readonly ConclusionPolarity[] = ['positive', 'negative'];
 
 export const HYPOTHESIS_STATUSES: readonly HypothesisStatus[] = [
   'pending',
@@ -119,12 +134,20 @@ export const HYPOTHESIS_STATUSES: readonly HypothesisStatus[] = [
   'inconclusive',
 ];
 
-export const EDGE_RELATIONS: readonly EdgeRelation[] = ['suggests', 'derives', 'supports', 'refutes', 'concludes'];
+export const EDGE_RELATIONS: readonly EdgeRelation[] = [
+  'suggests',
+  'derives',
+  'supports',
+  'refutes',
+  'concludes',
+  'proposes',
+];
 
 /**
  * Evidential relations are stored as `evidence -> hypothesis` but rendered
  * downstream of the hypothesis (see `src/graph/direction.ts`). `concludes`
- * is not evidential: it is forward flow `hypothesis -> conclusion`.
+ * is not evidential: it is forward flow `hypothesis -> conclusion`, and
+ * likewise `proposes` flows `conclusion | hypothesis -> next_action`.
  */
 export function isEvidentialRelation(relation: EdgeRelation): boolean {
   return relation === 'supports' || relation === 'refutes';
@@ -144,4 +167,13 @@ export function isEvidence(node: GraphNode): node is EvidenceNode {
 
 export function isConclusion(node: GraphNode): node is ConclusionNode {
   return node.kind === 'conclusion';
+}
+
+/** True for a conclusion explicitly marked `polarity: 'negative'`. */
+export function isNegativeConclusion(node: GraphNode | undefined): boolean {
+  return node?.kind === 'conclusion' && node.polarity === 'negative';
+}
+
+export function isNextAction(node: GraphNode): node is NextActionNode {
+  return node.kind === 'next_action';
 }

@@ -44,6 +44,7 @@ import {
   formatCanvasEdgeLabel,
   isInconclusiveConclusionEdge,
   isInconclusiveOutgoingEdge,
+  isNegativeConclusionEdge,
   isRuledOutConclusionEdge,
   minimapColor,
 } from './presentation';
@@ -304,7 +305,13 @@ export function DagCanvas({
       const ruledOut = isRuledOutConclusionEdge(edge, sourceNode);
       const inconclusive = isInconclusiveOutgoingEdge(edge, sourceNode);
       const inconclusiveConcludes = isInconclusiveConclusionEdge(edge, sourceNode);
-      const color = inconclusive ? palette.inconclusiveEdge : palette.relation[edge.relation];
+      // Violet (inconclusive) wins over rose so the uncertainty warning is never lost.
+      const negativeTarget = !inconclusive && isNegativeConclusionEdge(edge, nodeById.get(edge.target));
+      const color = inconclusive
+        ? palette.inconclusiveEdge
+        : negativeTarget
+          ? palette.negativeConclusion
+          : palette.relation[edge.relation];
       const dashed = meta.dashed || ruledOut || inconclusive;
       const { from, to } = flowEndpoints(edge);
       const touchesSelection = selectedId !== null && (edge.source === selectedId || edge.target === selectedId);
@@ -312,10 +319,12 @@ export function DagCanvas({
       // Signal relations keep their color; the rest stay slate. Selection sharpens
       // the touching edges and their labels, everything else recedes.
       const signal = isEvidential(edge.relation);
-      // `concludes` is forward flow (arrowhead) but keeps its signal color
-      // (emerald for validated/ruled-out, violet for inconclusive).
+      // `concludes` and `proposes` are forward flow (arrowhead) but keep their
+      // signal color: emerald and violet, violet when leaving an inconclusive
+      // hypothesis, or rose when entering a negative conclusion.
       const concludes = edge.relation === 'concludes';
-      const colored = signal || concludes || inconclusive;
+      const proposes = edge.relation === 'proposes';
+      const colored = signal || concludes || proposes || inconclusive;
       const emphasizedLabel = ruledOut || inconclusiveConcludes;
       const stroke = touchesSelection && !colored ? palette.edgeHighlight : color;
       // Evidential edges carry no direction of flow, so they end in quiet dots
@@ -335,10 +344,10 @@ export function DagCanvas({
         animated: touchesSelection && !dashed,
         selectable: false,
         focusable: false,
-        className: `dag-edge relation-${edge.relation}${ruledOut ? ' is-ruled-out' : ''}${inconclusive ? ' is-inconclusive' : ''}${dimmed ? ' is-dimmed' : ''}${touchesSelection ? ' is-highlighted' : ''}`,
+        className: `dag-edge relation-${edge.relation}${ruledOut ? ' is-ruled-out' : ''}${inconclusive ? ' is-inconclusive' : ''}${negativeTarget ? ' is-negative-conclusion' : ''}${dimmed ? ' is-dimmed' : ''}${touchesSelection ? ' is-highlighted' : ''}`,
         style: {
           stroke,
-          strokeWidth: concludes ? (touchesSelection ? 2.5 : 2) : touchesSelection ? 2 : signal || inconclusive ? 1.5 : 1.25,
+          strokeWidth: concludes || proposes ? (touchesSelection ? 2.5 : 2) : touchesSelection ? 2 : signal || inconclusive ? 1.5 : 1.25,
           strokeDasharray: dashed ? '5 4' : undefined,
         },
         labelStyle: touchesSelection

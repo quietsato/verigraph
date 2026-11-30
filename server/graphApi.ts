@@ -41,6 +41,7 @@ const ROUTES: Route[] = [
   { method: 'POST', pattern: /^\/hypotheses$/, operation: 'verigraph_add_hypothesis', status: 201, input: bodyOnly },
   { method: 'POST', pattern: /^\/evidence$/, operation: 'verigraph_add_evidence', status: 201, input: bodyOnly },
   { method: 'POST', pattern: /^\/conclusions$/, operation: 'verigraph_add_conclusion', status: 201, input: bodyOnly },
+  { method: 'POST', pattern: /^\/next-actions$/, operation: 'verigraph_add_next_action', status: 201, input: bodyOnly },
   {
     method: 'PATCH',
     pattern: /^\/hypotheses\/([^/]+)\/status$/,

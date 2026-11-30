@@ -1,7 +1,15 @@
-import { CircleCheck, Lightbulb, Siren, Terminal, type LucideIcon } from 'lucide-react';
+import { CircleCheck, CircleX, Lightbulb, ListTodo, Siren, Terminal, type LucideIcon } from 'lucide-react';
 import type { InvestigationPhase } from '../agent/scenarioRunner';
 import type { GraphEventType } from '../domain/events';
-import type { EdgeRelation, GraphEdge, GraphNode, HypothesisStatus, NodeKind, Severity } from '../domain/types';
+import {
+  isNegativeConclusion,
+  type EdgeRelation,
+  type GraphEdge,
+  type GraphNode,
+  type HypothesisStatus,
+  type NodeKind,
+  type Severity,
+} from '../domain/types';
 import type { Messages } from '../i18n/messages';
 import type { Theme } from '../theme/theme';
 
@@ -11,6 +19,7 @@ import type { Theme } from '../theme/theme';
 // investigation signals — emerald (validated / supports), sky (investigating),
 // rose (critical / refutes) and a restrained amber (inconclusive / high).
 // Conclusions borrow emerald: they are where validated reasoning lands.
+// Next actions are violet: the forward-looking work a conclusion proposes.
 
 /** Signal palette. Mirrors the `--sig-*` custom properties in `app.css`. */
 export const SIGNAL = {
@@ -29,7 +38,13 @@ export const KIND_META: Record<NodeKind, { icon: LucideIcon }> = {
   hypothesis: { icon: Lightbulb },
   evidence: { icon: Terminal },
   conclusion: { icon: CircleCheck },
+  next_action: { icon: ListTodo },
 };
+
+/** Kind icon for one node: negative conclusions swap the check for a cross. */
+export function nodeIcon(node: GraphNode): LucideIcon {
+  return isNegativeConclusion(node) ? CircleX : KIND_META[node.kind].icon;
+}
 
 export const STATUS_META: Record<HypothesisStatus, { color: string }> = {
   pending: { color: SIGNAL.slateLight },
@@ -52,6 +67,7 @@ export const RELATION_META: Record<EdgeRelation, { color: string; dashed: boolea
   supports: { color: SIGNAL.emerald, dashed: false },
   refutes: { color: SIGNAL.rose, dashed: true },
   concludes: { color: SIGNAL.emerald, dashed: false },
+  proposes: { color: SIGNAL.violet, dashed: false },
 };
 
 /**
@@ -60,8 +76,10 @@ export const RELATION_META: Record<EdgeRelation, { color: string; dashed: boolea
  */
 export interface CanvasPalette {
   relation: Record<EdgeRelation, string>;
-  /** Stroke for outgoing `concludes` / `derives` edges from an `inconclusive` hypothesis. */
+  /** Stroke for outgoing `concludes` / `derives` / `proposes` edges from an `inconclusive` hypothesis. */
   inconclusiveEdge: string;
+  /** Stroke for `concludes` edges into a negative conclusion. */
+  negativeConclusion: string;
   /** Stroke of a selected neutral edge. */
   edgeHighlight: string;
   labelText: string;
@@ -74,7 +92,15 @@ export interface CanvasPalette {
   minimapBg: string;
   minimapMask: string;
   minimapMaskStroke: string;
-  minimap: { validated: string; investigating: string; invalidated: string; conclusion: string; other: string };
+  minimap: {
+    validated: string;
+    investigating: string;
+    invalidated: string;
+    conclusion: string;
+    negativeConclusion: string;
+    nextAction: string;
+    other: string;
+  };
 }
 
 export const CANVAS_PALETTE: Record<Theme, CanvasPalette> = {
@@ -85,8 +111,10 @@ export const CANVAS_PALETTE: Record<Theme, CanvasPalette> = {
       supports: SIGNAL.emerald,
       refutes: SIGNAL.rose,
       concludes: SIGNAL.emerald,
+      proposes: SIGNAL.violet,
     },
     inconclusiveEdge: SIGNAL.violet,
+    negativeConclusion: SIGNAL.rose,
     edgeHighlight: '#94a3b8',
     labelText: '#7c8aa0',
     labelTextStrong: '#e2e8f0',
@@ -103,12 +131,22 @@ export const CANVAS_PALETTE: Record<Theme, CanvasPalette> = {
       investigating: 'rgba(56, 189, 248, 0.7)',
       invalidated: 'rgba(148, 163, 184, 0.14)',
       conclusion: SIGNAL.emerald,
+      negativeConclusion: SIGNAL.rose,
+      nextAction: SIGNAL.violet,
       other: 'rgba(148, 163, 184, 0.32)',
     },
   },
   light: {
-    relation: { suggests: '#94a3b8', derives: '#b4bfcd', supports: '#059669', refutes: '#e11d48', concludes: '#059669' },
+    relation: {
+      suggests: '#94a3b8',
+      derives: '#b4bfcd',
+      supports: '#059669',
+      refutes: '#e11d48',
+      concludes: '#059669',
+      proposes: '#7c3aed',
+    },
     inconclusiveEdge: '#7c3aed',
+    negativeConclusion: '#e11d48',
     edgeHighlight: '#475569',
     labelText: '#64748b',
     labelTextStrong: '#0f172a',
@@ -125,6 +163,8 @@ export const CANVAS_PALETTE: Record<Theme, CanvasPalette> = {
       investigating: 'rgba(2, 132, 199, 0.62)',
       invalidated: 'rgba(100, 116, 139, 0.16)',
       conclusion: '#059669',
+      negativeConclusion: '#e11d48',
+      nextAction: '#7c3aed',
       other: 'rgba(100, 116, 139, 0.32)',
     },
   },
@@ -132,11 +172,13 @@ export const CANVAS_PALETTE: Record<Theme, CanvasPalette> = {
 
 /**
  * MiniMap fill: neutral low-opacity blocks, with only the two hypothesis states
- * that deserve attention tinted, and conclusions in solid emerald.
+ * that deserve attention tinted, conclusions in solid emerald (rose when
+ * negative) and next actions in solid violet.
  */
 export function minimapColor(node: GraphNode, theme: Theme = 'dark'): string {
   const colors = CANVAS_PALETTE[theme].minimap;
-  if (node.kind === 'conclusion') return colors.conclusion;
+  if (node.kind === 'conclusion') return isNegativeConclusion(node) ? colors.negativeConclusion : colors.conclusion;
+  if (node.kind === 'next_action') return colors.nextAction;
   if (node.kind === 'hypothesis') {
     if (node.status === 'validated') return colors.validated;
     if (node.status === 'investigating') return colors.investigating;
@@ -162,7 +204,7 @@ export function isRuledOutConclusionEdge(
 }
 
 /**
- * True when an outgoing edge (`concludes` or `derives`) leaves an `inconclusive`
+ * True when an outgoing edge (`concludes`, `derives` or `proposes`) leaves an `inconclusive`
  * hypothesis. Painted violet instead of emerald/slate so uncertain reasoning is
  * never mistaken for an affirmative confirmation.
  */
@@ -171,10 +213,18 @@ export function isInconclusiveOutgoingEdge(
   sourceNode: GraphNode | undefined,
 ): boolean {
   return (
-    (edge.relation === 'concludes' || edge.relation === 'derives') &&
+    (edge.relation === 'concludes' || edge.relation === 'derives' || edge.relation === 'proposes') &&
     sourceNode?.kind === 'hypothesis' &&
     sourceNode.status === 'inconclusive'
   );
+}
+
+/** True when a `concludes` edge points into a conclusion marked `polarity: 'negative'`. */
+export function isNegativeConclusionEdge(
+  edge: Pick<GraphEdge, 'relation' | 'target'>,
+  targetNode: GraphNode | undefined,
+): boolean {
+  return edge.relation === 'concludes' && isNegativeConclusion(targetNode);
 }
 
 /** True when a `concludes` edge originates from an `inconclusive` hypothesis. */

@@ -4,12 +4,15 @@ import {
   HYPOTHESIS_STATUSES,
   NODE_KINDS,
   isConclusion,
+  isNegativeConclusion,
+  isNextAction,
   type ConclusionNode,
   type GraphEdge,
   type GraphNode,
   type HypothesisGraph,
   type HypothesisNode,
   type HypothesisStatus,
+  type NextActionNode,
 } from '../domain/types';
 import type { GraphEvent } from '../domain/events';
 import type { ActorMeta } from '../domain/workspace';
@@ -25,7 +28,9 @@ import {
   KIND_META,
   isInconclusiveConclusionEdge,
   isInconclusiveOutgoingEdge,
+  isNegativeConclusionEdge,
   isRuledOutConclusionEdge,
+  nodeIcon,
   nodeSource,
 } from './presentation';
 import { MarkdownSummary } from './MarkdownSummary';
@@ -172,7 +177,8 @@ export function InspectorPanel({
           ) : (
             <>
               <GraphSummary stats={stats} />
-              <Conclusions graph={graph} visibleIds={visibleIds} />
+              <KeyTakeaways kind="conclusion" nodes={listConclusions(graph)} visibleIds={visibleIds} />
+              <KeyTakeaways kind="next_action" nodes={listNextActions(graph)} visibleIds={visibleIds} />
               <KeyHypotheses graph={graph} visibleIds={visibleIds} />
               <EmptyState />
             </>
@@ -285,29 +291,51 @@ function KeyHypothesisRow({ node, evidence }: { node: HypothesisNode; evidence: 
   );
 }
 
+const byNumericId = (a: GraphNode, b: GraphNode) => a.id.localeCompare(b.id, undefined, { numeric: true });
+
 /** Conclusion nodes in id order (`C1`, `C2`, ...). */
 export function listConclusions(graph: HypothesisGraph): ConclusionNode[] {
-  return Object.values(graph.nodes)
-    .filter(isConclusion)
-    .sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
+  return Object.values(graph.nodes).filter(isConclusion).sort(byNumericId);
 }
 
-/** Where the investigation landed; shown above the key hypotheses once any conclusion exists. */
-function Conclusions({ graph, visibleIds }: { graph: HypothesisGraph; visibleIds: ReadonlySet<string> }) {
+/** Next action nodes in id order (`A1`, `A2`, ...). */
+export function listNextActions(graph: HypothesisGraph): NextActionNode[] {
+  return Object.values(graph.nodes).filter(isNextAction).sort(byNumericId);
+}
+
+type TakeawayKind = 'conclusion' | 'next_action';
+
+/** Class prefix per takeaway kind: `key-conclusion*` in emerald, `key-next-action*` in violet. */
+const TAKEAWAY_CLASS: Record<TakeawayKind, string> = { conclusion: 'key-conclusion', next_action: 'key-next-action' };
+
+/**
+ * Where the investigation landed (conclusions) and what to do next (next
+ * actions); each section appears above the key hypotheses once it has a node.
+ */
+function KeyTakeaways({
+  kind,
+  nodes,
+  visibleIds,
+}: {
+  kind: TakeawayKind;
+  nodes: readonly (ConclusionNode | NextActionNode)[];
+  visibleIds: ReadonlySet<string>;
+}) {
   const { t } = useI18n();
-  const conclusions = listConclusions(graph);
-  if (conclusions.length === 0) return null;
-  const Icon = KIND_META.conclusion.icon;
+  if (nodes.length === 0) return null;
+  const Icon = KIND_META[kind].icon;
+  const cls = TAKEAWAY_CLASS[kind];
+  const title = kind === 'conclusion' ? t.inspector.conclusions : t.inspector.nextActions;
   return (
-    <section className="key-conclusions" aria-label={t.inspector.conclusions}>
+    <section className={`${cls}s`} aria-label={title}>
       <h3 className="panel-eyebrow">
         <Icon size={11} />
-        {t.inspector.conclusions}
+        {title}
       </h3>
-      <ol className="key-conclusion-list">
-        {conclusions.map((node) => (
+      <ol className={`${cls}-list`}>
+        {nodes.map((node) => (
           <li key={node.id}>
-            <ConclusionRow node={node} hidden={!visibleIds.has(node.id)} />
+            <TakeawayRow node={node} cls={cls} hidden={!visibleIds.has(node.id)} />
           </li>
         ))}
       </ol>
@@ -315,26 +343,27 @@ function Conclusions({ graph, visibleIds }: { graph: HypothesisGraph; visibleIds
   );
 }
 
-/** One conclusion: hover or focus previews it beside the panel, click jumps to it. */
-function ConclusionRow({ node, hidden }: { node: ConclusionNode; hidden: boolean }) {
+/** One conclusion or next action: hover or focus previews it beside the panel, click jumps to it. */
+function TakeawayRow({ node, cls, hidden }: { node: ConclusionNode | NextActionNode; cls: string; hidden: boolean }) {
   const { jumpTo } = useNodeRefs();
   const { triggerProps, popover, close } = useNodePreview(node.id, 'left');
+  const negative = isNegativeConclusion(node);
   return (
     <>
       <button
         type="button"
-        className={`key-conclusion ${hidden ? 'is-hidden' : ''}`}
+        className={`${cls}${negative ? ' polarity-negative' : ''}${hidden ? ' is-hidden' : ''}`}
         onClick={() => {
           close();
           jumpTo(node.id);
         }}
         {...triggerProps}
       >
-        <span className="key-conclusion-head">
-          <span className="node-ref-tag variant-inline kind-conclusion">{node.id}</span>
-          <span className="key-conclusion-title">{node.title}</span>
+        <span className={`${cls}-head`}>
+          <span className={`node-ref-tag variant-inline kind-${node.kind}${negative ? ' polarity-negative' : ''}`}>{node.id}</span>
+          <span className={`${cls}-title`}>{node.title}</span>
         </span>
-        {node.summary && <span className="key-conclusion-summary">{node.summary}</span>}
+        {node.summary && <span className={`${cls}-summary`}>{node.summary}</span>}
       </button>
       {popover}
     </>
@@ -349,7 +378,7 @@ function GraphSummary({ stats }: { stats: GraphStats }) {
     <section className="graph-summary" aria-label={t.inspector.overview}>
       <h3 className="panel-eyebrow">{t.inspector.overview}</h3>
       <div className="summary-stats">
-        <Stat label={t.inspector.nodes} value={total} />
+        <Stat label={t.inspector.nodes} value={total} total />
         {NODE_KINDS.map((k) => (
           <Stat key={k} label={t.kindPlural[k]} value={stats.kinds[k]} />
         ))}
@@ -380,9 +409,10 @@ function GraphSummary({ stats }: { stats: GraphStats }) {
   );
 }
 
-function Stat({ label, value }: { label: string; value: number }) {
+/** `total` spans the full row, so the per-kind and edge tiles below form a clean grid. */
+function Stat({ label, value, total = false }: { label: string; value: number; total?: boolean }) {
   return (
-    <div className="stat">
+    <div className={`stat${total ? ' is-total' : ''}`}>
       <span className="stat-value">{value}</span>
       <span className="stat-label">{label}</span>
     </div>
@@ -412,7 +442,7 @@ interface NodeDetailsProps {
 
 function NodeDetails({ graph, node, hidden, visibleIds, onSelect, onRename }: NodeDetailsProps) {
   const { t } = useI18n();
-  const Icon = KIND_META[node.kind].icon;
+  const Icon = nodeIcon(node);
   const allEdges = Object.values(graph.edges);
   const incoming = allEdges.filter((e) => e.target === node.id);
   const outgoing = allEdges.filter((e) => e.source === node.id);
@@ -421,7 +451,9 @@ function NodeDetails({ graph, node, hidden, visibleIds, onSelect, onRename }: No
   const severity = node.kind === 'symptom' ? node.severity : undefined;
 
   return (
-    <div className={`inspector-details kind-${node.kind} ${statusClass}`}>
+    <div
+      className={`inspector-details kind-${node.kind} ${statusClass}${isNegativeConclusion(node) ? ' polarity-negative' : ''}`}
+    >
       {/* 1. Header and conclusion */}
       <header className="inspector-hero">
         <div className="inspector-header-row">
@@ -451,6 +483,8 @@ function NodeDetails({ graph, node, hidden, visibleIds, onSelect, onRename }: No
 
         {node.kind === 'conclusion' ? (
           <ConcludedFrom graph={graph} edges={incoming} />
+        ) : node.kind === 'next_action' ? (
+          <ProposedFrom graph={graph} edges={incoming} />
         ) : node.kind === 'hypothesis' ? (
           <div className={`conclusion-card status-${node.status}`}>
             <div className="conclusion-row">
@@ -529,6 +563,29 @@ function ConcludedFrom({ graph, edges }: { graph: HypothesisGraph; edges: readon
               </li>
             );
           })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** The conclusions or hypotheses proposing a next action, via incoming `proposes` edges. */
+function ProposedFrom({ graph, edges }: { graph: HypothesisGraph; edges: readonly GraphEdge[] }) {
+  const { t } = useI18n();
+  const sources = edges.filter((e) => e.relation === 'proposes' && graph.nodes[e.source]);
+  return (
+    <div className="proposed-from">
+      <h3 className="panel-eyebrow">{t.inspector.proposedFrom}</h3>
+      {sources.length === 0 ? (
+        <p className="muted-note">{t.inspector.none}</p>
+      ) : (
+        <ul className="proposed-from-list">
+          {sources.map((e) => (
+            <li key={e.id}>
+              <NodeRefTag id={e.source} placement="left" showTitle />
+              {e.label && <span className="proposed-from-label">{e.label}</span>}
+            </li>
+          ))}
         </ul>
       )}
     </div>
@@ -669,9 +726,18 @@ function EdgeList({
         const sourceNode = graph.nodes[edge.source];
         const ruledOut = isRuledOutConclusionEdge(edge, sourceNode);
         const inconclusive = isInconclusiveOutgoingEdge(edge, sourceNode);
+        // Violet (inconclusive) wins over rose so the uncertainty warning is never lost.
+        const negative = !inconclusive && isNegativeConclusionEdge(edge, graph.nodes[edge.target]);
         return (
           <li key={edge.id}>
-            <EdgeItem edge={edge} other={other} ruledOut={ruledOut} inconclusive={inconclusive} hidden={!visibleIds.has(other.id)} />
+            <EdgeItem
+              edge={edge}
+              other={other}
+              ruledOut={ruledOut}
+              inconclusive={inconclusive}
+              negative={negative}
+              hidden={!visibleIds.has(other.id)}
+            />
           </li>
         );
       })}
@@ -679,9 +745,15 @@ function EdgeList({
   );
 }
 
-/** Row accent: inconclusive outgoing edges stay violet; otherwise hypothesis shows its status, evidence its relation, conclusion emerald. */
-function edgeItemTone(edge: GraphEdge, other: GraphNode, inconclusive: boolean): string {
+/**
+ * Row accent: inconclusive outgoing edges stay violet and dashed, `concludes`
+ * into a negative conclusion rose, `proposes` rows violet; otherwise hypothesis
+ * shows its status, evidence its relation, conclusion emerald.
+ */
+function edgeItemTone(edge: GraphEdge, other: GraphNode, inconclusive: boolean, negative: boolean): string {
   if (inconclusive) return 'tone-inconclusive';
+  if (negative) return 'tone-negative-conclusion';
+  if (edge.relation === 'proposes') return 'tone-proposes';
   if (other.kind === 'hypothesis') return `status-${other.status}`;
   if (other.kind === 'conclusion') return 'tone-concludes';
   if (other.kind === 'evidence' && (edge.relation === 'supports' || edge.relation === 'refutes')) return `tone-${edge.relation}`;
@@ -694,19 +766,22 @@ function EdgeItem({
   other,
   ruledOut,
   inconclusive,
+  negative,
   hidden,
 }: {
   edge: GraphEdge;
   other: GraphNode;
   ruledOut: boolean;
   inconclusive: boolean;
+  /** `concludes` into a negative conclusion (never set together with `inconclusive`). */
+  negative: boolean;
   hidden: boolean;
 }) {
   const { t } = useI18n();
   const { jumpTo } = useNodeRefs();
   const { triggerProps, popover, close } = useNodePreview(other.id, 'left');
-  const OtherIcon = KIND_META[other.kind].icon;
-  const tone = edgeItemTone(edge, other, inconclusive);
+  const OtherIcon = nodeIcon(other);
+  const tone = edgeItemTone(edge, other, inconclusive, negative);
   const badgeLabel = ruledOut
     ? t.relationConcludesRuledOut
     : inconclusive && edge.relation === 'concludes'
@@ -724,7 +799,7 @@ function EdgeItem({
         {...triggerProps}
       >
         <span
-          className={`relation-badge relation-${edge.relation}${ruledOut ? ' is-ruled-out' : ''}${inconclusive ? ' is-inconclusive' : ''}`}
+          className={`relation-badge relation-${edge.relation}${ruledOut ? ' is-ruled-out' : ''}${inconclusive ? ' is-inconclusive' : ''}${negative ? ' is-negative' : ''}`}
         >
           {badgeLabel}
         </span>

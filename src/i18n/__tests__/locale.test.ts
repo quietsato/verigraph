@@ -104,8 +104,15 @@ describe('messages', () => {
       supports: '支持',
       refutes: '反証',
       concludes: '結論づけ',
+      proposes: '提案',
     });
-    expect(MESSAGES.ja.kind).toEqual({ symptom: '事象', hypothesis: '仮説', evidence: '証拠', conclusion: '結論' });
+    expect(MESSAGES.ja.kind).toEqual({
+      symptom: '事象',
+      hypothesis: '仮説',
+      evidence: '証拠',
+      conclusion: '結論',
+      next_action: 'ネクストアクション',
+    });
     expect(MESSAGES.ja.kindPlural.symptom).toBe('事象');
     expect(MESSAGES.ja.inspector.conclusions).toBe('結論');
     expect(MESSAGES.en.kind.conclusion).toBe('Conclusion');
@@ -241,5 +248,49 @@ describe('conclusion localization', () => {
 
   it('never uses 症状 for symptoms', () => {
     expect(JSON.stringify(MESSAGES.ja)).not.toContain('症状');
+  });
+});
+
+describe('next action localization', () => {
+  it('uses the agreed labels for next actions and proposes', () => {
+    expect(MESSAGES.ja.kindPlural.next_action).toBe('ネクストアクション');
+    expect(MESSAGES.ja.inspector.nextActions).toBe('ネクストアクション');
+    expect(MESSAGES.ja.inspector.proposedFrom).toBe('提案元');
+    expect(MESSAGES.ja.canvas.kindHint.next_action).toBe('結論や仮説から導かれた具体的な対処・確認タスク');
+    expect(MESSAGES.ja.canvas.relationHint.proposes).toBe('結論や仮説から次のアクションを提案する');
+    expect(MESSAGES.en.kind.next_action).toBe('Next action');
+    expect(MESSAGES.en.kindPlural.next_action).toBe('Next actions');
+    expect(MESSAGES.en.relation.proposes).toBe('proposes');
+    expect(MESSAGES.en.inspector.nextActions).toBe('Next actions');
+    expect(MESSAGES.en.inspector.proposedFrom).toBe('Proposed from');
+    expect(MESSAGES.en.canvas.kindHint.next_action).toBe(
+      'Concrete remediation or follow-up task drawn from a conclusion or hypothesis',
+    );
+    expect(MESSAGES.en.canvas.relationHint.proposes).toBe('A conclusion or hypothesis proposes a concrete next action');
+  });
+
+  it('translates the A1 title, summary, Markdown detail and edge label in ja only', () => {
+    const a1 = sampleGraph.nodes.A1!;
+    const ja = localizeGraph(sampleGraph, 'ja');
+    expect(ja.nodes.A1?.title).toBe('修正 PR を出す: 決済確定リトライの切り離しと HikariCP タイムアウトの短縮');
+    expect(ja.nodes.A1?.summary).toMatch(/^C1 の対処を実装する。/);
+    expect(ja.nodes.A1?.detail).toMatch(/^\*\*実装\*\*/);
+    expect(ja.nodes.A1?.detail).toContain('**ロールアウト時の確認**');
+    expect(localizeGraph(sampleGraph, 'en').nodes.A1).toBe(a1);
+    const labels = Object.values(ja.edges)
+      .filter((e) => e.relation === 'proposes')
+      .map((e) => e.label);
+    expect(labels).toEqual(['修正 PR']);
+  });
+
+  it('translates the streamed next action and its step title identically to the static one', () => {
+    const graph = new ScenarioController();
+    graph.runAll();
+    const streamed = graph.agent.getSnapshot().nodes.A1!;
+    const fixed = sampleGraph.nodes.A1!;
+    expect([streamed.title, streamed.summary, streamed.detail]).toEqual([fixed.title, fixed.summary, fixed.detail]);
+    expect(localizeText(streamed.detail, 'ja')).not.toBe(streamed.detail);
+    const step = INC_4127_STEPS.find((s) => s.id === 'propose-next-action')!;
+    expect(localizeText(step.title, 'ja')).toBe('ネクストアクションを提案: 修正 PR を出す');
   });
 });

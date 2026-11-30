@@ -1,4 +1,5 @@
 import {
+  CONCLUSION_POLARITIES,
   EDGE_RELATIONS,
   HYPOTHESIS_STATUSES,
   NODE_KINDS,
@@ -95,13 +96,20 @@ export interface GraphValidationResult {
   errors: DagValidationError[];
 }
 
+/** Endpoint kinds of one relation; `source` lists every kind allowed upstream. */
+export interface EdgeEndpointRule {
+  source: readonly NodeKind[];
+  target: NodeKind;
+}
+
 /** Allowed endpoint kinds per relation, in stored (semantic) direction. */
-export const EDGE_ENDPOINT_RULES: Readonly<Record<EdgeRelation, { source: NodeKind; target: NodeKind }>> = {
-  suggests: { source: 'symptom', target: 'hypothesis' },
-  derives: { source: 'hypothesis', target: 'hypothesis' },
-  supports: { source: 'evidence', target: 'hypothesis' },
-  refutes: { source: 'evidence', target: 'hypothesis' },
-  concludes: { source: 'hypothesis', target: 'conclusion' },
+export const EDGE_ENDPOINT_RULES: Readonly<Record<EdgeRelation, EdgeEndpointRule>> = {
+  suggests: { source: ['symptom'], target: 'hypothesis' },
+  derives: { source: ['hypothesis'], target: 'hypothesis' },
+  supports: { source: ['evidence'], target: 'hypothesis' },
+  refutes: { source: ['evidence'], target: 'hypothesis' },
+  concludes: { source: ['hypothesis'], target: 'conclusion' },
+  proposes: { source: ['conclusion', 'hypothesis'], target: 'next_action' },
 };
 
 // ── Cycle detection ──────────────────────────────────────────────────────
@@ -338,6 +346,16 @@ export function validateNode(node: GraphNode): DagValidationError[] {
     const confidenceError = validateConfidence(node.confidence, node.id);
     if (confidenceError) errors.push(confidenceError);
   }
+  if (node.kind === 'conclusion' && node.polarity !== undefined) {
+    if (!(CONCLUSION_POLARITIES as readonly string[]).includes(node.polarity)) {
+      errors.push(
+        new DagValidationError('INVALID_PATCH', `Unknown conclusion polarity "${String(node.polarity)}" on ${node.id}`, {
+          nodeId: node.id,
+          value: node.polarity,
+        }),
+      );
+    }
+  }
   return errors;
 }
 
@@ -389,11 +407,11 @@ function validateEdgeShape(
   if (!sourceNode || !targetNode) return { errors, resolvable: false };
 
   const rule = EDGE_ENDPOINT_RULES[edge.relation];
-  if (sourceNode.kind !== rule.source || targetNode.kind !== rule.target) {
+  if (!rule.source.includes(sourceNode.kind) || targetNode.kind !== rule.target) {
     errors.push(
       new DagValidationError(
         'INVALID_EDGE_ENDPOINTS',
-        `"${edge.relation}" must connect ${rule.source} -> ${rule.target}, ` +
+        `"${edge.relation}" must connect ${rule.source.join(' | ')} -> ${rule.target}, ` +
           `got ${sourceNode.kind} ${edge.source} -> ${targetNode.kind} ${edge.target}`,
         details,
       ),

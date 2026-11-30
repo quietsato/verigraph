@@ -16,6 +16,7 @@ import type {
 } from './events';
 import {
   HYPOTHESIS_STATUSES,
+  type ConclusionPolarity,
   type GraphEdge,
   type GraphNode,
   type HypothesisGraph,
@@ -69,6 +70,8 @@ export interface NodePatch {
   severity?: Severity;
   /** Symptom and evidence only. */
   source?: string;
+  /** Conclusion only. */
+  polarity?: ConclusionPolarity;
   /** Replaces the whole reference list; `[]` clears it. */
   references?: readonly NodeReference[];
 }
@@ -78,7 +81,8 @@ const PATCH_KEYS_BY_KIND: Record<NodeKind, ReadonlySet<string>> = {
   symptom: new Set([...COMMON_PATCH_KEYS, 'severity', 'source']),
   hypothesis: new Set([...COMMON_PATCH_KEYS, 'confidence']),
   evidence: new Set([...COMMON_PATCH_KEYS, 'source']),
-  conclusion: new Set(COMMON_PATCH_KEYS),
+  conclusion: new Set([...COMMON_PATCH_KEYS, 'polarity']),
+  next_action: new Set(COMMON_PATCH_KEYS),
 };
 
 export interface HypothesisStatusChange {

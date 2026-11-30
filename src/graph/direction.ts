@@ -12,6 +12,8 @@ export type LayoutDirection = 'RIGHT' | 'DOWN';
  *
  * `concludes` is forward flow (`hypothesis -> conclusion`) drawn in stored
  * direction, so conclusions sit at the downstream end of the DAG.
+ * `proposes` (`conclusion | hypothesis -> next_action`) is forward flow too,
+ * so next actions sit downstream of what proposes them.
  */
 export function isEvidential(relation: EdgeRelation): boolean {
   return isEvidentialRelation(relation);

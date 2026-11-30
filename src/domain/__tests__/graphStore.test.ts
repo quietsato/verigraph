@@ -425,6 +425,28 @@ describe('GraphStore conclusions', () => {
     expect(store.version).toBe(version);
   });
 
+  it('stores polarity on add, patches it on conclusions only and rejects unknown values', () => {
+    const { store, events } = recordingStore();
+    store.addNode({ ...conclusion('C1'), polarity: 'negative' } as GraphNode);
+    expect(store.getNode('C1')).toMatchObject({ polarity: 'negative' });
+    expect(codeOf(() => store.addNode({ ...conclusion('C2'), polarity: 'bad' } as unknown as GraphNode))).toBe('INVALID_PATCH');
+    expect(store.getNode('C2')).toBeUndefined();
+
+    const flipped = store.updateNode('C1', { polarity: 'positive' });
+    expect(flipped).toMatchObject({ kind: 'conclusion', polarity: 'positive' });
+    expect(events.at(-1)).toMatchObject({ type: 'node_updated', payload: { nodeId: 'C1', patch: { polarity: 'positive' } } });
+    expect(store.updateNode('C1', { polarity: 'negative' })).toMatchObject({ polarity: 'negative' });
+
+    store.addNode(hypothesis('H1'));
+    store.addNode(symptom('S1'));
+    const version = store.version;
+    expect(codeOf(() => store.updateNode('C1', { polarity: 'bad' } as never))).toBe('INVALID_PATCH');
+    expect(codeOf(() => store.updateNode('H1', { polarity: 'negative' }))).toBe('INVALID_PATCH');
+    expect(codeOf(() => store.updateNode('S1', { polarity: 'negative' }))).toBe('INVALID_PATCH');
+    expect(store.getNode('C1')).toMatchObject({ polarity: 'negative' });
+    expect(store.version).toBe(version);
+  });
+
   it('rejects a batch whose concludes edge starts at a non-hypothesis, committing nothing', () => {
     const { store, events } = recordingStore();
     store.addNode(symptom('S1'));
@@ -437,6 +459,70 @@ describe('GraphStore conclusions', () => {
       ),
     ).toBe('INVALID_EDGE_ENDPOINTS');
     expect(store.getNode('C1')).toBeUndefined();
+    expect(events).toHaveLength(1);
+  });
+});
+
+describe('GraphStore next actions', () => {
+  const conclusion = (id: string): GraphNode => ({ id, kind: 'conclusion', title: id, createdAt: T0, updatedAt: T0 });
+  const nextAction = (id: string): GraphNode => ({ id, kind: 'next_action', title: id, createdAt: T0, updatedAt: T0 });
+  const codeOf = (fn: () => void) => {
+    try {
+      fn();
+    } catch (e) {
+      return (e as DagValidationError).code;
+    }
+    return null;
+  };
+
+  it('adds a next action proposed by a conclusion and a hypothesis, and emits node_added / edge_added', () => {
+    const { store, events } = recordingStore();
+    store.commit([
+      { type: 'addNode', node: hypothesis('H1') },
+      { type: 'addNode', node: conclusion('C1') },
+      { type: 'addEdge', edge: edge('H1', 'C1', 'concludes') },
+      { type: 'addNode', node: nextAction('A1') },
+      { type: 'addEdge', edge: edge('C1', 'A1', 'proposes') },
+      { type: 'addEdge', edge: edge('H1', 'A1', 'proposes') },
+    ]);
+    expect(store.getNode('A1')).toMatchObject({ kind: 'next_action', title: 'A1' });
+    expect(events.map((e) => e.type)).toEqual(['node_added', 'node_added', 'edge_added', 'node_added', 'edge_added', 'edge_added']);
+  });
+
+  it('allows content patches on next actions and rejects hypothesis- or symptom-only fields', () => {
+    const { store } = recordingStore();
+    store.addNode(nextAction('A1'));
+    const patched = store.updateNode('A1', {
+      title: 'Ship fix PR',
+      summary: 'Implements C1',
+      detail: '1. Move retry',
+      query: 'q',
+      snippet: 's',
+      references: [{ title: 'Docs', url: 'https://example.com/docs' }],
+    });
+    expect(patched).toMatchObject({ kind: 'next_action', title: 'Ship fix PR', detail: '1. Move retry' });
+    expect(patched).not.toHaveProperty('status');
+
+    const version = store.version;
+    expect(codeOf(() => store.updateNode('A1', { confidence: 90 }))).toBe('INVALID_PATCH');
+    expect(codeOf(() => store.updateNode('A1', { severity: 'high' }))).toBe('INVALID_PATCH');
+    expect(codeOf(() => store.updateNode('A1', { source: 'Grafana' }))).toBe('INVALID_PATCH');
+    expect(codeOf(() => store.changeHypothesisStatus('A1', { status: 'validated' }))).toBe('NOT_A_HYPOTHESIS');
+    expect(store.version).toBe(version);
+  });
+
+  it('rejects a batch whose proposes edge starts at an evidence node, committing nothing', () => {
+    const { store, events } = recordingStore();
+    store.addNode({ id: 'E1', kind: 'evidence', title: 'E1', createdAt: T0, updatedAt: T0 });
+    expect(
+      codeOf(() =>
+        store.commit([
+          { type: 'addNode', node: nextAction('A1') },
+          { type: 'addEdge', edge: edge('E1', 'A1', 'proposes') },
+        ]),
+      ),
+    ).toBe('INVALID_EDGE_ENDPOINTS');
+    expect(store.getNode('A1')).toBeUndefined();
     expect(events).toHaveLength(1);
   });
 });

@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { sampleGraph } from '../data/sampleGraph';
-import type { GraphNode } from '../domain/types';
+import type { GraphEdge, GraphNode } from '../domain/types';
 import { partitionEvidence } from '../graph/evidence';
 import { flowEndpoints } from '../graph/direction';
 import {
-  CONCLUSION_SUMMARY_HEIGHT,
+  MAX_NODES_PER_TRACK,
+  SUMMARY_PREVIEW_HEIGHT,
   computeElkLayout,
   estimateNodeSize,
   hypothesisHeight,
@@ -85,9 +86,92 @@ describe('conclusion layout', () => {
     const c1 = sampleGraph.nodes.C1!;
     expect(estimateNodeSize(c1)).toEqual({
       width: NODE_SIZE.conclusion.width,
-      height: NODE_SIZE.conclusion.height + CONCLUSION_SUMMARY_HEIGHT,
+      height: NODE_SIZE.conclusion.height + SUMMARY_PREVIEW_HEIGHT,
     });
     const { summary: _summary, ...bare } = c1;
     expect(estimateNodeSize(bare as GraphNode).height).toBe(NODE_SIZE.conclusion.height);
+  });
+});
+
+describe('next action layout', () => {
+  it('places next actions downstream of the conclusion that proposes them', async () => {
+    const partition = partitionEvidence(nodes, edges);
+    for (const direction of ['RIGHT', 'DOWN'] as const) {
+      const { positions } = await computeElkLayout(partition.nodes, partition.edges, direction);
+      const axis = (id: string) => (direction === 'RIGHT' ? positions[id]!.x : positions[id]!.y);
+      expect(axis('C1')).toBeLessThan(axis('A1'));
+    }
+  });
+
+  it('draws proposes in stored direction', () => {
+    const proposes = edges.find((e) => e.relation === 'proposes')!;
+    expect(flowEndpoints(proposes)).toEqual({ from: proposes.source, to: proposes.target, reversed: false });
+  });
+
+  it('sizes next action cards like conclusion cards, including the summary excerpt', () => {
+    const a1 = sampleGraph.nodes.A1!;
+    expect(NODE_SIZE.next_action).toEqual(NODE_SIZE.conclusion);
+    const short = { ...a1, title: 'Ship fix PR' };
+    expect(estimateNodeSize(short)).toEqual({
+      width: NODE_SIZE.next_action.width,
+      height: NODE_SIZE.next_action.height + SUMMARY_PREVIEW_HEIGHT,
+    });
+    const { summary: _summary, ...bare } = short;
+    expect(estimateNodeSize(bare as GraphNode).height).toBe(NODE_SIZE.next_action.height);
+    // A title long enough to wrap to a third line adds room on top of the excerpt.
+    const long = {
+      ...a1,
+      title: 'Ship fix PR: decouple payment capture retry from OrderTransaction and lower HikariCP timeout with regression test',
+    };
+    expect(estimateNodeSize(long).height).toBeGreaterThan(estimateNodeSize(short).height);
+  });
+});
+
+describe('wide fan-out layer wrapping', () => {
+  const TS = '2026-12-01T00:00:00Z';
+  const fanoutNodes: GraphNode[] = [
+    { id: 'S1', kind: 'symptom', title: 'High latency across checkout', createdAt: TS, updatedAt: TS },
+    ...Array.from({ length: 8 }, (_, i): GraphNode => ({
+      id: `H${i + 1}`,
+      kind: 'hypothesis',
+      title: `Candidate cause #${i + 1} with longer title text`,
+      status: i === 0 ? 'validated' : 'investigating',
+      confidence: 50,
+      createdAt: TS,
+      updatedAt: TS,
+    })),
+    { id: 'C1', kind: 'conclusion', title: 'Confirmed root cause', createdAt: TS, updatedAt: TS },
+  ];
+  const fanoutEdges: GraphEdge[] = [
+    ...Array.from({ length: 8 }, (_, i): GraphEdge => ({
+      id: `S1-suggests-H${i + 1}`,
+      source: 'S1',
+      target: `H${i + 1}`,
+      relation: 'suggests',
+      createdAt: TS,
+    })),
+    ...Array.from({ length: 8 }, (_, i): GraphEdge => ({
+      id: `H${i + 1}-concludes-C1`,
+      source: `H${i + 1}`,
+      target: 'C1',
+      relation: 'concludes',
+      createdAt: TS,
+    })),
+  ];
+
+  it('wraps wide sibling layers into multiple sub-tracks without overlaps while preserving flow order', async () => {
+    for (const direction of ['RIGHT', 'DOWN'] as const) {
+      const { positions } = await computeElkLayout(fanoutNodes, fanoutEdges, direction);
+      expectNoOverlaps(fanoutNodes, positions);
+
+      const primary = (id: string) => (direction === 'RIGHT' ? positions[id]!.x : positions[id]!.y);
+      const distinctTracks = new Set(Array.from({ length: 8 }, (_, i) => primary(`H${i + 1}`)));
+      expect(distinctTracks.size).toBe(Math.ceil(8 / MAX_NODES_PER_TRACK[direction]));
+
+      for (let i = 1; i <= 8; i++) {
+        expect(primary('S1')).toBeLessThan(primary(`H${i}`));
+        expect(primary(`H${i}`)).toBeLessThan(primary('C1'));
+      }
+    }
   });
 });

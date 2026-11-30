@@ -358,6 +358,36 @@ export const INC_4127_STEPS: readonly InvestigationStep[] = [
       });
     },
   },
+  {
+    id: 'propose-next-action',
+    phase: 'resolution',
+    title: 'Propose next action: ship the fix PR',
+    at: at(30),
+    run: (agent) => {
+      agent.addNextAction({
+        id: 'A1',
+        title: 'Ship fix PR: decouple capture retry and lower HikariCP timeout',
+        summary:
+          'Implements C1: move PaymentCapture.captureWithRetry outside OrderTransaction.commit(), lower HikariCP connectionTimeout from 30s to 3s, cap capture retries at 2, and add a pool-saturation regression test.',
+        detail: [
+          '**Implementation**',
+          '',
+          '1. Commit the order in `OrderTransaction.commit()`, then call `PaymentCapture.captureWithRetry` after the commit.',
+          '2. Lower HikariCP `connectionTimeout` from 30s to 3s.',
+          '3. Cap capture retries at 2 with jittered backoff.',
+          '4. Add a regression test that saturates the pool with slow captures and asserts no connection is held during backoff.',
+          '',
+          '**Rollout verification**',
+          '',
+          '1. Canary at 10% and watch HikariCP pending threads stay near 0.',
+          '2. Confirm checkout P99 returns below 1s and the `POST /orders` 503 rate below 0.1%.',
+          '3. Roll out to 100% and close INC-4127.',
+        ].join('\n'),
+        references: [REF.springTransactional, REF.hikariSettings],
+        links: [{ fromNodeId: 'C1', label: 'fix PR' }],
+      });
+    },
+  },
 ];
 
 export interface StepResult {

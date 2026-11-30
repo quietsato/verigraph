@@ -5,20 +5,31 @@ import { flowEndpoints, type LayoutDirection } from '../graph/direction';
 export type { LayoutDirection };
 
 /**
- * Fixed node footprint so ELK and the rendered DOM always agree. Widths leave
- * room for two clean lines of a Japanese title without a one-character widow;
- * hypotheses are the widest because they are the canvas centerpiece.
+ * Fixed node footprint so ELK and the rendered DOM always agree. Generous
+ * widths let Japanese technical titles, attached evidence rows, and two-line
+ * summaries read comfortably without cramped wrapping.
  */
 export const NODE_SIZE: Record<NodeKind, { width: number; height: number }> = {
-  symptom: { width: 268, height: 108 },
-  hypothesis: { width: 288, height: 116 },
-  evidence: { width: 276, height: 108 },
-  /** Without a summary; `estimateNodeSize` adds `CONCLUSION_SUMMARY_HEIGHT` for the excerpt. */
-  conclusion: { width: 288, height: 96 },
+  symptom: { width: 340, height: 108 },
+  hypothesis: { width: 368, height: 116 },
+  evidence: { width: 348, height: 108 },
+  /** Without a summary; `estimateNodeSize` adds `SUMMARY_PREVIEW_HEIGHT` for the excerpt. */
+  conclusion: { width: 368, height: 96 },
+  /** Sized like a conclusion card, including the summary excerpt. */
+  next_action: { width: 368, height: 96 },
 };
 
-/** Two-line summary excerpt under a conclusion title (`.dag-node-summary`). */
-export const CONCLUSION_SUMMARY_HEIGHT = 40;
+/** Two-line summary excerpt under a conclusion or next action title (`.dag-node-summary`). */
+export const SUMMARY_PREVIEW_HEIGHT = 40;
+
+/**
+ * Maximum sibling nodes kept on a single track inside one layer before the
+ * layer wraps into staggered sub-tracks to avoid ultra-tall or ultra-wide fans.
+ */
+export const MAX_NODES_PER_TRACK: Record<LayoutDirection, number> = {
+  RIGHT: 4,
+  DOWN: 3,
+};
 
 export interface NodeSize {
   width: number;
@@ -45,10 +56,10 @@ function estimateTextWidthPx(text: string, fontSize: number): number {
   return width;
 }
 
-/** Estimates height of one wrapped attached evidence row inside a 288px hypothesis card. */
+/** Estimates height of one wrapped attached evidence row inside a 368px hypothesis card. */
 export function estimateEvidenceRowHeight(title: string, shared: boolean): number {
-  // 288px card - padding - mark(14) - id(~22) - gaps - optional shared badge(~44)
-  const availableWidth = shared ? 160 : 196;
+  // 368px card - padding - mark(14) - id(~22) - gaps - optional shared badge(~44)
+  const availableWidth = shared ? 240 : 276;
   const lines = Math.max(1, Math.ceil(estimateTextWidthPx(title, 11.5) / availableWidth));
   return lines * EVIDENCE_LINE_HEIGHT + EVIDENCE_ROW_VERTICAL_PADDING;
 }
@@ -76,7 +87,7 @@ export function estimateNodeSize(
 ): NodeSize {
   const base = NODE_SIZE[node.kind];
   let height = base.height + extraTitleHeight(node);
-  if (node.kind === 'conclusion' && node.summary) height += CONCLUSION_SUMMARY_HEIGHT;
+  if ((node.kind === 'conclusion' || node.kind === 'next_action') && node.summary) height += SUMMARY_PREVIEW_HEIGHT;
   if (node.kind === 'hypothesis' && attachedRows.length > 0) {
     const rowsHeight = attachedRows.reduce((sum, r) => sum + estimateEvidenceRowHeight(r.title, r.shared), 0);
     height += rowsHeight + EVIDENCE_SECTION_PADDING + 8;
@@ -121,14 +132,169 @@ const BASE_OPTIONS: Record<string, string> = {
   'elk.edgeRouting': 'SPLINES',
   'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
   'elk.layered.crossingMinimization.greedySwitch.type': 'TWO_SIDED',
-  'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
+  'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
+  'elk.layered.nodePlacement.bk.fixedAlignment': 'BALANCED',
   'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',
-  'elk.layered.spacing.edgeNodeBetweenLayers': '56',
-  'elk.spacing.nodeNode': '72',
-  'elk.spacing.edgeNode': '44',
-  'elk.spacing.edgeEdge': '24',
+  'elk.layered.spacing.edgeNodeBetweenLayers': '52',
+  'elk.spacing.nodeNode': '48',
+  'elk.spacing.edgeNode': '40',
+  'elk.spacing.edgeEdge': '22',
   'elk.padding': '[top=36,left=36,bottom=36,right=36]',
 };
+
+const LAYOUT_PADDING = 36;
+const SUB_TRACK_GAP: Record<LayoutDirection, number> = { RIGHT: 96, DOWN: 84 };
+const TRACK_CROSS_GAP: Record<LayoutDirection, number> = { RIGHT: 40, DOWN: 44 };
+const TRACK_STAGGER: Record<LayoutDirection, number> = { RIGHT: 56, DOWN: 72 };
+
+interface PlacedNode {
+  id: string;
+  size: NodeSize;
+  x: number;
+  y: number;
+}
+
+/**
+ * Splits any layer that has more than `MAX_NODES_PER_TRACK[direction]` siblings
+ * into interleaved, staggered sub-tracks so wide fan-outs stay compact and
+ * readable instead of collapsing into a single towering column or ribbon row.
+ * Downstream layers shift forward along the flow axis so overlaps never occur.
+ */
+function wrapWideLayers(
+  nodes: readonly GraphNode[],
+  positions: Record<string, Point>,
+  direction: LayoutDirection,
+  sizes?: Readonly<Record<string, NodeSize>>,
+): LayoutResult {
+  if (nodes.length === 0) return { positions, width: 0, height: 0 };
+
+  const horizontal = direction === 'RIGHT';
+  const maxPerTrack = MAX_NODES_PER_TRACK[direction];
+  const primaryOf = (p: Point) => (horizontal ? p.x : p.y);
+  const crossOf = (p: Point) => (horizontal ? p.y : p.x);
+  const primarySpan = (s: NodeSize) => (horizontal ? s.width : s.height);
+  const crossSpan = (s: NodeSize) => (horizontal ? s.height : s.width);
+
+  const placed: PlacedNode[] = nodes.map((n) => {
+    const pos = positions[n.id] ?? { x: 0, y: 0 };
+    return { id: n.id, size: nodeSize(n, sizes), x: pos.x, y: pos.y };
+  });
+
+  // Group into ELK layers by overlapping primary-axis intervals.
+  placed.sort((a, b) => primaryOf(a) - primaryOf(b));
+  const layers: { start: number; end: number; items: PlacedNode[] }[] = [];
+  for (const item of placed) {
+    const start = primaryOf(item);
+    const end = start + primarySpan(item.size);
+    const current = layers[layers.length - 1];
+    if (current && start < current.end) {
+      current.items.push(item);
+      if (end > current.end) current.end = end;
+    } else {
+      layers.push({ start, end, items: [item] });
+    }
+  }
+
+  const nextPositions: Record<string, Point> = {};
+  let primaryShift = 0;
+  let wrappedAny = false;
+
+  for (const layer of layers) {
+    if (layer.items.length <= maxPerTrack) {
+      for (const item of layer.items) {
+        nextPositions[item.id] = horizontal
+          ? { x: item.x + primaryShift, y: item.y }
+          : { x: item.x, y: item.y + primaryShift };
+      }
+      continue;
+    }
+
+    wrappedAny = true;
+    // Preserve ELK's crossing-minimized ordering along the cross axis.
+    const ordered = [...layer.items].sort((a, b) => crossOf(a) - crossOf(b));
+    const origCrossMin = crossOf(ordered[0]!);
+    const origCrossMax = Math.max(...ordered.map((it) => crossOf(it) + crossSpan(it.size)));
+    const origCrossCenter = (origCrossMin + origCrossMax) / 2;
+
+    const trackCount = Math.ceil(ordered.length / maxPerTrack);
+    const tracks: PlacedNode[][] = Array.from({ length: trackCount }, () => []);
+    // Interleave across tracks so adjacent siblings keep nearby cross ranks
+    // and edges slip through staggered gaps instead of cutting across cards.
+    ordered.forEach((item, idx) => {
+      tracks[idx % trackCount]!.push(item);
+    });
+
+    const subGap = SUB_TRACK_GAP[direction];
+    const crossGap = TRACK_CROSS_GAP[direction];
+    const stagger = TRACK_STAGGER[direction];
+
+    // Compute per-track primary band and cross coordinates relative to 0.
+    const trackPrimaryStarts: number[] = [];
+    let primaryCursor = layer.start + primaryShift;
+    for (let t = 0; t < tracks.length; t++) {
+      trackPrimaryStarts.push(primaryCursor);
+      const maxPrimary = Math.max(...tracks[t]!.map((it) => primarySpan(it.size)));
+      primaryCursor += maxPrimary + (t < tracks.length - 1 ? subGap : 0);
+    }
+    const wrappedPrimarySpan = primaryCursor - (layer.start + primaryShift);
+    const origPrimarySpan = layer.end - layer.start;
+
+    const localCross: { item: PlacedNode; track: number; cross: number }[] = [];
+    let blockCrossMax = 0;
+    for (let t = 0; t < tracks.length; t++) {
+      let crossCursor = t * stagger;
+      for (const item of tracks[t]!) {
+        localCross.push({ item, track: t, cross: crossCursor });
+        crossCursor += crossSpan(item.size) + crossGap;
+      }
+      const trackEnd = crossCursor - crossGap;
+      if (trackEnd > blockCrossMax) blockCrossMax = trackEnd;
+    }
+
+    const crossShift = origCrossCenter - blockCrossMax / 2;
+    for (const { item, track, cross } of localCross) {
+      const p = trackPrimaryStarts[track]!;
+      const c = cross + crossShift;
+      nextPositions[item.id] = horizontal ? { x: p, y: c } : { x: c, y: p };
+    }
+
+    primaryShift += Math.max(0, wrappedPrimarySpan - origPrimarySpan);
+  }
+
+  if (!wrappedAny) {
+    let maxW = 0;
+    let maxH = 0;
+    for (const item of placed) {
+      const p = nextPositions[item.id]!;
+      maxW = Math.max(maxW, p.x + item.size.width + LAYOUT_PADDING);
+      maxH = Math.max(maxH, p.y + item.size.height + LAYOUT_PADDING);
+    }
+    return { positions: nextPositions, width: maxW, height: maxH };
+  }
+
+  // Normalize so every node sits inside the canvas padding (>= LAYOUT_PADDING).
+  let minX = Number.POSITIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  for (const item of placed) {
+    const p = nextPositions[item.id]!;
+    if (p.x < minX) minX = p.x;
+    if (p.y < minY) minY = p.y;
+  }
+  const shiftX = minX < LAYOUT_PADDING ? LAYOUT_PADDING - minX : 0;
+  const shiftY = minY < LAYOUT_PADDING ? LAYOUT_PADDING - minY : 0;
+
+  let width = 0;
+  let height = 0;
+  for (const item of placed) {
+    const p = nextPositions[item.id]!;
+    const finalPos = { x: Math.round(p.x + shiftX), y: Math.round(p.y + shiftY) };
+    nextPositions[item.id] = finalPos;
+    width = Math.max(width, finalPos.x + item.size.width + LAYOUT_PADDING);
+    height = Math.max(height, finalPos.y + item.size.height + LAYOUT_PADDING);
+  }
+
+  return { positions: nextPositions, width, height };
+}
 
 export async function computeElkLayout(
   nodes: readonly GraphNode[],
@@ -144,7 +310,7 @@ export async function computeElkLayout(
       ...BASE_OPTIONS,
       'elk.direction': direction,
       // Horizontal layouts need extra room between layers for edge labels.
-      'elk.layered.spacing.nodeNodeBetweenLayers': direction === 'RIGHT' ? '200' : '132',
+      'elk.layered.spacing.nodeNodeBetweenLayers': direction === 'RIGHT' ? '180' : '124',
     },
     children: nodes.map((n) => ({ id: n.id, ...nodeSize(n, sizes) })),
     edges: edges
@@ -162,5 +328,5 @@ export async function computeElkLayout(
   for (const child of laidOut.children ?? []) {
     positions[child.id] = { x: child.x ?? 0, y: child.y ?? 0 };
   }
-  return { positions, width: laidOut.width ?? 0, height: laidOut.height ?? 0 };
+  return wrapWideLayers(nodes, positions, direction, sizes);
 }

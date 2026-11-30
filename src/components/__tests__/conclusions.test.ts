@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { sampleGraph } from '../../data/sampleGraph';
 import type { EdgeAddedEvent } from '../../domain/events';
-import type { ConclusionNode, HypothesisGraph, HypothesisNode } from '../../domain/types';
+import { isNegativeConclusion, type ConclusionNode, type HypothesisGraph, type HypothesisNode } from '../../domain/types';
 import { MESSAGES } from '../../i18n/messages';
 import { summarizeEvent } from '../eventSummary';
 import { listConclusions } from '../InspectorPanel';
@@ -12,8 +12,10 @@ import {
   formatCanvasEdgeLabel,
   isInconclusiveConclusionEdge,
   isInconclusiveOutgoingEdge,
+  isNegativeConclusionEdge,
   isRuledOutConclusionEdge,
   minimapColor,
+  nodeIcon,
   nodeSource,
 } from '../presentation';
 
@@ -39,6 +41,37 @@ describe('conclusions in the UI', () => {
     expect(RELATION_META.concludes).toEqual({ color: '#34d399', dashed: false });
     expect(KIND_META.conclusion.icon).toBeDefined();
     expect(nodeSource(c1)).toBeUndefined();
+  });
+
+  it('paints negative conclusions rose and keeps omitted or positive polarity emerald', () => {
+    const negative: ConclusionNode = { ...conclusion('C2'), polarity: 'negative' };
+    const positive: ConclusionNode = { ...conclusion('C3'), polarity: 'positive' };
+    const plain = conclusion('C4');
+
+    expect(isNegativeConclusion(negative)).toBe(true);
+    expect(isNegativeConclusion(positive)).toBe(false);
+    expect(isNegativeConclusion(plain)).toBe(false);
+
+    expect(CANVAS_PALETTE.dark.negativeConclusion).toBe('#fb7185');
+    expect(CANVAS_PALETTE.light.negativeConclusion).toBe('#e11d48');
+    expect(CANVAS_PALETTE.dark.minimap.negativeConclusion).toBe('#fb7185');
+    expect(CANVAS_PALETTE.light.minimap.negativeConclusion).toBe('#e11d48');
+    expect(minimapColor(negative, 'dark')).toBe('#fb7185');
+    expect(minimapColor(negative, 'light')).toBe('#e11d48');
+    expect(minimapColor(positive, 'dark')).toBe('#34d399');
+    expect(minimapColor(plain, 'light')).toBe('#059669');
+
+    expect(nodeIcon(negative)).not.toBe(KIND_META.conclusion.icon);
+    expect(nodeIcon(positive)).toBe(KIND_META.conclusion.icon);
+    expect(nodeIcon(plain)).toBe(KIND_META.conclusion.icon);
+    expect(nodeIcon(sampleGraph.nodes.H1!)).toBe(KIND_META.hypothesis.icon);
+
+    const concludes = { relation: 'concludes' as const, target: 'C2' };
+    expect(isNegativeConclusionEdge(concludes, negative)).toBe(true);
+    expect(isNegativeConclusionEdge(concludes, positive)).toBe(false);
+    expect(isNegativeConclusionEdge(concludes, plain)).toBe(false);
+    expect(isNegativeConclusionEdge(concludes, undefined)).toBe(false);
+    expect(isNegativeConclusionEdge({ relation: 'proposes', target: 'C2' }, negative)).toBe(false);
   });
 
   it('summarizes a concludes edge in both locales', () => {

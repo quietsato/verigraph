@@ -62,7 +62,7 @@ describe('applyFilter', () => {
 describe('computeStats', () => {
   it('counts kinds and statuses', () => {
     const stats = computeStats(sampleGraph);
-    expect(stats.kinds).toEqual({ symptom: 3, hypothesis: 6, evidence: 4, conclusion: 1 });
+    expect(stats.kinds).toEqual({ symptom: 3, hypothesis: 6, evidence: 4, conclusion: 1, next_action: 1 });
     expect(stats.statuses.pending).toBe(2);
     expect(stats.edges).toBe(Object.keys(sampleGraph.edges).length);
   });
@@ -85,5 +85,31 @@ describe('conclusions in filters', () => {
     const { nodes, edges } = applyFilter(sampleGraph, filter);
     expect(nodes.every((n) => n.kind !== 'conclusion')).toBe(true);
     expect(edges.every((e) => e.relation !== 'concludes')).toBe(true);
+  });
+});
+
+describe('next actions in filters', () => {
+  it('keeps next actions and their proposes edges under hypothesis status filters', () => {
+    const filter = createDefaultFilter();
+    filter.statuses.pending = false;
+    filter.statuses.invalidated = false;
+    filter.statuses.inconclusive = false;
+    const { nodes, edges } = applyFilter(sampleGraph, filter);
+    expect(nodes.some((n) => n.id === 'A1')).toBe(true);
+    expect(edges.filter((e) => e.relation === 'proposes').map((e) => e.id)).toEqual(['e18-C1-A1']);
+  });
+
+  it('hides next actions through their kind chip, and their edges when the conclusion is hidden', () => {
+    const noActions = createDefaultFilter();
+    noActions.kinds.next_action = false;
+    const hidden = applyFilter(sampleGraph, noActions);
+    expect(hidden.nodes.every((n) => n.kind !== 'next_action')).toBe(true);
+    expect(hidden.edges.every((e) => e.relation !== 'proposes')).toBe(true);
+
+    const noConclusions = createDefaultFilter();
+    noConclusions.kinds.conclusion = false;
+    const orphaned = applyFilter(sampleGraph, noConclusions);
+    expect(orphaned.nodes.some((n) => n.id === 'A1')).toBe(true);
+    expect(orphaned.edges.every((e) => e.relation !== 'proposes')).toBe(true);
   });
 });

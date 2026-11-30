@@ -2,6 +2,7 @@ import { DagValidationError } from '../domain/dagValidator';
 import type { GraphMutation, GraphStore, MutationOptions, NodePatch } from '../domain/graphStore';
 import type {
   ConclusionNode,
+  ConclusionPolarity,
   EdgeRelation,
   EvidenceNode,
   GraphEdge,
@@ -9,6 +10,7 @@ import type {
   HypothesisGraph,
   HypothesisNode,
   HypothesisStatus,
+  NextActionNode,
   NodeReference,
   Severity,
   SymptomNode,
@@ -32,7 +34,7 @@ import type { ActorMeta } from '../domain/workspace';
 export type AgentCallOptions = MutationOptions;
 
 interface NodeContentInput {
-  /** Explicit id. Generated as `S1`, `H1`, `E1`, `C1`, ... when omitted. */
+  /** Explicit id. Generated as `S1`, `H1`, `E1`, `C1`, `A1`, ... when omitted. */
   id?: string;
   title: string;
   summary?: string;
@@ -93,6 +95,24 @@ export interface AddConclusionInput {
   references?: readonly NodeReference[];
   /** Hypotheses the conclusion is drawn from; several links make them converge. */
   links?: readonly ConclusionLinkInput[];
+  /** Omit for the default positive tone; `'negative'` renders the conclusion in rose/red. */
+  polarity?: ConclusionPolarity;
+}
+
+export interface NextActionLinkInput {
+  /** Conclusion or hypothesis that proposes this next action (`proposes`). */
+  fromNodeId: string;
+  label?: string;
+}
+
+export interface AddNextActionInput {
+  id?: string;
+  title: string;
+  summary?: string;
+  detail?: string;
+  references?: readonly NodeReference[];
+  /** Conclusions or hypotheses proposing the action; each becomes a `proposes` edge. */
+  links?: readonly NextActionLinkInput[];
 }
 
 export interface HypothesisStatusOptions {
@@ -124,7 +144,7 @@ export interface LinkNodesInput {
 
 export const DEFAULT_HYPOTHESIS_CONFIDENCE = 50;
 
-const NODE_ID_PREFIX = { symptom: 'S', hypothesis: 'H', evidence: 'E', conclusion: 'C' } as const;
+const NODE_ID_PREFIX = { symptom: 'S', hypothesis: 'H', evidence: 'E', conclusion: 'C', next_action: 'A' } as const;
 
 /** Drops keys whose value is `undefined` so optional fields stay absent. */
 function defined<T extends object>(value: T): { [K in keyof T]?: Exclude<T[K], undefined> } {
@@ -240,6 +260,7 @@ export class InvestigationAgent {
       kind: 'conclusion',
       title: input.title,
       ...defined({ summary: input.summary, detail: input.detail, references: input.references }),
+      ...(input.polarity !== undefined ? { polarity: input.polarity } : {}),
       createdAt: now,
       updatedAt: now,
     };
@@ -250,6 +271,32 @@ export class InvestigationAgent {
     );
     return {
       node: this.#store.getNode(node.id) as ConclusionNode,
+      edges: edgeIds.map((id) => this.#store.getEdge(id)!),
+    };
+  }
+
+  /**
+   * Adds the next action and its incoming `proposes` edges (conclusion or
+   * hypothesis -> next action) in one atomic commit. Returns the node and the
+   * created edges.
+   */
+  addNextAction(input: AddNextActionInput, options?: AgentCallOptions): { node: NextActionNode; edges: GraphEdge[] } {
+    const now = this.#store.now();
+    const node: NextActionNode = {
+      id: input.id ?? this.#nextNodeId('next_action'),
+      kind: 'next_action',
+      title: input.title,
+      ...defined({ summary: input.summary, detail: input.detail, references: input.references }),
+      createdAt: now,
+      updatedAt: now,
+    };
+    const edgeIds = this.#commitWithEdges(
+      { type: 'addNode', node },
+      (input.links ?? []).map((l) => ({ source: l.fromNodeId, target: node.id, relation: 'proposes', label: l.label })),
+      options,
+    );
+    return {
+      node: this.#store.getNode(node.id) as NextActionNode,
       edges: edgeIds.map((id) => this.#store.getEdge(id)!),
     };
   }

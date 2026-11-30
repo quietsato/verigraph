@@ -3,6 +3,7 @@ import { sampleGraph } from '../../data/sampleGraph';
 import {
   CycleDetectedError,
   DagValidationError,
+  EDGE_ENDPOINT_RULES,
   assertValidEdgeAddition,
   assertValidNodeAddition,
   findCycle,
@@ -13,7 +14,15 @@ import {
   validateReferences,
   wouldCreateCycle,
 } from '../dagValidator';
-import { EDGE_RELATIONS, NODE_KINDS, isConclusion, isEvidentialRelation } from '../types';
+import {
+  CONCLUSION_POLARITIES,
+  EDGE_RELATIONS,
+  NODE_KINDS,
+  isConclusion,
+  isEvidentialRelation,
+  isNegativeConclusion,
+  isNextAction,
+} from '../types';
 import type { EdgeRelation, GraphEdge, GraphNode, HypothesisGraph, NodeKind } from '../types';
 
 const T = '2026-11-30T09:00:00.000Z';
@@ -287,8 +296,8 @@ describe('conclusion nodes and concludes edges', () => {
   }
 
   it('registers the kind and relation, and keeps concludes non-evidential', () => {
-    expect(NODE_KINDS).toEqual(['symptom', 'hypothesis', 'evidence', 'conclusion']);
-    expect(EDGE_RELATIONS).toEqual(['suggests', 'derives', 'supports', 'refutes', 'concludes']);
+    expect(NODE_KINDS).toEqual(['symptom', 'hypothesis', 'evidence', 'conclusion', 'next_action']);
+    expect(EDGE_RELATIONS).toEqual(['suggests', 'derives', 'supports', 'refutes', 'concludes', 'proposes']);
     expect(isEvidentialRelation('concludes')).toBe(false);
     expect(isConclusion(node('C1', 'conclusion'))).toBe(true);
     expect(isConclusion(node('H1', 'hypothesis'))).toBe(false);
@@ -303,6 +312,30 @@ describe('conclusion nodes and concludes edges', () => {
     };
     expect(validateNode(c1)).toEqual([]);
     expect(() => assertValidNodeAddition(graph([]), c1)).not.toThrow();
+  });
+
+  it('accepts positive, negative or omitted polarity and rejects anything else', () => {
+    expect(CONCLUSION_POLARITIES).toEqual(['positive', 'negative']);
+    const base = node('C1', 'conclusion');
+    expect(validateNode(base)).toEqual([]);
+    expect(validateNode({ ...base, polarity: 'positive' } as GraphNode)).toEqual([]);
+    expect(validateNode({ ...base, polarity: 'negative' } as GraphNode)).toEqual([]);
+
+    const bad = { ...base, polarity: 'bad' } as unknown as GraphNode;
+    const [error] = validateNode(bad);
+    expect(error).toBeInstanceOf(DagValidationError);
+    expect(error?.code).toBe('INVALID_PATCH');
+    expect(error?.details).toMatchObject({ nodeId: 'C1', value: 'bad' });
+    expect(() => assertValidNodeAddition(graph([]), bad)).toThrow(/polarity/);
+  });
+
+  it('flags only conclusions marked negative as negative conclusions', () => {
+    const base = node('C1', 'conclusion');
+    expect(isNegativeConclusion({ ...base, polarity: 'negative' } as GraphNode)).toBe(true);
+    expect(isNegativeConclusion({ ...base, polarity: 'positive' } as GraphNode)).toBe(false);
+    expect(isNegativeConclusion(base)).toBe(false);
+    expect(isNegativeConclusion({ ...node('H1', 'hypothesis'), polarity: 'negative' } as unknown as GraphNode)).toBe(false);
+    expect(isNegativeConclusion(undefined)).toBe(false);
   });
 
   it('lets several hypotheses converge on one conclusion and allows several conclusions', () => {
@@ -325,13 +358,90 @@ describe('conclusion nodes and concludes edges', () => {
         'INVALID_EDGE_ENDPOINTS',
       ]);
     }
-    for (const relation of ['suggests', 'derives', 'supports', 'refutes'] as const) {
+    for (const relation of ['suggests', 'derives', 'supports', 'refutes', 'proposes'] as const) {
       expect(validateEdgeAddition(g, edge('H1', 'C1', relation)).map((e) => e.code), relation).toContain('INVALID_EDGE_ENDPOINTS');
     }
   });
 
   it('rejects a duplicate concludes edge', () => {
     const errors = validateEdgeAddition(concludedGraph(), edge('H5', 'C1', 'concludes', 'again'));
+    expect(errors.map((e) => e.code)).toEqual(['DUPLICATE_EDGE']);
+  });
+});
+
+describe('next action nodes and proposes edges', () => {
+  /** C1 (concluded by H5 and H1) proposes A1. */
+  function proposedGraph(): HypothesisGraph {
+    const g = convergingGraph();
+    return graph(
+      [...Object.values(g.nodes), node('C1', 'conclusion'), node('A1', 'next_action'), node('A2', 'next_action')],
+      [...Object.values(g.edges), edge('H5', 'C1', 'concludes'), edge('C1', 'A1', 'proposes')],
+    );
+  }
+
+  it('registers the kind, keeps proposes non-evidential and exposes the type guard', () => {
+    expect(isEvidentialRelation('proposes')).toBe(false);
+    expect(isNextAction(node('A1', 'next_action'))).toBe(true);
+    expect(isNextAction(node('C1', 'conclusion'))).toBe(false);
+    expect(EDGE_ENDPOINT_RULES.proposes).toEqual({ source: ['conclusion', 'hypothesis'], target: 'next_action' });
+    for (const relation of EDGE_RELATIONS) expect(EDGE_ENDPOINT_RULES[relation].source.length).toBeGreaterThan(0);
+  });
+
+  it('accepts a next action with only base fields', () => {
+    const a1: GraphNode = {
+      ...node('A1', 'next_action'),
+      summary: 'Ship the fix (C1)',
+      detail: '1. Move retry',
+      references: [{ title: 'Docs', url: 'https://example.com/docs' }],
+    };
+    expect(validateNode(a1)).toEqual([]);
+    expect(() => assertValidNodeAddition(graph([]), a1)).not.toThrow();
+  });
+
+  it('accepts conclusion -> next_action and hypothesis -> next_action, many-to-many', () => {
+    const g = proposedGraph();
+    expect(validateGraph(g)).toEqual({ valid: true, errors: [] });
+    // Several proposers converge on one action...
+    expect(validateEdgeAddition(g, edge('H1', 'A1', 'proposes'))).toEqual([]);
+    // ...and one proposer may propose several actions.
+    expect(validateEdgeAddition(g, edge('C1', 'A2', 'proposes'))).toEqual([]);
+    expect(validateEdgeAddition(g, edge('H3', 'A2', 'proposes'))).toEqual([]);
+    const both = graph(Object.values(g.nodes), [
+      ...Object.values(g.edges),
+      edge('H1', 'A1', 'proposes'),
+      edge('C1', 'A2', 'proposes'),
+    ]);
+    expect(validateGraph(both).valid).toBe(true);
+  });
+
+  it('rejects every other endpoint pair for proposes, and proposes-only targets for other relations', () => {
+    const g = proposedGraph();
+    for (const [source, target] of [
+      ['S1', 'A2'],
+      ['E1', 'A2'],
+      ['A1', 'A2'],
+      ['H1', 'C1'],
+    ] as const) {
+      expect(validateEdgeAddition(g, edge(source, target, 'proposes')).map((e) => e.code), `${source} -> ${target}`).toEqual([
+        'INVALID_EDGE_ENDPOINTS',
+      ]);
+    }
+    // Backwards pairs also close a cycle (C1 -> A1, H1 -> H5 -> C1), so both problems are reported.
+    for (const [source, target] of [
+      ['A1', 'C1'],
+      ['C1', 'H1'],
+    ] as const) {
+      expect(validateEdgeAddition(g, edge(source, target, 'proposes')).map((e) => e.code)).toEqual(['INVALID_EDGE_ENDPOINTS', 'CYCLE_DETECTED']);
+    }
+    for (const relation of ['suggests', 'derives', 'supports', 'refutes', 'concludes'] as const) {
+      expect(validateEdgeAddition(g, edge('H1', 'A2', relation)).map((e) => e.code), relation).toContain('INVALID_EDGE_ENDPOINTS');
+    }
+    const [error] = validateEdgeAddition(g, edge('S1', 'A2', 'proposes'));
+    expect(error?.message).toContain('conclusion | hypothesis -> next_action');
+  });
+
+  it('rejects a duplicate proposes edge', () => {
+    const errors = validateEdgeAddition(proposedGraph(), edge('C1', 'A1', 'proposes', 'again'));
     expect(errors.map((e) => e.code)).toEqual(['DUPLICATE_EDGE']);
   });
 });

@@ -31,6 +31,8 @@ const JA: Readonly<Record<string, string>> = {
   'Stripe P95 within weekly envelope': 'Stripe P95 は週次通常レンジ内',
   'Thread dump: capture retries inside OrderTransaction': 'スレッドダンプ: OrderTransaction 内の決済リトライ滞留',
   'Move payment capture retry outside DB transaction': '決済確定のリトライを DB トランザクションの外へ移す',
+  'Ship fix PR: decouple capture retry and lower HikariCP timeout':
+    '修正 PR を出す: 決済確定リトライの切り離しと HikariCP タイムアウトの短縮',
 
   // ── Reference titles (URLs are never translated) ─────────────────────
   'Prometheus docs: histogram_quantile()': 'Prometheus ドキュメント: histogram_quantile()',
@@ -132,9 +134,41 @@ const JA: Readonly<Record<string, string>> = {
     '- 決済確定のリトライは最大 2 回とし、ジッター付きバックオフの合計時間をリクエストタイムアウト未満に収める。',
   ].join('\n'),
 
+  // ── Next action summary and verification details ───────────────────────
+  'Implements C1: move PaymentCapture.captureWithRetry outside OrderTransaction.commit(), lower HikariCP connectionTimeout from 30s to 3s, cap capture retries at 2, and add a pool-saturation regression test.':
+    'C1 の対処を実装する。PaymentCapture.captureWithRetry を OrderTransaction.commit() の外へ移し、HikariCP の connectionTimeout を 30 秒から 3 秒に下げ、決済確定のリトライを最大 2 回に制限したうえで、プール飽和を再現する回帰テストを追加する。',
+  [[
+    '**Implementation**',
+    '',
+    '1. Commit the order in `OrderTransaction.commit()`, then call `PaymentCapture.captureWithRetry` after the commit.',
+    '2. Lower HikariCP `connectionTimeout` from 30s to 3s.',
+    '3. Cap capture retries at 2 with jittered backoff.',
+    '4. Add a regression test that saturates the pool with slow captures and asserts no connection is held during backoff.',
+    '',
+    '**Rollout verification**',
+    '',
+    '1. Canary at 10% and watch HikariCP pending threads stay near 0.',
+    '2. Confirm checkout P99 returns below 1s and the `POST /orders` 503 rate below 0.1%.',
+    '3. Roll out to 100% and close INC-4127.',
+  ].join('\n')]: [
+    '**実装**',
+    '',
+    '1. `OrderTransaction.commit()` で注文を先にコミットし、`PaymentCapture.captureWithRetry` はコミット後に呼ぶ。',
+    '2. HikariCP の `connectionTimeout` を 30 秒から 3 秒に下げる。',
+    '3. 決済確定のリトライをジッター付きバックオフで最大 2 回に制限する。',
+    '4. 遅い決済確定でプールを飽和させ、バックオフ中に接続を保持しないことを確かめる回帰テストを追加する。',
+    '',
+    '**ロールアウト時の確認**',
+    '',
+    '1. 10% のカナリアで、HikariCP の待機スレッド数がほぼ 0 のままであることを確認する。',
+    '2. チェックアウトの P99 が 1 秒未満に、`POST /orders` の 503 率が 0.1% 未満に戻ることを確認する。',
+    '3. 100% にロールアウトし、INC-4127 をクローズする。',
+  ].join('\n'),
+
   // ── Custom edge labels ─────────────────────────────────────────────────
   'root cause': '根本原因',
   'mechanism': '障害メカニズム',
+  'fix PR': '修正 PR',
   'consumers share pool': '同一プールを共有',
   'who holds connections?': '接続保持元の特定',
   'slow capture × retries': '決済遅延 × リトライ',
@@ -166,6 +200,7 @@ const JA: Readonly<Record<string, string>> = {
   'Validate H5 as root cause': 'H5 を根本原因として立証',
   'Validate H1 as the failure mechanism': 'H1 を障害メカニズムとして立証',
   'Conclude: decouple payment retry from the transaction': '結論: 決済リトライをトランザクションから切り離す',
+  'Propose next action: ship the fix PR': 'ネクストアクションを提案: 修正 PR を出す',
 };
 
 const DICTIONARIES: Readonly<Record<Locale, Readonly<Record<string, string>> | null>> = {

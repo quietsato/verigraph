@@ -2,6 +2,7 @@ import type {
   AddConclusionInput,
   AddEvidenceInput,
   AddHypothesisInput,
+  AddNextActionInput,
   AddSymptomInput,
   InvestigationAgent,
   LinkNodesInput,
@@ -111,7 +112,8 @@ export function validateInput(schema: JsonSchema, value: unknown, path = 'input'
 
 const STATUSES = ['pending', 'investigating', 'validated', 'invalidated', 'inconclusive'] as const;
 const SEVERITIES = ['low', 'medium', 'high', 'critical'] as const;
-const RELATIONS = ['suggests', 'derives', 'supports', 'refutes', 'concludes'] as const;
+const CONCLUSION_POLARITIES = ['positive', 'negative'] as const;
+const RELATIONS = ['suggests', 'derives', 'supports', 'refutes', 'concludes', 'proposes'] as const;
 
 const str = (description: string, minLength?: number): JsonSchema => ({
   type: 'string',
@@ -131,6 +133,12 @@ const FIELDS = {
   snippet: str('Legacy: raw output excerpt backing the node. Prefer a fenced code block in detail.'),
   severity: { type: 'string', enum: SEVERITIES, description: 'Impact of the symptom.' } satisfies JsonSchema,
   source: str('Where this came from, e.g. "Grafana: api-latency", "PagerDuty", "kubectl logs".'),
+  polarity: {
+    type: 'string',
+    enum: CONCLUSION_POLARITIES,
+    description:
+      "Optional tone of the conclusion: 'positive' (default, emerald — e.g. fix confirmed / LGTM) or 'negative' (rose/red — e.g. block merge / critical issue / rollback required).",
+  } satisfies JsonSchema,
   status: {
     type: 'string',
     enum: STATUSES,
@@ -355,6 +363,7 @@ export const GRAPH_OPERATIONS = [
         summary: str('One to three sentences synthesizing the causal chain (cite hypothesis ids such as H5, H1) and the remediation.'),
         detail: FIELDS.detail,
         references: referencesField(' Cite the sources that settled the root cause and back the remediation.'),
+        polarity: FIELDS.polarity,
         links: {
           type: 'array',
           description: 'Hypotheses this conclusion is drawn from; each becomes a hypothesis --concludes--> conclusion edge.',
@@ -374,6 +383,40 @@ export const GRAPH_OPERATIONS = [
     run: (ctx, input) => {
       const { expectedVersion: _guard, ...conclusion } = input;
       const { node, edges } = agentOf(ctx).addConclusion(conclusion as unknown as AddConclusionInput, versionGuard(input));
+      return { node, edges, version: ctx.store.version };
+    },
+  },
+  {
+    name: 'verigraph_add_next_action',
+    description:
+      'Add a next action node (a concrete remediation or follow-up task, such as a fix PR, a config change or a check to run) together with its incoming "proposes" links from conclusions or hypotheses in one atomic step. ' +
+      'Next actions sit downstream of what proposes them; several conclusions or hypotheses may propose the same action, and one may propose several actions (A1, A2, ...). Returns { node, edges, version }.',
+    inputSchema: objectSchema(
+      {
+        id: idField('A'),
+        title: { ...FIELDS.title, description: 'Short, imperative task, e.g. "Ship fix PR: move capture retry outside the transaction".' },
+        summary: str('One to three sentences: what to do and why, citing the proposing node ids such as C1 or H3.'),
+        detail: FIELDS.detail,
+        references: referencesField(' Cite the docs or code the action relies on.'),
+        links: {
+          type: 'array',
+          description: 'Conclusions or hypotheses proposing this action; each becomes a conclusion|hypothesis --proposes--> next_action edge.',
+          items: objectSchema(
+            {
+              fromNodeId: str('Existing conclusion or hypothesis id, e.g. "C1" or "H3".', 1),
+              label: str('Optional edge label, e.g. "fix PR" or "follow-up check".'),
+            },
+            ['fromNodeId'],
+          ),
+        },
+        expectedVersion: FIELDS.expectedVersion,
+      },
+      ['title'],
+    ),
+    write: true,
+    run: (ctx, input) => {
+      const { expectedVersion: _guard, ...nextAction } = input;
+      const { node, edges } = agentOf(ctx).addNextAction(nextAction as unknown as AddNextActionInput, versionGuard(input));
       return { node, edges, version: ctx.store.version };
     },
   },
@@ -413,10 +456,10 @@ export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_update_node',
     description:
-      'Edit content fields of an existing node without changing hypothesis status: title, summary, detail (Markdown verification details), references, legacy query/snippet (every kind, including conclusions); severity (symptoms only); source (symptoms and evidence); optional legacy confidence (hypotheses only).',
+      'Edit content fields of an existing node without changing hypothesis status: title, summary, detail (Markdown verification details), references, legacy query/snippet (every kind, including conclusions and next actions); severity (symptoms only); source (symptoms and evidence); polarity (conclusions only); optional legacy confidence (hypotheses only).',
     inputSchema: objectSchema(
       {
-        id: str('Node id, e.g. "H1", "S2", "E3", "C1".', 1),
+        id: str('Node id, e.g. "H1", "S2", "E3", "C1", "A1".', 1),
         title: FIELDS.title,
         summary: FIELDS.summary,
         detail: FIELDS.detail,
@@ -425,6 +468,7 @@ export const GRAPH_OPERATIONS = [
         confidence: { ...FIELDS.confidence, description: `${FIELDS.confidence.description} Hypotheses only.` },
         severity: { ...FIELDS.severity, description: 'Symptoms only.' },
         source: { ...FIELDS.source, description: `${FIELDS.source.description} Symptoms and evidence only.` },
+        polarity: { ...FIELDS.polarity, description: `${FIELDS.polarity.description} Conclusions only.` },
         references: referencesField(' Replaces the existing list (send the full list, including sources to keep); [] clears it.'),
         expectedVersion: FIELDS.expectedVersion,
       },
@@ -449,15 +493,16 @@ export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_link_nodes',
     description:
-      'Add one directed DAG edge between existing nodes. Allowed: symptom --suggests--> hypothesis, hypothesis --derives--> hypothesis, evidence --supports|refutes--> hypothesis, hypothesis --concludes--> conclusion. Edges that would create a cycle are rejected with the offending cyclePath.',
+      'Add one directed DAG edge between existing nodes. Allowed: symptom --suggests--> hypothesis, hypothesis --derives--> hypothesis, evidence --supports|refutes--> hypothesis, hypothesis --concludes--> conclusion, conclusion|hypothesis --proposes--> next_action. Edges that would create a cycle are rejected with the offending cyclePath.',
     inputSchema: objectSchema(
       {
         source: str('Upstream node id.', 1),
-        target: str('Downstream node id: a hypothesis, or a conclusion for "concludes".', 1),
+        target: str('Downstream node id: a hypothesis, a conclusion for "concludes", or a next action for "proposes".', 1),
         relation: {
           type: 'string',
           enum: RELATIONS,
-          description: 'Edge relation; must match the endpoint kinds. concludes: hypothesis -> conclusion.',
+          description:
+            'Edge relation; must match the endpoint kinds. concludes: hypothesis -> conclusion. proposes: conclusion | hypothesis -> next_action.',
         },
         label: str('Optional edge label.'),
         id: str('Optional explicit edge id. Generated as "<source>-<relation>-<target>" when omitted.', 1),

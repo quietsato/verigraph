@@ -182,14 +182,26 @@ describe('ScenarioController (INC-4127)', () => {
     const e3 = edges.filter((e) => e.source === 'E3').map((e) => `${e.relation}:${e.target}`).sort();
     expect(e3).toEqual(['supports:H1', 'supports:H5']);
 
-    // The final step concludes the investigation: H5 (root cause) and H1 (mechanism) converge on C1.
-    const last = INC_4127_STEPS[INC_4127_STEPS.length - 1]!;
-    expect(last).toMatchObject({ id: 'conclude-root-cause', phase: 'resolution' });
+    // The penultimate step concludes the investigation: H5 (root cause) and H1 (mechanism) converge on C1.
+    expect(INC_4127_STEPS.find((s) => s.id === 'conclude-root-cause')).toMatchObject({ phase: 'resolution' });
     expect(graph.nodes.C1).toMatchObject({ kind: 'conclusion', title: 'Move payment capture retry outside DB transaction' });
     expect(graph.nodes.C1?.summary).toMatch(/PaymentCapture\.captureWithRetry/);
     expect(graph.nodes.C1?.detail).toMatch(/\*\*Remediation\*\*/);
     const concludes = edges.filter((e) => e.relation === 'concludes').map((e) => `${e.source}:${e.label}`);
     expect(concludes).toEqual(['H5:root cause', 'H1:mechanism']);
+
+    // The final step proposes the fix PR A1 from C1.
+    const last = INC_4127_STEPS[INC_4127_STEPS.length - 1]!;
+    expect(INC_4127_STEPS).toHaveLength(21);
+    expect(last).toMatchObject({ id: 'propose-next-action', phase: 'resolution' });
+    expect(graph.nodes.A1).toMatchObject({
+      kind: 'next_action',
+      title: 'Ship fix PR: decouple capture retry and lower HikariCP timeout',
+    });
+    expect(graph.nodes.A1?.summary).toMatch(/C1.*PaymentCapture\.captureWithRetry.*connectionTimeout.*3s.*retries at 2.*regression test/);
+    expect(graph.nodes.A1?.references?.map((r) => r.url)).toEqual(graph.nodes.C1?.references?.map((r) => r.url));
+    const proposes = edges.filter((e) => e.relation === 'proposes').map((e) => `${e.source}->${e.target}:${e.label}`);
+    expect(proposes).toEqual(['C1->A1:fix PR']);
   });
 
   it('is deterministic and resettable', () => {
@@ -243,6 +255,21 @@ describe('InvestigationAgent conclusions', () => {
     expect(agent.addConclusion({ id: 'C9', title: 'Explicit id', links: [{ fromNodeId: 'H1' }] }).edges).toHaveLength(1);
   });
 
+  it('records polarity on a conclusion only when given', () => {
+    const { agent, store } = withHypotheses();
+    const { node } = agent.addConclusion({
+      title: 'Block merge: critical vulnerability confirmed',
+      polarity: 'negative',
+      links: [{ fromNodeId: 'H2' }],
+    });
+    expect(node).toMatchObject({ id: 'C1', kind: 'conclusion', polarity: 'negative' });
+    expect(store.getNode('C1')).toMatchObject({ polarity: 'negative' });
+    expect(agent.addConclusion({ title: 'LGTM', polarity: 'positive' }).node).toMatchObject({ polarity: 'positive' });
+    expect(agent.addConclusion({ title: 'Default tone' }).node).not.toHaveProperty('polarity');
+    expect(agent.updateNode('C1', { polarity: 'positive' })).toMatchObject({ polarity: 'positive' });
+    expect(validateGraph(store.getGraph()).valid).toBe(true);
+  });
+
   it('rolls back the whole conclusion when a link does not start at a hypothesis', () => {
     const { agent, store, events } = withHypotheses();
     const version = store.version;
@@ -271,5 +298,77 @@ describe('InvestigationAgent conclusions', () => {
     expect(() => agent.updateNode('C1', { confidence: 80 })).toThrow(/Cannot patch confidence/);
     expect(() => agent.updateHypothesisStatus('C1', 'validated')).toThrow(/not a hypothesis/);
     expect(store.getNode('C1')?.title).toBe('Move retry out');
+  });
+});
+
+describe('InvestigationAgent next actions', () => {
+  function withConclusion() {
+    const ctx = setup();
+    ctx.agent.addSymptom({ title: 'P99 spike' });
+    ctx.agent.addHypothesis({ title: 'Pool exhaustion', links: [{ fromNodeId: 'S1', relation: 'suggests' }] });
+    ctx.agent.addHypothesis({ title: 'Retry leak', links: [{ fromNodeId: 'H1', relation: 'derives' }] });
+    ctx.agent.addEvidence({ title: 'Thread dump', evaluations: [{ hypothesisId: 'H2', relation: 'supports' }] });
+    ctx.agent.addConclusion({ title: 'Move retry out', links: [{ fromNodeId: 'H2' }] });
+    ctx.events.length = 0;
+    return ctx;
+  }
+
+  it('adds a next action with proposes edges from a conclusion and a hypothesis atomically', () => {
+    const { agent, store, events } = withConclusion();
+    const version = store.version;
+    const { node, edges } = agent.addNextAction({
+      title: 'Ship fix PR',
+      summary: 'Implements C1.',
+      detail: '1. Move the retry',
+      references: [{ title: 'Docs', url: 'https://example.com/docs' }],
+      links: [{ fromNodeId: 'C1', label: 'fix PR' }, { fromNodeId: 'H1' }],
+    });
+    expect(node).toMatchObject({ id: 'A1', kind: 'next_action', summary: 'Implements C1.', detail: '1. Move the retry' });
+    expect(node).not.toHaveProperty('status');
+    expect(edges.map((e) => [e.id, e.source, e.target, e.relation, e.label])).toEqual([
+      ['C1-proposes-A1', 'C1', 'A1', 'proposes', 'fix PR'],
+      ['H1-proposes-A1', 'H1', 'A1', 'proposes', undefined],
+    ]);
+    expect(events.map((e) => e.type)).toEqual(['node_added', 'edge_added', 'edge_added']);
+    expect(store.version).toBe(version + 3);
+    expect(validateGraph(store.getGraph()).valid).toBe(true);
+
+    // One conclusion may propose several actions.
+    const a2 = agent.addNextAction({ title: 'Add pool alert', links: [{ fromNodeId: 'C1' }] });
+    expect(a2.node.id).toBe('A2');
+    expect(agent.addNextAction({ id: 'A9', title: 'Explicit id' }).edges).toEqual([]);
+  });
+
+  it('rolls back the whole next action when a link does not start at a conclusion or hypothesis', () => {
+    const { agent, store, events } = withConclusion();
+    agent.addNextAction({ title: 'Existing' });
+    events.length = 0;
+    const version = store.version;
+    for (const fromNodeId of ['S1', 'E1', 'A1', 'C9']) {
+      expect(() => agent.addNextAction({ title: 'Bad', links: [{ fromNodeId: 'C1' }, { fromNodeId }] }), fromNodeId).toThrow(
+        DagValidationError,
+      );
+    }
+    expect(store.getNode('A2')).toBeUndefined();
+    expect(store.version).toBe(version);
+    expect(events).toEqual([]);
+  });
+
+  it('links and edits next actions through linkNodes and updateNode', () => {
+    const { agent, store } = withConclusion();
+    agent.addNextAction({ title: 'Ship fix PR', links: [{ fromNodeId: 'C1' }] });
+
+    expect(agent.linkNodes({ source: 'H2', target: 'A1', relation: 'proposes', label: 'check' })).toMatchObject({
+      id: 'H2-proposes-A1',
+      relation: 'proposes',
+    });
+    expect(() => agent.linkNodes({ source: 'A1', target: 'C1', relation: 'proposes' })).toThrow(/INVALID_EDGE_ENDPOINTS|must connect/);
+    expect(() => agent.linkNodes({ source: 'A1', target: 'C1', relation: 'concludes' })).toThrow(DagValidationError);
+
+    const updated = agent.updateNode('A1', { title: 'Ship fix PR #42', summary: 'Updated', references: [] });
+    expect(updated).toMatchObject({ kind: 'next_action', title: 'Ship fix PR #42', summary: 'Updated', references: [] });
+    expect(() => agent.updateNode('A1', { confidence: 80 })).toThrow(/Cannot patch confidence/);
+    expect(() => agent.updateHypothesisStatus('A1', 'validated')).toThrow(/not a hypothesis/);
+    expect(store.getNode('A1')?.title).toBe('Ship fix PR #42');
   });
 });

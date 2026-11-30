@@ -55,11 +55,24 @@ describe('sampleGraph conclusion', () => {
     expect(sampleGraph.nodes.C1).toMatchObject({ kind: 'conclusion', title: 'Move payment capture retry outside DB transaction' });
     const concludes = edges.filter((e) => e.relation === 'concludes');
     expect(concludes.map((e) => `${e.source}->${e.target}:${e.label}`)).toEqual(['H5->C1:root cause', 'H1->C1:mechanism']);
-    // Terminal: nothing flows out of a conclusion.
-    expect(edges.filter((e) => e.source === 'C1')).toEqual([]);
+    // Only the next action flows out of the conclusion.
+    expect(edges.filter((e) => e.source === 'C1').map((e) => `${e.relation}:${e.target}`)).toEqual(['proposes:A1']);
   });
 
   it('passes whole-graph validation', () => {
     expect(validateGraph(sampleGraph)).toEqual({ valid: true, errors: [] });
+  });
+});
+
+describe('sampleGraph next action', () => {
+  it('ends in next action A1 that C1 proposes, matching the streamed demo', () => {
+    expect(sampleGraph.nodes.A1).toMatchObject({
+      kind: 'next_action',
+      title: 'Ship fix PR: decouple capture retry and lower HikariCP timeout',
+    });
+    expect(sampleGraph.nodes.A1?.detail).toMatch(/\*\*Implementation\*\*[\s\S]*\*\*Rollout verification\*\*/);
+    const proposes = edges.filter((e) => e.relation === 'proposes');
+    expect(proposes.map((e) => `${e.source}->${e.target}:${e.label}`)).toEqual(['C1->A1:fix PR']);
+    expect(edges.filter((e) => e.source === 'A1')).toEqual([]);
   });
 });

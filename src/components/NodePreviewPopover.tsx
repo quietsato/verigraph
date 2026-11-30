@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { EyeOff, MousePointerClick } from 'lucide-react';
+import { isNegativeConclusion } from '../domain/types';
 import { useI18n } from '../i18n/I18nContext';
 import { countHypothesisEvidence } from '../graph/filter';
 import { EvidenceCountPills, SeverityBadge, StatusBadge } from './DagNode';
 import { MarkdownSummary } from './MarkdownSummary';
 import { useNodeRefs } from './NodeRefContext';
-import { KIND_META, nodeSource } from './presentation';
+import { nodeIcon, nodeSource } from './presentation';
 import { computePopoverPosition, type PopoverPosition, type PreviewPlacement } from './popoverPosition';
 
 export type { PreviewPlacement } from './popoverPosition';
@@ -111,8 +112,7 @@ export function NodePreviewPopover({
   }, [anchor, placement, node]);
 
   if (!node) return null;
-  const meta = KIND_META[node.kind];
-  const Icon = meta.icon;
+  const Icon = nodeIcon(node);
   const source = nodeSource(node);
   const hidden = !visibleIds.has(node.id);
 
@@ -129,7 +129,7 @@ export function NodePreviewPopover({
       aria-label={node.title}
       className={`node-preview kind-${node.kind} ${node.kind === 'hypothesis' ? `status-${node.status}` : ''} ${
         node.kind === 'symptom' && node.severity ? `severity-${node.severity}` : ''
-      } ${position ? `side-${position.side}` : ''}`}
+      }${isNegativeConclusion(node) ? ' polarity-negative' : ''} ${position ? `side-${position.side}` : ''}`}
       style={style}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}

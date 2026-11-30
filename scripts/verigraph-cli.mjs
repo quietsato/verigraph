@@ -27,16 +27,24 @@ or the default investigation when neither is set):
   add-evidence   --title T [--id E1] [--source ..] [--summary ..] [--detail ..]
                  [--supports H1,H5] [--refutes H2] [--ref ..]...
   add-conclusion --title T [--id C1] [--summary ..] [--detail ..] [--ref ..]...
+                 [--polarity positive|negative]   (negative renders the conclusion in red;
+                                                   default positive)
                  [--from H5:root cause,H1]   (each hypothesis --concludes--> the conclusion;
                                               the optional text after ":" is the edge label)
                  Alias: conclusion
+  add-next-action --title T [--id A1] [--summary ..] [--detail ..] [--ref ..]...
+                 [--from C1:fix PR,H3]   (each conclusion or hypothesis --proposes--> the next action;
+                                          the optional text after ":" is the edge label)
+                 Aliases: next-action, action
   set-status     --id H1 --status validated [--summary ..] [--detail ..] [--ref ..]... [--expected-version N]
   update-node    --id H1 [--title ..] [--summary ..] [--detail ..]
-                 [--severity ..] [--source ..] [--ref ..]... [--expected-version N]
-  link           --source S1 --target H1 [--relation suggests|derives|supports|refutes|concludes]
+                 [--severity ..] [--source ..] [--polarity positive|negative] [--ref ..]...
+                 [--expected-version N]
+  link           --source S1 --target H1 [--relation suggests|derives|supports|refutes|concludes|proposes]
                  [--label ..] [--edge-id ..] [--expected-version N]
                  (--from / --to are aliases of --source / --target. Without --relation it is
-                 inferred from the ids: S* -> H* suggests, H* -> H* derives, H* -> C* concludes)
+                 inferred from the ids: S* -> H* suggests, H* -> H* derives, H* -> C* concludes,
+                 C* -> A* and H* -> A* proposes)
   unlink         --id <edgeId> [--expected-version N]
 
   Omit --id on add-* when other sessions share the investigation; the server assigns
@@ -78,7 +86,10 @@ Examples:
   verigraph-cli set-status --id H1 --status validated --summary "Pool saturated during every spike"
   verigraph-cli add-conclusion --title "Move payment retry outside the DB transaction" \\
     --from "H5:root cause,H1:mechanism" --summary "H5 pins connections during retries; fix: ..."
+  verigraph-cli add-conclusion --title "Block merge: critical vulnerability confirmed" --from H2 --polarity negative
   verigraph-cli link --from H1 --to C1
+  verigraph-cli add-next-action --title "Ship fix PR: move capture retry outside the transaction" \\
+    --from "C1:fix PR" --summary "Implements C1: ..."
   verigraph-cli create-project --name "Checkout" --id checkout
   verigraph-cli create-investigation --project checkout --title "p99 regression" --id inc-42
   verigraph-cli --project checkout --investigation inc-42 --actor claude-db add-symptom --title "p99 4s"
@@ -122,9 +133,14 @@ const COMMANDS = {
     path: () => '/evidence',
   },
   'add-conclusion': {
-    flags: ['id', 'title', 'summary', 'detail', 'from', 'ref'],
+    flags: ['id', 'title', 'summary', 'detail', 'from', 'ref', 'polarity'],
     method: 'POST',
     path: () => '/conclusions',
+  },
+  'add-next-action': {
+    flags: ['id', 'title', 'summary', 'detail', 'from', 'ref'],
+    method: 'POST',
+    path: () => '/next-actions',
   },
   'set-status': {
     flags: ['id', 'status', 'confidence', 'summary', 'detail', 'ref', 'expected-version'],
@@ -132,7 +148,7 @@ const COMMANDS = {
     path: (b) => `/hypotheses/${encodeURIComponent(take(b, 'id'))}/status`,
   },
   'update-node': {
-    flags: ['id', 'title', 'summary', 'detail', 'query', 'snippet', 'confidence', 'severity', 'source', 'ref', 'expected-version'],
+    flags: ['id', 'title', 'summary', 'detail', 'query', 'snippet', 'confidence', 'severity', 'source', 'polarity', 'ref', 'expected-version'],
     method: 'PATCH',
     path: (b) => `/nodes/${encodeURIComponent(take(b, 'id'))}`,
   },
@@ -155,7 +171,7 @@ const COMMANDS = {
 };
 
 /** Alternative command names. */
-const ALIASES = { conclusion: 'add-conclusion' };
+const ALIASES = { conclusion: 'add-conclusion', 'next-action': 'add-next-action', action: 'add-next-action' };
 
 /** Flags that may be given more than once; their values are collected into an array. */
 const REPEATABLE = new Set(['ref']);
@@ -237,21 +253,26 @@ function parseFrom(value) {
   });
 }
 
-/** `H5:root cause,H1` -> conclusion links; the text after the first `:` is the edge label. */
-function parseConclusionFrom(value) {
+/**
+ * `H5:root cause,H1` -> conclusion links, `C1:fix PR,H3` -> next action links;
+ * the text after the first `:` is the edge label.
+ */
+function parseLabeledFrom(value, expected) {
   return splitList(value).map((entry) => {
     const sep = entry.indexOf(':');
     const fromNodeId = (sep < 0 ? entry : entry.slice(0, sep)).trim();
     const label = sep < 0 ? '' : entry.slice(sep + 1).trim();
-    if (!fromNodeId) throw new UsageError(`--from ${entry}: expected a hypothesis id such as H5`);
+    if (!fromNodeId) throw new UsageError(`--from ${entry}: expected ${expected}`);
     return label ? { fromNodeId, label } : { fromNodeId };
   });
 }
 
 /** Relation implied by the id prefixes of a link, or undefined when ambiguous (e.g. evidence). */
 function inferRelation(source, target) {
-  const kind = (id) => (typeof id === 'string' ? (/^([SHEC])\d/i.exec(id)?.[1].toUpperCase() ?? '') : '');
-  return { 'S>H': 'suggests', 'H>H': 'derives', 'H>C': 'concludes' }[`${kind(source)}>${kind(target)}`];
+  const kind = (id) => (typeof id === 'string' ? (/^([SHECA])\d/i.exec(id)?.[1].toUpperCase() ?? '') : '');
+  return { 'S>H': 'suggests', 'H>H': 'derives', 'H>C': 'concludes', 'C>A': 'proposes', 'H>A': 'proposes' }[
+    `${kind(source)}>${kind(target)}`
+  ];
 }
 
 /** Parses `Title=https://...`; the title ends at the first `=` that starts an http(s) URL. */
@@ -273,10 +294,18 @@ function buildBody(command, flags) {
       const n = toNumber(name, value);
       if (!Number.isInteger(n) || n < 0) throw new UsageError('--expected-version must be a non-negative integer');
       body.expectedVersion = n;
+    } else if (name === 'polarity') {
+      if (value !== 'positive' && value !== 'negative') throw new UsageError('--polarity must be positive or negative');
+      body.polarity = value;
     } else if (name === 'force') body.force = value === true || value === 'true';
     else if (command === 'link' && (name === 'from' || name === 'to')) body[name === 'from' ? 'source' : 'target'] = value;
     else if (name === 'from') {
-      const links = command === 'add-conclusion' ? parseConclusionFrom(value) : parseFrom(value);
+      const links =
+        command === 'add-conclusion'
+          ? parseLabeledFrom(value, 'a hypothesis id such as H5')
+          : command === 'add-next-action'
+            ? parseLabeledFrom(value, 'a conclusion or hypothesis id such as C1')
+            : parseFrom(value);
       body.links = [...(body.links ?? []), ...links];
     }
     else if (name === 'ref') body.references = [...(body.references ?? []), ...value.map(parseRef)];
@@ -287,7 +316,7 @@ function buildBody(command, flags) {
   }
   if (command === 'link' && body.relation === undefined) {
     const relation = inferRelation(body.source, body.target);
-    if (!relation) throw new UsageError('--relation is required unless it can be inferred (S* -> H*, H* -> H*, H* -> C*)');
+    if (!relation) throw new UsageError('--relation is required unless it can be inferred (S* -> H*, H* -> H*, H* -> C*, C* -> A*, H* -> A*)');
     body.relation = relation;
   }
   return body;

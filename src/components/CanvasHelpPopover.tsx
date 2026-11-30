@@ -7,8 +7,8 @@ import { KIND_META, RELATION_META } from './presentation';
 /** Class on the `?` control button, so a click on it toggles instead of counting as an outside click. */
 export const HELP_TOGGLE_CLASS = 'help-toggle';
 
-/** Signal-colored relations first: evidential ones, then the conclusion flow. */
-const LEGEND_RELATIONS: readonly EdgeRelation[] = ['supports', 'refutes', 'concludes', 'suggests', 'derives'];
+/** Signal-colored relations first: evidential ones, then the conclusion and next-action flow. */
+const LEGEND_RELATIONS: readonly EdgeRelation[] = ['supports', 'refutes', 'concludes', 'proposes', 'suggests', 'derives'];
 /** Concluded first, then active, then open and rejected. */
 const LEGEND_STATUSES: readonly HypothesisStatus[] = ['validated', 'investigating', 'inconclusive', 'pending', 'invalidated'];
 

@@ -1,11 +1,11 @@
 import { createContext, memo, useContext, type MouseEvent } from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
-import type { GraphNode, HypothesisNode, Severity } from '../domain/types';
+import { isNegativeConclusion, type GraphNode, type HypothesisNode, type Severity } from '../domain/types';
 import { HANDLE_IDS, type LayoutDirection } from '../graph/direction';
 import type { AttachedEvidence } from '../graph/evidence';
 import type { EvidenceCounts } from '../graph/filter';
 import { useI18n } from '../i18n/I18nContext';
-import { KIND_META, nodeSource } from './presentation';
+import { nodeIcon, nodeSource } from './presentation';
 
 export interface EvidenceInteraction {
   /** Evidence row to emphasize everywhere it appears (hovered, else selected). */
@@ -163,8 +163,7 @@ function DagNodeComponent({ data, selected }: NodeProps<DagFlowNode>) {
   const { node, direction, related, pulse, evidence, attached } = data;
   const interaction = useContext(EvidenceInteractionContext);
   const { t } = useI18n();
-  const meta = KIND_META[node.kind];
-  const Icon = meta.icon;
+  const Icon = nodeIcon(node);
   const source = nodeSource(node);
   const hostsActive =
     attached !== undefined &&
@@ -176,6 +175,7 @@ function DagNodeComponent({ data, selected }: NodeProps<DagFlowNode>) {
     `kind-${node.kind}`,
     node.kind === 'hypothesis' ? `status-${node.status}` : '',
     node.kind === 'symptom' && node.severity ? `severity-${node.severity}` : '',
+    isNegativeConclusion(node) ? 'polarity-negative' : '',
     selected ? 'is-selected' : '',
     related ? 'is-related' : '',
     hostsActive ? 'hosts-active-evidence' : '',
@@ -218,8 +218,8 @@ function DagNodeComponent({ data, selected }: NodeProps<DagFlowNode>) {
       {/* The hover preview shows the full title and summary, so no native tooltip here. */}
       <div className="dag-node-title">{node.title}</div>
 
-      {node.kind === 'conclusion' ? (
-        // The conclusion is the answer, so it is readable right on the canvas.
+      {node.kind === 'conclusion' || node.kind === 'next_action' ? (
+        // Conclusions and next actions are the takeaways, so they read right on the canvas.
         node.summary && <p className="dag-node-summary">{node.summary}</p>
       ) : (
         <div className="dag-node-footer">

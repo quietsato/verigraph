@@ -369,3 +369,21 @@ describe('applyGraphEvent conclusions', () => {
     expect(applyGraphEvent(state, bogus).graph.nodes).toBe(state.graph.nodes);
   });
 });
+
+describe('applyGraphEvent next actions', () => {
+  it('projects next action nodes, proposes edges and next action patches like the store', () => {
+    const { store, events } = record((s) => {
+      s.addNode(hypothesis('H1'));
+      s.addNode({ id: 'C1', kind: 'conclusion', title: 'Fix', createdAt: T0, updatedAt: T0 });
+      s.addNode({ id: 'A1', kind: 'next_action', title: 'Ship PR', createdAt: T0, updatedAt: T0 });
+      s.addEdge(edge('C1', 'A1', 'proposes'));
+      s.addEdge(edge('H1', 'A1', 'proposes'));
+      s.updateNode('A1', { summary: 'Implements C1', detail: '1. Move retry' });
+    });
+    const state = applyGraphEvents(createInitialStreamState(), events);
+    expect(state.graph).toEqual(store.getGraph());
+    expect(state.graph.nodes.A1).toMatchObject({ kind: 'next_action', summary: 'Implements C1', detail: '1. Move retry' });
+    expect(state.graph.edges['C1-proposes-A1']?.relation).toBe('proposes');
+    expect(state.graph.edges['H1-proposes-A1']?.relation).toBe('proposes');
+  });
+});
