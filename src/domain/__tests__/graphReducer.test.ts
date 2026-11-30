@@ -340,3 +340,32 @@ describe('applyGraphEvent references', () => {
     expect(final.graph.edges).toEqual({});
   });
 });
+
+describe('applyGraphEvent conclusions', () => {
+  it('projects conclusion nodes, concludes edges and conclusion patches like the store', () => {
+    const { store, events } = record((s) => {
+      s.addNode(hypothesis('H1'));
+      s.addNode({ id: 'C1', kind: 'conclusion', title: 'Fix', createdAt: T0, updatedAt: T0 });
+      s.addEdge(edge('H1', 'C1', 'concludes'));
+      s.updateNode('C1', { summary: 'H1 explains it', detail: '**Fix**' });
+    });
+    const state = applyGraphEvents(createInitialStreamState(), events);
+    expect(state.graph).toEqual(store.getGraph());
+    expect(state.graph.nodes.C1).toMatchObject({ kind: 'conclusion', summary: 'H1 explains it', detail: '**Fix**' });
+    expect(state.graph.edges['H1-concludes-C1']?.relation).toBe('concludes');
+  });
+
+  it('ignores status_changed aimed at a conclusion', () => {
+    const { events } = record((s) => s.addNode({ id: 'C1', kind: 'conclusion', title: 'Fix', createdAt: T0, updatedAt: T0 }));
+    const state = applyGraphEvents(createInitialStreamState(), events);
+    const bogus: GraphEvent = {
+      id: 'evt-x',
+      seq: 99,
+      version: 99,
+      type: 'status_changed',
+      timestamp: T1,
+      payload: { hypothesisId: 'C1', previousStatus: 'pending', status: 'validated', confidence: 90, updatedAt: T1 },
+    };
+    expect(applyGraphEvent(state, bogus).graph.nodes).toBe(state.graph.nodes);
+  });
+});

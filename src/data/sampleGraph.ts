@@ -8,6 +8,7 @@ import { DEMO_REFERENCES as REF } from './demoReferences';
  * - S1 and S2 both converge on H1 (DB pool exhaustion).
  * - H5 (retry-induced connection leak) is derived from both H1 and H3.
  * - E1 supports H1 while simultaneously refuting H2.
+ * - H5 and H1 converge on the conclusion C1.
  *
  * Edge direction convention: evidence edges point from the evidence to the
  * hypothesis they bear on (`E1 --supports--> H1`).
@@ -208,6 +209,32 @@ const nodeList: GraphNode[] = [
     createdAt: t(22),
     updatedAt: t(22),
   },
+
+  // ── Conclusion ────────────────────────────────────────────────────────
+  {
+    id: 'C1',
+    kind: 'conclusion',
+    title: 'Move payment capture retry outside DB transaction',
+    summary:
+      'v2.31 retries payment capture inside OrderTransaction, so connections stay pinned during backoff and the HikariCP pool runs dry. H5 is the root cause and H1 the failure mechanism. Fix: move PaymentCapture.captureWithRetry outside OrderTransaction.commit() and cap the HikariCP connection wait and retry backoff.',
+    detail: [
+      '**Causal chain**',
+      '',
+      '1. v2.31 calls `PaymentCapture.captureWithRetry` inside `OrderTransaction.commit()` (H5).',
+      '2. Each retry sleeps in `RetryPolicy.backoff()` while holding a pool connection.',
+      '3. The 50-connection HikariCP pool runs dry and requests wait up to 30s for a connection (H1).',
+      '4. Checkout P99 exceeds 4.2s and ~12% of `POST /orders` fail with 503 (S1, S2).',
+      '',
+      '**Remediation**',
+      '',
+      '- Commit the order first, then capture payment outside the transaction.',
+      '- Lower HikariCP `connectionTimeout` from 30s to 3s so callers fail fast instead of queuing.',
+      '- Cap capture retries at 2 with jittered backoff, keeping the total budget below the request timeout.',
+    ].join('\n'),
+    references: [REF.springTransactional, REF.hikariSettings],
+    createdAt: t(29),
+    updatedAt: t(29),
+  },
 ];
 
 let edgeSeq = 0;
@@ -250,6 +277,10 @@ const edgeList: GraphEdge[] = [
   edge('E3', 'H4', 'supports', 21, 'lock holder = analytics'),
   edge('E3', 'H1', 'supports', 21),
   edge('E4', 'H3', 'refutes', 22, 'within variance'),
+
+  // Conclusion — H5 and H1 converge on C1
+  edge('H5', 'C1', 'concludes', 29, 'root cause'),
+  edge('H1', 'C1', 'concludes', 29, 'mechanism'),
 ];
 
 export const sampleGraph: HypothesisGraph = {

@@ -325,6 +325,39 @@ export const INC_4127_STEPS: readonly InvestigationStep[] = [
       });
     },
   },
+  {
+    id: 'conclude-root-cause',
+    phase: 'resolution',
+    title: 'Conclude: decouple payment retry from the transaction',
+    at: at(29),
+    run: (agent) => {
+      agent.addConclusion({
+        id: 'C1',
+        title: 'Move payment capture retry outside DB transaction',
+        summary:
+          'v2.31 retries payment capture inside OrderTransaction, so connections stay pinned during backoff and the HikariCP pool runs dry. H5 is the root cause and H1 the failure mechanism. Fix: move PaymentCapture.captureWithRetry outside OrderTransaction.commit() and cap the HikariCP connection wait and retry backoff.',
+        detail: [
+          '**Causal chain**',
+          '',
+          '1. v2.31 calls `PaymentCapture.captureWithRetry` inside `OrderTransaction.commit()` (H5).',
+          '2. Each retry sleeps in `RetryPolicy.backoff()` while holding a pool connection.',
+          '3. The 50-connection HikariCP pool runs dry and requests wait up to 30s for a connection (H1).',
+          '4. Checkout P99 exceeds 4.2s and ~12% of `POST /orders` fail with 503 (S1, S2).',
+          '',
+          '**Remediation**',
+          '',
+          '- Commit the order first, then capture payment outside the transaction.',
+          '- Lower HikariCP `connectionTimeout` from 30s to 3s so callers fail fast instead of queuing.',
+          '- Cap capture retries at 2 with jittered backoff, keeping the total budget below the request timeout.',
+        ].join('\n'),
+        references: [REF.springTransactional, REF.hikariSettings],
+        links: [
+          { fromNodeId: 'H5', label: 'root cause' },
+          { fromNodeId: 'H1', label: 'mechanism' },
+        ],
+      });
+    },
+  },
 ];
 
 export interface StepResult {

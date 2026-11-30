@@ -2,7 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { sampleGraph } from '../data/sampleGraph';
 import type { GraphNode } from '../domain/types';
 import { partitionEvidence } from '../graph/evidence';
-import { computeElkLayout, hypothesisHeight, nodeSize, NODE_SIZE, type NodeSize, type Point } from './elkLayout';
+import { flowEndpoints } from '../graph/direction';
+import {
+  CONCLUSION_SUMMARY_HEIGHT,
+  computeElkLayout,
+  estimateNodeSize,
+  hypothesisHeight,
+  nodeSize,
+  NODE_SIZE,
+  type NodeSize,
+  type Point,
+} from './elkLayout';
 
 const nodes = Object.values(sampleGraph.nodes);
 const edges = Object.values(sampleGraph.edges);
@@ -52,5 +62,32 @@ describe('computeElkLayout', () => {
       expect(axis('S1')).toBeLessThan(axis('H1'));
       expect(axis('H1')).toBeLessThan(axis('H5'));
     }
+  });
+});
+
+describe('conclusion layout', () => {
+  it('places conclusions downstream of the hypotheses that conclude them', async () => {
+    const partition = partitionEvidence(nodes, edges);
+    for (const direction of ['RIGHT', 'DOWN'] as const) {
+      const { positions } = await computeElkLayout(partition.nodes, partition.edges, direction);
+      const axis = (id: string) => (direction === 'RIGHT' ? positions[id]!.x : positions[id]!.y);
+      expect(axis('H5')).toBeLessThan(axis('C1'));
+      expect(axis('H1')).toBeLessThan(axis('C1'));
+    }
+  });
+
+  it('draws concludes in stored direction', () => {
+    const concludes = edges.find((e) => e.relation === 'concludes')!;
+    expect(flowEndpoints(concludes)).toEqual({ from: concludes.source, to: concludes.target, reversed: false });
+  });
+
+  it('makes room for the summary excerpt on conclusion cards', () => {
+    const c1 = sampleGraph.nodes.C1!;
+    expect(estimateNodeSize(c1)).toEqual({
+      width: NODE_SIZE.conclusion.width,
+      height: NODE_SIZE.conclusion.height + CONCLUSION_SUMMARY_HEIGHT,
+    });
+    const { summary: _summary, ...bare } = c1;
+    expect(estimateNodeSize(bare as GraphNode).height).toBe(NODE_SIZE.conclusion.height);
   });
 });

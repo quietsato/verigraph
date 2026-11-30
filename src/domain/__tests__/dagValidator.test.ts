@@ -13,6 +13,7 @@ import {
   validateReferences,
   wouldCreateCycle,
 } from '../dagValidator';
+import { EDGE_RELATIONS, NODE_KINDS, isConclusion, isEvidentialRelation } from '../types';
 import type { EdgeRelation, GraphEdge, GraphNode, HypothesisGraph, NodeKind } from '../types';
 
 const T = '2026-11-30T09:00:00.000Z';
@@ -272,5 +273,65 @@ describe('references', () => {
     // Some nodes deliberately have no references to show the empty state.
     expect(sampleGraph.nodes.H4?.references).toBeUndefined();
     expect(sampleGraph.nodes.H6?.references).toBeUndefined();
+  });
+});
+
+describe('conclusion nodes and concludes edges', () => {
+  /** H1 and H5 both validated candidates converging on conclusion C1. */
+  function concludedGraph(): HypothesisGraph {
+    const g = convergingGraph();
+    return graph(
+      [...Object.values(g.nodes), node('C1', 'conclusion')],
+      [...Object.values(g.edges), edge('H5', 'C1', 'concludes'), edge('H1', 'C1', 'concludes')],
+    );
+  }
+
+  it('registers the kind and relation, and keeps concludes non-evidential', () => {
+    expect(NODE_KINDS).toEqual(['symptom', 'hypothesis', 'evidence', 'conclusion']);
+    expect(EDGE_RELATIONS).toEqual(['suggests', 'derives', 'supports', 'refutes', 'concludes']);
+    expect(isEvidentialRelation('concludes')).toBe(false);
+    expect(isConclusion(node('C1', 'conclusion'))).toBe(true);
+    expect(isConclusion(node('H1', 'hypothesis'))).toBe(false);
+  });
+
+  it('accepts a conclusion with only base fields', () => {
+    const c1: GraphNode = {
+      ...node('C1', 'conclusion'),
+      summary: 'Root cause H5',
+      detail: '**Fix**',
+      references: [{ title: 'Docs', url: 'https://example.com/docs' }],
+    };
+    expect(validateNode(c1)).toEqual([]);
+    expect(() => assertValidNodeAddition(graph([]), c1)).not.toThrow();
+  });
+
+  it('lets several hypotheses converge on one conclusion and allows several conclusions', () => {
+    const g = concludedGraph();
+    expect(validateGraph(g)).toEqual({ valid: true, errors: [] });
+    const withC2 = graph([...Object.values(g.nodes), node('C2', 'conclusion')], Object.values(g.edges));
+    expect(validateEdgeAddition(withC2, edge('H3', 'C2', 'concludes'))).toEqual([]);
+  });
+
+  it('only allows hypothesis -> conclusion for concludes', () => {
+    const g = graph([...Object.values(concludedGraph().nodes), node('C2', 'conclusion')]);
+    for (const [source, target] of [
+      ['S1', 'C1'],
+      ['E1', 'C1'],
+      ['C2', 'C1'],
+      ['H1', 'H2'],
+      ['C1', 'H1'],
+    ] as const) {
+      expect(validateEdgeAddition(g, edge(source, target, 'concludes')).map((e) => e.code), `${source} -> ${target}`).toEqual([
+        'INVALID_EDGE_ENDPOINTS',
+      ]);
+    }
+    for (const relation of ['suggests', 'derives', 'supports', 'refutes'] as const) {
+      expect(validateEdgeAddition(g, edge('H1', 'C1', relation)).map((e) => e.code), relation).toContain('INVALID_EDGE_ENDPOINTS');
+    }
+  });
+
+  it('rejects a duplicate concludes edge', () => {
+    const errors = validateEdgeAddition(concludedGraph(), edge('H5', 'C1', 'concludes', 'again'));
+    expect(errors.map((e) => e.code)).toEqual(['DUPLICATE_EDGE']);
   });
 });

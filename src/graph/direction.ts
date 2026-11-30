@@ -9,6 +9,9 @@ export type LayoutDirection = 'RIGHT' | 'DOWN';
  * the hypothesis to the evidence so evidence sits downstream; the canvas ends
  * them in dots rather than an arrowhead, so no arrow ever points upstream.
  * By default evidence is folded into hypothesis cards instead (`evidence.ts`).
+ *
+ * `concludes` is forward flow (`hypothesis -> conclusion`) drawn in stored
+ * direction, so conclusions sit at the downstream end of the DAG.
  */
 export function isEvidential(relation: EdgeRelation): boolean {
   return isEvidentialRelation(relation);

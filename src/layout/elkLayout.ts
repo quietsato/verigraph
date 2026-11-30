@@ -13,7 +13,12 @@ export const NODE_SIZE: Record<NodeKind, { width: number; height: number }> = {
   symptom: { width: 268, height: 108 },
   hypothesis: { width: 288, height: 116 },
   evidence: { width: 276, height: 108 },
+  /** Without a summary; `estimateNodeSize` adds `CONCLUSION_SUMMARY_HEIGHT` for the excerpt. */
+  conclusion: { width: 288, height: 96 },
 };
+
+/** Two-line summary excerpt under a conclusion title (`.dag-node-summary`). */
+export const CONCLUSION_SUMMARY_HEIGHT = 40;
 
 export interface NodeSize {
   width: number;
@@ -71,6 +76,7 @@ export function estimateNodeSize(
 ): NodeSize {
   const base = NODE_SIZE[node.kind];
   let height = base.height + extraTitleHeight(node);
+  if (node.kind === 'conclusion' && node.summary) height += CONCLUSION_SUMMARY_HEIGHT;
   if (node.kind === 'hypothesis' && attachedRows.length > 0) {
     const rowsHeight = attachedRows.reduce((sum, r) => sum + estimateEvidenceRowHeight(r.title, r.shared), 0);
     height += rowsHeight + EVIDENCE_SECTION_PADDING + 8;

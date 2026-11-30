@@ -26,11 +26,17 @@ or the default investigation when neither is set):
                  [--from S1:suggests,H1:derives]   (relation defaults: S* -> suggests, H* -> derives)
   add-evidence   --title T [--id E1] [--source ..] [--summary ..] [--detail ..]
                  [--supports H1,H5] [--refutes H2] [--ref ..]...
+  add-conclusion --title T [--id C1] [--summary ..] [--detail ..] [--ref ..]...
+                 [--from H5:root cause,H1]   (each hypothesis --concludes--> the conclusion;
+                                              the optional text after ":" is the edge label)
+                 Alias: conclusion
   set-status     --id H1 --status validated [--summary ..] [--detail ..] [--ref ..]... [--expected-version N]
   update-node    --id H1 [--title ..] [--summary ..] [--detail ..]
                  [--severity ..] [--source ..] [--ref ..]... [--expected-version N]
-  link           --source S1 --target H1 --relation suggests|derives|supports|refutes [--label ..] [--edge-id ..]
-                 [--expected-version N]
+  link           --source S1 --target H1 [--relation suggests|derives|supports|refutes|concludes]
+                 [--label ..] [--edge-id ..] [--expected-version N]
+                 (--from / --to are aliases of --source / --target. Without --relation it is
+                 inferred from the ids: S* -> H* suggests, H* -> H* derives, H* -> C* concludes)
   unlink         --id <edgeId> [--expected-version N]
 
   Omit --id on add-* when other sessions share the investigation; the server assigns
@@ -70,6 +76,9 @@ Examples:
   verigraph-cli add-evidence --title "pool wait histogram" --supports H1 --refutes H2 \\
     --ref "HikariCP: pool sizing=https://github.com/brettwooldridge/HikariCP/wiki/About-Pool-Sizing"
   verigraph-cli set-status --id H1 --status validated --summary "Pool saturated during every spike"
+  verigraph-cli add-conclusion --title "Move payment retry outside the DB transaction" \\
+    --from "H5:root cause,H1:mechanism" --summary "H5 pins connections during retries; fix: ..."
+  verigraph-cli link --from H1 --to C1
   verigraph-cli create-project --name "Checkout" --id checkout
   verigraph-cli create-investigation --project checkout --title "p99 regression" --id inc-42
   verigraph-cli --project checkout --investigation inc-42 --actor claude-db add-symptom --title "p99 4s"
@@ -112,6 +121,11 @@ const COMMANDS = {
     method: 'POST',
     path: () => '/evidence',
   },
+  'add-conclusion': {
+    flags: ['id', 'title', 'summary', 'detail', 'from', 'ref'],
+    method: 'POST',
+    path: () => '/conclusions',
+  },
   'set-status': {
     flags: ['id', 'status', 'confidence', 'summary', 'detail', 'ref', 'expected-version'],
     method: 'PATCH',
@@ -123,7 +137,11 @@ const COMMANDS = {
     path: (b) => `/nodes/${encodeURIComponent(take(b, 'id'))}`,
   },
   'upload-image': { api: 'asset', flags: ['alt'], method: 'POST', path: () => '/api/assets', positional: 'file' },
-  link: { flags: ['source', 'target', 'relation', 'label', 'edge-id', 'expected-version'], method: 'POST', path: () => '/edges' },
+  link: {
+    flags: ['source', 'target', 'from', 'to', 'relation', 'label', 'edge-id', 'expected-version'],
+    method: 'POST',
+    path: () => '/edges',
+  },
   unlink: {
     flags: ['id', 'expected-version'],
     method: 'DELETE',
@@ -135,6 +153,9 @@ const COMMANDS = {
     },
   },
 };
+
+/** Alternative command names. */
+const ALIASES = { conclusion: 'add-conclusion' };
 
 /** Flags that may be given more than once; their values are collected into an array. */
 const REPEATABLE = new Set(['ref']);
@@ -216,6 +237,23 @@ function parseFrom(value) {
   });
 }
 
+/** `H5:root cause,H1` -> conclusion links; the text after the first `:` is the edge label. */
+function parseConclusionFrom(value) {
+  return splitList(value).map((entry) => {
+    const sep = entry.indexOf(':');
+    const fromNodeId = (sep < 0 ? entry : entry.slice(0, sep)).trim();
+    const label = sep < 0 ? '' : entry.slice(sep + 1).trim();
+    if (!fromNodeId) throw new UsageError(`--from ${entry}: expected a hypothesis id such as H5`);
+    return label ? { fromNodeId, label } : { fromNodeId };
+  });
+}
+
+/** Relation implied by the id prefixes of a link, or undefined when ambiguous (e.g. evidence). */
+function inferRelation(source, target) {
+  const kind = (id) => (typeof id === 'string' ? (/^([SHEC])\d/i.exec(id)?.[1].toUpperCase() ?? '') : '');
+  return { 'S>H': 'suggests', 'H>H': 'derives', 'H>C': 'concludes' }[`${kind(source)}>${kind(target)}`];
+}
+
 /** Parses `Title=https://...`; the title ends at the first `=` that starts an http(s) URL. */
 function parseRef(value) {
   const match = /^(.*?)=(https?:\/\/\S+)$/.exec(value.trim());
@@ -236,12 +274,21 @@ function buildBody(command, flags) {
       if (!Number.isInteger(n) || n < 0) throw new UsageError('--expected-version must be a non-negative integer');
       body.expectedVersion = n;
     } else if (name === 'force') body.force = value === true || value === 'true';
-    else if (name === 'from') body.links = [...(body.links ?? []), ...parseFrom(value)];
+    else if (command === 'link' && (name === 'from' || name === 'to')) body[name === 'from' ? 'source' : 'target'] = value;
+    else if (name === 'from') {
+      const links = command === 'add-conclusion' ? parseConclusionFrom(value) : parseFrom(value);
+      body.links = [...(body.links ?? []), ...links];
+    }
     else if (name === 'ref') body.references = [...(body.references ?? []), ...value.map(parseRef)];
     else if (name === 'supports' || name === 'refutes') {
       body.evaluations = [...(body.evaluations ?? []), ...splitList(value).map((hypothesisId) => ({ hypothesisId, relation: name }))];
     } else if (name === 'edge-id') body.id = value;
     else body[name] = value;
+  }
+  if (command === 'link' && body.relation === undefined) {
+    const relation = inferRelation(body.source, body.target);
+    if (!relation) throw new UsageError('--relation is required unless it can be inferred (S* -> H*, H* -> H*, H* -> C*)');
+    body.relation = relation;
   }
   return body;
 }
@@ -287,7 +334,9 @@ function graphBase(target) {
 }
 
 async function main() {
-  const { command, positionals, flags } = parseArgs(process.argv.slice(2));
+  const parsed = parseArgs(process.argv.slice(2));
+  const { positionals, flags } = parsed;
+  const command = Object.hasOwn(ALIASES, parsed.command ?? '') ? ALIASES[parsed.command] : parsed.command;
   if (!command || command === '-h' || command === '--help' || flags.help) {
     process.stdout.write(HELP);
     return;

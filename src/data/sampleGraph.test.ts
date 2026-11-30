@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { validateGraph } from '../domain/dagValidator';
 import { HYPOTHESIS_STATUSES } from '../domain/types';
 import { sampleGraph } from './sampleGraph';
 
@@ -46,5 +47,19 @@ describe('sampleGraph', () => {
       return out.some((e) => e.relation === 'supports') && out.some((e) => e.relation === 'refutes');
     });
     expect(found).toBe(true);
+  });
+});
+
+describe('sampleGraph conclusion', () => {
+  it('ends in conclusion C1 that H5 and H1 converge on', () => {
+    expect(sampleGraph.nodes.C1).toMatchObject({ kind: 'conclusion', title: 'Move payment capture retry outside DB transaction' });
+    const concludes = edges.filter((e) => e.relation === 'concludes');
+    expect(concludes.map((e) => `${e.source}->${e.target}:${e.label}`)).toEqual(['H5->C1:root cause', 'H1->C1:mechanism']);
+    // Terminal: nothing flows out of a conclusion.
+    expect(edges.filter((e) => e.source === 'C1')).toEqual([]);
+  });
+
+  it('passes whole-graph validation', () => {
+    expect(validateGraph(sampleGraph)).toEqual({ valid: true, errors: [] });
   });
 });

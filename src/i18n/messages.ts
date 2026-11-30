@@ -140,7 +140,12 @@ export interface Messages {
     expandEvidence: string;
     attachEvidence: string;
     help: string;
+    kinds: string;
+    /** One-line meaning of each node kind, shown in the help legend. */
+    kindHint: Record<NodeKind, string>;
     legend: string;
+    /** One-line meaning of each relation, shown in the help legend. */
+    relationHint: Record<EdgeRelation, string>;
     statuses: string;
     tips: string;
     tipsText: string;
@@ -160,6 +165,8 @@ export interface Messages {
     distribution: string;
     keyHypotheses: string;
     keyHypothesesEmpty: string;
+    conclusions: string;
+    concludedFrom: string;
     selectHint: string;
     close: string;
     hidden: string;
@@ -243,8 +250,8 @@ const en: Messages = {
     switchToLight: 'Switch to light theme',
     switchToDark: 'Switch to dark theme',
   },
-  kind: { symptom: 'Symptom', hypothesis: 'Hypothesis', evidence: 'Evidence' },
-  kindPlural: { symptom: 'Symptoms', hypothesis: 'Hypotheses', evidence: 'Evidence' },
+  kind: { symptom: 'Symptom', hypothesis: 'Hypothesis', evidence: 'Evidence', conclusion: 'Conclusion' },
+  kindPlural: { symptom: 'Symptoms', hypothesis: 'Hypotheses', evidence: 'Evidence', conclusion: 'Conclusions' },
   status: {
     pending: 'Pending',
     investigating: 'Investigating',
@@ -253,7 +260,7 @@ const en: Messages = {
     inconclusive: 'Inconclusive',
   },
   severity: { low: 'LOW', medium: 'MED', high: 'HIGH', critical: 'CRIT' },
-  relation: { suggests: 'suggests', derives: 'derives', supports: 'supports', refutes: 'refutes' },
+  relation: { suggests: 'suggests', derives: 'derives', supports: 'supports', refutes: 'refutes', concludes: 'concludes' },
   phase: {
     triage: 'Triage',
     hypotheses: 'Hypotheses',
@@ -386,7 +393,21 @@ const en: Messages = {
     expandEvidence: 'Expand evidence nodes',
     attachEvidence: 'Attach evidence to hypotheses',
     help: 'Help & legend',
+    kinds: 'Node kinds',
+    kindHint: {
+      symptom: 'An observed problem: alert, error or metric',
+      hypothesis: 'A candidate cause under investigation',
+      evidence: 'Data that supports or refutes a hypothesis',
+      conclusion: 'Final root cause and fix drawn from validated hypotheses',
+    },
     legend: 'Edge legend',
+    relationHint: {
+      supports: 'Evidence backs the hypothesis',
+      refutes: 'Evidence contradicts the hypothesis',
+      suggests: 'A symptom raises the hypothesis',
+      derives: 'A hypothesis branches into a narrower one',
+      concludes: 'A hypothesis leads to the conclusion',
+    },
     statuses: 'Hypothesis status',
     tips: 'Tips',
     tipsText: 'Click a node for details, hover to preview and copy its summary. Browser back and forward work too.',
@@ -406,6 +427,8 @@ const en: Messages = {
     distribution: 'Hypothesis status distribution',
     keyHypotheses: 'Key hypotheses',
     keyHypothesesEmpty: 'No hypotheses to show with the current filters.',
+    conclusions: 'Conclusions',
+    concludedFrom: 'Concluded from',
     selectHint: 'Click any node to see its verification details and connections.',
     close: 'Close inspector',
     hidden: 'Hidden by current filters',
@@ -491,8 +514,8 @@ const ja: Messages = {
     switchToLight: 'ライトテーマに切り替え',
     switchToDark: 'ダークテーマに切り替え',
   },
-  kind: { symptom: '事象', hypothesis: '仮説', evidence: '証拠' },
-  kindPlural: { symptom: '事象', hypothesis: '仮説', evidence: '証拠' },
+  kind: { symptom: '事象', hypothesis: '仮説', evidence: '証拠', conclusion: '結論' },
+  kindPlural: { symptom: '事象', hypothesis: '仮説', evidence: '証拠', conclusion: '結論' },
   status: {
     pending: '未検証',
     investigating: '検証中',
@@ -501,7 +524,7 @@ const ja: Messages = {
     inconclusive: '判断保留',
   },
   severity: { low: '低', medium: '中', high: '高', critical: '重大' },
-  relation: { suggests: '示唆', derives: '派生', supports: '支持', refutes: '反証' },
+  relation: { suggests: '示唆', derives: '派生', supports: '支持', refutes: '反証', concludes: '結論づけ' },
   phase: {
     triage: 'トリアージ',
     hypotheses: '仮説立案',
@@ -634,7 +657,21 @@ const ja: Messages = {
     expandEvidence: '証拠をノード展開',
     attachEvidence: '証拠を仮説カードにまとめる',
     help: 'ヘルプ・凡例',
+    kinds: 'ノードの種類',
+    kindHint: {
+      symptom: 'アラートやエラー、メトリクスなど観測された問題',
+      hypothesis: '検証中の原因候補',
+      evidence: '仮説を支持または反証するデータ',
+      conclusion: '検証済みの仮説から導かれた最終的な結論・対処方針',
+    },
     legend: 'エッジの凡例',
+    relationHint: {
+      supports: '証拠が仮説を裏付ける',
+      refutes: '証拠が仮説と矛盾する',
+      suggests: '事象が仮説を示唆する',
+      derives: '仮説からより具体的な仮説を派生する',
+      concludes: '仮説が結論を導く',
+    },
     statuses: '仮説ステータス',
     tips: '操作ヒント',
     tipsText: 'クリックで詳細を表示し、ホバーでサマリーを表示してコピーできます。ブラウザの戻る／進むにも対応しています。',
@@ -654,6 +691,8 @@ const ja: Messages = {
     distribution: '仮説ステータスの内訳',
     keyHypotheses: '注目の仮説',
     keyHypothesesEmpty: '現在のフィルタで表示できる仮説はありません。',
+    conclusions: '結論',
+    concludedFrom: '根拠となる仮説',
     selectHint: 'ノードをクリックすると、検証サマリーや検証詳細、接続を確認できます。',
     close: 'インスペクタを閉じる',
     hidden: '現在のフィルタで非表示中',

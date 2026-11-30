@@ -98,7 +98,20 @@ describe('applyDocumentLocale', () => {
 
 describe('messages', () => {
   it('uses the agreed Japanese labels', () => {
-    expect(MESSAGES.ja.relation).toEqual({ suggests: '示唆', derives: '派生', supports: '支持', refutes: '反証' });
+    expect(MESSAGES.ja.relation).toEqual({
+      suggests: '示唆',
+      derives: '派生',
+      supports: '支持',
+      refutes: '反証',
+      concludes: '結論づけ',
+    });
+    expect(MESSAGES.ja.kind).toEqual({ symptom: '事象', hypothesis: '仮説', evidence: '証拠', conclusion: '結論' });
+    expect(MESSAGES.ja.kindPlural.symptom).toBe('事象');
+    expect(MESSAGES.ja.inspector.conclusions).toBe('結論');
+    expect(MESSAGES.en.kind.conclusion).toBe('Conclusion');
+    expect(MESSAGES.en.kindPlural.conclusion).toBe('Conclusions');
+    expect(MESSAGES.en.relation.concludes).toBe('concludes');
+    expect(MESSAGES.en.inspector.conclusions).toBe('Conclusions');
     expect(MESSAGES.ja.header.brandSub).toBe('仮説 DAG');
     expect(MESSAGES.en.header.brandSub).toBe('Hypothesis DAG');
   });
@@ -198,5 +211,35 @@ describe('localized filter search', () => {
   it('matches English keywords in en and ignores Japanese ones', () => {
     expect(search('connection pool', 'en')).toEqual(['H1']);
     expect(search('コネクションプール', 'en')).toEqual([]);
+  });
+});
+
+describe('conclusion localization', () => {
+  it('translates the C1 title, summary, Markdown detail and edge labels in ja only', () => {
+    const c1 = sampleGraph.nodes.C1!;
+    const ja = localizeGraph(sampleGraph, 'ja');
+    expect(ja.nodes.C1?.title).toBe('決済確定のリトライを DB トランザクションの外へ移す');
+    expect(ja.nodes.C1?.summary).toMatch(/H5 が根本原因、H1 が障害メカニズム/);
+    expect(ja.nodes.C1?.detail).toMatch(/^\*\*因果関係\*\*/);
+    expect(ja.nodes.C1?.detail).toContain('**対処**');
+    expect(ja.nodes.C1?.summary).not.toContain('症状');
+    expect(localizeGraph(sampleGraph, 'en').nodes.C1).toBe(c1);
+    const labels = Object.values(ja.edges)
+      .filter((e) => e.relation === 'concludes')
+      .map((e) => e.label);
+    expect(labels).toEqual(['根本原因', '障害メカニズム']);
+  });
+
+  it('translates the streamed conclusion identically to the static one', () => {
+    const graph = new ScenarioController();
+    graph.runAll();
+    const streamed = graph.agent.getSnapshot().nodes.C1!;
+    const fixed = sampleGraph.nodes.C1!;
+    expect([streamed.title, streamed.summary, streamed.detail]).toEqual([fixed.title, fixed.summary, fixed.detail]);
+    expect(localizeText(streamed.detail, 'ja')).not.toBe(streamed.detail);
+  });
+
+  it('never uses 症状 for symptoms', () => {
+    expect(JSON.stringify(MESSAGES.ja)).not.toContain('症状');
   });
 });

@@ -51,6 +51,7 @@
   --rel-derives: #46536a;
   --rel-supports: var(--sig-emerald);
   --rel-refutes: var(--sig-rose);
+  --rel-concludes: var(--sig-emerald);
 
   --focus-ring: rgba(226, 232, 240, 0.55);
 
@@ -1002,7 +1003,7 @@ body.is-resizing-panel * {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  width: 280px;
+  width: 320px;
   max-width: calc(100% - 64px);
   max-height: calc(100% - 30px);
   overflow-y: auto;
@@ -1331,6 +1332,50 @@ body.is-resizing-panel * {
   color: var(--text-4);
 }
 
+/* Conclusion: the terminal synthesis of the DAG, where the eye should land. */
+.dag-node.kind-conclusion {
+  --node-ring: var(--sig-emerald);
+  padding-left: 16px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--sig-emerald) 9%, var(--bg-raised)) 0%, var(--bg-raised) 72%);
+  border-color: color-mix(in srgb, var(--sig-emerald) 48%, var(--line));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--sig-emerald) 12%, transparent), var(--shadow-validated);
+}
+
+.dag-node.kind-conclusion::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3.5px;
+  background: var(--sig-emerald);
+}
+
+.dag-node.kind-conclusion:hover {
+  border-color: color-mix(in srgb, var(--sig-emerald) 70%, var(--line));
+}
+
+.dag-node.kind-conclusion .dag-node-kind {
+  color: var(--sig-emerald);
+}
+
+.dag-node.kind-conclusion .dag-node-title {
+  font-weight: 650;
+}
+
+.dag-node-summary {
+  display: -webkit-box;
+  margin: 0;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
 /* Handles: both layout directions are rendered; the active pair is visible. */
 .react-flow__handle.dag-handle {
   width: 6px;
@@ -1538,9 +1583,12 @@ body.is-resizing-panel * {
   border-bottom: 1px solid var(--line);
 }
 
+/* Nodes, four kinds and edges: two even rows of three. Hairlines come from the gap. */
 .summary-stats {
   display: grid;
-  grid-template-columns: repeat(5, auto);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--line);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   overflow: hidden;
@@ -1552,10 +1600,7 @@ body.is-resizing-panel * {
   gap: 1px;
   min-width: 0;
   padding: 7px 9px;
-}
-
-.stat + .stat {
-  border-left: 1px solid var(--line);
+  background: var(--bg-panel);
 }
 
 .stat-value {
@@ -1615,6 +1660,84 @@ body.is-resizing-panel * {
 .status-key-count {
   font-family: var(--font-mono);
   color: var(--text-3);
+}
+
+/* Conclusions: where the investigation landed, above the key hypotheses. */
+.key-conclusions {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.key-conclusions .panel-eyebrow {
+  color: var(--sig-emerald);
+}
+
+.key-conclusion-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.key-conclusion {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 8px 10px 9px 12px;
+  text-align: left;
+  color: var(--text-1);
+  background: color-mix(in srgb, var(--sig-emerald) 6%, transparent);
+  border: 1px solid color-mix(in srgb, var(--sig-emerald) 32%, var(--line));
+  border-radius: var(--radius);
+  box-shadow: inset 3px 0 0 var(--sig-emerald);
+  cursor: pointer;
+  transition: background 120ms, border-color 120ms;
+}
+
+.key-conclusion:hover,
+.key-conclusion:focus-visible {
+  background: color-mix(in srgb, var(--sig-emerald) 11%, var(--bg-raised));
+  border-color: color-mix(in srgb, var(--sig-emerald) 50%, var(--line));
+}
+
+.key-conclusion.is-hidden {
+  border-style: dashed;
+  opacity: 0.7;
+}
+
+.key-conclusion-head {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+}
+
+.key-conclusion .node-ref-tag {
+  flex: none;
+  margin: 0;
+  font-size: 11px;
+}
+
+.key-conclusion-title {
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--text-0);
+}
+
+.key-conclusion-summary {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-2);
 }
 
 /* Key hypotheses: the short list worth looking at when nothing is selected. */
@@ -1707,22 +1830,31 @@ body.is-resizing-panel * {
   flex: none;
 }
 
+/* One row per relation: line, label and a muted one-line meaning, aligned in columns. */
 .legend {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(2, auto);
-  justify-content: start;
-  gap: 8px 26px;
+  grid-template-columns: 22px auto minmax(0, 1fr);
+  align-items: center;
+  gap: 7px 9px;
   font-size: 11.5px;
   color: var(--text-2);
 }
 
 .legend li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  display: contents;
+}
+
+.legend-label {
+  white-space: nowrap;
+}
+
+.legend .relation-supports .legend-label,
+.legend .relation-refutes .legend-label,
+.legend .relation-concludes .legend-label {
+  color: var(--rel);
 }
 
 .legend-line {
@@ -1732,6 +1864,48 @@ body.is-resizing-panel * {
 
 .legend-line.is-dashed {
   border-top-style: dashed;
+}
+
+.canvas-help-kinds {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 11.5px;
+  color: var(--text-1);
+}
+
+.canvas-help-kinds li {
+  display: grid;
+  grid-template-columns: 12px auto;
+  align-items: center;
+  gap: 1px 8px;
+}
+
+.canvas-help-kinds svg {
+  color: var(--text-3);
+}
+
+.canvas-help-kinds .canvas-help-hint {
+  grid-column: 2;
+}
+
+.canvas-help-kinds li.kind-conclusion svg,
+.canvas-help-kinds li.kind-conclusion .canvas-help-kind-label {
+  color: var(--sig-emerald);
+}
+
+.canvas-help-kind-label {
+  font-weight: 600;
+}
+
+.canvas-help-hint {
+  min-width: 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text-3);
 }
 
 .inspector-details {
@@ -1825,6 +1999,43 @@ body.is-resizing-panel * {
 
 .conclusion-card.status-investigating {
   border-color: color-mix(in srgb, var(--sig-sky) 40%, transparent);
+}
+
+/* Conclusion inspector: the hypotheses it was drawn from. */
+.concluded-from {
+  margin-top: 14px;
+  padding: 11px 13px 12px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--sig-emerald) 6%, var(--bg-raised)), var(--bg-raised));
+  border: 1px solid color-mix(in srgb, var(--sig-emerald) 40%, transparent);
+  border-radius: var(--radius-lg);
+}
+
+.concluded-from .panel-eyebrow {
+  margin: 0 0 8px;
+  color: var(--sig-emerald);
+}
+
+.concluded-from-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+.concluded-from-list li {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.concluded-from-label {
+  font-size: 11px;
+  color: var(--text-3);
 }
 
 .conclusion-row {
@@ -2345,7 +2556,8 @@ a.ref-card:focus-visible .ref-card-external {
 .edge-item.status-investigating,
 .edge-item.status-validated,
 .edge-item.tone-supports,
-.edge-item.tone-refutes {
+.edge-item.tone-refutes,
+.edge-item.tone-concludes {
   --row-accent: var(--status-color, var(--rel));
   box-shadow: inset 2px 0 0 var(--row-accent);
   background: color-mix(in srgb, var(--row-accent) 6%, transparent);
@@ -2354,15 +2566,22 @@ a.ref-card:focus-visible .ref-card-external {
 
 .edge-item.tone-supports { --rel: var(--rel-supports); }
 .edge-item.tone-refutes { --rel: var(--rel-refutes); }
+.edge-item.tone-concludes { --rel: var(--rel-concludes); }
+
+.edge-item.tone-concludes .edge-item-kind {
+  color: var(--sig-emerald);
+}
 
 .edge-item.status-investigating:hover,
 .edge-item.status-validated:hover,
 .edge-item.tone-supports:hover,
 .edge-item.tone-refutes:hover,
+.edge-item.tone-concludes:hover,
 .edge-item.status-investigating:focus-visible,
 .edge-item.status-validated:focus-visible,
 .edge-item.tone-supports:focus-visible,
-.edge-item.tone-refutes:focus-visible {
+.edge-item.tone-refutes:focus-visible,
+.edge-item.tone-concludes:focus-visible {
   background: color-mix(in srgb, var(--row-accent) 11%, var(--bg-raised));
   border-color: color-mix(in srgb, var(--row-accent) 45%, var(--line));
 }
@@ -2394,6 +2613,7 @@ a.ref-card:focus-visible .ref-card-external {
 .relation-derives { --rel: var(--rel-derives); }
 .relation-supports { --rel: var(--rel-supports); }
 .relation-refutes { --rel: var(--rel-refutes); }
+.relation-concludes { --rel: var(--rel-concludes); }
 
 .relation-badge {
   flex: none;
@@ -2409,6 +2629,12 @@ a.ref-card:focus-visible .ref-card-external {
 }
 
 .relation-badge.relation-supports {
+  color: var(--sig-emerald);
+  border-color: color-mix(in srgb, var(--sig-emerald) 35%, transparent);
+  background: color-mix(in srgb, var(--sig-emerald) 8%, transparent);
+}
+
+.relation-badge.relation-concludes {
   color: var(--sig-emerald);
   border-color: color-mix(in srgb, var(--sig-emerald) 35%, transparent);
   background: color-mix(in srgb, var(--sig-emerald) 8%, transparent);
@@ -2651,6 +2877,11 @@ li:first-child > .event-row {
 .node-ref-tag.status-validated { --ref-color: var(--sig-emerald); }
 .node-ref-tag.status-investigating { --ref-color: var(--sig-sky); }
 .node-ref-tag.status-invalidated { --ref-color: var(--text-3); text-decoration: line-through; }
+.node-ref-tag.kind-conclusion {
+  --ref-color: var(--sig-emerald);
+  border-color: color-mix(in srgb, var(--sig-emerald) 40%, transparent);
+  background: color-mix(in srgb, var(--sig-emerald) 9%, transparent);
+}
 
 .node-ref-tag:hover {
   background: var(--tint-strong);
@@ -2741,6 +2972,16 @@ li:first-child > .event-row {
 
 .node-preview.kind-evidence {
   background: var(--bg-recessed);
+}
+
+.node-preview.kind-conclusion {
+  border-color: color-mix(in srgb, var(--sig-emerald) 50%, transparent);
+  border-left: 3px solid var(--sig-emerald);
+}
+
+.node-preview.kind-conclusion .kind-label,
+.inspector-details.kind-conclusion .kind-label {
+  color: var(--sig-emerald);
 }
 
 .node-preview.kind-hypothesis.status-validated {
@@ -3994,6 +4235,10 @@ body.is-resizing-panel .ws-sidebar {
 
 [data-theme='light'] .dag-node.kind-symptom {
   background: var(--bg-panel);
+}
+
+[data-theme='light'] .dag-node.kind-conclusion {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--sig-emerald) 7%, var(--bg-panel)) 0%, var(--bg-panel) 72%);
 }
 
 [data-theme='light'] .dag-node.kind-evidence {

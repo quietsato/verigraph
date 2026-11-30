@@ -3,6 +3,8 @@ import { ArrowLeft, ArrowRight, EyeOff, Link2, MousePointerClick, PanelRightClos
 import {
   HYPOTHESIS_STATUSES,
   NODE_KINDS,
+  isConclusion,
+  type ConclusionNode,
   type GraphEdge,
   type GraphNode,
   type HypothesisGraph,
@@ -19,7 +21,7 @@ import { useI18n } from '../i18n/I18nContext';
 import { useNodeRefs } from './NodeRefContext';
 import { useNodePreview } from './NodePreviewPopover';
 import { NodeRefTag } from './NodeRefTag';
-import { KIND_META } from './presentation';
+import { KIND_META, nodeSource } from './presentation';
 import { MarkdownSummary } from './MarkdownSummary';
 import { ReferenceList } from './ReferenceList';
 import { PanelResizeHandle } from './PanelResizeHandle';
@@ -164,6 +166,7 @@ export function InspectorPanel({
           ) : (
             <>
               <GraphSummary stats={stats} />
+              <Conclusions graph={graph} visibleIds={visibleIds} />
               <KeyHypotheses graph={graph} visibleIds={visibleIds} />
               <EmptyState />
             </>
@@ -276,6 +279,62 @@ function KeyHypothesisRow({ node, evidence }: { node: HypothesisNode; evidence: 
   );
 }
 
+/** Conclusion nodes in id order (`C1`, `C2`, ...). */
+export function listConclusions(graph: HypothesisGraph): ConclusionNode[] {
+  return Object.values(graph.nodes)
+    .filter(isConclusion)
+    .sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
+}
+
+/** Where the investigation landed; shown above the key hypotheses once any conclusion exists. */
+function Conclusions({ graph, visibleIds }: { graph: HypothesisGraph; visibleIds: ReadonlySet<string> }) {
+  const { t } = useI18n();
+  const conclusions = listConclusions(graph);
+  if (conclusions.length === 0) return null;
+  const Icon = KIND_META.conclusion.icon;
+  return (
+    <section className="key-conclusions" aria-label={t.inspector.conclusions}>
+      <h3 className="panel-eyebrow">
+        <Icon size={11} />
+        {t.inspector.conclusions}
+      </h3>
+      <ol className="key-conclusion-list">
+        {conclusions.map((node) => (
+          <li key={node.id}>
+            <ConclusionRow node={node} hidden={!visibleIds.has(node.id)} />
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+/** One conclusion: hover or focus previews it beside the panel, click jumps to it. */
+function ConclusionRow({ node, hidden }: { node: ConclusionNode; hidden: boolean }) {
+  const { jumpTo } = useNodeRefs();
+  const { triggerProps, popover, close } = useNodePreview(node.id, 'left');
+  return (
+    <>
+      <button
+        type="button"
+        className={`key-conclusion ${hidden ? 'is-hidden' : ''}`}
+        onClick={() => {
+          close();
+          jumpTo(node.id);
+        }}
+        {...triggerProps}
+      >
+        <span className="key-conclusion-head">
+          <span className="node-ref-tag variant-inline kind-conclusion">{node.id}</span>
+          <span className="key-conclusion-title">{node.title}</span>
+        </span>
+        {node.summary && <span className="key-conclusion-summary">{node.summary}</span>}
+      </button>
+      {popover}
+    </>
+  );
+}
+
 function GraphSummary({ stats }: { stats: GraphStats }) {
   const { t } = useI18n();
   const total = NODE_KINDS.reduce((sum, k) => sum + stats.kinds[k], 0);
@@ -352,7 +411,7 @@ function NodeDetails({ graph, node, hidden, visibleIds, onSelect, onRename }: No
   const incoming = allEdges.filter((e) => e.target === node.id);
   const outgoing = allEdges.filter((e) => e.source === node.id);
   const statusClass = node.kind === 'hypothesis' ? `status-${node.status}` : '';
-  const source = node.kind !== 'hypothesis' ? node.source : undefined;
+  const source = nodeSource(node);
   const severity = node.kind === 'symptom' ? node.severity : undefined;
 
   return (
@@ -384,7 +443,9 @@ function NodeDetails({ graph, node, hidden, visibleIds, onSelect, onRename }: No
           </p>
         )}
 
-        {node.kind === 'hypothesis' ? (
+        {node.kind === 'conclusion' ? (
+          <ConcludedFrom graph={graph} edges={incoming} />
+        ) : node.kind === 'hypothesis' ? (
           <div className={`conclusion-card status-${node.status}`}>
             <div className="conclusion-row">
               <StatusBadge status={node.status} />
@@ -432,6 +493,29 @@ function NodeDetails({ graph, node, hidden, visibleIds, onSelect, onRename }: No
 
       {/* 4. How it was verified: queries, logs, tables and screenshots (detail, plus legacy query/snippet) */}
       <VerificationDetailSection node={node} />
+    </div>
+  );
+}
+
+/** The hypotheses a conclusion is drawn from, via incoming `concludes` edges. */
+function ConcludedFrom({ graph, edges }: { graph: HypothesisGraph; edges: readonly GraphEdge[] }) {
+  const { t } = useI18n();
+  const sources = edges.filter((e) => e.relation === 'concludes' && graph.nodes[e.source]);
+  return (
+    <div className="concluded-from">
+      <h3 className="panel-eyebrow">{t.inspector.concludedFrom}</h3>
+      {sources.length === 0 ? (
+        <p className="muted-note">{t.inspector.none}</p>
+      ) : (
+        <ul className="concluded-from-list">
+          {sources.map((e) => (
+            <li key={e.id}>
+              <NodeRefTag id={e.source} placement="left" showTitle />
+              {e.label && <span className="concluded-from-label">{e.label}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
@@ -577,9 +661,10 @@ function EdgeList({
   );
 }
 
-/** Row accent: a hypothesis neighbour shows its status, evidence its relation. */
+/** Row accent: a hypothesis neighbour shows its status, evidence its relation, a conclusion emerald. */
 function edgeItemTone(edge: GraphEdge, other: GraphNode): string {
   if (other.kind === 'hypothesis') return `status-${other.status}`;
+  if (other.kind === 'conclusion') return 'tone-concludes';
   if (other.kind === 'evidence' && (edge.relation === 'supports' || edge.relation === 'refutes')) return `tone-${edge.relation}`;
   return '';
 }

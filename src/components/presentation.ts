@@ -1,4 +1,4 @@
-import { Lightbulb, Siren, Terminal, type LucideIcon } from 'lucide-react';
+import { CircleCheck, Lightbulb, Siren, Terminal, type LucideIcon } from 'lucide-react';
 import type { InvestigationPhase } from '../agent/scenarioRunner';
 import type { GraphEventType } from '../domain/events';
 import type { EdgeRelation, GraphNode, HypothesisStatus, NodeKind, Severity } from '../domain/types';
@@ -10,6 +10,7 @@ import type { Theme } from '../theme/theme';
 // Color budget: chrome is monochrome slate. Saturated color is reserved for
 // investigation signals — emerald (validated / supports), sky (investigating),
 // rose (critical / refutes) and a restrained amber (inconclusive / high).
+// Conclusions borrow emerald: they are where validated reasoning lands.
 
 /** Signal palette. Mirrors the `--sig-*` custom properties in `app.css`. */
 export const SIGNAL = {
@@ -27,6 +28,7 @@ export const KIND_META: Record<NodeKind, { icon: LucideIcon }> = {
   symptom: { icon: Siren },
   hypothesis: { icon: Lightbulb },
   evidence: { icon: Terminal },
+  conclusion: { icon: CircleCheck },
 };
 
 export const STATUS_META: Record<HypothesisStatus, { color: string }> = {
@@ -49,6 +51,7 @@ export const RELATION_META: Record<EdgeRelation, { color: string; dashed: boolea
   derives: { color: '#46536a', dashed: false },
   supports: { color: SIGNAL.emerald, dashed: false },
   refutes: { color: SIGNAL.rose, dashed: true },
+  concludes: { color: SIGNAL.emerald, dashed: false },
 };
 
 /**
@@ -69,12 +72,18 @@ export interface CanvasPalette {
   minimapBg: string;
   minimapMask: string;
   minimapMaskStroke: string;
-  minimap: { validated: string; investigating: string; invalidated: string; other: string };
+  minimap: { validated: string; investigating: string; invalidated: string; conclusion: string; other: string };
 }
 
 export const CANVAS_PALETTE: Record<Theme, CanvasPalette> = {
   dark: {
-    relation: { suggests: '#5b6b82', derives: '#46536a', supports: SIGNAL.emerald, refutes: SIGNAL.rose },
+    relation: {
+      suggests: '#5b6b82',
+      derives: '#46536a',
+      supports: SIGNAL.emerald,
+      refutes: SIGNAL.rose,
+      concludes: SIGNAL.emerald,
+    },
     edgeHighlight: '#94a3b8',
     labelText: '#7c8aa0',
     labelTextStrong: '#e2e8f0',
@@ -90,11 +99,12 @@ export const CANVAS_PALETTE: Record<Theme, CanvasPalette> = {
       validated: 'rgba(52, 211, 153, 0.75)',
       investigating: 'rgba(56, 189, 248, 0.7)',
       invalidated: 'rgba(148, 163, 184, 0.14)',
+      conclusion: SIGNAL.emerald,
       other: 'rgba(148, 163, 184, 0.32)',
     },
   },
   light: {
-    relation: { suggests: '#94a3b8', derives: '#b4bfcd', supports: '#059669', refutes: '#e11d48' },
+    relation: { suggests: '#94a3b8', derives: '#b4bfcd', supports: '#059669', refutes: '#e11d48', concludes: '#059669' },
     edgeHighlight: '#475569',
     labelText: '#64748b',
     labelTextStrong: '#0f172a',
@@ -110,6 +120,7 @@ export const CANVAS_PALETTE: Record<Theme, CanvasPalette> = {
       validated: 'rgba(5, 150, 105, 0.7)',
       investigating: 'rgba(2, 132, 199, 0.62)',
       invalidated: 'rgba(100, 116, 139, 0.16)',
+      conclusion: '#059669',
       other: 'rgba(100, 116, 139, 0.32)',
     },
   },
@@ -117,10 +128,11 @@ export const CANVAS_PALETTE: Record<Theme, CanvasPalette> = {
 
 /**
  * MiniMap fill: neutral low-opacity blocks, with only the two hypothesis states
- * that deserve attention tinted.
+ * that deserve attention tinted, and conclusions in solid emerald.
  */
 export function minimapColor(node: GraphNode, theme: Theme = 'dark'): string {
   const colors = CANVAS_PALETTE[theme].minimap;
+  if (node.kind === 'conclusion') return colors.conclusion;
   if (node.kind === 'hypothesis') {
     if (node.status === 'validated') return colors.validated;
     if (node.status === 'investigating') return colors.investigating;
@@ -130,7 +142,7 @@ export function minimapColor(node: GraphNode, theme: Theme = 'dark'): string {
 }
 
 export function nodeSource(node: GraphNode): string | undefined {
-  return node.kind === 'hypothesis' ? undefined : node.source;
+  return node.kind === 'symptom' || node.kind === 'evidence' ? node.source : undefined;
 }
 
 /** Event type names are SSE protocol identifiers, so they are never translated. */

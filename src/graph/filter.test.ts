@@ -62,8 +62,28 @@ describe('applyFilter', () => {
 describe('computeStats', () => {
   it('counts kinds and statuses', () => {
     const stats = computeStats(sampleGraph);
-    expect(stats.kinds).toEqual({ symptom: 3, hypothesis: 6, evidence: 4 });
+    expect(stats.kinds).toEqual({ symptom: 3, hypothesis: 6, evidence: 4, conclusion: 1 });
     expect(stats.statuses.pending).toBe(2);
     expect(stats.edges).toBe(Object.keys(sampleGraph.edges).length);
+  });
+});
+
+describe('conclusions in filters', () => {
+  it('keeps conclusions and their concludes edges under hypothesis status filters', () => {
+    const filter = createDefaultFilter();
+    filter.statuses.pending = false;
+    filter.statuses.invalidated = false;
+    const { nodes, edges } = applyFilter(sampleGraph, filter);
+    expect(nodes.some((n) => n.id === 'C1')).toBe(true);
+    // H5 is pending in the static sample, so only H1 -> C1 stays visible.
+    expect(edges.filter((e) => e.relation === 'concludes').map((e) => e.source)).toEqual(['H1']);
+  });
+
+  it('hides conclusions through their kind chip', () => {
+    const filter = createDefaultFilter();
+    filter.kinds.conclusion = false;
+    const { nodes, edges } = applyFilter(sampleGraph, filter);
+    expect(nodes.every((n) => n.kind !== 'conclusion')).toBe(true);
+    expect(edges.every((e) => e.relation !== 'concludes')).toBe(true);
   });
 });

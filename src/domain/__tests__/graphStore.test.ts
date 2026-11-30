@@ -376,3 +376,67 @@ describe('GraphStore references', () => {
     });
   });
 });
+
+describe('GraphStore conclusions', () => {
+  const conclusion = (id: string): GraphNode => ({ id, kind: 'conclusion', title: id, createdAt: T0, updatedAt: T0 });
+  const codeOf = (fn: () => void) => {
+    try {
+      fn();
+    } catch (e) {
+      return (e as DagValidationError).code;
+    }
+    return null;
+  };
+
+  it('adds a conclusion and its concludes edges, and emits node_added / edge_added', () => {
+    const { store, events } = recordingStore();
+    store.commit([
+      { type: 'addNode', node: hypothesis('H1') },
+      { type: 'addNode', node: hypothesis('H5') },
+      { type: 'addNode', node: conclusion('C1') },
+      { type: 'addEdge', edge: edge('H5', 'C1', 'concludes') },
+      { type: 'addEdge', edge: edge('H1', 'C1', 'concludes') },
+    ]);
+    expect(store.getNode('C1')).toMatchObject({ kind: 'conclusion', title: 'C1' });
+    expect(events.map((e) => e.type)).toEqual(['node_added', 'node_added', 'node_added', 'edge_added', 'edge_added']);
+  });
+
+  it('allows content patches on conclusions and rejects hypothesis- or symptom-only fields', () => {
+    const { store } = recordingStore();
+    store.addNode(conclusion('C1'));
+    const patched = store.updateNode('C1', {
+      title: 'Move retry out of the transaction',
+      summary: 'H5 + H1',
+      detail: '**Fix**',
+      query: 'q',
+      snippet: 's',
+      references: [{ title: 'Docs', url: 'https://example.com/docs' }],
+    });
+    expect(patched).toMatchObject({ kind: 'conclusion', title: 'Move retry out of the transaction', detail: '**Fix**' });
+    expect(patched).not.toHaveProperty('status');
+    expect(patched).not.toHaveProperty('confidence');
+
+    const version = store.version;
+    expect(codeOf(() => store.updateNode('C1', { confidence: 90 }))).toBe('INVALID_PATCH');
+    expect(codeOf(() => store.updateNode('C1', { status: 'validated' } as never))).toBe('INVALID_PATCH');
+    expect(codeOf(() => store.updateNode('C1', { severity: 'high' }))).toBe('INVALID_PATCH');
+    expect(codeOf(() => store.updateNode('C1', { source: 'Grafana' }))).toBe('INVALID_PATCH');
+    expect(codeOf(() => store.changeHypothesisStatus('C1', { status: 'validated' }))).toBe('NOT_A_HYPOTHESIS');
+    expect(store.version).toBe(version);
+  });
+
+  it('rejects a batch whose concludes edge starts at a non-hypothesis, committing nothing', () => {
+    const { store, events } = recordingStore();
+    store.addNode(symptom('S1'));
+    expect(
+      codeOf(() =>
+        store.commit([
+          { type: 'addNode', node: conclusion('C1') },
+          { type: 'addEdge', edge: edge('S1', 'C1', 'concludes') },
+        ]),
+      ),
+    ).toBe('INVALID_EDGE_ENDPOINTS');
+    expect(store.getNode('C1')).toBeUndefined();
+    expect(events).toHaveLength(1);
+  });
+});

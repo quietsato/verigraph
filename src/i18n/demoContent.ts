@@ -8,7 +8,8 @@ import type { Locale } from './locale';
  * English originals. The UI swaps in a Japanese rendering by exact string
  * match, so text from any other agent passes through untouched and switching
  * locale never requires reconnecting the stream. Queries, snippets and source
- * names are technical identifiers and are deliberately left as-is.
+ * names are technical identifiers and are deliberately left as-is. A demo
+ * `detail` is translated as one whole Markdown string.
  */
 const JA: Readonly<Record<string, string>> = {
   // ── Incident ───────────────────────────────────────────────────────────
@@ -29,6 +30,7 @@ const JA: Readonly<Record<string, string>> = {
   'Slow query log: 38s lock wait on orders': 'スロークエリ: orders で最大 38 秒のロック待ち',
   'Stripe P95 within weekly envelope': 'Stripe P95 は週次通常レンジ内',
   'Thread dump: capture retries inside OrderTransaction': 'スレッドダンプ: OrderTransaction 内の決済リトライ滞留',
+  'Move payment capture retry outside DB transaction': '決済確定のリトライを DB トランザクションの外へ移す',
 
   // ── Reference titles (URLs are never translated) ─────────────────────
   'Prometheus docs: histogram_quantile()': 'Prometheus ドキュメント: histogram_quantile()',
@@ -99,7 +101,40 @@ const JA: Readonly<Record<string, string>> = {
   'Pool exhaustion caused by connections held across payment retries (H5) explains both the P99 spike and the 503s.':
     '決済リトライ中の接続占有（H5）に起因するコネクションプール枯渇により、P99 急騰と 503 エラーの双方が発生していた。',
 
+  // ── Conclusion summary and verification details ────────────────────────
+  'v2.31 retries payment capture inside OrderTransaction, so connections stay pinned during backoff and the HikariCP pool runs dry. H5 is the root cause and H1 the failure mechanism. Fix: move PaymentCapture.captureWithRetry outside OrderTransaction.commit() and cap the HikariCP connection wait and retry backoff.':
+    'v2.31 は OrderTransaction の中で決済確定をリトライしており、バックオフ待機中も接続を占有し続けたため HikariCP のプールが枯渇した。H5 が根本原因、H1 が障害メカニズムである。対処として PaymentCapture.captureWithRetry を OrderTransaction.commit() の外へ移し、HikariCP の接続待ち時間とリトライのバックオフに上限を設ける。',
+  [[
+    '**Causal chain**',
+    '',
+    '1. v2.31 calls `PaymentCapture.captureWithRetry` inside `OrderTransaction.commit()` (H5).',
+    '2. Each retry sleeps in `RetryPolicy.backoff()` while holding a pool connection.',
+    '3. The 50-connection HikariCP pool runs dry and requests wait up to 30s for a connection (H1).',
+    '4. Checkout P99 exceeds 4.2s and ~12% of `POST /orders` fail with 503 (S1, S2).',
+    '',
+    '**Remediation**',
+    '',
+    '- Commit the order first, then capture payment outside the transaction.',
+    '- Lower HikariCP `connectionTimeout` from 30s to 3s so callers fail fast instead of queuing.',
+    '- Cap capture retries at 2 with jittered backoff, keeping the total budget below the request timeout.',
+  ].join('\n')]: [
+    '**因果関係**',
+    '',
+    '1. v2.31 が `OrderTransaction.commit()` の中で `PaymentCapture.captureWithRetry` を呼んでいる。H5 に該当する。',
+    '2. リトライのたびに、プール接続を保持したまま `RetryPolicy.backoff()` で待機する。',
+    '3. 50 本の HikariCP プールが枯渇し、リクエストは接続取得のために最大 30 秒待たされる。H1 に該当する。',
+    '4. その結果、チェックアウトの P99 が 4.2 秒を超え、`POST /orders` の約 12% が 503 で失敗した。S1 と S2 に該当する。',
+    '',
+    '**対処**',
+    '',
+    '- 先に注文をコミットし、決済確定はトランザクションの外で行う。',
+    '- HikariCP の `connectionTimeout` を 30 秒から 3 秒に下げ、待ち行列に並ばず早期に失敗させる。',
+    '- 決済確定のリトライは最大 2 回とし、ジッター付きバックオフの合計時間をリクエストタイムアウト未満に収める。',
+  ].join('\n'),
+
   // ── Custom edge labels ─────────────────────────────────────────────────
+  'root cause': '根本原因',
+  'mechanism': '障害メカニズム',
   'consumers share pool': '同一プールを共有',
   'who holds connections?': '接続保持元の特定',
   'slow capture × retries': '決済遅延 × リトライ',
@@ -130,6 +165,7 @@ const JA: Readonly<Record<string, string>> = {
   'Downgrade H3 -> H5 to an amplifier link': 'H3 → H5 を「増幅要因」として再関連付け',
   'Validate H5 as root cause': 'H5 を根本原因として立証',
   'Validate H1 as the failure mechanism': 'H1 を障害メカニズムとして立証',
+  'Conclude: decouple payment retry from the transaction': '結論: 決済リトライをトランザクションから切り離す',
 };
 
 const DICTIONARIES: Readonly<Record<Locale, Readonly<Record<string, string>> | null>> = {
@@ -157,14 +193,16 @@ export function localizeNode(node: GraphNode, locale: Locale): GraphNode {
   if (cached) return cached;
   const title = localizeText(node.title, locale);
   const summary = localizeText(node.summary, locale);
+  const detail = localizeText(node.detail, locale);
   const references = localizeReferences(node.references, locale);
   const localized =
-    title === node.title && summary === node.summary && references === node.references
+    title === node.title && summary === node.summary && detail === node.detail && references === node.references
       ? node
       : {
           ...node,
           title,
           ...(summary !== undefined ? { summary } : {}),
+          ...(detail !== undefined ? { detail } : {}),
           ...(references !== undefined ? { references } : {}),
         };
   nodeCache[locale].set(node, localized);

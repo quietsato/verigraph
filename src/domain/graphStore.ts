@@ -78,6 +78,7 @@ const PATCH_KEYS_BY_KIND: Record<NodeKind, ReadonlySet<string>> = {
   symptom: new Set([...COMMON_PATCH_KEYS, 'severity', 'source']),
   hypothesis: new Set([...COMMON_PATCH_KEYS, 'confidence']),
   evidence: new Set([...COMMON_PATCH_KEYS, 'source']),
+  conclusion: new Set(COMMON_PATCH_KEYS),
 };
 
 export interface HypothesisStatusChange {

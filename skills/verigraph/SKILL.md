@@ -1,6 +1,6 @@
 ---
 name: verigraph
-description: Record a root-cause investigation as a live hypothesis DAG in Verigraph (symptoms -> hypotheses -> evidence, with hypothesis status, Markdown summaries, Markdown verification details with queries, logs and screenshots, and cited references), alone or together with other agent sessions on the same investigation. Use when doing incident investigation, root-cause analysis, or debugging a complex bug with several competing hypotheses, so a human can watch the reasoning update in the browser.
+description: Record a root-cause investigation as a live hypothesis DAG in Verigraph (symptoms -> hypotheses -> evidence -> conclusions, with hypothesis status, Markdown summaries, Markdown verification details with queries, logs and screenshots, and cited references), alone or together with other agent sessions on the same investigation. Use when doing incident investigation, root-cause analysis, or debugging a complex bug with several competing hypotheses, so a human can watch the reasoning update in the browser.
 ---
 
 # Verigraph: investigation as a hypothesis DAG
@@ -19,7 +19,7 @@ Skip it for single-step fixes with one obvious cause.
 
 ## Boundary
 
-You only record investigation content: symptoms, hypotheses, evidence, edges between them, and hypothesis status, summary, verification `detail` (with uploaded images) and references, plus choosing which project/investigation to work on. Never try to manage streaming, SSE connections, demo playback or the browser. Those are not exposed and the UI updates by itself.
+You only record investigation content: symptoms, hypotheses, evidence, conclusions, edges between them, and hypothesis status, summary, verification `detail` (with uploaded images) and references, plus choosing which project/investigation to work on. Never try to manage streaming, SSE connections, demo playback or the browser. Those are not exposed and the UI updates by itself.
 
 ## Choose the investigation first
 
@@ -36,7 +36,7 @@ Join an existing investigation when the user points you at one; create a new one
 
 When `activeSessions` (from `verigraph_open_investigation` or `verigraph_list_projects`) lists other sessions, you are collaborating:
 
-- **Let the server assign ids.** Omit `id` on `add_symptom` / `add_hypothesis` / `add_evidence` and use the id returned in the response. Hand-picked ids like `H1` collide with other sessions.
+- **Let the server assign ids.** Omit `id` on `add_symptom` / `add_hypothesis` / `add_evidence` / `add_conclusion` and use the id returned in the response. Hand-picked ids like `H1` collide with other sessions.
 - **Re-read before building on others' work.** Call `verigraph_get_graph` before linking to nodes you did not create.
 - **Guard shared edits with `expectedVersion`.** Pass the `version` you read from `verigraph_get_graph` on `update_hypothesis_status`, `update_node`, `link_nodes` and `unlink_nodes`. A `VERSION_CONFLICT` error (with `expectedVersion` and `currentVersion`) means someone else changed the graph: re-read, reconsider, retry.
 - **Never wipe others' work.** `verigraph_reset_graph` is refused with `ACTIVE_OTHER_SESSIONS` while other sessions are active. Do not retry with `force: true` unless the user explicitly agreed; prefer opening a new investigation instead.
@@ -49,6 +49,7 @@ Node kinds:
 - **symptom** (`S1`, `S2`, ...): an observed problem. Set `severity` (`low` | `medium` | `high` | `critical`) and `source`.
 - **hypothesis** (`H1`, ...): a candidate cause, with a `status` and a Markdown `summary` of the current reasoning.
 - **evidence** (`E1`, ...): a concrete check result. Put the exact command or query and the raw output excerpt in `detail` (see below).
+- **conclusion** (`C1`, `C2`, ...): the end of the investigation: the confirmed root cause and the fix or remediation, drawn from one or more hypotheses via `concludes`. Give it an actionable `title`, a `summary` that names the hypotheses it rests on and the remediation, and the causal chain and remediation steps in `detail`. It has no status of its own.
 
 Every node kind also accepts `detail` and `references`.
 
@@ -83,14 +84,15 @@ histogram_quantile(0.99, rate(db_pool_wait_seconds_bucket[5m]))
 
 Every node kind accepts `references`: an array of `{ "title": "...", "url": "https://..." }` (optional `faviconUrl`). They appear as clickable source cards in the node's 出典 / References section.
 
-Edges always point downstream into a hypothesis:
+Edges point downstream into a hypothesis, or from a hypothesis into a conclusion:
 
-| relation   | source     | target     | meaning                              |
-| ---------- | ---------- | ---------- | ------------------------------------ |
-| `suggests` | symptom    | hypothesis | this symptom makes the cause plausible |
-| `derives`  | hypothesis | hypothesis | a more specific sub-hypothesis       |
-| `supports` | evidence   | hypothesis | evidence in favour                   |
-| `refutes`  | evidence   | hypothesis | evidence against                     |
+| relation    | source     | target     | meaning                                         |
+| ----------- | ---------- | ---------- | ----------------------------------------------- |
+| `suggests`  | symptom    | hypothesis | this symptom makes the cause plausible          |
+| `derives`   | hypothesis | hypothesis | a more specific sub-hypothesis                  |
+| `supports`  | evidence   | hypothesis | evidence in favour                              |
+| `refutes`   | evidence   | hypothesis | evidence against                                |
+| `concludes` | hypothesis | conclusion | this hypothesis leads to the final conclusion   |
 
 The graph must stay acyclic. An edge that would close a cycle is rejected with `CYCLE_DETECTED` and a `cyclePath` such as `["H3","H1","H3"]`. Re-think the direction instead of retrying.
 
@@ -98,7 +100,8 @@ Model the real shape of the problem:
 
 - **Converging causes.** When several symptoms share one explanation, create one hypothesis with several `links` (`S1 suggests`, `S2 suggests`). When a sub-cause refines two parent hypotheses, give it two `derives` links.
 - **Cross-cutting evidence.** One evidence node can support one hypothesis and refute another in the same call via `evaluations`. Do not duplicate evidence per hypothesis.
-- Create a hypothesis together with its links and evidence together with its evaluations in one call, so the graph never shows orphans.
+- **Converging conclusions.** Several hypotheses may conclude the same conclusion (e.g. the root cause `H5` and the failure mechanism `H1` both `concludes` `C1`), and an investigation may end in several conclusions.
+- Create a hypothesis together with its links, evidence together with its evaluations, and a conclusion together with its `links` in one call, so the graph never shows orphans.
 
 Status lifecycle:
 
@@ -113,7 +116,7 @@ pending -> investigating -> validated | invalidated | inconclusive
 - When concluding, set the status and a `summary` that states why, with the `references` that settled it.
 - Use `update_node` to refine `detail` / `title` / `summary` / `references` without changing status.
 
-Typical flow: open the investigation -> add symptoms -> add competing hypotheses linked to symptoms -> mark one `investigating` -> add evidence with evaluations and cited `references` -> update status and summary -> repeat -> leave one or more `validated` root causes with clear summaries and the sources that prove them.
+Typical flow: open the investigation -> add symptoms -> add competing hypotheses linked to symptoms -> mark one `investigating` -> add evidence with evaluations and cited `references` -> update status and summary -> repeat -> leave one or more `validated` root causes with clear summaries and the sources that prove them -> add a conclusion with `verigraph_add_conclusion`, linked from those hypotheses, stating the root cause and the fix.
 
 ## Cite primary sources (always)
 
@@ -132,7 +135,7 @@ Workspace tools: `verigraph_list_projects`, `verigraph_list_investigations`, `ve
 
 Image tool: `verigraph_upload_image` stores a screenshot or chart and returns `{ url, markdown }` for `detail`.
 
-Graph tools: `verigraph_get_graph`, `verigraph_reset_graph`, `verigraph_add_symptom`, `verigraph_add_hypothesis`, `verigraph_add_evidence`, `verigraph_update_hypothesis_status`, `verigraph_update_node`, `verigraph_link_nodes`, `verigraph_unlink_nodes`. Each accepts optional `projectId` / `investigationId` to override the selected investigation for that call.
+Graph tools: `verigraph_get_graph`, `verigraph_reset_graph`, `verigraph_add_symptom`, `verigraph_add_hypothesis`, `verigraph_add_evidence`, `verigraph_add_conclusion`, `verigraph_update_hypothesis_status`, `verigraph_update_node`, `verigraph_link_nodes`, `verigraph_unlink_nodes`. Each accepts optional `projectId` / `investigationId` to override the selected investigation for that call.
 
 Verigraph must be running (`npm run dev`). Streamable HTTP endpoint: `http://localhost:5173/mcp`.
 
@@ -167,8 +170,11 @@ Example calls:
 {"name":"verigraph_add_hypothesis","arguments":{"title":"DB connection pool exhausted","links":[{"fromNodeId":"S1","relation":"suggests"},{"fromNodeId":"S2","relation":"suggests"}]}}
 {"name":"verigraph_upload_image","arguments":{"dataBase64":"iVBORw0KGgo...","mimeType":"image/png","alt":"Pool wait p99 during the spike"}}
 {"name":"verigraph_add_evidence","arguments":{"title":"Pool wait p99 = 3.8s","detail":"```promql\nhistogram_quantile(0.99, rate(db_pool_wait_seconds_bucket[5m]))\n```\n```log\n3.81\n```\n![Pool wait p99 during the spike](/api/assets/2f1c....png)","references":[{"title":"HikariCP README: frequently used settings","url":"https://github.com/brettwooldridge/HikariCP#frequently-used"}],"evaluations":[{"hypothesisId":"H1","relation":"supports"},{"hypothesisId":"H2","relation":"refutes"}]}}
+{"name":"verigraph_add_conclusion","arguments":{"title":"Move payment capture retry outside the DB transaction","summary":"H5 retries capture inside the order transaction and pins pool connections (H1). Fix: capture after commit and cap the pool wait.","links":[{"fromNodeId":"H5","label":"root cause"},{"fromNodeId":"H1","label":"mechanism"}]}}
 {"name":"verigraph_update_hypothesis_status","arguments":{"id":"H1","status":"validated","expectedVersion":12,"summary":"Pool saturated during every spike; raising max_connections removed the latency.","references":[{"title":"PostgreSQL docs: pg_stat_activity view","url":"https://www.postgresql.org/docs/current/monitoring-stats.html#MONITORING-PG-STAT-ACTIVITY-VIEW"}]}}
 ```
+
+`verigraph_add_conclusion` returns `{ node, edges, version }`. `verigraph_link_nodes` also accepts `relation: "concludes"` to link another hypothesis to an existing conclusion later.
 
 Errors come back as `isError: true` with `{ "error": { "code", "message", ... } }`. Read the code (`CYCLE_DETECTED`, `INVALID_EDGE_ENDPOINTS`, `NODE_NOT_FOUND`, `DUPLICATE_EDGE`, `INVALID_REFERENCE`, `INVALID_REQUEST`, `INVALID_INPUT`, `PAYLOAD_TOO_LARGE`, `VERSION_CONFLICT`, `ACTIVE_OTHER_SESSIONS`, `NOT_FOUND`, ...) and fix the call.
 
@@ -186,12 +192,15 @@ node scripts/verigraph-cli.mjs add-evidence --title "Pool wait histogram" --supp
   --ref "HikariCP README: frequently used settings=https://github.com/brettwooldridge/HikariCP#frequently-used"
 node scripts/verigraph-cli.mjs set-status --id H1 --status validated --expected-version 12 --summary "..." \
   --ref "PostgreSQL docs: pg_stat_activity view=https://www.postgresql.org/docs/current/monitoring-stats.html#MONITORING-PG-STAT-ACTIVITY-VIEW"
+node scripts/verigraph-cli.mjs add-conclusion --title "Move payment capture retry outside the DB transaction" \
+  --from "H5:root cause,H1:mechanism" --summary "..." --detail "..."
 node scripts/verigraph-cli.mjs upload-image ./pool-wait.png --alt "Pool wait p99 during the spike"
 node scripts/verigraph-cli.mjs update-node --id E1 --json @/tmp/e1.json   # multi-line Markdown detail
 node scripts/verigraph-cli.mjs link --source H1 --target H3 --relation derives
+node scripts/verigraph-cli.mjs link --from H3 --to C1        # relation inferred: concludes
 node scripts/verigraph-cli.mjs unlink --id H1-derives-H3
 ```
 
-`--ref "Title=https://..."` is repeatable on `add-symptom`, `add-hypothesis`, `add-evidence`, `set-status` and `update-node`. `--json '<object>'` (or `--json -` for stdin, `--json @file`) passes any request body, including `references` with `faviconUrl`, which avoids shell-escaping multi-line Markdown in `detail`. `--detail <markdown>` sets it directly on `add-symptom`, `add-hypothesis`, `add-evidence`, `set-status` and `update-node`. `--project`, `--investigation`, `--session` and `--actor` (or the matching `VERIGRAPH_*` variables) select the target and attribute writes; with neither project nor investigation the default investigation is used. `--expected-version N` guards `set-status`, `update-node`, `link` and `unlink`; `reset --force` overrides the active-session check (only with the user's consent). Set `VERIGRAPH_URL` if Verigraph is not on port 5173.
+`add-conclusion` (alias `conclusion`) takes `--from H5:label,H1`, where the text after `:` is an optional edge label. `link` infers `--relation` from the ids when omitted (`S* -> H*` suggests, `H* -> H*` derives, `H* -> C*` concludes). `--ref "Title=https://..."` is repeatable on `add-symptom`, `add-hypothesis`, `add-evidence`, `add-conclusion`, `set-status` and `update-node`. `--json '<object>'` (or `--json -` for stdin, `--json @file`) passes any request body, including `references` with `faviconUrl`, which avoids shell-escaping multi-line Markdown in `detail`. `--detail <markdown>` sets it directly on `add-symptom`, `add-hypothesis`, `add-evidence`, `add-conclusion`, `set-status` and `update-node`. `--project`, `--investigation`, `--session` and `--actor` (or the matching `VERIGRAPH_*` variables) select the target and attribute writes; with neither project nor investigation the default investigation is used. `--expected-version N` guards `set-status`, `update-node`, `link` and `unlink`; `reset --force` overrides the active-session check (only with the user's consent). Set `VERIGRAPH_URL` if Verigraph is not on port 5173.
 
-Direct HTTP: `GET /api/projects`, `POST /api/projects`, `GET|POST /api/projects/:pid/investigations`; graph endpoints for one investigation live under `/api/projects/:pid/investigations/:iid/graph` with the same sub-paths as the default `GET /api/graph`, `POST /api/graph/reset`, `POST /api/graph/symptoms`, `POST /api/graph/hypotheses`, `POST /api/graph/evidence`, `PATCH /api/graph/hypotheses/:id/status`, `PATCH /api/graph/nodes/:id`, `POST /api/graph/edges`, `DELETE /api/graph/edges/:id`. Bodies use the same fields as the MCP tools. Images: `POST /api/assets` with a raw image body (`Content-Type: image/png`, optional `?alt=`) or JSON `{ "dataBase64", "mimeType", "alt" }` returns `201 { id, url, mimeType, bytes, markdown }`; `GET /api/assets/:filename` serves it. Send `X-Verigraph-Session` / `X-Verigraph-Actor` headers to attribute writes. Cycles, version conflicts and refused resets return `409`, missing projects/investigations `404`, other validation errors `400`.
+Direct HTTP: `GET /api/projects`, `POST /api/projects`, `GET|POST /api/projects/:pid/investigations`; graph endpoints for one investigation live under `/api/projects/:pid/investigations/:iid/graph` with the same sub-paths as the default `GET /api/graph`, `POST /api/graph/reset`, `POST /api/graph/symptoms`, `POST /api/graph/hypotheses`, `POST /api/graph/evidence`, `POST /api/graph/conclusions` (returns `201 { node, edges, version }`), `PATCH /api/graph/hypotheses/:id/status`, `PATCH /api/graph/nodes/:id`, `POST /api/graph/edges`, `DELETE /api/graph/edges/:id`. Bodies use the same fields as the MCP tools. Images: `POST /api/assets` with a raw image body (`Content-Type: image/png`, optional `?alt=`) or JSON `{ "dataBase64", "mimeType", "alt" }` returns `201 { id, url, mimeType, bytes, markdown }`; `GET /api/assets/:filename` serves it. Send `X-Verigraph-Session` / `X-Verigraph-Actor` headers to attribute writes. Cycles, version conflicts and refused resets return `409`, missing projects/investigations `404`, other validation errors `400`.

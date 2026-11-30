@@ -101,6 +101,7 @@ export const EDGE_ENDPOINT_RULES: Readonly<Record<EdgeRelation, { source: NodeKi
   derives: { source: 'hypothesis', target: 'hypothesis' },
   supports: { source: 'evidence', target: 'hypothesis' },
   refutes: { source: 'evidence', target: 'hypothesis' },
+  concludes: { source: 'hypothesis', target: 'conclusion' },
 };
 
 // ── Cycle detection ──────────────────────────────────────────────────────

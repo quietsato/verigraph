@@ -299,6 +299,7 @@ describe('/mcp Streamable HTTP', () => {
     const { tools } = (await rpc('tools/list')).result as { tools: Array<{ name: string; inputSchema: { type: string } }> };
     expect(tools.map((t) => t.name).sort()).toEqual(
       [
+        'verigraph_add_conclusion',
         'verigraph_add_evidence',
         'verigraph_add_hypothesis',
         'verigraph_add_symptom',
@@ -398,7 +399,7 @@ describe('scripts', () => {
     const replies = out.stdout.trim().split('\n').map((l) => JSON.parse(l));
     expect(replies.map((r) => r.id)).toEqual([1, 2, 3]);
     expect(replies[0].result.protocolVersion).toBe('2024-11-05');
-    expect(replies[1].result.tools).toHaveLength(13);
+    expect(replies[1].result.tools).toHaveLength(14);
     expect(replies[2].result.structuredContent.node).toMatchObject({ id: 'S1', title: 'from stdio' });
   });
 
@@ -461,5 +462,131 @@ describe('scripts', () => {
     const bad = await runScript('verigraph-cli.mjs', ['link', '--source', 'H1', '--target', 'H1', '--relation', 'derives'], { VERIGRAPH_URL: baseUrl });
     expect(bad.code).toBe(1);
     expect(bad.stderr).toContain('CYCLE_DETECTED');
+  });
+});
+
+describe('conclusions over REST, MCP and CLI', () => {
+  async function seed(api: Awaited<ReturnType<typeof setup>>['api'], prefix = '') {
+    await api('POST', `${prefix}/symptoms`, { title: 'p99 spike' });
+    await api('POST', `${prefix}/hypotheses`, { title: 'Pool exhausted', links: [{ fromNodeId: 'S1', relation: 'suggests' }] });
+    await api('POST', `${prefix}/hypotheses`, { title: 'Retry leak', links: [{ fromNodeId: 'H1', relation: 'derives' }] });
+  }
+
+  it('POST /conclusions adds the node and its concludes edges atomically', async () => {
+    const { api, runtime } = await setup();
+    await seed(api);
+
+    const added = await api<{ node: GraphNode; edges: GraphEdge[]; version: number }>('POST', '/conclusions', {
+      title: 'Move retry out of the transaction',
+      summary: 'H2 is the root cause, H1 the mechanism.',
+      detail: '**Fix**',
+      references: [{ title: 'Docs', url: 'https://example.com/docs' }],
+      links: [{ fromNodeId: 'H2', label: 'root cause' }, { fromNodeId: 'H1' }],
+    });
+    expect(added.status).toBe(201);
+    expect(added.body.node).toMatchObject({ id: 'C1', kind: 'conclusion', detail: '**Fix**' });
+    expect(added.body.edges.map((e) => `${e.source}-${e.relation}-${e.target}`)).toEqual(['H2-concludes-C1', 'H1-concludes-C1']);
+    expect(added.body.version).toBe(runtime.controller.store.version);
+
+    const bad = await api<{ error: { code: string } }>('POST', '/conclusions', { title: 'Bad', links: [{ fromNodeId: 'S1' }] });
+    expect(bad.status).toBe(400);
+    expect(bad.body.error.code).toBe('INVALID_EDGE_ENDPOINTS');
+    expect(runtime.controller.store.getNode('C2')).toBeUndefined();
+
+    const stale = await api<{ error: { code: string } }>('POST', '/conclusions', { title: 'Stale', expectedVersion: 0 });
+    expect(stale.status).toBe(409);
+    expect(stale.body.error.code).toBe('VERSION_CONFLICT');
+
+    const unknown = await api<{ error: { code: string } }>('POST', '/conclusions', { title: 'x', links: [{ fromNodeId: 'H1', relation: 'concludes' }] });
+    expect(unknown.status).toBe(400);
+    expect(unknown.body.error.code).toBe('INVALID_REQUEST');
+
+    const second = await api<{ node: GraphNode }>('POST', '/conclusions', { title: 'Also cap the pool wait' });
+    expect(second.body.node.id).toBe('C2');
+    const link = await api<{ edge: GraphEdge }>('POST', '/edges', { source: 'H1', target: 'C2', relation: 'concludes' });
+    expect(link.status).toBe(201);
+    expect(link.body.edge.id).toBe('H1-concludes-C2');
+
+    const patched = await api<{ node: GraphNode }>('PATCH', '/nodes/C2', { title: 'Cap HikariCP wait at 3s' });
+    expect(patched.body.node).toMatchObject({ kind: 'conclusion', title: 'Cap HikariCP wait at 3s' });
+    const noStatus = await api<{ error: { code: string } }>('PATCH', '/nodes/C2', { confidence: 50 });
+    expect(noStatus.body.error.code).toBe('INVALID_PATCH');
+  });
+
+  it('serves /conclusions on the scoped investigation graph API', async () => {
+    const { baseUrl, api } = await setup();
+    const post = (path: string, body: unknown) =>
+      fetch(`${baseUrl}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    expect((await post('/api/projects', { name: 'Checkout', id: 'checkout' })).status).toBe(201);
+    expect((await post('/api/projects/checkout/investigations', { title: 'p99', id: 'inc-42' })).status).toBe(201);
+    const scoped = '/api/projects/checkout/investigations/inc-42/graph';
+    await post(`${scoped}/symptoms`, { title: 'p99 spike' });
+    await post(`${scoped}/hypotheses`, { title: 'Pool', links: [{ fromNodeId: 'S1', relation: 'suggests' }] });
+
+    const res = await post(`${scoped}/conclusions`, { title: 'Fix the pool', links: [{ fromNodeId: 'H1' }] });
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as { node: GraphNode; edges: GraphEdge[]; version: number };
+    expect(body.node.id).toBe('C1');
+    expect(body.edges).toHaveLength(1);
+    const current = (await (await fetch(`${baseUrl}${scoped}`)).json()) as { version: number };
+    expect(body.version).toBe(current.version);
+
+    // The default investigation is untouched.
+    const graph = await api<{ graph: HypothesisGraph }>('GET', '');
+    expect(graph.body.graph.nodes.C1).toBeUndefined();
+  });
+
+  it('exposes verigraph_add_conclusion and concludes over MCP', async () => {
+    const { rpc, callTool, api } = await setup();
+    await seed(api);
+    const { tools } = (await rpc('tools/list')).result as {
+      tools: Array<{ name: string; description: string; inputSchema: { properties: Record<string, any>; required?: string[] } }>;
+    };
+    const add = tools.find((t) => t.name === 'verigraph_add_conclusion')!;
+    expect(add.inputSchema.required).toEqual(['title']);
+    expect(Object.keys(add.inputSchema.properties)).toEqual(
+      expect.arrayContaining(['id', 'title', 'summary', 'detail', 'references', 'links', 'expectedVersion']),
+    );
+    expect(add.inputSchema.properties.links.items.required).toEqual(['fromNodeId']);
+    const link = tools.find((t) => t.name === 'verigraph_link_nodes')!;
+    expect(link.inputSchema.properties.relation.enum).toContain('concludes');
+    expect(link.description).toContain('hypothesis --concludes--> conclusion');
+
+    const result = await callTool('verigraph_add_conclusion', { title: 'Fix', links: [{ fromNodeId: 'H2', label: 'root cause' }] });
+    expect(result.isError).toBeFalsy();
+    expect(result.structuredContent.node).toMatchObject({ id: 'C1', kind: 'conclusion' });
+    expect(result.structuredContent.edges[0]).toMatchObject({ source: 'H2', target: 'C1', relation: 'concludes', label: 'root cause' });
+
+    const linked = await callTool('verigraph_link_nodes', { source: 'H1', target: 'C1', relation: 'concludes' });
+    expect(linked.structuredContent.edge.id).toBe('H1-concludes-C1');
+    const wrong = await callTool('verigraph_link_nodes', { source: 'S1', target: 'C1', relation: 'concludes' });
+    expect(wrong.isError).toBe(true);
+    expect(JSON.parse(wrong.content[0].text).error.code).toBe('INVALID_EDGE_ENDPOINTS');
+  });
+
+  it('verigraph-cli.mjs adds conclusions and infers concludes on link', async () => {
+    const { baseUrl, api, runtime } = await setup();
+    await seed(api);
+    const cli = async (...args: string[]) => {
+      const out = await runScript('verigraph-cli.mjs', args, { VERIGRAPH_URL: baseUrl });
+      expect(out.stderr).toBe('');
+      expect(out.code).toBe(0);
+      return JSON.parse(out.stdout);
+    };
+
+    const c1 = await cli('conclusion', '--title', 'Fix', '--from', 'H2:root cause', '--summary', 'H2 + H1', '--ref', 'Docs=https://example.com/docs');
+    expect(c1.node).toMatchObject({ id: 'C1', kind: 'conclusion', summary: 'H2 + H1', references: [{ title: 'Docs', url: 'https://example.com/docs' }] });
+    expect(c1.edges).toEqual([expect.objectContaining({ source: 'H2', target: 'C1', relation: 'concludes', label: 'root cause' })]);
+    const c2 = await cli('add-conclusion', '--title', 'Cap pool wait', '--id', 'C7');
+    expect(c2.node.id).toBe('C7');
+
+    const linked = await cli('link', '--from', 'H1', '--to', 'C1', '--label', 'mechanism');
+    expect(linked.edge).toMatchObject({ id: 'H1-concludes-C1', relation: 'concludes', label: 'mechanism' });
+    expect((await cli('link', '--source', 'S1', '--target', 'H2')).edge.relation).toBe('suggests');
+    expect(runtime.controller.store.getEdge('H1-concludes-C1')).toBeDefined();
+
+    const ambiguous = await runScript('verigraph-cli.mjs', ['link', '--from', 'C1', '--to', 'H1'], { VERIGRAPH_URL: baseUrl });
+    expect(ambiguous.code).toBe(64);
+    expect(ambiguous.stderr).toContain('--relation is required');
   });
 });

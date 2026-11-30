@@ -266,7 +266,10 @@ export function DagCanvas({
       // Signal relations keep their color; the rest stay slate. Selection sharpens
       // the touching edges and their labels, everything else recedes.
       const signal = isEvidential(edge.relation);
-      const stroke = touchesSelection && !signal ? palette.edgeHighlight : color;
+      // `concludes` is forward flow (arrowhead) but keeps its emerald signal color.
+      const concludes = edge.relation === 'concludes';
+      const colored = signal || concludes;
+      const stroke = touchesSelection && !colored ? palette.edgeHighlight : color;
       // Evidential edges carry no direction of flow, so they end in quiet dots
       // instead of an arrowhead that would point back upstream.
       const markers = signal
@@ -287,12 +290,12 @@ export function DagCanvas({
         className: `dag-edge relation-${edge.relation}${dimmed ? ' is-dimmed' : ''}${touchesSelection ? ' is-highlighted' : ''}`,
         style: {
           stroke,
-          strokeWidth: touchesSelection ? 2 : signal ? 1.5 : 1.25,
+          strokeWidth: concludes ? (touchesSelection ? 2.5 : 2) : touchesSelection ? 2 : signal ? 1.5 : 1.25,
           strokeDasharray: meta.dashed ? '5 4' : undefined,
         },
         labelStyle: touchesSelection
-          ? { fill: signal ? color : palette.labelTextStrong, fontSize: 10.5, fontWeight: 600 }
-          : { fill: signal ? color : palette.labelText, fillOpacity: signal ? 0.85 : 1, fontSize: 10, fontWeight: 500 },
+          ? { fill: colored ? color : palette.labelTextStrong, fontSize: 10.5, fontWeight: 600 }
+          : { fill: colored ? color : palette.labelText, fillOpacity: colored ? 0.85 : 1, fontSize: 10, fontWeight: 500 },
         labelBgStyle: touchesSelection
           ? { fill: palette.labelBgStrong, fillOpacity: 1, stroke: palette.labelBorderStrong, strokeWidth: 1 }
           : { fill: palette.labelBg, fillOpacity: palette.labelBgOpacity, strokeWidth: 0 },

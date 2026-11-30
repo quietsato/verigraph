@@ -218,15 +218,20 @@ function DagNodeComponent({ data, selected }: NodeProps<DagFlowNode>) {
       {/* The hover preview shows the full title and summary, so no native tooltip here. */}
       <div className="dag-node-title">{node.title}</div>
 
-      <div className="dag-node-footer">
-        {node.kind === 'hypothesis' ? (
-          <EvidenceCountPills counts={evidence ?? { supports: 0, refutes: 0 }} />
-        ) : source ? (
-          <span className="source-tag" title={source}>
-            {source}
-          </span>
-        ) : null}
-      </div>
+      {node.kind === 'conclusion' ? (
+        // The conclusion is the answer, so it is readable right on the canvas.
+        node.summary && <p className="dag-node-summary">{node.summary}</p>
+      ) : (
+        <div className="dag-node-footer">
+          {node.kind === 'hypothesis' ? (
+            <EvidenceCountPills counts={evidence ?? { supports: 0, refutes: 0 }} />
+          ) : source ? (
+            <span className="source-tag" title={source}>
+              {source}
+            </span>
+          ) : null}
+        </div>
+      )}
 
       {attached && attached.length > 0 && <AttachedEvidenceList hostId={node.id} rows={attached} interaction={interaction} />}
 

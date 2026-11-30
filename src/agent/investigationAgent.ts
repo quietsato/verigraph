@@ -1,6 +1,7 @@
 import { DagValidationError } from '../domain/dagValidator';
 import type { GraphMutation, GraphStore, MutationOptions, NodePatch } from '../domain/graphStore';
 import type {
+  ConclusionNode,
   EdgeRelation,
   EvidenceNode,
   GraphEdge,
@@ -31,7 +32,7 @@ import type { ActorMeta } from '../domain/workspace';
 export type AgentCallOptions = MutationOptions;
 
 interface NodeContentInput {
-  /** Explicit id. Generated as `S1`, `H1`, `E1`, ... when omitted. */
+  /** Explicit id. Generated as `S1`, `H1`, `E1`, `C1`, ... when omitted. */
   id?: string;
   title: string;
   summary?: string;
@@ -78,6 +79,22 @@ export interface AddEvidenceInput extends NodeContentInput {
   evaluations?: EvidenceEvaluationInput[];
 }
 
+export interface ConclusionLinkInput {
+  /** Hypothesis this conclusion is drawn from (`concludes`). */
+  fromNodeId: string;
+  label?: string;
+}
+
+export interface AddConclusionInput {
+  id?: string;
+  title: string;
+  summary?: string;
+  detail?: string;
+  references?: readonly NodeReference[];
+  /** Hypotheses the conclusion is drawn from; several links make them converge. */
+  links?: readonly ConclusionLinkInput[];
+}
+
 export interface HypothesisStatusOptions {
   confidence?: number;
   summary?: string;
@@ -107,7 +124,7 @@ export interface LinkNodesInput {
 
 export const DEFAULT_HYPOTHESIS_CONFIDENCE = 50;
 
-const NODE_ID_PREFIX = { symptom: 'S', hypothesis: 'H', evidence: 'E' } as const;
+const NODE_ID_PREFIX = { symptom: 'S', hypothesis: 'H', evidence: 'E', conclusion: 'C' } as const;
 
 /** Drops keys whose value is `undefined` so optional fields stay absent. */
 function defined<T extends object>(value: T): { [K in keyof T]?: Exclude<T[K], undefined> } {
@@ -212,6 +229,31 @@ export class InvestigationAgent {
     return this.#store.getNode(node.id) as EvidenceNode;
   }
 
+  /**
+   * Adds the conclusion and its incoming `concludes` edges (hypothesis ->
+   * conclusion) in one atomic commit. Returns the node and the created edges.
+   */
+  addConclusion(input: AddConclusionInput, options?: AgentCallOptions): { node: ConclusionNode; edges: GraphEdge[] } {
+    const now = this.#store.now();
+    const node: ConclusionNode = {
+      id: input.id ?? this.#nextNodeId('conclusion'),
+      kind: 'conclusion',
+      title: input.title,
+      ...defined({ summary: input.summary, detail: input.detail, references: input.references }),
+      createdAt: now,
+      updatedAt: now,
+    };
+    const edgeIds = this.#commitWithEdges(
+      { type: 'addNode', node },
+      (input.links ?? []).map((l) => ({ source: l.fromNodeId, target: node.id, relation: 'concludes', label: l.label })),
+      options,
+    );
+    return {
+      node: this.#store.getNode(node.id) as ConclusionNode,
+      edges: edgeIds.map((id) => this.#store.getEdge(id)!),
+    };
+  }
+
   updateHypothesisStatus(
     id: string,
     status: HypothesisStatus,
@@ -268,7 +310,8 @@ export class InvestigationAgent {
     return options ? { ...this.#defaults, ...defined(options) } : this.#defaults;
   }
 
-  #commitWithEdges(nodeMutation: GraphMutation, edges: LinkNodesInput[], options: AgentCallOptions | undefined): void {
+  /** Commits the node and edges atomically; returns the created edge ids in order. */
+  #commitWithEdges(nodeMutation: GraphMutation, edges: LinkNodesInput[], options: AgentCallOptions | undefined): string[] {
     const reserved = new Set<string>();
     const mutations: GraphMutation[] = [nodeMutation];
     for (const input of edges) {
@@ -277,6 +320,7 @@ export class InvestigationAgent {
       mutations.push({ type: 'addEdge', edge });
     }
     this.#store.commit(mutations, this.#options(options));
+    return [...reserved];
   }
 
   #buildEdge(input: LinkNodesInput, reserved: ReadonlySet<string>): GraphEdge {

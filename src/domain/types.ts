@@ -8,7 +8,7 @@ import type { ActorMeta } from './workspace';
  * (validators, agent layer, SSE streaming) can operate on the same model.
  */
 
-export type NodeKind = 'symptom' | 'hypothesis' | 'evidence';
+export type NodeKind = 'symptom' | 'hypothesis' | 'evidence' | 'conclusion';
 
 export type HypothesisStatus =
   | 'pending'
@@ -17,7 +17,7 @@ export type HypothesisStatus =
   | 'invalidated'
   | 'inconclusive';
 
-export type EdgeRelation = 'suggests' | 'derives' | 'supports' | 'refutes';
+export type EdgeRelation = 'suggests' | 'derives' | 'supports' | 'refutes' | 'concludes';
 
 export type Severity = 'low' | 'medium' | 'high' | 'critical';
 
@@ -79,7 +79,15 @@ export interface EvidenceNode extends BaseNode {
   source?: string;
 }
 
-export type GraphNode = SymptomNode | HypothesisNode | EvidenceNode;
+/**
+ * Terminal synthesis of an investigation: the confirmed root cause and the
+ * remediation, reached from one or more hypotheses via `concludes` edges.
+ */
+export interface ConclusionNode extends BaseNode {
+  kind: 'conclusion';
+}
+
+export type GraphNode = SymptomNode | HypothesisNode | EvidenceNode | ConclusionNode;
 
 export interface GraphEdge {
   id: string;
@@ -101,7 +109,7 @@ export interface HypothesisGraph {
   version: number;
 }
 
-export const NODE_KINDS: readonly NodeKind[] = ['symptom', 'hypothesis', 'evidence'];
+export const NODE_KINDS: readonly NodeKind[] = ['symptom', 'hypothesis', 'evidence', 'conclusion'];
 
 export const HYPOTHESIS_STATUSES: readonly HypothesisStatus[] = [
   'pending',
@@ -111,11 +119,12 @@ export const HYPOTHESIS_STATUSES: readonly HypothesisStatus[] = [
   'inconclusive',
 ];
 
-export const EDGE_RELATIONS: readonly EdgeRelation[] = ['suggests', 'derives', 'supports', 'refutes'];
+export const EDGE_RELATIONS: readonly EdgeRelation[] = ['suggests', 'derives', 'supports', 'refutes', 'concludes'];
 
 /**
  * Evidential relations are stored as `evidence -> hypothesis` but rendered
- * downstream of the hypothesis (see `src/graph/direction.ts`).
+ * downstream of the hypothesis (see `src/graph/direction.ts`). `concludes`
+ * is not evidential: it is forward flow `hypothesis -> conclusion`.
  */
 export function isEvidentialRelation(relation: EdgeRelation): boolean {
   return relation === 'supports' || relation === 'refutes';
@@ -131,4 +140,8 @@ export function isSymptom(node: GraphNode): node is SymptomNode {
 
 export function isEvidence(node: GraphNode): node is EvidenceNode {
   return node.kind === 'evidence';
+}
+
+export function isConclusion(node: GraphNode): node is ConclusionNode {
+  return node.kind === 'conclusion';
 }

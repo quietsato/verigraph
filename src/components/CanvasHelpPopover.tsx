@@ -1,14 +1,14 @@
 import { useEffect, useRef } from 'react';
 import { MousePointerClick } from 'lucide-react';
-import type { EdgeRelation, HypothesisStatus } from '../domain/types';
+import { NODE_KINDS, type EdgeRelation, type HypothesisStatus } from '../domain/types';
 import { useI18n } from '../i18n/I18nContext';
-import { RELATION_META } from './presentation';
+import { KIND_META, RELATION_META } from './presentation';
 
 /** Class on the `?` control button, so a click on it toggles instead of counting as an outside click. */
 export const HELP_TOGGLE_CLASS = 'help-toggle';
 
-/** Evidential relations first: they carry the signal colors. */
-const LEGEND_RELATIONS: readonly EdgeRelation[] = ['supports', 'refutes', 'suggests', 'derives'];
+/** Signal-colored relations first: evidential ones, then the conclusion flow. */
+const LEGEND_RELATIONS: readonly EdgeRelation[] = ['supports', 'refutes', 'concludes', 'suggests', 'derives'];
 /** Concluded first, then active, then open and rejected. */
 const LEGEND_STATUSES: readonly HypothesisStatus[] = ['validated', 'investigating', 'inconclusive', 'pending', 'invalidated'];
 
@@ -17,7 +17,7 @@ interface CanvasHelpPopoverProps {
   onClose: () => void;
 }
 
-/** Edge legend, hypothesis statuses and interaction tips, floating beside the canvas controls. */
+/** Node kinds, edge legend, hypothesis statuses and interaction tips, floating beside the canvas controls. */
 export function CanvasHelpPopover({ id, onClose }: CanvasHelpPopoverProps) {
   const { t } = useI18n();
   const ref = useRef<HTMLDivElement>(null);
@@ -43,12 +43,28 @@ export function CanvasHelpPopover({ id, onClose }: CanvasHelpPopoverProps) {
   return (
     <div ref={ref} id={id} className="canvas-help" role="dialog" aria-modal="false" aria-label={t.canvas.help}>
       <section className="canvas-help-section">
+        <h3 className="panel-eyebrow">{t.canvas.kinds}</h3>
+        <ul className="canvas-help-kinds">
+          {NODE_KINDS.map((k) => {
+            const Icon = KIND_META[k].icon;
+            return (
+              <li key={k} className={`kind-${k}`}>
+                <Icon size={12} strokeWidth={2} aria-hidden />
+                <span className="canvas-help-kind-label">{t.kind[k]}</span>
+                <span className="canvas-help-hint">{t.canvas.kindHint[k]}</span>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+      <section className="canvas-help-section">
         <h3 className="panel-eyebrow">{t.canvas.legend}</h3>
         <ul className="legend">
           {LEGEND_RELATIONS.map((r) => (
             <li key={r} className={`relation-${r}`}>
               <span className={`legend-line ${RELATION_META[r].dashed ? 'is-dashed' : ''}`} />
-              <span>{t.relation[r]}</span>
+              <span className="legend-label">{t.relation[r]}</span>
+              <span className="canvas-help-hint">{t.canvas.relationHint[r]}</span>
             </li>
           ))}
         </ul>
