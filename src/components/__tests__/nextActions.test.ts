@@ -1,17 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import { sampleGraph } from '../../data/sampleGraph';
 import type { EdgeAddedEvent } from '../../domain/events';
-import type { HypothesisGraph, HypothesisNode, NextActionNode } from '../../domain/types';
+import {
+  isFinishedNextAction,
+  isObsoleteNextAction,
+  nextActionStatus,
+  type HypothesisGraph,
+  type HypothesisNode,
+  type NextActionNode,
+} from '../../domain/types';
 import { MESSAGES } from '../../i18n/messages';
 import { summarizeEvent } from '../eventSummary';
 import { listNextActions } from '../InspectorPanel';
 import {
+  ACTION_STATUS_META,
   CANVAS_PALETTE,
   KIND_META,
   RELATION_META,
   formatCanvasEdgeLabel,
   isInconclusiveConclusionEdge,
   isInconclusiveOutgoingEdge,
+  isObsoleteNextActionEdge,
   isRuledOutConclusionEdge,
   minimapColor,
   nodeSource,
@@ -74,5 +83,38 @@ describe('next actions in the UI', () => {
     expect(isRuledOutConclusionEdge(proposes, hyp('invalidated'))).toBe(false);
     expect(formatCanvasEdgeLabel(proposes, hyp('inconclusive'), MESSAGES.ja)).toBe('提案');
     expect(formatCanvasEdgeLabel({ ...proposes, label: '再計測' }, hyp('inconclusive'), MESSAGES.en)).toBe('再計測');
+  });
+
+  it('tracks execution status: finished in violet, obsolete muted like invalidated', () => {
+    const plain = nextAction('A1');
+    const finished: NextActionNode = { ...plain, status: 'finished' };
+    const obsolete: NextActionNode = { ...plain, status: 'obsolete' };
+
+    expect(nextActionStatus(plain)).toBe('pending');
+    expect(isFinishedNextAction(finished)).toBe(true);
+    expect(isFinishedNextAction(plain)).toBe(false);
+    expect(isObsoleteNextAction(obsolete)).toBe(true);
+    expect(isObsoleteNextAction(finished)).toBe(false);
+
+    expect(ACTION_STATUS_META.finished.color).toBe('#a78bfa');
+    expect(minimapColor(finished, 'dark')).toBe(CANVAS_PALETTE.dark.minimap.nextAction);
+    expect(minimapColor(obsolete, 'dark')).toBe(CANVAS_PALETTE.dark.minimap.invalidated);
+    expect(minimapColor(obsolete, 'light')).toBe(CANVAS_PALETTE.light.minimap.invalidated);
+
+    const proposes = { relation: 'proposes' as const, target: 'A1' };
+    expect(isObsoleteNextActionEdge(proposes, obsolete)).toBe(true);
+    expect(isObsoleteNextActionEdge(proposes, finished)).toBe(false);
+    expect(MESSAGES.en.actionStatus).toEqual({
+      pending: 'Pending',
+      in_progress: 'In progress',
+      finished: 'Finished',
+      obsolete: 'Obsolete',
+    });
+    expect(MESSAGES.ja.actionStatus).toEqual({
+      pending: '未実施',
+      in_progress: '実施中',
+      finished: '実施済み',
+      obsolete: '不要',
+    });
   });
 });

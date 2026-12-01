@@ -815,6 +815,29 @@ describe('next actions over REST, MCP and CLI', () => {
     const wrong = await callTool('verigraph_link_nodes', { source: 'S1', target: 'A1', relation: 'proposes' });
     expect(wrong.isError).toBe(true);
     expect(JSON.parse(wrong.content[0].text).error.code).toBe('INVALID_EDGE_ENDPOINTS');
+
+    // Record execution evidence targeting A1 and mark A1 finished via update_node.
+    const proof = await callTool('verigraph_add_evidence', {
+      title: 'Fix PR #42 merged and verified in prod',
+      evaluations: [{ targetId: 'A1', relation: 'supports', label: 'verified' }],
+    });
+    expect(proof.isError).toBeFalsy();
+    const finished = await callTool('verigraph_update_node', { id: 'A1', status: 'finished' });
+    expect(finished.isError).toBeFalsy();
+    expect(finished.structuredContent.node).toMatchObject({ id: 'A1', kind: 'next_action', status: 'finished' });
+
+    // Mark an obsolete action via add_next_action or update_node.
+    const a2 = await callTool('verigraph_add_next_action', {
+      title: 'Manual restart workaround',
+      status: 'obsolete',
+      links: [{ fromNodeId: 'C1' }],
+    });
+    expect(a2.isError).toBeFalsy();
+    expect(a2.structuredContent.node).toMatchObject({ id: 'A2', kind: 'next_action', status: 'obsolete' });
+
+    // Hypotheses cannot patch status through update_node (must use update_hypothesis_status).
+    const badHypStatus = await callTool('verigraph_update_node', { id: 'H1', status: 'finished' });
+    expect(badHypStatus.isError).toBe(true);
   });
 
   it('verigraph-cli.mjs adds next actions under every alias and infers proposes on link', async () => {
@@ -843,6 +866,15 @@ describe('next actions over REST, MCP and CLI', () => {
       label: 'check',
     });
     expect(runtime.controller.store.getEdge('H1-proposes-A9')).toBeDefined();
+
+    // Update next action status and attach execution evidence via CLI.
+    const proof = await cli('add-evidence', '--title', 'PR #42 deployed', '--supports', 'A1');
+    expect(proof.node.kind).toBe('evidence');
+    expect(runtime.controller.store.getEdge(`${proof.node.id}-supports-A1`)).toBeDefined();
+    const done = await cli('update-node', '--id', 'A1', '--status', 'finished');
+    expect(done.node).toMatchObject({ id: 'A1', status: 'finished' });
+    const obsolete = await cli('update-node', '--id', 'A2', '--status', 'obsolete');
+    expect(obsolete.node).toMatchObject({ id: 'A2', status: 'obsolete' });
 
     const ambiguous = await runScript('verigraph-cli.mjs', ['link', '--from', 'A1', '--to', 'C1'], { VERIGRAPH_URL: baseUrl });
     expect(ambiguous.code).toBe(64);

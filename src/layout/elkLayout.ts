@@ -124,7 +124,7 @@ export function estimateNodeSize(
   if ((node.kind === 'conclusion' || node.kind === 'next_action') && node.summary) {
     height += Math.round(SUMMARY_PREVIEW_HEIGHT * scale);
   }
-  if (node.kind === 'hypothesis' && attachedRows.length > 0) {
+  if ((node.kind === 'hypothesis' || node.kind === 'next_action') && attachedRows.length > 0) {
     const rowsHeight = attachedRows.reduce((sum, r) => sum + estimateEvidenceRowHeight(r.title, r.shared, scale), 0);
     height += rowsHeight + EVIDENCE_SECTION_PADDING + 8;
   }

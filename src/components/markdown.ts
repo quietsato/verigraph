@@ -280,7 +280,7 @@ function trimAutolink(url: string): string {
 }
 
 /**
- * Parses inline Markdown. Newlines become `break` nodes. Inside a link label
+ * Parses inline Markdown. Newlines, with or without a trailing `\`, become `break` nodes. Inside a link label
  * (`inLink`) nested links and bare URLs are not recognized.
  */
 export function parseInline(src: string, depth = 0, inLink = false): Inline[] {
@@ -295,6 +295,14 @@ export function parseInline(src: string, depth = 0, inLink = false): Inline[] {
   let i = 0;
   while (i < src.length) {
     const ch = src[i]!;
+
+    // CommonMark hard break: a trailing backslash before the newline is not shown.
+    if (ch === '\\' && src[i + 1] === '\n') {
+      flush();
+      out.push({ type: 'break' });
+      i += 2;
+      continue;
+    }
 
     if (ch === '\\' && i + 1 < src.length && ESCAPABLE.test(src[i + 1]!)) {
       buf += src[i + 1];

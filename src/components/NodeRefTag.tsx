@@ -1,5 +1,5 @@
-import type { MouseEvent, ReactNode } from 'react';
-import { isNegativeConclusion, isRiskHypothesis } from '../domain/types';
+import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
+import { isNegativeConclusion, isRiskHypothesis, nextActionStatus } from '../domain/types';
 import { useNodeRefs } from './NodeRefContext';
 import { useNodePreview, type PreviewPlacement } from './NodePreviewPopover';
 
@@ -43,6 +43,7 @@ export function NodeRefTag({
     `variant-${variant}`,
     `kind-${node.kind}`,
     node.kind === 'hypothesis' ? `status-${node.status}` : '',
+    node.kind === 'next_action' ? `action-status-${nextActionStatus(node)}` : '',
     isNegativeConclusion(node) ? 'polarity-negative' : '',
     isRiskHypothesis(node) ? 'is-risk' : '',
     withTitle ? 'has-title' : '',
@@ -52,20 +53,53 @@ export function NodeRefTag({
     .filter(Boolean)
     .join(' ');
 
+  const content =
+    children !== undefined ? (
+      children
+    ) : withTitle ? (
+      <>
+        <span className="node-ref-id">{id}</span>
+        <span className="node-ref-title">{node.title}</span>
+      </>
+    ) : (
+      id
+    );
+
+  if (variant === 'pill') {
+    return (
+      <>
+        <button type="button" className={classes} data-node-id={id} onClick={handleClick} {...triggerProps}>
+          {content}
+        </button>
+        {popover}
+      </>
+    );
+  }
+
+  // Browsers lay a `<button>` out as an atomic inline-block, so a long title
+  // could never wrap mid-tag. A `<span role="button">` is a real inline box
+  // that breaks across lines like running text.
+  const handleKeyDown = (e: KeyboardEvent) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    e.stopPropagation();
+    close();
+    jumpTo(id);
+  };
+
   return (
     <>
-      <button type="button" className={classes} data-node-id={id} onClick={handleClick} {...triggerProps}>
-        {children !== undefined ? (
-          children
-        ) : withTitle ? (
-          <>
-            <span className="node-ref-id">{id}</span>
-            <span className="node-ref-title">{node.title}</span>
-          </>
-        ) : (
-          id
-        )}
-      </button>
+      <span
+        role="button"
+        tabIndex={0}
+        className={classes}
+        data-node-id={id}
+        onClick={handleClick}
+        onKeyDown={handleKeyDown}
+        {...triggerProps}
+      >
+        {content}
+      </span>
       {popover}
     </>
   );

@@ -27,20 +27,22 @@ or the default investigation when neither is set):
                              shown as RISK, red once validated)
                  [--from S1:suggests,H1:derives]   (relation defaults: S* -> suggests, H* -> derives)
   add-evidence   --title T [--id E1] [--source ..] [--summary ..] [--detail ..]
-                 [--supports H1,H5] [--refutes H2] [--ref ..]...
+                 [--supports H1,H5,A1] [--refutes H2] [--ref ..]...
   add-conclusion --title T [--id C1] [--summary ..] [--detail ..] [--ref ..]...
                  [--polarity positive|negative]   (negative renders the conclusion in red;
                                                    default positive)
                  [--from H5:root cause,H1]   (each hypothesis --concludes--> the conclusion;
                                               the optional text after ":" is the edge label)
                  Alias: conclusion
-  add-next-action --title T [--id A1] [--summary ..] [--detail ..] [--ref ..]...
+  add-next-action --title T [--id A1] [--status pending|in_progress|finished|obsolete]
+                 [--summary ..] [--detail ..] [--ref ..]...
                  [--from C1:fix PR,H3]   (each conclusion or hypothesis --proposes--> the next action;
                                           the optional text after ":" is the edge label)
                  Aliases: next-action, action
   set-status     --id H1 --status validated [--summary ..] [--detail ..] [--ref ..]... [--expected-version N]
   update-node    --id H1 [--title ..] [--summary ..] [--detail ..]
                  [--severity ..] [--source ..] [--polarity positive|negative] [--ref ..]...
+                 [--status pending|in_progress|finished|obsolete]   (next actions only)
                  [--risk | --no-risk]   (hypotheses only: mark or unmark as a RISK)
                  [--expected-version N]
   link           --source S1 --target H1 [--relation suggests|derives|supports|refutes|concludes|proposes]
@@ -149,7 +151,7 @@ const COMMANDS = {
     path: () => '/conclusions',
   },
   'add-next-action': {
-    flags: ['id', 'title', 'summary', 'detail', 'from', 'ref'],
+    flags: ['id', 'title', 'status', 'summary', 'detail', 'from', 'ref'],
     method: 'POST',
     path: () => '/next-actions',
   },
@@ -159,7 +161,7 @@ const COMMANDS = {
     path: (b) => `/hypotheses/${encodeURIComponent(take(b, 'id'))}/status`,
   },
   'update-node': {
-    flags: ['id', 'title', 'summary', 'detail', 'query', 'snippet', 'confidence', 'risk', 'no-risk', 'severity', 'source', 'polarity', 'ref', 'expected-version'],
+    flags: ['id', 'title', 'summary', 'detail', 'query', 'snippet', 'confidence', 'risk', 'no-risk', 'severity', 'source', 'polarity', 'status', 'ref', 'expected-version'],
     method: 'PATCH',
     path: (b) => `/nodes/${encodeURIComponent(take(b, 'id'))}`,
   },
@@ -331,7 +333,7 @@ function buildBody(command, flags) {
     }
     else if (name === 'ref') body.references = [...(body.references ?? []), ...value.map(parseRef)];
     else if (name === 'supports' || name === 'refutes') {
-      body.evaluations = [...(body.evaluations ?? []), ...splitList(value).map((hypothesisId) => ({ hypothesisId, relation: name }))];
+      body.evaluations = [...(body.evaluations ?? []), ...splitList(value).map((targetId) => ({ targetId, relation: name }))];
     } else if (name === 'edge-id') body.id = value;
     else body[name] = value;
   }

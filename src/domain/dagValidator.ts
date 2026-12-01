@@ -2,6 +2,7 @@ import {
   CONCLUSION_POLARITIES,
   EDGE_RELATIONS,
   HYPOTHESIS_STATUSES,
+  NEXT_ACTION_STATUSES,
   NODE_KINDS,
   STALE_REASONS,
   isEvidentialRelation,
@@ -98,20 +99,20 @@ export interface GraphValidationResult {
   errors: DagValidationError[];
 }
 
-/** Endpoint kinds of one relation; `source` lists every kind allowed upstream. */
+/** Endpoint kinds of one relation; both `source` and `target` list every kind allowed at that end. */
 export interface EdgeEndpointRule {
   source: readonly NodeKind[];
-  target: NodeKind;
+  target: readonly NodeKind[];
 }
 
 /** Allowed endpoint kinds per relation, in stored (semantic) direction. */
 export const EDGE_ENDPOINT_RULES: Readonly<Record<EdgeRelation, EdgeEndpointRule>> = {
-  suggests: { source: ['symptom'], target: 'hypothesis' },
-  derives: { source: ['hypothesis'], target: 'hypothesis' },
-  supports: { source: ['evidence'], target: 'hypothesis' },
-  refutes: { source: ['evidence'], target: 'hypothesis' },
-  concludes: { source: ['hypothesis'], target: 'conclusion' },
-  proposes: { source: ['conclusion', 'hypothesis'], target: 'next_action' },
+  suggests: { source: ['symptom'], target: ['hypothesis'] },
+  derives: { source: ['hypothesis'], target: ['hypothesis'] },
+  supports: { source: ['evidence'], target: ['hypothesis', 'next_action'] },
+  refutes: { source: ['evidence'], target: ['hypothesis', 'next_action'] },
+  concludes: { source: ['hypothesis'], target: ['conclusion'] },
+  proposes: { source: ['conclusion', 'hypothesis'], target: ['next_action'] },
 };
 
 // ── Cycle detection ──────────────────────────────────────────────────────
@@ -415,6 +416,16 @@ export function validateNode(node: GraphNode): DagValidationError[] {
       );
     }
   }
+  if (node.kind === 'next_action' && node.status !== undefined) {
+    if (!(NEXT_ACTION_STATUSES as readonly string[]).includes(node.status)) {
+      errors.push(
+        new DagValidationError('INVALID_STATUS', `Unknown next action status "${String(node.status)}" on ${node.id}`, {
+          nodeId: node.id,
+          value: node.status,
+        }),
+      );
+    }
+  }
   return errors;
 }
 
@@ -466,11 +477,11 @@ function validateEdgeShape(
   if (!sourceNode || !targetNode) return { errors, resolvable: false };
 
   const rule = EDGE_ENDPOINT_RULES[edge.relation];
-  if (!rule.source.includes(sourceNode.kind) || targetNode.kind !== rule.target) {
+  if (!rule.source.includes(sourceNode.kind) || !rule.target.includes(targetNode.kind)) {
     errors.push(
       new DagValidationError(
         'INVALID_EDGE_ENDPOINTS',
-        `"${edge.relation}" must connect ${rule.source.join(' | ')} -> ${rule.target}, ` +
+        `"${edge.relation}" must connect ${rule.source.join(' | ')} -> ${rule.target.join(' | ')}, ` +
           `got ${sourceNode.kind} ${edge.source} -> ${targetNode.kind} ${edge.target}`,
         details,
       ),

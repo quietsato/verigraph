@@ -404,6 +404,14 @@ function Workbench() {
             onResize={panels.setRightWidth}
             onResetWidth={panels.resetRightWidth}
             onCollapse={collapseRight}
+            {...(live
+              ? investigation
+                ? {
+                    investigationTitle: content(investigation.title),
+                    ...(workspaces.project ? { projectName: workspaces.project.name } : {}),
+                  }
+                : {}
+              : { investigationTitle: content(incident.title), projectName: incident.id })}
           />
         </main>
       </NodeRefProvider>

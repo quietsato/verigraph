@@ -25,6 +25,7 @@ import {
   type HypothesisGraph,
   type HypothesisNode,
   type HypothesisStatus,
+  type NextActionStatus,
   type NodeKind,
   type NodeReference,
   type Severity,
@@ -79,6 +80,8 @@ export interface NodePatch {
   source?: string;
   /** Conclusion only. */
   polarity?: ConclusionPolarity;
+  /** Next action only (hypotheses change status via `changeHypothesisStatus`). */
+  status?: NextActionStatus;
   /** Replaces the whole reference list; `[]` clears it. */
   references?: readonly NodeReference[];
 }
@@ -89,7 +92,7 @@ const PATCH_KEYS_BY_KIND: Record<NodeKind, ReadonlySet<string>> = {
   hypothesis: new Set([...COMMON_PATCH_KEYS, 'confidence', 'risk']),
   evidence: new Set([...COMMON_PATCH_KEYS, 'source']),
   conclusion: new Set([...COMMON_PATCH_KEYS, 'polarity']),
-  next_action: new Set(COMMON_PATCH_KEYS),
+  next_action: new Set([...COMMON_PATCH_KEYS, 'status']),
 };
 
 export interface HypothesisStatusChange {

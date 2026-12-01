@@ -112,6 +112,7 @@ export function validateInput(schema: JsonSchema, value: unknown, path = 'input'
 // ── Shared schema fragments ──────────────────────────────────────────────
 
 const STATUSES = ['pending', 'investigating', 'validated', 'invalidated', 'inconclusive'] as const;
+const NEXT_ACTION_STATUSES = ['pending', 'in_progress', 'finished', 'obsolete'] as const;
 const SEVERITIES = ['low', 'medium', 'high', 'critical'] as const;
 const CONCLUSION_POLARITIES = ['positive', 'negative'] as const;
 const RELATIONS = ['suggests', 'derives', 'supports', 'refutes', 'concludes', 'proposes'] as const;
@@ -145,6 +146,12 @@ const FIELDS = {
     enum: STATUSES,
     description:
       'Hypothesis lifecycle: pending (not yet examined) -> investigating -> validated | invalidated | inconclusive.',
+  } satisfies JsonSchema,
+  nextActionStatus: {
+    type: 'string',
+    enum: NEXT_ACTION_STATUSES,
+    description:
+      'Next action execution status: pending (not yet started, default) -> in_progress -> finished (done, purple badge) | obsolete (no longer needed after a premise/conclusion change, grayed out).',
   } satisfies JsonSchema,
   confidence: {
     type: 'number',
@@ -370,7 +377,7 @@ export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_add_evidence',
     description:
-      'Add an evidence node (a query result, log excerpt, experiment) and its evaluations in one atomic step. One evidence can simultaneously support some hypotheses and refute others. Cite the dashboard, doc, commit or PR you verified in references.',
+      'Add an evidence node (a query result, log excerpt, experiment, or execution proof of a next action) and its evaluations in one atomic step. One evidence can simultaneously support/refute hypotheses or document execution results of next actions. Cite the dashboard, doc, commit or PR you verified in references.',
     inputSchema: objectSchema(
       {
         id: idField('E'),
@@ -383,21 +390,36 @@ export const GRAPH_OPERATIONS = [
         references: referencesField(),
         evaluations: {
           type: 'array',
-          description: 'Hypotheses this evidence bears on.',
+          description: 'Hypotheses or next actions this evidence bears on. Provide targetId (or legacy hypothesisId) and relation.',
           items: objectSchema(
             {
-              hypothesisId: str('Existing hypothesis id.', 1),
-              relation: { type: 'string', enum: ['supports', 'refutes'], description: 'Whether the evidence supports or refutes the hypothesis.' },
+              targetId: str('Existing hypothesis or next action id, e.g. "H1" or "A1".', 1),
+              hypothesisId: str('Alias for targetId (existing hypothesis or next action id).', 1),
+              relation: {
+                type: 'string',
+                enum: ['supports', 'refutes'],
+                description: 'Whether the evidence supports (or confirms execution of) or refutes the target.',
+              },
               label: str('Optional edge label.'),
             },
-            ['hypothesisId', 'relation'],
+            ['relation'],
           ),
         },
       },
       ['title'],
     ),
     write: true,
-    run: (ctx, input) => ({ node: agentOf(ctx).addEvidence(input as unknown as AddEvidenceInput) }),
+    run: (ctx, input) => {
+      const evals = input.evaluations as Array<{ targetId?: string; hypothesisId?: string }> | undefined;
+      if (evals) {
+        evals.forEach((e, i) => {
+          if (!e.targetId && !e.hypothesisId) {
+            throw new InvalidRequestError(`input.evaluations[${i}] requires targetId or hypothesisId`);
+          }
+        });
+      }
+      return { node: agentOf(ctx).addEvidence(input as unknown as AddEvidenceInput) };
+    },
   },
   {
     name: 'verigraph_add_conclusion',
@@ -447,6 +469,7 @@ export const GRAPH_OPERATIONS = [
         summary: str('One to three sentences: what to do and why, citing the proposing node ids such as C1 or H3.'),
         detail: FIELDS.detail,
         references: referencesField(' Cite the docs or code the action relies on.'),
+        status: FIELDS.nextActionStatus,
         links: {
           type: 'array',
           description: 'Conclusions or hypotheses proposing this action; each becomes a conclusion|hypothesis --proposes--> next_action edge.',
@@ -505,7 +528,7 @@ export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_update_node',
     description:
-      'Edit content fields of an existing node without changing hypothesis status: title, summary, detail (Markdown verification details), references, legacy query/snippet (every kind, including conclusions and next actions); severity (symptoms only); source (symptoms and evidence); polarity (conclusions only); risk and optional legacy confidence (hypotheses only).',
+      'Edit content fields of an existing node without changing hypothesis status: title, summary, detail (Markdown verification details), references, legacy query/snippet (every kind, including conclusions and next actions); severity (symptoms only); source (symptoms and evidence); polarity (conclusions only); status (next actions only: pending | in_progress | finished | obsolete); risk and optional legacy confidence (hypotheses only).',
     inputSchema: objectSchema(
       {
         id: str('Node id, e.g. "H1", "S2", "E3", "C1", "A1".', 1),
@@ -519,6 +542,10 @@ export const GRAPH_OPERATIONS = [
         severity: { ...FIELDS.severity, description: 'Symptoms only.' },
         source: { ...FIELDS.source, description: `${FIELDS.source.description} Symptoms and evidence only.` },
         polarity: { ...FIELDS.polarity, description: `${FIELDS.polarity.description} Conclusions only.` },
+        status: {
+          ...FIELDS.nextActionStatus,
+          description: `${FIELDS.nextActionStatus.description} Next actions only (use verigraph_update_hypothesis_status for hypotheses).`,
+        },
         references: referencesField(' Replaces the existing list (send the full list, including sources to keep); [] clears it.'),
         expectedVersion: FIELDS.expectedVersion,
       },
@@ -543,11 +570,11 @@ export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_link_nodes',
     description:
-      'Add one directed DAG edge between existing nodes. Allowed: symptom --suggests--> hypothesis, hypothesis --derives--> hypothesis, evidence --supports|refutes--> hypothesis, hypothesis --concludes--> conclusion, conclusion|hypothesis --proposes--> next_action. Edges that would create a cycle are rejected with the offending cyclePath.',
+      'Add one directed DAG edge between existing nodes. Allowed: symptom --suggests--> hypothesis, hypothesis --derives--> hypothesis, evidence --supports|refutes--> hypothesis | next_action, hypothesis --concludes--> conclusion, conclusion|hypothesis --proposes--> next_action. Edges that would create a cycle are rejected with the offending cyclePath.',
     inputSchema: objectSchema(
       {
         source: str('Upstream node id.', 1),
-        target: str('Downstream node id: a hypothesis, a conclusion for "concludes", or a next action for "proposes".', 1),
+        target: str('Downstream node id: a hypothesis, a conclusion for "concludes", or a next action for "proposes" / "supports" / "refutes".', 1),
         relation: {
           type: 'string',
           enum: RELATIONS,

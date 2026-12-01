@@ -1,5 +1,5 @@
 import type { InvestigationPhase } from '../agent/scenarioRunner';
-import type { EdgeRelation, HypothesisStatus, NodeKind, Severity, StaleReason } from '../domain/types';
+import type { EdgeRelation, HypothesisStatus, NextActionStatus, NodeKind, Severity, StaleReason } from '../domain/types';
 import type { InvestigationStatus } from '../domain/workspace';
 import type { StreamConnection } from '../sse/useGraphStream';
 import type { StreamMode } from '../sse/streamMode';
@@ -23,6 +23,7 @@ export interface Messages {
   riskLabel: string;
   kindPlural: Record<NodeKind, string>;
   status: Record<HypothesisStatus, string>;
+  actionStatus: Record<NextActionStatus, string>;
   severity: Record<Severity, string>;
   relation: Record<EdgeRelation, string>;
   /** Label for a `concludes` edge whose source hypothesis is `invalidated` (ruled-out confirmation). */
@@ -238,8 +239,13 @@ export interface Messages {
       title: string;
       empty: string;
     };
-    incoming: (n: number) => string;
-    outgoing: (n: number) => string;
+    /** Bottom section of the node inspector: neighbours grouped by relation and direction. */
+    relatedNodes: string;
+    /** Group heading per relation, seen from the selected node: `in` for incoming edges, `out` for outgoing. */
+    relatedGroup: { in: Record<EdgeRelation, string>; out: Record<EdgeRelation, string> };
+    /** Toggle that expands the node-kind and status counts under the overview stats strip. */
+    breakdown: string;
+    symptoms: string;
     none: string;
     createdBy: (label: string) => string;
     updatedBy: (label: string) => string;
@@ -326,6 +332,12 @@ const en: Messages = {
     validated: 'Validated',
     invalidated: 'Invalidated',
     inconclusive: 'Inconclusive',
+  },
+  actionStatus: {
+    pending: 'Pending',
+    in_progress: 'In progress',
+    finished: 'Finished',
+    obsolete: 'Obsolete',
   },
   severity: { low: 'LOW', medium: 'MED', high: 'HIGH', critical: 'CRIT' },
   relation: {
@@ -566,8 +578,27 @@ const en: Messages = {
       title: 'Verification details',
       empty: 'No verification details yet.',
     },
-    incoming: (n) => `Incoming (${n})`,
-    outgoing: (n) => `Outgoing (${n})`,
+    relatedNodes: 'Related nodes',
+    relatedGroup: {
+      in: {
+        supports: 'Supported by',
+        refutes: 'Refuted by',
+        suggests: 'Suggested by',
+        derives: 'Derived from',
+        concludes: 'Concluded from',
+        proposes: 'Proposed by',
+      },
+      out: {
+        supports: 'Supports',
+        refutes: 'Refutes',
+        suggests: 'Suggests',
+        derives: 'Derives',
+        concludes: 'Concludes',
+        proposes: 'Proposes',
+      },
+    },
+    breakdown: 'Breakdown',
+    symptoms: 'Symptoms',
     none: 'None',
     createdBy: (label) => `Created by ${label}`,
     updatedBy: (label) => `Updated by ${label}`,
@@ -653,6 +684,12 @@ const ja: Messages = {
     validated: '立証済み',
     invalidated: '棄却',
     inconclusive: '判断保留',
+  },
+  actionStatus: {
+    pending: '未実施',
+    in_progress: '実施中',
+    finished: '実施済み',
+    obsolete: '不要',
   },
   severity: { low: '低', medium: '中', high: '高', critical: '重大' },
   relation: { suggests: '示唆', derives: '派生', supports: '支持', refutes: '反証', concludes: '結論づけ', proposes: '提案' },
@@ -886,8 +923,27 @@ const ja: Messages = {
       title: '検証詳細',
       empty: '検証詳細（クエリ・ログ・画像等）は未登録です。',
     },
-    incoming: (n) => `入力エッジ (${n})`,
-    outgoing: (n) => `出力エッジ (${n})`,
+    relatedNodes: '関連ノード',
+    relatedGroup: {
+      in: {
+        supports: '支持元',
+        refutes: '反証元',
+        suggests: '示唆元',
+        derives: '派生元',
+        concludes: '結論の根拠',
+        proposes: '提案元',
+      },
+      out: {
+        supports: '支持先',
+        refutes: '反証先',
+        suggests: '示唆先',
+        derives: '派生先',
+        concludes: '導いた結論',
+        proposes: '提案先',
+      },
+    },
+    breakdown: '内訳',
+    symptoms: '事象',
     none: 'なし',
     createdBy: (label) => `作成: ${label}`,
     updatedBy: (label) => `更新: ${label}`,

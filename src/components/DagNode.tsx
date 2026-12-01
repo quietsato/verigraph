@@ -1,11 +1,21 @@
 import { createContext, memo, useContext, type MouseEvent } from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import { RefreshCw } from 'lucide-react';
-import { isNegativeConclusion, isRiskHypothesis, type GraphNode, type HypothesisNode, type NodeStaleInfo, type Severity } from '../domain/types';
+import {
+  isNegativeConclusion,
+  isRiskHypothesis,
+  nextActionStatus,
+  type GraphNode,
+  type HypothesisNode,
+  type NextActionStatus,
+  type NodeStaleInfo,
+  type Severity,
+} from '../domain/types';
 import { HANDLE_IDS, type LayoutDirection } from '../graph/direction';
 import type { AttachedEvidence } from '../graph/evidence';
 import type { EvidenceCounts } from '../graph/filter';
 import { useI18n } from '../i18n/I18nContext';
+import { MarkdownSummary } from './MarkdownSummary';
 import { nodeIcon, nodeKindLabel, nodeSource } from './presentation';
 
 export interface EvidenceInteraction {
@@ -56,6 +66,17 @@ export function StatusBadge({ status, risk = false }: { status: HypothesisNode['
     <span className={`status-badge status-${status}${risk ? ' is-risk' : ''}`}>
       <span className="status-dot" />
       {t.status[status]}
+    </span>
+  );
+}
+
+/** Execution status badge for a next action (`finished` renders as a violet pill, `obsolete` muted). */
+export function ActionStatusBadge({ status }: { status: NextActionStatus }) {
+  const { t } = useI18n();
+  return (
+    <span className={`status-badge action-status-${status}`}>
+      <span className="status-dot" />
+      {t.actionStatus[status]}
     </span>
   );
 }
@@ -188,6 +209,7 @@ function DagNodeComponent({ data, selected }: NodeProps<DagFlowNode>) {
     'dag-node',
     `kind-${node.kind}`,
     node.kind === 'hypothesis' ? `status-${node.status}` : '',
+    node.kind === 'next_action' ? `action-status-${nextActionStatus(node)}` : '',
     node.kind === 'symptom' && node.severity ? `severity-${node.severity}` : '',
     isNegativeConclusion(node) ? 'polarity-negative' : '',
     isRiskHypothesis(node) ? 'is-risk' : '',
@@ -230,6 +252,7 @@ function DagNodeComponent({ data, selected }: NodeProps<DagFlowNode>) {
         {node.stale && <OutdatedPill stale={node.stale} />}
         {node.kind === 'symptom' && node.severity && <SeverityBadge severity={node.severity} />}
         {node.kind === 'hypothesis' && <StatusBadge status={node.status} risk={isRiskHypothesis(node)} />}
+        {node.kind === 'next_action' && <ActionStatusBadge status={nextActionStatus(node)} />}
       </div>
 
       {/* The hover preview shows the full title and summary, so no native tooltip here. */}
@@ -237,7 +260,8 @@ function DagNodeComponent({ data, selected }: NodeProps<DagFlowNode>) {
 
       {node.kind === 'conclusion' || node.kind === 'next_action' ? (
         // Conclusions and next actions are the takeaways, so they read right on the canvas.
-        node.summary && <p className="dag-node-summary">{node.summary}</p>
+        // Compact Markdown keeps `**bold**`, `code` and links readable without leaking raw syntax.
+        node.summary && <MarkdownSummary text={node.summary} variant="compact" className="dag-node-summary" />
       ) : (
         <div className="dag-node-footer">
           {node.kind === 'hypothesis' ? (

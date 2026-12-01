@@ -1,10 +1,15 @@
-import { createElement } from 'react';
+import { createElement, type ReactNode } from 'react';
+import { ReactFlowProvider, type NodeProps } from '@xyflow/react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { GraphNode, HypothesisGraph } from '../../domain/types';
+import { I18nProvider } from '../../i18n/I18nContext';
+import { DagNode, type DagFlowNode } from '../DagNode';
 import { MarkdownSummary } from '../MarkdownSummary';
 import { NodeRefProvider } from '../NodeRefContext';
+import { NodeRefTag } from '../NodeRefTag';
 import { parseInline, parseMarkdown, sanitizeHref, sanitizeImageSrc } from '../markdown';
+import { tokenizeNodeRefs } from '../nodeRefs';
 import { appendMarkdownBlock, composeVerificationDetail, insertMarkdownAt } from '../verificationDetail';
 
 const TS = '2026-01-01T00:00:00Z';
@@ -16,27 +21,35 @@ function node(id: string): GraphNode {
   return { id, kind: id.startsWith('S') ? 'symptom' : 'evidence', title: id, createdAt: TS, updatedAt: TS };
 }
 
-const IDS = ['S1', 'H1', 'H2', 'H5', 'E1'];
+/** A hypothesis whose title differs from its ID, so inline tags render the title too. */
+const TITLED: GraphNode = {
+  id: 'H9',
+  kind: 'hypothesis',
+  title: '接続プールの枯渇',
+  status: 'pending',
+  confidence: 30,
+  createdAt: TS,
+  updatedAt: TS,
+};
+
+const IDS = ['S1', 'H1', 'H2', 'H5', 'E1', 'H9'];
 const graph: HypothesisGraph = {
-  nodes: Object.fromEntries(IDS.map((id) => [id, node(id)])),
+  nodes: { ...Object.fromEntries(IDS.map((id) => [id, node(id)])), H9: TITLED },
   edges: {},
   version: 1,
 };
 
-function render(text: string, variant: 'block' | 'compact' = 'block'): string {
-  return renderToStaticMarkup(
-    createElement(NodeRefProvider, {
-      graph,
-      visibleIds: new Set(IDS),
-      jumpTo: () => {},
-      children: createElement(MarkdownSummary, { text, placement: 'left', variant }),
-    }),
-  );
+function withRefs(children: ReactNode): string {
+  return renderToStaticMarkup(createElement(NodeRefProvider, { graph, visibleIds: new Set(IDS), jumpTo: () => {}, children }));
 }
 
-/** IDs rendered as `NodeRefTag` buttons, in document order. */
+function render(text: string, variant: 'block' | 'compact' = 'block'): string {
+  return withRefs(createElement(MarkdownSummary, { text, placement: 'left', variant }));
+}
+
+/** IDs rendered as `NodeRefTag`s (inline `<span role="button">` or pill `<button>`), in document order. */
 const tags = (html: string) =>
-  [...html.matchAll(/<button[^>]*class="node-ref-tag[^"]*"[^>]*data-node-id="([^"]+)"[^>]*>/g)].map((m) => m[1]);
+  [...html.matchAll(/<(?:button|span)[^>]*class="node-ref-tag[^"]*"[^>]*data-node-id="([^"]+)"[^>]*>/g)].map((m) => m[1]);
 
 describe('parseMarkdown', () => {
   it('parses headings, paragraphs, lists, quotes, code and rules', () => {
@@ -202,7 +215,9 @@ describe('MarkdownSummary', () => {
   it('opens previews to the left inside the Inspector', () => {
     // The popover only mounts on hover, so check the tag itself renders as a focusable button.
     const html = render('H5');
-    expect(html).toMatch(/<button type="button" class="node-ref-tag variant-inline kind-hypothesis[^"]*" data-node-id="H5">H5<\/button>/);
+    expect(html).toMatch(
+      /<span role="button" tabindex="0" class="node-ref-tag variant-inline kind-hypothesis[^"]*" data-node-id="H5">H5<\/span>/,
+    );
   });
 
   it('keeps node IDs literal inside inline code and fenced code', () => {
@@ -380,5 +395,76 @@ describe('composeVerificationDetail', () => {
     expect(appendMarkdownBlock('', '![a](u)')).toBe('![a](u)');
     expect(insertMarkdownAt('abcdef', 3, 3, '![a](u)')).toEqual({ text: 'abc\n\n![a](u)\ndef', caret: 13 });
     expect(insertMarkdownAt('', 0, 0, '![a](u)')).toEqual({ text: '\n![a](u)\n', caret: 9 });
+  });
+});
+
+describe('inline node links', () => {
+  it('renders inline tags as wrappable `<span role="button">` with the title, and pills as `<button>`', () => {
+    const html = render('原因は H9 と見られる');
+    expect(html).toMatch(
+      /<span role="button" tabindex="0" class="node-ref-tag variant-inline kind-hypothesis status-pending has-title" data-node-id="H9"><span class="node-ref-id">H9<\/span><span class="node-ref-title">接続プールの枯渇<\/span><\/span>/,
+    );
+    expect(html).not.toContain('<button');
+
+    const pill = withRefs(createElement(NodeRefTag, { id: 'H9', variant: 'pill' }));
+    expect(pill).toMatch(/^<button type="button" class="node-ref-tag variant-pill kind-hypothesis[^"]*" data-node-id="H9">H9<\/button>$/);
+  });
+
+  it('turns paragraph, list continuation and trailing-backslash newlines into `<br/>`', () => {
+    expect(render('一行目\n二行目')).toContain('<p>一行目<br/>二行目</p>');
+    expect(render('- 項目\n  続き')).toContain('<li>項目<br/>続き</li>');
+    const html = render('一行目\\\n二行目');
+    expect(html).toContain('<p>一行目<br/>二行目</p>');
+    expect(html).not.toContain('\\');
+    expect(parseInline('a\\\nb')).toEqual([{ type: 'text', text: 'a' }, { type: 'break' }, { type: 'text', text: 'b' }]);
+  });
+
+  it('renders `[H1]` as a tag without brackets but keeps unknown `[Z99]` literal', () => {
+    const html = render('根拠は [H1] と [Z99]、[TODO]');
+    expect(tags(html)).toEqual(['H1']);
+    expect(html).not.toContain('[H1]');
+    expect(html).not.toMatch(/\[<span/);
+    expect(html).toContain('[Z99]');
+    expect(html).toContain('[TODO]');
+    expect(tokenizeNodeRefs('[H1][E1] と [H1](x)', ['H1', 'E1'])).toEqual([
+      { type: 'ref', id: 'H1' },
+      { type: 'ref', id: 'E1' },
+      { type: 'text', text: ' と [' },
+      { type: 'ref', id: 'H1' },
+      { type: 'text', text: '](x)' },
+    ]);
+  });
+
+  it('joins compact lines without spaces in Japanese but keeps spaces between Latin words', () => {
+    const text = (html: string) => html.replace(/<[^>]+>/g, '');
+    expect(text(render('原因は\nH1', 'compact'))).toBe('原因はH1');
+    expect(text(render('一行目\n二行目', 'compact'))).toBe('一行目二行目');
+    expect(text(render('root\ncause', 'compact'))).toBe('root cause');
+    expect(text(render('段落一。\n\n段落二', 'compact'))).toBe('段落一。段落二');
+    expect(text(render('first\n\nsecond', 'compact'))).toBe('first second');
+    expect(text(render('- 項目一\n- 項目二', 'compact'))).toBe('• 項目一 • 項目二');
+  });
+});
+
+describe('DagNode summary', () => {
+  it('renders the card summary as compact Markdown without raw syntax', () => {
+    const conclusion: GraphNode = {
+      id: 'C1',
+      kind: 'conclusion',
+      title: '結論',
+      summary: '**太字** と `code` と [docs](https://example.com)',
+      createdAt: TS,
+      updatedAt: TS,
+    };
+    const data: DagFlowNode['data'] = { node: conclusion, direction: 'RIGHT', related: false };
+    const props = { id: 'C1', data, selected: false } as unknown as NodeProps<DagFlowNode>;
+    const html = renderToStaticMarkup(
+      createElement(I18nProvider, { initialLocale: 'ja', children: createElement(ReactFlowProvider, null, createElement(DagNode, props)) }),
+    );
+    expect(html).toContain('class="md-summary md-compact dag-node-summary"');
+    expect(html).toContain('<strong>太字</strong>');
+    expect(html).toContain('<code class="inline-code">code</code>');
+    expect(html).not.toContain('**');
+    expect(html).not.toContain('](https://');
   });
 });

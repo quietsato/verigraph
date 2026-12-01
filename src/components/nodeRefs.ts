@@ -22,7 +22,13 @@ export function createNodeRefPattern(nodeIds: Iterable<string>): RegExp | null {
   return new RegExp(`(?<![${WORD_CHAR}])(?:${alternation})(?![${WORD_CHAR}])`, 'g');
 }
 
-/** Splits `text` into plain text and node-ID mentions. Pure; safe to call on every render. */
+/**
+ * Splits `text` into plain text and node-ID mentions. Pure; safe to call on every render.
+ *
+ * A mention written as `[H1]` drops its brackets, since the tag itself marks the
+ * reference. Brackets stay when the ID is unknown (`[Z99]` is never matched) or
+ * when `(` follows, which would read as a Markdown link.
+ */
 export function tokenizeNodeRefs(text: string, nodeIds: Iterable<string>): NodeRefToken[] {
   const pattern = createNodeRefPattern(nodeIds);
   if (!pattern || text.length === 0) return text.length === 0 ? [] : [{ type: 'text', text }];
@@ -30,10 +36,16 @@ export function tokenizeNodeRefs(text: string, nodeIds: Iterable<string>): NodeR
   const tokens: NodeRefToken[] = [];
   let cursor = 0;
   for (const match of text.matchAll(pattern)) {
-    const start = match.index;
+    let start = match.index;
+    let end = start + match[0].length;
+    if (start < cursor) continue;
+    if (start > cursor && text[start - 1] === '[' && text[end] === ']' && text[end + 1] !== '(') {
+      start -= 1;
+      end += 1;
+    }
     if (start > cursor) tokens.push({ type: 'text', text: text.slice(cursor, start) });
     tokens.push({ type: 'ref', id: match[0] });
-    cursor = start + match[0].length;
+    cursor = end;
   }
   if (cursor < text.length) tokens.push({ type: 'text', text: text.slice(cursor) });
   return tokens;

@@ -31,6 +31,20 @@ describe('partitionEvidence', () => {
     expect(Object.keys(attachments)).toHaveLength(0);
     expect(cards).toHaveLength(visible.nodes.length);
   });
+
+  it('folds execution evidence into next_action cards as attached rows', () => {
+    const TS = '2026-12-01T00:00:00Z';
+    const nextAction = { id: 'A1', kind: 'next_action' as const, title: 'Ship PR', status: 'finished' as const, createdAt: TS, updatedAt: TS };
+    const proof = { id: 'E9', kind: 'evidence' as const, title: 'PR #64 merged and verified', createdAt: TS, updatedAt: TS };
+    const link = { id: 'E9-supports-A1', source: 'E9', target: 'A1', relation: 'supports' as const, createdAt: TS };
+    const { nodes: cards, edges: flow, attachments, hostsByEvidence } = partitionEvidence([nextAction, proof], [link]);
+    expect(cards.map((n) => n.id)).toEqual(['A1']);
+    expect(flow).toEqual([]);
+    expect(hostsByEvidence.E9).toEqual(['A1']);
+    expect(attachments.A1).toEqual([
+      expect.objectContaining({ evidence: proof, relation: 'supports', edgeId: 'E9-supports-A1', hostCount: 1 }),
+    ]);
+  });
 });
 
 describe('evidence counts', () => {

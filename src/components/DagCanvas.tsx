@@ -46,6 +46,7 @@ import {
   isInconclusiveConclusionEdge,
   isInconclusiveOutgoingEdge,
   isNegativeConclusionEdge,
+  isObsoleteNextActionEdge,
   isRuledOutConclusionEdge,
   isValidatedRiskConclusionEdge,
   minimapColor,
@@ -312,7 +313,9 @@ export function DagCanvas({
           pulse: pulse?.id === node.id ? pulse.nonce : undefined,
           ...(node.kind === 'hypothesis'
             ? { evidence: evidenceCountsOf(evidenceCounts, node.id), attached: layout.attachments[node.id] }
-            : {}),
+            : node.kind === 'next_action' && layout.attachments[node.id]
+              ? { attached: layout.attachments[node.id] }
+              : {}),
         },
       };
     });
@@ -330,17 +333,20 @@ export function DagCanvas({
       const ruledOut = isRuledOutConclusionEdge(edge, sourceNode);
       const inconclusive = isInconclusiveOutgoingEdge(edge, sourceNode);
       const inconclusiveConcludes = isInconclusiveConclusionEdge(edge, sourceNode);
+      const obsoleteTarget = isObsoleteNextActionEdge(edge, nodeById.get(edge.target));
       // Violet (inconclusive) wins over rose so the uncertainty warning is never lost.
       // A confirmed risk drives its conclusion in rose even when the conclusion omits `polarity`.
       const negativeTarget =
         !inconclusive &&
         (isNegativeConclusionEdge(edge, nodeById.get(edge.target)) || isValidatedRiskConclusionEdge(edge, sourceNode));
-      const color = inconclusive
-        ? palette.inconclusiveEdge
-        : negativeTarget
-          ? palette.negativeConclusion
-          : palette.relation[edge.relation];
-      const dashed = meta.dashed || ruledOut || inconclusive;
+      const color = obsoleteTarget
+        ? palette.relation.derives
+        : inconclusive
+          ? palette.inconclusiveEdge
+          : negativeTarget
+            ? palette.negativeConclusion
+            : palette.relation[edge.relation];
+      const dashed = meta.dashed || ruledOut || inconclusive || obsoleteTarget;
       const { from, to } = flowEndpoints(edge);
       const touchesSelection = selectedId !== null && (edge.source === selectedId || edge.target === selectedId);
       const dimmed = selectedId !== null && !touchesSelection;
@@ -349,10 +355,11 @@ export function DagCanvas({
       const signal = isEvidential(edge.relation);
       // `concludes` and `proposes` are forward flow (arrowhead) but keep their
       // signal color: emerald and violet, violet when leaving an inconclusive
-      // hypothesis, or rose when entering a negative conclusion or leaving a validated risk.
+      // hypothesis, rose when entering a negative conclusion or leaving a validated risk,
+      // or muted slate dashed when pointing to an obsolete next action.
       const concludes = edge.relation === 'concludes';
-      const proposes = edge.relation === 'proposes';
-      const colored = signal || concludes || proposes || inconclusive;
+      const proposes = edge.relation === 'proposes' && !obsoleteTarget;
+      const colored = !obsoleteTarget && (signal || concludes || proposes || inconclusive);
       const emphasizedLabel = ruledOut || inconclusiveConcludes;
       const stroke = touchesSelection && !colored ? palette.edgeHighlight : color;
       // Evidential edges carry no direction of flow, so they end in quiet dots

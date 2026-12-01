@@ -1,10 +1,10 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import {
-  ArrowLeft,
-  ArrowRight,
+  ChevronDown,
   EyeOff,
   Link2,
   MousePointerClick,
+  Network,
   PanelRightClose,
   Pencil,
   RefreshCw,
@@ -18,18 +18,22 @@ import {
   isNegativeConclusion,
   isNextAction,
   isRiskHypothesis,
+  nextActionStatus,
   type ConclusionNode,
+  type EdgeRelation,
   type GraphEdge,
   type GraphNode,
   type HypothesisGraph,
   type HypothesisNode,
   type HypothesisStatus,
   type NextActionNode,
+  type NodeStaleInfo,
+  type SymptomNode,
 } from '../domain/types';
 import type { GraphEvent } from '../domain/events';
 import type { ActorMeta } from '../domain/workspace';
 import { actorLabel, computeEvidenceCounts, evidenceCountsOf, type EvidenceCounts, type GraphStats } from '../graph/filter';
-import { EvidenceCountPills, SeverityBadge, StatusBadge } from './DagNode';
+import { ActionStatusBadge, EvidenceCountPills, SeverityBadge, StatusBadge } from './DagNode';
 import { EventLog } from './EventLog';
 import { InlineRenameForm } from './InlineRenameForm';
 import { useI18n } from '../i18n/I18nContext';
@@ -51,6 +55,7 @@ import { MarkdownSummary } from './MarkdownSummary';
 import { ReferenceList } from './ReferenceList';
 import { PanelResizeHandle } from './PanelResizeHandle';
 import { VerificationDetailSection } from './VerificationDetailSection';
+import { composeVerificationDetail } from './verificationDetail';
 
 export { composeVerificationDetail } from './verificationDetail';
 
@@ -83,6 +88,10 @@ interface InspectorPanelProps {
   onResize: (width: number, commit: boolean) => void;
   onResetWidth: () => void;
   onCollapse: () => void;
+  /** Shown as the overview header when nothing is selected. */
+  investigationTitle?: string;
+  /** Eyebrow above `investigationTitle`. */
+  projectName?: string;
 }
 
 /** The right side panel: node details, plus the event stream as a second tab while streaming. */
@@ -101,6 +110,8 @@ export function InspectorPanel({
   onResize,
   onResetWidth,
   onCollapse,
+  investigationTitle,
+  projectName,
 }: InspectorPanelProps) {
   const { t } = useI18n();
   const { jumpTo } = useNodeRefs();
@@ -184,16 +195,18 @@ export function InspectorPanel({
               graph={graph}
               node={node}
               hidden={!visibleIds.has(node.id)}
-              visibleIds={visibleIds}
               onSelect={onSelect}
               {...(onRenameNode ? { onRename: onRenameNode } : {})}
             />
           ) : (
             <>
-              <GraphSummary stats={stats} />
+              {investigationTitle && <OverviewHeader title={investigationTitle} projectName={projectName} />}
+              <StatsStrip stats={stats} />
+              <NeedsReview nodes={listStaleNodes(graph)} visibleIds={visibleIds} />
               <KeyTakeaways kind="conclusion" nodes={listConclusions(graph)} visibleIds={visibleIds} />
               <KeyTakeaways kind="next_action" nodes={listNextActions(graph)} visibleIds={visibleIds} />
               <KeyHypotheses graph={graph} visibleIds={visibleIds} />
+              <Symptoms nodes={listSymptoms(graph)} visibleIds={visibleIds} />
               <EmptyState />
             </>
           )}
@@ -371,11 +384,12 @@ function TakeawayRow({ node, cls, hidden }: { node: ConclusionNode | NextActionN
   const { jumpTo } = useNodeRefs();
   const { triggerProps, popover, close } = useNodePreview(node.id, 'left');
   const negative = isNegativeConclusion(node);
+  const actionStatus = node.kind === 'next_action' ? nextActionStatus(node) : null;
   return (
     <>
       <button
         type="button"
-        className={`${cls}${negative ? ' polarity-negative' : ''}${hidden ? ' is-hidden' : ''}`}
+        className={`${cls}${negative ? ' polarity-negative' : ''}${actionStatus ? ` action-status-${actionStatus}` : ''}${hidden ? ' is-hidden' : ''}`}
         onClick={() => {
           close();
           jumpTo(node.id);
@@ -383,62 +397,168 @@ function TakeawayRow({ node, cls, hidden }: { node: ConclusionNode | NextActionN
         {...triggerProps}
       >
         <span className={`${cls}-head`}>
-          <span className={`node-ref-tag variant-inline kind-${node.kind}${negative ? ' polarity-negative' : ''}`}>{node.id}</span>
+          <span
+            className={`node-ref-tag variant-inline kind-${node.kind}${negative ? ' polarity-negative' : ''}${actionStatus ? ` action-status-${actionStatus}` : ''}`}
+          >
+            {node.id}
+          </span>
           <span className={`${cls}-title`}>{node.title}</span>
+          {actionStatus && <ActionStatusBadge status={actionStatus} />}
         </span>
-        {node.summary && <span className={`${cls}-summary`}>{node.summary}</span>}
+        {node.summary && <MarkdownSummary text={node.summary} variant="compact" className={`${cls}-summary`} />}
       </button>
       {popover}
     </>
   );
 }
 
-function GraphSummary({ stats }: { stats: GraphStats }) {
+/** Project eyebrow and investigation title atop the overview. */
+function OverviewHeader({ title, projectName }: { title: string; projectName: string | undefined }) {
+  return (
+    <header className="overview-header">
+      {projectName && <span className="overview-project">{projectName}</span>}
+      <h2 className="overview-title" title={title}>
+        {title}
+      </h2>
+    </header>
+  );
+}
+
+/**
+ * One slim row of totals and the hypothesis status bar. The per-kind and
+ * per-status counts stay folded under the breakdown toggle, since the filter
+ * bar already shows them.
+ */
+function StatsStrip({ stats }: { stats: GraphStats }) {
   const { t } = useI18n();
   const total = NODE_KINDS.reduce((sum, k) => sum + stats.kinds[k], 0);
   const hypotheses = stats.kinds.hypothesis || 1;
   return (
-    <section className="graph-summary" aria-label={t.inspector.overview}>
-      <h3 className="panel-eyebrow">{t.inspector.overview}</h3>
-      <div className="summary-stats">
-        <Stat label={t.inspector.nodes} value={total} total />
-        {NODE_KINDS.map((k) => (
-          <Stat key={k} label={t.kindPlural[k]} value={stats.kinds[k]} />
-        ))}
-        <Stat label={t.inspector.edges} value={stats.edges} />
-      </div>
-      <div className="status-distribution" aria-label={t.inspector.distribution}>
-        {HYPOTHESIS_STATUSES.map((s) =>
-          stats.statuses[s] > 0 ? (
-            <span
-              key={s}
-              className={`status-segment status-${s}`}
-              style={{ flexGrow: stats.statuses[s] / hypotheses }}
-              title={`${t.status[s]}: ${stats.statuses[s]}`}
-            />
-          ) : null,
-        )}
-      </div>
-      <ul className="status-key">
-        {HYPOTHESIS_STATUSES.map((s) => (
-          <li key={s} className={`status-${s}`}>
-            <span className="status-dot" />
-            {t.status[s]}
-            <span className="status-key-count">{stats.statuses[s]}</span>
-          </li>
-        ))}
-      </ul>
+    <section className="stats-overview" aria-label={t.inspector.overview}>
+      <details className="stats-strip-details">
+        <summary className="stats-strip">
+          <span className="stats-strip-counts">
+            <b>{total}</b> {t.inspector.nodes} · <b>{stats.edges}</b> {t.inspector.edges}
+          </span>
+          <span className="status-distribution" role="img" aria-label={t.inspector.distribution}>
+            {HYPOTHESIS_STATUSES.map((s) =>
+              stats.statuses[s] > 0 ? (
+                <span
+                  key={s}
+                  className={`status-segment status-${s}`}
+                  style={{ flexGrow: stats.statuses[s] / hypotheses }}
+                  title={`${t.status[s]}: ${stats.statuses[s]}`}
+                />
+              ) : null,
+            )}
+          </span>
+          <span className="stats-strip-toggle">
+            {t.inspector.breakdown}
+            <ChevronDown size={12} aria-hidden />
+          </span>
+        </summary>
+        <div className="stats-breakdown">
+          <ul className="stats-pills" aria-label={t.inspector.nodes}>
+            {NODE_KINDS.map((k) => (
+              <li key={k} className={`stats-pill kind-${k}`}>
+                {t.kindPlural[k]}
+                <span className="stats-pill-count">{stats.kinds[k]}</span>
+              </li>
+            ))}
+          </ul>
+          <ul className="stats-pills" aria-label={t.inspector.distribution}>
+            {HYPOTHESIS_STATUSES.map((s) => (
+              <li key={s} className={`stats-pill status-${s}`}>
+                <span className="status-dot" aria-hidden />
+                {t.status[s]}
+                <span className="stats-pill-count">{stats.statuses[s]}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </details>
     </section>
   );
 }
 
-/** `total` spans the full row, so the per-kind and edge tiles below form a clean grid. */
-function Stat({ label, value, total = false }: { label: string; value: number; total?: boolean }) {
+/** Nodes awaiting re-verification after an upstream premise change, above the takeaways. */
+function NeedsReview({ nodes, visibleIds }: { nodes: readonly GraphNode[]; visibleIds: ReadonlySet<string> }) {
+  const { t } = useI18n();
+  const { jumpTo } = useNodeRefs();
+  if (nodes.length === 0) return null;
   return (
-    <div className={`stat${total ? ' is-total' : ''}`}>
-      <span className="stat-value">{value}</span>
-      <span className="stat-label">{label}</span>
-    </div>
+    <section className="needs-review" aria-label={t.stale.sectionTitle}>
+      <h3 className="panel-eyebrow">
+        <RefreshCw size={11} />
+        {t.stale.sectionTitle}
+        <span className="needs-review-count">{nodes.length}</span>
+      </h3>
+      <ol className="needs-review-list">
+        {nodes.map((node) => (
+          <li key={node.id} className={`needs-review-row${visibleIds.has(node.id) ? '' : ' is-hidden'}`}>
+            <NodeRefTag id={node.id} placement="left" />
+            <button type="button" className="needs-review-title" title={node.title} onClick={() => jumpTo(node.id)}>
+              {node.title}
+            </button>
+            {node.stale && node.stale.fromNodeIds.length > 0 && (
+              <span className="needs-review-from">{t.stale.fromNodes(node.stale.fromNodeIds.join(', '))}</span>
+            )}
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+/** Symptom nodes in id order (`S1`, `S2`, ...). */
+export function listSymptoms(graph: HypothesisGraph): SymptomNode[] {
+  return Object.values(graph.nodes)
+    .filter((n): n is SymptomNode => n.kind === 'symptom')
+    .sort(byNumericId);
+}
+
+/** The observed problems, so an investigation that has only just started still shows what it is about. */
+function Symptoms({ nodes, visibleIds }: { nodes: readonly SymptomNode[]; visibleIds: ReadonlySet<string> }) {
+  const { t } = useI18n();
+  if (nodes.length === 0) return null;
+  const Icon = KIND_META.symptom.icon;
+  return (
+    <section className="key-symptoms" aria-label={t.inspector.symptoms}>
+      <h3 className="panel-eyebrow">
+        <Icon size={11} />
+        {t.inspector.symptoms}
+      </h3>
+      <ol className="key-symptom-list">
+        {nodes.map((node) => (
+          <li key={node.id}>
+            <SymptomRow node={node} hidden={!visibleIds.has(node.id)} />
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function SymptomRow({ node, hidden }: { node: SymptomNode; hidden: boolean }) {
+  const { jumpTo } = useNodeRefs();
+  const { triggerProps, popover, close } = useNodePreview(node.id, 'left');
+  return (
+    <>
+      <button
+        type="button"
+        className={`key-symptom${hidden ? ' is-hidden' : ''}`}
+        onClick={() => {
+          close();
+          jumpTo(node.id);
+        }}
+        {...triggerProps}
+      >
+        <span className="node-ref-tag variant-inline kind-symptom">{node.id}</span>
+        <span className="key-symptom-title">{node.title}</span>
+        {node.severity && <SeverityBadge severity={node.severity} />}
+      </button>
+      {popover}
+    </>
   );
 }
 
@@ -458,18 +578,21 @@ interface NodeDetailsProps {
   graph: HypothesisGraph;
   node: GraphNode;
   hidden: boolean;
-  visibleIds: ReadonlySet<string>;
   onSelect: (id: string | null) => void;
   onRename?: (nodeId: string, title: string) => Promise<boolean>;
 }
 
-function NodeDetails({ graph, node, hidden, visibleIds, onSelect, onRename }: NodeDetailsProps) {
+function NodeDetails({ graph, node, hidden, onSelect, onRename }: NodeDetailsProps) {
   const { t } = useI18n();
   const Icon = nodeIcon(node);
   const allEdges = Object.values(graph.edges);
   const incoming = allEdges.filter((e) => e.target === node.id);
-  const outgoing = allEdges.filter((e) => e.source === node.id);
-  const statusClass = node.kind === 'hypothesis' ? `status-${node.status}` : '';
+  const statusClass =
+    node.kind === 'hypothesis'
+      ? `status-${node.status}`
+      : node.kind === 'next_action'
+        ? `action-status-${nextActionStatus(node)}`
+        : '';
   const source = nodeSource(node);
   const severity = node.kind === 'symptom' ? node.severity : undefined;
   const risk = isRiskHypothesis(node);
@@ -511,10 +634,21 @@ function NodeDetails({ graph, node, hidden, visibleIds, onSelect, onRename }: No
           </p>
         )}
 
+        {node.stale && <StaleBanner stale={node.stale} />}
+
         {node.kind === 'conclusion' ? (
           <ConcludedFrom graph={graph} edges={incoming} />
         ) : node.kind === 'next_action' ? (
-          <ProposedFrom graph={graph} edges={incoming} />
+          <>
+            <div className={`conclusion-card action-status-${nextActionStatus(node)}`}>
+              <div className="conclusion-row">
+                <ActionStatusBadge status={nextActionStatus(node)} />
+                <span className="conclusion-label">{t.inspector.evidenceCounts}</span>
+              </div>
+              <EvidenceCountPills counts={evidenceCountsOf(computeEvidenceCounts(graph), node.id)} size="hero" />
+            </div>
+            <ProposedFrom graph={graph} edges={incoming} />
+          </>
         ) : node.kind === 'hypothesis' ? (
           <div className={`conclusion-card status-${node.status}${risk ? ' is-risk' : ''}`}>
             <div className="conclusion-row">
@@ -544,7 +678,10 @@ function NodeDetails({ graph, node, hidden, visibleIds, onSelect, onRename }: No
         )}
       </header>
 
-      {/* 2. Sources a human can open to verify the summary above */}
+      {/* 2. How it was verified: queries, logs, tables and screenshots (detail, plus legacy query/snippet) */}
+      {composeVerificationDetail(node, t) && <VerificationDetailSection node={node} />}
+
+      {/* 3. Sources a human can open to verify the summary above */}
       <Section
         icon={<Link2 size={12} />}
         title={node.references?.length ? `${t.inspector.references} (${node.references.length})` : t.inspector.references}
@@ -553,16 +690,8 @@ function NodeDetails({ graph, node, hidden, visibleIds, onSelect, onRename }: No
         <ReferenceList references={node.references} />
       </Section>
 
-      {/* 3. Why this node exists and what supports or refutes it */}
-      <Section icon={<ArrowLeft size={12} />} title={t.inspector.incoming(incoming.length)}>
-        <EdgeList edges={incoming} graph={graph} side="source" visibleIds={visibleIds} />
-      </Section>
-      <Section icon={<ArrowRight size={12} />} title={t.inspector.outgoing(outgoing.length)}>
-        <EdgeList edges={outgoing} graph={graph} side="target" visibleIds={visibleIds} />
-      </Section>
-
-      {/* 4. How it was verified: queries, logs, tables and screenshots (detail, plus legacy query/snippet) */}
-      <VerificationDetailSection node={node} />
+      {/* 4. Neighbours not already listed in the header, grouped by relation */}
+      <RelatedNodes graph={graph} node={node} />
     </div>
   );
 }
@@ -734,123 +863,128 @@ function Section({
   );
 }
 
-function EdgeList({
-  edges,
-  graph,
-  side,
-  visibleIds,
-}: {
-  edges: GraphEdge[];
-  graph: HypothesisGraph;
-  /** Which end of each edge is the *other* node. */
-  side: 'source' | 'target';
-  visibleIds: ReadonlySet<string>;
-}) {
+/** Why the node is outdated: the reason and the upstream nodes whose change triggered it. */
+function StaleBanner({ stale }: { stale: NodeStaleInfo }) {
   const { t } = useI18n();
-  if (edges.length === 0) return <p className="muted-note">{t.inspector.none}</p>;
   return (
-    <ul className="edge-list">
-      {edges.map((edge) => {
-        const other = graph.nodes[edge[side]];
-        if (!other) return null;
-        const sourceNode = graph.nodes[edge.source];
-        const ruledOut = isRuledOutConclusionEdge(edge, sourceNode);
-        const inconclusive = isInconclusiveOutgoingEdge(edge, sourceNode);
-        // Violet (inconclusive) wins over rose so the uncertainty warning is never lost.
-        // A confirmed risk drives its conclusion in rose even when the conclusion omits `polarity`.
-        const negative =
-          !inconclusive &&
-          (isNegativeConclusionEdge(edge, graph.nodes[edge.target]) || isValidatedRiskConclusionEdge(edge, sourceNode));
-        return (
-          <li key={edge.id}>
-            <EdgeItem
-              edge={edge}
-              other={other}
-              ruledOut={ruledOut}
-              inconclusive={inconclusive}
-              negative={negative}
-              hidden={!visibleIds.has(other.id)}
-            />
-          </li>
-        );
-      })}
-    </ul>
+    <div className="stale-banner" role="status">
+      <div className="stale-banner-head">
+        <RefreshCw size={12} strokeWidth={2.5} aria-hidden />
+        <span className="stale-banner-title">{t.stale.bannerTitle}</span>
+      </div>
+      <p className="stale-banner-reason">{t.stale.reason[stale.reason]}</p>
+      {stale.fromNodeIds.length > 0 && (
+        <p className="stale-banner-from">
+          {stale.fromNodeIds.map((id) => (
+            <NodeRefTag key={id} id={id} placement="left" />
+          ))}
+        </p>
+      )}
+    </div>
   );
 }
 
-/**
- * Row accent: inconclusive outgoing edges stay violet and dashed, `concludes`
- * into a negative conclusion or out of a validated risk rose, `proposes` rows violet; otherwise hypothesis
- * shows its status, evidence its relation, conclusion emerald.
- */
-function edgeItemTone(edge: GraphEdge, other: GraphNode, inconclusive: boolean, negative: boolean): string {
-  if (inconclusive) return 'tone-inconclusive';
-  if (negative) return 'tone-negative-conclusion';
-  if (edge.relation === 'proposes') return 'tone-proposes';
-  if (other.kind === 'hypothesis') return `status-${other.status}`;
-  if (other.kind === 'conclusion') return 'tone-concludes';
-  if (other.kind === 'evidence' && (edge.relation === 'supports' || edge.relation === 'refutes')) return `tone-${edge.relation}`;
-  return '';
+const RELATION_ORDER: readonly EdgeRelation[] = ['supports', 'refutes', 'suggests', 'derives', 'concludes', 'proposes'];
+
+export type RelatedDirection = 'in' | 'out';
+
+export interface RelatedGroup {
+  relation: EdgeRelation;
+  direction: RelatedDirection;
+  edges: GraphEdge[];
 }
 
-/** A neighbour row: hover or focus previews the neighbour, click jumps to it. */
-function EdgeItem({
-  edge,
-  other,
-  ruledOut,
-  inconclusive,
-  negative,
-  hidden,
-}: {
-  edge: GraphEdge;
-  other: GraphNode;
-  ruledOut: boolean;
-  inconclusive: boolean;
-  /** `concludes` into a negative conclusion or out of a validated risk (never set together with `inconclusive`). */
-  negative: boolean;
-  hidden: boolean;
-}) {
+/**
+ * The selected node's neighbours, grouped by relation and direction in a
+ * fixed order. Edges the header already lists are left out: incoming
+ * `concludes` on a conclusion and incoming `proposes` on a next action.
+ */
+export function groupRelatedEdges(graph: HypothesisGraph, node: GraphNode): RelatedGroup[] {
+  const edges = Object.values(graph.edges);
+  const groups: RelatedGroup[] = [];
+  for (const relation of RELATION_ORDER) {
+    for (const direction of ['in', 'out'] as const) {
+      if (direction === 'in' && node.kind === 'conclusion' && relation === 'concludes') continue;
+      if (direction === 'in' && node.kind === 'next_action' && relation === 'proposes') continue;
+      const matched = edges.filter((e) =>
+        e.relation !== relation
+          ? false
+          : direction === 'in'
+            ? e.target === node.id && graph.nodes[e.source] !== undefined
+            : e.source === node.id && graph.nodes[e.target] !== undefined,
+      );
+      if (matched.length > 0) groups.push({ relation, direction, edges: matched });
+    }
+  }
+  return groups;
+}
+
+/** Collapsible neighbour list: one row of wrapping chips per relation group. Omitted when there is nothing to show. */
+function RelatedNodes({ graph, node }: { graph: HypothesisGraph; node: GraphNode }) {
   const { t } = useI18n();
-  const { jumpTo } = useNodeRefs();
-  const { triggerProps, popover, close } = useNodePreview(other.id, 'left');
-  const OtherIcon = nodeIcon(other);
-  const tone = edgeItemTone(edge, other, inconclusive, negative);
-  const otherRisk = isRiskHypothesis(other);
-  const badgeLabel = ruledOut
+  const groups = groupRelatedEdges(graph, node);
+  if (groups.length === 0) return null;
+  const total = groups.reduce((sum, g) => sum + g.edges.length, 0);
+  return (
+    <details className="inspector-section related-nodes-section" open>
+      <summary className="related-nodes-summary">
+        <span className="section-title">
+          <Network size={12} />
+          {t.inspector.relatedNodes}
+        </span>
+        <span className="related-nodes-count">{total}</span>
+        <ChevronDown size={12} className="related-nodes-chevron" aria-hidden />
+      </summary>
+      <dl className="related-groups">
+        {groups.map((group) => (
+          <div key={`${group.direction}:${group.relation}`} className={`related-group relation-${group.relation} dir-${group.direction}`}>
+            <dt className="related-group-label">{t.inspector.relatedGroup[group.direction][group.relation]}</dt>
+            <dd className="related-group-body">
+              <ul className="related-chips">
+                {group.edges.map((edge) => (
+                  <RelatedChip key={edge.id} graph={graph} edge={edge} otherId={group.direction === 'in' ? edge.source : edge.target} />
+                ))}
+              </ul>
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  );
+}
+
+/** A neighbour as a compact chip: the tag previews on hover and jumps on click; edge state and label ride along. */
+function RelatedChip({ graph, edge, otherId }: { graph: HypothesisGraph; edge: GraphEdge; otherId: string }) {
+  const { t } = useI18n();
+  const sourceNode = graph.nodes[edge.source];
+  const ruledOut = isRuledOutConclusionEdge(edge, sourceNode);
+  const inconclusive = isInconclusiveOutgoingEdge(edge, sourceNode);
+  // Violet (inconclusive) wins over rose so the uncertainty warning is never lost.
+  const negative =
+    !inconclusive && (isNegativeConclusionEdge(edge, graph.nodes[edge.target]) || isValidatedRiskConclusionEdge(edge, sourceNode));
+  const flag = ruledOut
     ? t.relationConcludesRuledOut
     : inconclusive && edge.relation === 'concludes'
       ? t.relationConcludesInconclusive
-      : t.relation[edge.relation];
+      : null;
+  const classes = [
+    'related-chip',
+    ruledOut ? 'is-ruled-out' : '',
+    inconclusive ? 'is-inconclusive' : '',
+    negative ? 'is-negative' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
   return (
-    <>
-      <button
-        type="button"
-        className={`edge-item kind-${other.kind} ${tone}${otherRisk ? ' is-risk' : ''} ${hidden ? 'is-hidden' : ''}`}
-        onClick={() => {
-          close();
-          jumpTo(other.id);
-        }}
-        {...triggerProps}
-      >
-        <span
-          className={`relation-badge relation-${edge.relation}${ruledOut ? ' is-ruled-out' : ''}${inconclusive ? ' is-inconclusive' : ''}${negative ? ' is-negative' : ''}`}
-        >
-          {badgeLabel}
+    <li className={classes}>
+      <NodeRefTag id={otherId} placement="left" showTitle className="related-chip-ref" />
+      {flag && <span className="related-chip-flag">{flag}</span>}
+      {edge.label && (
+        <span className="related-chip-label" title={edge.label}>
+          {edge.label}
         </span>
-        <span className={`edge-item-kind kind-${other.kind}`}>
-          <OtherIcon size={12} strokeWidth={2} />
-        </span>
-        <span className="edge-item-body">
-          <span className="edge-item-title">
-            <code>{other.id}</code> <span className="edge-item-name">{other.title}</span>
-          </span>
-          {edge.label && <span className="edge-item-label">“{edge.label}”</span>}
-        </span>
-        {other.kind === 'hypothesis' && <StatusBadge status={other.status} risk={otherRisk} />}
-        {other.kind === 'symptom' && other.severity && <SeverityBadge severity={other.severity} />}
-      </button>
-      {popover}
-    </>
+      )}
+    </li>
   );
 }
 

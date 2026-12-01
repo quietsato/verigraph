@@ -24,6 +24,9 @@ export type Severity = 'low' | 'medium' | 'high' | 'critical';
 /** Tone of a conclusion: a good outcome (fix confirmed) or a bad one (block merge, rollback). */
 export type ConclusionPolarity = 'positive' | 'negative';
 
+/** Execution lifecycle of a next action: pending (default) -> in_progress -> finished | obsolete. */
+export type NextActionStatus = 'pending' | 'in_progress' | 'finished' | 'obsolete';
+
 /** ISO-8601 timestamp string. */
 export type Timestamp = string;
 
@@ -115,10 +118,13 @@ export interface ConclusionNode extends BaseNode {
 
 /**
  * A concrete remediation or follow-up task, proposed by a conclusion or a
- * hypothesis via `proposes` edges.
+ * hypothesis via `proposes` edges. Execution results can be attached as
+ * `evidence --supports|refutes--> next_action`.
  */
 export interface NextActionNode extends BaseNode {
   kind: 'next_action';
+  /** Defaults to `'pending'` when omitted; `'finished'` renders a violet badge and `'obsolete'` grays the card out. */
+  status?: NextActionStatus;
 }
 
 export type GraphNode = SymptomNode | HypothesisNode | EvidenceNode | ConclusionNode | NextActionNode;
@@ -146,6 +152,8 @@ export interface HypothesisGraph {
 export const NODE_KINDS: readonly NodeKind[] = ['symptom', 'hypothesis', 'evidence', 'conclusion', 'next_action'];
 
 export const CONCLUSION_POLARITIES: readonly ConclusionPolarity[] = ['positive', 'negative'];
+
+export const NEXT_ACTION_STATUSES: readonly NextActionStatus[] = ['pending', 'in_progress', 'finished', 'obsolete'];
 
 export const HYPOTHESIS_STATUSES: readonly HypothesisStatus[] = [
   'pending',
@@ -207,6 +215,21 @@ export function isValidatedRisk(node: GraphNode | undefined): boolean {
 
 export function isNextAction(node: GraphNode): node is NextActionNode {
   return node.kind === 'next_action';
+}
+
+/** Effective status of a next action (`'pending'` when omitted on older nodes). */
+export function nextActionStatus(node: NextActionNode): NextActionStatus {
+  return node.status ?? 'pending';
+}
+
+/** True for a next action marked `status: 'finished'`. */
+export function isFinishedNextAction(node: GraphNode | undefined): boolean {
+  return node?.kind === 'next_action' && node.status === 'finished';
+}
+
+/** True for a next action marked `status: 'obsolete'` (no longer needed after a premise/conclusion change). */
+export function isObsoleteNextAction(node: GraphNode | undefined): boolean {
+  return node?.kind === 'next_action' && node.status === 'obsolete';
 }
 
 /** True when an upstream premise change left the node awaiting re-verification. */

@@ -11,6 +11,7 @@ import type {
   HypothesisNode,
   HypothesisStatus,
   NextActionNode,
+  NextActionStatus,
   NodeReference,
   Severity,
   SymptomNode,
@@ -72,14 +73,17 @@ export interface AddHypothesisInput extends NodeContentInput {
 }
 
 export interface EvidenceEvaluationInput {
-  hypothesisId: string;
+  /** Target hypothesis or next action id (preferred when targeting next actions). */
+  targetId?: string;
+  /** Target hypothesis (or next action) id; kept for backwards compatibility. */
+  hypothesisId?: string;
   relation: 'supports' | 'refutes';
   label?: string;
 }
 
 export interface AddEvidenceInput extends NodeContentInput {
   source?: string;
-  /** Hypotheses this evidence bears on; may support some and refute others. */
+  /** Hypotheses or next actions this evidence bears on; may support some and refute others. */
   evaluations?: EvidenceEvaluationInput[];
 }
 
@@ -113,6 +117,8 @@ export interface AddNextActionInput {
   summary?: string;
   detail?: string;
   references?: readonly NodeReference[];
+  /** Execution state; defaults to `'pending'` when omitted. */
+  status?: NextActionStatus;
   /** Conclusions or hypotheses proposing the action; each becomes a `proposes` edge. */
   links?: readonly NextActionLinkInput[];
 }
@@ -246,7 +252,16 @@ export class InvestigationAgent {
     for (const e of evaluations) assertRelation(e.relation, ['supports', 'refutes']);
     this.#commitWithEdges(
       { type: 'addNode', node },
-      evaluations.map((e) => ({ source: node.id, target: e.hypothesisId, relation: e.relation, label: e.label })),
+      evaluations.map((e) => {
+        const target = e.targetId ?? e.hypothesisId;
+        if (!target) {
+          throw new DagValidationError('DANGLING_REFERENCE', 'Evidence evaluation requires targetId or hypothesisId', {
+            source: node.id,
+            relation: e.relation,
+          });
+        }
+        return { source: node.id, target, relation: e.relation, label: e.label };
+      }),
       options,
     );
     return this.#store.getNode(node.id) as EvidenceNode;
@@ -290,6 +305,7 @@ export class InvestigationAgent {
       kind: 'next_action',
       title: input.title,
       ...defined({ summary: input.summary, detail: input.detail, references: input.references }),
+      ...(input.status !== undefined ? { status: input.status } : {}),
       createdAt: now,
       updatedAt: now,
     };

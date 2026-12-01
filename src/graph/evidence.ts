@@ -41,7 +41,7 @@ export function partitionEvidence(nodes: readonly GraphNode[], edges: readonly G
     if (!isEvidenceRelation(edge.relation)) continue;
     const source = byId.get(edge.source);
     const target = byId.get(edge.target);
-    if (source?.kind !== 'evidence' || target?.kind !== 'hypothesis') continue;
+    if (source?.kind !== 'evidence' || (target?.kind !== 'hypothesis' && target?.kind !== 'next_action')) continue;
     links.push({ evidence: source, hostId: target.id, relation: edge.relation, edgeId: edge.id });
   }
 

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { EyeOff, MousePointerClick } from 'lucide-react';
-import { isNegativeConclusion, isRiskHypothesis } from '../domain/types';
+import { isNegativeConclusion, isRiskHypothesis, nextActionStatus } from '../domain/types';
 import { useI18n } from '../i18n/I18nContext';
 import { countHypothesisEvidence } from '../graph/filter';
-import { EvidenceCountPills, SeverityBadge, StatusBadge } from './DagNode';
+import { ActionStatusBadge, EvidenceCountPills, SeverityBadge, StatusBadge } from './DagNode';
 import { MarkdownSummary } from './MarkdownSummary';
 import { useNodeRefs } from './NodeRefContext';
 import { nodeIcon, nodeKindLabel, nodeSource } from './presentation';
@@ -128,7 +128,13 @@ export function NodePreviewPopover({
       role="dialog"
       aria-modal="false"
       aria-label={node.title}
-      className={`node-preview kind-${node.kind} ${node.kind === 'hypothesis' ? `status-${node.status}` : ''} ${
+      className={`node-preview kind-${node.kind} ${
+        node.kind === 'hypothesis'
+          ? `status-${node.status}`
+          : node.kind === 'next_action'
+            ? `action-status-${nextActionStatus(node)}`
+            : ''
+      } ${
         node.kind === 'symptom' && node.severity ? `severity-${node.severity}` : ''
       }${isNegativeConclusion(node) ? ' polarity-negative' : ''}${risk ? ' is-risk' : ''} ${position ? `side-${position.side}` : ''}`}
       style={style}
@@ -147,6 +153,7 @@ export function NodePreviewPopover({
         <span className="dag-node-spacer" />
         {node.kind === 'symptom' && node.severity && <SeverityBadge severity={node.severity} />}
         {node.kind === 'hypothesis' && <StatusBadge status={node.status} risk={risk} />}
+        {node.kind === 'next_action' && <ActionStatusBadge status={nextActionStatus(node)} />}
       </div>
 
       <p className="node-preview-title">{node.title}</p>

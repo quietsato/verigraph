@@ -420,19 +420,38 @@ describe('next action nodes and proposes edges', () => {
     expect(isEvidentialRelation('proposes')).toBe(false);
     expect(isNextAction(node('A1', 'next_action'))).toBe(true);
     expect(isNextAction(node('C1', 'conclusion'))).toBe(false);
-    expect(EDGE_ENDPOINT_RULES.proposes).toEqual({ source: ['conclusion', 'hypothesis'], target: 'next_action' });
-    for (const relation of EDGE_RELATIONS) expect(EDGE_ENDPOINT_RULES[relation].source.length).toBeGreaterThan(0);
+    expect(EDGE_ENDPOINT_RULES.proposes).toEqual({ source: ['conclusion', 'hypothesis'], target: ['next_action'] });
+    expect(EDGE_ENDPOINT_RULES.supports).toEqual({ source: ['evidence'], target: ['hypothesis', 'next_action'] });
+    expect(EDGE_ENDPOINT_RULES.refutes).toEqual({ source: ['evidence'], target: ['hypothesis', 'next_action'] });
+    for (const relation of EDGE_RELATIONS) {
+      expect(EDGE_ENDPOINT_RULES[relation].source.length).toBeGreaterThan(0);
+      expect(EDGE_ENDPOINT_RULES[relation].target.length).toBeGreaterThan(0);
+    }
   });
 
-  it('accepts a next action with only base fields', () => {
-    const a1: GraphNode = {
+  it('accepts a next action with base fields and valid execution statuses, rejecting unknown statuses', () => {
+    const a1 = {
       ...node('A1', 'next_action'),
       summary: 'Ship the fix (C1)',
       detail: '1. Move retry',
       references: [{ title: 'Docs', url: 'https://example.com/docs' }],
-    };
+    } as const;
     expect(validateNode(a1)).toEqual([]);
     expect(() => assertValidNodeAddition(graph([]), a1)).not.toThrow();
+
+    for (const status of ['pending', 'in_progress', 'finished', 'obsolete'] as const) {
+      expect(validateNode({ ...a1, status } as GraphNode)).toEqual([]);
+    }
+    const invalid = validateNode({ ...a1, status: 'done' } as unknown as GraphNode);
+    expect(invalid.map((e) => e.code)).toEqual(['INVALID_STATUS']);
+  });
+
+  it('accepts evidence supporting or refuting a next action', () => {
+    const g = proposedGraph();
+    expect(validateEdgeAddition(g, edge('E1', 'A1', 'supports'))).toEqual([]);
+    expect(validateEdgeAddition(g, edge('E1', 'A1', 'refutes'))).toEqual([]);
+    const withProof = graph(Object.values(g.nodes), [...Object.values(g.edges), edge('E1', 'A1', 'supports')]);
+    expect(validateGraph(withProof)).toEqual({ valid: true, errors: [] });
   });
 
   it('accepts conclusion -> next_action and hypothesis -> next_action, many-to-many', () => {

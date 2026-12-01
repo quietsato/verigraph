@@ -208,7 +208,53 @@ function CodeBlock({ lang, text, messages }: { lang: string; text: string; messa
 // ---------------------------------------------------------------------------
 
 function renderInlines(nodes: Inline[], ctx: InlineContext): ReactNode[] {
-  return nodes.map((node, i) => renderInline(node, i, ctx));
+  return nodes.map((node, i) =>
+    node.type === 'break' && !ctx.interactive
+      ? softBreak(inlineEdge(nodes.slice(0, i), 'end'), inlineEdge(nodes.slice(i + 1), 'start'))
+      : renderInline(node, i, ctx),
+  );
+}
+
+// Kana, kanji, CJK punctuation and full-width forms: Japanese text runs on without spaces.
+const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}　-〿ー＀-￯]/u;
+
+/**
+ * The separator for a line break flattened into one line: nothing when the
+ * text on either side is CJK (a space would split a Japanese sentence), a
+ * space otherwise.
+ */
+function softBreak(before: string, after: string): string {
+  return CJK.test(before) || CJK.test(after) ? '' : ' ';
+}
+
+/** The visible character at the start or end of an inline run, or `''` if there is none. */
+function inlineEdge(nodes: Inline[], side: 'start' | 'end'): string {
+  const ordered = side === 'start' ? nodes : [...nodes].reverse();
+  for (const node of ordered) {
+    let ch = '';
+    switch (node.type) {
+      case 'text':
+      case 'code': {
+        const text = node.text.trim();
+        ch = side === 'start' ? text.slice(0, 1) : text.slice(-1);
+        break;
+      }
+      case 'strong':
+      case 'em':
+      case 'del':
+      case 'link':
+        ch = inlineEdge(node.children, side);
+        break;
+      case 'image':
+        // Rendered as an `[Image: …]` placeholder.
+        ch = side === 'start' ? '[' : ']';
+        break;
+      case 'break':
+        break;
+    }
+    if (ch) return ch;
+  }
+  return '';
 }
 
 function renderInline(node: Inline, key: number, ctx: InlineContext): ReactNode {
@@ -359,23 +405,40 @@ function imagePlaceholder(alt: string, messages: Messages['markdown']): string {
 function renderCompact(blocks: Block[], messages: Messages['markdown']): ReactNode[] {
   const COMPACT: InlineContext = { refs: false, interactive: false, messages };
   const parts: ReactNode[] = [];
-  const push = (node: ReactNode) => {
-    if (parts.length > 0) parts.push(' ');
+  let lastChar = '';
+  let afterMarker = false;
+  // Blocks join like soft breaks: no space next to Japanese text, a space otherwise.
+  // List markers always keep a space on both sides so `• 項目` stays readable.
+  const push = (node: ReactNode, first: string, last: string, marker = false) => {
+    if (parts.length > 0) {
+      const sep = marker || afterMarker ? ' ' : softBreak(lastChar, first);
+      if (sep) parts.push(sep);
+    }
     parts.push(node);
+    lastChar = last;
+    afterMarker = marker;
   };
   const walk = (list: Block[]) => {
     for (const block of list) {
       switch (block.type) {
         case 'heading':
         case 'paragraph':
-          push(<Fragment key={parts.length}>{renderInlines(block.children, COMPACT)}</Fragment>);
+          push(
+            <Fragment key={parts.length}>{renderInlines(block.children, COMPACT)}</Fragment>,
+            inlineEdge(block.children, 'start'),
+            inlineEdge(block.children, 'end'),
+          );
           break;
         case 'list':
           block.items.forEach((item, i) => {
+            const marker = block.ordered ? `${block.start + i}.` : '•';
             push(
               <span key={parts.length} className="md-compact-marker">
-                {block.ordered ? `${block.start + i}.` : '•'}
+                {marker}
               </span>,
+              marker,
+              marker,
+              true,
             );
             walk(item);
           });
@@ -383,13 +446,17 @@ function renderCompact(blocks: Block[], messages: Messages['markdown']): ReactNo
         case 'blockquote':
           walk(block.children);
           break;
-        case 'code':
+        case 'code': {
+          const code = block.text.replace(/\s+/g, ' ').trim();
           push(
             <code key={parts.length} className="inline-code">
-              {block.text.replace(/\s+/g, ' ').trim()}
+              {code}
             </code>,
+            code.slice(0, 1),
+            code.slice(-1),
           );
           break;
+        }
         case 'table':
           for (const row of [block.header, ...block.rows]) {
             push(
@@ -401,16 +468,22 @@ function renderCompact(blocks: Block[], messages: Messages['markdown']): ReactNo
                   </Fragment>
                 ))}
               </Fragment>,
+              inlineEdge(row[0] ?? [], 'start'),
+              inlineEdge(row.at(-1) ?? [], 'end'),
             );
           }
           break;
-        case 'image':
+        case 'image': {
+          const placeholder = imagePlaceholder(block.alt, messages);
           push(
             <span key={parts.length} className="md-compact-image">
-              {imagePlaceholder(block.alt, messages)}
+              {placeholder}
             </span>,
+            placeholder.slice(0, 1),
+            placeholder.slice(-1),
           );
           break;
+        }
         case 'rule':
           break;
       }

@@ -3,12 +3,14 @@ import type { InvestigationPhase } from '../agent/scenarioRunner';
 import type { GraphEventType } from '../domain/events';
 import {
   isNegativeConclusion,
+  isObsoleteNextAction,
   isRiskHypothesis,
   isValidatedRisk,
   type EdgeRelation,
   type GraphEdge,
   type GraphNode,
   type HypothesisStatus,
+  type NextActionStatus,
   type NodeKind,
   type Severity,
 } from '../domain/types';
@@ -61,6 +63,13 @@ export const STATUS_META: Record<HypothesisStatus, { color: string }> = {
   validated: { color: SIGNAL.emerald },
   invalidated: { color: SIGNAL.slate },
   inconclusive: { color: SIGNAL.violet },
+};
+
+export const ACTION_STATUS_META: Record<NextActionStatus, { color: string }> = {
+  pending: { color: SIGNAL.slateLight },
+  in_progress: { color: SIGNAL.sky },
+  finished: { color: SIGNAL.violet },
+  obsolete: { color: SIGNAL.slate },
 };
 
 export const SEVERITY_META: Record<Severity, { color: string }> = {
@@ -192,7 +201,7 @@ export function minimapColor(node: GraphNode, theme: Theme = 'dark'): string {
   const colors = CANVAS_PALETTE[theme].minimap;
   if (isValidatedRisk(node)) return colors.validatedRisk;
   if (node.kind === 'conclusion') return isNegativeConclusion(node) ? colors.negativeConclusion : colors.conclusion;
-  if (node.kind === 'next_action') return colors.nextAction;
+  if (node.kind === 'next_action') return isObsoleteNextAction(node) ? colors.invalidated : colors.nextAction;
   if (node.kind === 'hypothesis') {
     if (node.status === 'validated') return colors.validated;
     if (node.status === 'investigating') return colors.investigating;
@@ -247,6 +256,14 @@ export function isNegativeConclusionEdge(
   targetNode: GraphNode | undefined,
 ): boolean {
   return edge.relation === 'concludes' && isNegativeConclusion(targetNode);
+}
+
+/** True when a `proposes` edge points into a next action marked `status: 'obsolete'`. */
+export function isObsoleteNextActionEdge(
+  edge: Pick<GraphEdge, 'relation' | 'target'>,
+  targetNode: GraphNode | undefined,
+): boolean {
+  return edge.relation === 'proposes' && isObsoleteNextAction(targetNode);
 }
 
 /** True when a `concludes` edge originates from an `inconclusive` hypothesis. */
