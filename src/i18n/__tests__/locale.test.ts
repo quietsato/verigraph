@@ -164,6 +164,45 @@ describe('settings messages', () => {
   });
 });
 
+describe('filter toolbar messages', () => {
+  it('uses the agreed Japanese labels', () => {
+    const f = MESSAGES.ja.filter;
+    expect(f.openFilters).toBe('フィルタ');
+    expect(f.kind).toBe('種別');
+    expect(f.hypothesisStatus).toBe('仮説ステータス');
+    expect(f.session).toBe('セッション');
+    expect(f.hideInvalidated).toBe('棄却を隠す');
+    expect(f.activeCount(3)).toBe('3 件のフィルタを適用中');
+    expect(f.hiddenChip(MESSAGES.ja.kind.symptom)).toBe('事象を非表示');
+  });
+
+  it('uses the agreed English labels', () => {
+    const f = MESSAGES.en.filter;
+    expect(f.openFilters).toBe('Filters');
+    expect(f.hypothesisStatus).toBe('Hypothesis status');
+    expect(f.hideInvalidated).toBe('Hide invalidated');
+    expect(f.activeCount(1)).toBe('1 active filter');
+    expect(f.activeCount(2)).toBe('2 active filters');
+    expect(f.removeFilter('Evidence')).toBe('Remove filter: Evidence');
+  });
+
+  it('defines the same keys with non-empty text in both locales', () => {
+    const sample = (v: unknown) => (typeof v === 'function' ? (v as (arg: never) => string)(2 as never) : v);
+    const ja = Object.entries(MESSAGES.ja.filter);
+    const en = Object.entries(MESSAGES.en.filter);
+    expect(ja.map(([k]) => k)).toEqual(en.map(([k]) => k));
+    for (const [, v] of [...ja, ...en]) {
+      const text = sample(v);
+      expect(typeof text).toBe('string');
+      expect((text as string).trim()).not.toBe('');
+    }
+  });
+
+  it('never uses 症状', () => {
+    expect(JSON.stringify(Object.values(MESSAGES.ja.filter).map((v) => (typeof v === 'function' ? v('x' as never) : v)))).not.toContain('症状');
+  });
+});
+
 describe('demo content localization', () => {
   it('translates known demo text in ja and passes it through in en', () => {
     expect(localizeText(SCENARIO_INCIDENT.title, 'ja')).toBe('チェックアウト API レイテンシ悪化');

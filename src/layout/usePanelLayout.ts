@@ -38,7 +38,8 @@ const viewportWidth = () => (typeof window === 'undefined' ? undefined : window.
 /** Open state and width of both sidebars, persisted in `localStorage`. */
 export function usePanelLayout(): PanelLayout {
   const [leftOpen, setLeftOpen] = useState(() => loadBoolean(LEFT_SIDEBAR_OPEN_KEY, true));
-  const [rightOpen, setRightOpen] = useState(() => loadBoolean(RIGHT_SIDEBAR_OPEN_KEY, true));
+  // Canvas first: without a stored choice the right panel starts closed and opens on selection.
+  const [rightOpen, setRightOpen] = useState(() => loadBoolean(RIGHT_SIDEBAR_OPEN_KEY, false));
   const [preferredLeftWidth, setPreferredLeftWidth] = useState(loadLeftWidth);
   const [preferredRightWidth, setPreferredRightWidth] = useState(loadRightWidth);
   const [viewport, setViewport] = useState(viewportWidth);

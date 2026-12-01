@@ -130,46 +130,65 @@ describe('next action layout', () => {
 
 describe('wide fan-out layer wrapping', () => {
   const TS = '2026-12-01T00:00:00Z';
-  const fanoutNodes: GraphNode[] = [
-    { id: 'S1', kind: 'symptom', title: 'High latency across checkout', createdAt: TS, updatedAt: TS },
-    ...Array.from({ length: 8 }, (_, i): GraphNode => ({
-      id: `H${i + 1}`,
-      kind: 'hypothesis',
-      title: `Candidate cause #${i + 1} with longer title text`,
-      status: i === 0 ? 'validated' : 'investigating',
-      confidence: 50,
-      createdAt: TS,
-      updatedAt: TS,
-    })),
-    { id: 'C1', kind: 'conclusion', title: 'Confirmed root cause', createdAt: TS, updatedAt: TS },
-  ];
-  const fanoutEdges: GraphEdge[] = [
-    ...Array.from({ length: 8 }, (_, i): GraphEdge => ({
-      id: `S1-suggests-H${i + 1}`,
-      source: 'S1',
-      target: `H${i + 1}`,
-      relation: 'suggests',
-      createdAt: TS,
-    })),
-    ...Array.from({ length: 8 }, (_, i): GraphEdge => ({
-      id: `H${i + 1}-concludes-C1`,
-      source: `H${i + 1}`,
-      target: 'C1',
-      relation: 'concludes',
-      createdAt: TS,
-    })),
-  ];
+  const makeFanout = (count: number) => {
+    const fanoutNodes: GraphNode[] = [
+      { id: 'S1', kind: 'symptom', title: 'High latency across checkout', createdAt: TS, updatedAt: TS },
+      ...Array.from({ length: count }, (_, i): GraphNode => ({
+        id: `H${i + 1}`,
+        kind: 'hypothesis',
+        title: `Candidate cause #${i + 1} with longer title text`,
+        status: i === 0 ? 'validated' : 'investigating',
+        confidence: 50,
+        createdAt: TS,
+        updatedAt: TS,
+      })),
+      { id: 'C1', kind: 'conclusion', title: 'Confirmed root cause', createdAt: TS, updatedAt: TS },
+    ];
+    const fanoutEdges: GraphEdge[] = [
+      ...Array.from({ length: count }, (_, i): GraphEdge => ({
+        id: `S1-suggests-H${i + 1}`,
+        source: 'S1',
+        target: `H${i + 1}`,
+        relation: 'suggests',
+        createdAt: TS,
+      })),
+      ...Array.from({ length: count }, (_, i): GraphEdge => ({
+        id: `H${i + 1}-concludes-C1`,
+        source: `H${i + 1}`,
+        target: 'C1',
+        relation: 'concludes',
+        createdAt: TS,
+      })),
+    ];
+    return { fanoutNodes, fanoutEdges };
+  };
 
-  it('wraps wide sibling layers into multiple sub-tracks without overlaps while preserving flow order', async () => {
+  it('keeps moderate LR fan-outs (6 siblings) on a single clean column so edges never pierce cards', async () => {
+    const { fanoutNodes, fanoutEdges } = makeFanout(6);
+    const { positions } = await computeElkLayout(fanoutNodes, fanoutEdges, 'RIGHT');
+    expectNoOverlaps(fanoutNodes, positions);
+
+    const distinctColumns = new Set(Array.from({ length: 6 }, (_, i) => positions[`H${i + 1}`]!.x));
+    expect(distinctColumns.size).toBe(1);
+    for (let i = 1; i <= 6; i++) {
+      expect(positions.S1!.x).toBeLessThan(positions[`H${i}`]!.x);
+      expect(positions[`H${i}`]!.x).toBeLessThan(positions.C1!.x);
+    }
+  });
+
+  it('wraps very wide sibling layers into multiple sub-tracks without overlaps while preserving flow order', async () => {
+    const count = 10;
+    const { fanoutNodes, fanoutEdges } = makeFanout(count);
     for (const direction of ['RIGHT', 'DOWN'] as const) {
       const { positions } = await computeElkLayout(fanoutNodes, fanoutEdges, direction);
       expectNoOverlaps(fanoutNodes, positions);
 
       const primary = (id: string) => (direction === 'RIGHT' ? positions[id]!.x : positions[id]!.y);
-      const distinctTracks = new Set(Array.from({ length: 8 }, (_, i) => primary(`H${i + 1}`)));
-      expect(distinctTracks.size).toBe(Math.ceil(8 / MAX_NODES_PER_TRACK[direction]));
+      const distinctTracks = new Set(Array.from({ length: count }, (_, i) => primary(`H${i + 1}`)));
+      expect(distinctTracks.size).toBe(Math.ceil(count / MAX_NODES_PER_TRACK[direction]));
+      expect(distinctTracks.size).toBeGreaterThan(1);
 
-      for (let i = 1; i <= 8; i++) {
+      for (let i = 1; i <= count; i++) {
         expect(primary('S1')).toBeLessThan(primary(`H${i}`));
         expect(primary(`H${i}`)).toBeLessThan(primary('C1'));
       }

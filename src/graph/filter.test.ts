@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { sampleGraph } from '../data/sampleGraph';
-import { applyFilter, computeStats, createDefaultFilter, isDefaultFilter } from './filter';
+import {
+  applyFilter,
+  clearActiveFilter,
+  computeStats,
+  countActiveFilters,
+  createDefaultFilter,
+  isDefaultFilter,
+  listActiveFilters,
+} from './filter';
 
 describe('applyFilter', () => {
   it('shows everything with the default filter', () => {
@@ -111,5 +119,53 @@ describe('next actions in filters', () => {
     const orphaned = applyFilter(sampleGraph, noConclusions);
     expect(orphaned.nodes.some((n) => n.id === 'A1')).toBe(true);
     expect(orphaned.edges.every((e) => e.relation !== 'proposes')).toBe(true);
+  });
+});
+
+describe('active filters', () => {
+  it('reports nothing for the default filter, even with a search term', () => {
+    expect(listActiveFilters(createDefaultFilter())).toEqual([]);
+    expect(countActiveFilters({ ...createDefaultFilter(), search: 'cpu' })).toBe(0);
+  });
+
+  it('lists hidden kinds, hidden statuses and the session in display order', () => {
+    const filter = createDefaultFilter();
+    filter.statuses.invalidated = false;
+    filter.kinds.evidence = false;
+    filter.sessionId = 's-1';
+    expect(listActiveFilters(filter)).toEqual([
+      { type: 'kind', kind: 'evidence' },
+      { type: 'status', status: 'invalidated' },
+      { type: 'session', sessionId: 's-1' },
+    ]);
+    expect(countActiveFilters(filter)).toBe(3);
+  });
+
+  it('lifts a single restriction without touching the others or the input', () => {
+    const filter = createDefaultFilter();
+    filter.statuses.invalidated = false;
+    filter.kinds.evidence = false;
+    filter.sessionId = 's-1';
+
+    const noKind = clearActiveFilter(filter, { type: 'kind', kind: 'evidence' });
+    expect(noKind.kinds.evidence).toBe(true);
+    expect(noKind.statuses.invalidated).toBe(false);
+    expect(filter.kinds.evidence).toBe(false);
+
+    const noStatus = clearActiveFilter(filter, { type: 'status', status: 'invalidated' });
+    expect(noStatus.statuses.invalidated).toBe(true);
+    expect(noStatus.sessionId).toBe('s-1');
+
+    const noSession = clearActiveFilter(filter, { type: 'session', sessionId: 's-1' });
+    expect(noSession.sessionId).toBeNull();
+    expect(countActiveFilters(noSession)).toBe(2);
+  });
+
+  it('agrees with isDefaultFilter apart from search', () => {
+    const filter = createDefaultFilter();
+    filter.kinds.symptom = false;
+    expect(isDefaultFilter(filter)).toBe(false);
+    expect(countActiveFilters(filter)).toBe(1);
+    expect(isDefaultFilter(clearActiveFilter(filter, { type: 'kind', kind: 'symptom' }))).toBe(true);
   });
 });

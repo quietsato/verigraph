@@ -38,6 +38,38 @@ export function isDefaultFilter(filter: GraphFilter): boolean {
   );
 }
 
+/** One restriction set in the filter popover (search is shown in its own box). */
+export type ActiveFilter =
+  | { type: 'kind'; kind: NodeKind }
+  | { type: 'status'; status: HypothesisStatus }
+  | { type: 'session'; sessionId: string };
+
+/** Hidden kinds, hidden hypothesis statuses, then the session restriction, in display order. */
+export function listActiveFilters(filter: GraphFilter): ActiveFilter[] {
+  const active: ActiveFilter[] = [];
+  for (const kind of NODE_KINDS) if (!filter.kinds[kind]) active.push({ type: 'kind', kind });
+  for (const status of HYPOTHESIS_STATUSES) if (!filter.statuses[status]) active.push({ type: 'status', status });
+  if (filter.sessionId !== null) active.push({ type: 'session', sessionId: filter.sessionId });
+  return active;
+}
+
+/** Number of popover restrictions in effect, shown as a badge on the filters button. */
+export function countActiveFilters(filter: GraphFilter): number {
+  return listActiveFilters(filter).length;
+}
+
+/** Lifts one restriction, leaving the rest of the filter untouched. */
+export function clearActiveFilter(filter: GraphFilter, active: ActiveFilter): GraphFilter {
+  switch (active.type) {
+    case 'kind':
+      return { ...filter, kinds: { ...filter.kinds, [active.kind]: true } };
+    case 'status':
+      return { ...filter, statuses: { ...filter.statuses, [active.status]: true } };
+    case 'session':
+      return { ...filter, sessionId: null };
+  }
+}
+
 /**
  * Supplies additional searchable text per node, e.g. a localized title, so the
  * filter stays independent of how the UI renders a node.

@@ -11,13 +11,13 @@ export type { LayoutDirection };
  * wrapping. `estimateNodeSize` scales these with the user's font scale.
  */
 export const NODE_SIZE: Record<NodeKind, { width: number; height: number }> = {
-  symptom: { width: 356, height: 120 },
-  hypothesis: { width: 384, height: 128 },
-  evidence: { width: 364, height: 118 },
+  symptom: { width: 356, height: 132 },
+  hypothesis: { width: 384, height: 140 },
+  evidence: { width: 364, height: 130 },
   /** Without a summary; `estimateNodeSize` adds `SUMMARY_PREVIEW_HEIGHT` for the excerpt. */
-  conclusion: { width: 384, height: 106 },
+  conclusion: { width: 384, height: 118 },
   /** Sized like a conclusion card, including the summary excerpt. */
-  next_action: { width: 384, height: 106 },
+  next_action: { width: 384, height: 118 },
 };
 
 /** Two-line summary excerpt (13.5px, line-height 1.5) under a conclusion or next action title (`.dag-node-summary`). */
@@ -28,11 +28,15 @@ export const STALE_BAR_HEIGHT = 24;
 
 /**
  * Maximum sibling nodes kept on a single track inside one layer before the
- * layer wraps into staggered sub-tracks to avoid ultra-tall or ultra-wide fans.
+ * layer wraps into staggered sub-tracks.
+ *
+ * Keeping moderate fan-outs (e.g. 5–8 hypotheses or next actions) on a single
+ * track avoids splitting them into two sub-tracks where edges to the second
+ * track slice across the first track's cards.
  */
 export const MAX_NODES_PER_TRACK: Record<LayoutDirection, number> = {
-  RIGHT: 4,
-  DOWN: 3,
+  RIGHT: 9,
+  DOWN: 7,
 };
 
 export interface NodeSize {
@@ -91,7 +95,7 @@ export function estimateEvidenceRowHeight(title: string, shared: boolean, fontSc
 /** Estimates extra vertical height needed when a node's own title wraps beyond 2 lines. */
 function extraTitleHeight(node: GraphNode, fontScale: number): number {
   const cardWidth = NODE_SIZE[node.kind].width * widthScaleFor(fontScale);
-  const availableWidth = cardWidth - 30;
+  const availableWidth = cardWidth - 36;
   const fontSize = (node.kind === 'evidence' ? EVIDENCE_TITLE_FONT_SIZE : TITLE_FONT_SIZE) * fontScale;
   const lineHeight = TITLE_LINE_HEIGHT * fontScale;
   // Slightly conservative factor for Japanese phrase-boundary (`word-break: auto-phrase`) wrapping.
@@ -162,21 +166,23 @@ function getElk(): Promise<ElkEngine> {
 const BASE_OPTIONS: Record<string, string> = {
   'elk.algorithm': 'layered',
   'elk.edgeRouting': 'SPLINES',
+  'elk.layered.thoroughness': '18',
   'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
   'elk.layered.crossingMinimization.greedySwitch.type': 'TWO_SIDED',
   'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
   'elk.layered.nodePlacement.bk.fixedAlignment': 'BALANCED',
   'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',
-  'elk.layered.spacing.edgeNodeBetweenLayers': '52',
-  'elk.spacing.nodeNode': '48',
+  'elk.layered.spacing.edgeNodeBetweenLayers': '56',
+  'elk.spacing.componentComponent': '120',
+  'elk.spacing.nodeNode': '56',
   'elk.spacing.edgeNode': '40',
   'elk.spacing.edgeEdge': '22',
-  'elk.padding': '[top=36,left=36,bottom=36,right=36]',
+  'elk.padding': '[top=44,left=44,bottom=44,right=44]',
 };
 
-const LAYOUT_PADDING = 36;
-const SUB_TRACK_GAP: Record<LayoutDirection, number> = { RIGHT: 96, DOWN: 84 };
-const TRACK_CROSS_GAP: Record<LayoutDirection, number> = { RIGHT: 40, DOWN: 44 };
+const LAYOUT_PADDING = 44;
+const SUB_TRACK_GAP: Record<LayoutDirection, number> = { RIGHT: 144, DOWN: 116 };
+const TRACK_CROSS_GAP: Record<LayoutDirection, number> = { RIGHT: 52, DOWN: 56 };
 const TRACK_STAGGER: Record<LayoutDirection, number> = { RIGHT: 56, DOWN: 72 };
 
 interface PlacedNode {
@@ -341,8 +347,8 @@ export async function computeElkLayout(
     layoutOptions: {
       ...BASE_OPTIONS,
       'elk.direction': direction,
-      // Horizontal layouts need extra room between layers for edge labels.
-      'elk.layered.spacing.nodeNodeBetweenLayers': direction === 'RIGHT' ? '180' : '124',
+      // Extra breathing room between layers lets Bezier curves arc cleanly and keeps labels off cards.
+      'elk.layered.spacing.nodeNodeBetweenLayers': direction === 'RIGHT' ? '220' : '148',
     },
     children: nodes.map((n) => ({ id: n.id, ...nodeSize(n, sizes) })),
     edges: edges

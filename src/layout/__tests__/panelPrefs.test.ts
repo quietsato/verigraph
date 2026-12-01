@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CANVAS_HOVER_PREVIEW_KEY,
+  DEFAULT_CANVAS_HOVER_PREVIEW,
   DEFAULT_FONT_SCALE,
   DEFAULT_LEFT_WIDTH,
   DEFAULT_RIGHT_WIDTH,
@@ -24,6 +26,7 @@ import {
   clampLeftWidth,
   clampRightWidth,
   loadBoolean,
+  loadCanvasHoverPreview,
   loadFontScale,
   loadLayoutDirection,
   loadLeftWidth,
@@ -32,6 +35,7 @@ import {
   loadWorkspaceSort,
   maxRightWidth,
   saveBoolean,
+  saveCanvasHoverPreview,
   saveFontScale,
   saveLayoutDirection,
   saveLeftWidth,
@@ -158,6 +162,8 @@ describe('left sidebar width & workspace sort', () => {
     expect(LEFT_SIDEBAR_WIDTH_KEY).toBe('verigraph.leftSidebarWidth');
     expect(clampLeftWidth(50)).toBe(MIN_LEFT_WIDTH);
     expect(clampLeftWidth(999)).toBe(MAX_LEFT_WIDTH);
+    expect(DEFAULT_LEFT_WIDTH).toBe(276);
+    expect(clampLeftWidth(Number.NaN)).toBe(DEFAULT_LEFT_WIDTH);
     const storage = memoryStorage();
     expect(loadLeftWidth(storage)).toBe(DEFAULT_LEFT_WIDTH);
     expect(saveLeftWidth(320, storage)).toBe(true);
@@ -247,5 +253,26 @@ describe('font scale', () => {
     expect(() => applyFontScale(1.3)).not.toThrow();
     expect(() => loadFontScale()).not.toThrow();
     expect(() => saveFontScale(1)).not.toThrow();
+  });
+});
+
+describe('canvas hover preview', () => {
+  it('defaults to off and round-trips both values', () => {
+    expect(CANVAS_HOVER_PREVIEW_KEY).toBe('verigraph.canvasHoverPreview');
+    expect(DEFAULT_CANVAS_HOVER_PREVIEW).toBe(false);
+    const storage = memoryStorage();
+    expect(loadCanvasHoverPreview(storage)).toBe(false);
+    expect(saveCanvasHoverPreview(true, storage)).toBe(true);
+    expect(storage.data[CANVAS_HOVER_PREVIEW_KEY]).toBe('true');
+    expect(loadCanvasHoverPreview(storage)).toBe(true);
+    expect(saveCanvasHoverPreview(false, storage)).toBe(true);
+    expect(loadCanvasHoverPreview(storage)).toBe(false);
+  });
+
+  it('survives restricted or missing storage', () => {
+    expect(loadCanvasHoverPreview(throwingStorage())).toBe(false);
+    expect(saveCanvasHoverPreview(true, throwingStorage())).toBe(false);
+    expect(loadCanvasHoverPreview(undefined)).toBe(false);
+    expect(saveCanvasHoverPreview(true, undefined)).toBe(false);
   });
 });

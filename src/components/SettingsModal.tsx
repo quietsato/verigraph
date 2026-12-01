@@ -25,11 +25,21 @@ interface SettingsModalProps {
   onFontScaleChange: (scale: number) => void;
   direction: LayoutDirection;
   onDirectionChange: (direction: LayoutDirection) => void;
+  canvasHoverPreview: boolean;
+  onCanvasHoverPreviewChange: (enabled: boolean) => void;
   onClose: () => void;
 }
 
-/** Application settings: font size with a live preview, plus theme, language, and graph direction. */
-export function SettingsModal({ fontScale, onFontScaleChange, direction, onDirectionChange, onClose }: SettingsModalProps) {
+/** Application settings: font size with a live preview, plus theme, language, graph direction, and canvas hover preview. */
+export function SettingsModal({
+  fontScale,
+  onFontScaleChange,
+  direction,
+  onDirectionChange,
+  canvasHoverPreview,
+  onCanvasHoverPreviewChange,
+  onClose,
+}: SettingsModalProps) {
   const { t, locale, setLocale } = useI18n();
   const { theme, setTheme } = useTheme();
   const titleId = useId();
@@ -174,6 +184,14 @@ export function SettingsModal({ fontScale, onFontScaleChange, direction, onDirec
                 {s.direction[value]}
               </SegmentButton>
             ))}
+          </SettingRow>
+          <SettingRow label={s.canvasHoverPreviewLabel}>
+            <SegmentButton on={!canvasHoverPreview} onClick={() => onCanvasHoverPreviewChange(false)}>
+              {s.toggle.off}
+            </SegmentButton>
+            <SegmentButton on={canvasHoverPreview} onClick={() => onCanvasHoverPreviewChange(true)}>
+              {s.toggle.on}
+            </SegmentButton>
           </SettingRow>
         </section>
       </div>

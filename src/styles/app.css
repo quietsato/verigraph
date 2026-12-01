@@ -91,7 +91,7 @@
 
   --bg-secondary: #0c111a;
 
-  --left-sidebar-width: 252px;
+  --left-sidebar-width: 276px;
   --right-panel-default-width: 380px;
 }
 
@@ -171,7 +171,7 @@ pre {
 
 .app {
   display: grid;
-  grid-template-rows: auto auto 1fr;
+  grid-template-rows: auto 1fr;
   /* Never let a toolbar's min-content widen the whole page. */
   grid-template-columns: minmax(0, 1fr);
   height: 100vh;
@@ -229,7 +229,7 @@ body.is-resizing-panel * {
   align-items: center;
   gap: 10px;
   min-height: 48px;
-  padding: 0 14px;
+  padding: 6px 16px;
   background: var(--bg-panel);
   border-bottom: 1px solid var(--line);
   white-space: nowrap;
@@ -243,8 +243,7 @@ body.is-resizing-panel * {
   min-width: 0;
 }
 
-.header-sep,
-.bar-sep {
+.header-sep {
   flex: none;
   width: 1px;
   height: 18px;
@@ -667,29 +666,173 @@ body.is-resizing-panel * {
   border-color: var(--line);
 }
 
-/* ── Row 2 · Filter & view bar ──────────────────────────────────────────── */
+/* ── Floating canvas toolbar (search & filters) ─────────────────────────── */
+
+/* Spans the top of the canvas but lets clicks through everywhere except the toolbar itself. */
+.canvas-toolbar-layer {
+  position: absolute;
+  top: 14px;
+  left: 16px;
+  right: 16px;
+  z-index: 7;
+  display: flex;
+  pointer-events: none;
+}
 
 .filter-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  min-height: 40px;
-  padding: 0 14px;
-  background: var(--bg-canvas);
-  border-bottom: 1px solid var(--line);
+  gap: 8px;
+  max-width: 100%;
+  min-height: 42px;
+  padding: 6px 12px 6px 8px;
+  background: color-mix(in srgb, var(--bg-panel) 92%, transparent);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+  backdrop-filter: blur(8px);
   white-space: nowrap;
+  pointer-events: auto;
+}
+
+.filter-popover-anchor {
+  position: relative;
+  flex: none;
+}
+
+.filter-toggle {
+  gap: 6px;
+}
+
+.filter-count-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-0);
+  background: var(--bg-active);
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+}
+
+.filter-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 9;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: max-content;
+  max-width: min(440px, calc(100vw - 48px));
+  padding: 14px 16px 16px;
+  color: var(--text-1);
+  white-space: normal;
+  background: var(--bg-raised);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-pop);
+  animation: preview-in 120ms ease-out;
+}
+
+.filter-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 26px;
+}
+
+.filter-popover-title {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-0);
+}
+
+.filter-popover-section + .filter-popover-section {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.filter-popover .panel-eyebrow {
+  margin: 0 0 10px;
 }
 
 .filter-group {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 2px;
-  flex: none;
+  gap: 6px;
 }
 
-.bar-spacer {
-  flex: 1 1 0;
-  min-width: 4px;
+.filter-popover .chip {
+  min-height: 28px;
+  padding: 0 10px;
+}
+
+.filter-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.filter-summary-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 24px;
+  max-width: 220px;
+  padding: 0 7px 0 10px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--text-1);
+  background: var(--bg-active);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: border-color 120ms, color 120ms;
+}
+
+.filter-summary-chip:hover,
+.filter-summary-chip:focus-visible {
+  color: var(--text-0);
+  border-color: var(--line-strong);
+}
+
+.filter-summary-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.filter-summary-chip svg {
+  flex: none;
+  color: var(--text-3);
+}
+
+.quick-toggle {
+  min-height: 28px;
+  padding: 0 10px;
+  border-color: var(--line);
+}
+
+.quick-toggle.is-on {
+  color: var(--text-0);
+  background: var(--bg-active);
+  border-color: var(--line-strong);
+}
+
+.quick-toggle svg {
+  color: var(--status-color);
 }
 
 .chip {
@@ -763,11 +906,12 @@ body.is-resizing-panel * {
 .search-box {
   display: flex;
   align-items: center;
-  gap: 6px;
-  flex: 0 1 240px;
-  min-width: 120px;
-  min-height: 26px;
-  padding: 0 8px;
+  gap: 7px;
+  flex: 0 0 auto;
+  width: min(240px, 42vw);
+  min-width: 160px;
+  min-height: 30px;
+  padding: 0 10px;
   color: var(--text-3);
   background: var(--bg-panel);
   border: 1px solid var(--line);
@@ -817,6 +961,7 @@ body.is-resizing-panel * {
 
 .visible-count {
   flex: none;
+  padding-left: 4px;
   font-family: var(--font-mono);
   font-size: 0.8125rem;
   color: var(--text-3);
@@ -1156,11 +1301,11 @@ body.is-resizing-panel * {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 9px;
   width: 100%;
   min-height: 100%;
   height: auto;
-  padding: 10px 13px 11px;
+  padding: 14px 16px;
   background: var(--bg-panel);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-lg);
@@ -1617,8 +1762,8 @@ body.is-resizing-panel * {
   display: flex;
   flex: none;
   gap: 2px;
-  min-height: 38px;
-  padding: 0 10px;
+  min-height: 44px;
+  padding: 0 12px 0 18px;
   border-bottom: 1px solid var(--line);
 }
 
@@ -1665,9 +1810,14 @@ body.is-resizing-panel * {
 
 /* ── Inspector ──────────────────────────────────────────────────────────── */
 
+/*
+ * Sections stay full-bleed so their dividers reach both edges; the breathing
+ * room lives in each section's own padding (22px sides, 20–22px rhythm).
+ */
 .inspector {
   display: flex;
   flex-direction: column;
+  padding-bottom: 32px;
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--scrollbar) transparent;
@@ -1691,28 +1841,26 @@ body.is-resizing-panel * {
 }
 
 .graph-summary {
-  padding: 14px 16px;
+  padding: 20px 22px 22px;
   border-bottom: 1px solid var(--line);
 }
 
-/* Nodes, four kinds and edges: two even rows of three. Hairlines come from the gap. */
+/* Node total across the top, then the five kinds and edges in two roomy columns so no label truncates. */
 .summary-stats {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1px;
-  background: var(--line);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  overflow: hidden;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
 }
 
 .stat {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
   min-width: 0;
-  padding: 7px 9px;
+  padding: 10px 12px;
   background: var(--bg-panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
 }
 
 .stat.is-total {
@@ -1740,7 +1888,7 @@ body.is-resizing-panel * {
   display: flex;
   gap: 2px;
   height: 4px;
-  margin-top: 12px;
+  margin-top: 16px;
   border-radius: 999px;
   overflow: hidden;
   background: rgba(148, 163, 184, 0.1);
@@ -1757,8 +1905,8 @@ body.is-resizing-panel * {
 .status-key {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 12px;
-  margin: 9px 0 0;
+  gap: 6px 14px;
+  margin: 12px 0 0;
   padding: 0;
   list-style: none;
   font-size: 0.8125rem;
@@ -1787,7 +1935,7 @@ body.is-resizing-panel * {
  */
 .key-conclusions,
 .key-next-actions {
-  padding: 14px 16px;
+  padding: 20px 22px 22px;
   border-bottom: 1px solid var(--line);
 }
 
@@ -1804,7 +1952,7 @@ body.is-resizing-panel * {
 .key-next-action-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -1814,9 +1962,9 @@ body.is-resizing-panel * {
 .key-next-action {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
   width: 100%;
-  padding: 8px 10px 9px 12px;
+  padding: 11px 13px 12px 15px;
   text-align: left;
   color: var(--text-1);
   background: color-mix(in srgb, var(--key-accent) 6%, transparent);
@@ -1879,14 +2027,14 @@ body.is-resizing-panel * {
 
 /* Key hypotheses: the short list worth looking at when nothing is selected. */
 .key-hypotheses {
-  padding: 14px 16px;
+  padding: 20px 22px 22px;
   border-bottom: 1px solid var(--line);
 }
 
 .key-hypothesis-list {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -1898,7 +2046,7 @@ body.is-resizing-panel * {
   align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 6px 9px;
+  padding: 9px 11px;
   text-align: left;
   color: var(--text-1);
   background: transparent;
@@ -1957,7 +2105,7 @@ body.is-resizing-panel * {
 }
 
 .inspector-empty {
-  padding: 14px 16px 18px;
+  padding: 20px 22px 22px;
 }
 
 .inspector-empty-hint {
@@ -2067,7 +2215,7 @@ body.is-resizing-panel * {
 }
 
 .inspector-hero {
-  padding: 14px 16px 16px;
+  padding: 20px 22px 22px;
   border-bottom: 1px solid var(--line);
 }
 
@@ -2138,8 +2286,8 @@ body.is-resizing-panel * {
 }
 
 .conclusion-card {
-  margin-top: 14px;
-  padding: 12px 14px 14px;
+  margin-top: 18px;
+  padding: 14px 16px 16px;
   background: var(--bg-raised);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
@@ -2165,8 +2313,8 @@ body.is-resizing-panel * {
  */
 .concluded-from,
 .proposed-from {
-  margin-top: 14px;
-  padding: 11px 13px 12px;
+  margin-top: 18px;
+  padding: 14px 16px 15px;
   background: linear-gradient(180deg, color-mix(in srgb, var(--from-accent) 6%, var(--bg-raised)), var(--bg-raised));
   border: 1px solid color-mix(in srgb, var(--from-accent) 40%, transparent);
   border-radius: var(--radius-lg);
@@ -2178,7 +2326,7 @@ body.is-resizing-panel * {
 
 .concluded-from .panel-eyebrow,
 .proposed-from .panel-eyebrow {
-  margin: 0 0 8px;
+  margin: 0 0 10px;
   color: var(--from-accent);
 }
 
@@ -2245,7 +2393,7 @@ body.is-resizing-panel * {
 }
 
 .summary-block {
-  margin-top: 16px;
+  margin-top: 22px;
 }
 
 .summary-text {
@@ -2448,7 +2596,7 @@ body.is-resizing-panel * {
 }
 
 .inspector-section {
-  padding: 13px 16px 14px;
+  padding: 20px 22px 22px;
   border-bottom: 1px solid var(--line);
 }
 
@@ -2456,7 +2604,7 @@ body.is-resizing-panel * {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 8px;
+  margin-bottom: 12px;
 }
 
 .section-title {
@@ -2653,15 +2801,15 @@ a.ref-card:focus-visible .ref-card-external {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
 }
 
 .edge-item {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   width: 100%;
-  padding: 6px 8px;
+  padding: 9px 11px;
   text-align: left;
   background: transparent;
   border: 1px solid var(--line);
@@ -3446,7 +3594,8 @@ li:first-child > .event-row {
   display: flex;
   flex: none;
   flex-direction: column;
-  margin: 0 -13px -11px;
+  /* Bleeds through the card's 14px 16px padding to sit flush with its edges. */
+  margin: 0 -16px -14px;
   padding: 5px 6px 6px;
   list-style: none;
   background: var(--bg-recessed);
@@ -3663,7 +3812,7 @@ li:first-child > .event-row {
 }
 
 .ws-sidebar.is-open {
-  width: var(--left-sidebar-width, 252px);
+  width: var(--left-sidebar-width, 276px);
   border-right-width: 1px;
   overflow: visible;
 }
@@ -3676,7 +3825,7 @@ body.is-resizing-panel .ws-sidebar {
 .ws-sidebar-inner {
   display: flex;
   flex-direction: column;
-  width: var(--left-sidebar-width, 252px);
+  width: var(--left-sidebar-width, 276px);
   height: 100%;
   min-height: 0;
   overflow: hidden;
@@ -3767,6 +3916,8 @@ body.is-resizing-panel .ws-sidebar {
 }
 
 .ws-updated {
+  flex: none;
+  white-space: nowrap;
   font-size: 0.78125rem;
   color: var(--text-3);
 }
@@ -3775,9 +3926,9 @@ body.is-resizing-panel .ws-sidebar {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 2px;
-  min-height: 38px;
-  padding: 0 8px 0 14px;
+  gap: 4px;
+  min-height: 44px;
+  padding: 6px 12px 6px 16px;
   border-bottom: 1px solid var(--line);
 }
 
@@ -3815,7 +3966,7 @@ body.is-resizing-panel .ws-sidebar {
 .ws-tree {
   flex: 1 1 auto;
   min-height: 0;
-  padding: 6px 6px 16px;
+  padding: 10px 10px 24px;
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--scrollbar) transparent;
@@ -3831,11 +3982,11 @@ body.is-resizing-panel .ws-sidebar {
 }
 
 .ws-tree-projects {
-  gap: 6px;
+  gap: 10px;
 }
 
 .ws-tree-project {
-  padding: 4px;
+  padding: 6px;
   border: 1px solid transparent;
   border-radius: var(--radius-lg);
   transition: background 120ms, border-color 120ms;
@@ -3852,8 +4003,8 @@ body.is-resizing-panel .ws-sidebar {
 }
 
 .ws-tree-investigations {
-  gap: 6px;
-  padding: 2px 3px;
+  gap: 8px;
+  padding: 3px 4px;
 }
 
 .ws-tree-project-row {
@@ -4015,7 +4166,7 @@ body.is-resizing-panel .ws-sidebar {
   gap: 8px;
   width: 100%;
   min-width: 0;
-  padding: 6px 8px;
+  padding: 9px 11px;
   text-align: left;
   color: var(--text-1);
   background: transparent;
@@ -4026,7 +4177,7 @@ body.is-resizing-panel .ws-sidebar {
 }
 
 .ws-tree-inv.is-current .ws-tree-inv-btn {
-  padding: 9px 10px;
+  padding: 11px 12px;
 }
 
 .ws-tree-inv-btn .inv-status-dot {
@@ -4060,8 +4211,9 @@ body.is-resizing-panel .ws-sidebar {
 
 .ws-tree-inv-meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 4px 8px;
   min-width: 0;
   min-height: 16px;
 }
@@ -4497,7 +4649,7 @@ body.is-resizing-panel .ws-sidebar {
 }
 
 [data-theme='light'] .filter-bar {
-  background: var(--bg-secondary);
+  background: color-mix(in srgb, var(--bg-panel) 94%, transparent);
 }
 
 [data-theme='light'] .conclusion-card {

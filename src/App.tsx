@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
 import { GitFork, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Settings } from 'lucide-react';
 import { SCENARIO_INCIDENT } from './agent/scenarioRunner';
@@ -34,8 +34,10 @@ import { usePanelLayout } from './layout/usePanelLayout';
 import {
   applyFontScale,
   clampFontScale,
+  loadCanvasHoverPreview,
   loadFontScale,
   loadLayoutDirection,
+  saveCanvasHoverPreview,
   saveFontScale,
   saveLayoutDirection,
 } from './layout/panelPrefs';
@@ -99,6 +101,12 @@ function Workbench() {
   useEffect(() => {
     applyFontScale(fontScale);
   }, [fontScale]);
+  // Canvas hover popups are off by default so dense graphs stay unobstructed while reading/panning.
+  const [canvasHoverPreview, setCanvasHoverPreviewState] = useState<boolean>(() => loadCanvasHoverPreview());
+  const setCanvasHoverPreview = useCallback((next: boolean) => {
+    setCanvasHoverPreviewState(next);
+    saveCanvasHoverPreview(next);
+  }, []);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const closeSettings = useCallback(() => setSettingsOpen(false), []);
   const [expandEvidence, setExpandEvidence] = useState(false);
@@ -106,7 +114,35 @@ function Workbench() {
   const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
   const [panelTab, setPanelTab] = useState<SidePanelTab>('details');
   const panels = usePanelLayout();
-  const { setRightOpen, setLeftOpen } = panels;
+  const { setRightOpen, setLeftOpen, toggleRight: togglePanel } = panels;
+
+  // True while the right panel is open only because a selection opened it;
+  // clearing that selection collapses it again. A manual open stays open.
+  const autoOpenedRightRef = useRef(false);
+  const rightOpenRef = useRef(panels.rightOpen);
+  useEffect(() => {
+    rightOpenRef.current = panels.rightOpen;
+  }, [panels.rightOpen]);
+
+  /** Shows the details tab, opening a closed panel and remembering that the selection did it. */
+  const revealDetails = useCallback(() => {
+    setPanelTab('details');
+    if (!rightOpenRef.current) {
+      autoOpenedRightRef.current = true;
+      rightOpenRef.current = true;
+      setRightOpen(true);
+    }
+  }, [setRightOpen]);
+
+  const toggleRight = useCallback(() => {
+    autoOpenedRightRef.current = false;
+    togglePanel();
+  }, [togglePanel]);
+
+  const collapseRight = useCallback(() => {
+    autoOpenedRightRef.current = false;
+    setRightOpen(false);
+  }, [setRightOpen]);
 
   const stats = useMemo(() => computeStats(graph), [graph]);
   const evidenceCounts = useMemo(() => computeEvidenceCounts(graph), [graph]);
@@ -144,12 +180,11 @@ function Workbench() {
     const urlNode = readNodeFromSearch(window.location.search);
     setSelectedId(urlNode);
     if (urlNode !== null) {
-      setPanelTab('details');
-      setRightOpen(true);
+      revealDetails();
       setFocusRequest((prev) => ({ id: urlNode, nonce: (prev?.nonce ?? 0) + 1 }));
     }
     setFilter((f) => (f.sessionId === null ? f : { ...f, sessionId: null }));
-  }, [targetKey, setRightOpen]);
+  }, [targetKey, revealDetails]);
 
   // Restore mode and selected node on browser Back / Forward navigation.
   useEffect(() => {
@@ -158,14 +193,13 @@ function Workbench() {
       const nextNode = readNodeFromSearch(window.location.search);
       setSelectedId(nextNode);
       if (nextNode !== null) {
-        setPanelTab('details');
-        setRightOpen(true);
+        revealDetails();
         setFocusRequest((prev) => ({ id: nextNode, nonce: (prev?.nonce ?? 0) + 1 }));
       }
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [setRightOpen]);
+  }, [revealDetails]);
 
   // A session filter for a session that no longer wrote anything here would hide everything.
   useEffect(() => {
@@ -182,20 +216,22 @@ function Workbench() {
 
   /**
    * Selecting a node brings its details forward (expanding a collapsed panel)
-   * and pushes a browser history entry. Clearing the selection leaves the panel as is.
+   * and pushes a browser history entry. Clearing the selection collapses the
+   * panel again when the selection opened it; a manually opened panel stays.
    */
   const selectNode = useCallback(
     (id: string | null) => {
       setSelectedId(id);
       if (id !== null) {
-        setPanelTab('details');
-        setRightOpen(true);
+        revealDetails();
+      } else if (autoOpenedRightRef.current) {
+        collapseRight();
       }
       if (readNodeFromSearch(window.location.search) !== id) {
         window.history.pushState(null, '', withNodeInUrl(window.location.href, id));
       }
     },
-    [setRightOpen],
+    [revealDetails, collapseRight],
   );
 
   const activateBreadcrumb = useCallback(() => {
@@ -294,20 +330,11 @@ function Workbench() {
           title={panels.rightOpen ? t.layout.closeRightPanel : t.layout.openRightPanel}
           aria-controls="side-panel"
           aria-expanded={panels.rightOpen}
-          onClick={panels.toggleRight}
+          onClick={toggleRight}
         >
           {panels.rightOpen ? <PanelRightClose size={14} strokeWidth={2} /> : <PanelRightOpen size={14} strokeWidth={2} />}
         </button>
       </header>
-
-      <FilterBar
-        filter={filter}
-        stats={stats}
-        visibleCount={visible.nodes.length}
-        sessions={sessions}
-        onFilterChange={setFilter}
-        onReset={() => setFilter(createDefaultFilter())}
-      />
 
       <NodeRefProvider graph={displayGraph} visibleIds={visibleIds} jumpTo={jumpToNode}>
         <main className="app-main">
@@ -335,6 +362,15 @@ function Workbench() {
               onSelect={selectNode}
               hideEmptyHint={streaming && nodeCount === 0}
               fontScale={fontScale}
+              canvasHoverPreview={canvasHoverPreview}
+            />
+            <FilterBar
+              filter={filter}
+              stats={stats}
+              visibleCount={visible.nodes.length}
+              sessions={sessions}
+              onFilterChange={setFilter}
+              onReset={() => setFilter(createDefaultFilter())}
             />
             {showEmptyState && streaming && (
               <StreamEmptyState
@@ -367,7 +403,7 @@ function Workbench() {
             width={panels.rightWidth}
             onResize={panels.setRightWidth}
             onResetWidth={panels.resetRightWidth}
-            onCollapse={() => setRightOpen(false)}
+            onCollapse={collapseRight}
           />
         </main>
       </NodeRefProvider>
@@ -378,6 +414,8 @@ function Workbench() {
           onFontScaleChange={setFontScale}
           direction={direction}
           onDirectionChange={setDirection}
+          canvasHoverPreview={canvasHoverPreview}
+          onCanvasHoverPreviewChange={setCanvasHoverPreview}
           onClose={closeSettings}
         />
       )}

@@ -116,6 +116,8 @@ export interface Messages {
     languageLabel: string;
     directionLabel: string;
     direction: Record<LayoutDirection, string>;
+    canvasHoverPreviewLabel: string;
+    toggle: Record<'on' | 'off', string>;
   };
   sessions: {
     count: (n: number) => string;
@@ -159,6 +161,20 @@ export interface Messages {
     visibleTitle: string;
     session: string;
     allSessions: string;
+    /** Heading of the hypothesis status group inside the filter popover. */
+    hypothesisStatus: string;
+    /** Label of the button that opens the filter popover. */
+    openFilters: string;
+    filtersTitle: string;
+    activeCount: (count: number) => string;
+    /** One-click toggle for invalidated hypotheses beside the filters button. */
+    hideInvalidated: string;
+    hideInvalidatedTitle: string;
+    showInvalidatedTitle: string;
+    /** Summary chip text for a hidden kind or status. */
+    hiddenChip: (label: string) => string;
+    sessionChip: (label: string) => string;
+    removeFilter: (label: string) => string;
   };
   canvas: {
     noMatchTitle: string;
@@ -414,6 +430,8 @@ const en: Messages = {
     languageLabel: 'Language',
     directionLabel: 'Graph layout',
     direction: { RIGHT: 'Left → Right (LR)', DOWN: 'Top → Bottom (TB)' },
+    canvasHoverPreviewLabel: 'Card hover preview',
+    toggle: { off: 'Off', on: 'On' },
   },
   sessions: {
     count: (n) => `${n} ${n === 1 ? 'session' : 'sessions'}`,
@@ -464,6 +482,16 @@ const en: Messages = {
     visibleTitle: 'Visible nodes / total nodes',
     session: 'Session',
     allSessions: 'All sessions',
+    hypothesisStatus: 'Hypothesis status',
+    openFilters: 'Filters',
+    filtersTitle: 'Filter by kind, status and session',
+    activeCount: (count) => (count === 1 ? '1 active filter' : `${count} active filters`),
+    hideInvalidated: 'Hide invalidated',
+    hideInvalidatedTitle: 'Hide invalidated hypotheses',
+    showInvalidatedTitle: 'Show invalidated hypotheses again',
+    hiddenChip: (label) => `No ${label}`,
+    sessionChip: (label) => `Session: ${label}`,
+    removeFilter: (label) => `Remove filter: ${label}`,
   },
   canvas: {
     noMatchTitle: 'No nodes match the current filters',
@@ -497,7 +525,7 @@ const en: Messages = {
     relationHintInconclusive: 'An inconclusive hypothesis passes into a conclusion or follow-up hypothesis (dashed violet)',
     statuses: 'Hypothesis status',
     tips: 'Tips',
-    tipsText: 'Click a node for details, hover to preview and copy its summary. Browser back and forward work too.',
+    tipsText: 'Click a node to open its details panel, click empty canvas to close it. Card hover previews can be turned on in Settings. Browser back and forward work too.',
   },
   panel: {
     tabs: 'Side panel',
@@ -722,6 +750,8 @@ const ja: Messages = {
     languageLabel: '言語',
     directionLabel: 'グラフの向き',
     direction: { RIGHT: '横方向 (LR)', DOWN: '縦方向 (TB)' },
+    canvasHoverPreviewLabel: 'カードのホバープレビュー',
+    toggle: { off: 'オフ', on: 'オン' },
   },
   sessions: {
     count: (n) => `${n} セッション`,
@@ -772,6 +802,16 @@ const ja: Messages = {
     visibleTitle: '表示中ノード数 / 全ノード数',
     session: 'セッション',
     allSessions: '全セッション',
+    hypothesisStatus: '仮説ステータス',
+    openFilters: 'フィルタ',
+    filtersTitle: '種別・ステータス・セッションで絞り込む',
+    activeCount: (count) => `${count} 件のフィルタを適用中`,
+    hideInvalidated: '棄却を隠す',
+    hideInvalidatedTitle: '棄却された仮説を非表示にする',
+    showInvalidatedTitle: '棄却された仮説を再び表示する',
+    hiddenChip: (label) => `${label}を非表示`,
+    sessionChip: (label) => `セッション: ${label}`,
+    removeFilter: (label) => `「${label}」の絞り込みを解除`,
   },
   canvas: {
     noMatchTitle: '条件に一致するノードがありません',
@@ -805,7 +845,7 @@ const ja: Messages = {
     relationHintInconclusive: '判断保留の仮説が未確定のまま結論や後続仮説へ渡る（紫破線）',
     statuses: '仮説ステータス',
     tips: '操作ヒント',
-    tipsText: 'クリックで詳細を表示し、ホバーでサマリーを表示してコピーできます。ブラウザの戻る／進むにも対応しています。',
+    tipsText: 'カードをクリックすると詳細パネルが開き、余白をクリックすると閉じます。ホバープレビューは設定からオンにできます。ブラウザの戻る／進むにも対応しています。',
   },
   panel: {
     tabs: 'サイドパネル',

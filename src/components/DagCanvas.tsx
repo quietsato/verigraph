@@ -9,6 +9,7 @@ import {
   ReactFlow,
   useReactFlow,
   useUpdateNodeInternals,
+  useViewportStore,
   type Edge,
   type NodeMouseHandler,
   type NodeTypes,
@@ -52,7 +53,15 @@ import {
 
 const nodeTypes: NodeTypes = { dag: DagNode };
 
-export const FIT_VIEW_OPTIONS = { padding: 0.12, duration: 450, maxZoom: 1.15 } as const;
+export const FIT_VIEW_OPTIONS = {
+  /** Extra top & left padding keeps fitted cards clear of the floating FilterBar and bottom-left Controls. */
+  padding: { top: '76px', right: '36px', bottom: '36px', left: '64px' },
+  duration: 450,
+  maxZoom: 1.15,
+} as const;
+
+/** Below this zoom level, unselected edge labels hide automatically so dense overviews stay uncluttered. */
+export const EDGE_LABEL_ZOOM_THRESHOLD = 0.68;
 
 /** Asks the canvas to center on a node. A new nonce repeats the jump for the same node. */
 export interface FocusRequest {
@@ -83,6 +92,8 @@ interface DagCanvasProps {
   hideEmptyHint?: boolean;
   /** Application font scale: card sizes and edge labels grow with it. */
   fontScale?: number;
+  /** Whether hovering a canvas card opens a floating summary popover (off by default). */
+  canvasHoverPreview?: boolean;
 }
 
 /** A layout result paired with the exact inputs it was computed for. */
@@ -109,9 +120,11 @@ export function DagCanvas({
   onSelect,
   hideEmptyHint = false,
   fontScale = 1,
+  canvasHoverPreview = false,
 }: DagCanvasProps) {
   const { fitView, setCenter, getZoom } = useReactFlow();
   const updateNodeInternals = useUpdateNodeInternals();
+  const zoomedOut = useViewportStore((s) => s.transform[2] < EDGE_LABEL_ZOOM_THRESHOLD);
   const { t } = useI18n();
   const { theme } = useTheme();
   const palette = CANVAS_PALETTE[theme];
@@ -149,12 +162,17 @@ export function DagCanvas({
   } = usePreviewController(CANVAS_HOVER_DELAY_MS);
   const canvasHover = useMemo<CanvasHover>(
     () => ({
-      enter: (nodeId, anchor) => openPreviewSoon({ nodeId, anchor }),
+      enter: (nodeId, anchor) => {
+        if (canvasHoverPreview) openPreviewSoon({ nodeId, anchor });
+      },
       leave: schedulePreviewClose,
       close: closePreview,
     }),
-    [openPreviewSoon, schedulePreviewClose, closePreview],
+    [canvasHoverPreview, openPreviewSoon, schedulePreviewClose, closePreview],
   );
+  useEffect(() => {
+    if (!canvasHoverPreview) closePreview();
+  }, [canvasHoverPreview, closePreview]);
 
   // Attached mode folds evidence into hypothesis cards, so the DAG only carries forward edges.
   const view = useMemo(() => {
@@ -342,6 +360,7 @@ export function DagCanvas({
       const markers = signal
         ? { markerStart: DOT_MARKER[edge.relation as 'supports' | 'refutes'], markerEnd: DOT_MARKER[edge.relation as 'supports' | 'refutes'] }
         : { markerEnd: { type: MarkerType.ArrowClosed, color: stroke, width: 14, height: 14 } };
+      const showLabel = !zoomedOut || touchesSelection;
       return {
         id: edge.id,
         source: from,
@@ -349,7 +368,7 @@ export function DagCanvas({
         sourceHandle: handles.source,
         targetHandle: handles.target,
         type: 'default',
-        label: formatCanvasEdgeLabel(edge, sourceNode, t),
+        label: showLabel ? formatCanvasEdgeLabel(edge, sourceNode, t) : undefined,
         ...markers,
         animated: touchesSelection && !dashed,
         selectable: false,
@@ -357,6 +376,7 @@ export function DagCanvas({
         className: `dag-edge relation-${edge.relation}${ruledOut ? ' is-ruled-out' : ''}${inconclusive ? ' is-inconclusive' : ''}${negativeTarget ? ' is-negative-conclusion' : ''}${dimmed ? ' is-dimmed' : ''}${touchesSelection ? ' is-highlighted' : ''}`,
         style: {
           stroke,
+          strokeOpacity: touchesSelection ? 1 : colored ? 0.88 : 0.58,
           strokeWidth: concludes || proposes ? (touchesSelection ? 2.5 : 2) : touchesSelection ? 2 : signal || inconclusive ? 1.5 : 1.25,
           strokeDasharray: dashed ? '5 4' : undefined,
         },
@@ -375,7 +395,7 @@ export function DagCanvas({
         zIndex: touchesSelection ? 10 : 0,
       };
     });
-  }, [layout, selectedId, t, palette, fontScale]);
+  }, [layout, selectedId, zoomedOut, t, palette, fontScale]);
 
   const handleNodeClick = useCallback<NodeMouseHandler>(
     (_event, node) => {
@@ -386,9 +406,10 @@ export function DagCanvas({
   );
   const handleNodeMouseEnter = useCallback<NodeMouseHandler>(
     (event, node) => {
+      if (!canvasHoverPreview) return;
       if (event.currentTarget instanceof HTMLElement) openPreviewSoon({ nodeId: node.id, anchor: event.currentTarget });
     },
-    [openPreviewSoon],
+    [canvasHoverPreview, openPreviewSoon],
   );
   const handleNodeMouseLeave = useCallback<NodeMouseHandler>(() => schedulePreviewClose(), [schedulePreviewClose]);
   const handlePaneClick = useCallback(() => {

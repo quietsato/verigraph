@@ -13,7 +13,7 @@ export const LEFT_SIDEBAR_WIDTH_KEY = 'verigraph.leftSidebarWidth';
 export const RIGHT_SIDEBAR_OPEN_KEY = 'verigraph.rightSidebarOpen';
 export const RIGHT_SIDEBAR_WIDTH_KEY = 'verigraph.rightSidebarWidth';
 
-export const DEFAULT_LEFT_WIDTH = 252;
+export const DEFAULT_LEFT_WIDTH = 276;
 export const MIN_LEFT_WIDTH = 200;
 export const MAX_LEFT_WIDTH = 440;
 /** The left sidebar never takes more than this share of the viewport. */
@@ -215,4 +215,21 @@ export function saveFontScale(scale: number, storage: PrefsStorage | undefined =
 export function applyFontScale(scale: number): void {
   const doc = (globalThis as { document?: Document }).document;
   doc?.documentElement?.style.setProperty('--font-scale', String(clampFontScale(scale)));
+}
+
+// ── Canvas hover preview ─────────────────────────────────────────────────
+
+/** Off by default so panning and reading dense graphs never flashes popups over neighbours. */
+export const CANVAS_HOVER_PREVIEW_KEY = 'verigraph.canvasHoverPreview';
+export const DEFAULT_CANVAS_HOVER_PREVIEW = false;
+
+export function loadCanvasHoverPreview(storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
+  return loadBoolean(CANVAS_HOVER_PREVIEW_KEY, DEFAULT_CANVAS_HOVER_PREVIEW, storage);
+}
+
+export function saveCanvasHoverPreview(
+  enabled: boolean,
+  storage: PrefsStorage | undefined = getDefaultStorage(),
+): boolean {
+  return saveBoolean(CANVAS_HOVER_PREVIEW_KEY, enabled, storage);
 }

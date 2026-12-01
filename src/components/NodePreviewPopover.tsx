@@ -12,10 +12,10 @@ import { computePopoverPosition, type PopoverPosition, type PreviewPlacement } f
 
 export type { PreviewPlacement } from './popoverPosition';
 
-/** Hover delay before a preview opens from a tag or row. */
-export const OPEN_DELAY_MS = 120;
-/** Gentler delay on the canvas, so sweeping the cursor across cards does not flash previews. */
-export const CANVAS_HOVER_DELAY_MS = 280;
+/** Hover delay before a preview opens from a tag or inspector row. */
+export const OPEN_DELAY_MS = 280;
+/** Gentler delay on the canvas (when enabled in Settings), so sweeping across cards does not flash previews. */
+export const CANVAS_HOVER_DELAY_MS = 420;
 /** Grace period after the cursor leaves, long enough to move it onto the preview. */
 export const CLOSE_DELAY_MS = 180;
 
