@@ -7,9 +7,12 @@ import {
   clampLeftWidth,
   clampRightWidth,
   loadBoolean,
+  loadInitialLeftOpen,
+  loadLeftPinned,
   loadLeftWidth,
   loadRightWidth,
   saveBoolean,
+  saveLeftPinned,
   saveLeftWidth,
   saveRightWidth,
 } from './panelPrefs';
@@ -18,6 +21,11 @@ export interface PanelLayout {
   leftOpen: boolean;
   setLeftOpen: (open: boolean) => void;
   toggleLeft: () => void;
+  /** Docked beside the canvas; otherwise the sidebar floats over it as an overlay. */
+  leftPinned: boolean;
+  setLeftPinned: (pinned: boolean) => void;
+  /** Pinning also opens the sidebar; unpinning leaves it open, now floating. */
+  toggleLeftPinned: () => void;
   /** Left sidebar width after the viewport bound is applied. */
   leftWidth: number;
   /** Updates the left sidebar width; `commit` also persists it. */
@@ -37,16 +45,26 @@ const viewportWidth = () => (typeof window === 'undefined' ? undefined : window.
 
 /** Open state and width of both sidebars, persisted in `localStorage`. */
 export function usePanelLayout(): PanelLayout {
-  const [leftOpen, setLeftOpen] = useState(() => loadBoolean(LEFT_SIDEBAR_OPEN_KEY, true));
+  const [leftPinned, setLeftPinnedState] = useState(loadLeftPinned);
+  const [leftOpen, setLeftOpen] = useState(() => loadInitialLeftOpen(leftPinned));
   // Canvas first: without a stored choice the right panel starts closed and opens on selection.
   const [rightOpen, setRightOpen] = useState(() => loadBoolean(RIGHT_SIDEBAR_OPEN_KEY, false));
   const [preferredLeftWidth, setPreferredLeftWidth] = useState(loadLeftWidth);
   const [preferredRightWidth, setPreferredRightWidth] = useState(loadRightWidth);
   const [viewport, setViewport] = useState(viewportWidth);
 
+  // Only a docked sidebar remembers being open; an overlay starts closed on every load.
   useEffect(() => {
-    saveBoolean(LEFT_SIDEBAR_OPEN_KEY, leftOpen);
-  }, [leftOpen]);
+    if (leftPinned) saveBoolean(LEFT_SIDEBAR_OPEN_KEY, leftOpen);
+  }, [leftOpen, leftPinned]);
+
+  const setLeftPinned = useCallback((pinned: boolean) => {
+    setLeftPinnedState(pinned);
+    saveLeftPinned(pinned);
+    if (pinned) setLeftOpen(true);
+  }, []);
+
+  const toggleLeftPinned = useCallback(() => setLeftPinned(!leftPinned), [leftPinned, setLeftPinned]);
 
   useEffect(() => {
     saveBoolean(RIGHT_SIDEBAR_OPEN_KEY, rightOpen);
@@ -88,6 +106,9 @@ export function usePanelLayout(): PanelLayout {
     leftOpen,
     setLeftOpen,
     toggleLeft,
+    leftPinned,
+    setLeftPinned,
+    toggleLeftPinned,
     leftWidth: clampLeftWidth(preferredLeftWidth, viewport),
     setLeftWidth,
     resetLeftWidth,

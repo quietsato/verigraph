@@ -30,13 +30,17 @@ export const STALE_BAR_HEIGHT = 24;
  * Maximum sibling nodes kept on a single track inside one layer before the
  * layer wraps into staggered sub-tracks.
  *
- * Keeping moderate fan-outs (e.g. 5–8 hypotheses or next actions) on a single
- * track avoids splitting them into two sub-tracks where edges to the second
- * track slice across the first track's cards.
+ * The limits are intentionally asymmetric:
+ * - `RIGHT` (LR) keeps up to 9 vertically stacked siblings on a single column,
+ *   so moderate fan-outs never split into a second column whose edges would
+ *   slice across the first column's cards.
+ * - `DOWN` (TB) caps side-by-side siblings at 3 per row (~1,260px at the
+ *   384px card width), so TB graphs stay readable on laptop viewports without
+ *   heavy zoom-out; larger layers wrap into compact staggered rows.
  */
 export const MAX_NODES_PER_TRACK: Record<LayoutDirection, number> = {
   RIGHT: 9,
-  DOWN: 7,
+  DOWN: 3,
 };
 
 export interface NodeSize {
@@ -181,9 +185,29 @@ const BASE_OPTIONS: Record<string, string> = {
 };
 
 const LAYOUT_PADDING = 44;
-const SUB_TRACK_GAP: Record<LayoutDirection, number> = { RIGHT: 144, DOWN: 116 };
+const SUB_TRACK_GAP: Record<LayoutDirection, number> = { RIGHT: 144, DOWN: 136 };
+/**
+ * Minimum vertical room between a TB card's bottom edge and the top of any
+ * card it flows into. Bezier curves leaving `out-bottom` and entering
+ * `in-top` need this much height to swing across corridor columns without
+ * flattening into cramped S-bends.
+ */
+export const MIN_EDGE_VERTICAL_GAP = 156;
+/** Vertical gap between TB shelves of disconnected components. */
+const COMPONENT_GAP = 120;
+/**
+ * Horizontal gap between disconnected TB components that share a shelf. It
+ * matches the row gap so three lone cards still fit the 3-card corridor.
+ */
 const TRACK_CROSS_GAP: Record<LayoutDirection, number> = { RIGHT: 52, DOWN: 56 };
+const COMPONENT_CROSS_GAP = TRACK_CROSS_GAP.DOWN;
 const TRACK_STAGGER: Record<LayoutDirection, number> = { RIGHT: 56, DOWN: 72 };
+/**
+ * Widest horizontal gap allowed between adjacent cards on one TB row. Wider
+ * gaps only open when the row follows parents that sit far apart, and even
+ * then they stay well under one card width.
+ */
+const TB_MAX_ROW_GAP = 120;
 
 interface PlacedNode {
   id: string;
@@ -192,16 +216,190 @@ interface PlacedNode {
   y: number;
 }
 
+/** One horizontal TB row: an unwrapped ELK layer or one sub-track of a wrapped layer. */
+interface LayoutRow {
+  /** Cards in ELK's crossing-minimized left-to-right order. */
+  items: PlacedNode[];
+  /** Sub-track index inside the wrapped layer (0 for unwrapped layers). */
+  track: number;
+}
+
+/**
+ * Re-places every TB row horizontally inside a corridor exactly as wide as
+ * `MAX_NODES_PER_TRACK.DOWN` of the widest cards.
+ *
+ * ELK runs before wrapping with no width cap, so wide layers stretch its
+ * canvas and Brandes-Koepf scatters the small layers across it with huge
+ * holes. This pass discards those absolute x values and keeps only ELK's
+ * left-to-right order. Walking rows top to bottom, each card aims at the
+ * mean center of its already placed upstream neighbours (roots follow ELK's x
+ * scaled into the corridor). Gaps between adjacent cards are clamped to
+ * `[TRACK_CROSS_GAP.DOWN, TB_MAX_ROW_GAP]` and the row is clamped into the
+ * corridor.
+ */
+function compactRowsIntoCorridor(
+  rows: readonly LayoutRow[],
+  flowEdges: readonly { from: string; to: string }[],
+): Record<string, number> {
+  const all = rows.flatMap((r) => r.items);
+  const maxWidth = Math.max(...all.map((it) => it.size.width));
+  const minGap = TRACK_CROSS_GAP.DOWN;
+  const perRow = MAX_NODES_PER_TRACK.DOWN;
+  const left = LAYOUT_PADDING;
+  const corridor = perRow * maxWidth + (perRow - 1) * minGap;
+  const right = left + corridor;
+
+  // Roots have no placed parent to follow, so they keep ELK's relative x, scaled into the corridor.
+  const elkCenters = all.map((it) => it.x + it.size.width / 2);
+  const elkMin = Math.min(...elkCenters);
+  const elkMax = Math.max(...elkCenters);
+  const innerMin = left + maxWidth / 2;
+  const innerMax = right - maxWidth / 2;
+  const scaledElkCenter = (it: PlacedNode) => {
+    if (elkMax - elkMin < 1) return (innerMin + innerMax) / 2;
+    return innerMin + ((it.x + it.size.width / 2 - elkMin) / (elkMax - elkMin)) * (innerMax - innerMin);
+  };
+
+  const upstream = new Map<string, string[]>();
+  for (const { from, to } of flowEdges) {
+    const list = upstream.get(to);
+    if (list) list.push(from);
+    else upstream.set(to, [from]);
+  }
+
+  const centers = new Map<string, number>();
+  const xs: Record<string, number> = {};
+  for (const row of rows) {
+    const items = row.items;
+    const stagger = row.track * TRACK_STAGGER.DOWN;
+    const desired = items.map((it) => {
+      const parents = (upstream.get(it.id) ?? []).filter((id) => centers.has(id));
+      if (parents.length === 0) return scaledElkCenter(it) + stagger;
+      return parents.reduce((sum, id) => sum + centers.get(id)!, 0) / parents.length + stagger;
+    });
+
+    // Gaps follow the parents' spread but never collapse below or stretch beyond the allowed range.
+    const gaps = items.slice(1).map((it, i) => {
+      const prev = items[i]!;
+      const natural = desired[i + 1]! - desired[i]! - (prev.size.width + it.size.width) / 2;
+      return Math.min(TB_MAX_ROW_GAP, Math.max(minGap, natural));
+    });
+    const cardsWidth = items.reduce((sum, it) => sum + it.size.width, 0);
+    const excess = cardsWidth + gaps.reduce((a, b) => a + b, 0) - corridor;
+    if (excess > 0 && items.length <= perRow) {
+      // At most `perRow` cards always fit at `minGap`, so shrinking the slack above it is enough.
+      const slack = gaps.reduce((sum, g) => sum + (g - minGap), 0);
+      for (let i = 0; i < gaps.length; i++) gaps[i] = gaps[i]! - ((gaps[i]! - minGap) * excess) / slack;
+    }
+
+    const offsets: number[] = [];
+    let cursor = 0;
+    items.forEach((it, i) => {
+      offsets.push(cursor);
+      cursor += it.size.width + (gaps[i] ?? 0);
+    });
+    const rowWidth = cursor;
+
+    // Rigid shift that best matches the desired centers, then clamp into the corridor.
+    const meanShift =
+      items.reduce((sum, it, i) => sum + desired[i]! - (offsets[i]! + it.size.width / 2), 0) / items.length;
+    const start = Math.min(Math.max(meanShift, left), Math.max(left, right - rowWidth));
+
+    items.forEach((it, i) => {
+      const x = start + offsets[i]!;
+      xs[it.id] = x;
+      centers.set(it.id, x + it.size.width / 2);
+    });
+  }
+  return xs;
+}
+
+/**
+ * Splits a wide TB layer into balanced rows. Cards whose flow continues
+ * downward come first and dead-end sinks, which only take an input on their
+ * top edge, sink to the last rows so they never sit above the branches that
+ * keep going. Among the rest, cards follow the row of their parents, so a
+ * parent on an upper row feeds a child on an upper row. Each row keeps ELK's
+ * crossing-minimized left-to-right order.
+ */
+function assignTbTracks(
+  ordered: readonly PlacedNode[],
+  trackCount: number,
+  upstream: ReadonlyMap<string, readonly string[]>,
+  outDegree: ReadonlyMap<string, number>,
+  rowOf: ReadonlyMap<string, number>,
+): PlacedNode[][] {
+  const parentRow = (id: string) => {
+    const rowsAbove = (upstream.get(id) ?? []).map((p) => rowOf.get(p)).filter((r): r is number => r !== undefined);
+    return rowsAbove.length === 0 ? -1 : rowsAbove.reduce((a, b) => a + b, 0) / rowsAbove.length;
+  };
+  const ranked = ordered
+    .map((item, idx) => ({ item, idx, sink: (outDegree.get(item.id) ?? 0) === 0 ? 1 : 0, parent: parentRow(item.id) }))
+    .sort((a, b) => a.sink - b.sink || a.parent - b.parent || a.idx - b.idx);
+
+  const base = Math.floor(ordered.length / trackCount);
+  const extra = ordered.length % trackCount;
+  const tracks: PlacedNode[][] = [];
+  let cursor = 0;
+  for (let t = 0; t < trackCount; t++) {
+    const size = base + (t < extra ? 1 : 0);
+    const chunk = ranked.slice(cursor, cursor + size);
+    cursor += size;
+    tracks.push(chunk.sort((a, b) => a.idx - b.idx).map((r) => r.item));
+  }
+  return tracks;
+}
+
+/**
+ * Walks TB rows top to bottom and pushes a row (and everything below it)
+ * down until every incoming edge has at least `MIN_EDGE_VERTICAL_GAP` of
+ * vertical room above it. Rows move rigidly, so spacing between later rows
+ * is preserved and no overlaps appear.
+ */
+function enforceVerticalClearance(
+  rows: readonly LayoutRow[],
+  positions: Record<string, Point>,
+  upstream: ReadonlyMap<string, readonly string[]>,
+): void {
+  const rowOf = new Map<string, number>();
+  const heightOf = new Map<string, number>();
+  rows.forEach((row, i) => {
+    for (const it of row.items) {
+      rowOf.set(it.id, i);
+      heightOf.set(it.id, it.size.height);
+    }
+  });
+  let shift = 0;
+  rows.forEach((row, i) => {
+    for (const it of row.items) positions[it.id]!.y += shift;
+    let delta = 0;
+    for (const it of row.items) {
+      for (const parent of upstream.get(it.id) ?? []) {
+        const parentRow = rowOf.get(parent);
+        if (parentRow === undefined || parentRow >= i) continue;
+        const required = positions[parent]!.y + heightOf.get(parent)! + MIN_EDGE_VERTICAL_GAP;
+        delta = Math.max(delta, required - positions[it.id]!.y);
+      }
+    }
+    if (delta > 0) {
+      for (const it of row.items) positions[it.id]!.y += delta;
+      shift += delta;
+    }
+  });
+}
+
 /**
  * Splits any layer that has more than `MAX_NODES_PER_TRACK[direction]` siblings
  * into interleaved, staggered sub-tracks so wide fan-outs stay compact and
  * readable instead of collapsing into a single towering column or ribbon row.
  * Downstream layers shift forward along the flow axis so overlaps never occur.
+ * In TB every row is then re-placed horizontally by `compactRowsIntoCorridor`.
  */
 function wrapWideLayers(
   nodes: readonly GraphNode[],
   positions: Record<string, Point>,
   direction: LayoutDirection,
+  flowEdges: readonly { from: string; to: string }[],
   sizes?: Readonly<Record<string, NodeSize>>,
 ): LayoutResult {
   if (nodes.length === 0) return { positions, width: 0, height: 0 };
@@ -233,9 +431,24 @@ function wrapWideLayers(
     }
   }
 
+  const upstream = new Map<string, string[]>();
+  const outDegree = new Map<string, number>();
+  for (const { from, to } of flowEdges) {
+    const list = upstream.get(to);
+    if (list) list.push(from);
+    else upstream.set(to, [from]);
+    outDegree.set(from, (outDegree.get(from) ?? 0) + 1);
+  }
+
   const nextPositions: Record<string, Point> = {};
   let primaryShift = 0;
   let wrappedAny = false;
+  const rows: LayoutRow[] = [];
+  const rowOf = new Map<string, number>();
+  const pushRow = (row: LayoutRow) => {
+    for (const it of row.items) rowOf.set(it.id, rows.length);
+    rows.push(row);
+  };
 
   for (const layer of layers) {
     if (layer.items.length <= maxPerTrack) {
@@ -244,6 +457,7 @@ function wrapWideLayers(
           ? { x: item.x + primaryShift, y: item.y }
           : { x: item.x, y: item.y + primaryShift };
       }
+      pushRow({ items: [...layer.items].sort((a, b) => crossOf(a) - crossOf(b)), track: 0 });
       continue;
     }
 
@@ -255,12 +469,18 @@ function wrapWideLayers(
     const origCrossCenter = (origCrossMin + origCrossMax) / 2;
 
     const trackCount = Math.ceil(ordered.length / maxPerTrack);
-    const tracks: PlacedNode[][] = Array.from({ length: trackCount }, () => []);
-    // Interleave across tracks so adjacent siblings keep nearby cross ranks
-    // and edges slip through staggered gaps instead of cutting across cards.
-    ordered.forEach((item, idx) => {
-      tracks[idx % trackCount]!.push(item);
-    });
+    let tracks: PlacedNode[][];
+    if (horizontal) {
+      // Interleave across tracks so adjacent siblings keep nearby cross ranks
+      // and edges slip through staggered gaps instead of cutting across cards.
+      tracks = Array.from({ length: trackCount }, () => []);
+      ordered.forEach((item, idx) => {
+        tracks[idx % trackCount]!.push(item);
+      });
+    } else {
+      // TB re-places x afterwards, so only row membership matters here.
+      tracks = assignTbTracks(ordered, trackCount, upstream, outDegree, rowOf);
+    }
 
     const subGap = SUB_TRACK_GAP[direction];
     const crossGap = TRACK_CROSS_GAP[direction];
@@ -295,11 +515,19 @@ function wrapWideLayers(
       const c = cross + crossShift;
       nextPositions[item.id] = horizontal ? { x: p, y: c } : { x: c, y: p };
     }
+    tracks.forEach((items, track) => pushRow({ items, track }));
 
     primaryShift += Math.max(0, wrappedPrimarySpan - origPrimarySpan);
   }
 
-  if (!wrappedAny) {
+  if (!horizontal) {
+    enforceVerticalClearance(rows, nextPositions, upstream);
+    // TB rows are re-placed in the 3-card corridor; sub-track y positions stay as computed above.
+    const xs = compactRowsIntoCorridor(rows, flowEdges);
+    for (const item of placed) nextPositions[item.id]!.x = xs[item.id]!;
+  }
+
+  if (horizontal && !wrappedAny) {
     let maxW = 0;
     let maxH = 0;
     for (const item of placed) {
@@ -318,7 +546,8 @@ function wrapWideLayers(
     if (p.x < minX) minX = p.x;
     if (p.y < minY) minY = p.y;
   }
-  const shiftX = minX < LAYOUT_PADDING ? LAYOUT_PADDING - minX : 0;
+  // TB rows may all sit right of the corridor's left edge, so pull them back flush with the padding.
+  const shiftX = !horizontal || minX < LAYOUT_PADDING ? LAYOUT_PADDING - minX : 0;
   const shiftY = minY < LAYOUT_PADDING ? LAYOUT_PADDING - minY : 0;
 
   let width = 0;
@@ -334,29 +563,151 @@ function wrapWideLayers(
   return { positions: nextPositions, width, height };
 }
 
+type FlowEdge = { id: string; from: string; to: string };
+
+/** Connected components over the flow edges, largest first, ties in input order. */
+function connectedComponents(nodes: readonly GraphNode[], flowEdges: readonly FlowEdge[]): GraphNode[][] {
+  const parent = new Map<string, string>(nodes.map((n) => [n.id, n.id]));
+  const find = (id: string): string => {
+    let root = id;
+    while (parent.get(root) !== root) root = parent.get(root)!;
+    parent.set(id, root);
+    return root;
+  };
+  for (const { from, to } of flowEdges) parent.set(find(from), find(to));
+  const groups = new Map<string, GraphNode[]>();
+  for (const n of nodes) {
+    const key = find(n.id);
+    const group = groups.get(key);
+    if (group) group.push(n);
+    else groups.set(key, [n]);
+  }
+  // `sort` is stable, so equal-sized components keep their first node's input order.
+  return [...groups.values()].sort((a, b) => b.length - a.length);
+}
+
+/**
+ * Lays out each disconnected TB component on its own and packs them into
+ * shelves no wider than the 3-card corridor, largest component first.
+ *
+ * A single ELK run would start every component at the top and let
+ * `wrapWideLayers` merge their layers by y, so a short side chain such as a
+ * lone symptom and its hypothesis would land among the main graph's top rows
+ * and share its wrapped tracks. Packing per component keeps the main flow
+ * clean, and small components sit side by side below it.
+ */
+async function layoutTbComponents(
+  components: readonly GraphNode[][],
+  flowEdges: readonly FlowEdge[],
+  sizes?: Readonly<Record<string, NodeSize>>,
+): Promise<LayoutResult> {
+  const all = components.flat();
+  const maxWidth = Math.max(...all.map((n) => nodeSize(n, sizes).width));
+  const perRow = MAX_NODES_PER_TRACK.DOWN;
+  const shelfLimit = LAYOUT_PADDING + perRow * maxWidth + (perRow - 1) * TRACK_CROSS_GAP.DOWN;
+
+  const results = await Promise.all(
+    components.map((group) => {
+      const ids = new Set(group.map((n) => n.id));
+      return layoutConnected(group, flowEdges.filter((e) => ids.has(e.from)), 'DOWN', sizes);
+    }),
+  );
+
+  const positions: Record<string, Point> = {};
+  let shelfTop = LAYOUT_PADDING;
+  let shelfHeight = 0;
+  let cursorX = LAYOUT_PADDING;
+  let shelfEmpty = true;
+  let width = 0;
+  let height = 0;
+  components.forEach((group, i) => {
+    const local = results[i]!.positions;
+    let minX = Number.POSITIVE_INFINITY;
+    let minY = Number.POSITIVE_INFINITY;
+    let maxX = Number.NEGATIVE_INFINITY;
+    let maxY = Number.NEGATIVE_INFINITY;
+    for (const n of group) {
+      const p = local[n.id]!;
+      const s = nodeSize(n, sizes);
+      minX = Math.min(minX, p.x);
+      minY = Math.min(minY, p.y);
+      maxX = Math.max(maxX, p.x + s.width);
+      maxY = Math.max(maxY, p.y + s.height);
+    }
+    const contentWidth = maxX - minX;
+    if (!shelfEmpty && cursorX + contentWidth > shelfLimit) {
+      shelfTop += shelfHeight + COMPONENT_GAP;
+      shelfHeight = 0;
+      cursorX = LAYOUT_PADDING;
+      shelfEmpty = true;
+    }
+    const dx = cursorX - minX;
+    const dy = shelfTop - minY;
+    for (const n of group) {
+      const p = local[n.id]!;
+      const s = nodeSize(n, sizes);
+      const placed = { x: Math.round(p.x + dx), y: Math.round(p.y + dy) };
+      positions[n.id] = placed;
+      width = Math.max(width, placed.x + s.width + LAYOUT_PADDING);
+      height = Math.max(height, placed.y + s.height + LAYOUT_PADDING);
+    }
+    cursorX += contentWidth + COMPONENT_CROSS_GAP;
+    shelfHeight = Math.max(shelfHeight, maxY - minY);
+    shelfEmpty = false;
+  });
+  return { positions, width, height };
+}
+
+/**
+ * Lays out the visible graph. `layoutLinks` are extra ordering constraints in
+ * flow direction that are never drawn, e.g. bridges across nodes hidden by a
+ * filter (`computeTransitiveLayoutEdges`), so downstream cards keep their
+ * layer instead of floating up to the top row. They take part in layering,
+ * component grouping, row centering and vertical clearance like real edges.
+ */
 export async function computeElkLayout(
   nodes: readonly GraphNode[],
   edges: readonly GraphEdge[],
   direction: LayoutDirection,
   sizes?: Readonly<Record<string, NodeSize>>,
+  layoutLinks: readonly { from: string; to: string }[] = [],
 ): Promise<LayoutResult> {
   const nodeIds = new Set(nodes.map((n) => n.id));
+  const flowEdges: FlowEdge[] = edges
+    .filter((e) => nodeIds.has(e.source) && nodeIds.has(e.target))
+    .map((e) => ({ id: e.id, ...flowEndpoints(e) }));
+  const linked = new Set(flowEdges.map(({ from, to }) => `${from}\u0000${to}`));
+  for (const { from, to } of layoutLinks) {
+    const key = `${from}\u0000${to}`;
+    if (from === to || !nodeIds.has(from) || !nodeIds.has(to) || linked.has(key)) continue;
+    linked.add(key);
+    flowEdges.push({ id: `__layout__:${from}->${to}`, from, to });
+  }
 
+  if (direction === 'DOWN') {
+    const components = connectedComponents(nodes, flowEdges);
+    if (components.length > 1) return layoutTbComponents(components, flowEdges, sizes);
+  }
+  return layoutConnected(nodes, flowEdges, direction, sizes);
+}
+
+/** One ELK run followed by layer wrapping (and the TB corridor pass). */
+async function layoutConnected(
+  nodes: readonly GraphNode[],
+  flowEdges: readonly FlowEdge[],
+  direction: LayoutDirection,
+  sizes?: Readonly<Record<string, NodeSize>>,
+): Promise<LayoutResult> {
   const root: ElkNode = {
     id: '__root__',
     layoutOptions: {
       ...BASE_OPTIONS,
       'elk.direction': direction,
       // Extra breathing room between layers lets Bezier curves arc cleanly and keeps labels off cards.
-      'elk.layered.spacing.nodeNodeBetweenLayers': direction === 'RIGHT' ? '220' : '148',
+      'elk.layered.spacing.nodeNodeBetweenLayers': direction === 'RIGHT' ? '220' : String(MIN_EDGE_VERTICAL_GAP),
     },
     children: nodes.map((n) => ({ id: n.id, ...nodeSize(n, sizes) })),
-    edges: edges
-      .filter((e) => nodeIds.has(e.source) && nodeIds.has(e.target))
-      .map((e) => {
-        const { from, to } = flowEndpoints(e);
-        return { id: e.id, sources: [from], targets: [to] };
-      }),
+    edges: flowEdges.map(({ id, from, to }) => ({ id, sources: [from], targets: [to] })),
   };
 
   const elk = await getElk();
@@ -366,5 +717,5 @@ export async function computeElkLayout(
   for (const child of laidOut.children ?? []) {
     positions[child.id] = { x: child.x ?? 0, y: child.y ?? 0 };
   }
-  return wrapWideLayers(nodes, positions, direction, sizes);
+  return wrapWideLayers(nodes, positions, direction, flowEdges, sizes);
 }

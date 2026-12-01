@@ -10,6 +10,13 @@ import { DEFAULT_WORKSPACE_SORT, isWorkspaceSortOrder, type WorkspaceSortOrder }
 
 export const LEFT_SIDEBAR_OPEN_KEY = 'verigraph.leftSidebarOpen';
 export const LEFT_SIDEBAR_WIDTH_KEY = 'verigraph.leftSidebarWidth';
+/**
+ * Whether the left sidebar is docked beside the canvas. Unpinned (the
+ * default) it floats over the canvas as an overlay for quick switching, so
+ * opening it never narrows the graph.
+ */
+export const LEFT_SIDEBAR_PINNED_KEY = 'verigraph.leftSidebarPinned';
+export const DEFAULT_LEFT_SIDEBAR_PINNED = false;
 export const RIGHT_SIDEBAR_OPEN_KEY = 'verigraph.rightSidebarOpen';
 export const RIGHT_SIDEBAR_WIDTH_KEY = 'verigraph.rightSidebarWidth';
 
@@ -72,6 +79,23 @@ export function loadBoolean(
 /** Returns false when storage is unavailable or full. */
 export function saveBoolean(key: string, value: boolean, storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
   return write(key, value ? 'true' : 'false', storage);
+}
+
+export function loadLeftPinned(storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
+  return loadBoolean(LEFT_SIDEBAR_PINNED_KEY, DEFAULT_LEFT_SIDEBAR_PINNED, storage);
+}
+
+export function saveLeftPinned(pinned: boolean, storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
+  return saveBoolean(LEFT_SIDEBAR_PINNED_KEY, pinned, storage);
+}
+
+/**
+ * Initial open state of the left sidebar. A pinned sidebar restores its last
+ * open state (open by default); an overlay always starts closed, even when an
+ * open state stored before overlays existed is still around.
+ */
+export function loadInitialLeftOpen(pinned: boolean, storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
+  return pinned ? loadBoolean(LEFT_SIDEBAR_OPEN_KEY, true, storage) : false;
 }
 
 /** Upper bound for the left sidebar at the given viewport width, never below the minimum. */
@@ -232,4 +256,41 @@ export function saveCanvasHoverPreview(
   storage: PrefsStorage | undefined = getDefaultStorage(),
 ): boolean {
   return saveBoolean(CANVAS_HOVER_PREVIEW_KEY, enabled, storage);
+}
+
+// ── Auto-follow latest updated node ──────────────────────────────────────
+
+/** Off by default: following moves the viewport on every streamed write, which only suits watching a live run. */
+export const FOLLOW_LATEST_KEY = 'verigraph.followLatest';
+export const DEFAULT_FOLLOW_LATEST = false;
+
+export function loadFollowLatest(storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
+  return loadBoolean(FOLLOW_LATEST_KEY, DEFAULT_FOLLOW_LATEST, storage);
+}
+
+export function saveFollowLatest(enabled: boolean, storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
+  return saveBoolean(FOLLOW_LATEST_KEY, enabled, storage);
+}
+
+// ── Canvas quick-fit mode ────────────────────────────────────────────────
+
+/** How the quick-fit control frames the graph: the whole graph, its width, or its height. */
+export type CanvasFitMode = 'all' | 'width' | 'height';
+
+/** The last fit mode the user picked; the main fit button and automatic re-fits follow it. */
+export const FIT_MODE_KEY = 'verigraph.fitMode';
+export const DEFAULT_FIT_MODE: CanvasFitMode = 'all';
+export const FIT_MODES: readonly CanvasFitMode[] = ['all', 'width', 'height'];
+
+export const isCanvasFitMode = (value: unknown): value is CanvasFitMode =>
+  value === 'all' || value === 'width' || value === 'height';
+
+export function loadCanvasFitMode(storage: PrefsStorage | undefined = getDefaultStorage()): CanvasFitMode {
+  const stored = read(FIT_MODE_KEY, storage);
+  return isCanvasFitMode(stored) ? stored : DEFAULT_FIT_MODE;
+}
+
+export function saveCanvasFitMode(mode: CanvasFitMode, storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
+  if (!isCanvasFitMode(mode)) return false;
+  return write(FIT_MODE_KEY, mode, storage);
 }

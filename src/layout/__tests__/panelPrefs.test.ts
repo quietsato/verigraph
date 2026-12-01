@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DEFAULT_FOLLOW_LATEST,
+  FOLLOW_LATEST_KEY,
   CANVAS_HOVER_PREVIEW_KEY,
   DEFAULT_CANVAS_HOVER_PREVIEW,
+  DEFAULT_FIT_MODE,
+  FIT_MODES,
+  FIT_MODE_KEY,
   DEFAULT_FONT_SCALE,
   DEFAULT_LEFT_WIDTH,
   DEFAULT_RIGHT_WIDTH,
@@ -12,6 +17,8 @@ import {
   MIN_FONT_SCALE,
   LAYOUT_DIRECTION_KEY,
   LEFT_SIDEBAR_OPEN_KEY,
+  LEFT_SIDEBAR_PINNED_KEY,
+  DEFAULT_LEFT_SIDEBAR_PINNED,
   LEFT_SIDEBAR_WIDTH_KEY,
   MAX_LEFT_WIDTH,
   MIN_CANVAS_REMAINDER,
@@ -26,18 +33,26 @@ import {
   clampLeftWidth,
   clampRightWidth,
   loadBoolean,
+  isCanvasFitMode,
+  loadCanvasFitMode,
   loadCanvasHoverPreview,
+  loadFollowLatest,
   loadFontScale,
   loadLayoutDirection,
+  loadInitialLeftOpen,
+  loadLeftPinned,
   loadLeftWidth,
   loadRightWidth,
   loadWorkspaceGroupByProject,
   loadWorkspaceSort,
   maxRightWidth,
   saveBoolean,
+  saveCanvasFitMode,
   saveCanvasHoverPreview,
+  saveFollowLatest,
   saveFontScale,
   saveLayoutDirection,
+  saveLeftPinned,
   saveLeftWidth,
   saveRightWidth,
   saveWorkspaceGroupByProject,
@@ -62,6 +77,39 @@ function throwingStorage(): PrefsStorage {
   };
   return { getItem: fail, setItem: fail };
 }
+
+describe('left sidebar pinning', () => {
+  it('uses the documented key and defaults to an unpinned overlay', () => {
+    expect(LEFT_SIDEBAR_PINNED_KEY).toBe('verigraph.leftSidebarPinned');
+    expect(DEFAULT_LEFT_SIDEBAR_PINNED).toBe(false);
+    expect(loadLeftPinned(memoryStorage())).toBe(false);
+    expect(loadLeftPinned(memoryStorage({ [LEFT_SIDEBAR_PINNED_KEY]: 'garbage' }))).toBe(false);
+    expect(loadLeftPinned(throwingStorage())).toBe(false);
+    expect(loadLeftPinned(undefined)).toBe(false);
+  });
+
+  it('round-trips true and false', () => {
+    const storage = memoryStorage();
+    expect(saveLeftPinned(true, storage)).toBe(true);
+    expect(storage.data[LEFT_SIDEBAR_PINNED_KEY]).toBe('true');
+    expect(loadLeftPinned(storage)).toBe(true);
+    saveLeftPinned(false, storage);
+    expect(storage.data[LEFT_SIDEBAR_PINNED_KEY]).toBe('false');
+    expect(loadLeftPinned(storage)).toBe(false);
+    expect(saveLeftPinned(true, throwingStorage())).toBe(false);
+  });
+
+  it('starts an overlay closed even when an older open state is stored', () => {
+    expect(loadInitialLeftOpen(false, memoryStorage({ [LEFT_SIDEBAR_OPEN_KEY]: 'true' }))).toBe(false);
+    expect(loadInitialLeftOpen(false, memoryStorage())).toBe(false);
+  });
+
+  it('restores a pinned sidebar\'s open state, open by default', () => {
+    expect(loadInitialLeftOpen(true, memoryStorage())).toBe(true);
+    expect(loadInitialLeftOpen(true, memoryStorage({ [LEFT_SIDEBAR_OPEN_KEY]: 'false' }))).toBe(false);
+    expect(loadInitialLeftOpen(true, memoryStorage({ [LEFT_SIDEBAR_OPEN_KEY]: 'true' }))).toBe(true);
+  });
+});
 
 describe('panel open state', () => {
   it('uses the documented keys', () => {
@@ -274,5 +322,66 @@ describe('canvas hover preview', () => {
     expect(saveCanvasHoverPreview(true, throwingStorage())).toBe(false);
     expect(loadCanvasHoverPreview(undefined)).toBe(false);
     expect(saveCanvasHoverPreview(true, undefined)).toBe(false);
+  });
+});
+
+describe('canvas fit mode', () => {
+  it('uses the documented key and defaults to fitting the whole graph', () => {
+    expect(FIT_MODE_KEY).toBe('verigraph.fitMode');
+    expect(DEFAULT_FIT_MODE).toBe('all');
+    expect(FIT_MODES).toEqual(['all', 'width', 'height']);
+    expect(loadCanvasFitMode(memoryStorage())).toBe('all');
+  });
+
+  it('ignores unknown stored values', () => {
+    expect(loadCanvasFitMode(memoryStorage({ [FIT_MODE_KEY]: 'zoom' }))).toBe('all');
+    expect(loadCanvasFitMode(memoryStorage({ [FIT_MODE_KEY]: '' }))).toBe('all');
+    expect(isCanvasFitMode('width')).toBe(true);
+    expect(isCanvasFitMode('WIDTH')).toBe(false);
+    expect(isCanvasFitMode(undefined)).toBe(false);
+  });
+
+  it('round-trips every mode', () => {
+    const storage = memoryStorage();
+    for (const mode of FIT_MODES) {
+      expect(saveCanvasFitMode(mode, storage)).toBe(true);
+      expect(storage.data[FIT_MODE_KEY]).toBe(mode);
+      expect(loadCanvasFitMode(storage)).toBe(mode);
+    }
+  });
+
+  it('rejects invalid modes without writing', () => {
+    const storage = memoryStorage();
+    expect(saveCanvasFitMode('zoom' as never, storage)).toBe(false);
+    expect(storage.data[FIT_MODE_KEY]).toBeUndefined();
+  });
+
+  it('falls back to the default when storage is unavailable or throws', () => {
+    expect(loadCanvasFitMode(undefined)).toBe('all');
+    expect(loadCanvasFitMode(throwingStorage())).toBe('all');
+    expect(saveCanvasFitMode('height', undefined)).toBe(false);
+    expect(saveCanvasFitMode('height', throwingStorage())).toBe(false);
+  });
+});
+
+describe('follow latest', () => {
+  it('defaults to off and round-trips both values', () => {
+    expect(FOLLOW_LATEST_KEY).toBe('verigraph.followLatest');
+    expect(DEFAULT_FOLLOW_LATEST).toBe(false);
+    const storage = memoryStorage();
+    expect(loadFollowLatest(storage)).toBe(false);
+    expect(saveFollowLatest(true, storage)).toBe(true);
+    expect(storage.data[FOLLOW_LATEST_KEY]).toBe('true');
+    expect(loadFollowLatest(storage)).toBe(true);
+    expect(saveFollowLatest(false, storage)).toBe(true);
+    expect(loadFollowLatest(storage)).toBe(false);
+  });
+
+  it('ignores garbage and survives restricted or missing storage', () => {
+    expect(loadFollowLatest(memoryStorage({ [FOLLOW_LATEST_KEY]: 'yes' }))).toBe(false);
+    expect(loadFollowLatest(throwingStorage())).toBe(false);
+    expect(saveFollowLatest(true, throwingStorage())).toBe(false);
+    expect(loadFollowLatest(undefined)).toBe(false);
+    expect(saveFollowLatest(true, undefined)).toBe(false);
   });
 });

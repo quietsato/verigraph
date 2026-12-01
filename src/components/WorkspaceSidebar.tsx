@@ -1,5 +1,17 @@
-import { useMemo, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react';
-import { ArrowUpDown, ChevronRight, FolderTree, PanelLeftClose, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react';
+import { useEffect, useMemo, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react';
+import {
+  ArrowUpDown,
+  ChevronRight,
+  FolderTree,
+  PanelLeftClose,
+  Pencil,
+  Pin,
+  PinOff,
+  Plus,
+  RefreshCw,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { HYPOTHESIS_STATUSES } from '../domain/types';
 import type { InvestigationStatus, InvestigationSummary, ProjectSummary } from '../domain/workspace';
 import { useI18n } from '../i18n/I18nContext';
@@ -23,7 +35,7 @@ import { NEXT_INVESTIGATION_STATUS, type WorkspacesResult } from '../sse/useWork
 
 export const WORKSPACE_SIDEBAR_ID = 'workspace-sidebar';
 
-/** Below this width the sidebar floats over the canvas, so picking an investigation closes it. */
+/** Below this width even a pinned sidebar floats over the canvas, so picking an investigation closes it. */
 const OVERLAY_QUERY = '(max-width: 820px)';
 
 /** Moves focus to the shown investigation's row, once the sidebar is interactive again. */
@@ -35,6 +47,22 @@ export function focusCurrentInvestigation(): void {
   });
 }
 
+/** Docks the sidebar beside the canvas, or lets it float over the canvas again. */
+export function SidebarPinToggle({ pinned, label, onToggle }: { pinned: boolean; label: string; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      className={`ws-icon-btn ws-pin-toggle ${pinned ? 'is-active' : ''}`}
+      aria-label={label}
+      title={label}
+      aria-pressed={pinned}
+      onClick={onToggle}
+    >
+      {pinned ? <PinOff size={13} /> : <Pin size={13} />}
+    </button>
+  );
+}
+
 interface WorkspaceSidebarProps {
   workspaces: WorkspacesResult;
   open: boolean;
@@ -42,10 +70,22 @@ interface WorkspaceSidebarProps {
   onResize: (width: number, commit: boolean) => void;
   onResetWidth: () => void;
   onCollapse: () => void;
+  /** Docked beside the canvas. Unpinned, the sidebar floats over the canvas and closes after navigation. */
+  pinned?: boolean;
+  onTogglePin?: () => void;
 }
 
 /** Left sidebar: every project with its investigations, sort order, status bar, and resize handle. */
-export function WorkspaceSidebar({ workspaces, open, width, onResize, onResetWidth, onCollapse }: WorkspaceSidebarProps) {
+export function WorkspaceSidebar({
+  workspaces,
+  open,
+  width,
+  onResize,
+  onResetWidth,
+  onCollapse,
+  pinned = false,
+  onTogglePin,
+}: WorkspaceSidebarProps) {
   const { t, content, locale } = useI18n();
   const { snapshot, state, project, investigation, actions, error } = workspaces;
   const rawProjects = snapshot?.projects ?? [];
@@ -92,15 +132,29 @@ export function WorkspaceSidebar({ workspaces, open, width, onResize, onResetWid
   };
 
   const afterNavigate = () => {
-    if (window.matchMedia?.(OVERLAY_QUERY).matches) onCollapse();
+    if (!pinned || window.matchMedia?.(OVERLAY_QUERY).matches) onCollapse();
   };
+
+  // Escape dismisses the overlay, unless an inline form or a dialog takes the key first.
+  const formActive = creatingProject || addingTo !== null;
+  useEffect(() => {
+    if (!open || pinned || formActive) return;
+    const onKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      const target = e.target instanceof Element ? e.target : null;
+      if (target?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return;
+      onCollapse();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [open, pinned, formActive, onCollapse]);
 
   const style = { '--left-sidebar-width': `${width}px` } as CSSProperties;
 
   return (
     <aside
       id={WORKSPACE_SIDEBAR_ID}
-      className={`ws-sidebar ${open ? 'is-open' : ''}`}
+      className={`ws-sidebar ${pinned ? 'is-pinned' : 'is-overlay'}${open ? ' is-open' : ''}`}
       style={style}
       aria-label={t.workspace.projects}
       aria-hidden={!open}
@@ -141,6 +195,13 @@ export function WorkspaceSidebar({ workspaces, open, width, onResize, onResetWid
           >
             <Plus size={14} />
           </button>
+          {onTogglePin && (
+            <SidebarPinToggle
+              pinned={pinned}
+              label={pinned ? t.layout.unpinLeftSidebar : t.layout.pinLeftSidebar}
+              onToggle={onTogglePin}
+            />
+          )}
           <button
             type="button"
             className="ws-icon-btn"

@@ -27,10 +27,12 @@ interface SettingsModalProps {
   onDirectionChange: (direction: LayoutDirection) => void;
   canvasHoverPreview: boolean;
   onCanvasHoverPreviewChange: (enabled: boolean) => void;
+  followLatest: boolean;
+  onFollowLatestChange: (enabled: boolean) => void;
   onClose: () => void;
 }
 
-/** Application settings: font size with a live preview, plus theme, language, graph direction, and canvas hover preview. */
+/** Application settings: font size with a live preview, plus theme, language, graph direction, canvas hover preview, and auto-follow. */
 export function SettingsModal({
   fontScale,
   onFontScaleChange,
@@ -38,6 +40,8 @@ export function SettingsModal({
   onDirectionChange,
   canvasHoverPreview,
   onCanvasHoverPreviewChange,
+  followLatest,
+  onFollowLatestChange,
   onClose,
 }: SettingsModalProps) {
   const { t, locale, setLocale } = useI18n();
@@ -193,10 +197,27 @@ export function SettingsModal({
               {s.toggle.on}
             </SegmentButton>
           </SettingRow>
+          <FollowLatestSettingRow enabled={followLatest} onChange={onFollowLatestChange} />
         </section>
       </div>
     </div>,
     document.body,
+  );
+}
+
+/** Off / on switch for auto-focusing the latest updated node. */
+export function FollowLatestSettingRow({ enabled, onChange }: { enabled: boolean; onChange: (enabled: boolean) => void }) {
+  const { t } = useI18n();
+  const s = t.settings;
+  return (
+    <SettingRow label={s.followLatestLabel}>
+      <SegmentButton on={!enabled} onClick={() => onChange(false)}>
+        {s.toggle.off}
+      </SegmentButton>
+      <SegmentButton on={enabled} onClick={() => onChange(true)}>
+        {s.toggle.on}
+      </SegmentButton>
+    </SettingRow>
   );
 }
 

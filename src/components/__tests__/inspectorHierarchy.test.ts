@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { EdgeRelation, GraphEdge, GraphNode, HypothesisGraph } from '../../domain/types';
 import { computeStats } from '../../graph/filter';
 import { I18nProvider } from '../../i18n/I18nContext';
-import { InspectorPanel, groupRelatedEdges } from '../InspectorPanel';
+import { InspectorPanel, groupRelatedEdges, listAttachedEvidence } from '../InspectorPanel';
 import { NodeRefProvider } from '../NodeRefContext';
 
 const TS = '2026-01-01T00:00:00Z';
@@ -74,11 +74,11 @@ const graph: HypothesisGraph = {
   version: 1,
 };
 
-function render(selectedId: string | null, extra: Record<string, unknown> = {}): string {
-  const visibleIds = new Set(Object.keys(graph.nodes));
+function render(selectedId: string | null, extra: Record<string, unknown> = {}, g: HypothesisGraph = graph): string {
+  const visibleIds = new Set(Object.keys(g.nodes));
   const panel = createElement(InspectorPanel, {
-    graph,
-    stats: computeStats(graph),
+    graph: g,
+    stats: computeStats(g),
     selectedId,
     visibleIds,
     onSelect: () => {},
@@ -95,7 +95,7 @@ function render(selectedId: string | null, extra: Record<string, unknown> = {}):
   return renderToStaticMarkup(
     createElement(I18nProvider, {
       initialLocale: 'ja',
-      children: createElement(NodeRefProvider, { graph, visibleIds, jumpTo: () => {}, children: panel }),
+      children: createElement(NodeRefProvider, { graph: g, visibleIds, jumpTo: () => {}, children: panel }),
     }),
   );
 }
@@ -108,9 +108,15 @@ function relatedSection(html: string): string | null {
 }
 
 describe('selected node inspector hierarchy', () => {
-  it('orders sections summary → verification detail → references → related nodes', () => {
+  it('orders sections summary → verification detail → evidence → references → related nodes', () => {
     const html = render('H1');
-    const positions = ['summary-block', 'detail-section', 'inspector-references', 'related-nodes-section'].map((cls) =>
+    const positions = [
+      'summary-block',
+      'detail-section',
+      'inspector-evidence-section',
+      'inspector-references',
+      'related-nodes-section',
+    ].map((cls) =>
       html.indexOf(cls),
     );
     for (const pos of positions) expect(pos).toBeGreaterThan(-1);
@@ -123,16 +129,40 @@ describe('selected node inspector hierarchy', () => {
     expect(html).toContain('<details class="inspector-section related-nodes-section" open="">');
     const section = relatedSection(html)!;
     expect(section).toContain('関連ノード');
-    expect(section).toContain('支持元');
     expect(section).toContain('示唆元');
     expect(section).toContain('導いた結論');
-    expect(section).toContain('data-node-id="E1"');
     expect(section).toContain('data-node-id="C1"');
+    // Attached evidence is shown in full above, so it is not repeated as a chip.
+    expect(section).not.toContain('支持元');
+    expect(section).not.toContain('data-node-id="E1"');
     expect(section).toContain('related-chip');
   });
 
-  it('omits verification detail when the node has none', () => {
-    expect(render('E1')).not.toContain('detail-section');
+  it('puts the summary above the concluded-from and proposed-from chips', () => {
+    const conclusion = render('C1');
+    expect(conclusion.indexOf('summary-block')).toBeGreaterThan(-1);
+    expect(conclusion.indexOf('summary-block')).toBeLessThan(conclusion.indexOf('class="concluded-from"'));
+    expect(conclusion).toContain('concluded-from-item');
+    const action = render('A1');
+    expect(action.indexOf('summary-block')).toBeGreaterThan(-1);
+    expect(action.indexOf('summary-block')).toBeLessThan(action.indexOf('class="proposed-from"'));
+    expect(action).toContain('proposed-from-item');
+  });
+
+  it('shows the empty verification detail note when a node has neither detail nor attached evidence', () => {
+    for (const id of ['E1', 'H2']) {
+      const html = render(id);
+      expect(html).toContain('detail-section');
+      expect(html).toContain('検証詳細（クエリ・ログ・画像等）は未登録です。');
+      expect(html).not.toContain('inspector-evidence-section');
+    }
+  });
+
+  it('shows a node\'s own verification detail right after the hero', () => {
+    const html = render('H1');
+    const heroEnd = html.indexOf('</header>');
+    expect(html.slice(heroEnd)).toMatch(/^<\/header><section class="inspector-section detail-section"/);
+    expect(html).toContain('pg_stat_activity');
   });
 
   it('omits the related nodes section when there is nothing to show', () => {
@@ -149,13 +179,20 @@ describe('selected node inspector hierarchy', () => {
     expect(section).toContain('data-node-id="A1"');
   });
 
-  it('does not repeat the header-listed proposes edges of a next action but keeps execution evidence', () => {
-    expect(groupRelatedEdges(graph, graph.nodes.A1!).map((g) => `${g.direction}:${g.relation}`)).toEqual(['in:supports']);
+  it('shows execution evidence of a next action in the evidence section instead of related chips', () => {
+    expect(groupRelatedEdges(graph, graph.nodes.A1!)).toEqual([]);
     const html = render('A1');
     expect(html).toContain('proposed-from');
-    const section = relatedSection(html)!;
-    expect(section).not.toContain('data-node-id="C1"');
-    expect(section).toContain('data-node-id="E2"');
+    expect(relatedSection(html)).toBeNull();
+    const start = html.indexOf('inspector-evidence-section');
+    expect(start).toBeGreaterThan(-1);
+    expect(html.slice(start)).toContain('引き上げ後の計測');
+    expect(html.slice(start)).toContain('data-node-id="E2"');
+  });
+
+  it('still lists what a selected evidence node supports as related chips', () => {
+    expect(groupRelatedEdges(graph, graph.nodes.E1!).map((g) => `${g.direction}:${g.relation}`)).toEqual(['out:supports']);
+    expect(relatedSection(render('E1'))).toContain('data-node-id="H1"');
   });
 });
 
@@ -194,5 +231,73 @@ describe('investigation overview', () => {
     expect(html).not.toContain('**');
     expect(html).toContain('md-compact key-conclusion-summary');
     expect(html).toContain('md-compact key-next-action-summary');
+  });
+});
+
+describe('attached evidence details', () => {
+  const nodes: GraphNode[] = [
+    { id: 'S1', kind: 'symptom', title: '検索結果の並びが崩れる', createdAt: TS, updatedAt: TS },
+    { id: 'H1', kind: 'hypothesis', title: 'created_at の同値で順序が不定', status: 'validated', confidence: 80, createdAt: TS, updatedAt: TS },
+    {
+      id: 'E1',
+      kind: 'evidence',
+      title: '同一 created_at の行が 4,812 件あり、ORDER BY に tie-breaker がない',
+      summary: 'タイブレークがないので **ページ跨ぎで重複** する',
+      detail: '```sql\nSELECT created_at, count(*) FROM posts GROUP BY 1 HAVING count(*) > 1;\n```',
+      source: 'postgres',
+      references: [{ title: 'Query plan', url: 'https://example.com/plan' }],
+      createdAt: TS,
+      updatedAt: TS,
+    },
+    { id: 'E2', kind: 'evidence', title: 'インデックスは created_at 単独', createdAt: TS, updatedAt: TS },
+    { id: 'E10', kind: 'evidence', title: 'id を加えると重複が消える', createdAt: TS, updatedAt: TS },
+  ];
+  const edges: GraphEdge[] = [
+    edge('e1', 'S1', 'H1', 'suggests'),
+    edge('e2', 'E2', 'H1', 'refutes'),
+    edge('e3', 'E10', 'H1', 'supports'),
+    { ...edge('e4', 'E1', 'H1', 'supports'), label: '本番 DB で確認' },
+  ];
+  const g: HypothesisGraph = {
+    nodes: Object.fromEntries(nodes.map((n) => [n.id, n])),
+    edges: Object.fromEntries(edges.map((e) => [e.id, e])),
+    version: 1,
+  };
+
+  it('orders evidence supports first, then by numeric id', () => {
+    expect(listAttachedEvidence(g, g.nodes.H1!).map((i) => `${i.relation}:${i.evidence.id}`)).toEqual([
+      'supports:E1',
+      'supports:E10',
+      'refutes:E2',
+    ]);
+    expect(listAttachedEvidence(g, g.nodes.S1!)).toEqual([]);
+  });
+
+  it('renders the full evidence title, summary, detail and references above references and related nodes', () => {
+    const html = render('H1', {}, g);
+    // H1 has no detail of its own, and its evidence carries the verification material instead.
+    expect(html).not.toContain('class="inspector-section detail-section"');
+    const start = html.indexOf('inspector-evidence-section');
+    expect(start).toBeGreaterThan(html.indexOf('</header>'));
+    expect(start).toBeLessThan(html.indexOf('inspector-references'));
+    expect(start).toBeLessThan(html.indexOf('related-nodes-section'));
+    const section = html.slice(start, html.indexOf('inspector-references'));
+    expect(section).toContain('検証エビデンス (3)');
+    expect(section).toContain('同一 created_at の行が 4,812 件あり、ORDER BY に tie-breaker がない');
+    expect(section).toContain('<strong>ページ跨ぎで重複</strong>');
+    expect(section).toContain('HAVING count(*) &gt; 1');
+    expect(section).toContain('<details class="inspector-evidence-detail-block" open="">');
+    expect(section).toContain('https://example.com/plan');
+    expect(section).toContain('本番 DB で確認');
+    expect(section).toContain('postgres');
+    expect(section).toContain('relation-supports');
+    expect(section).toContain('relation-refutes');
+    expect(section.indexOf('data-node-id="E10"')).toBeLessThan(section.indexOf('data-node-id="E2"'));
+  });
+
+  it('does not repeat attached evidence in related nodes', () => {
+    const related = relatedSection(render('H1', {}, g))!;
+    expect(related).toContain('data-node-id="S1"');
+    for (const id of ['E1', 'E2', 'E10']) expect(related).not.toContain(`data-node-id="${id}"`);
   });
 });

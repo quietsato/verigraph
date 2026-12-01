@@ -15,13 +15,13 @@ import {
   type NodeTypes,
   type OnNodesChange,
 } from '@xyflow/react';
-import { ArrowDown, ArrowRight, CircleHelp, Layers, Map as MapIcon } from 'lucide-react';
+import { ArrowDown, ArrowRight, CircleHelp, Layers, LocateFixed, Map as MapIcon } from 'lucide-react';
 import type { GraphEdge, GraphNode } from '../domain/types';
 import { useI18n } from '../i18n/I18nContext';
 import { useTheme } from '../theme/ThemeContext';
 import { HANDLE_IDS, flowEndpoints, isEvidential, type LayoutDirection } from '../graph/direction';
 import { partitionEvidence, type AttachedEvidence } from '../graph/evidence';
-import { evidenceCountsOf, type EvidenceCounts } from '../graph/filter';
+import { evidenceCountsOf, type EvidenceCounts, type LayoutLink } from '../graph/filter';
 import {
   computeElkLayout,
   estimateNodeSize,
@@ -29,6 +29,8 @@ import {
   type NodeSize,
   type Point,
 } from '../layout/elkLayout';
+import { boundsOfLayout, computeFitViewport } from '../layout/fitViewport';
+import { loadCanvasFitMode, saveCanvasFitMode, type CanvasFitMode } from '../layout/panelPrefs';
 import { CanvasHelpPopover, HELP_TOGGLE_CLASS } from './CanvasHelpPopover';
 import {
   CanvasHoverContext,
@@ -38,6 +40,7 @@ import {
   type DagFlowNode,
   type EvidenceInteraction,
 } from './DagNode';
+import { FitModeControl } from './FitModeControl';
 import { CANVAS_HOVER_DELAY_MS, NodePreviewPopover, usePreviewController } from './NodePreviewPopover';
 import {
   CANVAS_PALETTE,
@@ -53,6 +56,8 @@ import {
 } from './presentation';
 
 const nodeTypes: NodeTypes = { dag: DagNode };
+
+const NO_LAYOUT_LINKS: readonly LayoutLink[] = [];
 
 export const FIT_VIEW_OPTIONS = {
   /** Extra top & left padding keeps fitted cards clear of the floating FilterBar and bottom-left Controls. */
@@ -79,6 +84,11 @@ const DOT_MARKER = { supports: 'vg-dot-supports', refutes: 'vg-dot-refutes' } as
 interface DagCanvasProps {
   nodes: GraphNode[];
   edges: GraphEdge[];
+  /**
+   * Layout-only ordering constraints that bridge nodes hidden by a filter, so
+   * downstream cards keep their layer. Never drawn as edges.
+   */
+  layoutLinks?: readonly LayoutLink[];
   /** Grounded evidence counts over the whole graph, keyed by hypothesis id. */
   evidenceCounts: Record<string, EvidenceCounts>;
   direction: LayoutDirection;
@@ -95,12 +105,21 @@ interface DagCanvasProps {
   fontScale?: number;
   /** Whether hovering a canvas card opens a floating summary popover (off by default). */
   canvasHoverPreview?: boolean;
+  /**
+   * Auto-follow of the latest updated node. While on, a focus on a freshly
+   * streamed layout wins over the automatic re-fit, so the view pans to the
+   * change instead of zooming out to the whole graph.
+   */
+  followLatest?: boolean;
+  /** Shows the follow toggle in the canvas controls when given. */
+  onFollowLatestChange?: (enabled: boolean) => void;
 }
 
 /** A layout result paired with the exact inputs it was computed for. */
 interface LayoutSnapshot {
   nodes: GraphNode[];
   edges: GraphEdge[];
+  layoutLinks: readonly LayoutLink[];
   direction: LayoutDirection;
   positions: Record<string, Point>;
   sizes: Record<string, NodeSize>;
@@ -111,6 +130,7 @@ interface LayoutSnapshot {
 export function DagCanvas({
   nodes,
   edges,
+  layoutLinks = NO_LAYOUT_LINKS,
   evidenceCounts,
   direction,
   onDirectionChange,
@@ -122,8 +142,10 @@ export function DagCanvas({
   hideEmptyHint = false,
   fontScale = 1,
   canvasHoverPreview = false,
+  followLatest = false,
+  onFollowLatestChange,
 }: DagCanvasProps) {
-  const { fitView, setCenter, getZoom } = useReactFlow();
+  const { fitView, setCenter, getZoom, setViewport } = useReactFlow();
   const updateNodeInternals = useUpdateNodeInternals();
   const zoomedOut = useViewportStore((s) => s.transform[2] < EDGE_LABEL_ZOOM_THRESHOLD);
   const { t } = useI18n();
@@ -192,10 +214,10 @@ export function DagCanvas({
         fontScale,
       );
     }
-    computeElkLayout(view.nodes, view.edges, direction, sizes)
+    computeElkLayout(view.nodes, view.edges, direction, sizes, layoutLinks)
       .then(({ positions }) => {
         if (cancelled) return;
-        setLayout({ ...view, direction, positions, sizes });
+        setLayout({ ...view, layoutLinks, direction, positions, sizes });
         setLayoutError(null);
       })
       .catch((err: unknown) => {
@@ -204,42 +226,107 @@ export function DagCanvas({
     return () => {
       cancelled = true;
     };
-  }, [view, direction, fontScale]);
+  }, [view, layoutLinks, direction, fontScale]);
 
-  // Re-fit when the visible node set or direction changes (filters, streamed
-  // node additions, reset). Content-only updates such as a status change keep
-  // the user's viewport.
+  // Quick fit: the main button repeats the last picked mode, and automatic re-fits follow it too.
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [fitMode, setFitMode] = useState<CanvasFitMode>(() => loadCanvasFitMode());
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
+  const applyFitMode = useCallback(
+    (mode: CanvasFitMode, duration: number = FIT_VIEW_OPTIONS.duration) => {
+      const current = layoutRef.current;
+      const wrap = wrapRef.current;
+      if (mode === 'all' || !current || !wrap) {
+        void fitView({ ...FIT_VIEW_OPTIONS, duration });
+        return;
+      }
+      const byId = new Map(current.nodes.map((n) => [n.id, n]));
+      const bounds = boundsOfLayout([...byId.keys()], current.positions, (id) => nodeSize(byId.get(id)!, current.sizes));
+      if (!bounds || wrap.clientWidth === 0 || wrap.clientHeight === 0) {
+        void fitView({ ...FIT_VIEW_OPTIONS, duration });
+        return;
+      }
+      const viewport = computeFitViewport(bounds, { width: wrap.clientWidth, height: wrap.clientHeight }, mode);
+      void setViewport(viewport, { duration });
+    },
+    [fitView, setViewport],
+  );
+  const pickFitMode = useCallback(
+    (mode: CanvasFitMode) => {
+      setFitMode(mode);
+      saveCanvasFitMode(mode);
+      applyFitMode(mode);
+    },
+    [applyFitMode],
+  );
+  const fitModeRef = useRef(fitMode);
+  fitModeRef.current = fitMode;
+  const followLatestRef = useRef(followLatest);
+  followLatestRef.current = followLatest;
+  // The layout the last focus request centered on. A re-fit scheduled for that
+  // same layout would undo the pan, so follow mode lets the focus win.
+  const focusedLayoutRef = useRef<LayoutSnapshot | null>(null);
+
+  // Re-fit when the visible node set, the edge set (including the layout-only
+  // bridges across hidden nodes) or direction changes: filters, streamed
+  // additions, reset. Content-only updates such as a summary edit keep the
+  // user's viewport.
   const fitKey = useMemo(
-    () => (layout ? `${layout.direction}|${layout.nodes.map((n) => n.id).join(',')}` : null),
+    () =>
+      layout
+        ? [
+            layout.direction,
+            layout.nodes.map((n) => n.id).join(','),
+            layout.edges.map((e) => e.id).join(','),
+            layout.layoutLinks.map((l) => `${l.from}>${l.to}`).join(','),
+          ].join('|')
+        : null,
     [layout],
   );
   useEffect(() => {
     if (fitKey === null) return;
     const frame = requestAnimationFrame(() => {
-      void fitView(FIT_VIEW_OPTIONS);
+      const current = layoutRef.current;
+      // Direction flips and filter changes produce a layout nobody focused, so they still re-fit.
+      if (followLatestRef.current && current && focusedLayoutRef.current === current) return;
+      applyFitMode(fitModeRef.current);
     });
     return () => cancelAnimationFrame(frame);
-  }, [fitKey, fitView]);
+  }, [fitKey, applyFitMode]);
 
   // Center on the requested node once its layout is known, then pulse it so
   // the eye finds it. Attached evidence has no card of its own, so the first
   // hypothesis hosting it stands in. Hidden nodes have no position and are skipped.
-  const [pulse, setPulse] = useState<FocusRequest | null>(null);
+  // A node that was just streamed in is already in `view` but not yet in the
+  // async ELK `layout`: the request stays pending until the layout catches up.
+  const [pulse, setPulse] = useState<(FocusRequest & { evidenceId?: string }) | null>(null);
   const handledNonce = useRef<number | null>(null);
   useEffect(() => {
     if (!focusRequest || !layout || handledNonce.current === focusRequest.nonce) return;
-    handledNonce.current = focusRequest.nonce;
     const targetId = layout.positions[focusRequest.id]
       ? focusRequest.id
       : layout.hostsByEvidence[focusRequest.id]?.find((id) => layout.positions[id]);
     const node = targetId ? layout.nodes.find((n) => n.id === targetId) : undefined;
     const position = targetId ? layout.positions[targetId] : undefined;
-    if (!node || !position) return;
+    if (!node || !position) {
+      const hosts: readonly string[] | undefined = (view.hostsByEvidence as Record<string, string[]>)[focusRequest.id];
+      const expectedInView = view.nodes.some((n) => n.id === focusRequest.id) || Boolean(hosts?.length);
+      // Hidden by a filter: nothing to wait for.
+      if (!expectedInView) handledNonce.current = focusRequest.nonce;
+      return;
+    }
+    handledNonce.current = focusRequest.nonce;
+    focusedLayoutRef.current = layout;
     const size = nodeSize(node, layout.sizes);
     const zoom = Math.min(Math.max(getZoom(), FOCUS_ZOOM.min), FOCUS_ZOOM.max);
     void setCenter(position.x + size.width / 2, position.y + size.height / 2, { zoom, duration: 450 });
-    setPulse({ id: node.id, nonce: focusRequest.nonce });
-  }, [focusRequest, layout, setCenter, getZoom]);
+    setPulse({
+      id: node.id,
+      nonce: focusRequest.nonce,
+      ...(node.id !== focusRequest.id ? { evidenceId: focusRequest.id } : {}),
+    });
+  }, [focusRequest, layout, view, setCenter, getZoom]);
 
   useEffect(() => {
     if (!pulse) return;
@@ -262,12 +349,16 @@ export function DagCanvas({
   const interaction = useMemo<EvidenceInteraction>(
     () => ({
       activeEvidenceId:
-        hoveredEvidenceId ?? (selectedId && layout?.hostsByEvidence[selectedId] ? selectedId : null),
+        hoveredEvidenceId ??
+        (selectedId && layout?.hostsByEvidence[selectedId] ? selectedId : null) ??
+        // A focused evidence row lights up while its host card pulses.
+        pulse?.evidenceId ??
+        null,
       selectedId,
       onSelect: (id) => onSelect(id),
       onHover: setHoveredEvidenceId,
     }),
-    [hoveredEvidenceId, selectedId, layout, onSelect],
+    [hoveredEvidenceId, selectedId, layout, pulse, onSelect],
   );
 
   // A hovered row that disappears (filter, reset) must not keep its highlight.
@@ -432,7 +523,7 @@ export function DagCanvas({
   const expandLabel = expandEvidence ? t.canvas.attachEvidence : t.canvas.expandEvidence;
 
   return (
-    <div className="canvas-wrap">
+    <div className="canvas-wrap" ref={wrapRef}>
       <svg className="dag-marker-defs" aria-hidden="true" focusable="false">
         <defs>
           {(['supports', 'refutes'] as const).map((relation) => (
@@ -473,7 +564,10 @@ export function DagCanvas({
         fitViewOptions={FIT_VIEW_OPTIONS}
       >
         <Background variant={BackgroundVariant.Dots} gap={24} size={1} color={palette.gridDot} />
-        <Controls showInteractive={false} position="bottom-left">
+        <Controls showFitView={false} showInteractive={false} position="bottom-left">
+          {/* Sits right under zoom out, where the built-in fit button used to be. */}
+          <FitModeControl mode={fitMode} onPick={pickFitMode} />
+          {onFollowLatestChange && <FollowLatestControlButton active={followLatest} onToggle={onFollowLatestChange} />}
           {/* Layout direction sits with zoom and fit: all of them change how the graph is viewed. */}
           <ControlButton
             onClick={() => onDirectionChange(direction === 'RIGHT' ? 'DOWN' : 'RIGHT')}
@@ -558,5 +652,28 @@ export function DagCanvas({
         </div>
       )}
     </div>
+  );
+}
+
+/** Canvas-controls toggle for auto-following the latest updated node. */
+export function FollowLatestControlButton({
+  active,
+  onToggle,
+}: {
+  active: boolean;
+  onToggle: (enabled: boolean) => void;
+}) {
+  const { t } = useI18n();
+  const title = active ? t.follow.disableTitle : t.follow.enableTitle;
+  return (
+    <ControlButton
+      onClick={() => onToggle(!active)}
+      className={`follow-control-btn ${active ? 'is-active' : ''}`}
+      title={title}
+      aria-label={t.follow.ariaLabel}
+      aria-pressed={active}
+    >
+      <LocateFixed size={12} />
+    </ControlButton>
   );
 }

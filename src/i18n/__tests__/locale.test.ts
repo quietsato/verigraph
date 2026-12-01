@@ -164,6 +164,22 @@ describe('settings messages', () => {
   });
 });
 
+describe('follow latest messages', () => {
+  it('uses the agreed labels in both locales', () => {
+    expect(MESSAGES.ja.follow.label).toBe('自動追従');
+    expect(MESSAGES.en.follow.label).toBe('Follow');
+    expect(MESSAGES.ja.settings.followLatestLabel).toBe('直近更新ノードへの自動フォーカス');
+    expect(MESSAGES.en.settings.followLatestLabel).toBe('Auto-focus latest updated node');
+  });
+
+  it('fills the same keys with non-empty strings in both locales', () => {
+    expect(Object.keys(MESSAGES.ja.follow)).toEqual(Object.keys(MESSAGES.en.follow));
+    for (const value of [...Object.values(MESSAGES.ja.follow), ...Object.values(MESSAGES.en.follow)]) {
+      expect(value.trim()).not.toBe('');
+    }
+  });
+});
+
 describe('filter toolbar messages', () => {
   it('uses the agreed Japanese labels', () => {
     const f = MESSAGES.ja.filter;

@@ -1,4 +1,4 @@
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, LocateFixed } from 'lucide-react';
 import type { ScenarioStatus } from '../sse/protocol';
 import { STREAM_MODES, type StreamMode } from '../sse/streamMode';
 import type { StreamConnection } from '../sse/useGraphStream';
@@ -21,13 +21,26 @@ interface SourceControlProps {
   version: number;
   lastSeq: number;
   onModeChange: (mode: StreamMode) => void;
+  /** Auto-follow of the latest updated node; the toggle shows only while streaming. */
+  followLatest?: boolean;
+  onFollowLatestChange?: (enabled: boolean) => void;
 }
 
 /**
  * The app-level part of the header: data source and connection state.
  * Playback lives in the canvas dock, events in the side panel.
  */
-export function SourceControl({ mode, connection, status, error, version, lastSeq, onModeChange }: SourceControlProps) {
+export function SourceControl({
+  mode,
+  connection,
+  status,
+  error,
+  version,
+  lastSeq,
+  onModeChange,
+  followLatest = false,
+  onFollowLatestChange,
+}: SourceControlProps) {
   const { t } = useI18n();
   const tone = CONNECTION_TONE[connection];
   const streaming = mode !== 'static';
@@ -63,6 +76,20 @@ export function SourceControl({ mode, connection, status, error, version, lastSe
           </span>
         )}
       </div>
+
+      {streaming && onFollowLatestChange && (
+        <button
+          type="button"
+          className={`follow-toggle ${followLatest ? 'is-active' : ''}`}
+          aria-pressed={followLatest}
+          aria-label={t.follow.ariaLabel}
+          title={followLatest ? t.follow.disableTitle : t.follow.enableTitle}
+          onClick={() => onFollowLatestChange(!followLatest)}
+        >
+          <LocateFixed size={13} strokeWidth={2} aria-hidden />
+          <span className="follow-toggle-label">{t.follow.label}</span>
+        </button>
+      )}
 
       {error && (
         <span className="stream-error" role="alert" title={error}>

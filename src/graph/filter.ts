@@ -8,6 +8,7 @@ import {
   type NodeKind,
 } from '../domain/types';
 import type { ActorMeta } from '../domain/workspace';
+import { flowEndpoints } from './direction';
 
 export interface GraphFilter {
   statuses: Record<HypothesisStatus, boolean>;
@@ -138,6 +139,73 @@ export function applyFilter(
     (e) => visibleIds.has(e.source) && visibleIds.has(e.target),
   );
   return { nodes, edges };
+}
+
+/** A layout-only ordering constraint in drawn flow direction: `from` sits upstream of `to`. */
+export interface LayoutLink {
+  from: string;
+  to: string;
+}
+
+/**
+ * Bridges flow across hidden nodes so filtering never reshuffles layers.
+ *
+ * When a filter hides a node in the middle of a chain (e.g. `Hide invalidated`
+ * hiding `H2` in `S1 -> H2 -> H3`), the visible downstream nodes lose every
+ * incoming edge and the layout would lift them to the top row beside `S1`.
+ * For each visible `u` that reaches a visible `v` only through one or more
+ * hidden nodes, this returns `u -> v`, unless `v` is already reachable from
+ * `u` over visible edges. The links follow `flowEndpoints`, so evidence is
+ * treated as downstream of what it bears on. They are meant for layout only
+ * and are never drawn.
+ */
+export function computeTransitiveLayoutEdges(graph: HypothesisGraph, visibleIds: ReadonlySet<string>): LayoutLink[] {
+  const out = new Map<string, string[]>();
+  for (const edge of Object.values(graph.edges)) {
+    if (!graph.nodes[edge.source] || !graph.nodes[edge.target]) continue;
+    const { from, to } = flowEndpoints(edge);
+    const list = out.get(from);
+    if (list) list.push(to);
+    else out.set(from, [to]);
+  }
+
+  const links: LayoutLink[] = [];
+  const visibleIdsInOrder = Object.keys(graph.nodes).filter((id) => visibleIds.has(id));
+  for (const u of visibleIdsInOrder) {
+    // Walk only through hidden nodes and collect the first visible nodes beyond them.
+    const bridged = new Set<string>();
+    const seenHidden = new Set<string>();
+    const stack = (out.get(u) ?? []).filter((w) => !visibleIds.has(w));
+    for (const w of stack) seenHidden.add(w);
+    while (stack.length > 0) {
+      const h = stack.pop()!;
+      for (const next of out.get(h) ?? []) {
+        if (visibleIds.has(next)) {
+          if (next !== u) bridged.add(next);
+        } else if (!seenHidden.has(next)) {
+          seenHidden.add(next);
+          stack.push(next);
+        }
+      }
+    }
+    if (bridged.size === 0) continue;
+
+    // A visible path already orders `u` above `v`, so a bridge would only add noise.
+    const reachable = new Set<string>();
+    const queue = [u];
+    while (queue.length > 0) {
+      const id = queue.pop()!;
+      for (const next of out.get(id) ?? []) {
+        if (!visibleIds.has(next) || reachable.has(next)) continue;
+        reachable.add(next);
+        queue.push(next);
+      }
+    }
+    const targets = [...bridged].filter((v) => !reachable.has(v));
+    targets.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    for (const v of targets) links.push({ from: u, to: v });
+  }
+  return links;
 }
 
 export interface GraphStats {

@@ -97,6 +97,8 @@ export interface Messages {
     closeRightPanel: string;
     resizeLeftSidebar: string;
     resizeRightPanel: string;
+    pinLeftSidebar: string;
+    unpinLeftSidebar: string;
   };
   settings: {
     open: string;
@@ -118,7 +120,17 @@ export interface Messages {
     directionLabel: string;
     direction: Record<LayoutDirection, string>;
     canvasHoverPreviewLabel: string;
+    followLatestLabel: string;
     toggle: Record<'on' | 'off', string>;
+  };
+  /** Auto-follow of the most recently updated node, shared by the header and canvas toggles. */
+  follow: {
+    /** Short pill label in the header. */
+    label: string;
+    /** Stable accessible name; `aria-pressed` carries the on/off state. */
+    ariaLabel: string;
+    enableTitle: string;
+    disableTitle: string;
   };
   sessions: {
     count: (n: number) => string;
@@ -183,6 +195,12 @@ export interface Messages {
     layoutFailed: string;
     showMiniMap: string;
     hideMiniMap: string;
+    /** Accessible name of the quick-fit flyout group. */
+    fitModesLabel: string;
+    /** Short quick-fit labels shown next to the flyout icons. */
+    fitMode: Record<'all' | 'width' | 'height', string>;
+    /** Full quick-fit action names used as tooltips and accessible names. */
+    fitModeTitle: Record<'all' | 'width' | 'height', string>;
     direction: Record<'RIGHT' | 'DOWN', string>;
     directionTitle: (current: string) => string;
     expandEvidence: string;
@@ -239,6 +257,8 @@ export interface Messages {
       title: string;
       empty: string;
     };
+    /** Inspector section listing the evidence attached to a hypothesis or next action in full. */
+    evidenceDetails: string;
     /** Bottom section of the node inspector: neighbours grouped by relation and direction. */
     relatedNodes: string;
     /** Group heading per relation, seen from the selected node: `in` for incoming edges, `out` for outgoing. */
@@ -422,6 +442,8 @@ const en: Messages = {
     closeRightPanel: 'Close details panel',
     resizeLeftSidebar: 'Drag to resize the sidebar (double-click to reset)',
     resizeRightPanel: 'Drag to resize the panel (double-click to reset)',
+    pinLeftSidebar: 'Keep sidebar open',
+    unpinLeftSidebar: 'Unpin sidebar',
   },
   settings: {
     open: 'Settings',
@@ -443,7 +465,14 @@ const en: Messages = {
     directionLabel: 'Graph layout',
     direction: { RIGHT: 'Left → Right (LR)', DOWN: 'Top → Bottom (TB)' },
     canvasHoverPreviewLabel: 'Card hover preview',
+    followLatestLabel: 'Auto-focus latest updated node',
     toggle: { off: 'Off', on: 'On' },
+  },
+  follow: {
+    label: 'Follow',
+    ariaLabel: 'Auto-follow the latest updated node',
+    enableTitle: 'Auto-follow off · click to focus each newly updated node',
+    disableTitle: 'Auto-follow on · click to stop following updates',
   },
   sessions: {
     count: (n) => `${n} ${n === 1 ? 'session' : 'sessions'}`,
@@ -511,6 +540,9 @@ const en: Messages = {
     layoutFailed: 'Layout failed',
     showMiniMap: 'Show minimap',
     hideMiniMap: 'Hide minimap',
+    fitModesLabel: 'Fit modes',
+    fitMode: { all: 'Fit all', width: 'Fit width', height: 'Fit height' },
+    fitModeTitle: { all: 'Fit the entire graph', width: 'Fit to width', height: 'Fit to height' },
     direction: { RIGHT: 'Left → right (LR)', DOWN: 'Top → bottom (TB)' },
     directionTitle: (current) => `Layout: ${current} · click to switch`,
     expandEvidence: 'Expand evidence nodes',
@@ -578,6 +610,7 @@ const en: Messages = {
       title: 'Verification details',
       empty: 'No verification details yet.',
     },
+    evidenceDetails: 'Verification evidence',
     relatedNodes: 'Related nodes',
     relatedGroup: {
       in: {
@@ -767,6 +800,8 @@ const ja: Messages = {
     closeRightPanel: '詳細パネルを閉じる',
     resizeLeftSidebar: 'サイドバー幅をドラッグで調整（ダブルクリックで初期幅）',
     resizeRightPanel: 'パネル幅をドラッグで調整（ダブルクリックで初期幅）',
+    pinLeftSidebar: 'サイドバーを常に表示',
+    unpinLeftSidebar: 'サイドバーの固定表示を解除',
   },
   settings: {
     open: '設定',
@@ -788,7 +823,14 @@ const ja: Messages = {
     directionLabel: 'グラフの向き',
     direction: { RIGHT: '横方向 (LR)', DOWN: '縦方向 (TB)' },
     canvasHoverPreviewLabel: 'カードのホバープレビュー',
+    followLatestLabel: '直近更新ノードへの自動フォーカス',
     toggle: { off: 'オフ', on: 'オン' },
+  },
+  follow: {
+    label: '自動追従',
+    ariaLabel: '直近更新ノードを自動追従',
+    enableTitle: '自動追従: オフ · クリックすると更新されたノードへ自動でフォーカスします',
+    disableTitle: '自動追従: オン · クリックで追従を止めます',
   },
   sessions: {
     count: (n) => `${n} セッション`,
@@ -856,6 +898,9 @@ const ja: Messages = {
     layoutFailed: 'レイアウトの計算に失敗しました',
     showMiniMap: 'ミニマップを表示',
     hideMiniMap: 'ミニマップを隠す',
+    fitModesLabel: '表示範囲の合わせ方',
+    fitMode: { all: '全体', width: '横幅', height: '縦幅' },
+    fitModeTitle: { all: '全体を表示', width: '横幅に合わせる', height: '縦幅に合わせる' },
     direction: { RIGHT: '左 → 右 (LR)', DOWN: '上 → 下 (TB)' },
     directionTitle: (current) => `レイアウト方向: ${current} · クリックで切り替え`,
     expandEvidence: '証拠をノード展開',
@@ -923,6 +968,7 @@ const ja: Messages = {
       title: '検証詳細',
       empty: '検証詳細（クエリ・ログ・画像等）は未登録です。',
     },
+    evidenceDetails: '検証エビデンス',
     relatedNodes: '関連ノード',
     relatedGroup: {
       in: {

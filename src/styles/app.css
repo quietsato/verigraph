@@ -394,6 +394,52 @@ body.is-resizing-panel * {
   color: var(--sig-rose-text);
 }
 
+/* Auto-follow of the latest updated node: a pill next to the connection state. */
+.follow-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  min-height: 24px;
+  padding: 0 9px 0 7px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--text-2);
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: color 120ms, background 120ms, border-color 120ms;
+}
+
+.follow-toggle:hover {
+  color: var(--text-0);
+  background: var(--bg-hover);
+  border-color: var(--text-4);
+}
+
+.follow-toggle.is-active {
+  color: var(--sig-sky-text);
+  background: color-mix(in srgb, var(--sig-sky) 14%, transparent);
+  border-color: color-mix(in srgb, var(--sig-sky) 65%, transparent);
+}
+
+.follow-toggle.is-active:hover {
+  background: color-mix(in srgb, var(--sig-sky) 22%, transparent);
+}
+
+.follow-toggle.is-active svg {
+  animation: follow-radar 2.4s ease-in-out infinite;
+}
+
+@keyframes follow-radar {
+  50% { opacity: 0.55; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .follow-toggle.is-active svg { animation: none; }
+}
+
 .stream-error {
   max-width: 180px;
   overflow: hidden;
@@ -1131,10 +1177,101 @@ body.is-resizing-panel * {
   --xy-node-boxshadow-selected: none;
 }
 
+/* Visible overflow lets the quick-fit flyout escape the control stack; the end buttons round the corners instead. */
 .react-flow__controls {
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  overflow: hidden;
+  overflow: visible;
+}
+
+.react-flow__controls > :first-child {
+  border-top-left-radius: calc(var(--radius) - 1px);
+  border-top-right-radius: calc(var(--radius) - 1px);
+}
+
+.react-flow__controls > :last-child {
+  border-bottom-left-radius: calc(var(--radius) - 1px);
+  border-bottom-right-radius: calc(var(--radius) - 1px);
+}
+
+/* Quick fit: the main button repeats the last pick, the other modes fly out to its right. */
+.fit-control-wrap {
+  position: relative;
+}
+
+.fit-control-flyout {
+  position: absolute;
+  left: calc(100% + 6px);
+  top: 50%;
+  z-index: 9;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background: var(--bg-raised);
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-pop);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate(-4px, -50%);
+  transition:
+    opacity 0.12s ease,
+    transform 0.12s ease,
+    visibility 0s linear 0.12s;
+}
+
+/* Invisible bridge across the gap so moving from the main button to the flyout keeps the hover. */
+.fit-control-flyout::before {
+  content: '';
+  position: absolute;
+  left: -8px;
+  width: 8px;
+  inset-block: 0;
+}
+
+.fit-control-wrap:hover:not(.is-dismissed) .fit-control-flyout,
+.fit-control-wrap:focus-within:not(.is-dismissed) .fit-control-flyout {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translate(0, -50%);
+  transition:
+    opacity 0.12s ease,
+    transform 0.12s ease,
+    visibility 0s;
+}
+
+.fit-control-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: calc(var(--radius) - 2px);
+  background: transparent;
+  color: var(--text-1);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.fit-control-option:hover,
+.fit-control-option:focus-visible {
+  color: var(--text-0);
+  background: var(--bg-hover);
+}
+
+.fit-control-option svg {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  fill: none;
 }
 
 .react-flow__controls-button {
@@ -1145,6 +1282,12 @@ body.is-resizing-panel * {
 .react-flow__controls-button.is-active {
   color: var(--text-0);
   background: var(--bg-active);
+}
+
+.react-flow__controls-button.follow-control-btn.is-active {
+  color: var(--sig-sky-text);
+  background: color-mix(in srgb, var(--sig-sky) 18%, var(--bg-raised));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sig-sky) 60%, transparent);
 }
 
 .react-flow__controls-button svg {
@@ -2479,8 +2622,8 @@ body.is-resizing-panel * {
  */
 .concluded-from,
 .proposed-from {
-  margin-top: 18px;
-  padding: 14px 16px 15px;
+  margin-top: 14px;
+  padding: 11px 14px 12px;
   background: linear-gradient(180deg, color-mix(in srgb, var(--from-accent) 6%, var(--bg-raised)), var(--bg-raised));
   border: 1px solid color-mix(in srgb, var(--from-accent) 40%, transparent);
   border-radius: var(--radius-lg);
@@ -2492,34 +2635,73 @@ body.is-resizing-panel * {
 
 .concluded-from .panel-eyebrow,
 .proposed-from .panel-eyebrow {
-  margin: 0 0 10px;
+  margin: 0 0 8px;
   color: var(--from-accent-text, var(--from-accent));
 }
 
+/* A compact chip flow: one single-line chip per source node, wrapping as a group. */
 .concluded-from-list,
 .proposed-from-list {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
   gap: 6px;
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
 }
 
-.concluded-from-list li,
-.proposed-from-list li {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 4px 8px;
+.concluded-from-item,
+.proposed-from-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
   min-width: 0;
+}
+
+.concluded-from-list .node-ref-tag.variant-inline.from-chip-ref,
+.proposed-from-list .node-ref-tag.variant-inline.from-chip-ref {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 1px 6px;
+  overflow: hidden;
+  line-height: 1.6;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.concluded-from-list .node-ref-tag.variant-inline.from-chip-ref .node-ref-id,
+.proposed-from-list .node-ref-tag.variant-inline.from-chip-ref .node-ref-id {
+  flex: none;
+}
+
+.concluded-from-list .node-ref-tag.variant-inline.from-chip-ref .node-ref-title,
+.proposed-from-list .node-ref-tag.variant-inline.from-chip-ref .node-ref-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.concluded-from-item .relation-badge {
+  flex: none;
 }
 
 .concluded-from-label,
 .proposed-from-label {
-  font-size: 0.8125rem;
+  flex: 0 1 auto;
+  max-width: 12em;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.75rem;
+  line-height: 1.5;
   color: var(--text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .conclusion-row {
@@ -2577,7 +2759,7 @@ body.is-resizing-panel * {
 .md-summary.summary-text {
   margin: 0;
   font-size: 0.95rem;
-  line-height: 1.68;
+  line-height: 1.8;
   color: var(--text-0);
 }
 
@@ -2609,8 +2791,125 @@ body.is-resizing-panel * {
   flex-direction: column;
   gap: 8px;
   min-width: 0;
-  line-height: 1.65;
+  line-height: 1.78;
   color: var(--text-1);
+}
+
+/* Extra leading in the inspector so wrapped inline node links never touch the next line's. */
+.detail-section .md-summary {
+  line-height: 1.8;
+}
+
+/* ── Inspector: attached verification evidence ─────────────────────────── */
+
+.inspector-evidence-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.inspector-evidence-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 12px;
+  background: var(--bg-raised);
+  border: 1px solid var(--line-control);
+  border-left-width: 3px;
+  border-radius: 8px;
+}
+
+.inspector-evidence-card.relation-supports {
+  border-left-color: var(--sig-emerald);
+}
+
+.inspector-evidence-card.relation-refutes {
+  border-left-color: var(--sig-rose);
+}
+
+.inspector-evidence-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.inspector-evidence-relation {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.inspector-evidence-relation.relation-supports {
+  color: var(--sig-emerald-text);
+}
+
+.inspector-evidence-relation.relation-refutes {
+  color: var(--sig-rose-text);
+}
+
+.inspector-evidence-title {
+  margin: 0;
+  font-size: 0.90625rem;
+  font-weight: 600;
+  line-height: 1.55;
+  color: var(--text-0);
+  overflow-wrap: anywhere;
+}
+
+.inspector-evidence-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.inspector-evidence-label {
+  font-size: 0.78125rem;
+  color: var(--text-2);
+}
+
+.inspector-evidence-summary {
+  line-height: 1.75;
+  color: var(--text-1);
+}
+
+.inspector-evidence-detail-block {
+  min-width: 0;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+
+.inspector-evidence-detail-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 6px;
+  font-size: 0.75rem;
+  font-weight: 650;
+  color: var(--text-2);
+  cursor: pointer;
+  list-style: none;
+}
+
+.inspector-evidence-detail-summary::-webkit-details-marker {
+  display: none;
+}
+
+.inspector-evidence-detail-block:not([open]) .inspector-evidence-detail-summary svg {
+  transform: rotate(-90deg);
+}
+
+.inspector-evidence-detail {
+  line-height: 1.75;
+}
+
+.inspector-evidence-references .ref-list {
+  margin: 0;
 }
 
 .md-summary > *,
@@ -3550,6 +3849,11 @@ li:first-child > .event-row {
   text-align: left;
 }
 
+/* Titled inline links wrap across lines; no vertical padding keeps a gap between the cloned boxes. */
+.node-ref-tag.variant-inline.has-title {
+  padding: 0 5px;
+}
+
 .node-ref-id {
   font-family: var(--font-mono);
   font-size: 0.92em;
@@ -4086,6 +4390,49 @@ body.is-resizing-panel .ws-sidebar {
   transition: none;
 }
 
+/*
+ * Unpinned (the default), the sidebar is a drawer over the canvas at every
+ * viewport width. It leaves the flex flow, so the canvas keeps its full width
+ * and the graph is never shrunk or re-fitted by opening it.
+ */
+.ws-sidebar.is-overlay {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 25;
+  width: var(--left-sidebar-width, 276px);
+  border-right: 1px solid var(--line-strong);
+  box-shadow: none;
+  transform: translateX(-100%);
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    transform 160ms ease,
+    box-shadow 160ms ease,
+    visibility 0s linear 160ms;
+}
+
+.ws-sidebar.is-overlay.is-open {
+  box-shadow: var(--shadow-pop);
+  transform: none;
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    transform 160ms ease,
+    box-shadow 160ms ease;
+}
+
+/* Catches clicks outside the overlay so they dismiss it; it stays transparent so the canvas never looks covered. */
+.ws-sidebar-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 24;
+  background: transparent;
+}
+
+.ws-pin-toggle.is-active {
+  color: var(--text-0);
+}
+
 /* Fixed inner width keeps text from reflowing while the sidebar animates. */
 .ws-sidebar-inner {
   display: flex;
@@ -4191,9 +4538,9 @@ body.is-resizing-panel .ws-sidebar {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   min-height: 44px;
-  padding: 6px 12px 6px 16px;
+  padding: 6px 10px 6px 14px;
   border-bottom: 1px solid var(--line);
 }
 
@@ -4205,6 +4552,9 @@ body.is-resizing-panel .ws-sidebar {
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--text-3);
 }
 

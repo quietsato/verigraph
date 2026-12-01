@@ -3,15 +3,18 @@ import { ReactFlowProvider } from '@xyflow/react';
 import { GitFork, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Settings } from 'lucide-react';
 import { SCENARIO_INCIDENT } from './agent/scenarioRunner';
 import { SAMPLE_INCIDENT } from './data/sampleGraph';
+import type { GraphEvent } from './domain/events';
 import type { LayoutDirection } from './graph/direction';
 import {
   applyFilter,
   collectSessionActors,
   computeEvidenceCounts,
   computeStats,
+  computeTransitiveLayoutEdges,
   createDefaultFilter,
   type GraphFilter,
 } from './graph/filter';
+import { findLatestUpdatedNodeId, resolveFocusTarget, targetNodeIdFromEvents } from './graph/followLatest';
 import { DagCanvas, type FocusRequest } from './components/DagCanvas';
 import { FilterBar } from './components/FilterBar';
 import { InspectorPanel, type SidePanelTab } from './components/InspectorPanel';
@@ -35,9 +38,11 @@ import {
   applyFontScale,
   clampFontScale,
   loadCanvasHoverPreview,
+  loadFollowLatest,
   loadFontScale,
   loadLayoutDirection,
   saveCanvasHoverPreview,
+  saveFollowLatest,
   saveFontScale,
   saveLayoutDirection,
 } from './layout/panelPrefs';
@@ -158,7 +163,70 @@ function Workbench() {
   }, [graph, filter, locale]);
   const displayGraph = useMemo(() => localizeGraph(graph, locale), [graph, locale]);
   const visibleIds = useMemo(() => new Set(visible.nodes.map((n) => n.id)), [visible]);
+  // Hidden nodes in the middle of a chain must not lift their visible descendants to the top row.
+  const layoutLinks = useMemo(() => computeTransitiveLayoutEdges(graph, visibleIds), [graph, visibleIds]);
   const nodeCount = Object.keys(graph.nodes).length;
+
+  // ── Auto-follow of the latest updated node ──
+  const [followLatest, setFollowLatestState] = useState<boolean>(() => loadFollowLatest());
+  const followLatestRef = useRef(followLatest);
+  const graphRef = useRef(graph);
+  graphRef.current = graph;
+  const visibleIdsRef = useRef(visibleIds);
+  visibleIdsRef.current = visibleIds;
+
+  /**
+   * Pans to and pulses a followed node. An open inspector follows along, with
+   * `replaceState` so a live run does not flood the Back button; a closed
+   * right panel stays closed and the selection stays untouched.
+   */
+  const followTo = useCallback((rawId: string) => {
+    const id = resolveFocusTarget(graphRef.current, rawId, visibleIdsRef.current);
+    if (id === null) return;
+    setFocusRequest((prev) => ({ id, nonce: (prev?.nonce ?? 0) + 1 }));
+    if (!rightOpenRef.current) return;
+    setSelectedId(id);
+    if (readNodeFromSearch(window.location.search) !== id) {
+      window.history.replaceState(window.history.state, '', withNodeInUrl(window.location.href, id));
+    }
+  }, []);
+
+  const setFollowLatest = useCallback(
+    (next: boolean) => {
+      const wasOn = followLatestRef.current;
+      followLatestRef.current = next;
+      setFollowLatestState(next);
+      saveFollowLatest(next);
+      if (next && !wasOn) {
+        const latest = findLatestUpdatedNodeId(graphRef.current, visibleIdsRef.current);
+        if (latest !== null) followTo(latest);
+      }
+    },
+    [followTo],
+  );
+
+  // Newest event already looked at. Tracking the event object rather than its
+  // seq also copes with resets and snapshots that reuse or lower the seq.
+  const followedEventRef = useRef<GraphEvent | null>(null);
+  // Set when an investigation opens with `?node=`: that explicit target beats the latest node.
+  const suppressInitialFollowRef = useRef(false);
+  useEffect(() => {
+    const events = stream.recentEvents;
+    const newest = events[0] ?? null;
+    if (newest === followedEventRef.current) return;
+    const seenAt = followedEventRef.current ? events.indexOf(followedEventRef.current) : -1;
+    followedEventRef.current = newest;
+    // The first populated graph of an investigation opened with `?node=` is never followed,
+    // whether or not follow is on yet, so the flag cannot linger into later updates.
+    if (suppressInitialFollowRef.current) {
+      if (Object.keys(graph.nodes).length > 0) suppressInitialFollowRef.current = false;
+      return;
+    }
+    if (!followLatestRef.current) return;
+    const fresh = seenAt === -1 ? events : events.slice(0, seenAt);
+    const { nodeId } = targetNodeIdFromEvents(fresh, Number.NEGATIVE_INFINITY, graph, visibleIds);
+    if (nodeId !== null) followTo(nodeId);
+  }, [stream.recentEvents, graph, visibleIds, followTo]);
 
   // Keep the selection across incremental updates; drop it only once a populated graph
   // (or an explicit reset snapshot) confirms the node is gone.
@@ -179,6 +247,7 @@ function Workbench() {
   useEffect(() => {
     const urlNode = readNodeFromSearch(window.location.search);
     setSelectedId(urlNode);
+    suppressInitialFollowRef.current = urlNode !== null;
     if (urlNode !== null) {
       revealDetails();
       setFocusRequest((prev) => ({ id: urlNode, nonce: (prev?.nonce ?? 0) + 1 }));
@@ -233,6 +302,8 @@ function Workbench() {
     },
     [revealDetails, collapseRight],
   );
+
+  const collapseLeft = useCallback(() => setLeftOpen(false), [setLeftOpen]);
 
   const activateBreadcrumb = useCallback(() => {
     setLeftOpen(true);
@@ -307,6 +378,8 @@ function Workbench() {
           version={graph.version}
           lastSeq={stream.lastSeq}
           onModeChange={handleModeChange}
+          followLatest={followLatest}
+          onFollowLatestChange={setFollowLatest}
         />
         {live && investigation && <SessionPresence sessions={investigation.activeSessions} />}
         <span className="header-sep" aria-hidden />
@@ -345,13 +418,20 @@ function Workbench() {
               width={panels.leftWidth}
               onResize={panels.setLeftWidth}
               onResetWidth={panels.resetLeftWidth}
-              onCollapse={() => setLeftOpen(false)}
+              onCollapse={collapseLeft}
+              pinned={panels.leftPinned}
+              onTogglePin={panels.toggleLeftPinned}
             />
+          )}
+          {/* An overlay sidebar floats over the canvas; a click anywhere outside it dismisses it. */}
+          {live && panels.leftOpen && !panels.leftPinned && (
+            <div className="ws-sidebar-backdrop" aria-hidden="true" onClick={collapseLeft} />
           )}
           <div className={`canvas-column ${showDock ? 'has-dock' : ''}`}>
             <DagCanvas
               nodes={visible.nodes}
               edges={visible.edges}
+              layoutLinks={layoutLinks}
               evidenceCounts={evidenceCounts}
               direction={direction}
               onDirectionChange={setDirection}
@@ -363,6 +443,8 @@ function Workbench() {
               hideEmptyHint={streaming && nodeCount === 0}
               fontScale={fontScale}
               canvasHoverPreview={canvasHoverPreview}
+              followLatest={followLatest}
+              {...(streaming ? { onFollowLatestChange: setFollowLatest } : {})}
             />
             <FilterBar
               filter={filter}
@@ -424,6 +506,8 @@ function Workbench() {
           onDirectionChange={setDirection}
           canvasHoverPreview={canvasHoverPreview}
           onCanvasHoverPreviewChange={setCanvasHoverPreview}
+          followLatest={followLatest}
+          onFollowLatestChange={setFollowLatest}
           onClose={closeSettings}
         />
       )}

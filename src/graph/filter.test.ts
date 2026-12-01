@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { sampleGraph } from '../data/sampleGraph';
+import type { EdgeRelation, GraphEdge, GraphNode, HypothesisGraph, HypothesisStatus } from '../domain/types';
 import {
   applyFilter,
   clearActiveFilter,
   computeStats,
+  computeTransitiveLayoutEdges,
   countActiveFilters,
   createDefaultFilter,
   isDefaultFilter,
@@ -167,5 +169,94 @@ describe('active filters', () => {
     expect(isDefaultFilter(filter)).toBe(false);
     expect(countActiveFilters(filter)).toBe(1);
     expect(isDefaultFilter(clearActiveFilter(filter, { type: 'kind', kind: 'symptom' }))).toBe(true);
+  });
+});
+
+describe('computeTransitiveLayoutEdges', () => {
+  const TS = '2026-01-01T00:00:00Z';
+  const hyp = (id: string, status: HypothesisStatus): GraphNode => ({
+    id,
+    kind: 'hypothesis',
+    title: id,
+    status,
+    confidence: 50,
+    createdAt: TS,
+    updatedAt: TS,
+  });
+  const edge = (id: string, source: string, target: string, relation: EdgeRelation): GraphEdge => ({
+    id,
+    source,
+    target,
+    relation,
+    createdAt: TS,
+  });
+  const build = (nodes: GraphNode[], edges: GraphEdge[]): HypothesisGraph => ({
+    nodes: Object.fromEntries(nodes.map((n) => [n.id, n])),
+    edges: Object.fromEntries(edges.map((e) => [e.id, e])),
+    version: 1,
+  });
+
+  // S1 -> H2 (invalidated) -> H3 (inconclusive)
+  //              └──────────> H4 (validated) -> C1 -> A1
+  const graph = build(
+    [
+      { id: 'S1', kind: 'symptom', title: 'S1', createdAt: TS, updatedAt: TS },
+      hyp('H2', 'invalidated'),
+      hyp('H3', 'inconclusive'),
+      hyp('H4', 'validated'),
+      { id: 'E1', kind: 'evidence', title: 'E1', createdAt: TS, updatedAt: TS },
+      { id: 'C1', kind: 'conclusion', title: 'C1', createdAt: TS, updatedAt: TS },
+      { id: 'A1', kind: 'next_action', title: 'A1', status: 'pending', createdAt: TS, updatedAt: TS },
+    ],
+    [
+      edge('e1', 'S1', 'H2', 'suggests'),
+      edge('e2', 'H2', 'H3', 'derives'),
+      edge('e3', 'H2', 'H4', 'derives'),
+      edge('e4', 'H4', 'C1', 'concludes'),
+      edge('e5', 'C1', 'A1', 'proposes'),
+      edge('e6', 'E1', 'H4', 'supports'),
+    ],
+  );
+
+  it('returns nothing when every node is visible', () => {
+    expect(computeTransitiveLayoutEdges(graph, new Set(Object.keys(graph.nodes)))).toEqual([]);
+  });
+
+  it('bridges Hide invalidated: S1 -> H3 and S1 -> H4 across the hidden H2', () => {
+    const filter = createDefaultFilter();
+    filter.statuses.invalidated = false;
+    const visibleIds = new Set(applyFilter(graph, filter).nodes.map((n) => n.id));
+    expect(visibleIds.has('H2')).toBe(false);
+    expect(computeTransitiveLayoutEdges(graph, visibleIds)).toEqual([
+      { from: 'S1', to: 'H3' },
+      { from: 'S1', to: 'H4' },
+    ]);
+  });
+
+  it('bridges chains of several hidden nodes and skips targets already reachable over visible edges', () => {
+    // S1 -> H1 (hidden) -> H2 (hidden) -> C1, plus S1 -> C1 directly visible for the second graph.
+    const chain = build(
+      [
+        { id: 'S1', kind: 'symptom', title: 'S1', createdAt: TS, updatedAt: TS },
+        hyp('H1', 'invalidated'),
+        hyp('H2', 'invalidated'),
+        { id: 'C1', kind: 'conclusion', title: 'C1', createdAt: TS, updatedAt: TS },
+      ],
+      [edge('e1', 'S1', 'H1', 'suggests'), edge('e2', 'H1', 'H2', 'derives'), edge('e3', 'H2', 'C1', 'concludes')],
+    );
+    const visible = new Set(['S1', 'C1']);
+    expect(computeTransitiveLayoutEdges(chain, visible)).toEqual([{ from: 'S1', to: 'C1' }]);
+
+    const withDirect = build(Object.values(chain.nodes), [...Object.values(chain.edges), edge('e4', 'S1', 'C1', 'suggests')]);
+    expect(computeTransitiveLayoutEdges(withDirect, visible)).toEqual([]);
+  });
+
+  it('follows the drawn flow direction for evidence edges', () => {
+    // Stored E1 -> H4 (supports) flows H4 -> E1, so hiding H4 bridges H2 -> E1 and H2 -> C1, never E1 -> C1.
+    const visibleIds = new Set(['S1', 'H2', 'H3', 'E1', 'C1', 'A1']);
+    expect(computeTransitiveLayoutEdges(graph, visibleIds)).toEqual([
+      { from: 'H2', to: 'C1' },
+      { from: 'H2', to: 'E1' },
+    ]);
   });
 });

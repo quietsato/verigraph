@@ -6,6 +6,7 @@ import {
   MousePointerClick,
   Network,
   PanelRightClose,
+  FlaskConical,
   Pencil,
   RefreshCw,
   Target,
@@ -21,6 +22,7 @@ import {
   nextActionStatus,
   type ConclusionNode,
   type EdgeRelation,
+  type EvidenceNode,
   type GraphEdge,
   type GraphNode,
   type HypothesisGraph,
@@ -596,6 +598,7 @@ function NodeDetails({ graph, node, hidden, onSelect, onRename }: NodeDetailsPro
   const source = nodeSource(node);
   const severity = node.kind === 'symptom' ? node.severity : undefined;
   const risk = isRiskHypothesis(node);
+  const attachedEvidence = listAttachedEvidence(graph, node);
 
   return (
     <div
@@ -636,19 +639,14 @@ function NodeDetails({ graph, node, hidden, onSelect, onRename }: NodeDetailsPro
 
         {node.stale && <StaleBanner stale={node.stale} />}
 
-        {node.kind === 'conclusion' ? (
-          <ConcludedFrom graph={graph} edges={incoming} />
-        ) : node.kind === 'next_action' ? (
-          <>
-            <div className={`conclusion-card action-status-${nextActionStatus(node)}`}>
-              <div className="conclusion-row">
-                <ActionStatusBadge status={nextActionStatus(node)} />
-                <span className="conclusion-label">{t.inspector.evidenceCounts}</span>
-              </div>
-              <EvidenceCountPills counts={evidenceCountsOf(computeEvidenceCounts(graph), node.id)} size="hero" />
+        {node.kind === 'conclusion' ? null : node.kind === 'next_action' ? (
+          <div className={`conclusion-card action-status-${nextActionStatus(node)}`}>
+            <div className="conclusion-row">
+              <ActionStatusBadge status={nextActionStatus(node)} />
+              <span className="conclusion-label">{t.inspector.evidenceCounts}</span>
             </div>
-            <ProposedFrom graph={graph} edges={incoming} />
-          </>
+            <EvidenceCountPills counts={evidenceCountsOf(computeEvidenceCounts(graph), node.id)} size="hero" />
+          </div>
         ) : node.kind === 'hypothesis' ? (
           <div className={`conclusion-card status-${node.status}${risk ? ' is-risk' : ''}`}>
             <div className="conclusion-row">
@@ -676,10 +674,20 @@ function NodeDetails({ graph, node, hidden, onSelect, onRename }: NodeDetailsPro
             <MarkdownSummary text={node.summary} placement="left" className="summary-text" />
           </div>
         )}
+
+        {/* Sources come after the summary as a compact chip flow, so the summary stays the first content block. */}
+        {node.kind === 'conclusion' && <ConcludedFrom graph={graph} edges={incoming} />}
+        {node.kind === 'next_action' && <ProposedFrom graph={graph} edges={incoming} />}
       </header>
 
-      {/* 2. How it was verified: queries, logs, tables and screenshots (detail, plus legacy query/snippet) */}
-      {composeVerificationDetail(node, t) && <VerificationDetailSection node={node} />}
+      {/*
+        2. How it was verified: queries, logs, tables and screenshots. Agents usually record them on
+        evidence nodes, which the canvas folds into this card, so the attached evidence is spelled out
+        here in full. The node's own section shows whenever it has content, and its empty note only
+        when there is no attached evidence either, so the inspector never lacks verification material.
+      */}
+      {(composeVerificationDetail(node, t) || attachedEvidence.length === 0) && <VerificationDetailSection node={node} />}
+      {attachedEvidence.length > 0 && <EvidenceDetailsSection items={attachedEvidence} />}
 
       {/* 3. Sources a human can open to verify the summary above */}
       <Section
@@ -712,13 +720,17 @@ function ConcludedFrom({ graph, edges }: { graph: HypothesisGraph; edges: readon
             const ruledOut = isRuledOutConclusionEdge(e, sourceNode);
             const inconclusive = isInconclusiveConclusionEdge(e, sourceNode);
             return (
-              <li key={e.id}>
-                <NodeRefTag id={e.source} placement="left" showTitle />
+              <li key={e.id} className="concluded-from-item">
+                <NodeRefTag id={e.source} placement="left" showTitle className="from-chip-ref" />
                 {ruledOut && <span className="relation-badge relation-concludes is-ruled-out">{t.relationConcludesRuledOut}</span>}
                 {inconclusive && (
                   <span className="relation-badge relation-concludes is-inconclusive">{t.relationConcludesInconclusive}</span>
                 )}
-                {e.label && <span className="concluded-from-label">{e.label}</span>}
+                {e.label && (
+                  <span className="concluded-from-label" title={e.label}>
+                    {e.label}
+                  </span>
+                )}
               </li>
             );
           })}
@@ -740,9 +752,13 @@ function ProposedFrom({ graph, edges }: { graph: HypothesisGraph; edges: readonl
       ) : (
         <ul className="proposed-from-list">
           {sources.map((e) => (
-            <li key={e.id}>
-              <NodeRefTag id={e.source} placement="left" showTitle />
-              {e.label && <span className="proposed-from-label">{e.label}</span>}
+            <li key={e.id} className="proposed-from-item">
+              <NodeRefTag id={e.source} placement="left" showTitle className="from-chip-ref" />
+              {e.label && (
+                <span className="proposed-from-label" title={e.label}>
+                  {e.label}
+                </span>
+              )}
             </li>
           ))}
         </ul>
@@ -884,6 +900,117 @@ function StaleBanner({ stale }: { stale: NodeStaleInfo }) {
   );
 }
 
+export interface AttachedEvidenceItem {
+  edge: GraphEdge;
+  evidence: EvidenceNode;
+  relation: 'supports' | 'refutes';
+}
+
+/** True for an incoming `supports` / `refutes` edge from an evidence node onto a hypothesis or next action. */
+function isAttachedEvidenceEdge(graph: HypothesisGraph, node: GraphNode, edge: GraphEdge): boolean {
+  return (
+    (node.kind === 'hypothesis' || node.kind === 'next_action') &&
+    edge.target === node.id &&
+    (edge.relation === 'supports' || edge.relation === 'refutes') &&
+    graph.nodes[edge.source]?.kind === 'evidence'
+  );
+}
+
+/**
+ * Evidence bearing on a hypothesis or next action, supports first, then by
+ * numeric id: the same order as the rows folded into its canvas card.
+ */
+export function listAttachedEvidence(graph: HypothesisGraph, node: GraphNode): AttachedEvidenceItem[] {
+  return Object.values(graph.edges)
+    .filter((edge) => isAttachedEvidenceEdge(graph, node, edge))
+    .map((edge) => ({
+      edge,
+      evidence: graph.nodes[edge.source] as EvidenceNode,
+      relation: edge.relation as 'supports' | 'refutes',
+    }))
+    .sort(
+      (a, b) =>
+        (a.relation === b.relation ? 0 : a.relation === 'supports' ? -1 : 1) ||
+        a.evidence.id.localeCompare(b.evidence.id, undefined, { numeric: true }),
+    );
+}
+
+/**
+ * The evidence behind a hypothesis or next action, one readable card each:
+ * relation, full title, summary, verification details and references, so the
+ * material for a judgement is in view without opening every evidence node.
+ */
+function EvidenceDetailsSection({ items }: { items: readonly AttachedEvidenceItem[] }) {
+  const { t } = useI18n();
+  const title = `${t.inspector.evidenceDetails} (${items.length})`;
+  return (
+    <section className="inspector-section inspector-evidence-section" aria-label={t.inspector.evidenceDetails}>
+      <div className="section-header">
+        <span className="section-title">
+          <FlaskConical size={12} />
+          {title}
+        </span>
+      </div>
+      <ol className="inspector-evidence-list">
+        {items.map((item) => (
+          <li key={item.edge.id}>
+            <EvidenceDetailCard item={item} />
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function EvidenceDetailCard({ item }: { item: AttachedEvidenceItem }) {
+  const { t } = useI18n();
+  const { edge, evidence, relation } = item;
+  const detail = composeVerificationDetail(evidence, t);
+  const source = nodeSource(evidence);
+  return (
+    <article className={`inspector-evidence-card relation-${relation}`} aria-label={`${evidence.id} ${evidence.title}`}>
+      <header className="inspector-evidence-head">
+        <span className={`inspector-evidence-relation relation-${relation}`}>{t.evidence[relation]}</span>
+        <NodeRefTag id={evidence.id} placement="left" />
+        {evidence.stale && (
+          <span className="stale-pill" title={t.stale.fromNodes(evidence.stale.fromNodeIds.join(', '))}>
+            <RefreshCw size={10} strokeWidth={2.5} aria-hidden />
+            {t.stale.badge}
+          </span>
+        )}
+      </header>
+      <p className="inspector-evidence-title">{evidence.title}</p>
+      {(edge.label || source) && (
+        <div className="inspector-evidence-meta">
+          {edge.label && <span className="inspector-evidence-label">{edge.label}</span>}
+          {source && (
+            <span className="source-tag" title={`${t.inspector.source}: ${source}`}>
+              {source}
+            </span>
+          )}
+        </div>
+      )}
+      {evidence.summary && (
+        <MarkdownSummary text={evidence.summary} placement="left" className="inspector-evidence-summary" />
+      )}
+      {detail && (
+        <details className="inspector-evidence-detail-block" open>
+          <summary className="inspector-evidence-detail-summary">
+            <ChevronDown size={12} aria-hidden />
+            {t.inspector.detail.title}
+          </summary>
+          <MarkdownSummary text={detail} placement="left" className="detail-text inspector-evidence-detail" />
+        </details>
+      )}
+      {evidence.references && evidence.references.length > 0 && (
+        <div className="inspector-evidence-references">
+          <ReferenceList references={evidence.references} />
+        </div>
+      )}
+    </article>
+  );
+}
+
 const RELATION_ORDER: readonly EdgeRelation[] = ['supports', 'refutes', 'suggests', 'derives', 'concludes', 'proposes'];
 
 export type RelatedDirection = 'in' | 'out';
@@ -896,8 +1023,9 @@ export interface RelatedGroup {
 
 /**
  * The selected node's neighbours, grouped by relation and direction in a
- * fixed order. Edges the header already lists are left out: incoming
- * `concludes` on a conclusion and incoming `proposes` on a next action.
+ * fixed order. Edges listed above are left out: incoming `concludes` on a
+ * conclusion, incoming `proposes` on a next action, and the evidence a
+ * hypothesis or next action shows in full in its evidence section.
  */
 export function groupRelatedEdges(graph: HypothesisGraph, node: GraphNode): RelatedGroup[] {
   const edges = Object.values(graph.edges);
@@ -910,7 +1038,7 @@ export function groupRelatedEdges(graph: HypothesisGraph, node: GraphNode): Rela
         e.relation !== relation
           ? false
           : direction === 'in'
-            ? e.target === node.id && graph.nodes[e.source] !== undefined
+            ? e.target === node.id && graph.nodes[e.source] !== undefined && !isAttachedEvidenceEdge(graph, node, e)
             : e.source === node.id && graph.nodes[e.target] !== undefined,
       );
       if (matched.length > 0) groups.push({ relation, direction, edges: matched });
