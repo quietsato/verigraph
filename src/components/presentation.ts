@@ -1,8 +1,10 @@
-import { CircleCheck, CircleX, Lightbulb, ListTodo, Siren, Terminal, type LucideIcon } from 'lucide-react';
+import { CircleCheck, CircleX, Lightbulb, ListTodo, ShieldAlert, Siren, Terminal, type LucideIcon } from 'lucide-react';
 import type { InvestigationPhase } from '../agent/scenarioRunner';
 import type { GraphEventType } from '../domain/events';
 import {
   isNegativeConclusion,
+  isRiskHypothesis,
+  isValidatedRisk,
   type EdgeRelation,
   type GraphEdge,
   type GraphNode,
@@ -41,9 +43,16 @@ export const KIND_META: Record<NodeKind, { icon: LucideIcon }> = {
   next_action: { icon: ListTodo },
 };
 
-/** Kind icon for one node: negative conclusions swap the check for a cross. */
+/** Kind icon for one node: negative conclusions swap the check for a cross, risk hypotheses use a shield. */
 export function nodeIcon(node: GraphNode): LucideIcon {
-  return isNegativeConclusion(node) ? CircleX : KIND_META[node.kind].icon;
+  if (isNegativeConclusion(node)) return CircleX;
+  if (isRiskHypothesis(node)) return ShieldAlert;
+  return KIND_META[node.kind].icon;
+}
+
+/** Kind label for one node: risk hypotheses read as `RISK` instead of the plain hypothesis label. */
+export function nodeKindLabel(node: GraphNode, t: Messages): string {
+  return isRiskHypothesis(node) ? t.riskLabel : t.kind[node.kind];
 }
 
 export const STATUS_META: Record<HypothesisStatus, { color: string }> = {
@@ -94,6 +103,8 @@ export interface CanvasPalette {
   minimapMaskStroke: string;
   minimap: {
     validated: string;
+    /** A validated risk hypothesis: a real risk was found. */
+    validatedRisk: string;
     investigating: string;
     invalidated: string;
     conclusion: string;
@@ -128,6 +139,7 @@ export const CANVAS_PALETTE: Record<Theme, CanvasPalette> = {
     minimapMaskStroke: 'rgba(255, 255, 255, 0.14)',
     minimap: {
       validated: 'rgba(52, 211, 153, 0.75)',
+      validatedRisk: 'rgba(251, 113, 133, 0.8)',
       investigating: 'rgba(56, 189, 248, 0.7)',
       invalidated: 'rgba(148, 163, 184, 0.14)',
       conclusion: SIGNAL.emerald,
@@ -160,6 +172,7 @@ export const CANVAS_PALETTE: Record<Theme, CanvasPalette> = {
     minimapMaskStroke: 'rgba(15, 23, 42, 0.16)',
     minimap: {
       validated: 'rgba(5, 150, 105, 0.7)',
+      validatedRisk: 'rgba(225, 29, 72, 0.72)',
       investigating: 'rgba(2, 132, 199, 0.62)',
       invalidated: 'rgba(100, 116, 139, 0.16)',
       conclusion: '#059669',
@@ -173,10 +186,11 @@ export const CANVAS_PALETTE: Record<Theme, CanvasPalette> = {
 /**
  * MiniMap fill: neutral low-opacity blocks, with only the two hypothesis states
  * that deserve attention tinted, conclusions in solid emerald (rose when
- * negative) and next actions in solid violet.
+ * negative), validated risks in rose and next actions in solid violet.
  */
 export function minimapColor(node: GraphNode, theme: Theme = 'dark'): string {
   const colors = CANVAS_PALETTE[theme].minimap;
+  if (isValidatedRisk(node)) return colors.validatedRisk;
   if (node.kind === 'conclusion') return isNegativeConclusion(node) ? colors.negativeConclusion : colors.conclusion;
   if (node.kind === 'next_action') return colors.nextAction;
   if (node.kind === 'hypothesis') {
@@ -217,6 +231,14 @@ export function isInconclusiveOutgoingEdge(
     sourceNode?.kind === 'hypothesis' &&
     sourceNode.status === 'inconclusive'
   );
+}
+
+/** True when a `concludes` edge leaves a validated risk hypothesis, i.e. a confirmed risk drives the conclusion. */
+export function isValidatedRiskConclusionEdge(
+  edge: Pick<GraphEdge, 'relation' | 'source'>,
+  sourceNode: GraphNode | undefined,
+): boolean {
+  return edge.relation === 'concludes' && isValidatedRisk(sourceNode);
 }
 
 /** True when a `concludes` edge points into a conclusion marked `polarity: 'negative'`. */

@@ -65,6 +65,8 @@ export interface AddHypothesisInput extends NodeContentInput {
   status?: HypothesisStatus;
   /** Defaults to 50, a neutral prior. */
   confidence?: number;
+  /** Frames the hypothesis as an adverse risk (rendered as `RISK`, red once validated). */
+  risk?: boolean;
   /** Upstream nodes this hypothesis comes from; several links make it converge. */
   links?: HypothesisLinkInput[];
 }
@@ -204,6 +206,7 @@ export class InvestigationAgent {
       title: input.title,
       status: input.status ?? 'pending',
       confidence: input.confidence ?? DEFAULT_HYPOTHESIS_CONFIDENCE,
+      ...(input.risk !== undefined ? { risk: input.risk } : {}),
       ...defined({
         summary: input.summary,
         detail: input.detail,
@@ -344,6 +347,22 @@ export class InvestigationAgent {
 
   unlinkNodes(edgeId: string, options?: AgentCallOptions): void {
     this.#store.removeEdge(edgeId, this.#options(options));
+  }
+
+  /**
+   * Acknowledges that a stale node was re-verified after an upstream premise
+   * change and still holds unchanged. Clears only its own flag; nothing
+   * downstream is marked. Returns the node, which may already have been fresh.
+   */
+  clearNodeStale(nodeId: string, options?: AgentCallOptions): GraphNode {
+    return this.#store.clearNodeStale(nodeId, this.#options(options)) ?? this.#store.getNode(nodeId)!;
+  }
+
+  /** Nodes awaiting re-verification after an upstream premise change, sorted by id. */
+  getStaleNodes(): GraphNode[] {
+    return Object.values(this.#store.getGraph().nodes)
+      .filter((node) => node.stale !== undefined)
+      .sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }));
   }
 
   /** Detached, mutable copy of the current graph. */

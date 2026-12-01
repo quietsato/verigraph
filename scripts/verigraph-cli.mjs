@@ -23,6 +23,8 @@ or the default investigation when neither is set):
                  [--source ..] [--summary ..] [--detail ..] [--ref ..]...
   add-hypothesis --title T [--id H1] [--status pending|investigating|validated|invalidated|inconclusive]
                  [--summary ..] [--detail ..] [--ref ..]...
+                 [--risk]   (frames an adverse risk, e.g. a PR review or security concern:
+                             shown as RISK, red once validated)
                  [--from S1:suggests,H1:derives]   (relation defaults: S* -> suggests, H* -> derives)
   add-evidence   --title T [--id E1] [--source ..] [--summary ..] [--detail ..]
                  [--supports H1,H5] [--refutes H2] [--ref ..]...
@@ -39,6 +41,7 @@ or the default investigation when neither is set):
   set-status     --id H1 --status validated [--summary ..] [--detail ..] [--ref ..]... [--expected-version N]
   update-node    --id H1 [--title ..] [--summary ..] [--detail ..]
                  [--severity ..] [--source ..] [--polarity positive|negative] [--ref ..]...
+                 [--risk | --no-risk]   (hypotheses only: mark or unmark as a RISK)
                  [--expected-version N]
   link           --source S1 --target H1 [--relation suggests|derives|supports|refutes|concludes|proposes]
                  [--label ..] [--edge-id ..] [--expected-version N]
@@ -46,6 +49,13 @@ or the default investigation when neither is set):
                  inferred from the ids: S* -> H* suggests, H* -> H* derives, H* -> C* concludes,
                  C* -> A* and H* -> A* proposes)
   unlink         --id <edgeId> [--expected-version N]
+  clear-stale    --id <nodeId> [--expected-version N]
+                 Acknowledge that a stale node still holds after an upstream premise change.
+
+  Premise changes: update-node, set-status, add-evidence on a settled hypothesis, link and
+  unlink mark dependent downstream nodes stale and print them as "staleNodes" with "guidance".
+  Review each in order: revise it with update-node / set-status, or run clear-stale if it still
+  holds unchanged. "get" lists every node still awaiting review.
 
   Omit --id on add-* when other sessions share the investigation; the server assigns
   collision-free ids. --expected-version N rejects the write with VERSION_CONFLICT when
@@ -86,6 +96,7 @@ Examples:
   verigraph-cli set-status --id H1 --status validated --summary "Pool saturated during every spike"
   verigraph-cli add-conclusion --title "Move payment retry outside the DB transaction" \\
     --from "H5:root cause,H1:mechanism" --summary "H5 pins connections during retries; fix: ..."
+  verigraph-cli add-hypothesis --title "PR leaks the session token into logs" --risk --from S1
   verigraph-cli add-conclusion --title "Block merge: critical vulnerability confirmed" --from H2 --polarity negative
   verigraph-cli link --from H1 --to C1
   verigraph-cli add-next-action --title "Ship fix PR: move capture retry outside the transaction" \\
@@ -123,7 +134,7 @@ const COMMANDS = {
     path: () => '/symptoms',
   },
   'add-hypothesis': {
-    flags: ['id', 'title', 'status', 'confidence', 'summary', 'detail', 'query', 'snippet', 'from', 'ref'],
+    flags: ['id', 'title', 'status', 'confidence', 'risk', 'summary', 'detail', 'query', 'snippet', 'from', 'ref'],
     method: 'POST',
     path: () => '/hypotheses',
   },
@@ -148,7 +159,7 @@ const COMMANDS = {
     path: (b) => `/hypotheses/${encodeURIComponent(take(b, 'id'))}/status`,
   },
   'update-node': {
-    flags: ['id', 'title', 'summary', 'detail', 'query', 'snippet', 'confidence', 'severity', 'source', 'polarity', 'ref', 'expected-version'],
+    flags: ['id', 'title', 'summary', 'detail', 'query', 'snippet', 'confidence', 'risk', 'no-risk', 'severity', 'source', 'polarity', 'ref', 'expected-version'],
     method: 'PATCH',
     path: (b) => `/nodes/${encodeURIComponent(take(b, 'id'))}`,
   },
@@ -168,6 +179,11 @@ const COMMANDS = {
       return guard === undefined ? edge : `${edge}?expectedVersion=${encodeURIComponent(guard)}`;
     },
   },
+  'clear-stale': {
+    flags: ['id', 'expected-version'],
+    method: 'POST',
+    path: (b) => `/nodes/${encodeURIComponent(take(b, 'id'))}/clear-stale`,
+  },
 };
 
 /** Alternative command names. */
@@ -176,7 +192,7 @@ const ALIASES = { conclusion: 'add-conclusion', 'next-action': 'add-next-action'
 /** Flags that may be given more than once; their values are collected into an array. */
 const REPEATABLE = new Set(['ref']);
 /** Flags that take no value. */
-const BOOLEAN = new Set(['force']);
+const BOOLEAN = new Set(['force', 'risk', 'no-risk']);
 /** Flags accepted by every command; they select the target, not the body. */
 const GLOBAL = new Set(['json', 'url', 'project', 'investigation', 'session', 'actor']);
 
@@ -298,6 +314,11 @@ function buildBody(command, flags) {
       if (value !== 'positive' && value !== 'negative') throw new UsageError('--polarity must be positive or negative');
       body.polarity = value;
     } else if (name === 'force') body.force = value === true || value === 'true';
+    else if (name === 'risk' || name === 'no-risk') {
+      if (flags.risk !== undefined && flags['no-risk'] !== undefined) throw new UsageError('--risk and --no-risk cannot be combined');
+      const enabled = value === true || value === 'true';
+      body.risk = name === 'risk' ? enabled : !enabled;
+    }
     else if (command === 'link' && (name === 'from' || name === 'to')) body[name === 'from' ? 'source' : 'target'] = value;
     else if (name === 'from') {
       const links =

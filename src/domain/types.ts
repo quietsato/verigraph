@@ -62,6 +62,25 @@ export interface BaseNode {
   createdBy?: ActorMeta;
   /** Session behind the latest change; absent when that change was unattributed. */
   updatedBy?: ActorMeta;
+  /**
+   * Set when an upstream premise changed after this node was written, so the
+   * node needs re-verification. Absent while the node is fresh or reviewed.
+   */
+  stale?: NodeStaleInfo;
+}
+
+/** Kind of upstream change that marked a node stale. */
+export type StaleReason = 'node_updated' | 'status_changed' | 'evidence_added' | 'edge_removed';
+
+export const STALE_REASONS: readonly StaleReason[] = ['node_updated', 'status_changed', 'evidence_added', 'edge_removed'];
+
+export interface NodeStaleInfo {
+  /** Upstream node id(s) whose change invalidated this node's premise. */
+  fromNodeIds: readonly string[];
+  /** Most recent triggering change kind. */
+  reason: StaleReason;
+  /** ISO-8601 timestamp when the node was marked stale. */
+  markedAt: Timestamp;
 }
 
 export interface SymptomNode extends BaseNode {
@@ -75,6 +94,8 @@ export interface HypothesisNode extends BaseNode {
   status: HypothesisStatus;
   /** Confidence in the range 0..100. */
   confidence: number;
+  /** When true, this hypothesis frames an adverse risk (displayed as `RISK`; turns red when `validated`). */
+  risk?: boolean;
 }
 
 export interface EvidenceNode extends BaseNode {
@@ -174,6 +195,26 @@ export function isNegativeConclusion(node: GraphNode | undefined): boolean {
   return node?.kind === 'conclusion' && node.polarity === 'negative';
 }
 
+/** True for a hypothesis framed as an adverse risk (`risk: true`). */
+export function isRiskHypothesis(node: GraphNode | undefined): node is HypothesisNode {
+  return node?.kind === 'hypothesis' && node.risk === true;
+}
+
+/** True for a risk hypothesis confirmed as `validated`, i.e. a real risk was found. */
+export function isValidatedRisk(node: GraphNode | undefined): boolean {
+  return isRiskHypothesis(node) && node.status === 'validated';
+}
+
 export function isNextAction(node: GraphNode): node is NextActionNode {
   return node.kind === 'next_action';
+}
+
+/** True when an upstream premise change left the node awaiting re-verification. */
+export function isNodeStale(node: GraphNode | undefined): boolean {
+  return node?.stale !== undefined;
+}
+
+/** A hypothesis whose verdict is settled, i.e. no longer pending or investigating. */
+export function isSettledStatus(status: HypothesisStatus): boolean {
+  return status === 'validated' || status === 'invalidated' || status === 'inconclusive';
 }

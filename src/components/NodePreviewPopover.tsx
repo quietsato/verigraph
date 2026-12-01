@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { EyeOff, MousePointerClick } from 'lucide-react';
-import { isNegativeConclusion } from '../domain/types';
+import { isNegativeConclusion, isRiskHypothesis } from '../domain/types';
 import { useI18n } from '../i18n/I18nContext';
 import { countHypothesisEvidence } from '../graph/filter';
 import { EvidenceCountPills, SeverityBadge, StatusBadge } from './DagNode';
 import { MarkdownSummary } from './MarkdownSummary';
 import { useNodeRefs } from './NodeRefContext';
-import { nodeIcon, nodeSource } from './presentation';
+import { nodeIcon, nodeKindLabel, nodeSource } from './presentation';
 import { computePopoverPosition, type PopoverPosition, type PreviewPlacement } from './popoverPosition';
 
 export type { PreviewPlacement } from './popoverPosition';
@@ -115,6 +115,7 @@ export function NodePreviewPopover({
   const Icon = nodeIcon(node);
   const source = nodeSource(node);
   const hidden = !visibleIds.has(node.id);
+  const risk = isRiskHypothesis(node);
 
   const style: CSSProperties = position
     ? { left: position.x, top: position.y }
@@ -129,7 +130,7 @@ export function NodePreviewPopover({
       aria-label={node.title}
       className={`node-preview kind-${node.kind} ${node.kind === 'hypothesis' ? `status-${node.status}` : ''} ${
         node.kind === 'symptom' && node.severity ? `severity-${node.severity}` : ''
-      }${isNegativeConclusion(node) ? ' polarity-negative' : ''} ${position ? `side-${position.side}` : ''}`}
+      }${isNegativeConclusion(node) ? ' polarity-negative' : ''}${risk ? ' is-risk' : ''} ${position ? `side-${position.side}` : ''}`}
       style={style}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
@@ -140,12 +141,12 @@ export function NodePreviewPopover({
       <div className="node-preview-header">
         <span className="kind-label">
           <Icon size={12} strokeWidth={2} />
-          {t.kind[node.kind]}
+          {nodeKindLabel(node, t)}
         </span>
         <code className="node-preview-id">{node.id}</code>
         <span className="dag-node-spacer" />
         {node.kind === 'symptom' && node.severity && <SeverityBadge severity={node.severity} />}
-        {node.kind === 'hypothesis' && <StatusBadge status={node.status} />}
+        {node.kind === 'hypothesis' && <StatusBadge status={node.status} risk={risk} />}
       </div>
 
       <p className="node-preview-title">{node.title}</p>

@@ -67,12 +67,13 @@ describe('applyGraphEvent', () => {
       'node_updated',
       'status_changed',
       'edge_removed',
+      'node_updated',
     ]);
 
     const state = reduce(events);
     expect(state.graph).toEqual(store.getGraph());
-    expect(state.lastSeq).toBe(6);
-    expect(state.graph.version).toBe(6);
+    expect(state.lastSeq).toBe(7);
+    expect(state.graph.version).toBe(7);
     expect(state.graph.nodes.H1).toMatchObject({
       title: 'Pool exhaustion',
       status: 'validated',
@@ -80,8 +81,9 @@ describe('applyGraphEvent', () => {
       summary: 'confirmed',
       updatedAt: T1,
     });
+    expect(state.graph.nodes.H1?.stale).toEqual({ fromNodeIds: ['S1'], reason: 'edge_removed', markedAt: T1 });
     expect(state.graph.edges).toEqual({});
-    expect(state.seenEventIds.size).toBe(6);
+    expect(state.seenEventIds.size).toBe(7);
   });
 
   it('keeps recentEvents newest first and bounded', () => {
@@ -370,6 +372,24 @@ describe('applyGraphEvent conclusions', () => {
   });
 });
 
+describe('applyGraphEvent risk hypotheses', () => {
+  it('keeps risk across node_added, node_updated and status_changed like the store', () => {
+    const { store, events } = record((s) => {
+      s.addNode({ ...hypothesis('H1'), risk: true });
+      s.updateNode('H1', { summary: 'Token reaches the request log' });
+      s.changeHypothesisStatus('H1', { status: 'validated' });
+      s.addNode(hypothesis('H2'));
+      s.updateNode('H2', { risk: true });
+      s.changeHypothesisStatus('H2', { status: 'invalidated' });
+      s.updateNode('H2', { risk: false });
+    });
+    const state = applyGraphEvents(createInitialStreamState(), events);
+    expect(state.graph).toEqual(store.getGraph());
+    expect(state.graph.nodes.H1).toMatchObject({ status: 'validated', risk: true, summary: 'Token reaches the request log' });
+    expect(state.graph.nodes.H2).toMatchObject({ status: 'invalidated', risk: false });
+  });
+});
+
 describe('applyGraphEvent next actions', () => {
   it('projects next action nodes, proposes edges and next action patches like the store', () => {
     const { store, events } = record((s) => {
@@ -385,5 +405,56 @@ describe('applyGraphEvent next actions', () => {
     expect(state.graph.nodes.A1).toMatchObject({ kind: 'next_action', summary: 'Implements C1', detail: '1. Move retry' });
     expect(state.graph.edges['C1-proposes-A1']?.relation).toBe('proposes');
     expect(state.graph.edges['H1-proposes-A1']?.relation).toBe('proposes');
+  });
+});
+
+describe('applyGraphEvent stale flags', () => {
+  const conclusion = (id: string): GraphNode => ({ id, kind: 'conclusion', title: id, createdAt: T0, updatedAt: T0 });
+
+  it('mirrors stale marks, status-change clearing and explicit clears from the store', () => {
+    const { store, events } = record((s) => {
+      s.addNode(symptom('S1'));
+      s.addNode(hypothesis('H1'));
+      s.addNode(hypothesis('H2'));
+      s.addNode(conclusion('C1'));
+      s.addEdge(edge('S1', 'H1', 'suggests'));
+      s.addEdge(edge('H1', 'H2', 'derives'));
+      s.addEdge(edge('H2', 'C1', 'concludes'));
+    });
+    // Already-applied events are skipped, so the growing log can be re-fed each time.
+    let state = reduce(events);
+
+    store.updateNode('S1', { summary: 'revised' });
+    state = reduce(events, state);
+    expect(state.graph).toEqual(store.getGraph());
+    expect(state.graph.nodes.H1?.stale).toEqual({ fromNodeIds: ['S1'], reason: 'node_updated', markedAt: T1 });
+    expect(state.graph.nodes.C1?.stale).toBeDefined();
+
+    store.changeHypothesisStatus('H1', { status: 'validated' });
+    state = reduce(events, state);
+    expect(state.graph).toEqual(store.getGraph());
+    expect(state.graph.nodes.H1).not.toHaveProperty('stale');
+    expect(state.graph.nodes.H2?.stale?.fromNodeIds).toEqual(['S1', 'H1']);
+
+    store.clearNodeStale('H2');
+    state = reduce(events, state);
+    expect(state.graph).toEqual(store.getGraph());
+    expect(state.graph.nodes.H2).not.toHaveProperty('stale');
+    expect(state.graph.nodes.C1?.stale).toBeDefined();
+  });
+
+  it('clears stale on status_changed even when the hypothesis was marked in an earlier session', () => {
+    const { events } = record((s) => {
+      s.addNode(hypothesis('H1'));
+      s.changeHypothesisStatus('H1', { status: 'validated' });
+    });
+    const staleGraph = {
+      nodes: { H1: { ...hypothesis('H1'), stale: { fromNodeIds: ['S1'], reason: 'edge_removed' as const, markedAt: T0 } } },
+      edges: {},
+      version: 1,
+    };
+    const state = reduce([events[1]!], createInitialStreamState(staleGraph));
+    expect(state.graph.nodes.H1).toMatchObject({ status: 'validated' });
+    expect(state.graph.nodes.H1).not.toHaveProperty('stale');
   });
 });

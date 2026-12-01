@@ -323,6 +323,11 @@ export const INC_4127_STEPS: readonly InvestigationStep[] = [
         confidence: 92,
         summary: 'Pool exhaustion caused by connections held across payment retries (H5) explains both the P99 spike and the 503s.',
       });
+      // Validating H1 marks its downstream stale. H5 was validated as the root
+      // cause behind H1 a minute ago, and H4 remains an unexamined alternative,
+      // so both still hold unchanged.
+      agent.clearNodeStale('H5');
+      agent.clearNodeStale('H4');
     },
   },
   {

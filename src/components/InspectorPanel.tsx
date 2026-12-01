@@ -1,11 +1,23 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, EyeOff, Link2, MousePointerClick, PanelRightClose, Pencil, Target, X } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  EyeOff,
+  Link2,
+  MousePointerClick,
+  PanelRightClose,
+  Pencil,
+  RefreshCw,
+  Target,
+  X,
+} from 'lucide-react';
 import {
   HYPOTHESIS_STATUSES,
   NODE_KINDS,
   isConclusion,
   isNegativeConclusion,
   isNextAction,
+  isRiskHypothesis,
   type ConclusionNode,
   type GraphEdge,
   type GraphNode,
@@ -30,7 +42,9 @@ import {
   isInconclusiveOutgoingEdge,
   isNegativeConclusionEdge,
   isRuledOutConclusionEdge,
+  isValidatedRiskConclusionEdge,
   nodeIcon,
+  nodeKindLabel,
   nodeSource,
 } from './presentation';
 import { MarkdownSummary } from './MarkdownSummary';
@@ -260,7 +274,7 @@ function KeyHypothesisRow({ node, evidence }: { node: HypothesisNode; evidence: 
     <>
       <button
         type="button"
-        className={`key-hypothesis status-${node.status}`}
+        className={`key-hypothesis status-${node.status}${isRiskHypothesis(node) ? ' is-risk' : ''}`}
         onClick={() => {
           close();
           jumpTo(node.id);
@@ -269,7 +283,9 @@ function KeyHypothesisRow({ node, evidence }: { node: HypothesisNode; evidence: 
         {...triggerProps}
       >
         <span className="status-dot" aria-hidden />
-        <span className={`node-ref-tag variant-inline kind-hypothesis status-${node.status}`}>{node.id}</span>
+        <span className={`node-ref-tag variant-inline kind-hypothesis status-${node.status}${isRiskHypothesis(node) ? ' is-risk' : ''}`}>
+          {node.id}
+        </span>
         <span className="key-hypothesis-title">{node.title}</span>
         <span
           className="key-hypothesis-evidence"
@@ -301,6 +317,13 @@ export function listConclusions(graph: HypothesisGraph): ConclusionNode[] {
 /** Next action nodes in id order (`A1`, `A2`, ...). */
 export function listNextActions(graph: HypothesisGraph): NextActionNode[] {
   return Object.values(graph.nodes).filter(isNextAction).sort(byNumericId);
+}
+
+/** Nodes awaiting re-verification after an upstream premise change, in id order. */
+export function listStaleNodes(graph: HypothesisGraph): GraphNode[] {
+  return Object.values(graph.nodes)
+    .filter((node) => node.stale !== undefined)
+    .sort(byNumericId);
 }
 
 type TakeawayKind = 'conclusion' | 'next_action';
@@ -449,19 +472,26 @@ function NodeDetails({ graph, node, hidden, visibleIds, onSelect, onRename }: No
   const statusClass = node.kind === 'hypothesis' ? `status-${node.status}` : '';
   const source = nodeSource(node);
   const severity = node.kind === 'symptom' ? node.severity : undefined;
+  const risk = isRiskHypothesis(node);
 
   return (
     <div
-      className={`inspector-details kind-${node.kind} ${statusClass}${isNegativeConclusion(node) ? ' polarity-negative' : ''}`}
+      className={`inspector-details kind-${node.kind} ${statusClass}${isNegativeConclusion(node) ? ' polarity-negative' : ''}${risk ? ' is-risk' : ''}`}
     >
       {/* 1. Header and conclusion */}
       <header className="inspector-hero">
         <div className="inspector-header-row">
           <span className="kind-label">
             <Icon size={12} strokeWidth={2} />
-            {t.kind[node.kind]}
+            {nodeKindLabel(node, t)}
           </span>
           <NodeRefTag id={node.id} variant="pill" placement="left" className="inspector-id" />
+          {node.stale && (
+            <span className="stale-pill" title={t.stale.fromNodes(node.stale.fromNodeIds.join(', '))}>
+              <RefreshCw size={10} strokeWidth={2.5} aria-hidden />
+              {t.stale.badge}
+            </span>
+          )}
           <span className="dag-node-spacer" />
           <time className="inspector-time" dateTime={node.updatedAt} title={t.inspector.updated}>
             {formatTime(node.updatedAt)}
@@ -486,9 +516,9 @@ function NodeDetails({ graph, node, hidden, visibleIds, onSelect, onRename }: No
         ) : node.kind === 'next_action' ? (
           <ProposedFrom graph={graph} edges={incoming} />
         ) : node.kind === 'hypothesis' ? (
-          <div className={`conclusion-card status-${node.status}`}>
+          <div className={`conclusion-card status-${node.status}${risk ? ' is-risk' : ''}`}>
             <div className="conclusion-row">
-              <StatusBadge status={node.status} />
+              <StatusBadge status={node.status} risk={risk} />
               <span className="conclusion-label">{t.inspector.evidenceCounts}</span>
             </div>
             <EvidenceCountPills counts={evidenceCountsOf(computeEvidenceCounts(graph), node.id)} size="hero" />
@@ -727,7 +757,10 @@ function EdgeList({
         const ruledOut = isRuledOutConclusionEdge(edge, sourceNode);
         const inconclusive = isInconclusiveOutgoingEdge(edge, sourceNode);
         // Violet (inconclusive) wins over rose so the uncertainty warning is never lost.
-        const negative = !inconclusive && isNegativeConclusionEdge(edge, graph.nodes[edge.target]);
+        // A confirmed risk drives its conclusion in rose even when the conclusion omits `polarity`.
+        const negative =
+          !inconclusive &&
+          (isNegativeConclusionEdge(edge, graph.nodes[edge.target]) || isValidatedRiskConclusionEdge(edge, sourceNode));
         return (
           <li key={edge.id}>
             <EdgeItem
@@ -747,7 +780,7 @@ function EdgeList({
 
 /**
  * Row accent: inconclusive outgoing edges stay violet and dashed, `concludes`
- * into a negative conclusion rose, `proposes` rows violet; otherwise hypothesis
+ * into a negative conclusion or out of a validated risk rose, `proposes` rows violet; otherwise hypothesis
  * shows its status, evidence its relation, conclusion emerald.
  */
 function edgeItemTone(edge: GraphEdge, other: GraphNode, inconclusive: boolean, negative: boolean): string {
@@ -773,7 +806,7 @@ function EdgeItem({
   other: GraphNode;
   ruledOut: boolean;
   inconclusive: boolean;
-  /** `concludes` into a negative conclusion (never set together with `inconclusive`). */
+  /** `concludes` into a negative conclusion or out of a validated risk (never set together with `inconclusive`). */
   negative: boolean;
   hidden: boolean;
 }) {
@@ -782,6 +815,7 @@ function EdgeItem({
   const { triggerProps, popover, close } = useNodePreview(other.id, 'left');
   const OtherIcon = nodeIcon(other);
   const tone = edgeItemTone(edge, other, inconclusive, negative);
+  const otherRisk = isRiskHypothesis(other);
   const badgeLabel = ruledOut
     ? t.relationConcludesRuledOut
     : inconclusive && edge.relation === 'concludes'
@@ -791,7 +825,7 @@ function EdgeItem({
     <>
       <button
         type="button"
-        className={`edge-item kind-${other.kind} ${tone} ${hidden ? 'is-hidden' : ''}`}
+        className={`edge-item kind-${other.kind} ${tone}${otherRisk ? ' is-risk' : ''} ${hidden ? 'is-hidden' : ''}`}
         onClick={() => {
           close();
           jumpTo(other.id);
@@ -812,7 +846,7 @@ function EdgeItem({
           </span>
           {edge.label && <span className="edge-item-label">“{edge.label}”</span>}
         </span>
-        {other.kind === 'hypothesis' && <StatusBadge status={other.status} />}
+        {other.kind === 'hypothesis' && <StatusBadge status={other.status} risk={otherRisk} />}
         {other.kind === 'symptom' && other.severity && <SeverityBadge severity={other.severity} />}
       </button>
       {popover}

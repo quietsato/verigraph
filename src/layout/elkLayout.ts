@@ -5,22 +5,26 @@ import { flowEndpoints, type LayoutDirection } from '../graph/direction';
 export type { LayoutDirection };
 
 /**
- * Fixed node footprint so ELK and the rendered DOM always agree. Generous
- * widths let Japanese technical titles, attached evidence rows, and two-line
- * summaries read comfortably without cramped wrapping.
+ * Node footprint at the default font scale, so ELK and the rendered DOM
+ * always agree. Generous widths let Japanese technical titles, attached
+ * evidence rows, and two-line summaries read comfortably without cramped
+ * wrapping. `estimateNodeSize` scales these with the user's font scale.
  */
 export const NODE_SIZE: Record<NodeKind, { width: number; height: number }> = {
-  symptom: { width: 340, height: 108 },
-  hypothesis: { width: 368, height: 116 },
-  evidence: { width: 348, height: 108 },
+  symptom: { width: 356, height: 120 },
+  hypothesis: { width: 384, height: 128 },
+  evidence: { width: 364, height: 118 },
   /** Without a summary; `estimateNodeSize` adds `SUMMARY_PREVIEW_HEIGHT` for the excerpt. */
-  conclusion: { width: 368, height: 96 },
+  conclusion: { width: 384, height: 106 },
   /** Sized like a conclusion card, including the summary excerpt. */
-  next_action: { width: 368, height: 96 },
+  next_action: { width: 384, height: 106 },
 };
 
-/** Two-line summary excerpt under a conclusion or next action title (`.dag-node-summary`). */
-export const SUMMARY_PREVIEW_HEIGHT = 40;
+/** Two-line summary excerpt (13.5px, line-height 1.5) under a conclusion or next action title (`.dag-node-summary`). */
+export const SUMMARY_PREVIEW_HEIGHT = 44;
+
+/** Strip under the header of a card awaiting re-verification (`.dag-node-stale-bar`, plus its gap). */
+export const STALE_BAR_HEIGHT = 24;
 
 /**
  * Maximum sibling nodes kept on a single track inside one layer before the
@@ -37,13 +41,31 @@ export interface NodeSize {
 }
 
 /** One attached evidence row inside a hypothesis card (single-line baseline). */
-export const EVIDENCE_ROW_HEIGHT = 26;
-/** Line height of a wrapped attached evidence title inside `.attached-evidence-row`. */
-export const EVIDENCE_LINE_HEIGHT = 17;
+export const EVIDENCE_ROW_HEIGHT = 30;
+/** Line height of a wrapped attached evidence title (13.5px, line-height 1.45) inside `.attached-evidence-row`. */
+export const EVIDENCE_LINE_HEIGHT = 20;
 /** Vertical padding per `.attached-evidence-row`. */
 export const EVIDENCE_ROW_VERTICAL_PADDING = 10;
 /** Drawer chrome around the rows: border plus vertical padding, minus the card padding it absorbs. */
 export const EVIDENCE_SECTION_PADDING = 14;
+
+/** Card title font size at 100% (`.dag-node-title`); evidence cards use a slightly smaller title. */
+const TITLE_FONT_SIZE = 15;
+const EVIDENCE_TITLE_FONT_SIZE = 14.5;
+/** Card title line height at 100% (15px × 1.45). */
+const TITLE_LINE_HEIGHT = 22;
+/** Attached evidence title font size at 100% (`.attached-evidence-title`). */
+const EVIDENCE_ROW_FONT_SIZE = 13.5;
+
+/** A usable font scale: anything non-finite or non-positive means the default. */
+function normalizeScale(fontScale: number): number {
+  return Number.isFinite(fontScale) && fontScale > 0 ? fontScale : 1;
+}
+
+/** Cards widen at a gentler rate than the text grows, so large fonts wrap a little more instead of sprawling. */
+function widthScaleFor(fontScale: number): number {
+  return fontScale > 1 ? 1 + (fontScale - 1) * 0.6 : 1;
+}
 
 /** Estimates rendered visual width (in px) for mixed CJK/ASCII text at a given font size. */
 function estimateTextWidthPx(text: string, fontSize: number): number {
@@ -56,22 +78,25 @@ function estimateTextWidthPx(text: string, fontSize: number): number {
   return width;
 }
 
-/** Estimates height of one wrapped attached evidence row inside a 368px hypothesis card. */
-export function estimateEvidenceRowHeight(title: string, shared: boolean): number {
-  // 368px card - padding - mark(14) - id(~22) - gaps - optional shared badge(~44)
-  const availableWidth = shared ? 240 : 276;
-  const lines = Math.max(1, Math.ceil(estimateTextWidthPx(title, 11.5) / availableWidth));
-  return lines * EVIDENCE_LINE_HEIGHT + EVIDENCE_ROW_VERTICAL_PADDING;
+/** Estimates height of one wrapped attached evidence row inside a hypothesis card. */
+export function estimateEvidenceRowHeight(title: string, shared: boolean, fontScale = 1): number {
+  const scale = normalizeScale(fontScale);
+  const cardWidth = NODE_SIZE.hypothesis.width * widthScaleFor(scale);
+  // Card padding and gaps stay in px; the mark, id, and optional shared badge grow with the text.
+  const availableWidth = cardWidth - 40 - 52 * scale - (shared ? 36 * scale : 0);
+  const lines = Math.max(1, Math.ceil(estimateTextWidthPx(title, EVIDENCE_ROW_FONT_SIZE * scale) / availableWidth));
+  return Math.ceil(lines * EVIDENCE_LINE_HEIGHT * scale) + EVIDENCE_ROW_VERTICAL_PADDING;
 }
 
 /** Estimates extra vertical height needed when a node's own title wraps beyond 2 lines. */
-function extraTitleHeight(node: GraphNode): number {
-  const cardWidth = NODE_SIZE[node.kind].width;
+function extraTitleHeight(node: GraphNode, fontScale: number): number {
+  const cardWidth = NODE_SIZE[node.kind].width * widthScaleFor(fontScale);
   const availableWidth = cardWidth - 30;
-  const fontSize = node.kind === 'evidence' ? 12.5 : 13;
+  const fontSize = (node.kind === 'evidence' ? EVIDENCE_TITLE_FONT_SIZE : TITLE_FONT_SIZE) * fontScale;
+  const lineHeight = TITLE_LINE_HEIGHT * fontScale;
   // Slightly conservative factor for Japanese phrase-boundary (`word-break: auto-phrase`) wrapping.
   const lines = Math.max(1, Math.ceil((estimateTextWidthPx(node.title, fontSize) * 1.12) / availableWidth));
-  return lines > 2 ? (lines - 2) * 20 : 0;
+  return lines > 2 ? Math.ceil((lines - 2) * lineHeight) : 0;
 }
 
 /** Height of a hypothesis card that hosts `attachedCount` single-line evidence rows. */
@@ -80,19 +105,26 @@ export function hypothesisHeight(attachedCount: number): number {
   return attachedCount > 0 ? base + attachedCount * EVIDENCE_ROW_HEIGHT + EVIDENCE_SECTION_PADDING : base;
 }
 
-/** Computes accurate ELK size for any node, accounting for wrapped titles and attached evidence rows. */
+/**
+ * Computes accurate ELK size for any node, accounting for wrapped titles,
+ * attached evidence rows, and the application font scale.
+ */
 export function estimateNodeSize(
   node: GraphNode,
   attachedRows: readonly { title: string; shared: boolean }[] = [],
+  fontScale = 1,
 ): NodeSize {
+  const scale = normalizeScale(fontScale);
   const base = NODE_SIZE[node.kind];
-  let height = base.height + extraTitleHeight(node);
-  if ((node.kind === 'conclusion' || node.kind === 'next_action') && node.summary) height += SUMMARY_PREVIEW_HEIGHT;
+  let height = Math.round(base.height * scale) + extraTitleHeight(node, scale);
+  if ((node.kind === 'conclusion' || node.kind === 'next_action') && node.summary) {
+    height += Math.round(SUMMARY_PREVIEW_HEIGHT * scale);
+  }
   if (node.kind === 'hypothesis' && attachedRows.length > 0) {
-    const rowsHeight = attachedRows.reduce((sum, r) => sum + estimateEvidenceRowHeight(r.title, r.shared), 0);
+    const rowsHeight = attachedRows.reduce((sum, r) => sum + estimateEvidenceRowHeight(r.title, r.shared, scale), 0);
     height += rowsHeight + EVIDENCE_SECTION_PADDING + 8;
   }
-  return { width: base.width, height };
+  return { width: Math.round(base.width * widthScaleFor(scale)), height };
 }
 
 /** Rendered size of a node; `sizes` overrides the per-kind default (e.g. taller hypothesis cards). */

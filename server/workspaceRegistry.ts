@@ -1,6 +1,7 @@
 import { InvestigationAgent } from '../src/agent/investigationAgent';
 import { ScenarioController } from '../src/agent/scenarioRunner';
 import { validateActor } from '../src/domain/dagValidator';
+import { isStaleMarkEvent } from '../src/domain/events';
 import { GraphStore } from '../src/domain/graphStore';
 import type { Timestamp } from '../src/domain/types';
 import {
@@ -516,7 +517,8 @@ export class WorkspaceRegistry {
       sessions: new Map(),
     };
     const unsubscribe = store.subscribe((event) => {
-      if (event.actor) this.#touchSession(runtime, event.actor, 1);
+      // Downstream stale marks are side effects of the write that caused them.
+      if (event.actor) this.#touchSession(runtime, event.actor, isStaleMarkEvent(event) ? 0 : 1);
       runtime.meta = { ...runtime.meta, updatedAt: this.#now() };
       this.#changed();
     });

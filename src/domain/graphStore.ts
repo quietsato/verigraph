@@ -4,6 +4,7 @@ import {
   assertValidEdgeAddition,
   assertValidGraph,
   assertValidNodeAddition,
+  getDownstreamNodeIds,
   validateActor,
   validateNode,
 } from './dagValidator';
@@ -16,6 +17,8 @@ import type {
 } from './events';
 import {
   HYPOTHESIS_STATUSES,
+  isEvidentialRelation,
+  isSettledStatus,
   type ConclusionPolarity,
   type GraphEdge,
   type GraphNode,
@@ -25,6 +28,7 @@ import {
   type NodeKind,
   type NodeReference,
   type Severity,
+  type StaleReason,
   type Timestamp,
 } from './types';
 import type { ActorMeta } from './workspace';
@@ -37,7 +41,8 @@ import type { ActorMeta } from './workspace';
  * - Committed graphs are frozen and replaced copy-on-write, so the object
  *   returned by `getGraph()` and carried in events never changes afterwards.
  * - Each applied mutation bumps `graph.version` and `seq` by one and emits a
- *   single `GraphEvent`.
+ *   single `GraphEvent`, plus one `node_updated` per downstream node it marks
+ *   stale (see `applyMutation`).
  * - A write may name its `actor` (stamped onto `createdBy` / `updatedBy` and
  *   the emitted events) and an `expectedVersion` for optimistic concurrency.
  */
@@ -66,6 +71,8 @@ export interface NodePatch {
   snippet?: string;
   /** Hypothesis only. */
   confidence?: number;
+  /** Hypothesis only. */
+  risk?: boolean;
   /** Symptom only. */
   severity?: Severity;
   /** Symptom and evidence only. */
@@ -79,7 +86,7 @@ export interface NodePatch {
 const COMMON_PATCH_KEYS = ['title', 'summary', 'detail', 'query', 'snippet', 'references'] as const;
 const PATCH_KEYS_BY_KIND: Record<NodeKind, ReadonlySet<string>> = {
   symptom: new Set([...COMMON_PATCH_KEYS, 'severity', 'source']),
-  hypothesis: new Set([...COMMON_PATCH_KEYS, 'confidence']),
+  hypothesis: new Set([...COMMON_PATCH_KEYS, 'confidence', 'risk']),
   evidence: new Set([...COMMON_PATCH_KEYS, 'source']),
   conclusion: new Set([...COMMON_PATCH_KEYS, 'polarity']),
   next_action: new Set(COMMON_PATCH_KEYS),
@@ -101,7 +108,8 @@ export type GraphMutation =
   | { type: 'updateNode'; nodeId: string; patch: NodePatch }
   | ({ type: 'changeHypothesisStatus'; hypothesisId: string } & HypothesisStatusChange)
   | { type: 'addEdge'; edge: GraphEdge }
-  | { type: 'removeEdge'; edgeId: string };
+  | { type: 'removeEdge'; edgeId: string }
+  | { type: 'clearStale'; nodeId: string };
 
 export interface GraphStoreOptions {
   /** Graph restored by `reset()` without arguments. Defaults to an empty graph. */
@@ -284,6 +292,17 @@ export class GraphStore {
   }
 
   /**
+   * Acknowledges that `nodeId` was re-verified after an upstream premise
+   * change: removes its `stale` flag without touching `updatedAt` /
+   * `updatedBy` or marking anything downstream. Returns the updated node, or
+   * null (emitting nothing) when the node was not stale.
+   */
+  clearNodeStale(nodeId: string, options: MutationOptions = {}): GraphNode | null {
+    const events = this.commit([{ type: 'clearStale', nodeId }], options);
+    return events.length > 0 ? this.#graph.nodes[nodeId]! : null;
+  }
+
+  /**
    * Replaces the whole graph (the constructor's `initialGraph` by default)
    * and emits a `snapshot`. `version` keeps increasing across resets.
    */
@@ -314,7 +333,8 @@ export class GraphStore {
       edges: { ...this.#graph.edges },
       version: this.#graph.version,
     };
-    const pending = mutations.map((m) => applyMutation(draft, m, timestamp, actor));
+    const pending = mutations.flatMap((m) => applyMutation(draft, m, timestamp, actor));
+    if (pending.length === 0) return [];
     this.#graph = freezeGraph(draft);
     return this.#emit(pending, timestamp, actor);
   }
@@ -404,12 +424,71 @@ function stampUpdatedBy<T extends GraphNode>(node: T, actor: ActorMeta | undefin
   return rest as T;
 }
 
+/** The node without its `stale` flag (same object when it was not stale). */
+function withoutStale<T extends GraphNode>(node: T): T {
+  if (node.stale === undefined) return node;
+  const { stale: _cleared, ...rest } = node;
+  return rest as T;
+}
+
+/**
+ * Marks each of `nodeIds` stale because `fromNodeId` changed. Merges into an
+ * existing flag (upstream ids deduplicated in order, `reason` and `markedAt`
+ * refreshed) and leaves `updatedAt` / `updatedBy` alone: being marked stale is
+ * not a content edit of the downstream node. One `node_updated` per node.
+ */
+function markStale(
+  draft: Draft,
+  nodeIds: readonly string[],
+  fromNodeId: string,
+  reason: StaleReason,
+  timestamp: Timestamp,
+): PendingEvent[] {
+  return nodeIds.map((nodeId) => {
+    const current = requireNode(draft, nodeId);
+    const fromNodeIds = [...new Set([...(current.stale?.fromNodeIds ?? []), fromNodeId])];
+    const stale = Object.freeze({ fromNodeIds: Object.freeze(fromNodeIds), reason, markedAt: timestamp });
+    const node = Object.freeze({ ...current, stale });
+    draft.nodes[nodeId] = node;
+    draft.version += 1;
+    return { type: 'node_updated', payload: { nodeId, patch: { stale }, node }, version: draft.version };
+  });
+}
+
+/** Marks everything downstream of `nodeId` stale because `nodeId` itself changed. */
+function markDownstreamStale(draft: Draft, nodeId: string, reason: StaleReason, timestamp: Timestamp): PendingEvent[] {
+  return markStale(draft, getDownstreamNodeIds(draft, [nodeId]), nodeId, reason, timestamp);
+}
+
+/**
+ * Starting work on a hypothesis (`pending -> investigating`) without revising
+ * its content does not change what downstream nodes were based on. Anything
+ * else, such as a verdict or a revised summary, does.
+ */
+function changesPremise(current: HypothesisNode, mutation: HypothesisStatusChange): boolean {
+  const startsInvestigation =
+    mutation.status === 'investigating' && (current.status === 'pending' || current.status === 'investigating');
+  const revisesContent =
+    (mutation.summary !== undefined && mutation.summary !== current.summary) ||
+    (mutation.detail !== undefined && mutation.detail !== current.detail) ||
+    mutation.references !== undefined;
+  return !startsInvestigation || revisesContent;
+}
+
+/**
+ * Applies one mutation to the draft and returns its events: the mutation's
+ * own event first, then one `node_updated` per node marked stale.
+ *
+ * Premise changes: updating a node or settling/revising a hypothesis marks
+ * its transitive downstream stale and clears its own flag; new evidence on a
+ * settled hypothesis and removing an edge mark the target and its downstream.
+ */
 function applyMutation(
   draft: Draft,
   mutation: GraphMutation,
   timestamp: Timestamp,
   actor: ActorMeta | undefined,
-): PendingEvent {
+): PendingEvent[] {
   switch (mutation.type) {
     case 'addNode': {
       assertValidNodeAddition(draft, mutation.node);
@@ -418,7 +497,7 @@ function applyMutation(
       );
       draft.nodes[node.id] = node;
       draft.version += 1;
-      return { type: 'node_added', payload: { node }, version: draft.version };
+      return [{ type: 'node_added', payload: { node }, version: draft.version }];
     }
 
     case 'updateNode': {
@@ -437,10 +516,13 @@ function applyMutation(
       }
       assertNodeFields({ ...current, ...mutation.patch } as GraphNode);
       const patch = withFrozenReferences({ ...mutation.patch }) as Partial<GraphNode>;
-      const node = stampUpdatedBy({ ...current, ...patch, updatedAt: timestamp } as GraphNode, actor);
+      const node = stampUpdatedBy({ ...withoutStale(current), ...patch, updatedAt: timestamp } as GraphNode, actor);
       draft.nodes[node.id] = Object.freeze(node);
       draft.version += 1;
-      return { type: 'node_updated', payload: { nodeId: node.id, patch, node }, version: draft.version };
+      return [
+        { type: 'node_updated', payload: { nodeId: node.id, patch, node }, version: draft.version },
+        ...markDownstreamStale(draft, node.id, 'node_updated', timestamp),
+      ];
     }
 
     case 'changeHypothesisStatus': {
@@ -458,7 +540,7 @@ function applyMutation(
       }
       const node: HypothesisNode = stampUpdatedBy(
         {
-          ...current,
+          ...withoutStale(current),
           status: mutation.status,
           confidence: mutation.confidence ?? current.confidence,
           ...(mutation.summary !== undefined ? { summary: mutation.summary } : {}),
@@ -475,21 +557,24 @@ function applyMutation(
       }
       draft.nodes[node.id] = Object.freeze(node);
       draft.version += 1;
-      return {
-        type: 'status_changed',
-        payload: {
-          hypothesisId: node.id,
-          previousStatus: current.status,
-          status: node.status,
-          confidence: node.confidence,
-          ...(node.summary !== undefined ? { summary: node.summary } : {}),
-          ...(mutation.detail !== undefined ? { detail: node.detail } : {}),
-          ...(mutation.references !== undefined ? { references: node.references } : {}),
-          updatedAt: node.updatedAt,
-          ...(node.updatedBy ? { updatedBy: node.updatedBy } : {}),
+      return [
+        {
+          type: 'status_changed',
+          payload: {
+            hypothesisId: node.id,
+            previousStatus: current.status,
+            status: node.status,
+            confidence: node.confidence,
+            ...(node.summary !== undefined ? { summary: node.summary } : {}),
+            ...(mutation.detail !== undefined ? { detail: node.detail } : {}),
+            ...(mutation.references !== undefined ? { references: node.references } : {}),
+            updatedAt: node.updatedAt,
+            ...(node.updatedBy ? { updatedBy: node.updatedBy } : {}),
+          },
+          version: draft.version,
         },
-        version: draft.version,
-      };
+        ...(changesPremise(current, mutation) ? markDownstreamStale(draft, node.id, 'status_changed', timestamp) : []),
+      ];
     }
 
     case 'addEdge': {
@@ -497,7 +582,16 @@ function applyMutation(
       const edge = Object.freeze(withActorFields({ ...mutation.edge }, actor, ['createdBy']));
       draft.edges[edge.id] = edge;
       draft.version += 1;
-      return { type: 'edge_added', payload: { edge }, version: draft.version };
+      const target = draft.nodes[edge.target]!;
+      // New evidence reopens a settled verdict; on an open hypothesis it is ordinary progress.
+      const reopensVerdict =
+        isEvidentialRelation(edge.relation) && target.kind === 'hypothesis' && isSettledStatus(target.status);
+      return [
+        { type: 'edge_added', payload: { edge }, version: draft.version },
+        ...(reopensVerdict
+          ? markStale(draft, [edge.target, ...getDownstreamNodeIds(draft, [edge.target])], edge.source, 'evidence_added', timestamp)
+          : []),
+      ];
     }
 
     case 'removeEdge': {
@@ -506,9 +600,28 @@ function applyMutation(
           edgeId: mutation.edgeId,
         });
       }
+      const removed = draft.edges[mutation.edgeId]!;
       delete draft.edges[mutation.edgeId];
       draft.version += 1;
-      return { type: 'edge_removed', payload: { edgeId: mutation.edgeId }, version: draft.version };
+      return [
+        { type: 'edge_removed', payload: { edgeId: mutation.edgeId }, version: draft.version },
+        ...markStale(
+          draft,
+          [removed.target, ...getDownstreamNodeIds(draft, [removed.target])],
+          removed.source,
+          'edge_removed',
+          timestamp,
+        ),
+      ];
+    }
+
+    case 'clearStale': {
+      const current = requireNode(draft, mutation.nodeId);
+      if (current.stale === undefined) return [];
+      const node = Object.freeze(withoutStale(current));
+      draft.nodes[node.id] = node;
+      draft.version += 1;
+      return [{ type: 'node_updated', payload: { nodeId: node.id, patch: {}, node }, version: draft.version }];
     }
   }
 }

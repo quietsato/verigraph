@@ -46,6 +46,7 @@ import {
   isInconclusiveOutgoingEdge,
   isNegativeConclusionEdge,
   isRuledOutConclusionEdge,
+  isValidatedRiskConclusionEdge,
   minimapColor,
 } from './presentation';
 
@@ -80,6 +81,8 @@ interface DagCanvasProps {
   onSelect: (id: string | null) => void;
   /** Suppress the "no nodes match" hint, e.g. while a parent shows its own empty state. */
   hideEmptyHint?: boolean;
+  /** Application font scale: card sizes and edge labels grow with it. */
+  fontScale?: number;
 }
 
 /** A layout result paired with the exact inputs it was computed for. */
@@ -105,6 +108,7 @@ export function DagCanvas({
   focusRequest = null,
   onSelect,
   hideEmptyHint = false,
+  fontScale = 1,
 }: DagCanvasProps) {
   const { fitView, setCenter, getZoom } = useReactFlow();
   const updateNodeInternals = useUpdateNodeInternals();
@@ -166,6 +170,7 @@ export function DagCanvas({
       sizes[node.id] = estimateNodeSize(
         node,
         rows.map((r) => ({ title: r.evidence.title, shared: r.hostCount > 1 })),
+        fontScale,
       );
     }
     computeElkLayout(view.nodes, view.edges, direction, sizes)
@@ -180,7 +185,7 @@ export function DagCanvas({
     return () => {
       cancelled = true;
     };
-  }, [view, direction]);
+  }, [view, direction, fontScale]);
 
   // Re-fit when the visible node set or direction changes (filters, streamed
   // node additions, reset). Content-only updates such as a status change keep
@@ -298,6 +303,8 @@ export function DagCanvas({
   const flowEdges = useMemo<Edge[]>(() => {
     if (!layout) return [];
     const handles = HANDLE_IDS[layout.direction];
+    const labelFontSize = Math.round(12 * fontScale * 10) / 10;
+    const selectedLabelFontSize = Math.round(12.5 * fontScale * 10) / 10;
     const nodeById = new Map(layout.nodes.map((n) => [n.id, n]));
     return layout.edges.map((edge) => {
       const meta = RELATION_META[edge.relation];
@@ -306,7 +313,10 @@ export function DagCanvas({
       const inconclusive = isInconclusiveOutgoingEdge(edge, sourceNode);
       const inconclusiveConcludes = isInconclusiveConclusionEdge(edge, sourceNode);
       // Violet (inconclusive) wins over rose so the uncertainty warning is never lost.
-      const negativeTarget = !inconclusive && isNegativeConclusionEdge(edge, nodeById.get(edge.target));
+      // A confirmed risk drives its conclusion in rose even when the conclusion omits `polarity`.
+      const negativeTarget =
+        !inconclusive &&
+        (isNegativeConclusionEdge(edge, nodeById.get(edge.target)) || isValidatedRiskConclusionEdge(edge, sourceNode));
       const color = inconclusive
         ? palette.inconclusiveEdge
         : negativeTarget
@@ -321,7 +331,7 @@ export function DagCanvas({
       const signal = isEvidential(edge.relation);
       // `concludes` and `proposes` are forward flow (arrowhead) but keep their
       // signal color: emerald and violet, violet when leaving an inconclusive
-      // hypothesis, or rose when entering a negative conclusion.
+      // hypothesis, or rose when entering a negative conclusion or leaving a validated risk.
       const concludes = edge.relation === 'concludes';
       const proposes = edge.relation === 'proposes';
       const colored = signal || concludes || proposes || inconclusive;
@@ -351,10 +361,10 @@ export function DagCanvas({
           strokeDasharray: dashed ? '5 4' : undefined,
         },
         labelStyle: touchesSelection
-          ? { fill: colored ? color : palette.labelTextStrong, fontSize: 10.5, fontWeight: 600 }
+          ? { fill: colored ? color : palette.labelTextStrong, fontSize: selectedLabelFontSize, fontWeight: 600 }
           : emphasizedLabel
-            ? { fill: color, fillOpacity: 1, fontSize: 10, fontWeight: 600 }
-            : { fill: colored ? color : palette.labelText, fillOpacity: colored ? 0.85 : 1, fontSize: 10, fontWeight: 500 },
+            ? { fill: color, fillOpacity: 1, fontSize: labelFontSize, fontWeight: 600 }
+            : { fill: colored ? color : palette.labelText, fillOpacity: colored ? 0.85 : 1, fontSize: labelFontSize, fontWeight: 500 },
         labelBgStyle: touchesSelection
           ? { fill: palette.labelBgStrong, fillOpacity: 1, stroke: emphasizedLabel ? color : palette.labelBorderStrong, strokeWidth: 1 }
           : emphasizedLabel
@@ -365,7 +375,7 @@ export function DagCanvas({
         zIndex: touchesSelection ? 10 : 0,
       };
     });
-  }, [layout, selectedId, t, palette]);
+  }, [layout, selectedId, t, palette, fontScale]);
 
   const handleNodeClick = useCallback<NodeMouseHandler>(
     (_event, node) => {

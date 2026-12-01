@@ -407,7 +407,7 @@ describe('multi-session collaboration over MCP', () => {
     expect(missing.code).toBe('NOT_FOUND');
   });
 
-  it('advertises 15 tools with target, version and force arguments and no transport tools', async () => {
+  it('advertises 16 tools with target, version and force arguments and no transport tools', async () => {
     const { baseUrl } = await setup();
     const res = await fetch(`${baseUrl}/mcp`, {
       method: 'POST',
@@ -415,7 +415,7 @@ describe('multi-session collaboration over MCP', () => {
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
     });
     const { tools } = ((await res.json()) as { result: { tools: Array<{ name: string; inputSchema: Json }> } }).result;
-    expect(tools).toHaveLength(15);
+    expect(tools).toHaveLength(16);
     for (const tool of tools) expect(tool.name).not.toMatch(/sse|stream|broadcast|scenario|playback|client|connection/i);
     const byName = new Map(tools.map((t) => [t.name, t.inputSchema]));
     for (const name of [...byName.keys()].filter((n) => !/list_|open_|upload_image/.test(n))) {
@@ -430,6 +430,7 @@ describe('multi-session collaboration over MCP', () => {
       'verigraph_update_hypothesis_status',
       'verigraph_link_nodes',
       'verigraph_unlink_nodes',
+      'verigraph_clear_stale',
     ]) {
       expect(byName.get(name)!.properties.expectedVersion).toMatchObject({ type: 'integer' });
     }
@@ -545,5 +546,41 @@ describe('scripts with multiple projects', () => {
 
     const half = await runScript('verigraph-cli.mjs', ['get', '--project', 'payments'], { VERIGRAPH_URL: baseUrl });
     expect(half.code).toBe(64);
+  });
+});
+
+describe('stale nodes in scoped investigations', () => {
+  it('clears a stale node through the scoped clear-stale route and reports it from MCP', async () => {
+    const { request, mcpClient } = await setup();
+    await request('POST', '/api/projects', { name: 'Checkout', id: 'checkout' });
+    await request('POST', workspacePaths.investigations('checkout'), { title: 'p99', id: 'inc-1' });
+    const graph = (sub: string) => workspacePaths.graph('checkout', 'inc-1', sub);
+    await request('POST', graph('/symptoms'), { id: 'S1', title: 'p99 spike' });
+    await request('POST', graph('/hypotheses'), { id: 'H1', title: 'Pool', links: [{ fromNodeId: 'S1', relation: 'suggests' }] });
+    await request('POST', graph('/conclusions'), { id: 'C1', title: 'Fix pool', links: [{ fromNodeId: 'H1' }] });
+
+    const client = mcpClient();
+    await client.initialize('claude-db');
+    const status = await client.call('verigraph_update_hypothesis_status', {
+      projectId: 'checkout',
+      investigationId: 'inc-1',
+      id: 'H1',
+      status: 'validated',
+    });
+    expect(status.structuredContent.staleNodes).toEqual([
+      expect.objectContaining({ id: 'C1', stale: expect.objectContaining({ fromNodeIds: ['H1'], reason: 'status_changed' }) }),
+    ]);
+    // Other investigations are unaffected.
+    expect((await request('GET', '/api/graph')).body).not.toHaveProperty('staleNodes');
+
+    const cleared = await request<{ node: GraphNode; version: number }>(
+      'POST',
+      workspacePaths.graphNodeClearStale('checkout', 'inc-1', 'C1'),
+      {},
+    );
+    expect(cleared.status).toBe(200);
+    expect(cleared.body.node).not.toHaveProperty('stale');
+    expect((await request('GET', graph(''))).body).not.toHaveProperty('staleNodes');
+    expect((await request('POST', workspacePaths.graphNodeClearStale('checkout', 'inc-1', 'H9'))).status).toBe(404);
   });
 });

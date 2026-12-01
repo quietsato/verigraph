@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
-import { GitFork, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from 'lucide-react';
+import { GitFork, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Settings } from 'lucide-react';
 import { SCENARIO_INCIDENT } from './agent/scenarioRunner';
 import { SAMPLE_INCIDENT } from './data/sampleGraph';
 import type { LayoutDirection } from './graph/direction';
@@ -18,6 +18,7 @@ import { InspectorPanel, type SidePanelTab } from './components/InspectorPanel';
 import { NodeRefProvider } from './components/NodeRefContext';
 import { PlaybackDock } from './components/PlaybackDock';
 import { SessionPresence } from './components/SessionPresence';
+import { SettingsModal } from './components/SettingsModal';
 import { SourceControl } from './components/StreamBar';
 import { StreamEmptyState } from './components/StreamEmptyState';
 import { WorkspaceBreadcrumb } from './components/WorkspaceBreadcrumb';
@@ -30,7 +31,14 @@ import { useWorkspaces } from './sse/useWorkspaces';
 import { readNodeFromSearch, withNodeInUrl } from './sse/workspaceTarget';
 import { ThemeToggle } from './theme/ThemeContext';
 import { usePanelLayout } from './layout/usePanelLayout';
-import { loadLayoutDirection, saveLayoutDirection } from './layout/panelPrefs';
+import {
+  applyFontScale,
+  clampFontScale,
+  loadFontScale,
+  loadLayoutDirection,
+  saveFontScale,
+  saveLayoutDirection,
+} from './layout/panelPrefs';
 
 export function App() {
   return (
@@ -60,8 +68,19 @@ function Workbench() {
   );
   const targetKey = streamTarget ? `${streamTarget.projectId}/${streamTarget.investigationId}` : null;
 
-  const { graph, stream, received, ignored, connection, status, error, busy, controls, scenarioAvailable, updateNodeTitle } =
-    useGraphStream(mode, streamTarget);
+  const {
+    graph,
+    stream,
+    received,
+    ignored,
+    connection,
+    status,
+    error,
+    busy,
+    controls,
+    scenarioAvailable,
+    updateNodeTitle,
+  } = useGraphStream(mode, streamTarget);
 
   const [filter, setFilter] = useState<GraphFilter>(createDefaultFilter);
   // One direction for every project and investigation, remembered across reloads.
@@ -70,6 +89,18 @@ function Workbench() {
     setDirectionState(next);
     saveLayoutDirection(next);
   }, []);
+  // Root font scale for every `rem`, remembered across reloads (index.html applies it before first paint).
+  const [fontScale, setFontScaleState] = useState<number>(() => loadFontScale());
+  const setFontScale = useCallback((next: number) => {
+    const scale = clampFontScale(next);
+    setFontScaleState(scale);
+    saveFontScale(scale);
+  }, []);
+  useEffect(() => {
+    applyFontScale(fontScale);
+  }, [fontScale]);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const closeSettings = useCallback(() => setSettingsOpen(false), []);
   const [expandEvidence, setExpandEvidence] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(() => readNodeFromSearch(window.location.search));
   const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
@@ -248,6 +279,17 @@ function Workbench() {
         <button
           type="button"
           className="header-icon-btn"
+          aria-label={t.settings.open}
+          title={t.settings.open}
+          aria-haspopup="dialog"
+          aria-expanded={settingsOpen}
+          onClick={() => setSettingsOpen(true)}
+        >
+          <Settings size={14} strokeWidth={2} />
+        </button>
+        <button
+          type="button"
+          className="header-icon-btn"
           aria-label={panels.rightOpen ? t.layout.closeRightPanel : t.layout.openRightPanel}
           title={panels.rightOpen ? t.layout.closeRightPanel : t.layout.openRightPanel}
           aria-controls="side-panel"
@@ -292,6 +334,7 @@ function Workbench() {
               focusRequest={focusRequest}
               onSelect={selectNode}
               hideEmptyHint={streaming && nodeCount === 0}
+              fontScale={fontScale}
             />
             {showEmptyState && streaming && (
               <StreamEmptyState
@@ -328,6 +371,16 @@ function Workbench() {
           />
         </main>
       </NodeRefProvider>
+
+      {settingsOpen && (
+        <SettingsModal
+          fontScale={fontScale}
+          onFontScaleChange={setFontScale}
+          direction={direction}
+          onDirectionChange={setDirection}
+          onClose={closeSettings}
+        />
+      )}
     </div>
   );
 }

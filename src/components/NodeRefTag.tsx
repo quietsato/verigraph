@@ -1,5 +1,5 @@
 import type { MouseEvent, ReactNode } from 'react';
-import { isNegativeConclusion } from '../domain/types';
+import { isNegativeConclusion, isRiskHypothesis } from '../domain/types';
 import { useNodeRefs } from './NodeRefContext';
 import { useNodePreview, type PreviewPlacement } from './NodePreviewPopover';
 
@@ -44,6 +44,7 @@ export function NodeRefTag({
     `kind-${node.kind}`,
     node.kind === 'hypothesis' ? `status-${node.status}` : '',
     isNegativeConclusion(node) ? 'polarity-negative' : '',
+    isRiskHypothesis(node) ? 'is-risk' : '',
     withTitle ? 'has-title' : '',
     visibleIds.has(id) ? '' : 'is-hidden',
     className,

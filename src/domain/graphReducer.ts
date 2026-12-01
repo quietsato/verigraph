@@ -78,9 +78,11 @@ function reduceGraphContent(
       if (!hasNode(graph, hypothesisId)) return unchanged;
       const current = graph.nodes[hypothesisId]!;
       if (current.kind !== 'hypothesis') return unchanged;
+      // Mirrors `GraphStore`: a status change re-asserts the hypothesis, so its stale flag goes.
+      const { stale: _cleared, ...rest } = current;
       const next: GraphNode = withUpdatedBy(
         {
-          ...current,
+          ...rest,
           status,
           confidence,
           ...(summary !== undefined ? { summary } : {}),

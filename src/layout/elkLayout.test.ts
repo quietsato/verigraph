@@ -7,6 +7,7 @@ import {
   MAX_NODES_PER_TRACK,
   SUMMARY_PREVIEW_HEIGHT,
   computeElkLayout,
+  estimateEvidenceRowHeight,
   estimateNodeSize,
   hypothesisHeight,
   nodeSize,
@@ -173,5 +174,96 @@ describe('wide fan-out layer wrapping', () => {
         expect(primary(`H${i}`)).toBeLessThan(primary('C1'));
       }
     }
+  });
+});
+
+describe('stale card layout', () => {
+  const stale = { fromNodeIds: ['H1'], reason: 'node_updated', markedAt: '2026-11-30T09:00:00.000Z' } as const;
+
+  it('keeps card dimensions unchanged because the Outdated pill lives inside the header', () => {
+    for (const node of nodes) {
+      const fresh = estimateNodeSize(node);
+      expect(estimateNodeSize({ ...node, stale })).toEqual(fresh);
+    }
+  });
+
+  it('keeps stale cards from overlapping their neighbours', async () => {
+    const staleNodes = nodes.map((n) => ({ ...n, stale }));
+    const partition = partitionEvidence(staleNodes, edges);
+    const sizes: Record<string, NodeSize> = {};
+    for (const n of partition.nodes) sizes[n.id] = estimateNodeSize(n);
+    for (const direction of ['RIGHT', 'DOWN'] as const) {
+      const { positions } = await computeElkLayout(partition.nodes, partition.edges, direction, sizes);
+      expectNoOverlaps(partition.nodes, positions, sizes);
+    }
+  });
+});
+
+describe('font scale', () => {
+  const sizesAt = (fontScale: number) => {
+    const partition = partitionEvidence(nodes, edges);
+    const sizes: Record<string, NodeSize> = {};
+    for (const n of partition.nodes) {
+      const rows = (partition.attachments[n.id] ?? []).map((r) => ({ title: r.evidence.title, shared: r.hostCount > 1 }));
+      sizes[n.id] = estimateNodeSize(n, rows, fontScale);
+    }
+    return { partition, sizes };
+  };
+
+  it('defaults to the 100% size', () => {
+    for (const node of nodes) expect(estimateNodeSize(node, [], 1)).toEqual(estimateNodeSize(node));
+  });
+
+  it('grows every card wider and taller at 130%', () => {
+    for (const node of nodes) {
+      const base = estimateNodeSize(node);
+      const large = estimateNodeSize(node, [], 1.3);
+      expect(large.width).toBe(Math.round(NODE_SIZE[node.kind].width * 1.18));
+      expect(large.width).toBeGreaterThan(base.width);
+      expect(large.height).toBeGreaterThanOrEqual(Math.round(NODE_SIZE[node.kind].height * 1.3));
+      expect(large.height).toBeGreaterThan(base.height);
+    }
+  });
+
+  it('keeps the width at 100% below the default scale while text shrinks', () => {
+    const node = nodes[0]!;
+    const small = estimateNodeSize(node, [], 0.85);
+    expect(small.width).toBe(NODE_SIZE[node.kind].width);
+    expect(small.height).toBeLessThan(estimateNodeSize(node).height);
+  });
+
+  it('scales the summary excerpt height with the font scale', () => {
+    const c1 = sampleGraph.nodes.C1!;
+    const { summary: _s, ...bare } = c1;
+    const diffBase = estimateNodeSize(c1, [], 1).height - estimateNodeSize(bare as GraphNode, [], 1).height;
+    const diffLarge = estimateNodeSize(c1, [], 1.3).height - estimateNodeSize(bare as GraphNode, [], 1.3).height;
+    expect(diffLarge).toBeGreaterThan(diffBase);
+  });
+
+  it('makes attached evidence rows taller with the text', () => {
+    const title = 'p99 レイテンシの急上昇がデプロイ直後のコネクションプール枯渇と一致する';
+    expect(estimateEvidenceRowHeight(title, false, 1.3)).toBeGreaterThan(estimateEvidenceRowHeight(title, false));
+    expect(estimateEvidenceRowHeight(title, true, 1.3)).toBeGreaterThanOrEqual(estimateEvidenceRowHeight(title, false, 1.3));
+  });
+
+  it('falls back to 100% for unusable scales', () => {
+    const node = nodes[0]!;
+    expect(estimateNodeSize(node, [], Number.NaN)).toEqual(estimateNodeSize(node));
+    expect(estimateNodeSize(node, [], 0)).toEqual(estimateNodeSize(node));
+  });
+
+  it('lays out 130% cards without overlaps in both directions', async () => {
+    const { partition, sizes } = sizesAt(1.3);
+    for (const direction of ['RIGHT', 'DOWN'] as const) {
+      const { positions } = await computeElkLayout(partition.nodes, partition.edges, direction, sizes);
+      expectNoOverlaps(partition.nodes, positions, sizes);
+    }
+  });
+
+  it('lays out expanded evidence at 140% without overlaps', async () => {
+    const sizes: Record<string, NodeSize> = {};
+    for (const n of nodes) sizes[n.id] = estimateNodeSize(n, [], 1.4);
+    const { positions } = await computeElkLayout(nodes, edges, 'RIGHT', sizes);
+    expectNoOverlaps(nodes, positions, sizes);
   });
 });

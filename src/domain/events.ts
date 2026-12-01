@@ -99,3 +99,13 @@ export type EdgeRemovedEvent = GraphEventEnvelope<'edge_removed'>;
 export type GraphEvent = { [K in GraphEventType]: GraphEventEnvelope<K> }[GraphEventType];
 
 export type GraphEventListener = (event: GraphEvent) => void;
+
+/**
+ * True for the `node_updated` a write emits as a side effect when it marks a
+ * downstream node stale. Such events are not writes of their own.
+ */
+export function isStaleMarkEvent(event: GraphEvent): event is NodeUpdatedEvent {
+  if (event.type !== 'node_updated') return false;
+  const keys = Object.keys(event.payload.patch);
+  return keys.length === 1 && keys[0] === 'stale';
+}

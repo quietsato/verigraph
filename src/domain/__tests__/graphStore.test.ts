@@ -62,13 +62,15 @@ describe('GraphStore', () => {
       'node_updated',
       'status_changed',
       'edge_removed',
+      // Removing S1 -> H1 marks H1 stale.
+      'node_updated',
       'snapshot',
     ]);
-    expect(events.map((e) => e.seq)).toEqual([1, 2, 3, 4, 5, 6, 7]);
-    expect(events.map((e) => e.version)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(events.map((e) => e.seq)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(events.map((e) => e.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
     expect(new Set(events.map((e) => e.id)).size).toBe(events.length);
-    expect(store.version).toBe(7);
-    expect(store.seq).toBe(7);
+    expect(store.version).toBe(8);
+    expect(store.seq).toBe(8);
 
     const updated = events[3];
     expect(updated?.type === 'node_updated' && updated.payload).toMatchObject({
@@ -87,8 +89,8 @@ describe('GraphStore', () => {
       updatedAt: '2026-11-30T09:01:00.000Z',
     });
 
-    const snapshot = events[6];
-    expect(snapshot?.type === 'snapshot' && snapshot.payload.graph).toEqual({ nodes: {}, edges: {}, version: 7 });
+    const snapshot = events[7];
+    expect(snapshot?.type === 'snapshot' && snapshot.payload.graph).toEqual({ nodes: {}, edges: {}, version: 8 });
   });
 
   it('rejects a cyclic edge without changing state or emitting events', () => {
@@ -274,8 +276,10 @@ describe('GraphStore references', () => {
 
       store.removeEdge('S1-suggests-H1', { actor: APP });
       store.reset(undefined, { actor: DB });
-      expect(events.slice(-2).map((e) => [e.type, e.actor?.sessionId])).toEqual([
+      expect(events.slice(-3).map((e) => [e.type, e.actor?.sessionId])).toEqual([
         ['edge_removed', 'agy-app'],
+        // The stale mark on H1 is attributed to the write that caused it.
+        ['node_updated', 'agy-app'],
         ['snapshot', 'claude-db'],
       ]);
     });
@@ -447,6 +451,33 @@ describe('GraphStore conclusions', () => {
     expect(store.version).toBe(version);
   });
 
+  it('stores risk on add, patches it on hypotheses only and rejects non-boolean values', () => {
+    const { store, events } = recordingStore();
+    store.addNode({ ...hypothesis('H1'), risk: true });
+    expect(store.getNode('H1')).toMatchObject({ kind: 'hypothesis', risk: true });
+    store.addNode(hypothesis('H2'));
+    expect(store.getNode('H2')).not.toHaveProperty('risk');
+    expect(codeOf(() => store.addNode({ ...hypothesis('H3'), risk: 'yes' } as unknown as GraphNode))).toBe('INVALID_PATCH');
+    expect(store.getNode('H3')).toBeUndefined();
+
+    const cleared = store.updateNode('H1', { risk: false });
+    expect(cleared).toMatchObject({ kind: 'hypothesis', risk: false });
+    expect(events.at(-1)).toMatchObject({ type: 'node_updated', payload: { nodeId: 'H1', patch: { risk: false } } });
+    expect(store.updateNode('H2', { risk: true })).toMatchObject({ risk: true });
+
+    // A status change keeps the risk framing.
+    expect(store.changeHypothesisStatus('H2', { status: 'validated' })).toMatchObject({ status: 'validated', risk: true });
+
+    store.addNode(conclusion('C1'));
+    store.addNode(symptom('S1'));
+    const version = store.version;
+    expect(codeOf(() => store.updateNode('H2', { risk: 'no' } as never))).toBe('INVALID_PATCH');
+    expect(codeOf(() => store.updateNode('C1', { risk: true }))).toBe('INVALID_PATCH');
+    expect(codeOf(() => store.updateNode('S1', { risk: true }))).toBe('INVALID_PATCH');
+    expect(store.getNode('H2')).toMatchObject({ risk: true });
+    expect(store.version).toBe(version);
+  });
+
   it('rejects a batch whose concludes edge starts at a non-hypothesis, committing nothing', () => {
     const { store, events } = recordingStore();
     store.addNode(symptom('S1'));
@@ -524,5 +555,223 @@ describe('GraphStore next actions', () => {
     ).toBe('INVALID_EDGE_ENDPOINTS');
     expect(store.getNode('A1')).toBeUndefined();
     expect(events).toHaveLength(1);
+  });
+});
+
+describe('GraphStore premise changes (stale)', () => {
+  const DB = { sessionId: 'claude-db', label: 'Claude (DB)' };
+  const conclusion = (id: string): GraphNode => ({ id, kind: 'conclusion', title: id, createdAt: T0, updatedAt: T0 });
+  const nextAction = (id: string): GraphNode => ({ id, kind: 'next_action', title: id, createdAt: T0, updatedAt: T0 });
+  const evidence = (id: string): GraphNode => ({ id, kind: 'evidence', title: id, createdAt: T0, updatedAt: T0 });
+
+  /** S1 -> H1 -> H2 -> C1 -> A1, plus S1 -> H3 (a sibling branch). */
+  function chainStore() {
+    const recorded = recordingStore();
+    const { store } = recorded;
+    store.commit([
+      { type: 'addNode', node: symptom('S1') },
+      { type: 'addNode', node: hypothesis('H1') },
+      { type: 'addNode', node: hypothesis('H2') },
+      { type: 'addNode', node: hypothesis('H3') },
+      { type: 'addNode', node: conclusion('C1') },
+      { type: 'addNode', node: nextAction('A1') },
+      { type: 'addEdge', edge: edge('S1', 'H1', 'suggests') },
+      { type: 'addEdge', edge: edge('H1', 'H2', 'derives') },
+      { type: 'addEdge', edge: edge('H2', 'C1', 'concludes') },
+      { type: 'addEdge', edge: edge('C1', 'A1', 'proposes') },
+      { type: 'addEdge', edge: edge('S1', 'H3', 'suggests') },
+    ]);
+    recorded.events.length = 0;
+    recorded.clock.tick();
+    return recorded;
+  }
+
+  const staleIds = (store: GraphStore) =>
+    Object.values(store.getGraph().nodes)
+      .filter((n) => n.stale)
+      .map((n) => n.id)
+      .sort();
+
+  describe('updateNode', () => {
+    it('marks every transitive downstream node stale without touching their updatedAt/updatedBy', () => {
+      const { store, events } = chainStore();
+      store.updateNode('H1', { summary: 'revised' }, { actor: DB });
+
+      expect(staleIds(store)).toEqual(['A1', 'C1', 'H2']);
+      for (const id of ['H2', 'C1', 'A1']) {
+        const n = store.getNode(id)!;
+        expect(n.stale).toEqual({ fromNodeIds: ['H1'], reason: 'node_updated', markedAt: '2026-11-30T09:01:00.000Z' });
+        expect(n.updatedAt).toBe(T0);
+        expect(n).not.toHaveProperty('updatedBy');
+      }
+      expect(store.getNode('H3')?.stale).toBeUndefined();
+      expect(store.getNode('H1')?.stale).toBeUndefined();
+
+      // The write's own event first, then one node_updated per stale node in BFS order.
+      expect(events.map((e) => [e.type, e.type === 'node_updated' ? e.payload.nodeId : ''])).toEqual([
+        ['node_updated', 'H1'],
+        ['node_updated', 'H2'],
+        ['node_updated', 'C1'],
+        ['node_updated', 'A1'],
+      ]);
+      expect(events.map((e) => e.version)).toEqual([12, 13, 14, 15]);
+      expect(store.version).toBe(15);
+      const mark = events[1]!;
+      expect(mark.type === 'node_updated' && mark.payload).toEqual({
+        nodeId: 'H2',
+        patch: { stale: store.getNode('H2')!.stale },
+        node: store.getNode('H2'),
+      });
+    });
+
+    it('clears the updated node\'s own flag and merges upstream ids on repeated marks', () => {
+      const { store, clock } = chainStore();
+      store.updateNode('S1', { summary: 'p99 4s' });
+      expect(store.getNode('H2')?.stale?.fromNodeIds).toEqual(['S1']);
+
+      clock.tick();
+      store.updateNode('H1', { summary: 'revised' });
+      expect(store.getNode('H1')?.stale).toBeUndefined();
+      expect(store.getNode('H2')?.stale).toEqual({
+        fromNodeIds: ['S1', 'H1'],
+        reason: 'node_updated',
+        markedAt: '2026-11-30T09:02:00.000Z',
+      });
+
+      store.updateNode('H1', { summary: 'revised again' });
+      expect(store.getNode('H2')?.stale?.fromNodeIds).toEqual(['S1', 'H1']);
+    });
+  });
+
+  describe('changeHypothesisStatus', () => {
+    it('does not stale downstream when investigation merely starts', () => {
+      const { store, events } = chainStore();
+      store.changeHypothesisStatus('H1', { status: 'investigating', confidence: 60 });
+      expect(staleIds(store)).toEqual([]);
+      expect(events.map((e) => e.type)).toEqual(['status_changed']);
+    });
+
+    it('stales downstream when starting investigation also revises the summary', () => {
+      const { store } = chainStore();
+      store.changeHypothesisStatus('H1', { status: 'investigating', summary: 'new angle' });
+      expect(staleIds(store)).toEqual(['A1', 'C1', 'H2']);
+      expect(store.getNode('H2')?.stale?.reason).toBe('status_changed');
+    });
+
+    it.each(['validated', 'invalidated', 'inconclusive'] as const)(
+      'stales downstream on a move to %s and clears the hypothesis\'s own flag',
+      (status) => {
+        const { store } = chainStore();
+        store.updateNode('S1', { summary: 'revised' });
+        expect(store.getNode('H1')?.stale).toBeDefined();
+
+        store.changeHypothesisStatus('H1', { status });
+        expect(store.getNode('H1')?.stale).toBeUndefined();
+        expect(store.getNode('H2')?.stale).toMatchObject({ fromNodeIds: ['S1', 'H1'], reason: 'status_changed' });
+        expect(store.getNode('A1')?.stale).toMatchObject({ fromNodeIds: ['S1', 'H1'], reason: 'status_changed' });
+      },
+    );
+
+    it('stales downstream when a settled verdict is reopened', () => {
+      const { store } = chainStore();
+      store.changeHypothesisStatus('H1', { status: 'validated' });
+      for (const id of ['H2', 'C1', 'A1']) store.clearNodeStale(id);
+      store.changeHypothesisStatus('H1', { status: 'investigating' });
+      expect(staleIds(store)).toEqual(['A1', 'C1', 'H2']);
+    });
+  });
+
+  describe('addEdge', () => {
+    it('does not stale an open hypothesis that receives evidence', () => {
+      const { store, events } = chainStore();
+      store.commit([
+        { type: 'addNode', node: evidence('E1') },
+        { type: 'addEdge', edge: edge('E1', 'H1', 'supports') },
+      ]);
+      expect(staleIds(store)).toEqual([]);
+      expect(events.map((e) => e.type)).toEqual(['node_added', 'edge_added']);
+    });
+
+    it('stales a settled hypothesis and its downstream when new evidence arrives', () => {
+      const { store, events } = chainStore();
+      store.changeHypothesisStatus('H1', { status: 'validated' });
+      store.clearNodeStale('H2');
+      store.clearNodeStale('C1');
+      store.clearNodeStale('A1');
+      events.length = 0;
+
+      store.commit([
+        { type: 'addNode', node: evidence('E1') },
+        { type: 'addEdge', edge: edge('E1', 'H1', 'refutes') },
+      ]);
+      expect(staleIds(store)).toEqual(['A1', 'C1', 'H1', 'H2']);
+      expect(store.getNode('H1')?.stale).toMatchObject({ fromNodeIds: ['E1'], reason: 'evidence_added' });
+      expect(store.getNode('H1')).toMatchObject({ status: 'validated' });
+      expect(events.map((e) => (e.type === 'node_updated' ? e.payload.nodeId : e.type))).toEqual([
+        'node_added',
+        'edge_added',
+        'H1',
+        'H2',
+        'C1',
+        'A1',
+      ]);
+    });
+
+    it('does not stale anything for non-evidential edges', () => {
+      const { store } = chainStore();
+      store.addEdge(edge('H3', 'C1', 'concludes'));
+      expect(staleIds(store)).toEqual([]);
+    });
+  });
+
+  describe('removeEdge', () => {
+    it('stales the removed edge\'s target and its downstream', () => {
+      const { store } = chainStore();
+      store.removeEdge('H1-derives-H2');
+      expect(staleIds(store)).toEqual(['A1', 'C1', 'H2']);
+      expect(store.getNode('H2')?.stale).toMatchObject({ fromNodeIds: ['H1'], reason: 'edge_removed' });
+      expect(store.getNode('H1')?.stale).toBeUndefined();
+    });
+  });
+
+  describe('clearNodeStale', () => {
+    it('clears only the target without staling downstream or touching attribution', () => {
+      const { store, events } = chainStore();
+      store.updateNode('H1', { summary: 'revised' });
+      events.length = 0;
+      const before = store.getNode('H2')!;
+
+      const cleared = store.clearNodeStale('H2', { actor: DB });
+      expect(cleared).toEqual({ ...before, stale: undefined });
+      expect(cleared).not.toHaveProperty('stale');
+      expect(cleared).not.toHaveProperty('updatedBy');
+      expect(cleared?.updatedAt).toBe(T0);
+      expect(staleIds(store)).toEqual(['A1', 'C1']);
+      expect(events).toHaveLength(1);
+      expect(events[0]).toMatchObject({ type: 'node_updated', actor: DB, payload: { nodeId: 'H2', patch: {}, node: cleared } });
+    });
+
+    it('is a no-op for a fresh node and throws NODE_NOT_FOUND for a missing one', () => {
+      const { store, events } = chainStore();
+      const version = store.version;
+      expect(store.clearNodeStale('H1')).toBeNull();
+      expect(store.version).toBe(version);
+      expect(events).toHaveLength(0);
+      expect(() => store.clearNodeStale('H9')).toThrow(expect.objectContaining({ code: 'NODE_NOT_FOUND' }));
+    });
+
+    it('honours expectedVersion', () => {
+      const { store } = chainStore();
+      store.updateNode('H1', { summary: 'revised' });
+      expect(() => store.clearNodeStale('H2', { expectedVersion: 0 })).toThrow(VersionConflictError);
+      expect(store.getNode('H2')?.stale).toBeDefined();
+    });
+  });
+
+  it('round-trips stale through a restored graph', () => {
+    const { store } = chainStore();
+    store.updateNode('H1', { summary: 'revised' });
+    const restored = new GraphStore({ restoredGraph: JSON.parse(JSON.stringify(store.getGraph())) });
+    expect(restored.getNode('C1')?.stale).toEqual(store.getNode('C1')?.stale);
   });
 });

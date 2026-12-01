@@ -1,0 +1,212 @@
+import { useEffect, useId, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { RotateCcw, X } from 'lucide-react';
+import type { LayoutDirection } from '../graph/direction';
+import { useI18n } from '../i18n/I18nContext';
+import { LOCALES, type Locale } from '../i18n/locale';
+import {
+  DEFAULT_FONT_SCALE,
+  FONT_SCALE_PRESETS,
+  FONT_SCALE_STEP,
+  MAX_FONT_SCALE,
+  MIN_FONT_SCALE,
+  clampFontScale,
+} from '../layout/panelPrefs';
+import { useTheme } from '../theme/ThemeContext';
+import type { Theme } from '../theme/theme';
+import { StatusBadge } from './DagNode';
+
+const THEMES: readonly Theme[] = ['dark', 'light'];
+const DIRECTIONS: readonly LayoutDirection[] = ['RIGHT', 'DOWN'];
+const LOCALE_NAME: Record<Locale, string> = { ja: '日本語', en: 'English' };
+
+interface SettingsModalProps {
+  fontScale: number;
+  onFontScaleChange: (scale: number) => void;
+  direction: LayoutDirection;
+  onDirectionChange: (direction: LayoutDirection) => void;
+  onClose: () => void;
+}
+
+/** Application settings: font size with a live preview, plus theme, language, and graph direction. */
+export function SettingsModal({ fontScale, onFontScaleChange, direction, onDirectionChange, onClose }: SettingsModalProps) {
+  const { t, locale, setLocale } = useI18n();
+  const { theme, setTheme } = useTheme();
+  const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const s = t.settings;
+
+  // Focus the dialog on open, close on Escape, and hand focus back on close.
+  useEffect(() => {
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    closeRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      previous?.focus();
+    };
+  }, [onClose]);
+
+  // Keep Tab focus inside the dialog while it is open.
+  const trapFocus = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'Tab' || !dialogRef.current) return;
+    const focusable = dialogRef.current.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled)');
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (!first || !last) return;
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
+
+  const percent = Math.round(fontScale * 100);
+
+  return createPortal(
+    <div className="settings-backdrop" onClick={onClose}>
+      <div
+        ref={dialogRef}
+        className="settings-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={trapFocus}
+      >
+        <header className="settings-header">
+          <h2 id={titleId} className="settings-title">
+            {s.title}
+          </h2>
+          <button ref={closeRef} type="button" className="settings-close" aria-label={s.close} title={s.close} onClick={onClose}>
+            <X size={16} strokeWidth={2} />
+          </button>
+        </header>
+
+        <section className="settings-section" aria-label={s.fontSection}>
+          <div className="settings-section-head">
+            <h3 className="settings-section-title">{s.fontSection}</h3>
+            <span className="settings-percent" aria-live="polite">
+              {percent}%
+            </span>
+          </div>
+
+          <div className="settings-segmented" role="group" aria-label={s.fontPresetsLabel}>
+            {FONT_SCALE_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                className={fontScale === preset.scale ? 'is-on' : ''}
+                aria-pressed={fontScale === preset.scale}
+                onClick={() => onFontScaleChange(preset.scale)}
+              >
+                {s.fontPreset[preset.id]}
+              </button>
+            ))}
+          </div>
+
+          <div className="settings-slider-row">
+            <input
+              type="range"
+              className="settings-slider"
+              min={MIN_FONT_SCALE}
+              max={MAX_FONT_SCALE}
+              step={FONT_SCALE_STEP}
+              value={fontScale}
+              aria-label={s.fontSliderLabel}
+              aria-valuetext={`${percent}%`}
+              onChange={(e) => onFontScaleChange(clampFontScale(Number(e.target.value)))}
+            />
+            <button
+              type="button"
+              className="btn settings-reset"
+              disabled={fontScale === DEFAULT_FONT_SCALE}
+              onClick={() => onFontScaleChange(DEFAULT_FONT_SCALE)}
+            >
+              <RotateCcw size={13} strokeWidth={2} />
+              {s.reset}
+            </button>
+          </div>
+
+          <div className="settings-preview" aria-label={s.previewLabel}>
+            <span className="settings-preview-label">{s.previewLabel}</span>
+            <div className="settings-preview-card">
+              <div className="settings-preview-head">
+                <span className="settings-preview-kind">{t.kind.hypothesis}</span>
+                <span className="settings-preview-id">H1</span>
+                <StatusBadge status="investigating" />
+              </div>
+              <div className="dag-node-title">{s.previewTitle}</div>
+              <p className="settings-preview-summary">{s.previewSummary}</p>
+            </div>
+          </div>
+        </section>
+
+        <section className="settings-section" aria-label={s.displaySection}>
+          <h3 className="settings-section-title">{s.displaySection}</h3>
+          <SettingRow label={s.themeLabel}>
+            {THEMES.map((value) => (
+              <SegmentButton key={value} on={theme === value} onClick={() => setTheme(value)}>
+                {s.theme[value]}
+              </SegmentButton>
+            ))}
+          </SettingRow>
+          <SettingRow label={s.languageLabel}>
+            {LOCALES.map((value) => (
+              <SegmentButton key={value} on={locale === value} lang={value} onClick={() => setLocale(value)}>
+                {LOCALE_NAME[value]}
+              </SegmentButton>
+            ))}
+          </SettingRow>
+          <SettingRow label={s.directionLabel}>
+            {DIRECTIONS.map((value) => (
+              <SegmentButton key={value} on={direction === value} onClick={() => onDirectionChange(value)}>
+                {s.direction[value]}
+              </SegmentButton>
+            ))}
+          </SettingRow>
+        </section>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+function SettingRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="settings-row">
+      <span className="settings-row-label">{label}</span>
+      <div className="settings-segmented" role="group" aria-label={label}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function SegmentButton({
+  on,
+  lang,
+  onClick,
+  children,
+}: {
+  on: boolean;
+  lang?: string;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button type="button" lang={lang} className={on ? 'is-on' : ''} aria-pressed={on} onClick={onClick}>
+      {children}
+    </button>
+  );
+}

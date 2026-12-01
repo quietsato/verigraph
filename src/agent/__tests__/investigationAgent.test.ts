@@ -255,6 +255,21 @@ describe('InvestigationAgent conclusions', () => {
     expect(agent.addConclusion({ id: 'C9', title: 'Explicit id', links: [{ fromNodeId: 'H1' }] }).edges).toHaveLength(1);
   });
 
+  it('records risk on a hypothesis only when given', () => {
+    const { agent, store } = withHypotheses();
+    const node = agent.addHypothesis({
+      title: 'PR leaks the session token into logs',
+      risk: true,
+      links: [{ fromNodeId: 'S1', relation: 'suggests' }],
+    });
+    expect(node).toMatchObject({ id: 'H3', kind: 'hypothesis', status: 'pending', risk: true });
+    expect(store.getNode('H3')).toMatchObject({ risk: true });
+    expect(agent.addHypothesis({ title: 'Explicitly not a risk', risk: false })).toMatchObject({ risk: false });
+    expect(agent.addHypothesis({ title: 'Plain cause' })).not.toHaveProperty('risk');
+    expect(agent.updateNode('H3', { risk: false })).toMatchObject({ risk: false });
+    expect(validateGraph(store.getGraph()).valid).toBe(true);
+  });
+
   it('records polarity on a conclusion only when given', () => {
     const { agent, store } = withHypotheses();
     const { node } = agent.addConclusion({
@@ -370,5 +385,54 @@ describe('InvestigationAgent next actions', () => {
     expect(() => agent.updateNode('A1', { confidence: 80 })).toThrow(/Cannot patch confidence/);
     expect(() => agent.updateHypothesisStatus('A1', 'validated')).toThrow(/not a hypothesis/);
     expect(store.getNode('A1')?.title).toBe('Ship fix PR #42');
+  });
+});
+
+describe('InvestigationAgent stale nodes', () => {
+  function staleChain() {
+    const { agent, store, events } = setup();
+    agent.addSymptom({ id: 'S1', title: 'P99 spike' });
+    agent.addHypothesis({ id: 'H1', title: 'Pool', links: [{ fromNodeId: 'S1', relation: 'suggests' }] });
+    agent.addHypothesis({ id: 'H10', title: 'Leak', links: [{ fromNodeId: 'H1', relation: 'derives' }] });
+    agent.addHypothesis({ id: 'H2', title: 'Locks', links: [{ fromNodeId: 'H1', relation: 'derives' }] });
+    agent.addConclusion({ id: 'C1', title: 'Fix', links: [{ fromNodeId: 'H10' }] });
+    return { agent, store, events };
+  }
+
+  it('lists stale nodes sorted by id', () => {
+    const { agent } = staleChain();
+    expect(agent.getStaleNodes()).toEqual([]);
+    agent.updateNode('H1', { summary: 'revised' });
+    expect(agent.getStaleNodes().map((n) => n.id)).toEqual(['C1', 'H2', 'H10']);
+  });
+
+  it('clears one stale node, returning it even when it was already fresh', () => {
+    const { agent, store } = staleChain();
+    const actor = { sessionId: 'claude-db' };
+    agent.updateNode('H1', { summary: 'revised' });
+
+    const cleared = agent.withActor(actor).clearNodeStale('H10');
+    expect(cleared).toMatchObject({ id: 'H10' });
+    expect(cleared).not.toHaveProperty('stale');
+    expect(cleared).not.toHaveProperty('updatedBy');
+    expect(agent.getStaleNodes().map((n) => n.id)).toEqual(['C1', 'H2']);
+
+    const version = store.version;
+    expect(agent.clearNodeStale('H10')).toBe(store.getNode('H10'));
+    expect(store.version).toBe(version);
+    expect(() => agent.clearNodeStale('H9')).toThrow(DagValidationError);
+    expect(() => agent.clearNodeStale('C1', { expectedVersion: version - 1 })).toThrow(/Version conflict/);
+  });
+
+  it('finishes INC-4127 with no stale nodes', () => {
+    const controller = new ScenarioController();
+    const results = controller.runAll();
+    expect(results).toHaveLength(INC_4127_STEPS.length);
+    expect(controller.agent.getStaleNodes()).toEqual([]);
+
+    // Validating H1 marks H5 and H4 stale; the step acknowledges both.
+    const validatePool = results.find((r) => r.step.id === 'validate-pool')!;
+    const marked = validatePool.events.filter((e) => e.type === 'node_updated' && e.payload.node.stale);
+    expect(marked.map((e) => e.type === 'node_updated' && e.payload.nodeId).sort()).toEqual(['H4', 'H5']);
   });
 });

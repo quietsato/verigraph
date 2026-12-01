@@ -8,8 +8,9 @@ import type {
   LinkNodesInput,
 } from '../src/agent/investigationAgent';
 import { CycleDetectedError, DagValidationError, VersionConflictError } from '../src/domain/dagValidator';
+import { isStaleMarkEvent } from '../src/domain/events';
 import type { GraphStore, MutationOptions, NodePatch } from '../src/domain/graphStore';
-import type { HypothesisStatus, NodeReference } from '../src/domain/types';
+import type { HypothesisGraph, HypothesisStatus, NodeKind, NodeReference, NodeStaleInfo } from '../src/domain/types';
 import type { ActorMeta, SessionPresence } from '../src/domain/workspace';
 import { WorkspaceError } from './workspaceRegistry';
 
@@ -152,6 +153,11 @@ const FIELDS = {
     description:
       'Optional legacy score 0..100. Leave it out: express the assessment through status, supporting/refuting evidence and the summary instead of inventing a percentage.',
   } satisfies JsonSchema,
+  risk: {
+    type: 'boolean',
+    description:
+      'When true, marks this hypothesis as an adverse risk concern (rendered as RISK and highlighted red when validated, e.g. for PR reviews or security audits).',
+  } satisfies JsonSchema,
   expectedVersion: {
     type: 'integer',
     minimum: 0,
@@ -190,6 +196,42 @@ const idField = (prefix: string): JsonSchema =>
     `Optional explicit node id. Generated as ${prefix}1, ${prefix}2, ... when omitted. Omit it when other sessions share the investigation so ids never collide.`,
     1,
   );
+
+// ── Stale report ─────────────────────────────────────────────────────────
+
+/** A node awaiting re-verification after an upstream premise change. */
+export interface StaleNodeSummary {
+  id: string;
+  kind: NodeKind;
+  title: string;
+  stale: NodeStaleInfo;
+}
+
+export interface StaleReport {
+  staleNodes: StaleNodeSummary[];
+  guidance: string;
+}
+
+export const STALE_GUIDANCE =
+  'Upstream premise changed. Review each node in staleNodes in order: update its content/status with ' +
+  'verigraph_update_node or verigraph_update_hypothesis_status if its premise no longer holds, or call ' +
+  'verigraph_clear_stale if you verified it still holds unchanged.';
+
+/**
+ * Stale nodes to report back to an agent: those among `affectedIds` that are
+ * still stale, in the given (BFS) order, or every stale node in the graph
+ * sorted by id when `affectedIds` is omitted. Null when there are none.
+ */
+export function buildStaleReport(graph: HypothesisGraph, affectedIds?: readonly string[]): StaleReport | null {
+  const nodes =
+    affectedIds === undefined
+      ? Object.values(graph.nodes).sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }))
+      : [...new Set(affectedIds)].flatMap((id) => (Object.hasOwn(graph.nodes, id) ? [graph.nodes[id]!] : []));
+  const staleNodes = nodes.flatMap((node) =>
+    node.stale ? [{ id: node.id, kind: node.kind, title: node.title, stale: node.stale }] : [],
+  );
+  return staleNodes.length > 0 ? { staleNodes, guidance: STALE_GUIDANCE } : null;
+}
 
 // ── Operations ───────────────────────────────────────────────────────────
 
@@ -237,10 +279,16 @@ export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_get_graph',
     description:
-      'Inspect the current hypothesis DAG. Returns { graph: { nodes, edges, version }, version, seq }. Call this first to see existing node ids before linking.',
+      'Inspect the current hypothesis DAG. Returns { graph: { nodes, edges, version }, version, seq }. Call this first to see existing node ids before linking. ' +
+      'When nodes await re-verification after an upstream premise change, the result also lists them in staleNodes with guidance.',
     inputSchema: objectSchema({}),
     write: false,
-    run: ({ store }) => ({ graph: store.getGraph(), version: store.version, seq: store.seq }),
+    run: ({ store }) => ({
+      graph: store.getGraph(),
+      version: store.version,
+      seq: store.seq,
+      ...buildStaleReport(store.getGraph()),
+    }),
   },
   {
     name: 'verigraph_reset_graph',
@@ -295,6 +343,7 @@ export const GRAPH_OPERATIONS = [
         title: FIELDS.title,
         status: { ...FIELDS.status, description: `${FIELDS.status.description} Defaults to pending.` },
         confidence: { ...FIELDS.confidence, description: `${FIELDS.confidence.description} Stored as 50 when omitted.` },
+        risk: FIELDS.risk,
         summary: FIELDS.summary,
         detail: FIELDS.detail,
         query: FIELDS.query,
@@ -456,7 +505,7 @@ export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_update_node',
     description:
-      'Edit content fields of an existing node without changing hypothesis status: title, summary, detail (Markdown verification details), references, legacy query/snippet (every kind, including conclusions and next actions); severity (symptoms only); source (symptoms and evidence); polarity (conclusions only); optional legacy confidence (hypotheses only).',
+      'Edit content fields of an existing node without changing hypothesis status: title, summary, detail (Markdown verification details), references, legacy query/snippet (every kind, including conclusions and next actions); severity (symptoms only); source (symptoms and evidence); polarity (conclusions only); risk and optional legacy confidence (hypotheses only).',
     inputSchema: objectSchema(
       {
         id: str('Node id, e.g. "H1", "S2", "E3", "C1", "A1".', 1),
@@ -466,6 +515,7 @@ export const GRAPH_OPERATIONS = [
         query: FIELDS.query,
         snippet: FIELDS.snippet,
         confidence: { ...FIELDS.confidence, description: `${FIELDS.confidence.description} Hypotheses only.` },
+        risk: { ...FIELDS.risk, description: `${FIELDS.risk.description} Hypotheses only; false clears the risk framing.` },
         severity: { ...FIELDS.severity, description: 'Symptoms only.' },
         source: { ...FIELDS.source, description: `${FIELDS.source.description} Symptoms and evidence only.` },
         polarity: { ...FIELDS.polarity, description: `${FIELDS.polarity.description} Conclusions only.` },
@@ -526,6 +576,21 @@ export const GRAPH_OPERATIONS = [
       return { edgeId: input.edgeId };
     },
   },
+  {
+    name: 'verigraph_clear_stale',
+    description:
+      'Acknowledge that a stale node has been reviewed after an upstream premise change and its content still holds unchanged. ' +
+      'Clears its stale flag without marking downstream nodes stale. Returns { node, version }.',
+    inputSchema: objectSchema(
+      { id: str('Id of the stale node you reviewed, e.g. "H5" or "C1".', 1), expectedVersion: FIELDS.expectedVersion },
+      ['id'],
+    ),
+    write: true,
+    run: (ctx, input) => ({
+      node: agentOf(ctx).clearNodeStale(input.id as string, versionGuard(input)),
+      version: ctx.store.version,
+    }),
+  },
 ] as const satisfies readonly GraphOperation[];
 
 export type GraphOperationName = (typeof GRAPH_OPERATIONS)[number]['name'];
@@ -538,7 +603,8 @@ export function findOperation(name: string): GraphOperation | undefined {
 
 /**
  * Validates input, records the actor's presence, pauses playback for
- * writes and runs the operation.
+ * writes and runs the operation. A write that marks downstream nodes stale
+ * gets `staleNodes` and `guidance` added to its result.
  */
 export function runOperation(ctx: GraphContext, name: GraphOperationName, input: unknown): Record<string, unknown> {
   const op = OPERATIONS_BY_NAME.get(name)!;
@@ -546,8 +612,20 @@ export function runOperation(ctx: GraphContext, name: GraphOperationName, input:
   const args = (input ?? {}) as Record<string, unknown>;
   op.precheck?.(ctx, args);
   ctx.recordActivity?.();
-  if (op.write) ctx.beforeWrite();
-  return op.run(ctx, args);
+  if (!op.write) return op.run(ctx, args);
+  ctx.beforeWrite();
+  const marked: string[] = [];
+  const unsubscribe = ctx.store.subscribe((event) => {
+    if (isStaleMarkEvent(event)) marked.push(event.payload.nodeId);
+  });
+  let result: Record<string, unknown>;
+  try {
+    result = op.run(ctx, args);
+  } finally {
+    unsubscribe();
+  }
+  const report = marked.length > 0 ? buildStaleReport(ctx.store.getGraph(), marked) : null;
+  return report ? { ...result, ...report } : result;
 }
 
 // ── Error mapping ────────────────────────────────────────────────────────

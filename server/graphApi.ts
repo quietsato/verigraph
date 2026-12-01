@@ -29,6 +29,8 @@ interface Route {
   status: number;
   /** Builds the operation input from path params and the JSON body. */
   input: (params: string[], body: Record<string, unknown>) => Record<string, unknown>;
+  /** Answer 404 instead of 400 when the node named in the path does not exist. */
+  nodeInPath?: boolean;
 }
 
 const bodyOnly = (_: string[], body: Record<string, unknown>) => body;
@@ -55,6 +57,14 @@ const ROUTES: Route[] = [
     operation: 'verigraph_update_node',
     status: 200,
     input: ([id], body) => ({ ...body, id }),
+  },
+  {
+    method: 'POST',
+    pattern: /^\/nodes\/([^/]+)\/clear-stale$/,
+    operation: 'verigraph_clear_stale',
+    status: 200,
+    input: ([id], body) => ({ ...body, id }),
+    nodeInPath: true,
   },
   { method: 'POST', pattern: /^\/edges$/, operation: 'verigraph_link_nodes', status: 201, input: bodyOnly },
   {
@@ -115,7 +125,8 @@ export function createGraphApi(resolve: GraphContext | GraphContextResolver, log
     } catch (error) {
       const mapped = describeGraphError(error);
       if (mapped) {
-        sendJson(res, mapped.status, mapped.body);
+        const missingNode = hit.route.nodeInPath && mapped.body.error.code === 'NODE_NOT_FOUND';
+        sendJson(res, missingNode ? 404 : mapped.status, mapped.body);
       } else if (error instanceof URIError) {
         sendError(res, 400, 'INVALID_REQUEST', `Malformed path: ${pathname}`);
       } else if (error instanceof HttpError) {

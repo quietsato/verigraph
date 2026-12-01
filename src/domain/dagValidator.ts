@@ -3,6 +3,7 @@ import {
   EDGE_RELATIONS,
   HYPOTHESIS_STATUSES,
   NODE_KINDS,
+  STALE_REASONS,
   isEvidentialRelation,
   type EdgeRelation,
   type GraphEdge,
@@ -32,6 +33,7 @@ export type DagValidationCode =
   | 'INVALID_PATCH'
   | 'INVALID_REFERENCE'
   | 'INVALID_ACTOR'
+  | 'INVALID_STALE'
   | 'DUPLICATE_EDGE_ID'
   | 'EDGE_ID_MISMATCH'
   | 'EDGE_NOT_FOUND'
@@ -220,7 +222,56 @@ export function wouldCreateCycle(
   return null;
 }
 
+// ── Downstream traversal ─────────────────────────────────────────────────
+
+/**
+ * Every node reachable from `startIds` along stored `source -> target`
+ * edges of any relation, in BFS order. `startIds` themselves are excluded,
+ * and the result is deduplicated. Neighbours are visited in edge insertion
+ * order, so the result is deterministic for a given graph.
+ */
+export function getDownstreamNodeIds(graph: HypothesisGraph, startIds: readonly string[]): string[] {
+  const adjacency = buildAdjacency(Object.values(graph.edges), 'semantic');
+  const starts = new Set(startIds);
+  const visited = new Set(startIds);
+  const queue = [...starts];
+  const result: string[] = [];
+  for (let i = 0; i < queue.length; i += 1) {
+    for (const next of adjacency.get(queue[i]!) ?? []) {
+      if (visited.has(next)) continue;
+      visited.add(next);
+      queue.push(next);
+      result.push(next);
+    }
+  }
+  return result;
+}
+
 // ── Node rules ───────────────────────────────────────────────────────────
+
+/** Checks an optional `NodeStaleInfo`; returns null when absent or well-formed. */
+export function validateStale(stale: unknown, nodeId?: string): DagValidationError | null {
+  if (stale === undefined) return null;
+  const on = nodeId ? ` on ${nodeId}` : '';
+  const fail = (message: string, value: unknown) =>
+    new DagValidationError('INVALID_STALE', `${message}${on}`, { nodeId, value });
+  if (typeof stale !== 'object' || stale === null || Array.isArray(stale)) {
+    return fail('stale must be an object with fromNodeIds, reason and markedAt', stale);
+  }
+  const { fromNodeIds, reason, markedAt } = stale as Record<string, unknown>;
+  if (
+    !Array.isArray(fromNodeIds) ||
+    fromNodeIds.length === 0 ||
+    !fromNodeIds.every((id) => typeof id === 'string' && id.length > 0)
+  ) {
+    return fail('stale.fromNodeIds must be a non-empty array of node ids', fromNodeIds);
+  }
+  if (!(STALE_REASONS as readonly unknown[]).includes(reason)) {
+    return fail(`stale.reason must be one of ${STALE_REASONS.join(', ')}`, reason);
+  }
+  if (typeof markedAt !== 'string') return fail('stale.markedAt must be a timestamp string', markedAt);
+  return null;
+}
 
 export function validateConfidence(value: unknown, nodeId?: string): DagValidationError | null {
   if (typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100) return null;
@@ -334,6 +385,8 @@ export function validateNode(node: GraphNode): DagValidationError[] {
     const actorError = validateActor(node[field], field, { nodeId: node.id });
     if (actorError) errors.push(actorError);
   }
+  const staleError = validateStale(node.stale, node.id);
+  if (staleError) errors.push(staleError);
   if (node.kind === 'hypothesis') {
     if (!(HYPOTHESIS_STATUSES as readonly string[]).includes(node.status)) {
       errors.push(
@@ -345,6 +398,12 @@ export function validateNode(node: GraphNode): DagValidationError[] {
     }
     const confidenceError = validateConfidence(node.confidence, node.id);
     if (confidenceError) errors.push(confidenceError);
+    const risk: unknown = node.risk;
+    if (risk !== undefined && typeof risk !== 'boolean') {
+      errors.push(
+        new DagValidationError('INVALID_PATCH', `risk must be a boolean on ${node.id}`, { nodeId: node.id, value: risk }),
+      );
+    }
   }
   if (node.kind === 'conclusion' && node.polarity !== undefined) {
     if (!(CONCLUSION_POLARITIES as readonly string[]).includes(node.polarity)) {

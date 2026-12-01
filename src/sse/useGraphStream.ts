@@ -3,7 +3,7 @@ import { ScenarioController } from '../agent/scenarioRunner';
 import { sampleGraph } from '../data/sampleGraph';
 import { GRAPH_EVENT_TYPES, type GraphEvent } from '../domain/events';
 import { applyGraphEvent, createInitialStreamState, type GraphStreamState } from '../domain/graphReducer';
-import type { HypothesisGraph } from '../domain/types';
+import type { GraphNode, HypothesisGraph } from '../domain/types';
 import {
   DEFAULT_PLAYBACK_INTERVAL_MS,
   workspacePaths,
@@ -72,6 +72,12 @@ export interface GraphStreamResult {
    * false and sets `error` when the rename fails.
    */
   updateNodeTitle: (nodeId: string, title: string) => Promise<boolean>;
+  /**
+   * Marks a stale node as reviewed: its premise still holds after an
+   * upstream change. Same per-mode routing as `updateNodeTitle`. Resolves to
+   * false and sets `error` when it fails.
+   */
+  clearNodeStale: (nodeId: string) => Promise<boolean>;
 }
 
 // ── Reducer wrapper ─────────────────────────────────────────────────────
@@ -86,25 +92,33 @@ type HookAction =
   | { type: 'event'; event: GraphEvent }
   | { type: 'reset'; graph?: HypothesisGraph }
   /** Static mode only: there is no event source, so the local copy is edited in place. */
-  | { type: 'renameLocalNode'; nodeId: string; title: string; updatedAt: string };
+  | { type: 'renameLocalNode'; nodeId: string; title: string; updatedAt: string }
+  | { type: 'clearLocalStale'; nodeId: string };
+
+/** Static mode only: replaces one node of the local copy and bumps its version. */
+function replaceLocalNode(state: HookState, node: GraphNode): HookState {
+  const { graph } = state.stream;
+  return {
+    ...state,
+    stream: {
+      ...state.stream,
+      graph: { ...graph, nodes: { ...graph.nodes, [node.id]: node }, version: graph.version + 1 },
+    },
+  };
+}
 
 function hookReducer(state: HookState, action: HookAction): HookState {
   if (action.type === 'reset') return initHookState(action.graph);
   if (action.type === 'renameLocalNode') {
-    const { graph } = state.stream;
-    const node = graph.nodes[action.nodeId];
+    const node = state.stream.graph.nodes[action.nodeId];
     if (!node) return state;
-    return {
-      ...state,
-      stream: {
-        ...state.stream,
-        graph: {
-          ...graph,
-          nodes: { ...graph.nodes, [node.id]: { ...node, title: action.title, updatedAt: action.updatedAt } },
-          version: graph.version + 1,
-        },
-      },
-    };
+    return replaceLocalNode(state, { ...node, title: action.title, updatedAt: action.updatedAt });
+  }
+  if (action.type === 'clearLocalStale') {
+    const node = state.stream.graph.nodes[action.nodeId];
+    if (!node?.stale) return state;
+    const { stale: _cleared, ...rest } = node;
+    return replaceLocalNode(state, rest as GraphNode);
   }
   const stream = applyGraphEvent(state.stream, action.event);
   return {
@@ -436,6 +450,38 @@ export function useGraphStream(mode: StreamMode, target: StreamTarget | null = n
     [mode, projectId, investigationId],
   );
 
+  const clearNodeStale = useCallback(
+    async (nodeId: string): Promise<boolean> => {
+      if (mode === 'live') {
+        if (!projectId || !investigationId) return false;
+        const issuedFor = targetKeyRef.current;
+        try {
+          await postJson(workspacePaths.graphNodeClearStale(projectId, investigationId, nodeId));
+          if (targetKeyRef.current === issuedFor) setError(null);
+          return true;
+        } catch (e) {
+          if (targetKeyRef.current === issuedFor) setError(errorMessage(e));
+          return false;
+        }
+      }
+      if (mode === 'mock') {
+        const mock = mockRef.current;
+        if (!mock) return false;
+        try {
+          mock.controller.agent.clearNodeStale(nodeId);
+          setError(null);
+          return true;
+        } catch (e) {
+          setError(errorMessage(e));
+          return false;
+        }
+      }
+      dispatch({ type: 'clearLocalStale', nodeId });
+      return true;
+    },
+    [mode, projectId, investigationId],
+  );
+
   return {
     graph: state.stream.graph,
     stream: state.stream,
@@ -448,5 +494,6 @@ export function useGraphStream(mode: StreamMode, target: StreamTarget | null = n
     controls,
     scenarioAvailable: mode === 'mock' || (mode === 'live' && hasScenario),
     updateNodeTitle,
+    clearNodeStale,
   };
 }

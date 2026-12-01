@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DEFAULT_FONT_SCALE,
   DEFAULT_LEFT_WIDTH,
   DEFAULT_RIGHT_WIDTH,
+  FONT_SCALE_KEY,
+  FONT_SCALE_PRESETS,
+  FONT_SCALE_STEP,
+  MAX_FONT_SCALE,
+  MIN_FONT_SCALE,
   LAYOUT_DIRECTION_KEY,
   LEFT_SIDEBAR_OPEN_KEY,
   LEFT_SIDEBAR_WIDTH_KEY,
@@ -13,9 +19,12 @@ import {
   RIGHT_SIDEBAR_WIDTH_KEY,
   WORKSPACE_GROUP_BY_PROJECT_KEY,
   WORKSPACE_SORT_KEY,
+  applyFontScale,
+  clampFontScale,
   clampLeftWidth,
   clampRightWidth,
   loadBoolean,
+  loadFontScale,
   loadLayoutDirection,
   loadLeftWidth,
   loadRightWidth,
@@ -23,6 +32,7 @@ import {
   loadWorkspaceSort,
   maxRightWidth,
   saveBoolean,
+  saveFontScale,
   saveLayoutDirection,
   saveLeftWidth,
   saveRightWidth,
@@ -171,5 +181,71 @@ describe('left sidebar width & workspace sort', () => {
     expect(loadWorkspaceGroupByProject(storage)).toBe(false);
     expect(saveWorkspaceGroupByProject(true, storage)).toBe(true);
     expect(loadWorkspaceGroupByProject(storage)).toBe(true);
+  });
+});
+
+describe('font scale', () => {
+  it('uses the documented key and bounds', () => {
+    expect(FONT_SCALE_KEY).toBe('verigraph.fontScale');
+    expect(DEFAULT_FONT_SCALE).toBe(1);
+    expect(MIN_FONT_SCALE).toBe(0.85);
+    expect(MAX_FONT_SCALE).toBe(1.4);
+    expect(FONT_SCALE_STEP).toBe(0.05);
+    expect(FONT_SCALE_PRESETS.map((p) => p.scale)).toEqual([0.9, 1, 1.15, 1.3]);
+  });
+
+  it('keeps every preset inside the bounds', () => {
+    for (const preset of FONT_SCALE_PRESETS) expect(clampFontScale(preset.scale)).toBe(preset.scale);
+  });
+
+  it.each([
+    [1, 1],
+    [1.15, 1.15],
+    [0.5, 0.85],
+    [0.849, 0.85],
+    [2, 1.4],
+    [1.401, 1.4],
+    [0.9000000000000001, 0.9],
+    [1.234, 1.23],
+    [1.2350001, 1.24],
+  ])('clamps and rounds %d to %d', (input, expected) => {
+    expect(clampFontScale(input)).toBe(expected);
+  });
+
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])('falls back to the default for %d', (input) => {
+    expect(clampFontScale(input)).toBe(DEFAULT_FONT_SCALE);
+  });
+
+  it('loads the default when nothing or garbage is stored', () => {
+    expect(loadFontScale(memoryStorage())).toBe(1);
+    expect(loadFontScale(memoryStorage({ [FONT_SCALE_KEY]: '' }))).toBe(1);
+    expect(loadFontScale(memoryStorage({ [FONT_SCALE_KEY]: 'large' }))).toBe(1);
+    expect(loadFontScale(memoryStorage({ [FONT_SCALE_KEY]: 'Infinity' }))).toBe(1);
+    expect(loadFontScale(undefined)).toBe(1);
+  });
+
+  it('clamps an out-of-range stored value', () => {
+    expect(loadFontScale(memoryStorage({ [FONT_SCALE_KEY]: '3' }))).toBe(1.4);
+    expect(loadFontScale(memoryStorage({ [FONT_SCALE_KEY]: '0.2' }))).toBe(0.85);
+  });
+
+  it('round-trips a saved scale, clamped', () => {
+    const storage = memoryStorage();
+    expect(saveFontScale(1.15, storage)).toBe(true);
+    expect(storage.data[FONT_SCALE_KEY]).toBe('1.15');
+    expect(loadFontScale(storage)).toBe(1.15);
+    saveFontScale(9, storage);
+    expect(storage.data[FONT_SCALE_KEY]).toBe('1.4');
+  });
+
+  it('survives restricted storage', () => {
+    expect(loadFontScale(throwingStorage())).toBe(1);
+    expect(saveFontScale(1.3, throwingStorage())).toBe(false);
+  });
+
+  it('does not throw without a document or default storage', () => {
+    expect(() => applyFontScale(1.3)).not.toThrow();
+    expect(() => loadFontScale()).not.toThrow();
+    expect(() => saveFontScale(1)).not.toThrow();
   });
 });

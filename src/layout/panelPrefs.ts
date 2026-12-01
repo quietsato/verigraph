@@ -174,3 +174,45 @@ export function saveWorkspaceGroupByProject(
 ): boolean {
   return saveBoolean(WORKSPACE_GROUP_BY_PROJECT_KEY, grouped, storage);
 }
+
+// ── Application font scale ───────────────────────────────────────────────
+
+/** Global multiplier for the root font size; every `rem` in the stylesheet follows it. */
+export const FONT_SCALE_KEY = 'verigraph.fontScale';
+export const DEFAULT_FONT_SCALE = 1;
+export const MIN_FONT_SCALE = 0.85;
+export const MAX_FONT_SCALE = 1.4;
+export const FONT_SCALE_STEP = 0.05;
+
+export const FONT_SCALE_PRESETS = [
+  { id: 'sm', scale: 0.9 },
+  { id: 'md', scale: 1 },
+  { id: 'lg', scale: 1.15 },
+  { id: 'xl', scale: 1.3 },
+] as const;
+
+export type FontScalePresetId = (typeof FONT_SCALE_PRESETS)[number]['id'];
+
+/** Clamps into `[MIN_FONT_SCALE, MAX_FONT_SCALE]` and rounds to 2 decimals; non-finite input falls back to the default. */
+export function clampFontScale(value: number): number {
+  if (!Number.isFinite(value)) return DEFAULT_FONT_SCALE;
+  const clamped = Math.min(MAX_FONT_SCALE, Math.max(MIN_FONT_SCALE, value));
+  return Math.round(clamped * 100) / 100;
+}
+
+export function loadFontScale(storage: PrefsStorage | undefined = getDefaultStorage()): number {
+  const stored = read(FONT_SCALE_KEY, storage);
+  if (stored === null || stored.trim() === '') return DEFAULT_FONT_SCALE;
+  const parsed = Number(stored);
+  return Number.isFinite(parsed) ? clampFontScale(parsed) : DEFAULT_FONT_SCALE;
+}
+
+export function saveFontScale(scale: number, storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
+  return write(FONT_SCALE_KEY, String(clampFontScale(scale)), storage);
+}
+
+/** Sets `--font-scale` on the root element; a no-op outside the browser. */
+export function applyFontScale(scale: number): void {
+  const doc = (globalThis as { document?: Document }).document;
+  doc?.documentElement?.style.setProperty('--font-scale', String(clampFontScale(scale)));
+}

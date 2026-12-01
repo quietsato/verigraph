@@ -1,8 +1,11 @@
 import type { InvestigationPhase } from '../agent/scenarioRunner';
-import type { EdgeRelation, HypothesisStatus, NodeKind, Severity } from '../domain/types';
+import type { EdgeRelation, HypothesisStatus, NodeKind, Severity, StaleReason } from '../domain/types';
 import type { InvestigationStatus } from '../domain/workspace';
 import type { StreamConnection } from '../sse/useGraphStream';
 import type { StreamMode } from '../sse/streamMode';
+import type { LayoutDirection } from '../graph/direction';
+import type { FontScalePresetId } from '../layout/panelPrefs';
+import type { Theme } from '../theme/theme';
 import type { Locale } from './locale';
 
 /** Every user-facing UI string. Demo graph content lives in `demoContent.ts`. */
@@ -16,6 +19,8 @@ export interface Messages {
     switchToDark: string;
   };
   kind: Record<NodeKind, string>;
+  /** Kind label for a hypothesis framed as an adverse risk (`risk: true`). */
+  riskLabel: string;
   kindPlural: Record<NodeKind, string>;
   status: Record<HypothesisStatus, string>;
   severity: Record<Severity, string>;
@@ -91,6 +96,26 @@ export interface Messages {
     closeRightPanel: string;
     resizeLeftSidebar: string;
     resizeRightPanel: string;
+  };
+  settings: {
+    open: string;
+    title: string;
+    close: string;
+    fontSection: string;
+    fontSizeLabel: string;
+    fontPresetsLabel: string;
+    fontPreset: Record<FontScalePresetId, string>;
+    fontSliderLabel: string;
+    reset: string;
+    previewLabel: string;
+    previewTitle: string;
+    previewSummary: string;
+    displaySection: string;
+    themeLabel: string;
+    theme: Record<Theme, string>;
+    languageLabel: string;
+    directionLabel: string;
+    direction: Record<LayoutDirection, string>;
   };
   sessions: {
     count: (n: number) => string;
@@ -249,6 +274,16 @@ export interface Messages {
     edgeCount: (inCount: number, outCount: number) => string;
     hidden: string;
   };
+  /** Nodes awaiting re-verification after an upstream premise change. */
+  stale: {
+    badge: string;
+    sectionTitle: string;
+    bannerTitle: string;
+    /** `ids` is already joined, e.g. `H1, E1`. */
+    fromNodes: (ids: string) => string;
+    reason: Record<StaleReason, string>;
+    markReviewed: string;
+  };
 }
 
 const en: Messages = {
@@ -261,6 +296,7 @@ const en: Messages = {
     switchToDark: 'Switch to dark theme',
   },
   kind: { symptom: 'Symptom', hypothesis: 'Hypothesis', evidence: 'Evidence', conclusion: 'Conclusion', next_action: 'Next action' },
+  riskLabel: 'RISK',
   kindPlural: {
     symptom: 'Symptoms',
     hypothesis: 'Hypotheses',
@@ -358,6 +394,26 @@ const en: Messages = {
     closeRightPanel: 'Close details panel',
     resizeLeftSidebar: 'Drag to resize the sidebar (double-click to reset)',
     resizeRightPanel: 'Drag to resize the panel (double-click to reset)',
+  },
+  settings: {
+    open: 'Settings',
+    title: 'Settings',
+    close: 'Close settings',
+    fontSection: 'Font size',
+    fontSizeLabel: 'Application font size',
+    fontPresetsLabel: 'Font size presets',
+    fontPreset: { sm: 'Small', md: 'Default', lg: 'Large', xl: 'Extra large' },
+    fontSliderLabel: 'Font size',
+    reset: 'Reset',
+    previewLabel: 'Preview',
+    previewTitle: 'Connection pool exhausted on the checkout API',
+    previewSummary: 'p99 latency rose sharply right after the 14:05 deploy.',
+    displaySection: 'Display',
+    themeLabel: 'Theme',
+    theme: { dark: 'Dark', light: 'Light' },
+    languageLabel: 'Language',
+    directionLabel: 'Graph layout',
+    direction: { RIGHT: 'Left → Right (LR)', DOWN: 'Top → Bottom (TB)' },
   },
   sessions: {
     count: (n) => `${n} ${n === 1 ? 'session' : 'sessions'}`,
@@ -536,6 +592,19 @@ const en: Messages = {
     edgeCount: (inCount, outCount) => `${inCount} in · ${outCount} out`,
     hidden: 'Hidden by current filters',
   },
+  stale: {
+    badge: 'Outdated',
+    sectionTitle: 'Outdated',
+    bannerTitle: 'Outdated',
+    fromNodes: (ids) => 'Premise changed: ' + ids,
+    reason: {
+      node_updated: 'An upstream node was updated',
+      status_changed: 'An upstream hypothesis status changed',
+      evidence_added: 'New evidence was added to a settled hypothesis',
+      edge_removed: 'An upstream link was removed',
+    },
+    markReviewed: 'Mark as reviewed',
+  },
 };
 
 const ja: Messages = {
@@ -548,6 +617,7 @@ const ja: Messages = {
     switchToDark: 'ダークテーマに切り替え',
   },
   kind: { symptom: '事象', hypothesis: '仮説', evidence: '証拠', conclusion: '結論', next_action: 'ネクストアクション' },
+  riskLabel: 'RISK',
   kindPlural: { symptom: '事象', hypothesis: '仮説', evidence: '証拠', conclusion: '結論', next_action: 'ネクストアクション' },
   status: {
     pending: '未検証',
@@ -632,6 +702,26 @@ const ja: Messages = {
     closeRightPanel: '詳細パネルを閉じる',
     resizeLeftSidebar: 'サイドバー幅をドラッグで調整（ダブルクリックで初期幅）',
     resizeRightPanel: 'パネル幅をドラッグで調整（ダブルクリックで初期幅）',
+  },
+  settings: {
+    open: '設定',
+    title: '設定',
+    close: '設定を閉じる',
+    fontSection: '文字サイズ',
+    fontSizeLabel: 'アプリ全体の文字サイズ',
+    fontPresetsLabel: '文字サイズのプリセット',
+    fontPreset: { sm: '小', md: '標準', lg: '大', xl: '特大' },
+    fontSliderLabel: '文字サイズ',
+    reset: 'リセット',
+    previewLabel: 'プレビュー',
+    previewTitle: '決済 API のコネクションプールが枯渇している',
+    previewSummary: '14:05 のデプロイ直後から p99 レイテンシが急上昇した。',
+    displaySection: '表示',
+    themeLabel: 'テーマ',
+    theme: { dark: 'ダーク', light: 'ライト' },
+    languageLabel: '言語',
+    directionLabel: 'グラフの向き',
+    direction: { RIGHT: '横方向 (LR)', DOWN: '縦方向 (TB)' },
   },
   sessions: {
     count: (n) => `${n} セッション`,
@@ -809,6 +899,19 @@ const ja: Messages = {
     selectHint: 'カードをクリックで詳細を表示',
     edgeCount: (inCount, outCount) => `入力 ${inCount} · 出力 ${outCount}`,
     hidden: '現在のフィルタで非表示中',
+  },
+  stale: {
+    badge: 'Outdated',
+    sectionTitle: 'Outdated',
+    bannerTitle: 'Outdated',
+    fromNodes: (ids) => '前提変更: ' + ids,
+    reason: {
+      node_updated: '上流ノードの内容が更新されました',
+      status_changed: '上流仮説のステータスが変更されました',
+      evidence_added: '確定済み仮説に新しい証拠が追加されました',
+      edge_removed: '上流との接続が削除されました',
+    },
+    markReviewed: '確認済みにする',
   },
 };
 

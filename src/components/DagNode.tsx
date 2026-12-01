@@ -1,11 +1,12 @@
 import { createContext, memo, useContext, type MouseEvent } from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
-import { isNegativeConclusion, type GraphNode, type HypothesisNode, type Severity } from '../domain/types';
+import { RefreshCw } from 'lucide-react';
+import { isNegativeConclusion, isRiskHypothesis, type GraphNode, type HypothesisNode, type NodeStaleInfo, type Severity } from '../domain/types';
 import { HANDLE_IDS, type LayoutDirection } from '../graph/direction';
 import type { AttachedEvidence } from '../graph/evidence';
 import type { EvidenceCounts } from '../graph/filter';
 import { useI18n } from '../i18n/I18nContext';
-import { nodeIcon, nodeSource } from './presentation';
+import { nodeIcon, nodeKindLabel, nodeSource } from './presentation';
 
 export interface EvidenceInteraction {
   /** Evidence row to emphasize everywhere it appears (hovered, else selected). */
@@ -48,10 +49,11 @@ export type DagNodeData = {
 
 export type DagFlowNode = Node<DagNodeData, 'dag'>;
 
-export function StatusBadge({ status }: { status: HypothesisNode['status'] }) {
+/** `risk` marks a risk hypothesis, whose `validated` badge turns rose instead of emerald. */
+export function StatusBadge({ status, risk = false }: { status: HypothesisNode['status']; risk?: boolean }) {
   const { t } = useI18n();
   return (
-    <span className={`status-badge status-${status}`}>
+    <span className={`status-badge status-${status}${risk ? ' is-risk' : ''}`}>
       <span className="status-dot" />
       {t.status[status]}
     </span>
@@ -159,6 +161,18 @@ function AttachedEvidenceList({
   );
 }
 
+/** Compact top-right pill indicating an upstream premise changed. */
+function OutdatedPill({ stale }: { stale: NodeStaleInfo }) {
+  const { t } = useI18n();
+  const from = t.stale.fromNodes(stale.fromNodeIds.join(', '));
+  return (
+    <span className="stale-pill" title={`${from} · ${t.stale.reason[stale.reason]}`}>
+      <RefreshCw size={10} strokeWidth={2.5} aria-hidden />
+      {t.stale.badge}
+    </span>
+  );
+}
+
 function DagNodeComponent({ data, selected }: NodeProps<DagFlowNode>) {
   const { node, direction, related, pulse, evidence, attached } = data;
   const interaction = useContext(EvidenceInteractionContext);
@@ -176,10 +190,12 @@ function DagNodeComponent({ data, selected }: NodeProps<DagFlowNode>) {
     node.kind === 'hypothesis' ? `status-${node.status}` : '',
     node.kind === 'symptom' && node.severity ? `severity-${node.severity}` : '',
     isNegativeConclusion(node) ? 'polarity-negative' : '',
+    isRiskHypothesis(node) ? 'is-risk' : '',
     selected ? 'is-selected' : '',
     related ? 'is-related' : '',
     hostsActive ? 'hosts-active-evidence' : '',
     attached && attached.length > 0 ? 'has-attached' : '',
+    node.stale ? 'is-stale' : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -207,12 +223,13 @@ function DagNodeComponent({ data, selected }: NodeProps<DagFlowNode>) {
       <div className="dag-node-header">
         <span className="dag-node-kind">
           <Icon size={12} strokeWidth={2} />
-          {t.kind[node.kind]}
+          {nodeKindLabel(node, t)}
         </span>
         <span className="dag-node-id">{node.id}</span>
         <span className="dag-node-spacer" />
+        {node.stale && <OutdatedPill stale={node.stale} />}
         {node.kind === 'symptom' && node.severity && <SeverityBadge severity={node.severity} />}
-        {node.kind === 'hypothesis' && <StatusBadge status={node.status} />}
+        {node.kind === 'hypothesis' && <StatusBadge status={node.status} risk={isRiskHypothesis(node)} />}
       </div>
 
       {/* The hover preview shows the full title and summary, so no native tooltip here. */}

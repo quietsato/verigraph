@@ -91,6 +91,9 @@ export const workspacePaths = {
   /** `PATCH` target for editing one node's content fields. */
   graphNode: (projectId: string, investigationId: string, nodeId: string): string =>
     workspacePaths.graph(projectId, investigationId, `/nodes/${seg(nodeId)}`),
+  /** `POST` target acknowledging that a stale node still holds after an upstream premise change. */
+  graphNodeClearStale: (projectId: string, investigationId: string, nodeId: string): string =>
+    `${workspacePaths.graphNode(projectId, investigationId, nodeId)}/clear-stale`,
   scenario: (projectId: string, investigationId: string, action: ScenarioAction): string =>
     `${workspacePaths.investigation(projectId, investigationId)}/scenario/${action}`,
 } as const;

@@ -15,6 +15,13 @@
           document.documentElement.style.colorScheme = theme;
         }
       } catch (e) {}
+      // Apply the saved font scale too, so a reload never flashes at the default size.
+      try {
+        var scale = Number(window.localStorage.getItem('verigraph.fontScale'));
+        if (isFinite(scale) && scale >= 0.85 && scale <= 1.4) {
+          document.documentElement.style.setProperty('--font-scale', String(scale));
+        }
+      } catch (e) {}
     </script>
   </head>
   <body>

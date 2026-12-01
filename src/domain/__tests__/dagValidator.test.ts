@@ -7,11 +7,13 @@ import {
   assertValidEdgeAddition,
   assertValidNodeAddition,
   findCycle,
+  getDownstreamNodeIds,
   isHttpUrl,
   validateEdgeAddition,
   validateGraph,
   validateNode,
   validateReferences,
+  validateStale,
   wouldCreateCycle,
 } from '../dagValidator';
 import {
@@ -22,6 +24,8 @@ import {
   isEvidentialRelation,
   isNegativeConclusion,
   isNextAction,
+  isRiskHypothesis,
+  isValidatedRisk,
 } from '../types';
 import type { EdgeRelation, GraphEdge, GraphNode, HypothesisGraph, NodeKind } from '../types';
 
@@ -338,6 +342,39 @@ describe('conclusion nodes and concludes edges', () => {
     expect(isNegativeConclusion(undefined)).toBe(false);
   });
 
+  it('accepts boolean or omitted risk on hypotheses and rejects anything else', () => {
+    const base = node('H1', 'hypothesis');
+    expect(validateNode(base)).toEqual([]);
+    expect(validateNode({ ...base, risk: true } as GraphNode)).toEqual([]);
+    expect(validateNode({ ...base, risk: false } as GraphNode)).toEqual([]);
+
+    for (const value of ['yes', 1, null]) {
+      const bad = { ...base, risk: value } as unknown as GraphNode;
+      const [error] = validateNode(bad);
+      expect(error).toBeInstanceOf(DagValidationError);
+      expect(error?.code).toBe('INVALID_PATCH');
+      expect(error?.details).toMatchObject({ nodeId: 'H1', value });
+      expect(() => assertValidNodeAddition(graph([]), bad)).toThrow(/risk must be a boolean/);
+    }
+  });
+
+  it('flags only risk hypotheses as risks, and only validated ones as validated risks', () => {
+    const base = node('H1', 'hypothesis') as Extract<GraphNode, { kind: 'hypothesis' }>;
+    const risk = { ...base, risk: true };
+    expect(isRiskHypothesis(risk)).toBe(true);
+    expect(isRiskHypothesis({ ...base, risk: false })).toBe(false);
+    expect(isRiskHypothesis(base)).toBe(false);
+    expect(isRiskHypothesis({ ...node('C1', 'conclusion'), risk: true } as unknown as GraphNode)).toBe(false);
+    expect(isRiskHypothesis(undefined)).toBe(false);
+
+    expect(isValidatedRisk({ ...risk, status: 'validated' })).toBe(true);
+    for (const status of ['pending', 'investigating', 'invalidated', 'inconclusive'] as const) {
+      expect(isValidatedRisk({ ...risk, status }), status).toBe(false);
+    }
+    expect(isValidatedRisk({ ...base, status: 'validated' })).toBe(false);
+    expect(isValidatedRisk(undefined)).toBe(false);
+  });
+
   it('lets several hypotheses converge on one conclusion and allows several conclusions', () => {
     const g = concludedGraph();
     expect(validateGraph(g)).toEqual({ valid: true, errors: [] });
@@ -443,5 +480,77 @@ describe('next action nodes and proposes edges', () => {
   it('rejects a duplicate proposes edge', () => {
     const errors = validateEdgeAddition(proposedGraph(), edge('C1', 'A1', 'proposes', 'again'));
     expect(errors.map((e) => e.code)).toEqual(['DUPLICATE_EDGE']);
+  });
+});
+
+describe('getDownstreamNodeIds', () => {
+  /** S1 -> H1 -> H2 -> C1 -> A1, H1 -> C1, E1 supports H1, E2 refutes H2. */
+  const chain = () =>
+    graph(
+      [
+        node('S1', 'symptom'),
+        node('H1', 'hypothesis'),
+        node('H2', 'hypothesis'),
+        node('C1', 'conclusion'),
+        node('A1', 'next_action'),
+        node('E1', 'evidence'),
+        node('E2', 'evidence'),
+      ],
+      [
+        edge('S1', 'H1', 'suggests'),
+        edge('H1', 'H2', 'derives'),
+        edge('H2', 'C1', 'concludes'),
+        edge('H1', 'C1', 'concludes'),
+        edge('C1', 'A1', 'proposes'),
+        edge('E1', 'H1', 'supports'),
+        edge('E2', 'H2', 'refutes'),
+      ],
+    );
+
+  it('follows stored edges of every relation in BFS order, excluding the start', () => {
+    expect(getDownstreamNodeIds(chain(), ['S1'])).toEqual(['H1', 'H2', 'C1', 'A1']);
+    expect(getDownstreamNodeIds(chain(), ['H1'])).toEqual(['H2', 'C1', 'A1']);
+    expect(getDownstreamNodeIds(chain(), ['H2'])).toEqual(['C1', 'A1']);
+    expect(getDownstreamNodeIds(chain(), ['A1'])).toEqual([]);
+  });
+
+  it('treats evidence as upstream of the hypothesis it evaluates', () => {
+    expect(getDownstreamNodeIds(chain(), ['E1'])).toEqual(['H1', 'H2', 'C1', 'A1']);
+    expect(getDownstreamNodeIds(chain(), ['E2'])).toEqual(['H2', 'C1', 'A1']);
+  });
+
+  it('visits a diamond convergence once and never returns start ids', () => {
+    const diamond = graph(
+      [node('H1', 'hypothesis'), node('H2', 'hypothesis'), node('H3', 'hypothesis'), node('H4', 'hypothesis')],
+      [edge('H1', 'H2', 'derives'), edge('H1', 'H3', 'derives'), edge('H2', 'H4', 'derives'), edge('H3', 'H4', 'derives')],
+    );
+    expect(getDownstreamNodeIds(diamond, ['H1'])).toEqual(['H2', 'H3', 'H4']);
+    expect(getDownstreamNodeIds(diamond, ['H2', 'H3'])).toEqual(['H4']);
+    expect(getDownstreamNodeIds(diamond, ['H1', 'H3'])).toEqual(['H2', 'H4']);
+  });
+
+  it('returns nothing for unknown ids', () => {
+    expect(getDownstreamNodeIds(chain(), ['X9'])).toEqual([]);
+  });
+});
+
+describe('stale validation', () => {
+  const stale = { fromNodeIds: ['H1'], reason: 'node_updated', markedAt: T } as const;
+
+  it('accepts a well-formed stale flag and its absence', () => {
+    expect(validateStale(undefined)).toBeNull();
+    expect(validateStale(stale, 'H2')).toBeNull();
+    expect(validateNode({ ...node('H2', 'hypothesis'), stale })).toEqual([]);
+  });
+
+  it.each([
+    ['a non-object', 'yes'],
+    ['empty fromNodeIds', { ...stale, fromNodeIds: [] }],
+    ['non-string fromNodeIds', { ...stale, fromNodeIds: [1] }],
+    ['an unknown reason', { ...stale, reason: 'gut_feeling' }],
+    ['a missing markedAt', { fromNodeIds: ['H1'], reason: 'node_updated' }],
+  ])('rejects %s', (_label, value) => {
+    expect(validateStale(value, 'H2')?.code).toBe('INVALID_STALE');
+    expect(validateNode({ ...node('H2', 'hypothesis'), stale: value } as unknown as GraphNode)[0]?.code).toBe('INVALID_STALE');
   });
 });

@@ -123,7 +123,9 @@ describe('/api/graph REST API', () => {
     const link = await api<{ edge: GraphEdge }>('POST', '/edges', { source: 'S1', target: 'H2', relation: 'suggests', label: 'timing' });
     expect(link.status).toBe(201);
     const unlink = await api('DELETE', `/edges/${link.body.edge.id}`);
-    expect(unlink).toEqual({ status: 200, body: { edgeId: 'S1-suggests-H2' } });
+    expect(unlink).toMatchObject({ status: 200, body: { edgeId: 'S1-suggests-H2' } });
+    // H2 lost its premise, so the response asks for its re-verification.
+    expect(unlink.body).toMatchObject({ staleNodes: [{ id: 'H2', stale: { fromNodeIds: ['S1'], reason: 'edge_removed' } }] });
 
     const graph = await api<{ graph: HypothesisGraph; version: number; seq: number }>('GET', '');
     expect(graph.status).toBe(200);
@@ -304,6 +306,7 @@ describe('/mcp Streamable HTTP', () => {
         'verigraph_add_hypothesis',
         'verigraph_add_next_action',
         'verigraph_add_symptom',
+        'verigraph_clear_stale',
         'verigraph_get_graph',
         'verigraph_link_nodes',
         'verigraph_list_investigations',
@@ -352,7 +355,7 @@ describe('/mcp Streamable HTTP', () => {
     expect(JSON.parse(invalid.content[0].text).error.code).toBe('INVALID_REQUEST');
 
     const unlink = await callTool('verigraph_unlink_nodes', { edgeId: 'H1-derives-H2' });
-    expect(unlink.structuredContent).toEqual({ edgeId: 'H1-derives-H2' });
+    expect(unlink.structuredContent).toMatchObject({ edgeId: 'H1-derives-H2', staleNodes: [{ id: 'H2' }] });
 
     const got = await callTool('verigraph_get_graph');
     expect(Object.keys(got.structuredContent.graph.nodes)).toHaveLength(4);
@@ -400,7 +403,7 @@ describe('scripts', () => {
     const replies = out.stdout.trim().split('\n').map((l) => JSON.parse(l));
     expect(replies.map((r) => r.id)).toEqual([1, 2, 3]);
     expect(replies[0].result.protocolVersion).toBe('2024-11-05');
-    expect(replies[1].result.tools).toHaveLength(15);
+    expect(replies[1].result.tools).toHaveLength(16);
     expect(replies[2].result.structuredContent.node).toMatchObject({ id: 'S1', title: 'from stdio' });
   });
 
@@ -643,6 +646,71 @@ describe('conclusions over REST, MCP and CLI', () => {
     expect(badFlag.code).toBe(64);
     expect(badFlag.stderr).toContain('--polarity must be positive or negative');
   });
+
+  it('carries hypothesis risk through REST, MCP and the CLI', async () => {
+    const { baseUrl, api, rpc, callTool, runtime } = await setup();
+    await seed(api);
+
+    // REST: POST /hypotheses and PATCH /nodes/:id
+    const added = await api<{ node: GraphNode }>('POST', '/hypotheses', {
+      title: 'PR leaks the session token into logs',
+      risk: true,
+      links: [{ fromNodeId: 'S1', relation: 'suggests' }],
+    });
+    expect(added.status).toBe(201);
+    expect(added.body.node).toMatchObject({ id: 'H3', kind: 'hypothesis', risk: true });
+    const cleared = await api<{ node: GraphNode }>('PATCH', '/nodes/H3', { risk: false });
+    expect(cleared.body.node).toMatchObject({ id: 'H3', risk: false });
+    expect((await api<{ node: GraphNode }>('PATCH', '/nodes/H1', { risk: true })).body.node).toMatchObject({ id: 'H1', risk: true });
+    const badValue = await api<{ error: { code: string } }>('POST', '/hypotheses', { title: 'x', risk: 'yes' });
+    expect(badValue.status).toBe(400);
+    expect(badValue.body.error.code).toBe('INVALID_REQUEST');
+    const badPatch = await api<{ error: { code: string } }>('PATCH', '/nodes/H1', { risk: 1 });
+    expect(badPatch.status).toBe(400);
+    expect(badPatch.body.error.code).toBe('INVALID_REQUEST');
+    await api('POST', '/conclusions', { title: 'Block merge', links: [{ fromNodeId: 'H1' }] });
+    const onConclusion = await api<{ error: { code: string } }>('PATCH', '/nodes/C1', { risk: true });
+    expect(onConclusion.status).toBe(400);
+    expect(onConclusion.body.error.code).toBe('INVALID_PATCH');
+
+    // MCP: schema advertises a boolean on both tools, and the calls round-trip it
+    const { tools } = (await rpc('tools/list')).result as {
+      tools: Array<{ name: string; inputSchema: { properties: Record<string, any> } }>;
+    };
+    for (const name of ['verigraph_add_hypothesis', 'verigraph_update_node']) {
+      const risk = tools.find((t) => t.name === name)!.inputSchema.properties.risk;
+      expect(risk.type, name).toBe('boolean');
+      expect(risk.description, name).toContain('adverse risk');
+    }
+    const viaMcp = await callTool('verigraph_add_hypothesis', { title: 'Auth check skipped', risk: true });
+    expect(viaMcp.isError).toBeFalsy();
+    expect(viaMcp.structuredContent.node).toMatchObject({ id: 'H4', risk: true });
+    const updated = await callTool('verigraph_update_node', { id: 'H4', risk: false });
+    expect(updated.structuredContent.node).toMatchObject({ id: 'H4', risk: false });
+    const rejected = await callTool('verigraph_update_node', { id: 'H4', risk: 'true' });
+    expect(rejected.isError).toBe(true);
+
+    // CLI: --risk on add-hypothesis, --risk / --no-risk on update-node
+    const cli = async (...args: string[]) => {
+      const out = await runScript('verigraph-cli.mjs', args, { VERIGRAPH_URL: baseUrl });
+      expect(out.stderr).toBe('');
+      expect(out.code).toBe(0);
+      return JSON.parse(out.stdout);
+    };
+    const h5 = await cli('add-hypothesis', '--title', 'Migration drops a column', '--risk', '--from', 'S1');
+    expect(h5.node).toMatchObject({ id: 'H5', risk: true });
+    expect((await cli('update-node', '--id', 'H5', '--no-risk')).node).toMatchObject({ risk: false });
+    expect((await cli('update-node', '--id', 'H5', '--risk')).node).toMatchObject({ risk: true });
+    expect(runtime.controller.store.getNode('H5')).toMatchObject({ risk: true });
+    const plain = await cli('add-hypothesis', '--title', 'Plain cause');
+    expect(plain.node).not.toHaveProperty('risk');
+    const both = await runScript('verigraph-cli.mjs', ['update-node', '--id', 'H5', '--risk', '--no-risk'], { VERIGRAPH_URL: baseUrl });
+    expect(both.code).toBe(64);
+    expect(both.stderr).toContain('--risk and --no-risk cannot be combined');
+    const noRiskOnAdd = await runScript('verigraph-cli.mjs', ['add-hypothesis', '--title', 'x', '--no-risk'], { VERIGRAPH_URL: baseUrl });
+    expect(noRiskOnAdd.code).toBe(64);
+    expect(noRiskOnAdd.stderr).toContain('Unknown option --no-risk');
+  });
 });
 
 describe('next actions over REST, MCP and CLI', () => {
@@ -779,5 +847,144 @@ describe('next actions over REST, MCP and CLI', () => {
     const ambiguous = await runScript('verigraph-cli.mjs', ['link', '--from', 'A1', '--to', 'C1'], { VERIGRAPH_URL: baseUrl });
     expect(ambiguous.code).toBe(64);
     expect(ambiguous.stderr).toContain('--relation is required');
+  });
+});
+
+describe('stale propagation over REST, MCP and CLI', () => {
+  /** S1 -> H1 -> H2 --concludes--> C1 --proposes--> A1, created over REST. */
+  async function seedChain(api: Awaited<ReturnType<typeof setup>>['api']) {
+    await api('POST', '/symptoms', { id: 'S1', title: 'p99 spike' });
+    await api('POST', '/hypotheses', { id: 'H1', title: 'Pool exhaustion', links: [{ fromNodeId: 'S1', relation: 'suggests' }] });
+    await api('POST', '/hypotheses', { id: 'H2', title: 'Retry leak', links: [{ fromNodeId: 'H1', relation: 'derives' }] });
+    await api('POST', '/conclusions', { id: 'C1', title: 'Move retry out of the transaction', links: [{ fromNodeId: 'H2' }] });
+    await api('POST', '/next-actions', { id: 'A1', title: 'Ship fix PR', links: [{ fromNodeId: 'C1' }] });
+  }
+
+  const ids = (staleNodes: Array<{ id: string }> | undefined) => staleNodes?.map((n) => n.id);
+
+  it('returns staleNodes and guidance from MCP writes and lists them in verigraph_get_graph', async () => {
+    const { api, callTool } = await setup();
+    await seedChain(api);
+
+    const plain = await callTool('verigraph_get_graph');
+    expect(plain.structuredContent).not.toHaveProperty('staleNodes');
+    expect(plain.structuredContent).not.toHaveProperty('guidance');
+
+    const updated = await callTool('verigraph_update_node', { id: 'H2', summary: 'revised after the thread dump' });
+    expect(updated.isError).toBeFalsy();
+    const content = updated.structuredContent;
+    expect(content.node).toMatchObject({ id: 'H2', summary: 'revised after the thread dump' });
+    expect(content.node).not.toHaveProperty('stale');
+    expect(content.staleNodes).toEqual([
+      {
+        id: 'C1',
+        kind: 'conclusion',
+        title: 'Move retry out of the transaction',
+        stale: { fromNodeIds: ['H2'], reason: 'node_updated', markedAt: expect.any(String) },
+      },
+      { id: 'A1', kind: 'next_action', title: 'Ship fix PR', stale: expect.objectContaining({ fromNodeIds: ['H2'] }) },
+    ]);
+    expect(content.guidance).toContain('verigraph_clear_stale');
+    expect(content.guidance).toContain('verigraph_update_hypothesis_status');
+
+    const status = await callTool('verigraph_update_hypothesis_status', { id: 'H1', status: 'validated', summary: 'confirmed' });
+    expect(ids(status.structuredContent.staleNodes)).toEqual(['H2', 'C1', 'A1']);
+    expect(status.structuredContent.staleNodes[1].stale).toMatchObject({ fromNodeIds: ['H2', 'H1'], reason: 'status_changed' });
+
+    const startOnly = await callTool('verigraph_update_hypothesis_status', { id: 'H2', status: 'investigating' });
+    expect(startOnly.structuredContent).not.toHaveProperty('staleNodes');
+    expect(startOnly.structuredContent.node).not.toHaveProperty('stale');
+
+    const got = await callTool('verigraph_get_graph');
+    expect(ids(got.structuredContent.staleNodes)).toEqual(['A1', 'C1']);
+    expect(got.structuredContent.guidance).toContain('verigraph_clear_stale');
+
+    const cleared = await callTool('verigraph_clear_stale', { id: 'C1' });
+    expect(cleared.isError).toBeFalsy();
+    expect(cleared.structuredContent.node).toMatchObject({ id: 'C1' });
+    expect(cleared.structuredContent.node).not.toHaveProperty('stale');
+    expect(cleared.structuredContent).not.toHaveProperty('staleNodes');
+    expect(cleared.structuredContent.version).toBe(got.structuredContent.version + 1);
+    expect(ids((await callTool('verigraph_get_graph')).structuredContent.staleNodes)).toEqual(['A1']);
+
+    const conflict = await callTool('verigraph_clear_stale', { id: 'A1', expectedVersion: 0 });
+    expect(conflict.isError).toBe(true);
+    expect(JSON.stringify(conflict.structuredContent ?? conflict.content)).toContain('VERSION_CONFLICT');
+  });
+
+  it('reports evidence on a settled hypothesis and unlinked edges', async () => {
+    const { api, callTool } = await setup();
+    await seedChain(api);
+    await callTool('verigraph_update_hypothesis_status', { id: 'H2', status: 'validated' });
+    await callTool('verigraph_clear_stale', { id: 'C1' });
+    await callTool('verigraph_clear_stale', { id: 'A1' });
+
+    const evidence = await callTool('verigraph_add_evidence', {
+      id: 'E1',
+      title: 'Retries do not hold connections',
+      evaluations: [{ hypothesisId: 'H2', relation: 'refutes' }],
+    });
+    expect(ids(evidence.structuredContent.staleNodes)).toEqual(['H2', 'C1', 'A1']);
+    expect(evidence.structuredContent.staleNodes[0].stale).toMatchObject({ fromNodeIds: ['E1'], reason: 'evidence_added' });
+
+    const unlink = await callTool('verigraph_unlink_nodes', { edgeId: 'H1-derives-H2' });
+    expect(unlink.structuredContent.edgeId).toBe('H1-derives-H2');
+    expect(unlink.structuredContent.staleNodes[0]).toMatchObject({
+      id: 'H2',
+      stale: { fromNodeIds: ['E1', 'H1'], reason: 'edge_removed' },
+    });
+  });
+
+  it('clears stale flags over POST /nodes/:id/clear-stale', async () => {
+    const { api } = await setup();
+    await seedChain(api);
+    const patched = await api<{ staleNodes: Array<{ id: string }>; guidance: string }>('PATCH', '/nodes/H1', { summary: 'revised' });
+    expect(patched.status).toBe(200);
+    expect(ids(patched.body.staleNodes)).toEqual(['H2', 'C1', 'A1']);
+    expect(patched.body.guidance).toContain('verigraph_clear_stale');
+
+    const graph = await api<{ version: number; staleNodes: Array<{ id: string }> }>('GET', '');
+    expect(ids(graph.body.staleNodes)).toEqual(['A1', 'C1', 'H2']);
+
+    const cleared = await api<{ node: GraphNode; version: number }>('POST', '/nodes/H2/clear-stale');
+    expect(cleared.status).toBe(200);
+    expect(cleared.body.node).toMatchObject({ id: 'H2' });
+    expect(cleared.body.node).not.toHaveProperty('stale');
+    expect(cleared.body.version).toBe(graph.body.version + 1);
+
+    const again = await api<{ node: GraphNode; version: number }>('POST', '/nodes/H2/clear-stale', { expectedVersion: cleared.body.version });
+    expect(again).toMatchObject({ status: 200, body: { version: cleared.body.version } });
+
+    const conflict = await api('POST', '/nodes/C1/clear-stale', { expectedVersion: 0 });
+    expect(conflict).toMatchObject({ status: 409, body: { error: { code: 'VERSION_CONFLICT' } } });
+    const missing = await api('POST', '/nodes/H9/clear-stale');
+    expect(missing).toMatchObject({ status: 404, body: { error: { code: 'NODE_NOT_FOUND' } } });
+    const wrongMethod = await api('GET', '/nodes/H2/clear-stale');
+    expect(wrongMethod.status).toBe(405);
+  });
+
+  it('prints staleNodes from CLI writes and clears them with clear-stale', async () => {
+    const { baseUrl, api } = await setup();
+    await seedChain(api);
+    const cli = async (...args: string[]) => {
+      const out = await runScript('verigraph-cli.mjs', args, { VERIGRAPH_URL: baseUrl });
+      expect(out.stderr).toBe('');
+      expect(out.code).toBe(0);
+      return JSON.parse(out.stdout);
+    };
+
+    const set = await cli('set-status', '--id', 'H2', '--status', 'invalidated', '--summary', 'ruled out');
+    expect(ids(set.staleNodes)).toEqual(['C1', 'A1']);
+    expect(set.guidance).toContain('verigraph_clear_stale');
+
+    const { version } = await cli('get');
+    const cleared = await cli('clear-stale', '--id', 'C1', '--expected-version', String(version));
+    expect(cleared.node).toMatchObject({ id: 'C1' });
+    expect(cleared.node).not.toHaveProperty('stale');
+    expect(ids((await cli('get')).staleNodes)).toEqual(['A1']);
+
+    const missingId = await runScript('verigraph-cli.mjs', ['clear-stale'], { VERIGRAPH_URL: baseUrl });
+    expect(missingId.code).toBe(64);
+    expect(missingId.stderr).toContain('--id is required');
   });
 });

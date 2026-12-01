@@ -124,6 +124,46 @@ describe('messages', () => {
   });
 });
 
+describe('settings messages', () => {
+  it('uses the agreed Japanese labels', () => {
+    const s = MESSAGES.ja.settings;
+    expect(s.title).toBe('設定');
+    expect(s.open).toBe('設定');
+    expect(s.fontPreset).toEqual({ sm: '小', md: '標準', lg: '大', xl: '特大' });
+    expect(s.reset).toBe('リセット');
+    expect(s.theme).toEqual({ dark: 'ダーク', light: 'ライト' });
+    expect(s.direction).toEqual({ RIGHT: '横方向 (LR)', DOWN: '縦方向 (TB)' });
+  });
+
+  it('uses the agreed English labels', () => {
+    const s = MESSAGES.en.settings;
+    expect(s.title).toBe('Settings');
+    expect(s.fontPreset).toEqual({ sm: 'Small', md: 'Default', lg: 'Large', xl: 'Extra large' });
+    expect(s.reset).toBe('Reset');
+    expect(s.theme).toEqual({ dark: 'Dark', light: 'Light' });
+    expect(s.direction).toEqual({ RIGHT: 'Left → Right (LR)', DOWN: 'Top → Bottom (TB)' });
+  });
+
+  it('fills every key with a non-empty string in both locales', () => {
+    const leaves = (value: unknown, path: string): [string, unknown][] =>
+      value !== null && typeof value === 'object'
+        ? Object.entries(value).flatMap(([k, v]) => leaves(v, `${path}.${k}`))
+        : [[path, value]];
+    const ja = leaves(MESSAGES.ja.settings, 'settings');
+    const en = leaves(MESSAGES.en.settings, 'settings');
+    expect(ja.map(([k]) => k)).toEqual(en.map(([k]) => k));
+    for (const [, v] of [...ja, ...en]) {
+      expect(typeof v).toBe('string');
+      expect((v as string).trim()).not.toBe('');
+    }
+  });
+
+  it('never uses 症状', () => {
+    expect(JSON.stringify(MESSAGES.ja.settings)).not.toContain('症状');
+    expect(JSON.stringify(MESSAGES.en.settings)).not.toContain('症状');
+  });
+});
+
 describe('demo content localization', () => {
   it('translates known demo text in ja and passes it through in en', () => {
     expect(localizeText(SCENARIO_INCIDENT.title, 'ja')).toBe('チェックアウト API レイテンシ悪化');
