@@ -1,4 +1,4 @@
-import { CircleCheck, CircleX, Lightbulb, ListTodo, ShieldAlert, Siren, Terminal, type LucideIcon } from 'lucide-react';
+import { CircleCheck, CircleX, Lightbulb, ListTodo, ShieldAlert, Siren, Target, Terminal, type LucideIcon } from 'lucide-react';
 import type { InvestigationPhase } from '../agent/scenarioRunner';
 import type { GraphEventType } from '../domain/events';
 import {
@@ -38,6 +38,7 @@ export const SIGNAL = {
 
 /** Node kinds are told apart by card form and icon, not by color. */
 export const KIND_META: Record<NodeKind, { icon: LucideIcon }> = {
+  objective: { icon: Target },
   symptom: { icon: Siren },
   hypothesis: { icon: Lightbulb },
   evidence: { icon: Terminal },

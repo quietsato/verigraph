@@ -122,6 +122,8 @@ function Workbench() {
     backlog,
     flushBacklog,
     respondHuman,
+    addObjective,
+    updateObjective,
   } = useGraphStream(mode, streamTarget, slowMode, slowModeStepMs);
 
   // The tab title carries how many nodes wait on the user, so a background tab still shows it.
@@ -587,6 +589,7 @@ function Workbench() {
             onRenameNode={updateNodeTitle}
             onResolveHuman={resolveHuman}
             onRespondHuman={respondHuman}
+            {...(mode === 'static' ? {} : { onAddObjective: addObjective, onUpdateObjective: updateObjective })}
             tab={panelTab}
             onTabChange={setPanelTab}
             stream={

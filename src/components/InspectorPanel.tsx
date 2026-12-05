@@ -38,13 +38,14 @@ import {
   type HypothesisStatus,
   type NextActionNode,
   type NodeStaleInfo,
+  type ObjectiveNode,
   type SymptomNode,
 } from '../domain/types';
 import type { GraphEvent } from '../domain/events';
 import { resumeCommand, type ActorMeta } from '../domain/workspace';
 import { actorLabel, computeEvidenceCounts, evidenceCountsOf, type EvidenceCounts, type GraphStats } from '../graph/filter';
 import { ActionStatusBadge, AwaitingHumanPill, EvidenceCountPills, SeverityBadge, StatusBadge } from './DagNode';
-import type { HumanAnswer } from '../domain/graphStore';
+import type { HumanAnswer, ObjectiveDraft } from '../domain/graphStore';
 import type { Messages } from '../i18n/messages';
 import { EventLog } from './EventLog';
 import { InlineRenameForm } from './InlineRenameForm';
@@ -64,6 +65,7 @@ import {
   nodeSource,
 } from './presentation';
 import { MarkdownSummary } from './MarkdownSummary';
+import { ObjectiveDetails, Objectives } from './ObjectiveEditor';
 import { ReferenceList } from './ReferenceList';
 import { PanelResizeHandle } from './PanelResizeHandle';
 import { VerificationDetailSection } from './VerificationDetailSection';
@@ -93,6 +95,10 @@ interface InspectorPanelProps {
   onResolveHuman?: (nodeId: string) => Promise<boolean>;
   /** Sends the user's answer to a node's request; omit to make the banner read-only. */
   onRespondHuman?: (nodeId: string, answer: HumanAnswer) => Promise<boolean>;
+  /** Adds an objective written by the user; omit to hide the add button. */
+  onAddObjective?: (draft: ObjectiveDraft) => Promise<boolean>;
+  /** Saves the user's edit of an objective; omit to make objectives read-only. */
+  onUpdateObjective?: (nodeId: string, draft: ObjectiveDraft) => Promise<boolean>;
   tab: SidePanelTab;
   onTabChange: (tab: SidePanelTab) => void;
   stream: EventStreamInfo | null;
@@ -118,6 +124,8 @@ export function InspectorPanel({
   onRenameNode,
   onResolveHuman,
   onRespondHuman,
+  onAddObjective,
+  onUpdateObjective,
   tab,
   onTabChange,
   stream,
@@ -215,10 +223,16 @@ export function InspectorPanel({
               {...(onRenameNode ? { onRename: onRenameNode } : {})}
               {...(onResolveHuman ? { onResolveHuman } : {})}
               {...(onRespondHuman ? { onRespondHuman } : {})}
+              {...(onUpdateObjective ? { onUpdateObjective } : {})}
             />
           ) : (
             <>
               {investigationTitle && <OverviewHeader title={investigationTitle} projectName={projectName} />}
+              <Objectives
+                nodes={listObjectives(graph)}
+                visibleIds={visibleIds}
+                {...(onAddObjective ? { onAdd: onAddObjective } : {})}
+              />
               <StatsStrip stats={stats} />
               <AwaitingHumanList nodes={listAwaitingHumanNodes(graph)} visibleIds={visibleIds} />
               <AwaitingHumanList nodes={listAnsweredNodes(graph)} visibleIds={visibleIds} answered />
@@ -597,6 +611,12 @@ function NeedsReview({ nodes, visibleIds }: { nodes: readonly GraphNode[]; visib
 }
 
 /** Symptom nodes in id order (`S1`, `S2`, ...). */
+export function listObjectives(graph: HypothesisGraph): ObjectiveNode[] {
+  return Object.values(graph.nodes)
+    .filter((n): n is ObjectiveNode => n.kind === 'objective')
+    .sort(byNumericId);
+}
+
 export function listSymptoms(graph: HypothesisGraph): SymptomNode[] {
   return Object.values(graph.nodes)
     .filter((n): n is SymptomNode => n.kind === 'symptom')
@@ -668,9 +688,19 @@ interface NodeDetailsProps {
   onRename?: (nodeId: string, title: string) => Promise<boolean>;
   onResolveHuman?: (nodeId: string) => Promise<boolean>;
   onRespondHuman?: (nodeId: string, answer: HumanAnswer) => Promise<boolean>;
+  onUpdateObjective?: (nodeId: string, draft: ObjectiveDraft) => Promise<boolean>;
 }
 
-function NodeDetails({ graph, node, hidden, onSelect, onRename, onResolveHuman, onRespondHuman }: NodeDetailsProps) {
+function NodeDetails({
+  graph,
+  node,
+  hidden,
+  onSelect,
+  onRename,
+  onResolveHuman,
+  onRespondHuman,
+  onUpdateObjective,
+}: NodeDetailsProps) {
   const { t } = useI18n();
   const Icon = nodeIcon(node);
   const allEdges = Object.values(graph.edges);
@@ -734,7 +764,11 @@ function NodeDetails({ graph, node, hidden, onSelect, onRename, onResolveHuman, 
         )}
         {node.stale && <StaleBanner stale={node.stale} />}
 
-        {node.kind === 'conclusion' ? null : node.kind === 'next_action' ? (
+        {node.kind === 'objective' && (
+          <ObjectiveDetails node={node} {...(onUpdateObjective ? { onUpdate: onUpdateObjective } : {})} />
+        )}
+
+        {node.kind === 'conclusion' || node.kind === 'objective' ? null : node.kind === 'next_action' ? (
           <div className={`conclusion-card action-status-${nextActionStatus(node)}`}>
             <div className="conclusion-row">
               <ActionStatusBadge status={nextActionStatus(node)} />
@@ -765,7 +799,7 @@ function NodeDetails({ graph, node, hidden, onSelect, onRename, onResolveHuman, 
 
         {node.summary && (
           <div className="summary-block">
-            <h3 className="panel-eyebrow">{t.inspector.summary}</h3>
+            <h3 className="panel-eyebrow">{node.kind === 'objective' ? t.objective.background : t.inspector.summary}</h3>
             <MarkdownSummary text={node.summary} placement="left" className="summary-text" />
           </div>
         )}

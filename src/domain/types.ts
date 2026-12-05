@@ -8,7 +8,7 @@ import type { ActorMeta } from './workspace';
  * (validators, agent layer, SSE streaming) can operate on the same model.
  */
 
-export type NodeKind = 'symptom' | 'hypothesis' | 'evidence' | 'conclusion' | 'next_action';
+export type NodeKind = 'objective' | 'symptom' | 'hypothesis' | 'evidence' | 'conclusion' | 'next_action';
 
 export type HypothesisStatus =
   | 'pending'
@@ -118,6 +118,20 @@ export interface NodeStaleInfo {
   markedAt: Timestamp;
 }
 
+/**
+ * What the investigation is for: the goal a human wants met, with the
+ * conditions that mark it done and the constraints every proposal must keep.
+ * A root of the DAG like a symptom; design and selection investigations start
+ * here instead of from a symptom. Leads to hypotheses via `suggests` edges.
+ */
+export interface ObjectiveNode extends BaseNode {
+  kind: 'objective';
+  /** When the objective counts as met, as Markdown. */
+  doneWhen?: string;
+  /** Conditions every proposal must keep, one per item. */
+  constraints?: readonly string[];
+}
+
 export interface SymptomNode extends BaseNode {
   kind: 'symptom';
   severity?: Severity;
@@ -157,7 +171,7 @@ export interface NextActionNode extends BaseNode {
   status?: NextActionStatus;
 }
 
-export type GraphNode = SymptomNode | HypothesisNode | EvidenceNode | ConclusionNode | NextActionNode;
+export type GraphNode = ObjectiveNode | SymptomNode | HypothesisNode | EvidenceNode | ConclusionNode | NextActionNode;
 
 export interface GraphEdge {
   id: string;
@@ -179,7 +193,7 @@ export interface HypothesisGraph {
   version: number;
 }
 
-export const NODE_KINDS: readonly NodeKind[] = ['symptom', 'hypothesis', 'evidence', 'conclusion', 'next_action'];
+export const NODE_KINDS: readonly NodeKind[] = ['objective', 'symptom', 'hypothesis', 'evidence', 'conclusion', 'next_action'];
 
 export const CONCLUSION_POLARITIES: readonly ConclusionPolarity[] = ['positive', 'negative'];
 
@@ -214,6 +228,10 @@ export function isEvidentialRelation(relation: EdgeRelation): boolean {
 
 export function isHypothesis(node: GraphNode): node is HypothesisNode {
   return node.kind === 'hypothesis';
+}
+
+export function isObjective(node: GraphNode): node is ObjectiveNode {
+  return node.kind === 'objective';
 }
 
 export function isSymptom(node: GraphNode): node is SymptomNode {

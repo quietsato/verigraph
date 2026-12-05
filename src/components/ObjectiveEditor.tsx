@@ -1,0 +1,270 @@
+import { useId, useState, type KeyboardEvent } from 'react';
+import { Check, Pencil, Plus } from 'lucide-react';
+import type { ObjectiveDraft } from '../domain/graphStore';
+import type { ObjectiveNode } from '../domain/types';
+import { useI18n } from '../i18n/I18nContext';
+import { KIND_META } from './presentation';
+import { MarkdownSummary } from './MarkdownSummary';
+import { useNodeRefs } from './NodeRefContext';
+import { useNodePreview } from './NodePreviewPopover';
+
+
+export function draftOf(node: ObjectiveNode): ObjectiveDraft {
+  return {
+    title: node.title,
+    summary: node.summary ?? '',
+    doneWhen: node.doneWhen ?? '',
+    constraints: [...(node.constraints ?? [])],
+  };
+}
+
+/** One constraint per non-blank line. */
+export function parseConstraints(text: string): string[] {
+  return text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+/** True for the platform's submit chord: Cmd+Enter on macOS, Ctrl+Enter elsewhere. */
+export function isSubmitChord(e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'nativeEvent'>): boolean {
+  return e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing;
+}
+
+/** Add or edit form. Cmd/Ctrl+Enter submits from any field, Esc cancels. */
+export function ObjectiveForm({
+  initial,
+  onSubmit,
+  onCancel,
+}: {
+  initial?: ObjectiveDraft;
+  onSubmit: (draft: ObjectiveDraft) => Promise<boolean>;
+  onCancel: () => void;
+}) {
+  const { t } = useI18n();
+  const id = useId();
+  const [title, setTitle] = useState(initial?.title ?? '');
+  const [doneWhen, setDoneWhen] = useState(initial?.doneWhen ?? '');
+  const [constraints, setConstraints] = useState((initial?.constraints ?? []).join('\n'));
+  const [summary, setSummary] = useState(initial?.summary ?? '');
+  const [busy, setBusy] = useState(false);
+  const canSubmit = title.trim().length > 0 && !busy;
+
+  const submit = () => {
+    if (!canSubmit) return;
+    setBusy(true);
+    void onSubmit({
+      title: title.trim(),
+      summary: summary.trim(),
+      doneWhen: doneWhen.trim(),
+      constraints: parseConstraints(constraints),
+    })
+      .then((ok) => {
+        if (ok) onCancel();
+      })
+      .finally(() => setBusy(false));
+  };
+
+  return (
+    <form
+      className="objective-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        submit();
+      }}
+      onKeyDown={(e) => {
+        if (isSubmitChord(e)) {
+          e.preventDefault();
+          submit();
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          onCancel();
+        }
+      }}
+    >
+      <label className="objective-field" htmlFor={`${id}-title`}>
+        {t.objective.title}
+      </label>
+      <input
+        id={`${id}-title`}
+        className="objective-input"
+        placeholder={t.objective.titlePlaceholder}
+        value={title}
+        onChange={(e) => setTitle(e.target.value)}
+        autoFocus
+        required
+      />
+      <label className="objective-field" htmlFor={`${id}-done`}>
+        {t.objective.doneWhen}
+      </label>
+      <textarea
+        id={`${id}-done`}
+        className="objective-input"
+        placeholder={t.objective.doneWhenPlaceholder}
+        rows={2}
+        value={doneWhen}
+        onChange={(e) => setDoneWhen(e.target.value)}
+      />
+      <label className="objective-field" htmlFor={`${id}-constraints`}>
+        {t.objective.constraints}
+      </label>
+      <textarea
+        id={`${id}-constraints`}
+        className="objective-input"
+        placeholder={t.objective.constraintsPlaceholder}
+        rows={3}
+        value={constraints}
+        onChange={(e) => setConstraints(e.target.value)}
+      />
+      <label className="objective-field" htmlFor={`${id}-summary`}>
+        {t.objective.background}
+      </label>
+      <textarea
+        id={`${id}-summary`}
+        className="objective-input"
+        placeholder={t.objective.backgroundPlaceholder}
+        rows={3}
+        value={summary}
+        onChange={(e) => setSummary(e.target.value)}
+      />
+      <div className="awaiting-banner-foot">
+        <span className="objective-hint">{t.objective.submitHint}</span>
+        <span className="dag-node-spacer" />
+        <button type="button" className="awaiting-secondary" disabled={busy} onClick={onCancel}>
+          {t.objective.cancel}
+        </button>
+        <button type="submit" className="awaiting-resolve" disabled={!canSubmit}>
+          <Check size={12} aria-hidden />
+          {initial ? t.objective.save : t.objective.create}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** Done-when and constraints of one objective, shared by the overview and the node details. */
+export function ObjectiveTerms({ node }: { node: ObjectiveNode }) {
+  const { t } = useI18n();
+  return (
+    <>
+      {node.doneWhen && (
+        <div className="objective-term">
+          <span className="objective-field">{t.objective.doneWhen}</span>
+          <MarkdownSummary text={node.doneWhen} variant="compact" placement="left" />
+        </div>
+      )}
+      {node.constraints && node.constraints.length > 0 && (
+        <div className="objective-term">
+          <span className="objective-field">{t.objective.constraints}</span>
+          <ul className="objective-constraints">
+            {node.constraints.map((c, i) => (
+              <li key={i}>{c}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </>
+  );
+}
+
+/**
+ * Overview section pinned above everything else: what the investigation is
+ * for. Shown even with no objective yet when the user can add one.
+ */
+export function Objectives({
+  nodes,
+  visibleIds,
+  onAdd,
+}: {
+  nodes: readonly ObjectiveNode[];
+  visibleIds: ReadonlySet<string>;
+  onAdd?: (draft: ObjectiveDraft) => Promise<boolean>;
+}) {
+  const { t } = useI18n();
+  const [adding, setAdding] = useState(false);
+  if (nodes.length === 0 && !onAdd) return null;
+  const Icon = KIND_META.objective.icon;
+  return (
+    <section className="key-objectives" aria-label={t.objective.sectionTitle}>
+      <h3 className="panel-eyebrow">
+        <Icon size={11} />
+        {t.objective.sectionTitle}
+      </h3>
+      {nodes.length > 0 ? (
+        <ol className="key-objective-list">
+          {nodes.map((node) => (
+            <li key={node.id}>
+              <ObjectiveRow node={node} hidden={!visibleIds.has(node.id)} />
+            </li>
+          ))}
+        </ol>
+      ) : (
+        !adding && <p className="objective-empty">{t.objective.emptyHint}</p>
+      )}
+      {onAdd &&
+        (adding ? (
+          <ObjectiveForm onSubmit={onAdd} onCancel={() => setAdding(false)} />
+        ) : (
+          <button type="button" className="objective-add" onClick={() => setAdding(true)}>
+            <Plus size={12} aria-hidden />
+            {t.objective.add}
+          </button>
+        ))}
+    </section>
+  );
+}
+
+function ObjectiveRow({ node, hidden }: { node: ObjectiveNode; hidden: boolean }) {
+  const { jumpTo } = useNodeRefs();
+  const { triggerProps, popover, close } = useNodePreview(node.id, 'left');
+  return (
+    <div className={`key-objective${hidden ? ' is-hidden' : ''}`}>
+      <button
+        type="button"
+        className="key-objective-head"
+        onClick={() => {
+          close();
+          jumpTo(node.id);
+        }}
+        {...triggerProps}
+      >
+        <span className="node-ref-tag variant-inline kind-objective">{node.id}</span>
+        <span className="key-objective-title">{node.title}</span>
+      </button>
+      {popover}
+      <ObjectiveTerms node={node} />
+    </div>
+  );
+}
+
+/** Node-details block for an objective: its terms, and the edit form when the user may edit. */
+export function ObjectiveDetails({
+  node,
+  onUpdate,
+}: {
+  node: ObjectiveNode;
+  onUpdate?: (nodeId: string, draft: ObjectiveDraft) => Promise<boolean>;
+}) {
+  const { t } = useI18n();
+  const [editing, setEditing] = useState(false);
+  if (editing && onUpdate) {
+    return (
+      <ObjectiveForm
+        initial={draftOf(node)}
+        onSubmit={(draft) => onUpdate(node.id, draft)}
+        onCancel={() => setEditing(false)}
+      />
+    );
+  }
+  return (
+    <div className="objective-details">
+      <ObjectiveTerms node={node} />
+      {onUpdate && (
+        <button type="button" className="objective-add" onClick={() => setEditing(true)}>
+          <Pencil size={12} aria-hidden />
+          {t.objective.edit}
+        </button>
+      )}
+    </div>
+  );
+}

@@ -107,6 +107,7 @@ describe('messages', () => {
       proposes: '提案',
     });
     expect(MESSAGES.ja.kind).toEqual({
+      objective: '目的',
       symptom: '事象',
       hypothesis: '仮説',
       evidence: '証拠',

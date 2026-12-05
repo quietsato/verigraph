@@ -287,7 +287,7 @@ describe('conclusion nodes and concludes edges', () => {
   }
 
   it('registers the kind and relation, and keeps concludes non-evidential', () => {
-    expect(NODE_KINDS).toEqual(['symptom', 'hypothesis', 'evidence', 'conclusion', 'next_action']);
+    expect(NODE_KINDS).toEqual(['objective', 'symptom', 'hypothesis', 'evidence', 'conclusion', 'next_action']);
     expect(EDGE_RELATIONS).toEqual(['suggests', 'derives', 'supports', 'refutes', 'concludes', 'proposes']);
     expect(isEvidentialRelation('concludes')).toBe(false);
     expect(isConclusion(node('C1', 'conclusion'))).toBe(true);

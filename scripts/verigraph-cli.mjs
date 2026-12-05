@@ -19,13 +19,16 @@ or the default investigation when neither is set):
   get                                   Print the current graph
   reset          [--force]              Clear the graph. Refused while other sessions are active
                                         unless --force (only with the owner's consent).
+  add-objective  --title T [--id O1] [--done-when ..] [--constraint ..]...
+                 [--summary ..] [--detail ..] [--ref ..]...
+                 (the goal of the investigation; --constraint repeats, one condition each)
   add-symptom    --title T [--id S1] [--severity low|medium|high|critical]
                  [--source ..] [--summary ..] [--detail ..] [--ref ..]...
   add-hypothesis --title T [--id H1] [--status pending|investigating|validated|invalidated|inconclusive]
                  [--summary ..] [--detail ..] [--ref ..]...
                  [--risk]   (frames an adverse risk, e.g. a PR review or security concern:
                              shown as RISK, red once validated)
-                 [--from S1:suggests,H1:derives]   (relation defaults: S* -> suggests, H* -> derives)
+                 [--from S1:suggests,H1:derives]   (relation defaults: O*/S* -> suggests, H* -> derives)
   add-evidence   --title T [--id E1] [--source ..] [--summary ..] [--detail ..]
                  [--supports H1,H5,A1] [--refutes H2] [--ref ..]...
   add-conclusion --title T [--id C1] [--summary ..] [--detail ..] [--ref ..]...
@@ -44,11 +47,12 @@ or the default investigation when neither is set):
                  [--severity ..] [--source ..] [--polarity positive|negative] [--ref ..]...
                  [--status pending|in_progress|finished|obsolete]   (next actions only)
                  [--risk | --no-risk]   (hypotheses only: mark or unmark as a RISK)
+                 [--done-when ..] [--constraint ..]...   (objectives only; constraints replace the list)
                  [--expected-version N]
   link           --source S1 --target H1 [--relation suggests|derives|supports|refutes|concludes|proposes]
                  [--label ..] [--edge-id ..] [--expected-version N]
                  (--from / --to are aliases of --source / --target. Without --relation it is
-                 inferred from the ids: S* -> H* suggests, H* -> H* derives, H* -> C* concludes,
+                 inferred from the ids: O*/S* -> H* suggests, H* -> H* derives, H* -> C* concludes,
                  C* -> A* and H* -> A* proposes)
   unlink         --id <edgeId> [--expected-version N]
   clear-stale    --id <nodeId> [--expected-version N]
@@ -135,6 +139,11 @@ const COMMANDS = {
   },
   get: { flags: [], method: 'GET', path: () => '' },
   reset: { flags: ['force'], method: 'POST', path: () => '/reset' },
+  'add-objective': {
+    flags: ['id', 'title', 'done-when', 'constraint', 'summary', 'detail', 'ref'],
+    method: 'POST',
+    path: () => '/objectives',
+  },
   'add-symptom': {
     flags: ['id', 'title', 'severity', 'source', 'summary', 'detail', 'ref'],
     method: 'POST',
@@ -166,7 +175,7 @@ const COMMANDS = {
     path: (b) => `/hypotheses/${encodeURIComponent(take(b, 'id'))}/status`,
   },
   'update-node': {
-    flags: ['id', 'title', 'summary', 'detail', 'risk', 'no-risk', 'severity', 'source', 'polarity', 'status', 'ref', 'expected-version'],
+    flags: ['id', 'title', 'summary', 'detail', 'done-when', 'constraint', 'risk', 'no-risk', 'severity', 'source', 'polarity', 'status', 'ref', 'expected-version'],
     method: 'PATCH',
     path: (b) => `/nodes/${encodeURIComponent(take(b, 'id'))}`,
   },
@@ -207,7 +216,7 @@ const COMMANDS = {
 const ALIASES = { conclusion: 'add-conclusion', 'next-action': 'add-next-action', action: 'add-next-action' };
 
 /** Flags that may be given more than once; their values are collected into an array. */
-const REPEATABLE = new Set(['ref', 'option']);
+const REPEATABLE = new Set(['ref', 'option', 'constraint']);
 /** Flags that take no value. */
 const BOOLEAN = new Set(['force', 'risk', 'no-risk']);
 /** Flags accepted by every command; they select the target, not the body. */
@@ -280,7 +289,7 @@ const splitList = (value) =>
 function parseFrom(value) {
   return splitList(value).map((entry) => {
     const [fromNodeId, explicit] = entry.split(':');
-    const relation = explicit || (/^S/i.test(fromNodeId) ? 'suggests' : /^H/i.test(fromNodeId) ? 'derives' : '');
+    const relation = explicit || (/^[OS]/i.test(fromNodeId) ? 'suggests' : /^H/i.test(fromNodeId) ? 'derives' : '');
     if (!relation) throw new UsageError(`--from ${entry}: add ":suggests" or ":derives"`);
     return { fromNodeId, relation };
   });
@@ -302,8 +311,8 @@ function parseLabeledFrom(value, expected) {
 
 /** Relation implied by the id prefixes of a link, or undefined when ambiguous (e.g. evidence). */
 function inferRelation(source, target) {
-  const kind = (id) => (typeof id === 'string' ? (/^([SHECA])\d/i.exec(id)?.[1].toUpperCase() ?? '') : '');
-  return { 'S>H': 'suggests', 'H>H': 'derives', 'H>C': 'concludes', 'C>A': 'proposes', 'H>A': 'proposes' }[
+  const kind = (id) => (typeof id === 'string' ? (/^([OSHECA])\d/i.exec(id)?.[1].toUpperCase() ?? '') : '');
+  return { 'O>H': 'suggests', 'S>H': 'suggests', 'H>H': 'derives', 'H>C': 'concludes', 'C>A': 'proposes', 'H>A': 'proposes' }[
     `${kind(source)}>${kind(target)}`
   ];
 }
@@ -346,6 +355,8 @@ function buildBody(command, flags) {
       body.links = [...(body.links ?? []), ...links];
     }
     else if (name === 'ref') body.references = [...(body.references ?? []), ...value.map(parseRef)];
+    else if (name === 'constraint') body.constraints = [...(body.constraints ?? []), ...value];
+    else if (name === 'done-when') body.doneWhen = value;
     else if (name === 'option') body.options = [...(body.options ?? []), ...value];
     else if (name === 'supports' || name === 'refutes') {
       body.evaluations = [...(body.evaluations ?? []), ...splitList(value).map((targetId) => ({ targetId, relation: name }))];
@@ -354,7 +365,7 @@ function buildBody(command, flags) {
   }
   if (command === 'link' && body.relation === undefined) {
     const relation = inferRelation(body.source, body.target);
-    if (!relation) throw new UsageError('--relation is required unless it can be inferred (S* -> H*, H* -> H*, H* -> C*, C* -> A*, H* -> A*)');
+    if (!relation) throw new UsageError('--relation is required unless it can be inferred (O*/S* -> H*, H* -> H*, H* -> C*, C* -> A*, H* -> A*)');
     body.relation = relation;
   }
   return body;

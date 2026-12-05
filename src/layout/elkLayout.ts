@@ -11,6 +11,7 @@ export type { LayoutDirection };
  * wrapping. `estimateNodeSize` scales these with the user's font scale.
  */
 export const NODE_SIZE: Record<NodeKind, { width: number; height: number }> = {
+  objective: { width: 356, height: 132 },
   symptom: { width: 356, height: 132 },
   hypothesis: { width: 384, height: 140 },
   evidence: { width: 364, height: 130 },
