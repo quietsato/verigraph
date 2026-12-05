@@ -604,6 +604,9 @@ function Workbench() {
           connection={connection}
           sessionCount={investigation ? investigation.activeSessions.length : 0}
           onJump={jumpToNode}
+          projects={workspaces.snapshot?.projects ?? []}
+          target={workspaces.target}
+          onSelect={workspaces.actions.select}
         />
       )}
 

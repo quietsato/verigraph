@@ -180,6 +180,9 @@ export interface Messages {
     empty: string;
     recent: string;
     reason: Record<FocusReason, string>;
+    /** Heading of the other investigations waiting on someone, shown above the card. */
+    waiting: string;
+    moreWaiting: (n: number) => string;
   };
   sessions: {
     count: (n: number) => string;
@@ -438,6 +441,9 @@ export interface Messages {
     answeredBadge: string;
     /** Pill for an investigation whose answers the agent has yet to pick up, with the time since the last one. */
     agentTurnFor: (elapsed: string) => string;
+    /** Pill for an open investigation nobody has written to for a while, with no agent at work and nothing asked. */
+    stalledFor: (elapsed: string) => string;
+    stalledSectionTitle: string;
     answeredBannerTitle: string;
     answeredSectionTitle: string;
     answerLabel: string;
@@ -642,6 +648,8 @@ const en: Messages = {
     empty: 'No nodes yet',
     recent: 'Recent events',
     reason: { human: 'Waiting on you', alert: 'Needs a look', milestone: 'Milestone', latest: 'Latest' },
+    waiting: 'Other investigations not moving',
+    moreWaiting: (n) => `${n} more`,
   },
   sessions: {
     count: (n) => `${n} ${n === 1 ? 'session' : 'sessions'}`,
@@ -920,6 +928,8 @@ const en: Messages = {
     requestedBy: (who) => `Asked by ${who}`,
     answeredBadge: "Agent's turn",
     agentTurnFor: (elapsed) => `Waiting on agent (${elapsed})`,
+    stalledFor: (elapsed) => `Stopped (${elapsed})`,
+    stalledSectionTitle: 'Stopped',
     answeredBannerTitle: 'Waiting on agent',
     answeredSectionTitle: 'Waiting on agent',
     answerLabel: 'Your answer',
@@ -1110,6 +1120,8 @@ const ja: Messages = {
     empty: 'ノードはまだありません',
     recent: '直近のイベント',
     reason: { human: 'あなたの対応待ち', alert: '要確認', milestone: '進展', latest: '最新' },
+    waiting: '進んでいないほかの調査',
+    moreWaiting: (n) => `ほか ${n} 件`,
   },
   sessions: {
     count: (n) => `${n} セッション`,
@@ -1388,6 +1400,8 @@ const ja: Messages = {
     requestedBy: (who) => `依頼元: ${who}`,
     answeredBadge: 'エージェント待ち',
     agentTurnFor: (elapsed) => `エージェント待ち (${elapsed})`,
+    stalledFor: (elapsed) => `停止 (${elapsed})`,
+    stalledSectionTitle: '止まっている調査',
     answeredBannerTitle: 'エージェントの処理待ち',
     answeredSectionTitle: 'エージェント待ち',
     answerLabel: 'あなたの回答',

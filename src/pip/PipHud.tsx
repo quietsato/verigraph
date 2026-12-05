@@ -5,8 +5,11 @@ import { isStaleMarkEvent, type GraphEvent } from '../domain/events.ts';
 import { HYPOTHESIS_STATUSES, isAwaitingHuman, isNodeStale, nextActionStatus, type GraphNode, type HypothesisGraph } from '../domain/types.ts';
 import type { EvidenceCounts, GraphStats } from '../graph/filter.ts';
 import { summarizeEvent, formatEventTime } from '../components/eventSummary.ts';
+import { listWaiting, type WaitingInvestigation } from '../domain/waiting.ts';
+import type { ProjectSummary } from '../domain/workspace.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
-import { formatRelativeTime } from '../i18n/relativeTime.ts';
+import { formatElapsed, formatRelativeTime } from '../i18n/relativeTime.ts';
+import type { WorkspaceTarget } from '../sse/workspaceTarget.ts';
 import type { StreamConnection } from '../sse/useGraphStream.ts';
 import { useTheme } from '../theme/ThemeContext.tsx';
 import { applyDocumentTheme } from '../theme/theme.ts';
@@ -22,6 +25,8 @@ const TONE: Record<StreamConnection, string> = {
 };
 
 const RECENT_ROWS = 3;
+/** Rows of other waiting investigations; the rest fold into "N more" so the card keeps its room. */
+const WAITING_ROWS = 4;
 
 interface PipHudProps {
   pipWindow: Window;
@@ -33,6 +38,10 @@ interface PipHudProps {
   connection: StreamConnection;
   sessionCount: number;
   onJump: (nodeId: string) => void;
+  /** Every project, to list the other investigations that wait on someone or have stalled. */
+  projects: readonly ProjectSummary[];
+  target: WorkspaceTarget | null;
+  onSelect: (target: WorkspaceTarget) => void;
 }
 
 /** Newest write to the graph: the agent is likely stalled when this grows old. */
@@ -47,7 +56,20 @@ function lastWriteAt(graph: HypothesisGraph): string | null {
  * Glanceable status card rendered into the Document PiP window: is the
  * investigation moving, where does it stand, and what deserves a look.
  */
-export function PipHud({ pipWindow, title, graph, stats, evidenceCounts, events, connection, sessionCount, onJump }: PipHudProps) {
+export function PipHud({
+  pipWindow,
+  title,
+  graph,
+  stats,
+  evidenceCounts,
+  events,
+  connection,
+  sessionCount,
+  onJump,
+  projects,
+  target,
+  onSelect,
+}: PipHudProps) {
   const { t, locale, content } = useI18n();
   const { theme } = useTheme();
 
@@ -74,6 +96,10 @@ export function PipHud({ pipWindow, title, graph, stats, evidenceCounts, events,
   // A stale mark is a side effect of the write that caused it, as in follow-latest.
   const recent = events.filter((e) => e.type !== 'snapshot' && !isStaleMarkEvent(e)).slice(0, RECENT_ROWS);
 
+  const waiting = listWaiting(projects, now).filter(
+    (w) => !(w.projectId === target?.projectId && w.investigation.id === target.investigationId),
+  );
+
   // A click inside PiP carries user activation to the opener, so it may take focus.
   const jump = (id: string) => {
     window.focus();
@@ -82,6 +108,27 @@ export function PipHud({ pipWindow, title, graph, stats, evidenceCounts, events,
 
   return createPortal(
     <div className="pip-hud">
+      {waiting.length > 0 && (
+        <section className="pip-waiting" aria-label={t.pip.waiting}>
+          <ul>
+            {waiting.slice(0, WAITING_ROWS).map((w) => (
+              <li key={`${w.projectId}/${w.investigation.id}`}>
+                <button
+                  type="button"
+                  className={`pip-waiting-row is-${w.kind}`}
+                  onClick={() => onSelect({ projectId: w.projectId, investigationId: w.investigation.id })}
+                >
+                  <span className="pip-waiting-name">
+                    <span className="pip-waiting-project">{w.projectName}</span> {content(w.investigation.title)}
+                  </span>
+                  <span className="pip-waiting-state">{waitLabel(w, t, locale, now)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {waiting.length > WAITING_ROWS && <span className="pip-waiting-more">{t.pip.moreWaiting(waiting.length - WAITING_ROWS)}</span>}
+        </section>
+      )}
       <header className="pip-head">
         <span className={`conn-dot tone-${TONE[connection]}`} title={t.stream.connection[connection]} aria-hidden />
         <span className="pip-title" title={title}>
@@ -154,6 +201,12 @@ export function PipHud({ pipWindow, title, graph, stats, evidenceCounts, events,
 }
 
 type Messages = ReturnType<typeof useI18n>['t'];
+
+function waitLabel(w: WaitingInvestigation, t: Messages, locale: ReturnType<typeof useI18n>['locale'], now: number): string {
+  if (w.kind === 'human') return t.awaitingHuman.count(w.investigation.awaitingHumanCount ?? 0);
+  const elapsed = formatElapsed(w.since, locale, Math.max(now, Date.parse(w.since)));
+  return w.kind === 'agent' ? t.awaitingHuman.agentTurnFor(elapsed) : t.awaitingHuman.stalledFor(elapsed);
+}
 
 function kindLabel(node: GraphNode, t: Messages): string {
   return node.kind === 'hypothesis' && node.risk ? t.riskLabel : t.kind[node.kind];
