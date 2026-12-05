@@ -206,6 +206,34 @@ body.is-resizing-panel * {
   -webkit-user-select: none !important;
 }
 
+/*
+  UI chrome (kind labels, headings, counts, toolbars, placeholders) stays out of text selection, so
+  selecting across the inspector or a preview copies only the node's content. Node IDs stay
+  selectable because they are how nodes are referenced elsewhere.
+*/
+.panel-tabs,
+.kind-label,
+.inspector-time,
+.stale-pill,
+.actor-chip,
+.panel-eyebrow,
+.section-title,
+.conclusion-label,
+.muted-note,
+.detail-empty,
+.ref-empty,
+.md-code-toolbar,
+.inspector-evidence-relation,
+.inspector-evidence-detail-summary,
+.related-nodes-count,
+.related-group-label,
+.node-preview-hint,
+.event-log-title,
+.event-log-empty {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 @media (max-width: 820px) {
   .app-main {
     flex-direction: column;
