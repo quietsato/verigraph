@@ -73,6 +73,7 @@ export interface Messages {
     collapseProject: (name: string) => string;
     breadcrumbOpenSidebar: (project: string, investigation: string) => string;
     breadcrumbShowInSidebar: (project: string, investigation: string) => string;
+    copyIds: string;
     sortLabel: string;
     sortOrder: Record<'updated' | 'name' | 'created', string>;
     groupByProject: string;
@@ -422,6 +423,7 @@ const en: Messages = {
     collapseProject: (name) => `Collapse project “${name}”`,
     breadcrumbOpenSidebar: (project, investigation) => `${project} / ${investigation} · click to open the project sidebar`,
     breadcrumbShowInSidebar: (project, investigation) => `${project} / ${investigation} · click to show it in the sidebar`,
+    copyIds: 'Copy the project and investigation ids',
     sortLabel: 'Sort',
     sortOrder: { updated: 'Updated', name: 'Name', created: 'Created' },
     groupByProject: 'Group by project',
@@ -782,6 +784,7 @@ const ja: Messages = {
     collapseProject: (name) => `プロジェクト「${name}」を折りたたむ`,
     breadcrumbOpenSidebar: (project, investigation) => `${project} / ${investigation} · クリックでサイドバーを開く`,
     breadcrumbShowInSidebar: (project, investigation) => `${project} / ${investigation} · クリックでサイドバー内の位置を表示`,
+    copyIds: 'プロジェクトと調査の ID をコピー',
     sortLabel: '並び替え',
     sortOrder: { updated: '更新順', name: '名前順', created: '作成順' },
     groupByProject: 'プロジェクトごとにまとめる',

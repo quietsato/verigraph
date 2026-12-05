@@ -4324,6 +4324,10 @@ li:first-child > .event-row {
   border-color: var(--line);
 }
 
+.ws-copy-ids {
+  flex: none;
+}
+
 .ws-project-name {
   flex: 0 1 auto;
   max-width: 180px;
@@ -5160,7 +5164,8 @@ body.is-resizing-panel .ws-sidebar {
   min-width: 0;
 }
 
-.actor-resume-copy {
+.actor-resume-copy,
+.ws-copy-ids {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -5176,7 +5181,10 @@ body.is-resizing-panel .ws-sidebar {
 
 .actor-resume-copy:hover,
 .actor-resume-copy:focus-visible,
-.actor-resume-copy.is-copied {
+.actor-resume-copy.is-copied,
+.ws-copy-ids:hover,
+.ws-copy-ids:focus-visible,
+.ws-copy-ids.is-copied {
   color: var(--text-1);
   border-color: var(--line);
 }

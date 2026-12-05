@@ -1,3 +1,5 @@
+import { Check, Copy } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { useI18n } from '../i18n/I18nContext';
 import type { WorkspacesResult } from '../sse/useWorkspaces';
 import { WORKSPACE_SIDEBAR_ID } from './WorkspaceSidebar';
@@ -26,25 +28,62 @@ export function WorkspaceBreadcrumb({
     : projectName;
 
   return (
+    <>
+      <button
+        type="button"
+        className="ws-breadcrumb"
+        title={title}
+        aria-label={title}
+        aria-controls={WORKSPACE_SIDEBAR_ID}
+        aria-expanded={sidebarOpen}
+        onClick={onActivate}
+      >
+        {investigation && <span className={`inv-status-dot inv-status-${investigation.status}`} aria-hidden />}
+        <span className="ws-project-name">{projectName}</span>
+        {investigation && (
+          <>
+            <span className="ws-slash" aria-hidden>
+              /
+            </span>
+            <span className="ws-investigation-title">{investigationTitle}</span>
+          </>
+        )}
+      </button>
+      {project && investigation && <CopyIdsButton projectId={project.id} investigationId={investigation.id} />}
+    </>
+  );
+}
+
+/** Copies both ids, since agents and the CLI need the pair to address an investigation. */
+function CopyIdsButton({ projectId, investigationId }: { projectId: string; investigationId: string }) {
+  const { t } = useI18n();
+  const [copied, setCopied] = useState(false);
+  const text = `projectId: ${projectId}, investigationId: ${investigationId}`;
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 1500);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+    } catch {
+      // Clipboard can be unavailable (insecure context); fail quietly.
+    }
+  };
+
+  return (
     <button
       type="button"
-      className="ws-breadcrumb"
-      title={title}
-      aria-label={title}
-      aria-controls={WORKSPACE_SIDEBAR_ID}
-      aria-expanded={sidebarOpen}
-      onClick={onActivate}
+      className={`ws-copy-ids ${copied ? 'is-copied' : ''}`}
+      onClick={() => void copy()}
+      aria-label={t.workspace.copyIds}
+      title={copied ? t.inspector.resumeCopied : text}
     >
-      {investigation && <span className={`inv-status-dot inv-status-${investigation.status}`} aria-hidden />}
-      <span className="ws-project-name">{projectName}</span>
-      {investigation && (
-        <>
-          <span className="ws-slash" aria-hidden>
-            /
-          </span>
-          <span className="ws-investigation-title">{investigationTitle}</span>
-        </>
-      )}
+      {copied ? <Check size={12} aria-hidden /> : <Copy size={12} aria-hidden />}
     </button>
   );
 }
