@@ -1,7 +1,8 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, Copy, ImageOff, X } from 'lucide-react';
+import { Check, Copy, ImageOff, WrapText, X } from 'lucide-react';
 import { useMessages } from '../i18n/I18nContext';
+import { useCodeWrap } from './CodeWrapContext';
 import type { Messages } from '../i18n/messages';
 import type { PreviewPlacement } from './NodePreviewPopover';
 import { NodeRefText } from './RichNodeText';
@@ -165,6 +166,10 @@ function ImageLightbox({
 
 function CodeBlock({ lang, text, messages }: { lang: string; text: string; messages: Messages['markdown'] }) {
   const [copied, setCopied] = useState(false);
+  const { codeWrap } = useCodeWrap();
+  // null follows the global default; a local toggle pins this block only.
+  const [wrapOverride, setWrapOverride] = useState<boolean | null>(null);
+  const wrap = wrapOverride ?? codeWrap;
 
   useEffect(() => {
     if (!copied) return;
@@ -182,9 +187,19 @@ function CodeBlock({ lang, text, messages }: { lang: string; text: string; messa
   };
 
   return (
-    <div className="md-code" data-lang={lang || undefined}>
+    <div className={`md-code ${wrap ? 'is-wrap' : 'is-nowrap'}`} data-lang={lang || undefined}>
       <div className="md-code-toolbar">
         {lang && <span className="md-code-lang">{lang}</span>}
+        <button
+          type="button"
+          className="md-code-wrap"
+          onClick={() => setWrapOverride(!wrap)}
+          aria-pressed={wrap}
+          aria-label={messages.wrapCode}
+          title={messages.wrapCode}
+        >
+          <WrapText size={11} aria-hidden />
+        </button>
         <button
           type="button"
           className={`md-code-copy ${copied ? 'is-copied' : ''}`}

@@ -121,6 +121,7 @@ export interface Messages {
     direction: Record<LayoutDirection, string>;
     canvasHoverPreviewLabel: string;
     followLatestLabel: string;
+    codeWrapLabel: string;
     toggle: Record<'on' | 'off', string>;
   };
   /** Auto-follow of the most recently updated node, shared by the header and canvas toggles. */
@@ -275,6 +276,7 @@ export interface Messages {
     copyCode: string;
     copied: string;
     copyCodeLabel: (lang: string) => string;
+    wrapCode: string;
     imagePlaceholder: (alt: string) => string;
     imageUntitled: string;
     zoomImage: string;
@@ -466,6 +468,7 @@ const en: Messages = {
     direction: { RIGHT: 'Left → Right (LR)', DOWN: 'Top → Bottom (TB)' },
     canvasHoverPreviewLabel: 'Card hover preview',
     followLatestLabel: 'Auto-focus latest updated node',
+    codeWrapLabel: 'Wrap code blocks',
     toggle: { off: 'Off', on: 'On' },
   },
   follow: {
@@ -641,6 +644,7 @@ const en: Messages = {
     copyCode: 'Copy',
     copied: 'Copied',
     copyCodeLabel: (lang) => (lang ? `Copy ${lang} code` : 'Copy code'),
+    wrapCode: 'Wrap long lines',
     imagePlaceholder: (alt) => `[Image: ${alt}]`,
     imageUntitled: 'untitled',
     zoomImage: 'Enlarge image',
@@ -824,6 +828,7 @@ const ja: Messages = {
     direction: { RIGHT: '横方向 (LR)', DOWN: '縦方向 (TB)' },
     canvasHoverPreviewLabel: 'カードのホバープレビュー',
     followLatestLabel: '直近更新ノードへの自動フォーカス',
+    codeWrapLabel: 'コードブロックの折り返し',
     toggle: { off: 'オフ', on: 'オン' },
   },
   follow: {
@@ -999,6 +1004,7 @@ const ja: Messages = {
     copyCode: 'コピー',
     copied: 'コピー済み',
     copyCodeLabel: (lang) => (lang ? `${lang} のコードをコピー` : 'コードをコピー'),
+    wrapCode: '長い行を折り返す',
     imagePlaceholder: (alt) => `[画像: ${alt}]`,
     imageUntitled: '無題',
     zoomImage: '画像を拡大表示',

@@ -3002,8 +3002,6 @@ body.is-resizing-panel * {
   font-size: 0.84375rem;
   line-height: 1.55;
   color: var(--text-1);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
   background: var(--bg-recessed);
   border: 1px solid var(--line-control);
   border-radius: var(--radius);
@@ -5488,6 +5486,67 @@ body.is-resizing-panel .ws-sidebar {
   }
 }
 
+/* Line wrapping: the global default from Settings, or the block's own toggle. */
+.md-code.is-wrap .md-code-block {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.md-code.is-nowrap .md-code-block {
+  overflow-x: auto;
+  white-space: pre;
+  overflow-wrap: normal;
+}
+
+.md-code-wrap {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  min-height: 20px;
+  margin-left: auto;
+  padding: 0;
+  color: var(--text-3);
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: auto;
+  transition: opacity 120ms, color 120ms, border-color 120ms;
+}
+
+/* The wrap toggle takes the auto margin so both buttons sit together on the right. */
+.md-code-wrap + .md-code-copy {
+  margin-left: 0;
+}
+
+.md-code:hover .md-code-wrap,
+.md-code:focus-within .md-code-wrap {
+  opacity: 1;
+}
+
+.md-code-wrap:hover {
+  color: var(--text-0);
+  border-color: var(--line-strong);
+}
+
+.md-code-wrap[aria-pressed='true'] {
+  color: var(--text-0);
+  background: var(--bg-active);
+  border-color: var(--line-strong);
+}
+
+.md-code-wrap:focus-visible {
+  outline: 1px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+@media (hover: none) {
+  .md-code-wrap {
+    opacity: 1;
+  }
+}
+
 .md-summary .md-figure {
   display: flex;
   flex-direction: column;
@@ -5661,12 +5720,10 @@ body.is-resizing-panel .ws-sidebar {
   margin: 0;
 }
 
-/* Logs and query output keep their column alignment; long lines scroll instead of wrapping. */
+/* Long logs and query output scroll inside a bounded box. */
 .detail-text .md-code-block {
   max-height: 360px;
   overflow: auto;
-  white-space: pre;
-  overflow-wrap: normal;
 }
 
 /* ── Inline rename (node titles, project names, investigation titles) ───── */

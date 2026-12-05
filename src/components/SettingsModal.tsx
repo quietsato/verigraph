@@ -14,6 +14,7 @@ import {
 } from '../layout/panelPrefs';
 import { useTheme } from '../theme/ThemeContext';
 import type { Theme } from '../theme/theme';
+import { useCodeWrap } from './CodeWrapContext';
 import { StatusBadge } from './DagNode';
 
 const THEMES: readonly Theme[] = ['dark', 'light'];
@@ -198,6 +199,7 @@ export function SettingsModal({
             </SegmentButton>
           </SettingRow>
           <FollowLatestSettingRow enabled={followLatest} onChange={onFollowLatestChange} />
+          <CodeWrapSettingRow />
         </section>
       </div>
     </div>,
@@ -215,6 +217,23 @@ export function FollowLatestSettingRow({ enabled, onChange }: { enabled: boolean
         {s.toggle.off}
       </SegmentButton>
       <SegmentButton on={enabled} onClick={() => onChange(true)}>
+        {s.toggle.on}
+      </SegmentButton>
+    </SettingRow>
+  );
+}
+
+/** Off / on switch for the default line wrapping of markdown code blocks. */
+function CodeWrapSettingRow() {
+  const { t } = useI18n();
+  const { codeWrap, setCodeWrap } = useCodeWrap();
+  const s = t.settings;
+  return (
+    <SettingRow label={s.codeWrapLabel}>
+      <SegmentButton on={!codeWrap} onClick={() => setCodeWrap(false)}>
+        {s.toggle.off}
+      </SegmentButton>
+      <SegmentButton on={codeWrap} onClick={() => setCodeWrap(true)}>
         {s.toggle.on}
       </SegmentButton>
     </SettingRow>
