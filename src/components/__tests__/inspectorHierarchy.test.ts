@@ -96,6 +96,13 @@ function render(selectedId: string | null, extra: Record<string, unknown> = {}, 
     onResetHeight: () => {},
     floatRect: { x: 0, y: 0, width: 400, height: 500 },
     onFloatRectChange: () => {},
+    detailsSplit: 0.4,
+    onDetailsSplitChange: () => {},
+    onResetDetailsSplit: () => {},
+    detailsLayout: 'split',
+    onDetailsLayoutChange: () => {},
+    detailsTab: 'overview',
+    onDetailsTabChange: () => {},
     ...extra,
   });
   return renderToStaticMarkup(
@@ -114,6 +121,14 @@ function relatedSection(html: string): string | null {
 }
 
 describe('selected node inspector hierarchy', () => {
+  it('shows one half at a time in the tabbed layout', () => {
+    const html = render('H1', { detailsLayout: 'tabs', detailsTab: 'verification' });
+    expect(html).toContain('>概要</button>');
+    expect(html).toContain('>検証</button>');
+    expect(html).toMatch(/<header class="inspector-hero"[^>]*hidden=""/);
+    expect(html).not.toMatch(/<div class="inspector-body"[^>]*hidden=""/);
+  });
+
   it('orders sections summary → verification detail → evidence → references → related nodes', () => {
     const html = render('H1');
     const positions = [

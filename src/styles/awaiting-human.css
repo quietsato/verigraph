@@ -164,3 +164,23 @@
 .awaiting-ask * {
   margin: 0;
 }
+
+/* Amber: nobody's turn, the investigation simply went quiet, so it reads apart from your orange and the agent's violet. */
+.ws-stalled-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  padding: 0 6px;
+  font-size: 0.78125rem;
+  font-weight: 650;
+  line-height: 1.35;
+  white-space: nowrap;
+  color: var(--sig-amber-text);
+  background: color-mix(in srgb, var(--sig-amber) 14%, transparent);
+  border-radius: var(--radius-pill);
+}
+
+.ws-stalled-pill.is-icon-only {
+  padding: 1px 4px;
+}

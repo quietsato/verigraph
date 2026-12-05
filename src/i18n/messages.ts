@@ -109,9 +109,17 @@ export interface Messages {
     closeRightPanel: string;
     resizeLeftSidebar: string;
     resizeRightPanel: string;
+    resizeDetailsColumns: string;
     resizePanelHeight: string;
     panelDock: string;
     dock: Record<'right' | 'bottom' | 'top' | 'float', string>;
+    detailsLayout: string;
+    detailsLayouts: Record<'single' | 'split' | 'tabs', string>;
+    /** Why the two-column button is disabled. */
+    detailsLayoutTooNarrow: string;
+    /** Tabs inside the node details in the tabbed layout. */
+    detailsTabs: string;
+    detailsTab: Record<'overview' | 'verification', string>;
     moveFloatingPanel: string;
     pinLeftSidebar: string;
   };
@@ -173,6 +181,9 @@ export interface Messages {
     empty: string;
     recent: string;
     reason: Record<FocusReason, string>;
+    /** Heading of the other investigations waiting on someone, shown above the card. */
+    waiting: string;
+    moreWaiting: (n: number) => string;
   };
   sessions: {
     count: (n: number) => string;
@@ -277,8 +288,6 @@ export interface Messages {
   inspector: {
     panel: string;
     overview: string;
-    connections: string;
-    evidence: string;
     nodes: string;
     edges: string;
     distribution: string;
@@ -291,9 +300,7 @@ export interface Messages {
     selectHint: string;
     close: string;
     hidden: string;
-    status: string;
     evidenceCounts: string;
-    severity: string;
     source: string;
     updated: string;
     summary: string;
@@ -435,6 +442,9 @@ export interface Messages {
     answeredBadge: string;
     /** Pill for an investigation whose answers the agent has yet to pick up, with the time since the last one. */
     agentTurnFor: (elapsed: string) => string;
+    /** Pill for an open investigation nobody has written to for a while, with no agent at work and nothing asked. */
+    stalledFor: (elapsed: string) => string;
+    stalledSectionTitle: string;
     answeredBannerTitle: string;
     answeredSectionTitle: string;
     answerLabel: string;
@@ -573,10 +583,16 @@ const en: Messages = {
     openRightPanel: 'Open details panel',
     closeRightPanel: 'Close details panel',
     resizeLeftSidebar: 'Drag to resize the sidebar (double-click to reset)',
-    resizeRightPanel: 'Drag to resize the panel (double-click to reset)',
-    resizePanelHeight: 'Drag to adjust the panel height (double-click to reset)',
+    resizeRightPanel: 'Drag to resize the panel width (double-click to reset)',
+    resizeDetailsColumns: 'Drag to resize the columns (double-click to reset)',
+    resizePanelHeight: 'Drag to resize the panel height (double-click to reset)',
     panelDock: 'Panel position',
     dock: { right: 'Dock to right', bottom: 'Dock to bottom', top: 'Dock to top', float: 'Float panel' },
+    detailsLayout: 'Display layout',
+    detailsLayouts: { single: 'Single-column view', split: 'Two-column view', tabs: 'Tabbed view' },
+    detailsLayoutTooNarrow: 'Two-column view (widen the panel to use it)',
+    detailsTabs: 'Node details tabs',
+    detailsTab: { overview: 'Overview', verification: 'Verification' },
     moveFloatingPanel: 'Drag to move the panel',
     pinLeftSidebar: 'Keep sidebar open',
   },
@@ -633,6 +649,8 @@ const en: Messages = {
     empty: 'No nodes yet',
     recent: 'Recent events',
     reason: { human: 'Waiting on you', alert: 'Needs a look', milestone: 'Milestone', latest: 'Latest' },
+    waiting: 'Other investigations not moving',
+    moreWaiting: (n) => `${n} more`,
   },
   sessions: {
     count: (n) => `${n} ${n === 1 ? 'session' : 'sessions'}`,
@@ -734,16 +752,14 @@ const en: Messages = {
     tipsText: 'Click a node to open its details panel, click empty canvas to close it. Card hover previews can be turned on in Settings. Browser back and forward work too.',
   },
   panel: {
-    tabs: 'Side panel',
-    details: 'Details',
+    tabs: 'Details panel tabs',
+    details: 'Inspector',
     events: (n) => `Events (${n})`,
     memos: (n) => (n > 0 ? `Memos (${n})` : 'Memos'),
   },
   inspector: {
-    panel: 'Node inspector',
+    panel: 'Details panel',
     overview: 'Graph overview',
-    connections: 'Causal connections',
-    evidence: 'Technical evidence',
     nodes: 'Nodes',
     edges: 'Edges',
     distribution: 'Hypothesis status distribution',
@@ -753,17 +769,15 @@ const en: Messages = {
     concludedFrom: 'Concluded from',
     nextActions: 'Next actions',
     proposedFrom: 'Proposed from',
-    selectHint: 'Click any node to see its verification details and connections.',
-    close: 'Close inspector',
+    selectHint: 'Click any node to see its summary, verification details, and related nodes.',
+    close: 'Deselect node',
     hidden: 'Hidden by current filters',
-    status: 'Status',
     evidenceCounts: 'Recorded evidence',
-    severity: 'Severity',
     source: 'Source',
     updated: 'Updated',
     summary: 'Summary',
     references: 'References',
-    referencesEmpty: 'No source links yet. Attach primary docs, dashboards, or PR URLs to ground this node.',
+    referencesEmpty: 'No reference links yet. Attach primary docs, dashboards, or PR URLs to ground this node.',
     openReference: (title) => `Open “${title}” in a new tab`,
     detail: {
       title: 'Verification details',
@@ -915,6 +929,8 @@ const en: Messages = {
     requestedBy: (who) => `Asked by ${who}`,
     answeredBadge: "Agent's turn",
     agentTurnFor: (elapsed) => `Waiting on agent (${elapsed})`,
+    stalledFor: (elapsed) => `Stopped (${elapsed})`,
+    stalledSectionTitle: 'Stopped',
     answeredBannerTitle: 'Waiting on agent',
     answeredSectionTitle: 'Waiting on agent',
     answerLabel: 'Your answer',
@@ -1039,10 +1055,16 @@ const ja: Messages = {
     openRightPanel: '詳細パネルを開く',
     closeRightPanel: '詳細パネルを閉じる',
     resizeLeftSidebar: 'サイドバー幅をドラッグで調整（ダブルクリックで初期幅）',
-    resizeRightPanel: 'パネル幅をドラッグで調整（ダブルクリックで初期幅）',
+    resizeRightPanel: 'パネルの幅をドラッグで調整（ダブルクリックで初期幅）',
+    resizeDetailsColumns: '列の幅をドラッグで調整（ダブルクリックで初期幅）',
     resizePanelHeight: 'パネルの高さをドラッグで調整（ダブルクリックで初期の高さ）',
     panelDock: 'パネルの位置',
     dock: { right: '右にドッキング', bottom: '下にドッキング', top: '上にドッキング', float: 'フローティング表示' },
+    detailsLayout: '表示レイアウト',
+    detailsLayouts: { single: '1 列表示', split: '2 列表示', tabs: 'タブ表示' },
+    detailsLayoutTooNarrow: '2 列表示はパネルの幅を広げると使えます',
+    detailsTabs: 'ノードの内容のタブ',
+    detailsTab: { overview: '概要', verification: '検証' },
     moveFloatingPanel: 'パネルをドラッグで移動',
     pinLeftSidebar: 'サイドバーを常に表示',
   },
@@ -1099,6 +1121,8 @@ const ja: Messages = {
     empty: 'ノードはまだありません',
     recent: '直近のイベント',
     reason: { human: 'あなたの対応待ち', alert: '要確認', milestone: '進展', latest: '最新' },
+    waiting: '進んでいないほかの調査',
+    moreWaiting: (n) => `ほか ${n} 件`,
   },
   sessions: {
     count: (n) => `${n} セッション`,
@@ -1200,16 +1224,14 @@ const ja: Messages = {
     tipsText: 'カードをクリックすると詳細パネルが開き、余白をクリックすると閉じます。ホバープレビューは設定からオンにできます。ブラウザの戻る／進むにも対応しています。',
   },
   panel: {
-    tabs: 'サイドパネル',
-    details: '詳細',
+    tabs: '詳細パネルのタブ',
+    details: 'インスペクタ',
     events: (n) => `イベント (${n})`,
     memos: (n) => (n > 0 ? `メモ (${n})` : 'メモ'),
   },
   inspector: {
-    panel: 'ノード詳細インスペクタ',
+    panel: '詳細パネル',
     overview: 'グラフ概要',
-    connections: '因果関係',
-    evidence: '技術的根拠',
     nodes: 'ノード',
     edges: 'エッジ',
     distribution: '仮説ステータスの内訳',
@@ -1219,12 +1241,10 @@ const ja: Messages = {
     concludedFrom: '根拠となる仮説',
     nextActions: 'ネクストアクション',
     proposedFrom: '提案元',
-    selectHint: 'ノードをクリックすると、検証サマリーや検証詳細、接続を確認できます。',
-    close: 'インスペクタを閉じる',
+    selectHint: 'ノードをクリックすると、検証サマリーや検証詳細、関連ノードを確認できます。',
+    close: 'ノードの選択を解除',
     hidden: '現在のフィルタで非表示中',
-    status: 'ステータス',
     evidenceCounts: '記録された証拠',
-    severity: '重要度',
     source: '取得元',
     updated: '更新日時',
     summary: '検証サマリー',
@@ -1381,6 +1401,8 @@ const ja: Messages = {
     requestedBy: (who) => `依頼元: ${who}`,
     answeredBadge: 'エージェント待ち',
     agentTurnFor: (elapsed) => `エージェント待ち (${elapsed})`,
+    stalledFor: (elapsed) => `停止 (${elapsed})`,
+    stalledSectionTitle: '止まっている調査',
     answeredBannerTitle: 'エージェントの処理待ち',
     answeredSectionTitle: 'エージェント待ち',
     answerLabel: 'あなたの回答',

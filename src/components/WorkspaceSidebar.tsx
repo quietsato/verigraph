@@ -13,7 +13,6 @@ import {
   Archive,
   ArchiveRestore,
   Check,
-  MessageSquareReply,
   ChevronRight,
   CircleCheck,
   Ellipsis,
@@ -27,7 +26,7 @@ import {
 } from 'lucide-react';
 import type { InvestigationStatus, InvestigationSummary, ProjectSummary } from '../domain/workspace.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
-import { formatElapsed, formatRelativeTime } from '../i18n/relativeTime.ts';
+import { formatRelativeTime } from '../i18n/relativeTime.ts';
 import {
   loadPinnedInvestigations,
   loadWorkspaceGroupByProject,
@@ -44,7 +43,9 @@ import {
   type WorkspaceSortOrder,
 } from '../layout/workspaceSort.ts';
 import { HerdrAgentBadge } from './HerdrAgentBadge.tsx';
+import { waitingOn } from '../domain/waiting.ts';
 import { IconButton } from './IconButton.tsx';
+import { WaitPill, useMinuteClock } from './WaitPill.tsx';
 import { InlineRenameForm } from './InlineRenameForm.tsx';
 import { PanelResizeHandle } from './PanelResizeHandle.tsx';
 import type { WorkspacesResult } from '../sse/useWorkspaces.ts';
@@ -458,32 +459,16 @@ function ArchivedSection({
   );
 }
 
-/** Earliest `agentTurnSince` among the project's non-archived investigations: the longest the agent has left answers unpicked. */
-function projectAgentTurnSince(project: ProjectSummary): string | undefined {
-  let oldest: string | undefined;
+/** Earliest start of an agent's turn and of a stall among the project's investigations: the longest each has gone on. */
+function projectOldestWaits(project: ProjectSummary, now: number): { agent?: string; stalled?: string } {
+  const oldest: { agent?: string; stalled?: string } = {};
   for (const inv of project.investigations) {
-    if (inv.status === 'archived' || !inv.agentTurnSince) continue;
-    if (!oldest || inv.agentTurnSince < oldest) oldest = inv.agentTurnSince;
+    const waiting = waitingOn(inv, now);
+    if (!waiting || waiting.kind === 'human') continue;
+    const current = oldest[waiting.kind];
+    if (!current || waiting.since < current) oldest[waiting.kind] = waiting.since;
   }
   return oldest;
-}
-
-/** "Agent's turn 12 min", re-rendered every minute so the time keeps growing while nobody picks the answers up. */
-function AgentTurnPill({ since, compact = false, iconOnly = false }: { since: string; compact?: boolean; iconOnly?: boolean }) {
-  const { t, locale } = useI18n();
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(id);
-  }, []);
-  const elapsed = formatElapsed(since, locale, now);
-  const label = t.awaitingHuman.agentTurnFor(elapsed);
-  return (
-    <span className={`ws-agent-turn-pill${iconOnly ? ' is-icon-only' : ''}`} title={`${label} · ${new Date(since).toLocaleString(locale)}`}>
-      <MessageSquareReply className="icon-xs" strokeWidth={2.5} aria-hidden />
-      {iconOnly ? <span className="visually-hidden">{label}</span> : compact ? <span aria-label={label}>{elapsed}</span> : label}
-    </span>
-  );
 }
 
 /** Key of a pinned investigation in localStorage. Ids cannot contain `/`, so it is unambiguous. */
@@ -510,22 +495,28 @@ function Inbox({
   onSelect: (projectId: string, investigationId: string) => void;
 }) {
   const { t, content } = useI18n();
+  const now = useMinuteClock();
   const yourTurn: InboxEntry[] = [];
   const agentTurn: InboxEntry[] = [];
+  const stalled: (InboxEntry & { since: string })[] = [];
   const pinned = new Map<string, InboxEntry>();
   for (const project of projects) {
     for (const investigation of project.investigations) {
       if (investigation.status === 'archived') continue;
       if ((investigation.awaitingHumanCount ?? 0) > 0) yourTurn.push({ project, investigation });
       if (investigation.agentTurnSince) agentTurn.push({ project, investigation });
+      const waiting = waitingOn(investigation, now);
+      if (waiting?.kind === 'stalled') stalled.push({ project, investigation, since: waiting.since });
       const key = investigationKey(project.id, investigation.id);
       if (pinnedKeys.includes(key)) pinned.set(key, { project, investigation });
     }
   }
   agentTurn.sort((a, b) => a.investigation.agentTurnSince!.localeCompare(b.investigation.agentTurnSince!));
+  stalled.sort((a, b) => a.since.localeCompare(b.since));
+  const stalledSince = new Map(stalled.map((e) => [e.investigation, e.since]));
   // Pin order, not tree order: the user decides what comes first.
   const pinnedEntries = pinnedKeys.flatMap((key) => pinned.get(key) ?? []);
-  if (yourTurn.length === 0 && agentTurn.length === 0 && pinnedEntries.length === 0) return null;
+  if (yourTurn.length === 0 && agentTurn.length === 0 && stalled.length === 0 && pinnedEntries.length === 0) return null;
 
   const section = (title: string, entries: InboxEntry[], badge: (inv: InvestigationSummary) => ReactNode) =>
     entries.length > 0 && (
@@ -567,7 +558,13 @@ function Inbox({
       {section(t.awaitingHuman.answeredSectionTitle, agentTurn, (inv) => (
         <>
           <HerdrAgentBadge investigation={inv} />
-          <AgentTurnPill since={inv.agentTurnSince!} compact />
+          <WaitPill kind="agent" since={inv.agentTurnSince!} now={now} compact />
+        </>
+      ))}
+      {section(t.awaitingHuman.stalledSectionTitle, stalled, (inv) => (
+        <>
+          <HerdrAgentBadge investigation={inv} />
+          <WaitPill kind="stalled" since={stalledSince.get(inv)!} now={now} compact />
         </>
       ))}
       {section(t.workspace.pinnedSection, pinnedEntries, () => null)}
@@ -601,7 +598,8 @@ function ProjectNode({
   const [renaming, setRenaming] = useState(false);
   const listId = `ws-tree-project-${project.id}`;
   const updatedRelative = formatRelativeTime(projectDagUpdatedAt(project), locale);
-  const agentTurnSince = projectAgentTurnSince(project);
+  const now = useMinuteClock();
+  const oldestWaits = projectOldestWaits(project, now);
   const awaitingHumanCount = projectAwaitingHumanCount(project);
   const [live, archived] = splitArchived(project.investigations, (inv) => inv);
   const renderInvestigation = (inv: InvestigationSummary) => (
@@ -660,7 +658,8 @@ function ProjectNode({
                 {awaitingHumanCount}
               </span>
             )}
-            {agentTurnSince && <AgentTurnPill since={agentTurnSince} iconOnly />}
+            {oldestWaits.agent && <WaitPill kind="agent" since={oldestWaits.agent} now={now} iconOnly />}
+            {oldestWaits.stalled && <WaitPill kind="stalled" since={oldestWaits.stalled} now={now} iconOnly />}
             <span className="ws-tree-count">{project.investigations.length}</span>
           </button>
           <button
@@ -761,6 +760,8 @@ function InvestigationNode({
   const menuId = useId();
   const sessions = investigation.activeSessions.length;
   const awaiting = investigation.awaitingHumanCount ?? 0;
+  const now = useMinuteClock();
+  const waiting = waitingOn(investigation, now);
   const statusLabel = t.workspace.status[investigation.status];
   const archived = investigation.status === 'archived';
   const resolved = investigation.status === 'resolved';
@@ -843,7 +844,9 @@ function InvestigationNode({
           </span>
         )}
         <HerdrAgentBadge investigation={investigation} />
-        {investigation.agentTurnSince && <AgentTurnPill since={investigation.agentTurnSince} compact />}
+        {(waiting?.kind === 'agent' || waiting?.kind === 'stalled') && (
+          <WaitPill kind={waiting.kind} since={waiting.since} now={now} compact />
+        )}
       </button>
       <button
         type="button"

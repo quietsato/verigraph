@@ -82,6 +82,16 @@ or the default investigation when neither is set):
   collision-free ids. --expected-version N rejects the write with VERSION_CONFLICT when
   the graph version is no longer N (read it with "get").
 
+Wait commands:
+  wait-turn      --watch <project>/<investigation>[,...]... [--since <ISO time>] [--timeout 30m]
+                 Block until the turn goes to an agent in one of the watched investigations:
+                 a human answered a request (awaitingHuman.response) or asked for something
+                 (awaitingAgent), later than --since. Prints one JSON line per such node,
+                 {project, investigation, nodeId, kind: answered|requested, at}, and exits 0.
+                 Nodes already waiting are reported at once. Exits 124 on --timeout and 1 when
+                 the server goes away. Run it in the background; re-arm with --since set to the
+                 largest "at" printed. Reads only: it never counts as a session's activity.
+
 Image commands:
   upload-image <file> [--alt ..]        Upload a PNG/JPEG/WebP/GIF (max 10 MB) and print { url, markdown }.
                                         Paste the markdown into --detail to show the image.
@@ -237,7 +247,7 @@ const COMMANDS = {
 const ALIASES = { conclusion: 'add-conclusion', 'next-action': 'add-next-action', action: 'add-next-action' };
 
 /** Flags that may be given more than once; their values are collected into an array. */
-const REPEATABLE = new Set(['ref', 'option', 'constraint']);
+const REPEATABLE = new Set(['ref', 'option', 'constraint', 'watch']);
 /** Flags that take no value. */
 const BOOLEAN = new Set(['force', 'risk', 'no-risk']);
 /** Flags accepted by every command; they select the target, not the body. */
@@ -433,6 +443,141 @@ function graphBase(target) {
   return `/api/projects/${encodeURIComponent(target.project)}/investigations/${encodeURIComponent(target.investigation)}/graph`;
 }
 
+function baseUrls(flags) {
+  const explicitUrl = flags.url ?? process.env.VERIGRAPH_URL;
+  return explicitUrl ? [explicitUrl.replace(/\/+$/, '')] : ['http://127.0.0.1:5173', 'http://localhost:5173'];
+}
+
+/** `90`, `30s`, `10m`, `1h` -> milliseconds; a bare number is seconds, as in `gh event listen`. */
+function parseDuration(value) {
+  const match = /^(\d+(?:\.\d+)?)(ms|s|m|h)?$/.exec(String(value).trim());
+  if (!match) throw new UsageError(`--timeout ${value}: expected seconds or a duration such as 30s, 10m or 1h`);
+  return Number(match[1]) * { ms: 1, s: 1000, m: 60_000, h: 3_600_000 }[match[2] ?? 's'];
+}
+
+/** Nodes whose turn went to the agent after `since`: a human answered, or asked for something. */
+function agentTurns(graph, project, investigation, since) {
+  const turns = [];
+  for (const node of Object.values(graph.nodes ?? {})) {
+    const candidates = [
+      ['answered', node.awaitingHuman?.response?.respondedAt],
+      ['requested', node.awaitingAgent?.requestedAt],
+    ];
+    for (const [kind, at] of candidates) {
+      if (at && (!since || at > since)) turns.push({ project, investigation, nodeId: node.id, kind, at });
+    }
+  }
+  return turns;
+}
+
+/**
+ * `wait-turn`: like `gh event listen`, exits on the first agent turn so a background run wakes
+ * the agent that started it. The workspace stream only says which graphs changed (its first
+ * frame lists them all, so turns that came before the stream was attached are not missed); the
+ * graphs themselves are read without session headers, so waiting does not look like a session
+ * reading them.
+ */
+async function waitTurn(flags, bases) {
+  for (const name of Object.keys(flags)) {
+    if (!['watch', 'since', 'timeout', 'url', 'help'].includes(name)) throw new UsageError(`Unknown option --${name} for wait-turn`);
+  }
+  const watched = (flags.watch ?? []).flatMap(splitList).map((entry) => {
+    const match = /^([a-z0-9_-]+)\/([a-z0-9_-]+)$/.exec(entry);
+    if (!match) throw new UsageError(`--watch ${entry}: expected <project>/<investigation>`);
+    return { project: match[1], investigation: match[2] };
+  });
+  if (watched.length === 0) throw new UsageError('wait-turn needs at least one --watch <project>/<investigation>');
+  let since;
+  if (flags.since !== undefined) {
+    const time = Date.parse(flags.since);
+    if (Number.isNaN(time)) throw new UsageError(`--since ${flags.since}: expected an ISO time`);
+    since = new Date(time).toISOString();
+  }
+
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer =
+    flags.timeout === undefined
+      ? undefined
+      : setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+        }, parseDuration(flags.timeout));
+  let finished = false;
+  const finish = (code) => {
+    if (finished) return;
+    finished = true;
+    clearTimeout(timer);
+    process.exitCode = code;
+    // Leaving the stream loop below cancels the stream; abort what is still connecting or reading.
+    controller.abort();
+  };
+
+  let base;
+  let res;
+  for (const candidate of bases) {
+    try {
+      res = await fetch(`${candidate}/api/workspaces/events`, { headers: { Accept: 'text/event-stream' }, signal: controller.signal });
+      base = candidate;
+      break;
+    } catch (error) {
+      if (timedOut) return finish(124);
+    }
+  }
+  if (!res || !res.ok || !res.body) {
+    process.stderr.write(`Cannot listen at ${bases.join(' or ')}${res ? ` (HTTP ${res.status})` : ''}. Start Verigraph or set VERIGRAPH_URL.\n`);
+    return finish(1);
+  }
+
+  const versions = new Map();
+  const checkSnapshot = async (snapshot) => {
+    const turns = [];
+    for (const { project, investigation } of watched) {
+      const summary = snapshot.projects?.find((p) => p.id === project)?.investigations?.find((i) => i.id === investigation);
+      if (!summary) throw new Error(`Investigation ${project}/${investigation} does not exist`);
+      const key = `${project}/${investigation}`;
+      if (versions.get(key) === summary.graphVersion) continue;
+      versions.set(key, summary.graphVersion);
+      const graphRes = await fetch(
+        `${base}/api/projects/${encodeURIComponent(project)}/investigations/${encodeURIComponent(investigation)}/graph`,
+        { signal: controller.signal },
+      );
+      if (!graphRes.ok) throw new Error(`Cannot read ${key}: HTTP ${graphRes.status}`);
+      turns.push(...agentTurns((await graphRes.json()).graph ?? {}, project, investigation, since));
+    }
+    return turns;
+  };
+
+  let buffer = '';
+  const decoder = new TextDecoder();
+  try {
+    for await (const chunk of res.body) {
+      buffer += decoder.decode(chunk, { stream: true }).replace(/\r\n?/g, '\n');
+      let end;
+      while ((end = buffer.indexOf('\n\n')) >= 0) {
+        const frame = buffer.slice(0, end);
+        buffer = buffer.slice(end + 2);
+        const lines = frame.split('\n');
+        if (!lines.includes('event: workspaces')) continue;
+        const data = lines.filter((l) => l.startsWith('data:')).map((l) => l.slice(5).trimStart()).join('\n');
+        const turns = await checkSnapshot(JSON.parse(data));
+        if (turns.length > 0) {
+          process.stdout.write(turns.map((t) => JSON.stringify(t)).join('\n') + '\n');
+          return finish(0);
+        }
+      }
+    }
+  } catch (error) {
+    if (finished) return;
+    if (timedOut) return finish(124);
+    process.stderr.write(`${error?.message ?? error}\n`);
+    return finish(1);
+  }
+  if (timedOut) return finish(124);
+  process.stderr.write('The Verigraph event stream closed.\n');
+  return finish(1);
+}
+
 async function main() {
   const parsed = parseArgs(process.argv.slice(2));
   const { positionals, flags } = parsed;
@@ -441,6 +586,7 @@ async function main() {
     process.stdout.write(HELP);
     return;
   }
+  if (command === 'wait-turn') return waitTurn(flags, baseUrls(flags));
   if (!Object.hasOwn(COMMANDS, command)) throw new UsageError(`Unknown command: ${command}`);
 
   const spec = COMMANDS[command];
@@ -459,8 +605,7 @@ async function main() {
     : spec.api === 'workspace'
       ? spec.path(body, target)
       : `${graphBase(target)}${spec.path(body, target)}`;
-  const explicitUrl = flags.url ?? process.env.VERIGRAPH_URL;
-  const bases = explicitUrl ? [explicitUrl.replace(/\/+$/, '')] : ['http://127.0.0.1:5173', 'http://localhost:5173'];
+  const bases = baseUrls(flags);
   const hasBody = spec.method === 'POST' || spec.method === 'PATCH';
   const headers = upload ? { 'Content-Type': upload.mimeType } : hasBody ? { 'Content-Type': 'application/json' } : {};
   // Header values must be Latin-1; the server decodes percent-encoded labels.
