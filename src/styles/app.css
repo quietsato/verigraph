@@ -6468,6 +6468,7 @@ body.is-resizing-panel .ws-sidebar {
 }
 
 .pip-focus:hover { background: var(--bg-hover); }
+.pip-focus.is-human { border-left-color: var(--sig-human); }
 .pip-focus.is-alert { border-left-color: var(--sig-rose); }
 .pip-focus.is-milestone { border-left-color: var(--sig-violet); }
 .pip-focus.is-latest { border-left-color: var(--sig-sky); }
@@ -6480,7 +6481,23 @@ body.is-resizing-panel .ws-sidebar {
   text-transform: uppercase;
 }
 
+.pip-focus.is-human .pip-focus-reason { color: var(--sig-human-text); }
 .pip-focus.is-alert .pip-focus-reason { color: var(--sig-rose-text); }
+
+/* The request itself, so the user can often act without opening the tab. */
+.pip-focus-ask {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: var(--text-1);
+  font-size: 0.78125rem;
+  line-height: 1.45;
+}
+
+.pip-focus-ask * {
+  margin: 0;
+}
 .pip-focus.is-milestone .pip-focus-reason { color: var(--sig-violet-text); }
 
 .pip-focus-meta,

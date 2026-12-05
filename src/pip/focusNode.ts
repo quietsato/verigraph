@@ -1,4 +1,5 @@
 import {
+  isAwaitingHuman,
   isNegativeConclusion,
   isNodeStale,
   isValidatedRisk,
@@ -7,15 +8,18 @@ import {
   type HypothesisGraph,
 } from '../domain/types';
 
-/** Why the PiP card shows a node: `alert` needs a human, `milestone` is progress, `latest` is the newest write. */
-export type FocusReason = 'alert' | 'milestone' | 'latest';
+/**
+ * Why the PiP card shows a node: `human` waits on the user's answer, `alert`
+ * needs a look, `milestone` is progress, `latest` is the newest write.
+ */
+export type FocusReason = 'human' | 'alert' | 'milestone' | 'latest';
 
 export interface FocusNode {
   node: GraphNode;
   reason: FocusReason;
 }
 
-const RANK: Record<FocusReason, number> = { alert: 2, milestone: 1, latest: 0 };
+const RANK: Record<FocusReason, number> = { human: 3, alert: 2, milestone: 1, latest: 0 };
 
 /** Nodes something was decided on: a countermeasure or verdict leaves them as `proposes` or `concludes`. */
 function decidedNodeIds(graph: HypothesisGraph): Set<string> {
@@ -25,6 +29,8 @@ function decidedNodeIds(graph: HypothesisGraph): Set<string> {
 }
 
 function reasonOf(node: GraphNode, decided: Set<string>, agentActive: boolean): FocusReason {
+  // Work stops on these until the user acts, whether or not an agent is around.
+  if (isAwaitingHuman(node)) return 'human';
   // A risk or negative conclusion with a decided response no longer needs a human.
   if ((isValidatedRisk(node) || isNegativeConclusion(node)) && !decided.has(node.id)) return 'alert';
   // Re-verifying is the agent's next job while it works; left over after it stops, it is unfinished.
@@ -39,7 +45,8 @@ function reasonOf(node: GraphNode, decided: Set<string>, agentActive: boolean): 
 
 /**
  * The one node the PiP card features: the highest reason first, then the
- * newest `updatedAt`. Ties go to the node inserted later, like follow-latest.
+ * newest `updatedAt`, except that among requests waiting on the user the
+ * oldest request wins. Ties go to the node inserted later, like follow-latest.
  * `agentActive` is true while a session is writing to the investigation.
  */
 export function pickFocusNode(graph: HypothesisGraph, agentActive: boolean): FocusNode | null {
@@ -48,7 +55,9 @@ export function pickFocusNode(graph: HypothesisGraph, agentActive: boolean): Foc
   let bestTime = Number.NEGATIVE_INFINITY;
   for (const node of Object.values(graph.nodes)) {
     const reason = reasonOf(node, decided, agentActive);
-    const time = Date.parse(node.updatedAt) || 0;
+    // Requests are answered first come, first served, like the inspector's list: the oldest one wins.
+    const time =
+      reason === 'human' ? -(Date.parse(node.awaitingHuman!.requestedAt) || 0) : Date.parse(node.updatedAt) || 0;
     const better =
       best === null || RANK[reason] > RANK[best.reason] || (RANK[reason] === RANK[best.reason] && time >= bestTime);
     if (better) {

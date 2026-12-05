@@ -7,6 +7,7 @@ import type { LayoutDirection } from '../graph/direction';
 import type { FontScalePresetId } from '../layout/panelPrefs';
 import type { Theme } from '../theme/theme';
 import type { Locale } from './locale';
+import type { FocusReason } from '../pip/focusNode';
 
 /** Every user-facing UI string. Demo graph content lives in `demoContent.ts`. */
 export interface Messages {
@@ -149,7 +150,7 @@ export interface Messages {
     lastWrite: (relative: string) => string;
     empty: string;
     recent: string;
-    reason: Record<'alert' | 'milestone' | 'latest', string>;
+    reason: Record<FocusReason, string>;
   };
   sessions: {
     count: (n: number) => string;
@@ -519,7 +520,7 @@ const en: Messages = {
     lastWrite: (relative) => `Last write ${relative}`,
     empty: 'No nodes yet',
     recent: 'Recent events',
-    reason: { alert: 'Needs a look', milestone: 'Milestone', latest: 'Latest' },
+    reason: { human: 'Waiting on you', alert: 'Needs a look', milestone: 'Milestone', latest: 'Latest' },
   },
   sessions: {
     count: (n) => `${n} ${n === 1 ? 'session' : 'sessions'}`,
@@ -902,7 +903,7 @@ const ja: Messages = {
     lastWrite: (relative) => `最終更新 ${relative}`,
     empty: 'ノードはまだありません',
     recent: '直近のイベント',
-    reason: { alert: '要確認', milestone: '進展', latest: '最新' },
+    reason: { human: 'あなたの対応待ち', alert: '要確認', milestone: '進展', latest: '最新' },
   },
   sessions: {
     count: (n) => `${n} セッション`,
