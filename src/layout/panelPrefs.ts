@@ -307,6 +307,27 @@ export function saveWorkspaceGroupByProject(
   return saveBoolean(WORKSPACE_GROUP_BY_PROJECT_KEY, grouped, storage);
 }
 
+// ── Pinned investigations ────────────────────────────────────────────────
+
+export const PINNED_INVESTIGATIONS_KEY = 'verigraph.pinnedInvestigations';
+
+/** `projectId/investigationId` keys, in pin order. Anything malformed reads as no pins. */
+export function loadPinnedInvestigations(storage: PrefsStorage | undefined = getDefaultStorage()): string[] {
+  try {
+    const parsed: unknown = JSON.parse(read(PINNED_INVESTIGATIONS_KEY, storage) ?? '[]');
+    return Array.isArray(parsed) ? parsed.filter((k): k is string => typeof k === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function savePinnedInvestigations(
+  keys: readonly string[],
+  storage: PrefsStorage | undefined = getDefaultStorage(),
+): boolean {
+  return write(PINNED_INVESTIGATIONS_KEY, JSON.stringify(keys), storage);
+}
+
 // ── Application font scale ───────────────────────────────────────────────
 
 /** Global multiplier for the root font size; every `rem` in the stylesheet follows it. */

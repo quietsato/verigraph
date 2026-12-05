@@ -61,6 +61,11 @@ export interface Messages {
     cancel: string;
     deleteProject: (name: string) => string;
     deleteInvestigation: (title: string) => string;
+    deleteInvestigationShort: string;
+    moreActions: (title: string) => string;
+    pinnedSection: string;
+    pinInvestigation: string;
+    unpinInvestigation: string;
     confirmDeleteProject: (name: string) => string;
     confirmDeleteInvestigation: (title: string) => string;
     investigationCount: (n: number) => string;
@@ -496,6 +501,11 @@ const en: Messages = {
     cancel: 'Cancel',
     deleteProject: (name) => `Delete project “${name}”`,
     deleteInvestigation: (title) => `Delete investigation “${title}”`,
+    deleteInvestigationShort: 'Delete',
+    moreActions: (title) => `Actions for “${title}”`,
+    pinnedSection: 'Pinned',
+    pinInvestigation: 'Pin',
+    unpinInvestigation: 'Unpin',
     confirmDeleteProject: (name) => `Delete project “${name}” and all of its investigations?`,
     confirmDeleteInvestigation: (title) => `Delete investigation “${title}” and its graph?`,
     investigationCount: (n) => `${n}`,
@@ -521,7 +531,7 @@ const en: Messages = {
   rename: {
     node: 'Rename node',
     project: 'Rename project',
-    investigation: 'Rename investigation',
+    investigation: 'Rename',
     nodeInput: 'Node title',
     projectInput: 'Project name',
     investigationInput: 'Investigation title',
@@ -853,10 +863,10 @@ const en: Messages = {
     badge: 'Your turn',
     sectionTitle: 'Waiting on you',
     bannerTitle: 'Waiting on you',
-    count: (n) => `Your turn ${n}`,
+    count: (n) => `Unanswered questions: ${n}`,
     requestedBy: (who) => `Asked by ${who}`,
     answeredBadge: "Agent's turn",
-    agentTurnFor: (elapsed) => `Agent's turn ${elapsed}`,
+    agentTurnFor: (elapsed) => `Waiting on agent (${elapsed})`,
     answeredBannerTitle: 'Waiting on agent',
     answeredSectionTitle: 'Waiting on agent',
     answerLabel: 'Your answer',
@@ -935,13 +945,18 @@ const ja: Messages = {
     cancel: 'キャンセル',
     deleteProject: (name) => `プロジェクト「${name}」を削除`,
     deleteInvestigation: (title) => `調査「${title}」を削除`,
+    deleteInvestigationShort: '削除',
+    moreActions: (title) => `「${title}」の操作`,
+    pinnedSection: 'ピン留め',
+    pinInvestigation: 'ピン留め',
+    unpinInvestigation: 'ピン留めを外す',
     confirmDeleteProject: (name) => `プロジェクト「${name}」とその調査をすべて削除しますか？`,
     confirmDeleteInvestigation: (title) => `調査「${title}」とそのグラフを削除しますか？`,
     investigationCount: (n) => `${n}`,
     nodeCount: (n) => `${n} ノード`,
     noInvestigations: '調査はまだありません。',
     status: { active: '進行中', resolved: '解決済み', archived: 'アーカイブ' },
-    changeStatus: (next) => `「${next}」に変更`,
+    changeStatus: (next) => `${next}にする`,
     archive: 'アーカイブ',
     unarchive: 'アーカイブを解除',
     archivedInvestigations: (count) => `アーカイブ済み (${count})`,
@@ -960,7 +975,7 @@ const ja: Messages = {
   rename: {
     node: 'タイトルを編集',
     project: 'プロジェクト名を変更',
-    investigation: '調査名を変更',
+    investigation: '名前を変更',
     nodeInput: 'ノードのタイトル',
     projectInput: 'プロジェクト名',
     investigationInput: '調査名',
@@ -1290,14 +1305,14 @@ const ja: Messages = {
   },
   awaitingHuman: {
     badge: '要対応',
-    sectionTitle: 'あなたの対応待ち',
+    sectionTitle: '要対応',
     bannerTitle: 'あなたの対応待ち',
-    count: (n) => `要対応 ${n}`,
+    count: (n) => `未回答の質問: ${n}件`,
     requestedBy: (who) => `依頼元: ${who}`,
     answeredBadge: 'エージェント待ち',
-    agentTurnFor: (elapsed) => `エージェント待ち ${elapsed}`,
+    agentTurnFor: (elapsed) => `エージェント待ち (${elapsed})`,
     answeredBannerTitle: 'エージェントの処理待ち',
-    answeredSectionTitle: 'エージェントの処理待ち',
+    answeredSectionTitle: 'エージェント待ち',
     answerLabel: 'あなたの回答',
     noOption: 'テキストで回答',
     answerPlaceholder: '回答や理由 (Markdown、省略可)',

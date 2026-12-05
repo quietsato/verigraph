@@ -46,6 +46,7 @@ import {
   loadLeftPinned,
   loadLeftWidth,
   loadRightWidth,
+  loadPinnedInvestigations,
   loadWorkspaceGroupByProject,
   loadWorkspaceSort,
   maxRightWidth,
@@ -58,6 +59,7 @@ import {
   saveLeftPinned,
   saveLeftWidth,
   saveRightWidth,
+  savePinnedInvestigations,
   saveWorkspaceGroupByProject,
   saveWorkspaceSort,
   type PrefsStorage,
@@ -464,5 +466,17 @@ describe('details panel docking', () => {
     expect(loadFloatRect(storage)).toEqual({ x: 10, y: 20, width: 400, height: 500 });
     expect(loadFloatRect(memoryStorage({ [PANEL_FLOAT_KEY]: '{"x":"a"}' }))).toBeNull();
     expect(loadFloatRect(memoryStorage({ [PANEL_FLOAT_KEY]: 'not json' }))).toBeNull();
+  });
+});
+
+describe('pinned investigations', () => {
+  it('round-trips the pin order and reads anything malformed as no pins', () => {
+    const storage = memoryStorage();
+    expect(loadPinnedInvestigations(storage)).toEqual([]);
+    savePinnedInvestigations(['p/b', 'p/a'], storage);
+    expect(loadPinnedInvestigations(storage)).toEqual(['p/b', 'p/a']);
+    expect(loadPinnedInvestigations(memoryStorage({ 'verigraph.pinnedInvestigations': '{bad' }))).toEqual([]);
+    expect(loadPinnedInvestigations(memoryStorage({ 'verigraph.pinnedInvestigations': '[1,"p/a"]' }))).toEqual(['p/a']);
+    expect(loadPinnedInvestigations(throwingStorage())).toEqual([]);
   });
 });
