@@ -34,6 +34,7 @@ export type DagValidationCode =
   | 'INVALID_REFERENCE'
   | 'INVALID_ACTOR'
   | 'INVALID_STALE'
+  | 'INVALID_AWAITING_HUMAN'
   | 'DUPLICATE_EDGE_ID'
   | 'EDGE_ID_MISMATCH'
   | 'EDGE_NOT_FOUND'
@@ -273,6 +274,21 @@ export function validateStale(stale: unknown, nodeId?: string): DagValidationErr
   return null;
 }
 
+/** Checks an optional `AwaitingHumanInfo`; returns null when absent or well-formed. */
+export function validateAwaitingHuman(awaiting: unknown, nodeId?: string): DagValidationError | null {
+  if (awaiting === undefined) return null;
+  const on = nodeId ? ` on ${nodeId}` : '';
+  const fail = (message: string, value: unknown) =>
+    new DagValidationError('INVALID_AWAITING_HUMAN', `${message}${on}`, { nodeId, value });
+  if (typeof awaiting !== 'object' || awaiting === null || Array.isArray(awaiting)) {
+    return fail('awaitingHuman must be an object with ask and requestedAt', awaiting);
+  }
+  const { ask, requestedAt, requestedBy } = awaiting as Record<string, unknown>;
+  if (typeof ask !== 'string' || ask.trim().length === 0) return fail('awaitingHuman.ask must be a non-blank string', ask);
+  if (typeof requestedAt !== 'string') return fail('awaitingHuman.requestedAt must be a timestamp string', requestedAt);
+  return validateActor(requestedBy, 'awaitingHuman.requestedBy', nodeId ? { nodeId } : {});
+}
+
 /** True for an absolute `http:` / `https:` URL with a host. */
 export function isHttpUrl(value: unknown): value is string {
   if (typeof value !== 'string') return false;
@@ -393,6 +409,8 @@ export function validateNode(node: GraphNode): DagValidationError[] {
   }
   const staleError = validateStale(node.stale, node.id);
   if (staleError) errors.push(staleError);
+  const awaitingError = validateAwaitingHuman(node.awaitingHuman, node.id);
+  if (awaitingError) errors.push(awaitingError);
   if (node.kind === 'hypothesis') {
     if (!(HYPOTHESIS_STATUSES as readonly string[]).includes(node.status)) {
       errors.push(

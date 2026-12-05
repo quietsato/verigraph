@@ -527,6 +527,9 @@ function InvestigationNode({
             {investigation.isDemo && <span className="ws-tag">{t.workspace.demo}</span>}
             <span className="ws-count">{t.workspace.nodeCount(investigation.nodeCount)}</span>
             <span className="ws-updated">{updatedRelative}</span>
+            {(investigation.awaitingHumanCount ?? 0) > 0 && (
+              <span className="ws-awaiting-pill">{t.awaitingHuman.count(investigation.awaitingHumanCount!)}</span>
+            )}
             {sessions > 0 && <span className="ws-session-pill">{t.sessions.count(sessions)}</span>}
           </span>
         </span>

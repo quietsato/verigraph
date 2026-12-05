@@ -92,7 +92,17 @@ function Workbench() {
     controls,
     scenarioAvailable,
     updateNodeTitle,
+    resolveHuman,
   } = useGraphStream(mode, streamTarget);
+
+  // The tab title carries how many nodes wait on the user, so a background tab still shows it.
+  const awaitingHumanCount = useMemo(
+    () => Object.values(graph.nodes).filter((node) => node.awaitingHuman !== undefined).length,
+    [graph],
+  );
+  useEffect(() => {
+    document.title = awaitingHumanCount > 0 ? `(${awaitingHumanCount}) ${t.documentTitle}` : t.documentTitle;
+  }, [awaitingHumanCount, t]);
 
   const [filter, setFilter] = useState<GraphFilter>(createDefaultFilter);
   // One direction for every project and investigation, remembered across reloads.
@@ -499,6 +509,7 @@ function Workbench() {
             visibleIds={visibleIds}
             onSelect={selectNode}
             onRenameNode={updateNodeTitle}
+            onResolveHuman={resolveHuman}
             tab={panelTab}
             onTabChange={setPanelTab}
             stream={

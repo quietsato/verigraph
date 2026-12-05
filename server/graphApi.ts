@@ -66,6 +66,22 @@ const ROUTES: Route[] = [
     input: ([id], body) => ({ ...body, id }),
     nodeInPath: true,
   },
+  {
+    method: 'POST',
+    pattern: /^\/nodes\/([^/]+)\/request-human$/,
+    operation: 'verigraph_request_human',
+    status: 200,
+    input: ([id], body) => ({ ...body, id }),
+    nodeInPath: true,
+  },
+  {
+    method: 'POST',
+    pattern: /^\/nodes\/([^/]+)\/resolve-human$/,
+    operation: 'verigraph_resolve_human',
+    status: 200,
+    input: ([id], body) => ({ ...body, id }),
+    nodeInPath: true,
+  },
   { method: 'POST', pattern: /^\/edges$/, operation: 'verigraph_link_nodes', status: 201, input: bodyOnly },
   {
     method: 'DELETE',

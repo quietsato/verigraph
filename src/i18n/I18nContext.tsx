@@ -22,7 +22,6 @@ export function I18nProvider({ children, initialLocale }: { children: ReactNode;
 
   useEffect(() => {
     applyDocumentLocale(locale);
-    document.title = MESSAGES[locale].documentTitle;
   }, [locale]);
 
   const setLocale = useCallback((next: Locale) => {

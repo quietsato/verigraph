@@ -78,6 +78,11 @@ export interface GraphStreamResult {
    * false and sets `error` when it fails.
    */
   clearNodeStale: (nodeId: string) => Promise<boolean>;
+  /**
+   * Records that the human did what the node was waiting for: clears its
+   * `awaitingHuman` flag. Same per-mode routing as `clearNodeStale`.
+   */
+  resolveHuman: (nodeId: string) => Promise<boolean>;
 }
 
 // ── Reducer wrapper ─────────────────────────────────────────────────────
@@ -93,7 +98,8 @@ type HookAction =
   | { type: 'reset'; graph?: HypothesisGraph }
   /** Static mode only: there is no event source, so the local copy is edited in place. */
   | { type: 'renameLocalNode'; nodeId: string; title: string; updatedAt: string }
-  | { type: 'clearLocalStale'; nodeId: string };
+  | { type: 'clearLocalStale'; nodeId: string }
+  | { type: 'resolveLocalHuman'; nodeId: string };
 
 /** Static mode only: replaces one node of the local copy and bumps its version. */
 function replaceLocalNode(state: HookState, node: GraphNode): HookState {
@@ -118,6 +124,12 @@ function hookReducer(state: HookState, action: HookAction): HookState {
     const node = state.stream.graph.nodes[action.nodeId];
     if (!node?.stale) return state;
     const { stale: _cleared, ...rest } = node;
+    return replaceLocalNode(state, rest as GraphNode);
+  }
+  if (action.type === 'resolveLocalHuman') {
+    const node = state.stream.graph.nodes[action.nodeId];
+    if (!node?.awaitingHuman) return state;
+    const { awaitingHuman: _resolved, ...rest } = node;
     return replaceLocalNode(state, rest as GraphNode);
   }
   const stream = applyGraphEvent(state.stream, action.event);
@@ -482,6 +494,38 @@ export function useGraphStream(mode: StreamMode, target: StreamTarget | null = n
     [mode, projectId, investigationId],
   );
 
+  const resolveHuman = useCallback(
+    async (nodeId: string): Promise<boolean> => {
+      if (mode === 'live') {
+        if (!projectId || !investigationId) return false;
+        const issuedFor = targetKeyRef.current;
+        try {
+          await postJson(workspacePaths.graphNodeResolveHuman(projectId, investigationId, nodeId));
+          if (targetKeyRef.current === issuedFor) setError(null);
+          return true;
+        } catch (e) {
+          if (targetKeyRef.current === issuedFor) setError(errorMessage(e));
+          return false;
+        }
+      }
+      if (mode === 'mock') {
+        const mock = mockRef.current;
+        if (!mock) return false;
+        try {
+          mock.controller.agent.resolveHuman(nodeId);
+          setError(null);
+          return true;
+        } catch (e) {
+          setError(errorMessage(e));
+          return false;
+        }
+      }
+      dispatch({ type: 'resolveLocalHuman', nodeId });
+      return true;
+    },
+    [mode, projectId, investigationId],
+  );
+
   return {
     graph: state.stream.graph,
     stream: state.stream,
@@ -495,5 +539,6 @@ export function useGraphStream(mode: StreamMode, target: StreamTarget | null = n
     scenarioAvailable: mode === 'mock' || (mode === 'live' && hasScenario),
     updateNodeTitle,
     clearNodeStale,
+    resolveHuman,
   };
 }

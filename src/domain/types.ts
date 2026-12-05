@@ -63,6 +63,22 @@ export interface BaseNode {
    * node needs re-verification. Absent while the node is fresh or reviewed.
    */
   stale?: NodeStaleInfo;
+  /**
+   * Set while the node cannot progress without a human (an on-device check,
+   * a decision, an approval). Independent of `status`: a hypothesis stays
+   * `investigating` while it waits. Absent when nobody is being waited on.
+   */
+  awaitingHuman?: AwaitingHumanInfo;
+}
+
+/** What a node is waiting for a human to do. */
+export interface AwaitingHumanInfo {
+  /** What the human should do, as Markdown. */
+  ask: string;
+  /** ISO-8601 timestamp when the request was made. */
+  requestedAt: Timestamp;
+  /** Session that asked, when the write was attributed. */
+  requestedBy?: ActorMeta;
 }
 
 /** Kind of upstream change that marked a node stale. */
@@ -226,6 +242,11 @@ export function isObsoleteNextAction(node: GraphNode | undefined): boolean {
 /** True when an upstream premise change left the node awaiting re-verification. */
 export function isNodeStale(node: GraphNode | undefined): boolean {
   return node?.stale !== undefined;
+}
+
+/** True while the node waits for a human to act on its `awaitingHuman.ask`. */
+export function isAwaitingHuman(node: GraphNode | undefined): boolean {
+  return node?.awaitingHuman !== undefined;
 }
 
 /** A hypothesis whose verdict is settled, i.e. no longer pending or investigating. */

@@ -53,6 +53,11 @@ or the default investigation when neither is set):
   unlink         --id <edgeId> [--expected-version N]
   clear-stale    --id <nodeId> [--expected-version N]
                  Acknowledge that a stale node still holds after an upstream premise change.
+  request-human  --id <nodeId> --ask <markdown> [--expected-version N]
+                 Flag a node as waiting for a human (on-device check, decision, approval).
+                 The status stays as is; the UI lists it under "Waiting on you".
+  resolve-human  --id <nodeId> [--expected-version N]
+                 Clear the flag once the human has acted.
 
   Premise changes: update-node, set-status, add-evidence on a settled hypothesis, link and
   unlink mark dependent downstream nodes stale and print them as "staleNodes" with "guidance".
@@ -183,6 +188,16 @@ const COMMANDS = {
     flags: ['id', 'expected-version'],
     method: 'POST',
     path: (b) => `/nodes/${encodeURIComponent(take(b, 'id'))}/clear-stale`,
+  },
+  'request-human': {
+    flags: ['id', 'ask', 'expected-version'],
+    method: 'POST',
+    path: (b) => `/nodes/${encodeURIComponent(take(b, 'id'))}/request-human`,
+  },
+  'resolve-human': {
+    flags: ['id', 'expected-version'],
+    method: 'POST',
+    path: (b) => `/nodes/${encodeURIComponent(take(b, 'id'))}/resolve-human`,
   },
 };
 

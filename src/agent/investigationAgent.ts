@@ -330,6 +330,14 @@ export class InvestigationAgent {
     return this.#store.clearNodeStale(nodeId, this.#options(options)) ?? this.#store.getNode(nodeId)!;
   }
 
+  requestHuman(nodeId: string, ask: string, options?: AgentCallOptions): GraphNode {
+    return this.#store.requestHuman(nodeId, ask, this.#options(options));
+  }
+
+  resolveHuman(nodeId: string, options?: AgentCallOptions): GraphNode {
+    return this.#store.resolveHuman(nodeId, this.#options(options)) ?? this.#store.getNode(nodeId)!;
+  }
+
   /** Nodes awaiting re-verification after an upstream premise change, sorted by id. */
   getStaleNodes(): GraphNode[] {
     return Object.values(this.#store.getGraph().nodes)

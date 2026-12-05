@@ -58,6 +58,16 @@ Such a write returns `staleNodes` (each `{ id, kind, title, stale: { fromNodeIds
 
 `verigraph_get_graph` also lists every node still awaiting review in `staleNodes`, so check it when you join an investigation (and read them with `verigraph_get_nodes` before clearing). Do not leave nodes stale at the end of your work.
 
+## Waiting on the user (`awaitingHuman`)
+
+When a node cannot progress without the user (an on-device check, a decision, an approval, access only they have), flag it with `verigraph_request_human` (`{ "id": "H7", "ask": "Press Escape during IME composition in Chrome and Safari and tell me whether the form closes." }`) or `node scripts/verigraph-cli.mjs request-human --id H7 --ask "..."`.
+
+- Keep the status as it is: a hypothesis stays `investigating`, a next action stays `pending` or `in_progress`. The flag says whose turn it is; the status says how far the work got.
+- Write `ask` as a concrete request the user can act on without reading the whole graph. Markdown is rendered.
+- Never mark a wait by writing "[保留]", "waiting for confirmation" or similar into the title or summary instead.
+- The UI shows the node with a solid orange "Your turn" pill, lists it under "Waiting on you" and counts it in the sidebar and the tab title. The user clears it with "Mark as done"; you clear it with `verigraph_resolve_human` once you have the answer.
+- `verigraph_get_graph` lists open requests in `awaitingHumanNodes`. Check it when you resume work.
+
 ## Modeling rules
 
 Node kinds:
@@ -155,7 +165,7 @@ Workspace tools: `verigraph_list_projects`, `verigraph_list_investigations`, `ve
 
 Image tool: `verigraph_upload_image` stores a screenshot or chart and returns `{ url, markdown }` for `detail`.
 
-Graph tools: `verigraph_get_graph`, `verigraph_get_nodes`, `verigraph_reset_graph`, `verigraph_add_symptom`, `verigraph_add_hypothesis`, `verigraph_add_evidence`, `verigraph_add_conclusion`, `verigraph_add_next_action`, `verigraph_update_hypothesis_status`, `verigraph_update_node`, `verigraph_link_nodes`, `verigraph_unlink_nodes`, `verigraph_clear_stale`. Each accepts optional `projectId` / `investigationId` to override the selected investigation for that call. `verigraph_get_graph` returns the compact `outline` view by default (`view: "full"` returns the whole graph); use `verigraph_get_nodes` with all needed `ids` in one call to read full node content (`summary`, `detail`, `references`) and incident edges.
+Graph tools: `verigraph_get_graph`, `verigraph_get_nodes`, `verigraph_reset_graph`, `verigraph_add_symptom`, `verigraph_add_hypothesis`, `verigraph_add_evidence`, `verigraph_add_conclusion`, `verigraph_add_next_action`, `verigraph_update_hypothesis_status`, `verigraph_update_node`, `verigraph_link_nodes`, `verigraph_unlink_nodes`, `verigraph_clear_stale`, `verigraph_request_human`, `verigraph_resolve_human`. Each accepts optional `projectId` / `investigationId` to override the selected investigation for that call. `verigraph_get_graph` returns the compact `outline` view by default (`view: "full"` returns the whole graph); use `verigraph_get_nodes` with all needed `ids` in one call to read full node content (`summary`, `detail`, `references`) and incident edges.
 
 Verigraph must be running (`npm run dev`). Streamable HTTP endpoint: `http://localhost:5173/mcp`.
 
