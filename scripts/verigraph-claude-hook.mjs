@@ -17,7 +17,7 @@
 //   { "hooks": { "PreToolUse": [ { "matcher": "mcp__verigraph__.*",
 //       "hooks": [ { "type": "command", "command": "node /path/to/verigraph/scripts/verigraph-claude-hook.mjs" } ] } ] } }
 //
-// Antigravity CLI needs no hook: it sends its conversation id in `_meta` itself.
+// Antigravity CLI needs no hook.
 
 const candidates = process.env.VERIGRAPH_URL
   ? [process.env.VERIGRAPH_URL.replace(/\/+$/, '')]
