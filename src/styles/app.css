@@ -4087,9 +4087,21 @@ li:first-child > .event-row {
   overflow-wrap: anywhere;
 }
 
-:lang(ja) .dag-node-title {
-  /* Break at phrase boundaries so katakana words are not split mid-word. */
+/* Break headings at phrase boundaries (overflow-wrap: anywhere above still splits
+   unbreakable strings) and even out line lengths so no line is left with one character. */
+:lang(ja) .dag-node-title,
+:lang(ja) .inspector-title,
+:lang(ja) .node-preview-title {
   word-break: auto-phrase;
+  text-wrap: balance;
+}
+
+/* The negative tracking on .inspector-title is tuned for Inter; it crowds kana and kanji. */
+:lang(ja) .inspector-title {
+  letter-spacing: 0;
+}
+
+:lang(ja) .dag-node-title {
   font-size: 0.9375rem;
   font-weight: 600;
   line-height: 1.45;
