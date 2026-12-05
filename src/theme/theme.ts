@@ -7,6 +7,7 @@ export type Theme = 'dark' | 'light';
 
 export const THEMES: readonly Theme[] = ['dark', 'light'];
 
+/** Fallback when neither a saved theme nor an OS preference is available. */
 export const DEFAULT_THEME: Theme = 'dark';
 
 export const THEME_STORAGE_KEY = 'verigraph.theme';
@@ -32,13 +33,23 @@ function getDefaultStorage(): ThemeStorage | undefined {
   }
 }
 
-export function loadTheme(storage: ThemeStorage | undefined = getDefaultStorage()): Theme {
-  if (!storage) return DEFAULT_THEME;
+/** The OS color scheme, or DEFAULT_THEME when `matchMedia` is unavailable. */
+export function systemTheme(matchMedia: ((query: string) => { matches: boolean }) | undefined = globalThis.matchMedia): Theme {
   try {
-    const stored = storage.getItem(THEME_STORAGE_KEY);
-    return isTheme(stored) ? stored : DEFAULT_THEME;
+    return matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : DEFAULT_THEME;
   } catch {
     return DEFAULT_THEME;
+  }
+}
+
+/** The saved theme, falling back to `fallback` (the OS color scheme by default). */
+export function loadTheme(storage: ThemeStorage | undefined = getDefaultStorage(), fallback: Theme = systemTheme()): Theme {
+  if (!storage) return fallback;
+  try {
+    const stored = storage.getItem(THEME_STORAGE_KEY);
+    return isTheme(stored) ? stored : fallback;
+  } catch {
+    return fallback;
   }
 }
 
