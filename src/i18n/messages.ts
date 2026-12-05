@@ -155,10 +155,8 @@ export interface Messages {
     codeHighlightLabel: string;
     toggle: Record<'on' | 'off', string>;
   };
-  /** Auto-follow of the most recently updated node, shared by the header and canvas toggles. */
+  /** Auto-follow of the most recently updated node, shared by the canvas toggle and the settings. */
   follow: {
-    /** Short pill label in the header. */
-    label: string;
     /** Stable accessible name; `aria-pressed` carries the on/off state. */
     ariaLabel: string;
     enableTitle: string;
@@ -166,7 +164,6 @@ export interface Messages {
   };
   /** Slow mode: streamed writes are shown one at a time instead of as they arrive. */
   slowMode: {
-    label: string;
     ariaLabel: string;
     enableTitle: string;
     disableTitle: string;
@@ -626,13 +623,11 @@ const en: Messages = {
     toggle: { off: 'Off', on: 'On' },
   },
   follow: {
-    label: 'Follow',
     ariaLabel: 'Auto-follow the latest updated node',
     enableTitle: 'Auto-follow off · click to focus each newly updated node',
     disableTitle: 'Auto-follow on · click to stop following updates',
   },
   slowMode: {
-    label: 'Slow',
     ariaLabel: 'Show streamed writes one at a time',
     enableTitle: 'Slow mode off · click to show incoming writes one at a time',
     disableTitle: 'Slow mode on · click to show every write as it arrives',
@@ -1096,13 +1091,11 @@ const ja: Messages = {
     toggle: { off: 'オフ', on: 'オン' },
   },
   follow: {
-    label: '自動追従',
     ariaLabel: '直近更新ノードを自動追従',
     enableTitle: '自動追従: オフ · クリックすると更新されたノードへ自動でフォーカスします',
     disableTitle: '自動追従: オン · クリックで追従を止めます',
   },
   slowMode: {
-    label: 'スロー',
     ariaLabel: '受信した書き込みを 1 件ずつ反映',
     enableTitle: 'スロー: オフ · クリックすると受信した書き込みを 1 件ずつ反映します',
     disableTitle: 'スロー: オン · クリックで受信と同時に反映します',

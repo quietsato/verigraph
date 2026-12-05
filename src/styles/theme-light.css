@@ -166,11 +166,6 @@
   background: var(--bg-panel);
 }
 
-[data-theme='light'] .lang-toggle,
-[data-theme='light'] .theme-toggle {
-  background: var(--bg-secondary);
-}
-
 [data-theme='light'] .lang-toggle button.is-on {
   background: var(--bg-panel);
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);

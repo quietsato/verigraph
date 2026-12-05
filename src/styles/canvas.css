@@ -127,8 +127,8 @@
 }
 
 .react-flow__controls-button {
-  width: 24px;
-  height: 24px;
+  width: 30px;
+  height: 30px;
 }
 
 .react-flow__controls-button.is-active {
@@ -143,16 +143,16 @@
 }
 
 .react-flow__controls-button svg {
-  max-width: var(--icon-xs);
-  max-height: var(--icon-xs);
+  max-width: var(--icon-sm);
+  max-height: var(--icon-sm);
 }
 
 /* Layout direction toggle: a compact arrow plus the current LR / TB label. */
 .react-flow__controls-button.dir-toggle {
   flex-direction: column;
   gap: 0;
-  padding: 2px 0 1px;
-  min-height: 30px;
+  padding: 3px 0 2px;
+  min-height: 38px;
 }
 
 .dir-toggle-label {
@@ -176,7 +176,7 @@
 /* Help & legend popover, floating beside the bottom-left controls. */
 .canvas-help {
   position: absolute;
-  left: 52px;
+  left: 58px;
   bottom: 15px;
   z-index: 8;
   display: flex;
