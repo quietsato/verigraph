@@ -1,0 +1,95 @@
+import type { GraphEvent } from './events.ts';
+import type { ActorMeta } from './workspace.ts';
+import type { GraphNode, HumanResponse, Timestamp } from './types.ts';
+
+/**
+ * Requests between humans and agents, rebuilt from the event log.
+ *
+ * A node holds only its current `awaitingHuman` / `awaitingAgent`, and
+ * resolving one deletes it, answer included. Every event carries the node as
+ * it was after the write, so following those snapshots in seq order recovers
+ * each request: when it was made, the human's answer, and when it ended.
+ */
+
+/** `human`: an agent asked the human (`awaitingHuman`). `agent`: the human asked an agent (`awaitingAgent`). */
+export type RequestTurn = 'human' | 'agent';
+
+export interface RequestRecord {
+  nodeId: string;
+  turn: RequestTurn;
+  ask: string;
+  options?: readonly string[];
+  requestedAt: Timestamp;
+  requestedBy?: ActorMeta;
+  /** The human's answer; only for `human` requests. */
+  response?: HumanResponse;
+  /** When the request was cleared, replaced by a newer one, or its node vanished; absent while open. */
+  endedAt?: Timestamp;
+  endedBy?: ActorMeta;
+  /** Ended because a newer request on the same node took its place. */
+  replaced?: true;
+}
+
+type Flag = NonNullable<GraphNode['awaitingHuman']> | NonNullable<GraphNode['awaitingAgent']>;
+
+const flagOf = (node: GraphNode | undefined, turn: RequestTurn): Flag | undefined =>
+  turn === 'human' ? node?.awaitingHuman : node?.awaitingAgent;
+
+/** Every request found in `events` (oldest first), in the order they were made. */
+export function listRequestHistory(events: Iterable<GraphEvent>): RequestRecord[] {
+  const records: RequestRecord[] = [];
+  /** Open record per `${turn} ${nodeId}`. */
+  const open = new Map<string, RequestRecord>();
+
+  const observe = (nodeId: string, node: GraphNode | undefined, event: GraphEvent) => {
+    for (const turn of ['human', 'agent'] as const) {
+      const key = `${turn} ${nodeId}`;
+      const current = open.get(key);
+      const flag = flagOf(node, turn);
+      if (current && flag && current.requestedAt === flag.requestedAt) {
+        if ('response' in flag && flag.response) current.response = flag.response;
+        continue;
+      }
+      if (current) {
+        current.endedAt = event.timestamp;
+        if (event.actor) current.endedBy = event.actor;
+        if (flag) current.replaced = true;
+        open.delete(key);
+      }
+      if (flag) {
+        const record: RequestRecord = {
+          nodeId,
+          turn,
+          ask: flag.ask,
+          ...('options' in flag && flag.options ? { options: flag.options } : {}),
+          requestedAt: flag.requestedAt,
+          ...(flag.requestedBy ? { requestedBy: flag.requestedBy } : {}),
+          ...('response' in flag && flag.response ? { response: flag.response } : {}),
+        };
+        records.push(record);
+        open.set(key, record);
+      }
+    }
+  };
+
+  for (const event of events) {
+    switch (event.type) {
+      case 'node_added':
+        observe(event.payload.node.id, event.payload.node, event);
+        break;
+      case 'node_updated':
+        observe(event.payload.nodeId, event.payload.node, event);
+        break;
+      case 'snapshot': {
+        // A reset replaces the whole graph: requests on nodes it dropped end here.
+        const { nodes } = event.payload.graph;
+        const ids = new Set([...Object.keys(nodes), ...[...open.values()].map((r) => r.nodeId)]);
+        for (const id of ids) observe(id, nodes[id], event);
+        break;
+      }
+      default:
+        break;
+    }
+  }
+  return records;
+}

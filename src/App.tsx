@@ -37,6 +37,7 @@ import { WorkspaceSidebar, WORKSPACE_SIDEBAR_ID, focusCurrentInvestigation } fro
 import { localizeEdge, localizeGraph, localizeNode, localizedSearchText } from './i18n/demoContent.ts';
 import { LanguageToggle, useI18n } from './i18n/I18nContext.tsx';
 import { useGraphStream, type StreamTarget } from './sse/useGraphStream.ts';
+import { useRequestHistory } from './sse/useRequestHistory.ts';
 import { useWorkspaces } from './sse/useWorkspaces.ts';
 import { readNodeFromSearch, withNodeInUrl } from './sse/workspaceTarget.ts';
 import { ThemeToggle } from './theme/ThemeContext.tsx';
@@ -122,6 +123,7 @@ function Workbench() {
     requestAgent,
     resolveAgent,
   } = useGraphStream(streamTarget, slowMode, slowModeStepMs);
+  const requests = useRequestHistory(streamTarget, stream.lastSeq);
 
   // The tab title carries how many nodes wait on the user, so a background tab still shows it.
   const awaitingHumanCount = useMemo(
@@ -572,6 +574,7 @@ function Workbench() {
             onResetHeight={panels.resetPanelHeight}
             floatRect={panels.floatRect}
             onFloatRectChange={panels.setFloatRect}
+            requests={requests}
             {...(investigation
               ? {
                   investigationTitle: content(investigation.title),

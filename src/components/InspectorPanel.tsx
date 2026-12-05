@@ -16,6 +16,7 @@ import {
   PanelTopClose,
   FlaskConical,
   Hand,
+  History,
   MessageSquareReply,
   Pencil,
   RefreshCw,
@@ -49,6 +50,7 @@ import {
   type SymptomNode,
 } from '../domain/types.ts';
 import type { GraphEvent } from '../domain/events.ts';
+import type { RequestRecord } from '../domain/requestHistory.ts';
 import { resumeCommand, type ActorMeta } from '../domain/workspace.ts';
 import { actorLabel, computeEvidenceCounts, evidenceCountsOf, type EvidenceCounts, type GraphStats } from '../graph/filter.ts';
 import { ActionStatusBadge, AwaitingHumanPill, EvidenceCountPills, SeverityBadge, StatusBadge } from './DagNode.tsx';
@@ -141,6 +143,8 @@ interface InspectorPanelProps {
   investigationTitle?: string;
   /** Eyebrow above `investigationTitle`. */
   projectName?: string;
+  /** Requests rebuilt from the event log, oldest first; null hides past requests. */
+  requests?: readonly RequestRecord[] | null;
 }
 
 /** The right side panel: node details, plus the event stream as a second tab. */
@@ -174,6 +178,7 @@ export function InspectorPanel({
   onFloatRectChange,
   investigationTitle,
   projectName,
+  requests = null,
 }: InspectorPanelProps) {
   const { t } = useI18n();
   const { jumpTo } = useNodeRefs();
@@ -305,6 +310,7 @@ export function InspectorPanel({
                 : {})}
               {...(onRequestAgent ? { onRequestAgent } : {})}
               {...(onResolveAgent ? { onResolveAgent } : {})}
+              pastRequests={pastRequests(requests, node.id)}
             />
           ) : (
             <>
@@ -317,6 +323,7 @@ export function InspectorPanel({
               <StatsStrip stats={stats} />
               <AwaitingHumanList nodes={listAwaitingHumanNodes(graph)} visibleIds={visibleIds} />
               <AwaitingHumanList nodes={listAnsweredNodes(graph)} visibleIds={visibleIds} answered />
+              <PastRequestList records={pastRequests(requests)} visibleIds={visibleIds} />
               <NeedsReview nodes={listStaleNodes(graph)} visibleIds={visibleIds} />
               <KeyTakeaways kind="conclusion" nodes={listConclusions(graph)} visibleIds={visibleIds} />
               <KeyTakeaways kind="next_action" nodes={listNextActions(graph)} visibleIds={visibleIds} />
@@ -742,6 +749,61 @@ function AwaitingHumanList({
   );
 }
 
+/** Closed requests, newest first, optionally only those on `nodeId`. */
+export function pastRequests(requests: readonly RequestRecord[] | null, nodeId?: string): RequestRecord[] {
+  return (requests ?? [])
+    .filter((r) => r.endedAt !== undefined && (nodeId === undefined || r.nodeId === nodeId))
+    .sort((a, b) => b.endedAt!.localeCompare(a.endedAt!));
+}
+
+/** The investigation's closed requests in the overview, so answers stay visible after the agent clears them. */
+function PastRequestList({ records, visibleIds }: { records: readonly RequestRecord[]; visibleIds: ReadonlySet<string> }) {
+  const { t } = useI18n();
+  if (records.length === 0) return null;
+  return (
+    <section className="needs-review past-requests" aria-label={t.requestHistory.title}>
+      <h3 className="panel-eyebrow">
+        <History className="icon-xs" />
+        {t.requestHistory.title}
+        <span className="needs-review-count">{records.length}</span>
+      </h3>
+      <ol className="past-request-list">
+        {records.map((record) => (
+          <PastRequestRow key={`${record.nodeId} ${record.turn} ${record.requestedAt}`} record={record} hidden={!visibleIds.has(record.nodeId)} showNode />
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function PastRequestRow({ record, showNode = false, hidden = false }: { record: RequestRecord; showNode?: boolean; hidden?: boolean }) {
+  const { t } = useI18n();
+  const actorName = useActorName();
+  const { response } = record;
+  return (
+    <li className={`past-request turn-${record.turn}${hidden ? ' is-hidden' : ''}`}>
+      <div className="past-request-head">
+        {showNode && <NodeRefTag id={record.nodeId} placement="left" />}
+        <time className="past-request-turn" dateTime={record.requestedAt} title={formatTime(record.requestedAt)}>
+          {t.requestHistory.turn[record.turn]}
+        </time>
+        {record.replaced && <span className="past-request-tag">{t.requestHistory.replaced}</span>}
+      </div>
+      <MarkdownSummary text={record.ask} variant="compact" className="past-request-ask" />
+      {record.turn === 'human' && (
+        <div className={`past-request-answer${response ? ` outcome-${response.outcome}` : ' is-unanswered'}`}>
+          {response ? answerGist(response, t) : t.requestHistory.unanswered}
+        </div>
+      )}
+      <div className="past-request-foot">
+        {record.requestedBy && <span className="awaiting-by">{t.awaitingHuman.requestedBy(actorName(record.requestedBy))}</span>}
+        <span className="dag-node-spacer" />
+        <span className="awaiting-by">{t.requestHistory.ended(formatTime(record.endedAt!))}</span>
+      </div>
+    </li>
+  );
+}
+
 /** Nodes awaiting re-verification after an upstream premise change, above the takeaways. */
 function NeedsReview({ nodes, visibleIds }: { nodes: readonly GraphNode[]; visibleIds: ReadonlySet<string> }) {
   const { t } = useI18n();
@@ -852,6 +914,7 @@ interface NodeDetailsProps {
   onUpdateObjective?: (nodeId: string, draft: ObjectiveDraft) => Promise<boolean>;
   onRequestAgent?: (nodeId: string, ask: string) => Promise<boolean>;
   onResolveAgent?: (nodeId: string) => Promise<boolean>;
+  pastRequests: readonly RequestRecord[];
 }
 
 function NodeDetails({
@@ -865,6 +928,7 @@ function NodeDetails({
   onUpdateObjective,
   onRequestAgent,
   onResolveAgent,
+  pastRequests: past,
 }: NodeDetailsProps) {
   const { t } = useI18n();
   const Icon = nodeIcon(node);
@@ -1007,6 +1071,17 @@ function NodeDetails({
 
         {/* 4. Neighbours not already listed in the header, grouped by relation */}
         <RelatedNodes graph={graph} node={node} />
+
+        {/* 5. Requests already closed: the banners above only show the open one */}
+        {past.length > 0 && (
+          <Section icon={<History className="icon-xs" />} title={`${t.requestHistory.title} (${past.length})`} className="inspector-past-requests">
+            <ol className="past-request-list">
+              {past.map((record) => (
+                <PastRequestRow key={`${record.turn} ${record.requestedAt}`} record={record} />
+              ))}
+            </ol>
+          </Section>
+        )}
       </div>
     </div>
   );
