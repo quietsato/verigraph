@@ -423,9 +423,9 @@ describe('scripts', () => {
     ];
     const out = await runScript('verigraph-mcp.mjs', [], { VERIGRAPH_URL: 'http://127.0.0.1:9' }, input.map((l) => JSON.stringify(l)).join('\n') + '\n');
     const [init, call] = out.stdout.trim().split('\n').map((l) => JSON.parse(l));
-    expect(init.error.message).toContain('npm run dev');
+    expect(init.error.message).toContain('npm start');
     expect(call.result.isError).toBe(true);
-    expect(call.result.content[0].text).toContain('npm run dev');
+    expect(call.result.content[0].text).toContain('npm start');
   });
 
   it('verigraph-cli.mjs drives /api/graph', async () => {

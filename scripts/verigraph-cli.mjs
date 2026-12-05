@@ -462,7 +462,7 @@ async function main() {
   if (!res) {
     process.stderr.write(
       `Verigraph is not reachable at ${bases.join(' or ')} (${lastError?.cause?.code ?? lastError?.message}).\n` +
-        'Start it with `npm run dev` (or set VERIGRAPH_URL).\n',
+        'Start it with `npm start` (or set VERIGRAPH_URL).\n',
     );
     process.exitCode = 2;
     return;
