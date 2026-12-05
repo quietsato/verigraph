@@ -83,7 +83,7 @@ function CopyIdsButton({ projectId, investigationId }: { projectId: string; inve
       aria-label={t.workspace.copyIds}
       title={copied ? t.inspector.resumeCopied : text}
     >
-      {copied ? <Check size={12} aria-hidden /> : <Copy size={12} aria-hidden />}
+      {copied ? <Check className="icon-xs" aria-hidden /> : <Copy className="icon-xs" aria-hidden />}
     </button>
   );
 }

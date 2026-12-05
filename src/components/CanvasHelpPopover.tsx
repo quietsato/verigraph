@@ -50,7 +50,7 @@ export function CanvasHelpPopover({ id, onClose }: CanvasHelpPopoverProps) {
             const Icon = KIND_META[k].icon;
             return (
               <li key={k} className={`kind-${k}`}>
-                <Icon size={12} strokeWidth={2} aria-hidden />
+                <Icon className="icon-xs" strokeWidth={2} aria-hidden />
                 <span className="canvas-help-kind-label">{t.kind[k]}</span>
                 <span className="canvas-help-hint">{t.canvas.kindHint[k]}</span>
               </li>
@@ -100,7 +100,7 @@ export function CanvasHelpPopover({ id, onClose }: CanvasHelpPopoverProps) {
       <section className="canvas-help-section">
         <h3 className="panel-eyebrow">{t.canvas.tips}</h3>
         <p className="canvas-help-tip">
-          <MousePointerClick size={12} aria-hidden />
+          <MousePointerClick className="icon-xs" aria-hidden />
           {t.canvas.tipsText}
         </p>
       </section>

@@ -16,7 +16,7 @@ export function SessionPresence({ sessions }: { sessions: readonly Presence[] })
   return (
     <div className="presence">
       <button type="button" className="presence-pill" aria-describedby={listId}>
-        <Users size={12} aria-hidden />
+        <Users className="icon-xs" aria-hidden />
         {t.sessions.count(sessions.length)}
       </button>
       <div className="presence-popover" role="tooltip" id={listId}>

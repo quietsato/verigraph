@@ -2,6 +2,23 @@
   box-sizing: border-box;
 }
 
+/* lucide icons: sm by default, `icon-xs` / `icon-md` for the other steps. Sized here, not with the `size` prop, so they follow the font scale. */
+.lucide {
+  flex-shrink: 0;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+.lucide.icon-xs {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+}
+
+.lucide.icon-md {
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+
 html,
 body,
 #root {

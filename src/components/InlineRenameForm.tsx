@@ -113,7 +113,7 @@ export function InlineRenameForm({ initialValue, label, onSubmit, onCancel, size
           title={t.rename.save}
           disabled={!trimmed || saving}
         >
-          <Check size={size === 'title' ? 14 : 12} strokeWidth={2.4} />
+          <Check className={size === 'title' ? undefined : 'icon-xs'} strokeWidth={2.4} />
         </button>
         <button
           type="button"
@@ -123,7 +123,7 @@ export function InlineRenameForm({ initialValue, label, onSubmit, onCancel, size
           disabled={saving}
           onClick={onCancel}
         >
-          <X size={size === 'title' ? 14 : 12} strokeWidth={2.2} />
+          <X className={size === 'title' ? undefined : 'icon-xs'} strokeWidth={2.2} />
         </button>
       </div>
       {failed && (

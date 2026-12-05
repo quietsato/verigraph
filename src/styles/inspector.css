@@ -150,7 +150,7 @@
   color: var(--text-2);
   background: var(--tint);
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
 }
 
 .stats-pill .status-dot {
@@ -168,7 +168,7 @@
   gap: 2px;
   height: 4px;
   margin-top: 16px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   overflow: hidden;
   background: var(--tint);
 }

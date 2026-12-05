@@ -51,7 +51,7 @@
   color: var(--sig-amber-text);
   background: color-mix(in srgb, var(--sig-amber) 11%, transparent);
   border: 1px solid color-mix(in srgb, var(--sig-amber) 34%, transparent);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
 }
 
 .dag-node-stale-from {
@@ -88,7 +88,7 @@
   line-height: 1.35;
   color: var(--sig-amber-text);
   background: color-mix(in srgb, var(--sig-amber) 14%, transparent);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
 }
 
 .needs-review-list {

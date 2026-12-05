@@ -91,7 +91,7 @@ export function PipHud({ pipWindow, title, graph, stats, evidenceCounts, events,
         {awaitingCount > 0 && <span className="ws-awaiting-pill">{t.awaitingHuman.count(awaitingCount)}</span>}
         {sessionCount > 0 && <span className="pip-sessions">{t.sessions.count(sessionCount)}</span>}
         <button type="button" className="header-icon-btn" title={t.pip.backToTab} aria-label={t.pip.backToTab} onClick={() => window.focus()}>
-          <ArrowUpRight size={14} strokeWidth={2} />
+          <ArrowUpRight strokeWidth={2} />
         </button>
       </header>
 

@@ -68,7 +68,7 @@ export function FilterBar({ filter, stats, visibleCount, sessions, onFilterChang
     <div className="canvas-toolbar-layer">
       <div className="filter-bar" role="toolbar" aria-label={t.filter.toolbar}>
         <label className="search-box">
-          <Search size={13} aria-hidden />
+          <Search aria-hidden />
           <input
             type="search"
             spellCheck={false}
@@ -84,7 +84,7 @@ export function FilterBar({ filter, stats, visibleCount, sessions, onFilterChang
               aria-label={t.filter.clearSearch}
               onClick={() => onFilterChange({ ...filter, search: '' })}
             >
-              <X size={11} />
+              <X className="icon-xs" />
             </button>
           )}
         </label>
@@ -99,7 +99,7 @@ export function FilterBar({ filter, stats, visibleCount, sessions, onFilterChang
             title={t.filter.filtersTitle}
             onClick={() => setPopoverOpen((v) => !v)}
           >
-            <SlidersHorizontal size={13} aria-hidden />
+            <SlidersHorizontal aria-hidden />
             {t.filter.openFilters}
             {active.length > 0 && (
               <span className="filter-count-badge" aria-label={t.filter.activeCount(active.length)}>
@@ -130,7 +130,7 @@ export function FilterBar({ filter, stats, visibleCount, sessions, onFilterChang
             onClick={() => toggleStatus('invalidated')}
             title={invalidatedHidden ? t.filter.showInvalidatedTitle : t.filter.hideInvalidatedTitle}
           >
-            <EyeOff size={12} aria-hidden />
+            <EyeOff className="icon-xs" aria-hidden />
             <span className="chip-label">{t.filter.hideInvalidated}</span>
             <span className="chip-count">{stats.statuses.invalidated}</span>
           </button>
@@ -150,7 +150,7 @@ export function FilterBar({ filter, stats, visibleCount, sessions, onFilterChang
                     title={t.filter.removeFilter(label)}
                   >
                     <span className="filter-summary-label">{label}</span>
-                    <X size={11} aria-hidden />
+                    <X className="icon-xs" aria-hidden />
                   </button>
                 </li>
               );
@@ -160,7 +160,7 @@ export function FilterBar({ filter, stats, visibleCount, sessions, onFilterChang
 
         {filtered && (
           <button type="button" className="btn btn-quiet filter-reset" onClick={onReset} title={t.filter.resetTitle}>
-            <RotateCcw size={12} aria-hidden />
+            <RotateCcw className="icon-xs" aria-hidden />
             {t.filter.reset}
           </button>
         )}
@@ -225,7 +225,7 @@ function FilterPopover({ id, filter, stats, sessions, filtered, onFilterChange, 
         <span className="filter-popover-title">{t.filter.openFilters}</span>
         {filtered && (
           <button type="button" className="btn btn-quiet" onClick={onReset} title={t.filter.resetTitle}>
-            <RotateCcw size={12} aria-hidden />
+            <RotateCcw className="icon-xs" aria-hidden />
             {t.filter.reset}
           </button>
         )}
@@ -246,7 +246,7 @@ function FilterPopover({ id, filter, stats, sessions, filtered, onFilterChange, 
                 onClick={(e) => selectKind(kind, e)}
                 title={t.filter.onlyChip(t.kind[kind])}
               >
-                <Icon size={12} strokeWidth={2} aria-hidden />
+                <Icon className="icon-xs" strokeWidth={2} aria-hidden />
                 <span className="chip-label">{t.kind[kind]}</span>
                 <span className="chip-count">{stats.kinds[kind]}</span>
               </button>
@@ -283,7 +283,7 @@ function FilterPopover({ id, filter, stats, sessions, filtered, onFilterChange, 
         <section className="filter-popover-section">
           <h3 className="panel-eyebrow">{t.filter.session}</h3>
           <label className={`session-select ${filter.sessionId !== null ? 'is-filtered' : ''}`}>
-            <Users size={12} aria-hidden />
+            <Users className="icon-xs" aria-hidden />
             <span className="visually-hidden">{t.filter.session}</span>
             <select
               value={filter.sessionId ?? ''}
@@ -296,7 +296,7 @@ function FilterPopover({ id, filter, stats, sessions, filtered, onFilterChange, 
                 </option>
               ))}
             </select>
-            <ChevronDown size={11} aria-hidden />
+            <ChevronDown className="icon-xs" aria-hidden />
           </label>
         </section>
       )}

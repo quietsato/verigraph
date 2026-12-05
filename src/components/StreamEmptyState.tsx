@@ -35,7 +35,7 @@ export function StreamEmptyState({
       <div className="stream-empty">
         <div className="stream-empty-card">
           <p className="stream-empty-eyebrow">
-            <Bot size={12} aria-hidden /> {copy.agentEyebrow}
+            <Bot className="icon-xs" aria-hidden /> {copy.agentEyebrow}
           </p>
           <h2 className="stream-empty-title">{copy.agentTitle}</h2>
           <p className="stream-empty-hint">{copy.agentHint(agentDriven.title)}</p>
@@ -57,19 +57,19 @@ export function StreamEmptyState({
         <p className="stream-empty-hint">{copy.hint(incidentId, total)}</p>
         <div className="stream-empty-actions">
           <button type="button" className="btn btn-primary" onClick={controls.play} disabled={!ready}>
-            <Play size={13} />
+            <Play />
             {copy.start[mode]}
           </button>
           <button type="button" className="btn" onClick={controls.step} disabled={!ready}>
-            <StepForward size={13} />
+            <StepForward />
             {copy.stepOnce}
           </button>
           <button type="button" className="btn" onClick={controls.runAll} disabled={!ready}>
-            <FastForward size={13} />
+            <FastForward />
             {copy.runFull}
           </button>
           <button type="button" className="btn btn-ghost" onClick={onSwitchToStatic}>
-            <Image size={13} />
+            <Image />
             {copy.switchToStatic}
           </button>
         </div>

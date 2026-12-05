@@ -17,7 +17,7 @@
   line-height: 1.2;
   color: var(--sig-human-ink);
   background: var(--sig-human);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
 }
 
 .needs-review.awaiting-human {
@@ -118,7 +118,7 @@
   line-height: 1.35;
   color: var(--sig-human-ink);
   background: var(--sig-human);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
 }
 
 /* Keep the banner head and the resolve button on one line in a narrow inspector; the time gives way first. */
