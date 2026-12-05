@@ -336,6 +336,8 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     },
     otherActiveSessions: () => registry.hasOtherActiveSessions(runtime, actor?.sessionId),
     recordActivity: () => registry.recordSessionActivity(runtime, actor),
+    assertWaitable: (nodeId, target) =>
+      registry.assertWaitable({ projectId: runtime.meta.projectId, investigationId: runtime.meta.id, nodeId }, target),
   });
 
   const defaultGraphApi = createGraphApi((req) => contextFor(registry.getDefaultInvestigation(), readActor(req)), log);

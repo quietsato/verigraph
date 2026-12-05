@@ -182,6 +182,13 @@
   margin-top: 10px;
 }
 
+/* Waiting on another investigation: nobody's turn here, so grey rather than the turn colours. */
+.answered-pill.is-waiting,
+.ws-agent-turn-pill.is-waiting {
+  color: var(--text-2);
+  border-color: var(--line);
+}
+
 /* ── Past requests: closed, kept from the event log ────────────────────────
    Quieter still than "Waiting on agent": history, not something to act on. */
 .needs-review.past-requests {

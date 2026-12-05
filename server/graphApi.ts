@@ -109,6 +109,22 @@ const ROUTES: Route[] = [
     input: ([id], body) => ({ ...body, id }),
     nodeInPath: true,
   },
+  {
+    method: 'POST',
+    pattern: /^\/nodes\/([^/]+)\/wait-on$/,
+    operation: 'verigraph_wait_on',
+    status: 200,
+    input: ([id], body) => ({ ...body, id }),
+    nodeInPath: true,
+  },
+  {
+    method: 'POST',
+    pattern: /^\/nodes\/([^/]+)\/cancel-wait$/,
+    operation: 'verigraph_cancel_wait',
+    status: 200,
+    input: ([id], body) => ({ ...body, id }),
+    nodeInPath: true,
+  },
   { method: 'POST', pattern: /^\/memos$/, operation: 'verigraph_add_memo', status: 201, input: bodyOnly },
   {
     method: 'POST',

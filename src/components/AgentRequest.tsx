@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Check, MessageSquareReply, Send } from 'lucide-react';
-import type { AwaitingAgentInfo } from '../domain/types.ts';
+import { Check, Hourglass, MessageSquareReply, Send } from 'lucide-react';
+import { formatWaitTarget, type AwaitingAgentInfo, type AwaitingNodeInfo } from '../domain/types.ts';
 import { isHumanActor, type ActorMeta } from '../domain/workspace.ts';
 import { actorLabel } from '../graph/filter.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
@@ -20,6 +20,19 @@ export function AwaitingAgentPill({ awaiting }: { awaiting: AwaitingAgentInfo })
     <span className="answered-pill" title={awaiting.ask}>
       <MessageSquareReply size={10} strokeWidth={2.5} aria-hidden />
       {t.awaitingHuman.answeredBadge}
+    </span>
+  );
+}
+
+/** Muted pill for a node waiting on another investigation; the tooltip carries the full target and the reason. */
+export function AwaitingNodePill({ awaiting, compact = false }: { awaiting: AwaitingNodeInfo; compact?: boolean }) {
+  const { t } = useI18n();
+  const { investigationId, nodeId } = awaiting.target;
+  const label = t.awaitingHuman.waitingOn(nodeId ? `${investigationId} ${nodeId}` : investigationId);
+  return (
+    <span className="answered-pill is-waiting" title={`${formatWaitTarget(awaiting.target)}\n\n${awaiting.reason}`}>
+      <Hourglass size={10} strokeWidth={2.5} aria-hidden />
+      {compact ? <span aria-label={label}>{t.awaitingHuman.waiting}</span> : label}
     </span>
   );
 }

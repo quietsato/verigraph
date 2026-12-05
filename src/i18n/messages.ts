@@ -454,6 +454,10 @@ export interface Messages {
     answeredBadge: string;
     /** Pill for an investigation whose answers the agent has yet to pick up, with the time since the last one. */
     agentTurnFor: (elapsed: string) => string;
+    /** Pill for a node or investigation waiting on another investigation (`awaitingNode`); `target` names it. */
+    waitingOn: (target: string) => string;
+    /** Short form of `waitingOn` for node cards. */
+    waiting: string;
     /** Pill for an open investigation nobody has written to for a while, with no agent at work and nothing asked. */
     stalledFor: (elapsed: string) => string;
     stalledSectionTitle: string;
@@ -960,6 +964,8 @@ const en: Messages = {
     requestedBy: (who) => `Asked by ${who}`,
     answeredBadge: "Agent's turn",
     agentTurnFor: (elapsed) => `Waiting on agent (${elapsed})`,
+    waitingOn: (target) => `Waiting on ${target}`,
+    waiting: 'Waiting',
     stalledFor: (elapsed) => `Stopped (${elapsed})`,
     stalledSectionTitle: 'Stopped',
     answeredBannerTitle: 'Waiting on agent',
@@ -1450,6 +1456,8 @@ const ja: Messages = {
     requestedBy: (who) => `依頼元: ${who}`,
     answeredBadge: 'エージェント待ち',
     agentTurnFor: (elapsed) => `エージェント待ち (${elapsed})`,
+    waitingOn: (target) => `待機中 → ${target}`,
+    waiting: '待機中',
     stalledFor: (elapsed) => `停止 (${elapsed})`,
     stalledSectionTitle: '止まっている調査',
     answeredBannerTitle: 'エージェントの処理待ち',

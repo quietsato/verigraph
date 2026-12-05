@@ -16,6 +16,7 @@ import {
   ChevronRight,
   CircleCheck,
   Ellipsis,
+  Hourglass,
   Pencil,
   Pin,
   PinOff,
@@ -864,6 +865,14 @@ function InvestigationNode({
         <HerdrAgentBadge investigation={investigation} />
         {(waiting?.kind === 'agent' || waiting?.kind === 'stalled') && (
           <WaitPill kind={waiting.kind} since={waiting.since} now={now} compact />
+        )}
+        {investigation.waitingOn && (
+          <span className="ws-agent-turn-pill is-waiting" title={investigation.waitingOn.join('\n')}>
+            <Hourglass className="icon-xs" strokeWidth={2.5} aria-hidden />
+            {t.awaitingHuman.waitingOn(
+              investigation.waitingOn.map((ref) => ref.slice(ref.indexOf('/') + 1)).join(', '),
+            )}
+          </span>
         )}
       </button>
       <button

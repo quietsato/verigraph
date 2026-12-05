@@ -28,6 +28,8 @@ export function waitingOn(inv: InvestigationSummary, now: number): Waiting | und
   if (inv.status !== 'active' || inv.activeSessions.length > 0) return undefined;
   // A herdr agent that works or waits for an approval is not stalled, even without writing to the graph.
   if (inv.agents?.some((a) => a.status === 'working' || a.status === 'blocked')) return undefined;
+  // Waiting on another investigation is expected, not a stall.
+  if (inv.waitingOn && inv.waitingOn.length > 0) return undefined;
   if (now - Date.parse(inv.updatedAt) < STALL_AFTER_MS) return undefined;
   return { kind: 'stalled', since: inv.updatedAt };
 }

@@ -1,9 +1,10 @@
 import { InvestigationAgent } from '../src/agent/investigationAgent.ts';
 import { ScenarioController } from '../src/agent/scenarioRunner.ts';
-import { validateActor } from '../src/domain/dagValidator.ts';
+import { DagValidationError, validateActor } from '../src/domain/dagValidator.ts';
 import { isStaleMarkEvent, type GraphEvent } from '../src/domain/events.ts';
 import { GraphStore } from '../src/domain/graphStore.ts';
-import type { Timestamp } from '../src/domain/types.ts';
+import { formatWaitTarget, type Timestamp, type WaitTarget } from '../src/domain/types.ts';
+import { waitTargetState } from '../src/domain/waits.ts';
 import {
   INVESTIGATION_STATUSES,
   isValidWorkspaceId,
@@ -172,6 +173,7 @@ export class WorkspaceRegistry {
   /** herdr agents keyed by their conversation id (`agent_session`). */
   #herdrAgents: ReadonlyMap<string, HerdrAgent> = new Map();
   #notifyQueued = false;
+  #releaseQueued = false;
   #disposed = false;
 
   constructor(options: WorkspaceRegistryOptions = {}) {
@@ -413,6 +415,76 @@ export class WorkspaceRegistry {
     return this.#seedDefault();
   }
 
+  // ── Waits across investigations ────────────────────────────────────────
+
+  /**
+   * Refuses a wait by `from` on `target` that could never end: a target that
+   * does not exist or has already settled, the node itself, its own
+   * investigation, or a chain of waits that leads back to `from`.
+   */
+  assertWaitable(from: Required<WaitTarget>, target: WaitTarget): void {
+    const fail = (message: string) =>
+      new DagValidationError('INVALID_WAIT_TARGET', `${message}: ${formatWaitTarget(target)}`, { nodeId: from.nodeId });
+    if (target.projectId === from.projectId && target.investigationId === from.investigationId) {
+      if (target.nodeId === undefined) throw fail('A node cannot wait on its own investigation');
+      if (target.nodeId === from.nodeId) throw fail('A node cannot wait on itself');
+    }
+    const state = waitTargetState(target, this.#waitView(target));
+    if (state === 'gone') throw fail('No such investigation or node');
+    if (state === 'settled') throw fail('Already settled, nothing to wait for');
+    // Follow the target's own waits; reaching `from` would deadlock both.
+    let next: WaitTarget | undefined = target;
+    for (let hops = 0; next?.nodeId !== undefined && hops < 100; hops += 1) {
+      if (next.projectId === from.projectId && next.investigationId === from.investigationId && next.nodeId === from.nodeId) {
+        throw fail('Waiting here would close a loop of waits');
+      }
+      next = this.#waitView(next)?.nodes[next.nodeId]?.awaitingNode?.target;
+    }
+  }
+
+  #waitView(target: WaitTarget) {
+    const runtime = this.#investigations.get(target.projectId)?.get(target.investigationId)?.runtime;
+    return runtime ? { status: runtime.meta.status, nodes: runtime.store.getGraph().nodes } : undefined;
+  }
+
+  #queueReleaseCheck(): void {
+    if (this.#releaseQueued || this.#disposed) return;
+    this.#releaseQueued = true;
+    // After the write that triggered it, so a release never nests inside another commit.
+    queueMicrotask(() => {
+      this.#releaseQueued = false;
+      if (!this.#disposed) this.#releaseSettledWaits();
+    });
+  }
+
+  /**
+   * Swaps every wait whose target settled for an `awaitingAgent` request, so
+   * the agent's turn shows up where answered requests already do. Releasing
+   * changes the graph, which queues one more check; that one finds nothing.
+   */
+  // ponytail: scans every node on each change; keep an index of waits if the workspace grows past a few thousand nodes.
+  #releaseSettledWaits(): void {
+    for (const project of this.#investigations.values()) {
+      for (const { runtime } of project.values()) {
+        for (const node of Object.values(runtime.store.getGraph().nodes)) {
+          const wait = node.awaitingNode;
+          if (!wait) continue;
+          const state = waitTargetState(wait.target, this.#waitView(wait.target));
+          if (state === 'open') continue;
+          const what = formatWaitTarget(wait.target);
+          const ended = state === 'gone' ? `${what} no longer exists` : `${what} has settled`;
+          try {
+            // A demo runs on the scenario's clock; stamp the release with real time like any external write.
+            runtime.scenarioController?.setClock(this.#now());
+            runtime.store.releaseWait(node.id, `The wait is over: ${ended}. Pick the work back up.\n\nWhy it waited: ${wait.reason}`);
+          } catch (error) {
+            this.#log(`releasing the wait on ${node.id}: ${error instanceof Error ? error.message : String(error)}`);
+          }
+        }
+      }
+    }
+  }
+
   // ── Sessions ───────────────────────────────────────────────────────────
 
   /**
@@ -642,12 +714,14 @@ export class WorkspaceRegistry {
       };
       const nodes = Object.values(graph.nodes);
       let awaitingHumanCount = 0;
+      const waitingOn = new Set<string>();
       // Latest time the turn went to the agent: a human answered its request, asked it something or wrote a memo.
       let agentTurnSince: Timestamp | undefined;
       for (const node of nodes) {
         if (node.kind === 'hypothesis') hypothesisStatuses[node.status]++;
         const respondedAt = node.awaitingHuman?.response?.respondedAt;
         if (node.awaitingHuman && !respondedAt) awaitingHumanCount++;
+        if (node.awaitingNode) waitingOn.add(`${node.awaitingNode.target.projectId}/${node.awaitingNode.target.investigationId}`);
         for (const at of [respondedAt, node.awaitingAgent?.requestedAt]) {
           if (at && (!agentTurnSince || at > agentTurnSince)) agentTurnSince = at;
         }
@@ -668,6 +742,7 @@ export class WorkspaceRegistry {
         graphVersion: graph.version,
         hypothesisStatuses,
         awaitingHumanCount,
+        ...(waitingOn.size > 0 ? { waitingOn: [...waitingOn].sort() } : {}),
         // Only once every request is answered: while one is open, the agent is rightly still waiting.
         ...(awaitingHumanCount === 0 && agentTurnSince ? { agentTurnSince } : {}),
         activeSessions,
@@ -734,6 +809,7 @@ export class WorkspaceRegistry {
     if (this.#disposed) return;
     this.#persistence.scheduleSave(() => this.toPersistedState());
     this.#queueNotify();
+    this.#queueReleaseCheck();
   }
 
   #queueNotify(): void {

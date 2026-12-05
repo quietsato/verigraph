@@ -34,6 +34,7 @@ import {
   type Severity,
   type StaleReason,
   type Timestamp,
+  type WaitTarget,
 } from './types.ts';
 import type { ActorMeta } from './workspace.ts';
 
@@ -119,6 +120,9 @@ export type GraphMutation =
   | { type: 'resolveHuman'; nodeId: string }
   | { type: 'requestAgent'; nodeId: string; ask: string }
   | { type: 'resolveAgent'; nodeId: string }
+  | { type: 'waitOn'; nodeId: string; target: WaitTarget; reason: string }
+  | { type: 'cancelWait'; nodeId: string }
+  | { type: 'releaseWait'; nodeId: string; ask: string }
   | { type: 'addMemo'; memo: Memo }
   | { type: 'resolveMemo'; memoId: string; resolution: MemoResolution };
 
@@ -396,6 +400,31 @@ export class GraphStore {
    */
   resolveAgent(nodeId: string, options: MutationOptions = {}): GraphNode | null {
     const events = this.commit([{ type: 'resolveAgent', nodeId }], options);
+    return events.length > 0 ? this.#graph.nodes[nodeId]! : null;
+  }
+
+  /**
+   * Marks `nodeId` as waiting on `target` in another investigation, replacing
+   * any earlier wait. Whether the target exists and is still open is the
+   * workspace's call; the store only records the flag.
+   */
+  waitOn(nodeId: string, target: WaitTarget, reason: string, options: MutationOptions = {}): GraphNode {
+    this.commit([{ type: 'waitOn', nodeId, target, reason }], options);
+    return this.#graph.nodes[nodeId]!;
+  }
+
+  /** Drops the wait on `nodeId`. Returns null (emitting nothing) when it was not waiting. */
+  cancelWait(nodeId: string, options: MutationOptions = {}): GraphNode | null {
+    const events = this.commit([{ type: 'cancelWait', nodeId }], options);
+    return events.length > 0 ? this.#graph.nodes[nodeId]! : null;
+  }
+
+  /**
+   * Ends the wait on `nodeId` because its target settled: swaps `awaitingNode`
+   * for `awaitingAgent` with `ask`, in one event, so the turn goes to the agent.
+   */
+  releaseWait(nodeId: string, ask: string, options: MutationOptions = {}): GraphNode | null {
+    const events = this.commit([{ type: 'releaseWait', nodeId, ask }], options);
     return events.length > 0 ? this.#graph.nodes[nodeId]! : null;
   }
 
@@ -808,6 +837,44 @@ function applyMutation(
       draft.nodes[node.id] = node;
       draft.version += 1;
       return [{ type: 'node_updated', payload: { nodeId: node.id, patch: {}, node }, version: draft.version }];
+    }
+
+    case 'waitOn': {
+      const current = requireNode(draft, mutation.nodeId);
+      const { projectId, investigationId, nodeId } = mutation.target;
+      const awaitingNode = Object.freeze({
+        target: Object.freeze({ projectId, investigationId, ...(nodeId !== undefined ? { nodeId } : {}) }),
+        reason: mutation.reason,
+        requestedAt: timestamp,
+        ...(actor ? { requestedBy: actor } : {}),
+      });
+      const node = Object.freeze({ ...current, awaitingNode });
+      assertNodeFields(node);
+      draft.nodes[node.id] = node;
+      draft.version += 1;
+      return [{ type: 'node_updated', payload: { nodeId: node.id, patch: { awaitingNode }, node }, version: draft.version }];
+    }
+
+    case 'cancelWait':
+    case 'releaseWait': {
+      const current = requireNode(draft, mutation.nodeId);
+      if (current.awaitingNode === undefined) return [];
+      const { awaitingNode: _ended, ...rest } = current;
+      const awaitingAgent =
+        mutation.type === 'releaseWait'
+          ? Object.freeze({ ask: mutation.ask, requestedAt: timestamp, ...(actor ? { requestedBy: actor } : {}) })
+          : undefined;
+      const node = Object.freeze((awaitingAgent ? { ...rest, awaitingAgent } : rest) as GraphNode);
+      assertNodeFields(node);
+      draft.nodes[node.id] = node;
+      draft.version += 1;
+      return [
+        {
+          type: 'node_updated',
+          payload: { nodeId: node.id, patch: awaitingAgent ? { awaitingAgent } : {}, node },
+          version: draft.version,
+        },
+      ];
     }
 
     case 'addMemo': {
