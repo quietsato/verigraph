@@ -181,8 +181,10 @@ body.is-resizing-panel .ws-sidebar {
   flex: 1 1 auto;
   min-height: 0;
   padding: 10px 10px 24px;
+  /* The selected row bleeds into the side padding; never scroll sideways for it. */
+  overflow-x: hidden;
   overflow-y: auto;
-  scrollbar-gutter: stable;
+  /* No reserved gutter: the selected band reaches the right edge. Overlay scrollbars shift nothing. */
   scrollbar-width: thin;
   scrollbar-color: var(--scrollbar) transparent;
 }
@@ -396,32 +398,57 @@ body.is-resizing-panel .ws-sidebar {
 }
 
 /*
- * The shown investigation is drawn in inverted colors: dark on the light
- * theme, light on the dark one. The project around it stays plain, so only
- * one thing in the sidebar says "you are here".
+ * The shown investigation is a sky band across the whole sidebar width, with
+ * a sky rail on its left edge and a bold title. Negative margins undo the
+ * scroll padding and the tree indent, and the same amount comes back as
+ * padding, so the row's content does not move. The tint is mixed with
+ * transparent so the tree's guide line still shows through.
  */
 .ws-tree-inv.is-current,
 .ws-inbox-row.is-current {
-  color: var(--bg-panel);
-  background: var(--text-0);
+  color: var(--text-0);
+  background: color-mix(in srgb, var(--sig-sky) 13%, transparent);
+  border-radius: 0;
+  box-shadow: inset 2px 0 0 var(--sig-sky);
 }
 
-.ws-tree-inv.is-current :is(.ws-tree-inv-btn, .ws-tree-inv-title, .ws-inv-project, .inv-status-icon, .ws-tree-inv-more),
+/* 10px .ws-tree padding + 9px margin + 1px guide line + 7px padding of .ws-tree-children. */
+.ws-tree-inv.is-current {
+  margin-left: -27px;
+  margin-right: -10px;
+  padding-left: 27px;
+  padding-right: 10px;
+}
+
+/* Flat list: no indent, only the 10px .ws-tree padding on both sides. */
+.ws-tree-flat .ws-tree-inv.is-current {
+  margin-inline: -10px;
+  padding-inline: 10px;
+}
+
 .ws-inbox-row.is-current {
-  color: var(--bg-panel);
+  width: calc(100% + 20px);
+  margin-inline: -10px;
+  padding-left: 20px;
+  padding-right: 16px;
 }
 
-.ws-tree-inv.is-current .inv-status-resolved path {
-  stroke: var(--text-0);
+.ws-inbox-row.is-current .ws-inbox-row-title {
+  font-weight: 600;
+}
+
+.ws-tree-inv.is-current :is(.ws-tree-inv-btn, .ws-tree-inv-title) {
+  color: var(--text-0);
+}
+
+.ws-tree-inv.is-current:hover,
+.ws-inbox-row.is-current:hover {
+  background: color-mix(in srgb, var(--sig-sky) 19%, transparent);
 }
 
 .ws-tree-inv.is-current .ws-tree-inv-more:hover {
-  background: color-mix(in srgb, var(--bg-panel) 18%, transparent);
-}
-
-.is-current .ws-agent-turn-pill {
-  color: inherit;
-  background: color-mix(in srgb, var(--sig-violet) 45%, transparent);
+  color: var(--text-0);
+  background: color-mix(in srgb, var(--sig-sky) 22%, transparent);
 }
 
 /* ── Inbox: what waits on the user, then on the agent ───────────────────── */
