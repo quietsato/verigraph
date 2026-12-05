@@ -7,6 +7,8 @@ import { createScenarioServer } from '../scenarioServer.ts';
 import { connectSse, listen } from './sseTestClient.ts';
 
 const SCRIPTS = fileURLToPath(new URL('../../scripts/', import.meta.url));
+const DEFAULT_TARGET = { projectId: 'demo', investigationId: 'inc-4127' };
+const WORKSPACE_TOOL_NAMES = new Set(['verigraph_list_projects', 'verigraph_list_investigations', 'verigraph_open_investigation', 'verigraph_upload_image']);
 
 const cleanups: (() => unknown)[] = [];
 afterEach(async () => {
@@ -43,7 +45,9 @@ async function setup() {
     expect(res.status).toBe(200);
     return (await res.json()) as { id: number; result?: any; error?: { code: number; message: string } };
   };
-  const callTool = async (name: string, args: Record<string, unknown> = {}) => (await rpc('tools/call', { name, arguments: args })).result;
+  // Graph tools name their investigation on every call; these tests work on the default one.
+  const callTool = async (name: string, args: Record<string, unknown> = {}) =>
+    (await rpc('tools/call', { name, arguments: WORKSPACE_TOOL_NAMES.has(name) ? args : { ...DEFAULT_TARGET, ...args } })).result;
 
   return { runtime, ...http, api, rpc, rpcRaw, callTool };
 }
@@ -573,7 +577,7 @@ describe('conclusions over REST, MCP and CLI', () => {
       tools: Array<{ name: string; description: string; inputSchema: { properties: Record<string, any>; required?: string[] } }>;
     };
     const add = tools.find((t) => t.name === 'verigraph_add_conclusion')!;
-    expect(add.inputSchema.required).toEqual(['title']);
+    expect(add.inputSchema.required).toEqual(['title', 'projectId', 'investigationId']);
     expect(Object.keys(add.inputSchema.properties)).toEqual(
       expect.arrayContaining(['id', 'title', 'summary', 'detail', 'references', 'links', 'expectedVersion']),
     );
@@ -846,7 +850,7 @@ describe('next actions over REST, MCP and CLI', () => {
       tools: Array<{ name: string; description: string; inputSchema: { properties: Record<string, any>; required?: string[] } }>;
     };
     const add = tools.find((t) => t.name === 'verigraph_add_next_action')!;
-    expect(add.inputSchema.required).toEqual(['title']);
+    expect(add.inputSchema.required).toEqual(['title', 'projectId', 'investigationId']);
     expect(Object.keys(add.inputSchema.properties)).toEqual(
       expect.arrayContaining(['id', 'title', 'summary', 'detail', 'references', 'links', 'expectedVersion', 'projectId']),
     );

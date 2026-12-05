@@ -34,27 +34,23 @@ import { WorkspaceError, type InvestigationRuntime, type WorkspaceRegistry } fro
  * MCP Streamable HTTP endpoint (`POST /mcp`), JSON-only.
  *
  * Exposes the domain operations in `GRAPH_OPERATIONS`, three workspace
- * tools for discovering and joining investigations, and
+ * tools for discovering, finding, and creating investigations, and
  * `verigraph_upload_image` for attaching images to verification details. Streaming, SSE clients
  * and playback are deliberately not reachable here.
  *
  * The MCP SDK speaks the protocol (initialize, version negotiation, JSON-RPC,
  * batches); this module supplies the tools. `initialize` hands out an
- * `Mcp-Session-Id`. The session remembers the client name and the
- * investigation chosen with `verigraph_open_investigation`, so later tool
- * calls on the same session land there without repeating ids. A session id
+ * `Mcp-Session-Id`; the session only remembers the client name. A session id
  * the server does not know (it restarted, or the session was evicted) gets
  * 404, which tells the client to initialize again. A request without a
  * session id is served on its own, for one-off scripts.
  *
- * Target resolution for graph tools, highest priority first:
- * 1. `projectId` / `investigationId` tool arguments,
- * 2. `X-Verigraph-Project` / `X-Verigraph-Investigation` headers (or
- *    `?project=` / `?investigation=`),
- * 3. the investigation bound to the MCP session,
- * 4. the registry's default investigation, only for calls without a session.
- *    A session with nothing selected is refused instead, since after a
- *    restart its writes would otherwise land in the default unnoticed.
+ * Every graph tool names its investigation with `projectId` and
+ * `investigationId`. The server keeps no selection across calls, as the
+ * 2026-07-28 MCP spec asks of state that spans requests, so a restart cannot
+ * send a write elsewhere. `X-Verigraph-Project` / `X-Verigraph-Investigation`
+ * headers (or `?project=` / `?investigation=`) fill in whichever the call
+ * leaves out.
  */
 
 export const MCP_PATH = '/mcp';
@@ -68,8 +64,8 @@ const DEFAULT_MAX_SESSIONS = 1000;
 
 const INSTRUCTIONS =
   'Verigraph records root-cause investigations as a live hypothesis DAG. ' +
-  'Select a target first with verigraph_open_investigation (use verigraph_list_projects to discover); ' +
-  'later calls on this session go there unless overridden for one call via projectId/investigationId. ' +
+  'Every graph tool (read or write) requires projectId and investigationId — the server remembers no selection and has no default. ' +
+  'Discover ids with verigraph_list_projects or find/create with verigraph_open_investigation, then pass both on every graph call. ' +
   'Call verigraph_get_graph for the outline (ids, edges, staleNodes, awaitingHumanNodes, awaitingAgentNodes, memos); use verigraph_get_nodes for details. ' +
   'When work cannot continue without the user (an on-device check, a decision, an approval), call verigraph_request_human with an ask (and options for choices); keep the status as is. When awaitingHumanNodes carries a response, act on the answer, then clear it with verigraph_resolve_human. ' +
   'The user also writes in the UI: nodes marked byHuman are theirs, so do not rewrite or delete them without asking. When awaitingAgentNodes lists a node, the user asked you to act on it (a new or changed objective, a node they added, a verdict they sent back): do what its ask says, then clear it with verigraph_resolve_agent. ' +
@@ -103,13 +99,13 @@ export const JSON_RPC_ERRORS = {
 const idText = (description: string) => str(description, 1);
 
 const TARGET_PROPERTIES = {
-  projectId: idText('Target project.'),
-  investigationId: idText('Target investigation.'),
+  projectId: idText('Required project id (no default).'),
+  investigationId: idText('Required investigation id (no default).'),
 };
 
-/** Adds the per-call target to a graph operation's schema; `extend` drops metadata, so it is copied over. */
+/** Adds the required per-call target to a graph operation's schema; `extend` drops metadata, so it is copied over. */
 const withTarget = (schema: z.ZodObject): z.ZodObject => {
-  const extended = schema.extend({ projectId: TARGET_PROPERTIES.projectId.optional(), investigationId: TARGET_PROPERTIES.investigationId.optional() });
+  const extended = schema.extend(TARGET_PROPERTIES);
   const meta = schema.meta();
   return meta ? extended.meta(meta) : extended;
 };
@@ -124,7 +120,7 @@ const GRAPH_TOOLS = GRAPH_OPERATIONS.filter((op: GraphOperation) => op.mcp !== f
 const WORKSPACE_TOOLS = [
   {
     name: 'verigraph_list_projects',
-    description: 'List all projects, their investigations, and the default target.',
+    description: 'List all projects and investigations (use their projectId and investigationId on graph tools).',
     schema: objectSchema({}),
     annotations: { readOnlyHint: true, destructiveHint: false },
   },
@@ -137,7 +133,7 @@ const WORKSPACE_TOOLS = [
   {
     name: 'verigraph_open_investigation',
     description:
-      'Select or create the session target investigation (by investigationId or title). Returns investigation, graphVersion, activeSessions.',
+      'Find or create an investigation (by investigationId or title). Does not select a default: pass the returned projectId and investigationId on every graph tool call. Returns { projectId, investigationId, created, investigation, graphVersion, activeSessions }.',
     schema: objectSchema(
       {
         projectId: idText('Project id ([a-z0-9_-], max 64).'),
@@ -190,8 +186,6 @@ export interface McpSession {
   sessionId: string;
   /** `clientInfo.name` from `initialize`. */
   label?: string;
-  projectId?: string;
-  investigationId?: string;
 }
 
 interface TargetSelector {
@@ -273,12 +267,8 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
     return next;
   };
 
-  /** Session that holds the binding: the MCP session, else the explicit Verigraph session. */
-  const bindingKey = (scope: RequestScope): string | undefined => scope.mcpSessionId ?? scope.explicitSessionId;
-
   const resolveActor = (scope: RequestScope, resume?: ClientResume): ActorMeta => {
-    const key = bindingKey(scope);
-    const label = scope.actorLabel ?? (key ? sessions.get(key)?.label : undefined);
+    const label = scope.actorLabel ?? (scope.mcpSessionId ? sessions.get(scope.mcpSessionId)?.label : undefined);
     return {
       sessionId: scope.explicitSessionId ?? scope.mcpSessionId ?? FALLBACK_MCP_SESSION_ID,
       ...(label !== undefined ? { label } : {}),
@@ -286,39 +276,12 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
     };
   };
 
-  const resolveTarget = (scope: RequestScope, explicit: TargetSelector): InvestigationRuntime => {
-    const key = bindingKey(scope);
-    const bound = key ? sessions.get(key) : undefined;
-    const levels: TargetSelector[] = [explicit, scope.target, bound ?? {}];
-    const level = levels.findIndex((l) => l.investigationId);
-    if (level < 0) {
-      // A session without a binding most likely lost it to a server restart; the default would take its writes silently.
-      if (key) {
-        throw new WorkspaceError(
-          'INVALID_INPUT',
-          'No investigation selected on this session (the server may have restarted): call verigraph_open_investigation again or pass projectId and investigationId',
-        );
-      }
-      const fallback = registry.getDefaultInvestigation();
-      const projectId = levels.find((l) => l.projectId)?.projectId;
-      if (projectId && projectId !== fallback.meta.projectId) {
-        throw new WorkspaceError(
-          'INVALID_INPUT',
-          `No investigation selected in project ${projectId}: pass investigationId or call verigraph_open_investigation first`,
-        );
-      }
-      return fallback;
-    }
-    const investigationId = levels[level]!.investigationId!;
-    const projectId =
-      levels.slice(0, level + 1).find((l) => l.projectId)?.projectId ??
-      levels.slice(level + 1).find((l) => l.projectId)?.projectId ??
-      registry.getDefaultInvestigation().meta.projectId;
+  const resolveTarget = ({ projectId, investigationId }: Required<TargetSelector>): InvestigationRuntime => {
     const runtime = registry.getInvestigation(projectId, investigationId);
     if (!runtime) {
       throw new WorkspaceError(
         'NOT_FOUND',
-        `Investigation ${projectId}/${investigationId} does not exist (use verigraph_list_projects or verigraph_open_investigation)`,
+        `Investigation ${projectId}/${investigationId} does not exist (list ids with verigraph_list_projects or create it with verigraph_open_investigation, then retry with both ids)`,
       );
     }
     return runtime;
@@ -345,13 +308,10 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
           actor,
         });
         const { projectId, id: investigationId } = runtime.meta;
-        const key = bindingKey(scope);
-        if (key) upsertSession(key, { projectId, investigationId });
         return {
           projectId,
           investigationId,
           created,
-          bound: key !== undefined,
           investigation: registry.getInvestigationSummary(projectId, investigationId),
           graphVersion: runtime.store.version,
           activeSessions: registry.getActiveSessions(runtime),
@@ -378,12 +338,11 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
         validateInput(workspaceTool.schema, args);
         return toolResult(runWorkspaceTool(scope, workspaceTool.name, args as Record<string, unknown>));
       }
-      validateInput(withTarget(graphOperation!.inputSchema), args);
-      const { projectId, investigationId, ...input } = args as Record<string, unknown>;
-      const runtime = resolveTarget(scope, {
-        ...(typeof projectId === 'string' ? { projectId } : {}),
-        ...(typeof investigationId === 'string' ? { investigationId } : {}),
-      });
+      // Headers only fill in a target the call left out, so a bridge configured for one investigation still works.
+      const targeted = { ...scope.target, ...(args as Record<string, unknown>) };
+      validateInput(withTarget(graphOperation!.inputSchema), targeted);
+      const { projectId, investigationId, ...input } = targeted as Record<string, unknown>;
+      const runtime = resolveTarget({ projectId: projectId as string, investigationId: investigationId as string });
       const actor = resolveActor(scope, resumeFromMeta(meta, claudeToolUses));
       return toolResult(runOperation(contextFor(runtime, actor), name as GraphOperationName, input));
     } catch (error) {
