@@ -1,0 +1,64 @@
+/* ── Slow mode & change highlight ──────────────────────────────────────── */
+
+.slow-mode-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.slow-mode-backlog {
+  min-height: 22px;
+  padding: 0 7px;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--sig-amber-text, var(--text-0));
+  background: color-mix(in srgb, var(--sig-amber) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--sig-amber) 60%, transparent);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.slow-mode-backlog:hover {
+  background: color-mix(in srgb, var(--sig-amber) 26%, transparent);
+}
+
+/*
+ * A card a streamed write touched lights up once and fades, like the yellow
+ * fade technique: added cards in emerald with a longer tail, changed ones in
+ * amber. The ring sits inside the card because the card clips its overflow.
+ * Under reduced motion the glow does not play; instead the cards of the
+ * latest write keep a static ring until the next write arrives.
+ */
+.dag-node-change {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  animation: change-glow 2.4s ease-out forwards;
+}
+
+.dag-node-change.is-added {
+  box-shadow: inset 0 0 0 3px var(--sig-emerald);
+  background: color-mix(in srgb, var(--sig-emerald) 16%, transparent);
+  animation-duration: 3.2s;
+}
+
+.dag-node-change.is-updated {
+  box-shadow: inset 0 0 0 3px var(--sig-amber);
+  background: color-mix(in srgb, var(--sig-amber) 14%, transparent);
+}
+
+@keyframes change-glow {
+  0% { opacity: 0; }
+  10% { opacity: 1; }
+  30% { opacity: 0.45; }
+  45% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dag-node-change.is-latest { opacity: 1; }
+}

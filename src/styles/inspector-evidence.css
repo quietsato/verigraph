@@ -1,0 +1,341 @@
+/* ── Inspector: attached verification evidence ─────────────────────────── */
+
+.inspector-evidence-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.inspector-evidence-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 12px;
+  background: var(--bg-raised);
+  border: 1px solid var(--line-control);
+  border-left-width: 3px;
+  border-radius: 8px;
+}
+
+.inspector-evidence-card.relation-supports {
+  border-left-color: var(--sig-emerald);
+}
+
+.inspector-evidence-card.relation-refutes {
+  border-left-color: var(--sig-rose);
+}
+
+.inspector-evidence-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.inspector-evidence-relation {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.inspector-evidence-relation.relation-supports {
+  color: var(--sig-emerald-text);
+}
+
+.inspector-evidence-relation.relation-refutes {
+  color: var(--sig-rose-text);
+}
+
+.inspector-evidence-title {
+  margin: 0;
+  font-size: 0.90625rem;
+  font-weight: 600;
+  line-height: 1.55;
+  color: var(--text-0);
+  overflow-wrap: anywhere;
+}
+
+.inspector-evidence-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.inspector-evidence-label {
+  font-size: 0.78125rem;
+  color: var(--text-2);
+}
+
+.inspector-evidence-summary {
+  line-height: 1.75;
+  color: var(--text-1);
+}
+
+.inspector-evidence-detail-block {
+  min-width: 0;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+
+.inspector-evidence-detail-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 6px;
+  font-size: 0.75rem;
+  font-weight: 650;
+  color: var(--text-2);
+  cursor: pointer;
+  list-style: none;
+}
+
+.inspector-evidence-detail-summary::-webkit-details-marker {
+  display: none;
+}
+
+.inspector-evidence-detail-block:not([open]) .inspector-evidence-detail-summary svg {
+  transform: rotate(-90deg);
+}
+
+.inspector-evidence-detail {
+  line-height: 1.75;
+}
+
+.inspector-evidence-references .ref-list {
+  margin: 0;
+}
+
+.md-summary > *,
+.md-summary li > *,
+.md-summary blockquote > * {
+  margin: 0;
+}
+
+.md-summary .md-heading {
+  margin-top: 14px;
+  font-size: 0.90625rem;
+  font-weight: 650;
+  line-height: 1.45;
+  letter-spacing: 0.01em;
+  color: var(--text-0);
+}
+
+.md-summary .md-h1 { font-size: 1.0625rem; }
+.md-summary .md-h2 { font-size: 1rem; }
+.md-summary .md-h3 { font-size: 0.95rem; }
+.md-summary .md-h1,
+.md-summary .md-h2 {
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+}
+.md-summary .md-heading:first-child { margin-top: 0; }
+
+.md-summary strong {
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.md-summary em {
+  font-style: italic;
+  color: var(--text-0);
+}
+
+.md-summary del {
+  color: var(--text-3);
+  text-decoration-color: var(--text-3);
+}
+
+.md-summary ul,
+.md-summary ol {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-left: 18px;
+}
+
+.md-summary li {
+  padding-left: 2px;
+}
+
+.md-summary li > ul,
+.md-summary li > ol {
+  margin-top: 3px;
+}
+
+.md-summary li > p + p {
+  margin-top: 6px;
+}
+
+.md-summary ul > li::marker {
+  color: var(--text-3);
+}
+
+.md-summary ol > li::marker {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  color: var(--text-3);
+}
+
+.md-summary li li > ul { list-style-type: circle; }
+
+.md-summary blockquote {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 1px 0 1px 10px;
+  color: var(--text-2);
+  border-left: 2px solid var(--line-strong);
+}
+
+.md-summary .md-code-block {
+  padding: 8px 10px;
+  font-family: var(--font-mono);
+  font-size: 0.84375rem;
+  line-height: 1.55;
+  color: var(--text-1);
+  background: var(--bg-recessed);
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius);
+}
+
+.md-summary .md-code-block code {
+  font: inherit;
+}
+
+.md-summary hr {
+  width: 100%;
+  height: 1px;
+  background: var(--line);
+  border: 0;
+}
+
+.md-summary .md-link {
+  font-weight: 500;
+  color: var(--link);
+  text-decoration: underline;
+  text-decoration-color: var(--link-underline);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+  transition: color 120ms, text-decoration-color 120ms;
+}
+
+.md-summary .md-link:hover {
+  color: var(--link-hover);
+  text-decoration-color: currentColor;
+  text-decoration-thickness: 1.5px;
+}
+
+/* External marker; never underlined so it reads as an icon, not text. */
+.md-summary .md-link[target='_blank']::after {
+  content: '\2197';
+  display: inline-block;
+  margin-left: 2px;
+  font-size: 0.8em;
+  font-weight: 400;
+  text-decoration: none;
+  opacity: 0.75;
+}
+
+.md-summary .md-link:focus-visible {
+  outline: 1px solid var(--focus-ring);
+  outline-offset: 1px;
+  border-radius: 2px;
+}
+
+.md-summary .md-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius);
+}
+
+.md-summary table {
+  width: 100%;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  border-collapse: collapse;
+}
+
+.md-summary th,
+.md-summary td {
+  padding: 4px 8px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.md-summary th {
+  font-weight: 600;
+  color: var(--text-0);
+  background: var(--bg-active);
+}
+
+.md-summary tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+/* Tooltip preview: inline formatting only, no block layout, so line-clamp still works. */
+.md-summary.md-compact {
+  display: -webkit-box;
+  gap: 0;
+  line-height: 1.55;
+  color: var(--text-2);
+}
+
+.md-compact strong {
+  color: var(--text-1);
+}
+
+.md-compact .md-compact-marker {
+  color: var(--text-3);
+}
+
+.md-compact .md-link-text {
+  color: var(--text-1);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+}
+
+/* Card summaries on the canvas: compact Markdown under the card's own 2-line clamp. */
+.md-summary.md-compact.dag-node-summary {
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  line-height: 1.5;
+}
+
+.inspector-section {
+  padding: 20px 22px 22px;
+  border-bottom: 1px solid var(--line);
+}
+
+.section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.section-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78125rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.muted-note {
+  margin: 0;
+  color: var(--text-3);
+  font-size: 0.875rem;
+}

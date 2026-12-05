@@ -1,0 +1,115 @@
+/* ──────────────────────────────────────────────────────────────────────────
+   Verigraph · monochrome chrome, signal-only color
+
+   Chrome is slate on obsidian. Saturated color is spent only on investigation
+   signals: emerald (validated / supports), sky (investigating), rose
+   (critical / refutes) and a restrained amber (inconclusive / high).
+   ────────────────────────────────────────────────────────────────────────── */
+
+:root {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --bg-canvas: #080b10;
+  --bg-panel: #0e131c;
+  --bg-raised: #161f2e;
+  --bg-hover: #1c273a;
+  --bg-recessed: #0a0e16;
+  --bg-active: #223047;
+
+  /* Hairlines. `--line-control` outlines interactive and content containers (>= 3:1 on the panel). */
+  --line: rgba(255, 255, 255, 0.09);
+  --line-strong: rgba(255, 255, 255, 0.16);
+  --line-focus: rgba(255, 255, 255, 0.3);
+  --line-control: #56657d;
+
+  /* Type */
+  --text-0: #eef2f6;
+  --text-1: #cbd5e1;
+  --text-2: #aab7c8;
+  --text-3: #8a98ad;
+  --text-4: #66758b;
+
+  /* Signals: `--sig-*` for fills and strokes, `--sig-*-text` for foreground text. */
+  --sig-emerald: #34d399;
+  --sig-sky: #38bdf8;
+  --sig-rose: #fb7185;
+  --sig-amber: #f59e0b;
+  --sig-violet: #a78bfa;
+  --sig-emerald-text: #4ade9f;
+  --sig-sky-text: #56c8fa;
+  --sig-rose-text: #fd8a9b;
+  --sig-amber-text: #fbb13c;
+  --sig-violet-text: #b9a2fc;
+  /* Waiting on the user: a solid orange call to action, apart from stale's dashed amber. */
+  --sig-human: #fb923c;
+  --sig-human-text: #fdba74;
+  --sig-human-ink: #1c0d02;
+
+  /* Links */
+  --link: #7cc8fb;
+  --link-hover: #bae6fd;
+  --link-underline: color-mix(in srgb, var(--link) 60%, transparent);
+
+  --st-pending: #94a3b8;
+  --st-investigating: var(--sig-sky);
+  --st-validated: var(--sig-emerald);
+  --st-invalidated: #7a889e;
+  --st-inconclusive: var(--sig-violet);
+
+  --sev-low: #64748b;
+  --sev-medium: #94a3b8;
+  --sev-high: var(--sig-amber);
+  --sev-critical: var(--sig-rose);
+
+  --rel-suggests: #7a889e;
+  --rel-derives: #606e84;
+  --rel-supports: var(--sig-emerald);
+  --rel-refutes: var(--sig-rose);
+  --rel-concludes: var(--sig-emerald);
+  --rel-proposes: var(--sig-violet);
+
+  --focus-ring: rgba(226, 232, 240, 0.55);
+
+  /* Elevation, primary action and other theme-dependent details */
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.035) inset, 0 8px 18px -12px rgba(0, 0, 0, 0.85);
+  --shadow-selected: 0 14px 30px -14px rgba(0, 0, 0, 0.9);
+  --shadow-pop: 0 18px 48px -12px rgba(0, 0, 0, 0.85);
+  --shadow-dock: 0 14px 36px -14px rgba(0, 0, 0, 0.85);
+  --shadow-modal: 0 24px 60px -20px rgba(0, 0, 0, 0.8);
+  --shadow-validated: 0 16px 34px -16px rgba(52, 211, 153, 0.35);
+  --shadow-investigating: 0 12px 28px -16px rgba(56, 189, 248, 0.3);
+  --hyp-inset: 0 1px 0 rgba(255, 255, 255, 0.03) inset;
+  --primary-bg: #e6ebf1;
+  --primary-bg-hover: #ffffff;
+  --primary-fg: #0b0f16;
+  --line-related: rgba(255, 255, 255, 0.2);
+  --node-ring-neutral: rgba(226, 232, 240, 0.7);
+  --rail-quiet: #3a4659;
+  --seg-pending: #4b5668;
+  --seg-invalidated: #2f3846;
+  --tint: rgba(148, 163, 184, 0.1);
+  --tint-strong: rgba(148, 163, 184, 0.18);
+  --scrollbar: rgba(255, 255, 255, 0.14);
+  --flash: rgba(255, 255, 255, 0.08);
+  --text-strong: #f1f5f9;
+  --minimap-bg: #0b0f17;
+
+  --radius-sm: 4px;
+  --radius: 6px;
+  --radius-lg: 9px;
+
+  /* Latin faces first; Japanese glyphs fall through to Hiragino / Yu Gothic. */
+  --font-sans-default: 'Inter', 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans',
+    'Hiragino Kaku Gothic ProN', 'Yu Gothic', 'YuGothic', 'Meiryo', system-ui, sans-serif;
+  --font-mono-default: 'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, Consolas, 'Hiragino Sans', 'Yu Gothic',
+    monospace;
+  /* The Settings dialog overrides these two on the root element; the defaults stay as the fallback tail. */
+  --font-sans: var(--font-sans-default);
+  --font-mono: var(--font-mono-default);
+
+  --bg-secondary: #0c111a;
+
+  --left-sidebar-width: 276px;
+  --right-panel-default-width: 380px;
+}

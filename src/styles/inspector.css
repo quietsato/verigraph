@@ -1,0 +1,786 @@
+/* ── Inspector ──────────────────────────────────────────────────────────── */
+
+/*
+ * Sections stay full-bleed so their dividers reach both edges; the breathing
+ * room lives in each section's own padding (22px sides, 20–22px rhythm).
+ */
+.inspector {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 32px;
+  overflow-y: auto;
+  /* Reserve the scrollbar track so switching between short and long nodes doesn't reflow. */
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar) transparent;
+}
+
+.panel-body-events {
+  display: flex;
+  flex-direction: column;
+}
+
+.panel-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  font-size: 0.78125rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+
+/* Overview header: which investigation this panel summarises. */
+.overview-header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 22px 10px;
+}
+
+.overview-project {
+  overflow: hidden;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--text-3);
+}
+
+.overview-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  margin: 0;
+  overflow: hidden;
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1.4;
+  color: var(--text-0);
+}
+
+/* Overview stats: one slim row of totals and the status bar; per-kind counts fold under the toggle. */
+.stats-overview {
+  padding: 0 22px;
+  border-bottom: 1px solid var(--line);
+}
+
+.stats-strip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.stats-strip::-webkit-details-marker {
+  display: none;
+}
+
+.stats-strip-counts {
+  flex: none;
+  font-size: 0.8125rem;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.stats-strip-counts b {
+  font-weight: 600;
+  color: var(--text-0);
+}
+
+.stats-strip .status-distribution {
+  flex: 1;
+  min-width: 40px;
+  margin-top: 0;
+}
+
+.stats-strip-toggle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  font-size: 0.75rem;
+  color: var(--text-3);
+  transition: color 120ms;
+}
+
+.stats-strip:hover .stats-strip-toggle,
+.stats-strip:focus-visible .stats-strip-toggle {
+  color: var(--text-1);
+}
+
+.stats-strip-toggle svg {
+  transition: transform 120ms;
+}
+
+.stats-strip-details[open] .stats-strip-toggle svg {
+  transform: rotate(180deg);
+}
+
+.stats-breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 0 12px;
+}
+
+.stats-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stats-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 8px;
+  font-size: 0.75rem;
+  line-height: 1.6;
+  color: var(--text-2);
+  background: var(--tint);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+
+.stats-pill .status-dot {
+  width: 6px;
+  height: 6px;
+}
+
+.stats-pill-count {
+  font-family: var(--font-mono);
+  color: var(--text-0);
+}
+
+.status-distribution {
+  display: flex;
+  gap: 2px;
+  height: 4px;
+  margin-top: 16px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--tint);
+}
+
+.status-segment {
+  flex-basis: 0;
+  background: var(--status-color);
+}
+
+.status-segment.status-pending { background: var(--seg-pending); }
+.status-segment.status-invalidated { background: var(--seg-invalidated); }
+
+/*
+ * Conclusions (emerald) and next actions (violet): where the investigation
+ * landed and what to do next, above the key hypotheses.
+ */
+.key-conclusions,
+.key-next-actions {
+  padding: 20px 22px 22px;
+  border-bottom: 1px solid var(--line);
+}
+
+.key-conclusions { --key-accent: var(--sig-emerald); --key-accent-text: var(--sig-emerald-text); }
+.key-next-actions { --key-accent: var(--sig-violet); --key-accent-text: var(--sig-violet-text); }
+.key-conclusion.polarity-negative { --key-accent: var(--sig-rose); --key-accent-text: var(--sig-rose-text); }
+
+.key-conclusions .panel-eyebrow,
+.key-next-actions .panel-eyebrow {
+  color: var(--key-accent-text, var(--key-accent));
+}
+
+.key-conclusion-list,
+.key-next-action-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.key-conclusion,
+.key-next-action {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  padding: 11px 13px 12px 15px;
+  text-align: left;
+  color: var(--text-1);
+  background: color-mix(in srgb, var(--key-accent) 6%, transparent);
+  border: 1px solid color-mix(in srgb, var(--key-accent) 40%, var(--line-control));
+  border-radius: var(--radius);
+  box-shadow: inset 3px 0 0 var(--key-accent);
+  cursor: pointer;
+  transition: background 120ms, border-color 120ms;
+}
+
+.key-conclusion:hover,
+.key-conclusion:focus-visible,
+.key-next-action:hover,
+.key-next-action:focus-visible {
+  background: color-mix(in srgb, var(--key-accent) 11%, var(--bg-raised));
+  border-color: color-mix(in srgb, var(--key-accent) 50%, var(--line));
+}
+
+.key-conclusion.is-hidden,
+.key-next-action.is-hidden {
+  border-style: dashed;
+  opacity: 0.7;
+}
+
+.key-next-action.action-status-obsolete {
+  --key-accent: var(--st-invalidated);
+  border-style: dashed;
+  opacity: 0.56;
+}
+
+.key-next-action.action-status-obsolete .key-next-action-title {
+  color: var(--text-2);
+  text-decoration: line-through;
+}
+
+.key-next-action.action-status-obsolete:hover,
+.key-next-action.action-status-obsolete:focus-visible {
+  opacity: 0.85;
+}
+
+.key-next-action-head .status-badge {
+  margin-left: auto;
+}
+
+.key-conclusion-head,
+.key-next-action-head {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+}
+
+.key-conclusion .node-ref-tag,
+.key-next-action .node-ref-tag {
+  flex: none;
+  margin: 0;
+  font-size: 0.8125rem;
+}
+
+.key-conclusion-title,
+.key-next-action-title {
+  min-width: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--text-0);
+}
+
+.key-conclusion-summary,
+.key-next-action-summary {
+  margin: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  font-size: 0.84375rem;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+/* Key hypotheses: the short list worth looking at when nothing is selected. */
+.key-hypotheses {
+  padding: 20px 22px 22px;
+  border-bottom: 1px solid var(--line);
+}
+
+.key-hypothesis-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.key-hypothesis {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 11px;
+  text-align: left;
+  color: var(--text-1);
+  background: transparent;
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: background 120ms, border-color 120ms;
+}
+
+.key-hypothesis:hover,
+.key-hypothesis:focus-visible {
+  background: var(--bg-raised);
+  border-color: var(--text-4);
+}
+
+.key-hypothesis .status-dot {
+  width: 7px;
+  height: 7px;
+}
+
+.key-hypothesis .node-ref-tag {
+  margin: 0;
+  font-size: 0.8125rem;
+}
+
+.key-hypothesis.is-risk.status-validated {
+  --status-color: var(--sig-rose); --status-text: var(--sig-rose-text);
+  border-color: color-mix(in srgb, var(--sig-rose) 35%, var(--line));
+  background: color-mix(in srgb, var(--sig-rose) 5%, transparent);
+}
+
+.key-hypothesis-title {
+  min-width: 0;
+  font-size: 0.875rem;
+  color: var(--text-0);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.key-hypothesis-evidence {
+  display: inline-flex;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text-3);
+}
+
+.key-hypothesis-evidence .relation-supports {
+  color: var(--sig-emerald-text);
+}
+
+.key-hypothesis-evidence .relation-refutes {
+  color: var(--sig-rose-text);
+}
+
+.inspector-empty {
+  padding: 20px 22px 22px;
+}
+
+.inspector-empty-hint {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 16px 0 0;
+  font-size: 0.84375rem;
+  color: var(--text-3);
+}
+
+.inspector-empty-hint svg {
+  flex: none;
+}
+
+/* One row per relation: line, label and a muted one-line meaning, aligned in columns. */
+.legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 22px auto minmax(0, 1fr);
+  align-items: center;
+  gap: 7px 9px;
+  font-size: 0.84375rem;
+  color: var(--text-2);
+}
+
+.legend li {
+  display: contents;
+}
+
+.legend-label {
+  white-space: nowrap;
+}
+
+.legend .relation-supports .legend-label,
+.legend .relation-refutes .legend-label,
+.legend .relation-concludes .legend-label,
+.legend .relation-proposes .legend-label {
+  color: var(--rel-text, var(--rel));
+}
+
+.legend .relation-concludes.is-inconclusive {
+  --rel: var(--sig-violet);
+  --rel-text: var(--sig-violet-text);
+}
+
+.legend-line {
+  width: 22px;
+  border-top: 2px solid var(--rel);
+}
+
+.legend-line.is-dashed {
+  border-top-style: dashed;
+}
+
+.canvas-help-kinds {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.84375rem;
+  color: var(--text-1);
+}
+
+.canvas-help-kinds li {
+  display: grid;
+  grid-template-columns: 12px auto;
+  align-items: center;
+  gap: 1px 8px;
+}
+
+.canvas-help-kinds svg {
+  color: var(--text-3);
+}
+
+.canvas-help-kinds .canvas-help-hint {
+  grid-column: 2;
+}
+
+.canvas-help-kinds li.kind-conclusion svg,
+.canvas-help-kinds li.kind-conclusion .canvas-help-kind-label {
+  color: var(--sig-emerald-text);
+}
+
+.canvas-help-kinds li.kind-next_action svg,
+.canvas-help-kinds li.kind-next_action .canvas-help-kind-label {
+  color: var(--sig-violet-text);
+}
+
+.canvas-help-kind-label {
+  font-weight: 600;
+}
+
+.canvas-help-hint {
+  min-width: 0;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--text-3);
+}
+
+.inspector-details {
+  display: flex;
+  flex-direction: column;
+}
+
+.inspector-hero {
+  padding: 20px 22px 22px;
+  border-bottom: 1px solid var(--line);
+}
+
+.inspector-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* A panel wide enough for two readable columns keeps the header on the left and the verification on the right. */
+@container side-panel (min-width: 760px) {
+  .inspector-details {
+    display: grid;
+    grid-template-columns: minmax(300px, 2fr) minmax(0, 3fr);
+    align-items: start;
+  }
+
+  .inspector-hero {
+    border-bottom: 0;
+  }
+
+  .inspector-body {
+    border-left: 1px solid var(--line);
+  }
+}
+
+.inspector-header-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.kind-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  white-space: nowrap;
+  font-size: 0.78125rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.inspector-header-row .inspector-id {
+  flex: none;
+  white-space: nowrap;
+}
+
+.inspector-time {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 0.78125rem;
+  color: var(--text-3);
+}
+
+.inspector-title-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  margin: 10px 0 0;
+}
+
+.inspector-title-row .inspector-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+
+.inspector-title-row.is-editing {
+  display: block;
+}
+
+.inspector-title {
+  margin: 10px 0 0;
+  font-size: 1.1875rem;
+  font-weight: 640;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+  color: var(--text-0);
+}
+
+.inspector-title.status-invalidated,
+.inspector-title.action-status-obsolete {
+  color: var(--text-2);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--text-3) 70%, transparent);
+}
+
+.hidden-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 0;
+  font-size: 0.8125rem;
+  color: var(--text-2);
+}
+
+.conclusion-card {
+  margin-top: 18px;
+  padding: 14px 16px 16px;
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+}
+
+.conclusion-card.status-validated {
+  border-color: color-mix(in srgb, var(--sig-emerald) 45%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--sig-emerald) 6%, var(--bg-raised)), var(--bg-raised));
+}
+
+.conclusion-card.status-investigating {
+  border-color: color-mix(in srgb, var(--sig-sky) 40%, transparent);
+}
+
+.conclusion-card.is-risk.status-validated {
+  border-color: color-mix(in srgb, var(--sig-rose) 50%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--sig-rose) 7%, var(--bg-raised)), var(--bg-raised));
+}
+
+/*
+ * Conclusion inspector: the hypotheses it was drawn from (emerald). Next
+ * action inspector: the conclusions or hypotheses that propose it (violet).
+ */
+.concluded-from,
+.proposed-from {
+  margin-top: 14px;
+  padding: 11px 14px 12px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--from-accent) 6%, var(--bg-raised)), var(--bg-raised));
+  border: 1px solid color-mix(in srgb, var(--from-accent) 40%, transparent);
+  border-radius: var(--radius-lg);
+}
+
+.concluded-from { --from-accent: var(--sig-emerald); --from-accent-text: var(--sig-emerald-text); }
+.proposed-from { --from-accent: var(--sig-violet); --from-accent-text: var(--sig-violet-text); }
+.inspector-details.polarity-negative .concluded-from { --from-accent: var(--sig-rose); --from-accent-text: var(--sig-rose-text); }
+
+.concluded-from .panel-eyebrow,
+.proposed-from .panel-eyebrow {
+  margin: 0 0 8px;
+  color: var(--from-accent-text, var(--from-accent));
+}
+
+/* A compact chip flow: one single-line chip per source node, wrapping as a group. */
+.concluded-from-list,
+.proposed-from-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8125rem;
+}
+
+.concluded-from-item,
+.proposed-from-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.concluded-from-list .node-ref-tag.variant-inline.from-chip-ref,
+.proposed-from-list .node-ref-tag.variant-inline.from-chip-ref {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 1px 6px;
+  overflow: hidden;
+  line-height: 1.6;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.concluded-from-list .node-ref-tag.variant-inline.from-chip-ref .node-ref-id,
+.proposed-from-list .node-ref-tag.variant-inline.from-chip-ref .node-ref-id {
+  flex: none;
+}
+
+.concluded-from-list .node-ref-tag.variant-inline.from-chip-ref .node-ref-title,
+.proposed-from-list .node-ref-tag.variant-inline.from-chip-ref .node-ref-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.concluded-from-item .relation-badge {
+  flex: none;
+}
+
+.concluded-from-label,
+.proposed-from-label {
+  flex: 0 1 auto;
+  max-width: 12em;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conclusion-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.conclusion-row .status-badge {
+  font-size: 0.90625rem;
+}
+
+.conclusion-row .status-badge .status-dot {
+  width: 8px;
+  height: 8px;
+}
+
+.conclusion-label {
+  font-size: 0.78125rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.meta-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  margin-top: 10px;
+}
+
+.meta-row .source-tag {
+  min-width: 0;
+}
+
+/* Investigation summary: a callout card whose left rail takes the node's signal color. */
+.summary-block {
+  margin-top: 22px;
+  padding: 12px 14px;
+  background: var(--bg-raised);
+  border: 1px solid var(--line-strong);
+  border-left: 3px solid var(--summary-accent, var(--line-control));
+  border-radius: var(--radius-lg);
+}
+
+.summary-block .panel-eyebrow {
+  color: var(--text-2);
+  font-weight: 600;
+}
+
+.summary-text,
+.md-summary.summary-text {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.8;
+  color: var(--text-0);
+}
+
+.inspector-details.status-investigating,
+.inspector-details.action-status-in_progress { --summary-accent: var(--sig-sky); }
+.inspector-details.status-validated { --summary-accent: var(--sig-emerald); }
+.inspector-details.status-inconclusive,
+.inspector-details.kind-next_action { --summary-accent: var(--sig-violet); }
+.inspector-details.kind-conclusion { --summary-accent: var(--sig-emerald); }
+.inspector-details.kind-conclusion.polarity-negative,
+.inspector-details.is-risk.status-validated { --summary-accent: var(--sig-rose); }
+.inspector-details.status-invalidated,
+.inspector-details.action-status-obsolete { --summary-accent: var(--st-invalidated); }
+
+.inline-code {
+  padding: 0 4px;
+  font-size: 0.9em;
+  color: var(--text-0);
+  background: var(--bg-recessed);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  overflow-wrap: anywhere;
+}

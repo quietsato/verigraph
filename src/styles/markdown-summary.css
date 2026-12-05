@@ -1,0 +1,15 @@
+/* ── Markdown summary ───────────────────────────────────────────────────── */
+
+.md-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  line-height: 1.78;
+  color: var(--text-1);
+}
+
+/* Extra leading in the inspector so wrapped inline node links never touch the next line's. */
+.detail-section .md-summary {
+  line-height: 1.8;
+}

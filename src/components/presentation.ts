@@ -25,7 +25,7 @@ import type { Theme } from '../theme/theme';
 // Conclusions borrow emerald: they are where validated reasoning lands.
 // Next actions are violet: the forward-looking work a conclusion proposes.
 
-/** Signal palette. Mirrors the `--sig-*` custom properties in `app.css`. */
+/** Signal palette. Mirrors the `--sig-*` custom properties in `styles/tokens.css`. */
 export const SIGNAL = {
   emerald: '#34d399',
   sky: '#38bdf8',

@@ -1,0 +1,22 @@
+/* ── Verification details ──────────────────────────────────────────────── */
+
+.detail-empty {
+  margin: 0;
+  padding: 9px 11px;
+  font-size: 0.84375rem;
+  line-height: 1.6;
+  color: var(--text-3);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius);
+}
+
+/* The <pre> sits inside the .md-code wrapper, out of reach of `.md-summary > *`. */
+.md-summary .md-code .md-code-block {
+  margin: 0;
+}
+
+/* Long logs and query output scroll inside a bounded box. */
+.detail-text .md-code-block {
+  max-height: 360px;
+  overflow: auto;
+}

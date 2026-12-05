@@ -1,0 +1,372 @@
+/* ── Settings dialog ───────────────────────────────────────────────────── */
+
+.settings-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--lightbox-backdrop);
+  backdrop-filter: blur(2px);
+  animation: lightbox-in 140ms ease-out;
+}
+
+.settings-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: min(480px, 100%);
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  padding: 18px 20px 20px;
+  color: var(--text-1);
+  background: var(--bg-panel);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-modal);
+}
+
+.settings-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.settings-title {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 650;
+  color: var(--text-0);
+}
+
+.settings-close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  color: var(--text-2);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.settings-close:hover {
+  color: var(--text-0);
+  background: var(--bg-hover);
+}
+
+.settings-close:focus-visible,
+.settings-segmented button:focus-visible,
+.settings-slider:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.settings-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.settings-section-title {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.settings-percent {
+  min-width: 3.5em;
+  padding: 2px 8px;
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-0);
+  background: var(--tint);
+  border-radius: 999px;
+}
+
+.settings-segmented {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 2px;
+  background: var(--bg-recessed);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.settings-segmented button {
+  flex: 1 1 0;
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--text-3);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 120ms, background 120ms;
+}
+
+.settings-segmented button:hover {
+  color: var(--text-1);
+}
+
+.settings-segmented button.is-on {
+  color: var(--text-0);
+  background: var(--bg-active);
+}
+
+.settings-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.settings-slider {
+  flex: 1 1 auto;
+  min-width: 0;
+  accent-color: var(--sig-sky);
+  cursor: pointer;
+}
+
+.settings-reset:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.settings-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.settings-preview-label {
+  font-size: 0.75rem;
+  color: var(--text-3);
+}
+
+.settings-preview-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+}
+
+.settings-preview-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.settings-preview-kind {
+  font-size: 0.78125rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+
+.settings-preview-id {
+  flex: 1 1 auto;
+  font-family: var(--font-mono);
+  font-size: 0.78125rem;
+  color: var(--text-3);
+}
+
+.settings-preview-summary {
+  margin: 0;
+  font-size: 0.84375rem;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.settings-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.settings-row-label {
+  font-size: 0.875rem;
+  color: var(--text-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-backdrop {
+    animation: none;
+  }
+}
+
+/*
+ * Document Picture-in-Picture status card. These rules are copied into the
+ * PiP window together with the rest of this sheet.
+ */
+.header-icon-btn[aria-pressed='true'] {
+  color: var(--sig-sky-text);
+  background: color-mix(in srgb, var(--sig-sky) 14%, transparent);
+}
+
+.pip-hud {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 100%;
+  padding: 10px 12px 12px;
+  background: var(--bg-panel);
+  font-size: 0.8125rem;
+}
+
+.pip-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pip-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-0);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pip-sessions,
+.pip-counts,
+.pip-last-write {
+  color: var(--text-3);
+  font-size: 0.75rem;
+}
+
+.pip-progress {
+  display: grid;
+  gap: 4px;
+}
+
+.pip-progress .status-distribution {
+  margin-top: 0;
+}
+
+.pip-focus {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-left: 3px solid var(--text-3);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pip-focus:hover { background: var(--bg-hover); }
+.pip-focus.is-human { border-left-color: var(--sig-human); }
+.pip-focus.is-alert { border-left-color: var(--sig-rose); }
+.pip-focus.is-milestone { border-left-color: var(--sig-violet); }
+.pip-focus.is-latest { border-left-color: var(--sig-sky); }
+
+.pip-focus-reason {
+  color: var(--text-3);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.pip-focus.is-human .pip-focus-reason { color: var(--sig-human-text); }
+.pip-focus.is-alert .pip-focus-reason { color: var(--sig-rose-text); }
+
+/* The request itself, so the user can often act without opening the tab. */
+.pip-focus-ask {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: var(--text-1);
+  font-size: 0.78125rem;
+  line-height: 1.45;
+}
+
+.pip-focus-ask * {
+  margin: 0;
+}
+.pip-focus.is-milestone .pip-focus-reason { color: var(--sig-violet-text); }
+
+.pip-focus-meta,
+.pip-focus-evidence {
+  color: var(--text-2);
+  font-size: 0.75rem;
+}
+
+.pip-focus-title {
+  color: var(--text-0);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.pip-events {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pip-events button {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  padding: 3px 4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-2);
+  font-size: 0.75rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pip-events button:hover:not(:disabled) { background: var(--bg-hover); }
+
+.pip-events time {
+  flex: none;
+  color: var(--text-4);
+  font-family: var(--font-mono);
+}
+
+.pip-events span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

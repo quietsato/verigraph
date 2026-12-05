@@ -1,0 +1,21 @@
+/* ── Header: theme toggle ───────────────────────────────────────────────── */
+
+.theme-toggle {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  color: var(--text-2);
+  background: var(--bg-recessed);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: color 120ms, background 120ms, border-color 120ms;
+}
+
+.theme-toggle:hover {
+  color: var(--text-0);
+  border-color: var(--line-strong);
+}
