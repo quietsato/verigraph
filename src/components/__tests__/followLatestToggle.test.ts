@@ -16,9 +16,19 @@ const noop = () => {};
 const buttonTag = (html: string, className: string) => new RegExp(`<button[^>]*class="${className}[^"]*"[^>]*>`).exec(html)?.[0];
 
 describe('header', () => {
-  it('keeps only the connection state, the toggles live in the canvas controls', () => {
+  it('keeps only the server status button, the toggles live in the canvas controls', () => {
     const html = render(createElement(SourceControl, { connection: 'connected', status: null, error: null, version: 1, lastSeq: 1 }));
-    expect(html).not.toContain('<button');
+    expect(html.match(/<button[^>]*aria-haspopup/g)).toHaveLength(1);
+    expect(html).toContain('aria-label="サーバー接続: 接続済み"');
+    expect(html).not.toContain('follow-toggle');
+  });
+
+  it('shows a disconnected server with a different icon, not only a different color', () => {
+    const props = { status: null, error: null, version: 1, lastSeq: 1 };
+    expect(render(createElement(SourceControl, { ...props, connection: 'connected' }))).toContain('lucide-server"');
+    const off = render(createElement(SourceControl, { ...props, connection: 'disconnected' }), 'en');
+    expect(off).toContain('lucide-server-off');
+    expect(off).toContain('aria-label="Server connection: Disconnected"');
   });
 });
 
