@@ -10,6 +10,7 @@ import {
   type ProjectMeta,
 } from '../src/domain/workspace.ts';
 import { upgradePersistedState } from './migrations/index.ts';
+import { z } from 'zod';
 
 /**
  * Disk persistence for the whole workspace: every project, investigation and
@@ -63,57 +64,43 @@ export function resolveDataFilePath(env: NodeJS.ProcessEnv = process.env): strin
 
 // ── Shape validation ─────────────────────────────────────────────────────
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
+// Only checked, never used to rewrite the document: extra keys survive a load and the next save.
+const workspaceId = z.string().refine(isValidWorkspaceId);
+const count = z.int().min(0);
 
-const isString = (value: unknown): value is string => typeof value === 'string';
+const ProjectMetaSchema = z.object({
+  id: workspaceId,
+  name: z.string(),
+  description: z.string().optional(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
 
-function isProjectMeta(value: unknown): value is ProjectMeta {
-  return (
-    isRecord(value) &&
-    isValidWorkspaceId(value.id) &&
-    isString(value.name) &&
-    (value.description === undefined || isString(value.description)) &&
-    isString(value.createdAt) &&
-    isString(value.updatedAt)
-  );
-}
+const PersistedInvestigationSchema = z.object({
+  meta: z.object({
+    id: workspaceId,
+    projectId: workspaceId,
+    title: z.string(),
+    status: z.enum(INVESTIGATION_STATUSES),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+  }),
+  graph: z.object({
+    nodes: z.record(z.string(), z.unknown()),
+    edges: z.record(z.string(), z.unknown()),
+    memos: z.record(z.string(), z.unknown()),
+    version: count,
+  }),
+  seq: count,
+  isDemo: z.boolean().optional(),
+  scenario: z.object({ completedSteps: z.int() }).optional(),
+});
 
-function isInvestigationMeta(value: unknown): value is InvestigationMeta {
-  return (
-    isRecord(value) &&
-    isValidWorkspaceId(value.id) &&
-    isValidWorkspaceId(value.projectId) &&
-    isString(value.title) &&
-    (INVESTIGATION_STATUSES as readonly unknown[]).includes(value.status) &&
-    isString(value.createdAt) &&
-    isString(value.updatedAt)
-  );
-}
-
-function isGraphShape(value: unknown): value is HypothesisGraph {
-  return (
-    isRecord(value) &&
-    isRecord(value.nodes) &&
-    isRecord(value.edges) &&
-    isRecord(value.memos) &&
-    Number.isSafeInteger(value.version) &&
-    (value.version as number) >= 0
-  );
-}
-
-function isPersistedInvestigation(value: unknown): value is PersistedInvestigation {
-  return (
-    isRecord(value) &&
-    isInvestigationMeta(value.meta) &&
-    isGraphShape(value.graph) &&
-    Number.isSafeInteger(value.seq) &&
-    (value.seq as number) >= 0 &&
-    (value.isDemo === undefined || typeof value.isDemo === 'boolean') &&
-    (value.scenario === undefined ||
-      (isRecord(value.scenario) && Number.isSafeInteger(value.scenario.completedSteps)))
-  );
-}
+const PersistedStateSchema = z.object({
+  savedAt: z.string(),
+  projects: z.array(ProjectMetaSchema),
+  investigations: z.array(PersistedInvestigationSchema),
+});
 
 /**
  * Checks the document's shape and returns the reason it is unusable, or
@@ -122,18 +109,13 @@ function isPersistedInvestigation(value: unknown): value is PersistedInvestigati
  * later save would then overwrite.
  */
 export function describePersistedStateProblem(value: unknown): string | null {
-  if (!isRecord(value)) return 'state must be a JSON object';
-  if (value.schemaVersion !== PERSISTED_SCHEMA_VERSION) {
-    return `unsupported schemaVersion ${JSON.stringify(value.schemaVersion)}`;
-  }
-  if (!isString(value.savedAt)) return 'savedAt must be a string';
-  if (!Array.isArray(value.projects)) return 'projects must be an array';
-  if (!Array.isArray(value.investigations)) return 'investigations must be an array';
-  const badProject = value.projects.findIndex((p) => !isProjectMeta(p));
-  if (badProject >= 0) return `projects[${badProject}] is malformed`;
-  const badInvestigation = value.investigations.findIndex((i) => !isPersistedInvestigation(i));
-  if (badInvestigation >= 0) return `investigations[${badInvestigation}] is malformed`;
-  return null;
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return 'state must be a JSON object';
+  const { schemaVersion } = value as { schemaVersion?: unknown };
+  if (schemaVersion !== PERSISTED_SCHEMA_VERSION) return `unsupported schemaVersion ${JSON.stringify(schemaVersion)}`;
+  const result = PersistedStateSchema.safeParse(value);
+  if (result.success) return null;
+  const [field, index] = result.error.issues[0]!.path;
+  return typeof index === 'number' ? `${String(field)}[${index}] is malformed` : `${String(field)} is malformed`;
 }
 
 export function isPersistedWorkspaceState(value: unknown): value is PersistedWorkspaceState {
