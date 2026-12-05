@@ -360,6 +360,24 @@ export interface Messages {
     reason: Record<StaleReason, string>;
     markReviewed: string;
   };
+  objective: {
+    sectionTitle: string;
+    add: string;
+    edit: string;
+    title: string;
+    titlePlaceholder: string;
+    doneWhen: string;
+    doneWhenPlaceholder: string;
+    constraints: string;
+    constraintsPlaceholder: string;
+    background: string;
+    backgroundPlaceholder: string;
+    cancel: string;
+    create: string;
+    save: string;
+    submitHint: string;
+    emptyHint: string;
+  };
   awaitingHuman: {
     badge: string;
     sectionTitle: string;
@@ -390,9 +408,10 @@ const en: Messages = {
     switchToLight: 'Switch to light theme',
     switchToDark: 'Switch to dark theme',
   },
-  kind: { symptom: 'Symptom', hypothesis: 'Hypothesis', evidence: 'Evidence', conclusion: 'Conclusion', next_action: 'Next action' },
+  kind: { objective: 'Objective', symptom: 'Symptom', hypothesis: 'Hypothesis', evidence: 'Evidence', conclusion: 'Conclusion', next_action: 'Next action' },
   riskLabel: 'RISK',
   kindPlural: {
+    objective: 'Objectives',
     symptom: 'Symptoms',
     hypothesis: 'Hypotheses',
     evidence: 'Evidence',
@@ -630,6 +649,7 @@ const en: Messages = {
     help: 'Help & legend',
     kinds: 'Node kinds',
     kindHint: {
+      objective: 'What the investigation is for: the goal, when it is done, and the constraints to keep',
       symptom: 'An observed problem: alert, error or metric',
       hypothesis: 'A candidate cause under investigation',
       evidence: 'Data that supports or refutes a hypothesis',
@@ -640,7 +660,7 @@ const en: Messages = {
     relationHint: {
       supports: 'Evidence backs the hypothesis',
       refutes: 'Evidence contradicts the hypothesis',
-      suggests: 'A symptom raises the hypothesis',
+      suggests: 'A symptom or objective raises the hypothesis',
       derives: 'A hypothesis branches into a narrower one',
       concludes: 'A hypothesis leads to the conclusion',
       proposes: 'A conclusion or hypothesis proposes a concrete next action',
@@ -777,6 +797,24 @@ const en: Messages = {
     },
     markReviewed: 'Mark as reviewed',
   },
+  objective: {
+    sectionTitle: 'Objectives',
+    add: 'Add objective',
+    edit: 'Edit',
+    title: 'Objective',
+    titlePlaceholder: 'What do you want to achieve or decide?',
+    doneWhen: 'Done when',
+    doneWhenPlaceholder: 'What has to be true to call it done?',
+    constraints: 'Constraints',
+    constraintsPlaceholder: 'One per line, e.g. Do not touch production',
+    background: 'Background',
+    backgroundPlaceholder: 'Why this matters, what is known so far',
+    cancel: 'Cancel',
+    create: 'Add',
+    save: 'Save',
+    submitHint: '⌘/Ctrl + Enter',
+    emptyHint: 'Write what this investigation is for. Agents read it before planning.',
+  },
   awaitingHuman: {
     badge: 'Your turn',
     sectionTitle: 'Waiting on you',
@@ -807,9 +845,9 @@ const ja: Messages = {
     switchToLight: 'ライトテーマに切り替え',
     switchToDark: 'ダークテーマに切り替え',
   },
-  kind: { symptom: '事象', hypothesis: '仮説', evidence: '証拠', conclusion: '結論', next_action: 'ネクストアクション' },
+  kind: { objective: '目的', symptom: '事象', hypothesis: '仮説', evidence: '証拠', conclusion: '結論', next_action: 'ネクストアクション' },
   riskLabel: 'RISK',
-  kindPlural: { symptom: '事象', hypothesis: '仮説', evidence: '証拠', conclusion: '結論', next_action: 'ネクストアクション' },
+  kindPlural: { objective: '目的', symptom: '事象', hypothesis: '仮説', evidence: '証拠', conclusion: '結論', next_action: 'ネクストアクション' },
   status: {
     pending: '未検証',
     investigating: '検証中',
@@ -1034,6 +1072,7 @@ const ja: Messages = {
     help: 'ヘルプ・凡例',
     kinds: 'ノードの種類',
     kindHint: {
+      objective: '調査で達成したいこと。完了条件と守るべき制約を持つ',
       symptom: 'アラートやエラー、メトリクスなど観測された問題',
       hypothesis: '検証中の原因候補',
       evidence: '仮説を支持または反証するデータ',
@@ -1044,7 +1083,7 @@ const ja: Messages = {
     relationHint: {
       supports: '証拠が仮説を裏付ける',
       refutes: '証拠が仮説と矛盾する',
-      suggests: '事象が仮説を示唆する',
+      suggests: '事象や目的が仮説を示唆する',
       derives: '仮説からより具体的な仮説を派生する',
       concludes: '仮説が結論を導く',
       proposes: '結論や仮説から次のアクションを提案する',
@@ -1180,6 +1219,24 @@ const ja: Messages = {
       edge_removed: '上流との接続が削除されました',
     },
     markReviewed: '確認済みにする',
+  },
+  objective: {
+    sectionTitle: '目的',
+    add: '目的を追加',
+    edit: '編集',
+    title: '目的',
+    titlePlaceholder: '何を達成したいか、何を決めたいか',
+    doneWhen: '完了条件',
+    doneWhenPlaceholder: '何が分かれば、何ができれば終わりか',
+    constraints: '制約',
+    constraintsPlaceholder: '1 行に 1 つ。例: 本番環境には触らない',
+    background: '背景',
+    backgroundPlaceholder: 'なぜ必要か、分かっていること',
+    cancel: '取り消し',
+    create: '追加',
+    save: '保存',
+    submitHint: '⌘/Ctrl + Enter',
+    emptyHint: 'この調査で達成したいことを書きます。エージェントは計画の前にこれを読みます。',
   },
   awaitingHuman: {
     badge: '要対応',

@@ -73,7 +73,7 @@ describe('applyFilter', () => {
 describe('computeStats', () => {
   it('counts kinds and statuses', () => {
     const stats = computeStats(sampleGraph);
-    expect(stats.kinds).toEqual({ symptom: 3, hypothesis: 6, evidence: 4, conclusion: 1, next_action: 1 });
+    expect(stats.kinds).toEqual({ objective: 0, symptom: 3, hypothesis: 6, evidence: 4, conclusion: 1, next_action: 1 });
     expect(stats.statuses.pending).toBe(2);
     expect(stats.edges).toBe(Object.keys(sampleGraph.edges).length);
   });

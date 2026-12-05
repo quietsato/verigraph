@@ -305,6 +305,7 @@ describe('/mcp Streamable HTTP', () => {
         'verigraph_add_evidence',
         'verigraph_add_hypothesis',
         'verigraph_add_next_action',
+        'verigraph_add_objective',
         'verigraph_add_symptom',
         'verigraph_clear_stale',
         'verigraph_get_graph',
@@ -411,7 +412,7 @@ describe('scripts', () => {
     const replies = out.stdout.trim().split('\n').map((l) => JSON.parse(l));
     expect(replies.map((r) => r.id)).toEqual([1, 2, 3]);
     expect(replies[0].result.protocolVersion).toBe('2024-11-05');
-    expect(replies[1].result.tools).toHaveLength(19);
+    expect(replies[1].result.tools).toHaveLength(20);
     expect(replies[2].result.structuredContent.node).toMatchObject({ id: 'S1', title: 'from stdio' });
   });
 
@@ -586,6 +587,30 @@ describe('conclusions over REST, MCP and CLI', () => {
     const wrong = await callTool('verigraph_link_nodes', { source: 'S1', target: 'C1', relation: 'concludes' });
     expect(wrong.isError).toBe(true);
     expect(JSON.parse(wrong.content[0].text).error.code).toBe('INVALID_EDGE_ENDPOINTS');
+  });
+
+  it('adds objectives over MCP, HTTP and the CLI and links them to hypotheses', async () => {
+    const { baseUrl, api, callTool } = await setup();
+    const added = await callTool('verigraph_add_objective', { title: 'Pick a scanner', doneWhen: 'One model chosen', constraints: ['Mac'] });
+    expect(added.isError).toBeFalsy();
+    expect(added.structuredContent.node).toMatchObject({ id: 'O1', kind: 'objective', constraints: ['Mac'] });
+
+    const posted = await api<{ node: { id: string } }>('POST', '/objectives', { title: 'Also scores' });
+    expect(posted.status).toBe(201);
+    expect(posted.body.node.id).toBe('O2');
+
+    const out = await runScript(
+      'verigraph-cli.mjs',
+      ['add-objective', '--title', 'Third', '--done-when', 'Decided', '--constraint', 'A', '--constraint', 'B'],
+      { VERIGRAPH_URL: baseUrl },
+    );
+    expect(out.code).toBe(0);
+    expect(JSON.parse(out.stdout).node).toMatchObject({ id: 'O3', doneWhen: 'Decided', constraints: ['A', 'B'] });
+
+    await callTool('verigraph_add_hypothesis', { title: 'Overhead scanner', links: [{ fromNodeId: 'O1', relation: 'suggests' }] });
+    const linked = await runScript('verigraph-cli.mjs', ['link', '--source', 'O2', '--target', 'H1'], { VERIGRAPH_URL: baseUrl });
+    expect(linked.code).toBe(0);
+    expect(JSON.parse(linked.stdout).edge).toMatchObject({ source: 'O2', target: 'H1', relation: 'suggests' });
   });
 
   it('verigraph-cli.mjs adds conclusions and infers concludes on link', async () => {

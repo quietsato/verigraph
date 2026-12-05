@@ -1611,6 +1611,30 @@ body.is-resizing-panel * {
   background: color-mix(in srgb, var(--sig-amber) 70%, var(--rail-quiet));
 }
 
+/* Objective: the goal the DAG grows from. A strong neutral rail and a heavier title, no signal color. */
+.dag-node.kind-objective {
+  padding-left: 16px;
+  background: var(--bg-raised);
+}
+
+.dag-node.kind-objective::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3.5px;
+  background: var(--text-1);
+}
+
+.dag-node.kind-objective .dag-node-kind {
+  color: var(--text-1);
+}
+
+.dag-node.kind-objective .dag-node-title {
+  font-weight: 650;
+}
+
 /* Hypothesis: the centerpiece. Elevated only when it carries a signal. */
 .dag-node.kind-hypothesis {
   background: var(--bg-raised);
@@ -3432,6 +3456,181 @@ a.ref-card:focus-visible .ref-card-external {
   border-color: color-mix(in srgb, var(--sig-rose) 40%, transparent);
 }
 
+/* Objectives in the overview: pinned first, each with its done-when and constraints. */
+.key-objectives {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 20px 22px 22px;
+  border-bottom: 1px solid var(--line);
+}
+
+.key-objectives .panel-eyebrow {
+  margin: 0;
+}
+
+.key-objective-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.key-objective {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 11px 10px;
+  border: 1px solid var(--line-control);
+  border-left: 3px solid var(--text-1);
+  border-radius: var(--radius);
+}
+
+.key-objective.is-hidden {
+  border-style: dashed;
+  opacity: 0.7;
+}
+
+.key-objective-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px;
+  padding: 0;
+  text-align: left;
+  color: var(--text-0);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.key-objective-head .node-ref-tag {
+  margin: 0;
+  font-size: 0.8125rem;
+}
+
+.key-objective-title {
+  font-size: 0.9375rem;
+  font-weight: 650;
+}
+
+.key-objective-head:hover .key-objective-title,
+.key-objective-head:focus-visible .key-objective-title {
+  text-decoration: underline;
+}
+
+.objective-term {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.8125rem;
+  color: var(--text-1);
+}
+
+.objective-field {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.objective-term :where(p, ul, ol) {
+  margin: 0;
+}
+
+.objective-constraints {
+  margin: 0;
+  padding-left: 1.2em;
+}
+
+.objective-empty {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--text-3);
+}
+
+.objective-details {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.inspector-hero > .objective-form {
+  margin-top: 10px;
+}
+
+.objective-add {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 0.8125rem;
+  color: var(--text-1);
+  background: transparent;
+  border: 1px dashed var(--line-control);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.objective-add:hover,
+.objective-add:focus-visible {
+  color: var(--text-0);
+  border-color: var(--text-4);
+}
+
+.objective-form {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.objective-form .objective-field {
+  margin-top: 6px;
+}
+
+.objective-input {
+  width: 100%;
+  padding: 6px 8px;
+  font: inherit;
+  font-size: 0.875rem;
+  color: var(--text-0);
+  background: var(--bg-recessed);
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius);
+  resize: vertical;
+}
+
+.objective-input:focus-visible,
+.objective-add:focus-visible {
+  outline: 2px solid var(--line-focus);
+  outline-offset: 2px;
+}
+
+.objective-form .awaiting-banner-foot {
+  margin-top: 8px;
+}
+
+.objective-form .awaiting-resolve {
+  color: var(--bg-panel);
+  background: var(--text-0);
+}
+
+.objective-form .awaiting-resolve:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.objective-hint {
+  font-size: 0.75rem;
+  color: var(--text-3);
+}
+
 /* Symptoms in the overview: ID, title and severity on one line. */
 .key-symptoms {
   padding: 20px 22px 22px;
@@ -3789,6 +3988,7 @@ li:first-child > .event-row {
 .node-ref-tag.status-invalidated,
 .node-ref-tag.action-status-obsolete { --ref-color: var(--text-3); text-decoration: line-through; }
 .node-ref-tag.is-risk.status-validated { --ref-color: var(--sig-rose-text); --status-color: var(--sig-rose); --status-text: var(--sig-rose-text); }
+.node-ref-tag.kind-objective { --ref-color: var(--text-1); }
 .node-ref-tag.kind-conclusion { --ref-color: var(--sig-emerald-text); }
 .node-ref-tag.kind-conclusion.polarity-negative { --ref-color: var(--sig-rose-text); }
 .node-ref-tag.kind-next_action { --ref-color: var(--sig-violet-text); }

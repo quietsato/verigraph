@@ -14,6 +14,7 @@ import type {
   NextActionStatus,
   NodeReference,
   Severity,
+  ObjectiveNode,
   SymptomNode,
 } from '../domain/types';
 import type { ActorMeta } from '../domain/workspace';
@@ -45,13 +46,20 @@ interface NodeContentInput {
   references?: readonly NodeReference[];
 }
 
+export interface AddObjectiveInput extends NodeContentInput {
+  /** When the objective counts as met, as Markdown. */
+  doneWhen?: string;
+  /** Conditions every proposal must keep, one per item. */
+  constraints?: readonly string[];
+}
+
 export interface AddSymptomInput extends NodeContentInput {
   severity?: Severity;
   source?: string;
 }
 
 export interface HypothesisLinkInput {
-  /** Symptom (`suggests`) or parent hypothesis (`derives`). */
+  /** Objective or symptom (`suggests`), or parent hypothesis (`derives`). */
   fromNodeId: string;
   relation: 'suggests' | 'derives';
   label?: string;
@@ -131,7 +139,7 @@ export interface LinkNodesInput {
   label?: string;
 }
 
-const NODE_ID_PREFIX = { symptom: 'S', hypothesis: 'H', evidence: 'E', conclusion: 'C', next_action: 'A' } as const;
+const NODE_ID_PREFIX = { objective: 'O', symptom: 'S', hypothesis: 'H', evidence: 'E', conclusion: 'C', next_action: 'A' } as const;
 
 /** Drops keys whose value is `undefined` so optional fields stay absent. */
 function defined<T extends object>(value: T): { [K in keyof T]?: Exclude<T[K], undefined> } {
@@ -158,6 +166,26 @@ export class InvestigationAgent {
   /** Agent over the same store whose writes are attributed to `actor`. */
   withActor(actor: ActorMeta): InvestigationAgent {
     return new InvestigationAgent(this.#store, { ...this.#defaults, actor });
+  }
+
+  addObjective(input: AddObjectiveInput, options?: AgentCallOptions): ObjectiveNode {
+    const now = this.#store.now();
+    const node: ObjectiveNode = {
+      id: input.id ?? this.#nextNodeId('objective'),
+      kind: 'objective',
+      title: input.title,
+      ...defined({
+        summary: input.summary,
+        detail: input.detail,
+        doneWhen: input.doneWhen,
+        constraints: input.constraints,
+        references: input.references,
+      }),
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.#store.commit([{ type: 'addNode', node }], this.#options(options));
+    return this.#store.getNode(node.id) as ObjectiveNode;
   }
 
   addSymptom(input: AddSymptomInput, options?: AgentCallOptions): SymptomNode {

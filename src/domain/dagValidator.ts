@@ -109,7 +109,7 @@ export interface EdgeEndpointRule {
 
 /** Allowed endpoint kinds per relation, in stored (semantic) direction. */
 export const EDGE_ENDPOINT_RULES: Readonly<Record<EdgeRelation, EdgeEndpointRule>> = {
-  suggests: { source: ['symptom'], target: ['hypothesis'] },
+  suggests: { source: ['objective', 'symptom'], target: ['hypothesis'] },
   derives: { source: ['hypothesis'], target: ['hypothesis'] },
   supports: { source: ['evidence'], target: ['hypothesis', 'next_action'] },
   refutes: { source: ['evidence'], target: ['hypothesis', 'next_action'] },
@@ -460,6 +460,26 @@ export function validateNode(node: GraphNode): DagValidationError[] {
     if (risk !== undefined && typeof risk !== 'boolean') {
       errors.push(
         new DagValidationError('INVALID_PATCH', `risk must be a boolean on ${node.id}`, { nodeId: node.id, value: risk }),
+      );
+    }
+  }
+  if (node.kind === 'objective') {
+    const doneWhen: unknown = node.doneWhen;
+    if (doneWhen !== undefined && typeof doneWhen !== 'string') {
+      errors.push(
+        new DagValidationError('INVALID_PATCH', `doneWhen must be a string on ${node.id}`, { nodeId: node.id, value: doneWhen }),
+      );
+    }
+    const constraints: unknown = node.constraints;
+    if (
+      constraints !== undefined &&
+      !(Array.isArray(constraints) && constraints.every((c) => typeof c === 'string' && c.trim().length > 0))
+    ) {
+      errors.push(
+        new DagValidationError('INVALID_PATCH', `constraints must be an array of non-empty strings on ${node.id}`, {
+          nodeId: node.id,
+          value: constraints,
+        }),
       );
     }
   }

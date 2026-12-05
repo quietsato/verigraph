@@ -77,12 +77,17 @@ export interface NodePatch {
   polarity?: ConclusionPolarity;
   /** Next action only (hypotheses change status via `changeHypothesisStatus`). */
   status?: NextActionStatus;
+  /** Objective only: when the objective counts as met. */
+  doneWhen?: string;
+  /** Objective only: replaces the whole list; `[]` clears it. */
+  constraints?: readonly string[];
   /** Replaces the whole reference list; `[]` clears it. */
   references?: readonly NodeReference[];
 }
 
 const COMMON_PATCH_KEYS = ['title', 'summary', 'detail', 'references'] as const;
 const PATCH_KEYS_BY_KIND: Record<NodeKind, ReadonlySet<string>> = {
+  objective: new Set([...COMMON_PATCH_KEYS, 'doneWhen', 'constraints']),
   symptom: new Set([...COMMON_PATCH_KEYS, 'severity', 'source']),
   hypothesis: new Set([...COMMON_PATCH_KEYS, 'risk']),
   evidence: new Set([...COMMON_PATCH_KEYS, 'source']),
@@ -116,6 +121,14 @@ export interface HumanAnswer {
   outcome: HumanResponseOutcome;
   text?: string;
   option?: string;
+}
+
+/** An objective as the user writes it in the UI. Empty strings and `[]` clear a field on edit. */
+export interface ObjectiveDraft {
+  title: string;
+  summary: string;
+  doneWhen: string;
+  constraints: string[];
 }
 
 export interface GraphStoreOptions {

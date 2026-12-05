@@ -4,7 +4,10 @@ import { sampleGraph } from '../data/sampleGraph';
 import { GRAPH_EVENT_TYPES, type GraphEvent } from '../domain/events';
 import { applyGraphEvent, createInitialStreamState, type GraphStreamState } from '../domain/graphReducer';
 import type { GraphNode, HypothesisGraph } from '../domain/types';
-import type { HumanAnswer } from '../domain/graphStore';
+import type { HumanAnswer, ObjectiveDraft } from '../domain/graphStore';
+import type { InvestigationAgent } from '../agent/investigationAgent';
+
+type MockAgent = InvestigationAgent;
 import {
   DEFAULT_PLAYBACK_INTERVAL_MS,
   workspacePaths,
@@ -90,6 +93,10 @@ export interface GraphStreamResult {
   flushBacklog: () => void;
   /** Sends the user's answer to a node's request. Same per-mode routing as `clearNodeStale`. */
   respondHuman: (nodeId: string, answer: HumanAnswer) => Promise<boolean>;
+  /** Adds an objective the user wrote. Live and mock modes only; the static sample is read-only here. */
+  addObjective: (draft: ObjectiveDraft) => Promise<boolean>;
+  /** Saves the user's edit of an objective. Live and mock modes only. */
+  updateObjective: (nodeId: string, draft: ObjectiveDraft) => Promise<boolean>;
 }
 
 // ── Reducer wrapper ─────────────────────────────────────────────────────
@@ -152,6 +159,16 @@ function hookReducer(state: HookState, action: HookAction): HookState {
     stream,
     received: state.received + 1,
     ignored: state.ignored + (stream === state.stream ? 1 : 0),
+  };
+}
+
+/** Fields of a new objective; blank ones are left out. */
+function objectiveFields(draft: ObjectiveDraft) {
+  return {
+    title: draft.title,
+    ...(draft.summary ? { summary: draft.summary } : {}),
+    ...(draft.doneWhen ? { doneWhen: draft.doneWhen } : {}),
+    ...(draft.constraints.length > 0 ? { constraints: draft.constraints } : {}),
   };
 }
 
@@ -612,6 +629,61 @@ export function useGraphStream(
     [mode, projectId, investigationId],
   );
 
+  /** Runs one user write against the server (live) or the in-browser agent (mock). */
+  const writeGraph = useCallback(
+    async (live: (projectId: string, investigationId: string) => Promise<unknown>, mock: (m: MockAgent) => unknown) => {
+      if (mode === 'live') {
+        if (!projectId || !investigationId) return false;
+        const issuedFor = targetKeyRef.current;
+        try {
+          await live(projectId, investigationId);
+          if (targetKeyRef.current === issuedFor) setError(null);
+          return true;
+        } catch (e) {
+          if (targetKeyRef.current === issuedFor) setError(errorMessage(e));
+          return false;
+        }
+      }
+      if (mode === 'mock') {
+        const agent = mockRef.current?.controller.agent;
+        if (!agent) return false;
+        try {
+          mock(agent);
+          setError(null);
+          return true;
+        } catch (e) {
+          setError(errorMessage(e));
+          return false;
+        }
+      }
+      return false;
+    },
+    [mode, projectId, investigationId],
+  );
+
+  const addObjective = useCallback(
+    (draft: ObjectiveDraft) => {
+      const body = objectiveFields(draft);
+      return writeGraph(
+        (pid, iid) => postJson(workspacePaths.graph(pid, iid, '/objectives'), body),
+        (agent) => agent.addObjective(body),
+      );
+    },
+    [writeGraph],
+  );
+
+  const updateObjective = useCallback(
+    (nodeId: string, draft: ObjectiveDraft) => {
+      // Edits send every field so a cleared field is cleared on the server too.
+      const patch = { title: draft.title, summary: draft.summary, doneWhen: draft.doneWhen, constraints: draft.constraints };
+      return writeGraph(
+        (pid, iid) => sendJson('PATCH', workspacePaths.graphNode(pid, iid, nodeId), patch),
+        (agent) => agent.updateNode(nodeId, patch),
+      );
+    },
+    [writeGraph],
+  );
+
   const respondHuman = useCallback(
     async (nodeId: string, answer: HumanAnswer): Promise<boolean> => {
       if (mode === 'live') {
@@ -661,5 +733,7 @@ export function useGraphStream(
     backlog,
     flushBacklog,
     respondHuman,
+    addObjective,
+    updateObjective,
   };
 }

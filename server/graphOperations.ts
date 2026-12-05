@@ -3,6 +3,7 @@ import type {
   AddEvidenceInput,
   AddHypothesisInput,
   AddNextActionInput,
+  AddObjectiveInput,
   AddSymptomInput,
   InvestigationAgent,
   LinkNodesInput,
@@ -151,6 +152,12 @@ const FIELDS = {
   detail: str('Markdown detail.'),
   severity: { type: 'string', enum: SEVERITIES, description: 'Impact.' } satisfies JsonSchema,
   source: str('Origin (e.g. Grafana).'),
+  doneWhen: str('When the objective is met (Markdown).'),
+  constraints: {
+    type: 'array',
+    description: 'Conditions every proposal must keep.',
+    items: str('Constraint.', 1),
+  } satisfies JsonSchema,
   polarity: {
     type: 'string',
     enum: CONCLUSION_POLARITIES,
@@ -492,6 +499,28 @@ export const GRAPH_OPERATIONS = [
     },
   },
   {
+    name: 'verigraph_add_objective',
+    description:
+      'Add a root objective: the goal of the investigation, with when it is done and the constraints to keep. Returns { node, version }.',
+    inputSchema: objectSchema(
+      {
+        id: idField('O'),
+        title: { ...FIELDS.title, description: 'The goal.' },
+        doneWhen: FIELDS.doneWhen,
+        constraints: FIELDS.constraints,
+        summary: { ...FIELDS.summary, description: 'Background.' },
+        detail: FIELDS.detail,
+        references: referencesField(),
+      },
+      ['title'],
+    ),
+    write: true,
+    run: (ctx, input) => {
+      const node = agentOf(ctx).addObjective(input as unknown as AddObjectiveInput);
+      return { node, version: ctx.store.version };
+    },
+  },
+  {
     name: 'verigraph_add_symptom',
     description: 'Add a root symptom node. Returns { node, version }.',
     inputSchema: objectSchema(
@@ -529,8 +558,8 @@ export const GRAPH_OPERATIONS = [
           description: 'Incoming links.',
           items: objectSchema(
             {
-              fromNodeId: str('Symptom or parent hypothesis id.', 1),
-              relation: { type: 'string', enum: ['suggests', 'derives'], description: 'suggests: S->H; derives: H->H.' },
+              fromNodeId: str('Objective, symptom or parent hypothesis id.', 1),
+              relation: { type: 'string', enum: ['suggests', 'derives'], description: 'suggests: O|S->H; derives: H->H.' },
               label: str('Edge label.'),
             },
             ['fromNodeId', 'relation'],
@@ -683,7 +712,7 @@ export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_update_node',
     description:
-      'Edit node fields (not hypothesis status). Read with verigraph_get_nodes before modifying existing detail/references (both replace; omit to keep; references: [] clears). All: title, summary, detail, references. By kind: severity (symptom); source (symptom/evidence); polarity (conclusion); status (next_action); risk (hypothesis). Returns { node, version }.',
+      'Edit node fields (not hypothesis status). Read with verigraph_get_nodes before modifying existing detail/references (both replace; omit to keep; references: [] clears). All: title, summary, detail, references. By kind: doneWhen, constraints (objective); severity (symptom); source (symptom/evidence); polarity (conclusion); status (next_action); risk (hypothesis). Returns { node, version }.',
     inputSchema: objectSchema(
       {
         id: str('Node id.', 1),
@@ -691,6 +720,8 @@ export const GRAPH_OPERATIONS = [
         summary: FIELDS.summary,
         detail: { ...FIELDS.detail, description: 'Markdown detail (replaces).' },
         risk: { ...FIELDS.risk, description: 'Flag adverse risk (hypotheses; false clears).' },
+        doneWhen: { ...FIELDS.doneWhen, description: 'Objectives only.' },
+        constraints: { ...FIELDS.constraints, description: 'Objectives only. Replaces; [] clears.' },
         severity: { ...FIELDS.severity, description: 'Symptoms only.' },
         source: { ...FIELDS.source, description: 'Symptoms/evidence only.' },
         polarity: { ...FIELDS.polarity, description: "Conclusions only: 'positive'|'negative' (rose/red)." },
@@ -714,7 +745,7 @@ export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_link_nodes',
     description:
-      'Add a DAG edge (cycles rejected with cyclePath). Allowed: symptom --suggests--> hypothesis, hypothesis --derives--> hypothesis, evidence --supports|refutes--> hypothesis|next_action, hypothesis --concludes--> conclusion, conclusion|hypothesis --proposes--> next_action. Returns { edge, version }.',
+      'Add a DAG edge (cycles rejected with cyclePath). Allowed: objective|symptom --suggests--> hypothesis, hypothesis --derives--> hypothesis, evidence --supports|refutes--> hypothesis|next_action, hypothesis --concludes--> conclusion, conclusion|hypothesis --proposes--> next_action. Returns { edge, version }.',
     inputSchema: objectSchema(
       {
         source: str('Upstream node id.', 1),
