@@ -25,10 +25,8 @@ You only record investigation content: objectives, symptoms, hypotheses, evidenc
 
 Before writing, select where the graph goes:
 
-- **MCP:** call `verigraph_list_projects` to see existing projects and investigations (with node counts and active sessions), then `verigraph_open_investigation` with `projectId` and `investigationId` (or only `title` to find or create one by title). It creates missing projects/investigations by default and binds your MCP session to it, so every later graph tool call goes there without repeating ids. Ids use lowercase letters, digits, `-` and `_`, e.g. `checkout` / `inc-4127`.
-- **Environment:** alternatively start the stdio bridge or CLI with `VERIGRAPH_PROJECT` and `VERIGRAPH_INVESTIGATION` set. Set `VERIGRAPH_ACTOR` to a short label for yourself (e.g. `claude-db`) so humans can tell sessions apart.
-- A single call can still target another investigation by passing `projectId` and `investigationId` as tool arguments.
-- If you select nothing, writes go to the default investigation (the demo). Only rely on that when the user asked for it.
+- **MCP:** call `verigraph_list_projects` to see existing projects and investigations (with node counts and active sessions), then `verigraph_open_investigation` with `projectId` and `investigationId` (or only `title` to find or create one by title). It creates missing projects/investigations by default and returns their `projectId` and `investigationId`. Pass both on **every** graph tool call: the server does not remember a selection, so a call without them is refused rather than sent somewhere else (for example after the server restarts). Ids use lowercase letters, digits, `-` and `_`, e.g. `checkout` / `inc-4127`.
+- **Environment:** alternatively start the stdio bridge or CLI with `VERIGRAPH_PROJECT` and `VERIGRAPH_INVESTIGATION` set; the bridge sends them as headers that fill in whichever id a call leaves out. Set `VERIGRAPH_ACTOR` to a short label for yourself (e.g. `claude-db`) so humans can tell sessions apart.
 
 Join an existing investigation when the user points you at one; create a new one for a new incident instead of resetting someone else's graph.
 
@@ -185,7 +183,7 @@ Workspace tools: `verigraph_list_projects`, `verigraph_list_investigations`, `ve
 
 Image tool: `verigraph_upload_image` stores a screenshot or chart and returns `{ url, markdown }` for `detail`.
 
-Graph tools: `verigraph_get_graph`, `verigraph_get_nodes`, `verigraph_reset_graph`, `verigraph_add_objective`, `verigraph_add_symptom`, `verigraph_add_hypothesis`, `verigraph_add_evidence`, `verigraph_add_conclusion`, `verigraph_add_next_action`, `verigraph_update_hypothesis_status`, `verigraph_update_node`, `verigraph_link_nodes`, `verigraph_unlink_nodes`, `verigraph_clear_stale`, `verigraph_request_human`, `verigraph_resolve_human`, `verigraph_resolve_agent`, `verigraph_resolve_memo`. Each accepts optional `projectId` / `investigationId` to override the selected investigation for that call. `verigraph_get_graph` returns the compact `outline` view by default (`view: "full"` returns the whole graph); use `verigraph_get_nodes` with all needed `ids` in one call to read full node content (`summary`, `detail`, `references`) and incident edges.
+Graph tools: `verigraph_get_graph`, `verigraph_get_nodes`, `verigraph_reset_graph`, `verigraph_add_objective`, `verigraph_add_symptom`, `verigraph_add_hypothesis`, `verigraph_add_evidence`, `verigraph_add_conclusion`, `verigraph_add_next_action`, `verigraph_update_hypothesis_status`, `verigraph_update_node`, `verigraph_link_nodes`, `verigraph_unlink_nodes`, `verigraph_clear_stale`, `verigraph_request_human`, `verigraph_resolve_human`, `verigraph_resolve_agent`, `verigraph_resolve_memo`. Each requires `projectId` and `investigationId` naming the investigation it acts on. `verigraph_get_graph` returns the compact `outline` view by default (`view: "full"` returns the whole graph); use `verigraph_get_nodes` with all needed `ids` in one call to read full node content (`summary`, `detail`, `references`) and incident edges.
 
 Verigraph must be running (`npm start`). Streamable HTTP endpoint: `http://localhost:5173/mcp`.
 
@@ -211,14 +209,14 @@ Generic `mcp_config.json` / `.mcp.json` (Cursor, Antigravity, ...):
 }
 ```
 
-The stdio bridge also reads `VERIGRAPH_SESSION` (defaults to a random per-process id), `VERIGRAPH_ACTOR`, `VERIGRAPH_PROJECT` and `VERIGRAPH_INVESTIGATION`, and keeps the `Mcp-Session-Id` so `verigraph_open_investigation` stays in effect for the whole process.
+The stdio bridge also reads `VERIGRAPH_SESSION` (defaults to a random per-process id), `VERIGRAPH_ACTOR`, `VERIGRAPH_PROJECT` and `VERIGRAPH_INVESTIGATION`, and keeps the `Mcp-Session-Id` for the whole process.
 
 Example calls:
 
 ```json
 {"name":"verigraph_open_investigation","arguments":{"projectId":"checkout","investigationId":"inc-4127","title":"Checkout latency regression"}}
-{"name":"verigraph_get_nodes","arguments":{"ids":["H1","C1"]}}
-{"name":"verigraph_add_hypothesis","arguments":{"title":"DB connection pool exhausted","links":[{"fromNodeId":"S1","relation":"suggests"},{"fromNodeId":"S2","relation":"suggests"}]}}
+{"name":"verigraph_get_nodes","arguments":{"projectId":"checkout","investigationId":"inc-4127","ids":["H1","C1"]}}
+{"name":"verigraph_add_hypothesis","arguments":{"projectId":"checkout","investigationId":"inc-4127","title":"DB connection pool exhausted","links":[{"fromNodeId":"S1","relation":"suggests"},{"fromNodeId":"S2","relation":"suggests"}]}}
 {"name":"verigraph_upload_image","arguments":{"dataBase64":"iVBORw0KGgo...","mimeType":"image/png","alt":"Pool wait p99 during the spike"}}
 {"name":"verigraph_add_evidence","arguments":{"title":"Pool wait p99 = 3.8s","detail":"```promql\nhistogram_quantile(0.99, rate(db_pool_wait_seconds_bucket[5m]))\n```\n```log\n3.81\n```\n![Pool wait p99 during the spike](/api/assets/2f1c....png)","references":[{"title":"HikariCP README: frequently used settings","url":"https://github.com/brettwooldridge/HikariCP#frequently-used"}],"evaluations":[{"targetId":"H1","relation":"supports"},{"targetId":"H2","relation":"refutes"}]}}
 {"name":"verigraph_add_conclusion","arguments":{"title":"Move payment capture retry outside the DB transaction","summary":"H5 retries capture inside the order transaction and pins pool connections (H1). Fix: capture after commit and cap the pool wait.","links":[{"fromNodeId":"H5","label":"root cause"},{"fromNodeId":"H1","label":"mechanism"}]}}

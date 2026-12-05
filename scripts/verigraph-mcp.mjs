@@ -12,13 +12,12 @@
 // Optional environment:
 //   VERIGRAPH_SESSION        Session id this process writes as (default: mcp-<random>)
 //   VERIGRAPH_ACTOR          Human-readable session label, e.g. "claude-db"
-//   VERIGRAPH_PROJECT        Project to target by default
-//   VERIGRAPH_INVESTIGATION  Investigation (within the project) to target by default
+//   VERIGRAPH_PROJECT        Project filled in when a tool call leaves it out
+//   VERIGRAPH_INVESTIGATION  Investigation filled in when a tool call leaves it out
 //
 // The `Mcp-Session-Id` returned by `initialize` is sent on every later
-// request, so the investigation chosen with `verigraph_open_investigation`
-// stays selected. When the server answers 404 because it forgot the session
-// (it restarted), the bridge replays the client's `initialize` and retries.
+// request. When the server answers 404 because it forgot the session (it
+// restarted), the bridge replays the client's `initialize` and retries.
 
 import { randomUUID } from 'node:crypto';
 import { createInterface } from 'node:readline';

@@ -29,7 +29,7 @@ async function setup(options: ScenarioServerOptions = {}) {
         jsonrpc: '2.0',
         id: ++rpcId,
         method: 'tools/call',
-        params: { name: 'verigraph_add_symptom', arguments: { title: `s${rpcId}` }, ...(meta ? { _meta: meta } : {}) },
+        params: { name: 'verigraph_add_symptom', arguments: { title: `s${rpcId}`, projectId: 'demo', investigationId: 'inc-4127' }, ...(meta ? { _meta: meta } : {}) },
       }),
     });
     const { result } = (await res.json()) as { result: { isError?: boolean; structuredContent: { node: GraphNode } } };
