@@ -17,8 +17,8 @@ afterEach(() => {
 });
 
 /** Starts server/main.ts in `dataDir`; resolves with its exit code once it exits. */
-function start(env: Record<string, string> = {}) {
-  const child = spawn(process.execPath, [MAIN], {
+function start(env: Record<string, string> = {}, nodeArgs: string[] = []) {
+  const child = spawn(process.execPath, [...nodeArgs, MAIN], {
     env: { ...process.env, VERIGRAPH_DATA_DIR: dataDir, VERIGRAPH_PORT: '', ...env },
     stdio: ['ignore', 'ignore', 'pipe'],
   });
@@ -63,6 +63,19 @@ describe('server/main.ts', () => {
     expect(await second.exited).toBe(1);
     expect(second.stderr()).toContain(url);
     expect(serverFile().pid).toBe(first.child.pid);
+  });
+
+  it('keeps the lock after a garbage collection', async () => {
+    dataDir = mkdtempSync(path.join(os.tmpdir(), 'verigraph-main-'));
+    // Collect garbage right after startup, as a busy server eventually would.
+    const gcSoon = 'data:text/javascript,setTimeout(() => { globalThis.gc(); globalThis.gc(); }, 200)';
+    const first = start({}, ['--expose-gc', '--import', gcSoon]);
+    const url = await first.listening;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+
+    const second = start();
+    expect(await second.exited).toBe(1);
+    expect(second.stderr()).toContain(url);
   });
 
   it('rejects a Host that is not this machine (DNS rebinding)', async () => {
