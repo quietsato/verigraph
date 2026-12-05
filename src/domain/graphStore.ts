@@ -145,6 +145,7 @@ function freezeActor(actor: ActorMeta): ActorMeta {
   return Object.freeze({
     sessionId: actor.sessionId.trim(),
     ...(actor.label !== undefined ? { label: actor.label } : {}),
+    ...(actor.resume !== undefined ? { resume: Object.freeze({ ...actor.resume }) } : {}),
   });
 }
 
