@@ -1956,10 +1956,110 @@ body.is-resizing-panel * {
   min-width: 0;
   background: var(--bg-panel);
   border-left: 1px solid var(--line);
+  container: side-panel / inline-size;
 }
 
 .side-panel[hidden] {
   display: none;
+}
+
+/* Canvas plus details panel; the panel docks to the right, bottom or top, or floats over the canvas. */
+.work-area {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.work-area.dock-bottom {
+  flex-direction: column;
+}
+
+.work-area.dock-top {
+  flex-direction: column-reverse;
+}
+
+.side-panel.dock-bottom,
+.side-panel.dock-top {
+  width: auto;
+  height: var(--panel-height);
+  border-left: 0;
+}
+
+.side-panel.dock-bottom {
+  border-top: 1px solid var(--line);
+}
+
+.side-panel.dock-top {
+  border-bottom: 1px solid var(--line);
+}
+
+/* Size comes from inline styles; the native grip in the bottom-right corner resizes it. */
+.side-panel.dock-float {
+  position: absolute;
+  z-index: 25;
+  overflow: hidden;
+  resize: both;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-pop);
+}
+
+.panel-tabs-row.is-draggable {
+  cursor: grab;
+}
+
+body.is-resizing-panel.is-resizing-rows,
+body.is-resizing-panel.is-resizing-rows * {
+  cursor: row-resize !important;
+}
+
+body.is-moving-panel,
+body.is-moving-panel * {
+  cursor: grabbing !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
+.panel-tabs-spacer {
+  flex: 1 1 auto;
+  align-self: stretch;
+  min-height: 36px;
+}
+
+.panel-dock-group {
+  display: flex;
+  flex: none;
+  gap: 1px;
+  margin-right: 4px;
+  padding: 2px;
+  background: var(--bg-hover);
+  border-radius: var(--radius-sm);
+}
+
+.panel-dock-btn {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  color: var(--text-3);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: color 120ms, background 120ms;
+}
+
+.panel-dock-btn:hover {
+  color: var(--text-0);
+}
+
+.panel-dock-btn.is-active {
+  color: var(--text-0);
+  background: var(--bg-panel);
+  box-shadow: 0 0 0 1px var(--line);
 }
 
 /* Drag handle straddling the panel's left border; the visible rule appears on hover, focus and drag. */
@@ -1978,6 +2078,33 @@ body.is-resizing-panel * {
 .panel-resize-handle.side-left {
   left: auto;
   right: -4px;
+}
+
+/* Panels docked above or below the canvas resize from their inner horizontal edge. */
+.panel-resize-handle.side-top,
+.panel-resize-handle.side-bottom {
+  top: -4px;
+  bottom: auto;
+  left: 0;
+  right: 0;
+  width: auto;
+  height: 8px;
+  cursor: row-resize;
+}
+
+.panel-resize-handle.side-top {
+  top: auto;
+  bottom: -4px;
+}
+
+.panel-resize-handle.side-top::after,
+.panel-resize-handle.side-bottom::after {
+  top: 3px;
+  bottom: auto;
+  left: 0;
+  right: 0;
+  width: auto;
+  height: 2px;
 }
 
 .panel-resize-handle::after {
@@ -2577,6 +2704,29 @@ body.is-resizing-panel * {
 .inspector-hero {
   padding: 20px 22px 22px;
   border-bottom: 1px solid var(--line);
+}
+
+.inspector-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* A panel wide enough for two readable columns keeps the header on the left and the verification on the right. */
+@container side-panel (min-width: 760px) {
+  .inspector-details {
+    display: grid;
+    grid-template-columns: minmax(300px, 2fr) minmax(0, 3fr);
+    align-items: start;
+  }
+
+  .inspector-hero {
+    border-bottom: 0;
+  }
+
+  .inspector-body {
+    border-left: 1px solid var(--line);
+  }
 }
 
 .inspector-header-row {

@@ -538,6 +538,7 @@ function Workbench() {
           {live && panels.leftOpen && !panels.leftPinned && (
             <div className="ws-sidebar-backdrop" aria-hidden="true" onClick={collapseLeft} />
           )}
+          <div className={`work-area dock-${panels.dock}`}>
           <div className={`canvas-column ${showDock ? 'has-dock' : ''}`}>
             <DagCanvas
               nodes={visible.nodes}
@@ -602,6 +603,13 @@ function Workbench() {
             onResize={panels.setRightWidth}
             onResetWidth={panels.resetRightWidth}
             onCollapse={collapseRight}
+            dock={panels.dock}
+            onDockChange={panels.setDock}
+            height={panels.panelHeight}
+            onResizeHeight={panels.setPanelHeight}
+            onResetHeight={panels.resetPanelHeight}
+            floatRect={panels.floatRect}
+            onFloatRectChange={panels.setFloatRect}
             {...(live
               ? investigation
                 ? {
@@ -611,6 +619,7 @@ function Workbench() {
                 : {}
               : { investigationTitle: content(incident.title), projectName: incident.id })}
           />
+          </div>
         </main>
       </NodeRefProvider>
       </CodeHighlightContext>
