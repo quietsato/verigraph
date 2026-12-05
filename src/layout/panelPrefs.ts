@@ -294,3 +294,17 @@ export function saveCanvasFitMode(mode: CanvasFitMode, storage: PrefsStorage | u
   if (!isCanvasFitMode(mode)) return false;
   return write(FIT_MODE_KEY, mode, storage);
 }
+
+// ── Code block syntax highlighting ───────────────────────────────────────
+
+/** Default for every code block; each block can still be switched on its own without saving. */
+export const CODE_HIGHLIGHT_KEY = 'verigraph.codeHighlight';
+export const DEFAULT_CODE_HIGHLIGHT = true;
+
+export function loadCodeHighlight(storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
+  return loadBoolean(CODE_HIGHLIGHT_KEY, DEFAULT_CODE_HIGHLIGHT, storage);
+}
+
+export function saveCodeHighlight(enabled: boolean, storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
+  return saveBoolean(CODE_HIGHLIGHT_KEY, enabled, storage);
+}

@@ -591,7 +591,8 @@ function InlineForm({
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Escape') {
+    // Escape during IME composition cancels the conversion, not the form. keyCode 229 covers Safari.
+    if (e.key === 'Escape' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
       e.preventDefault();
       e.stopPropagation();
       onCancel();
@@ -607,6 +608,8 @@ function InlineForm({
         placeholder={placeholder}
         aria-label={label}
         maxLength={120}
+        spellCheck={false}
+        autoComplete="off"
         disabled={pending}
         onChange={(e) => setValue(e.target.value)}
         onKeyDown={onKeyDown}

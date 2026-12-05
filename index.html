@@ -7,9 +7,15 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>Verigraph · 仮説 DAG</title>
     <script>
-      // Apply the saved theme before first paint so a light-theme reload never flashes dark.
+      // Apply the saved theme (or the OS color scheme when none is saved) before first paint so a light-theme load never flashes dark.
       try {
-        var theme = window.localStorage.getItem('verigraph.theme');
+        var theme = null;
+        try {
+          theme = window.localStorage.getItem('verigraph.theme');
+        } catch (e) {}
+        if (theme !== 'light' && theme !== 'dark') {
+          theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+        }
         if (theme === 'light' || theme === 'dark') {
           document.documentElement.dataset.theme = theme;
           document.documentElement.style.colorScheme = theme;

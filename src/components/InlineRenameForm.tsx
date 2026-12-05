@@ -72,7 +72,8 @@ export function InlineRenameForm({ initialValue, label, onSubmit, onCancel, size
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     e.stopPropagation();
-    if (e.key === 'Escape') {
+    // Escape during IME composition cancels the conversion, not the form. keyCode 229 covers Safari.
+    if (e.key === 'Escape' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
       e.preventDefault();
       onCancel();
     }
@@ -96,6 +97,8 @@ export function InlineRenameForm({ initialValue, label, onSubmit, onCancel, size
           aria-label={label}
           aria-invalid={failed || undefined}
           maxLength={maxLength}
+          spellCheck={false}
+          autoComplete="off"
           disabled={saving}
           onChange={(e) => {
             setValue(e.target.value);
