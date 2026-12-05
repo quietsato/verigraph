@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { validateActor } from '../src/domain/dagValidator';
-import type { ClientResume } from '../src/domain/workspace';
-import { HttpError, isLocalOrigin, readJsonObject, sendJson } from './http';
+import { validateActor } from '../src/domain/dagValidator.ts';
+import type { ClientResume } from '../src/domain/workspace.ts';
+import { HttpError, isLocalOrigin, readJsonObject, sendJson } from './http.ts';
 
 /**
  * Derives which client conversation made an MCP tool call, so the UI can

@@ -4,8 +4,8 @@ import {
   runOperation,
   type GraphContext,
   type GraphOperationName,
-} from './graphOperations';
-import { HttpError, isLocalOrigin, readJsonObject, readQuery, sendJson } from './http';
+} from './graphOperations.ts';
+import { HttpError, isLocalOrigin, readJsonObject, readQuery, sendJson } from './http.ts';
 
 /**
  * Local Graph Mutation API, mounted at `/api/graph` (default investigation)

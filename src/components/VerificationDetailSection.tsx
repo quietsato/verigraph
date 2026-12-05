@@ -1,8 +1,8 @@
 import { ScrollText } from 'lucide-react';
-import type { GraphNode } from '../domain/types';
-import { useI18n } from '../i18n/I18nContext';
-import { MarkdownSummary } from './MarkdownSummary';
-import { verificationDetailText } from './verificationDetail';
+import type { GraphNode } from '../domain/types.ts';
+import { useI18n } from '../i18n/I18nContext.tsx';
+import { MarkdownSummary } from './MarkdownSummary.tsx';
+import { verificationDetailText } from './verificationDetail.ts';
 
 /**
  * The inspector's Verification details section, read-only.

@@ -1,8 +1,8 @@
 import { useId } from 'react';
 import { Users } from 'lucide-react';
-import type { SessionPresence as Presence } from '../domain/workspace';
-import { useI18n } from '../i18n/I18nContext';
-import { formatRelativeTime } from '../i18n/relativeTime';
+import type { SessionPresence as Presence } from '../domain/workspace.ts';
+import { useI18n } from '../i18n/I18nContext.tsx';
+import { formatRelativeTime } from '../i18n/relativeTime.ts';
 
 /**
  * Quiet header pill counting the agent sessions writing to the shown

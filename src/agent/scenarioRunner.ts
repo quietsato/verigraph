@@ -1,8 +1,8 @@
-import type { GraphEvent, GraphEventListener, SnapshotEvent } from '../domain/events';
-import { GraphStore } from '../domain/graphStore';
-import type { HypothesisGraph, Timestamp } from '../domain/types';
-import { DEMO_REFERENCES as REF } from '../data/demoReferences';
-import { InvestigationAgent } from './investigationAgent';
+import type { GraphEvent, GraphEventListener, SnapshotEvent } from '../domain/events.ts';
+import { GraphStore } from '../domain/graphStore.ts';
+import type { HypothesisGraph, Timestamp } from '../domain/types.ts';
+import { DEMO_REFERENCES as REF } from '../data/demoReferences.ts';
+import { InvestigationAgent } from './investigationAgent.ts';
 
 /**
  * Deterministic, scripted replay of incident INC-4127 (checkout latency

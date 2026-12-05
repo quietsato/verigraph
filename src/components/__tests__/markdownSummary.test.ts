@@ -2,15 +2,15 @@ import { createElement, type ReactNode } from 'react';
 import { ReactFlowProvider, type NodeProps } from '@xyflow/react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import type { GraphNode, HypothesisGraph } from '../../domain/types';
-import { I18nProvider } from '../../i18n/I18nContext';
-import { DagNode, type DagFlowNode } from '../DagNode';
-import { CodeHighlightContext, MarkdownSummary } from '../MarkdownSummary';
-import { NodeRefProvider } from '../NodeRefContext';
-import { NodeRefTag } from '../NodeRefTag';
-import { parseInline, parseMarkdown, sanitizeHref, sanitizeImageSrc } from '../markdown';
-import { tokenizeNodeRefs } from '../nodeRefs';
-import { appendMarkdownBlock, hasVerificationDetail, insertMarkdownAt, verificationDetailText } from '../verificationDetail';
+import type { GraphNode, HypothesisGraph } from '../../domain/types.ts';
+import { I18nProvider } from '../../i18n/I18nContext.tsx';
+import { DagNode, type DagFlowNode } from '../DagNode.tsx';
+import { CodeHighlightContext, MarkdownSummary } from '../MarkdownSummary.tsx';
+import { NodeRefProvider } from '../NodeRefContext.tsx';
+import { NodeRefTag } from '../NodeRefTag.tsx';
+import { parseInline, parseMarkdown, sanitizeHref, sanitizeImageSrc } from '../markdown.ts';
+import { tokenizeNodeRefs } from '../nodeRefs.ts';
+import { appendMarkdownBlock, hasVerificationDetail, insertMarkdownAt, verificationDetailText } from '../verificationDetail.ts';
 
 const TS = '2026-01-01T00:00:00Z';
 

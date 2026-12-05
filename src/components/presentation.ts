@@ -1,6 +1,6 @@
 import { CircleCheck, CircleX, Lightbulb, ListTodo, ShieldAlert, Siren, Target, Terminal, type LucideIcon } from 'lucide-react';
-import type { InvestigationPhase } from '../agent/scenarioRunner';
-import type { GraphEventType } from '../domain/events';
+import type { InvestigationPhase } from '../agent/scenarioRunner.ts';
+import type { GraphEventType } from '../domain/events.ts';
 import {
   isNegativeConclusion,
   isObsoleteNextAction,
@@ -13,9 +13,9 @@ import {
   type NextActionStatus,
   type NodeKind,
   type Severity,
-} from '../domain/types';
-import type { Messages } from '../i18n/messages';
-import type { Theme } from '../theme/theme';
+} from '../domain/types.ts';
+import type { Messages } from '../i18n/messages.ts';
+import type { Theme } from '../theme/theme.ts';
 
 // Visual tokens only. Display labels live in `src/i18n/messages.ts`.
 //

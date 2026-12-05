@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { InvestigationSummary, ProjectSummary } from '../../domain/workspace';
-import { flattenInvestigations, projectDagUpdatedAt, sortProjects } from '../workspaceSort';
+import type { InvestigationSummary, ProjectSummary } from '../../domain/workspace.ts';
+import { flattenInvestigations, projectDagUpdatedAt, sortProjects } from '../workspaceSort.ts';
 
 const inv = (id: string, projectId: string, title: string, createdAt: string, updatedAt: string): InvestigationSummary => ({
   id,

@@ -1,5 +1,5 @@
-import type { LayoutDirection } from '../graph/direction';
-import { DEFAULT_WORKSPACE_SORT, isWorkspaceSortOrder, type WorkspaceSortOrder } from './workspaceSort';
+import type { LayoutDirection } from '../graph/direction.ts';
+import { DEFAULT_WORKSPACE_SORT, isWorkspaceSortOrder, type WorkspaceSortOrder } from './workspaceSort.ts';
 
 /**
  * Layout preferences: whether each sidebar is open, the right panel's width

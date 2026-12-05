@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { CycleDetectedError, DagValidationError, VersionConflictError } from '../dagValidator';
-import type { GraphEvent } from '../events';
-import { GraphStore } from '../graphStore';
-import type { GraphEdge, GraphNode, HypothesisNode } from '../types';
+import { CycleDetectedError, DagValidationError, VersionConflictError } from '../dagValidator.ts';
+import type { GraphEvent } from '../events.ts';
+import { GraphStore } from '../graphStore.ts';
+import type { GraphEdge, GraphNode, HypothesisNode } from '../types.ts';
 
 const T0 = '2026-11-30T09:00:00.000Z';
 

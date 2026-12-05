@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { ActorMeta, ClientResume } from '../src/domain/workspace';
-import { createClaudeToolUses, resumeFromMeta, type ClaudeToolUses } from './clientResume';
+import type { ActorMeta, ClientResume } from '../src/domain/workspace.ts';
+import { createClaudeToolUses, resumeFromMeta, type ClaudeToolUses } from './clientResume.ts';
 import {
   ASSET_MIME_TYPE_LIST,
   AssetError,
@@ -10,7 +10,7 @@ import {
   decodeBase64Image,
   describeUpload,
   type AssetStore,
-} from './assetStore';
+} from './assetStore.ts';
 import {
   GRAPH_OPERATIONS,
   InvalidRequestError,
@@ -23,9 +23,9 @@ import {
   type GraphOperation,
   type GraphOperationName,
   type JsonSchema,
-} from './graphOperations';
-import { HttpError, decodeHeaderText, isLocalOrigin, readBodyText, readHeader, readQuery, sendJson } from './http';
-import { WorkspaceError, type InvestigationRuntime, type WorkspaceRegistry } from './workspaceRegistry';
+} from './graphOperations.ts';
+import { HttpError, decodeHeaderText, isLocalOrigin, readBodyText, readHeader, readQuery, sendJson } from './http.ts';
+import { WorkspaceError, type InvestigationRuntime, type WorkspaceRegistry } from './workspaceRegistry.ts';
 
 /**
  * MCP Streamable HTTP endpoint (`POST /mcp`), JSON-only.
@@ -95,12 +95,13 @@ type JsonRpcResponse =
   | { jsonrpc: '2.0'; id: JsonRpcId; error: { code: number; message: string; data?: unknown } };
 
 class RpcError extends Error {
-  constructor(
-    readonly code: number,
-    message: string,
-    readonly data?: unknown,
-  ) {
+  readonly code: number;
+  readonly data?: unknown;
+
+  constructor(code: number, message: string, data?: unknown) {
     super(message);
+    this.code = code;
+    this.data = data;
   }
 }
 

@@ -70,7 +70,7 @@ import {
   savePanelDock,
   saveFloatRect,
   MIN_PANEL_HEIGHT,
-} from '../panelPrefs';
+} from '../panelPrefs.ts';
 
 function memoryStorage(initial: Record<string, string> = {}): PrefsStorage & { data: Record<string, string> } {
   const data = { ...initial };

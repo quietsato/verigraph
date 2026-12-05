@@ -1,5 +1,5 @@
-import type { ActorMeta } from './workspace';
-import type { GraphEdge, GraphNode, HypothesisGraph, HypothesisStatus, NodeReference, Timestamp } from './types';
+import type { ActorMeta } from './workspace.ts';
+import type { GraphEdge, GraphNode, HypothesisGraph, HypothesisStatus, NodeReference, Timestamp } from './types.ts';
 
 /**
  * Domain events emitted by `GraphStore`. They describe graph changes only;

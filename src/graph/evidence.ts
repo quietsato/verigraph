@@ -1,4 +1,4 @@
-import type { EvidenceNode, GraphEdge, GraphNode } from '../domain/types';
+import type { EvidenceNode, GraphEdge, GraphNode } from '../domain/types.ts';
 
 /**
  * Attached-evidence view of a (filtered) graph.

@@ -6,7 +6,7 @@ import {
   nextActionStatus,
   type GraphNode,
   type HypothesisGraph,
-} from '../domain/types';
+} from '../domain/types.ts';
 
 /**
  * Why the PiP card shows a node: `human` waits on the user's answer, `alert`

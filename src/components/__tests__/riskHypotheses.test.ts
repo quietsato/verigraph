@@ -7,8 +7,8 @@ import {
   type GraphEdge,
   type HypothesisNode,
   type HypothesisStatus,
-} from '../../domain/types';
-import { MESSAGES } from '../../i18n/messages';
+} from '../../domain/types.ts';
+import { MESSAGES } from '../../i18n/messages.ts';
 import {
   CANVAS_PALETTE,
   formatCanvasEdgeLabel,
@@ -17,7 +17,7 @@ import {
   minimapColor,
   nodeIcon,
   nodeKindLabel,
-} from '../presentation';
+} from '../presentation.ts';
 
 const TS = '2026-12-01T09:00:00.000Z';
 

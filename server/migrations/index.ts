@@ -1,4 +1,4 @@
-import { migrateV1ToV2 } from './v1ToV2';
+import { migrateV1ToV2 } from './v1ToV2.ts';
 
 export type Migration = (state: Record<string, unknown>) => Record<string, unknown>;
 

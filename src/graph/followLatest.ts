@@ -1,5 +1,5 @@
-import { isStaleMarkEvent, type GraphEvent } from '../domain/events';
-import type { HypothesisGraph } from '../domain/types';
+import { isStaleMarkEvent, type GraphEvent } from '../domain/events.ts';
+import type { HypothesisGraph } from '../domain/types.ts';
 
 /**
  * Pure helpers behind the "auto-follow the latest updated node" mode: which

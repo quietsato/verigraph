@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { sampleGraph } from '../data/sampleGraph';
-import type { HypothesisGraph } from '../domain/types';
-import { partitionEvidence } from './evidence';
-import { applyFilter, collectSessionActors, computeEvidenceCounts, countHypothesisEvidence, createDefaultFilter } from './filter';
+import { sampleGraph } from '../data/sampleGraph.ts';
+import type { HypothesisGraph } from '../domain/types.ts';
+import { partitionEvidence } from './evidence.ts';
+import { applyFilter, collectSessionActors, computeEvidenceCounts, countHypothesisEvidence, createDefaultFilter } from './filter.ts';
 
 const nodes = Object.values(sampleGraph.nodes);
 const edges = Object.values(sampleGraph.edges);

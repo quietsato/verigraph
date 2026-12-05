@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { EyeOff, MousePointerClick } from 'lucide-react';
-import { isNegativeConclusion, isRiskHypothesis, nextActionStatus } from '../domain/types';
-import { useI18n } from '../i18n/I18nContext';
-import { countHypothesisEvidence } from '../graph/filter';
-import { ActionStatusBadge, EvidenceCountPills, SeverityBadge, StatusBadge } from './DagNode';
-import { MarkdownSummary } from './MarkdownSummary';
-import { useNodeRefs } from './NodeRefContext';
-import { nodeIcon, nodeKindLabel, nodeSource } from './presentation';
-import { computePopoverPosition, type PopoverPosition, type PreviewPlacement } from './popoverPosition';
+import { isNegativeConclusion, isRiskHypothesis, nextActionStatus } from '../domain/types.ts';
+import { useI18n } from '../i18n/I18nContext.tsx';
+import { countHypothesisEvidence } from '../graph/filter.ts';
+import { ActionStatusBadge, EvidenceCountPills, SeverityBadge, StatusBadge } from './DagNode.tsx';
+import { MarkdownSummary } from './MarkdownSummary.tsx';
+import { useNodeRefs } from './NodeRefContext.tsx';
+import { nodeIcon, nodeKindLabel, nodeSource } from './presentation.ts';
+import { computePopoverPosition, type PopoverPosition, type PreviewPlacement } from './popoverPosition.ts';
 
-export type { PreviewPlacement } from './popoverPosition';
+export type { PreviewPlacement } from './popoverPosition.ts';
 
 /** Hover delay before a preview opens from a tag or inspector row. */
 export const OPEN_DELAY_MS = 280;

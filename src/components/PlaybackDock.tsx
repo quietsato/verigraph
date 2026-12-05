@@ -1,8 +1,8 @@
 import { FastForward, Pause, Play, RotateCcw, StepForward } from 'lucide-react';
-import type { ScenarioStatus } from '../sse/protocol';
-import type { PlaybackControls } from '../sse/useGraphStream';
-import { useI18n } from '../i18n/I18nContext';
-import { phaseLabel } from './presentation';
+import type { ScenarioStatus } from '../sse/protocol.ts';
+import type { PlaybackControls } from '../sse/useGraphStream.ts';
+import { useI18n } from '../i18n/I18nContext.tsx';
+import { phaseLabel } from './presentation.ts';
 
 interface PlaybackDockProps {
   status: ScenarioStatus | null;

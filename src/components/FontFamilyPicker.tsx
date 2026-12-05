@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Check, ChevronDown, HardDriveDownload } from 'lucide-react';
-import type { FontFamilyKind } from '../layout/panelPrefs';
-import { useI18n } from '../i18n/I18nContext';
+import type { FontFamilyKind } from '../layout/panelPrefs.ts';
+import { useI18n } from '../i18n/I18nContext.tsx';
 
 /** Faces worth offering when installed; only the ones this machine has are listed. */
 const CANDIDATES: Record<FontFamilyKind, readonly string[]> = {

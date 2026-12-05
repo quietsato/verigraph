@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Maximize2, MoveHorizontal, MoveVertical, type LucideIcon } from 'lucide-react';
-import { useMessages } from '../i18n/I18nContext';
-import { FIT_MODES, type CanvasFitMode } from '../layout/panelPrefs';
+import { useMessages } from '../i18n/I18nContext.tsx';
+import { FIT_MODES, type CanvasFitMode } from '../layout/panelPrefs.ts';
 
 const FIT_ICON: Record<CanvasFitMode, LucideIcon> = {
   all: Maximize2,

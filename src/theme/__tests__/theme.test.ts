@@ -8,7 +8,7 @@ import {
   saveTheme,
   systemTheme,
   type ThemeStorage,
-} from '../theme';
+} from '../theme.ts';
 
 function memoryStorage(initial: Record<string, string> = {}): ThemeStorage & { data: Record<string, string> } {
   const data = { ...initial };

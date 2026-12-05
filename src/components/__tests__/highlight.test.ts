@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { canHighlight, tokenize, type Token, type TokenType } from '../highlight';
-import { CODE_HIGHLIGHT_KEY, loadCodeHighlight, saveCodeHighlight, type PrefsStorage } from '../../layout/panelPrefs';
+import { canHighlight, tokenize, type Token, type TokenType } from '../highlight.ts';
+import { CODE_HIGHLIGHT_KEY, loadCodeHighlight, saveCodeHighlight, type PrefsStorage } from '../../layout/panelPrefs.ts';
 
 const of = (tokens: Token[] | null, type: TokenType) => (tokens ?? []).filter((t) => t.type === type).map((t) => t.text);
 

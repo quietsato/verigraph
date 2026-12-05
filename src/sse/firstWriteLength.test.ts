@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { GraphEvent } from '../domain/events';
-import { firstWriteLength } from './useGraphStream';
+import type { GraphEvent } from '../domain/events.ts';
+import { firstWriteLength } from './useGraphStream.ts';
 
 const ev = (seq: number, timestamp: string, sessionId?: string, type: GraphEvent['type'] = 'edge_added'): GraphEvent =>
   ({ id: `evt-${seq}`, seq, version: seq, type, timestamp, ...(sessionId ? { actor: { sessionId } } : {}), payload: {} }) as GraphEvent;

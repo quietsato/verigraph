@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isSubmitChord, parseConstraints } from '../ObjectiveEditor';
+import { isSubmitChord, parseConstraints } from '../ObjectiveEditor.tsx';
 
 describe('parseConstraints', () => {
   it('keeps one trimmed constraint per non-blank line', () => {

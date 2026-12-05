@@ -1,13 +1,13 @@
-import type { InvestigationPhase } from '../agent/scenarioRunner';
-import type { EdgeRelation, HumanResponseOutcome, HypothesisStatus, NextActionStatus, NodeKind, Severity, StaleReason } from '../domain/types';
-import type { InvestigationStatus } from '../domain/workspace';
-import type { StreamConnection } from '../sse/useGraphStream';
-import type { StreamMode } from '../sse/streamMode';
-import type { LayoutDirection } from '../graph/direction';
-import type { FontScalePresetId, SlowModeStepMs } from '../layout/panelPrefs';
-import type { Theme } from '../theme/theme';
-import type { Locale } from './locale';
-import type { FocusReason } from '../pip/focusNode';
+import type { InvestigationPhase } from '../agent/scenarioRunner.ts';
+import type { EdgeRelation, HumanResponseOutcome, HypothesisStatus, NextActionStatus, NodeKind, Severity, StaleReason } from '../domain/types.ts';
+import type { InvestigationStatus } from '../domain/workspace.ts';
+import type { StreamConnection } from '../sse/useGraphStream.ts';
+import type { StreamMode } from '../sse/streamMode.ts';
+import type { LayoutDirection } from '../graph/direction.ts';
+import type { FontScalePresetId, SlowModeStepMs } from '../layout/panelPrefs.ts';
+import type { Theme } from '../theme/theme.ts';
+import type { Locale } from './locale.ts';
+import type { FocusReason } from '../pip/focusNode.ts';
 
 /** Every user-facing UI string. Demo graph content lives in `demoContent.ts`. */
 export interface Messages {

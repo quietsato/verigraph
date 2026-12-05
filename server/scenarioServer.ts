@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { ScenarioController } from '../src/agent/scenarioRunner';
-import type { MutationOptions } from '../src/domain/graphStore';
-import type { ActorMeta, WorkspaceSnapshot } from '../src/domain/workspace';
+import type { ScenarioController } from '../src/agent/scenarioRunner.ts';
+import type { MutationOptions } from '../src/domain/graphStore.ts';
+import type { ActorMeta, WorkspaceSnapshot } from '../src/domain/workspace.ts';
 import {
   API_PATHS,
   DEFAULT_PLAYBACK_INTERVAL_MS,
@@ -12,7 +12,7 @@ import {
   type ScenarioStatus,
   type StartRequest,
   type StepResponse,
-} from '../src/sse/protocol';
+} from '../src/sse/protocol.ts';
 import {
   ASSET_URL_PREFIX,
   AssetError,
@@ -23,15 +23,15 @@ import {
   isValidAssetFilename,
   parseAssetMimeType,
   type AssetStore,
-} from './assetStore';
-import { GRAPH_API_PREFIX, createGraphApi, isGraphApiPath } from './graphApi';
-import { describeGraphError, objectSchema, validateInput, type GraphContext, type JsonSchema } from './graphOperations';
-import { HttpError, isLocalOrigin, readActor, readBodyBuffer, readJsonObject, sendJson } from './http';
-import { CLAUDE_TOOL_USE_PATH, createClaudeToolUseHandler, createClaudeToolUses } from './clientResume';
-import { MCP_PATH, createMcpHandler, type McpHandler } from './mcpHandler';
-import type { WorkspacePersistence } from './persistence';
-import { SSE_HEADERS, type SseBroker, type SseBrokerOptions } from './sseBroker';
-import { WorkspaceRegistry, type InvestigationRuntime } from './workspaceRegistry';
+} from './assetStore.ts';
+import { GRAPH_API_PREFIX, createGraphApi, isGraphApiPath } from './graphApi.ts';
+import { describeGraphError, objectSchema, validateInput, type GraphContext, type JsonSchema } from './graphOperations.ts';
+import { HttpError, isLocalOrigin, readActor, readBodyBuffer, readJsonObject, sendJson } from './http.ts';
+import { CLAUDE_TOOL_USE_PATH, createClaudeToolUseHandler, createClaudeToolUses } from './clientResume.ts';
+import { MCP_PATH, createMcpHandler, type McpHandler } from './mcpHandler.ts';
+import type { WorkspacePersistence } from './persistence.ts';
+import { SSE_HEADERS, type SseBroker, type SseBrokerOptions } from './sseBroker.ts';
+import { WorkspaceRegistry, type InvestigationRuntime } from './workspaceRegistry.ts';
 
 /**
  * Localhost runtime behind one endpoint: owns a `WorkspaceRegistry` (every

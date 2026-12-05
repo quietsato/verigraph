@@ -1,8 +1,8 @@
 import path from 'node:path';
 import type { Plugin, PreviewServer, ViteDevServer } from 'vite';
-import { FileAssetStore } from './assetStore';
-import { FileWorkspacePersistence, resolveDataDir } from './persistence';
-import { createScenarioServer, type ScenarioServerOptions } from './scenarioServer';
+import { FileAssetStore } from './assetStore.ts';
+import { FileWorkspacePersistence, resolveDataDir } from './persistence.ts';
+import { createScenarioServer, type ScenarioServerOptions } from './scenarioServer.ts';
 
 /**
  * Mounts the localhost workspace runtime (SSE streams, scenario playback,

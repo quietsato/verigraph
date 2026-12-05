@@ -1,5 +1,5 @@
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
-import type { HypothesisGraph } from '../domain/types';
+import type { HypothesisGraph } from '../domain/types.ts';
 
 export interface NodeRefContextValue {
   /** Localized graph used for previews. */

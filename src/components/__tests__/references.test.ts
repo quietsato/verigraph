@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FAVICON_SERVICE, describeReferenceUrl, parseHttpUrl, resolveFaviconUrl } from '../references';
+import { FAVICON_SERVICE, describeReferenceUrl, parseHttpUrl, resolveFaviconUrl } from '../references.ts';
 
 describe('resolveFaviconUrl', () => {
   it('derives a favicon from the URL hostname', () => {

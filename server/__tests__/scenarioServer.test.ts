@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { INC_4127_STEPS } from '../../src/agent/scenarioRunner';
-import { applyGraphEvents, createInitialStreamState } from '../../src/domain/graphReducer';
-import type { RunAllResponse, ScenarioStatus, StepResponse } from '../../src/sse/protocol';
-import { createScenarioServer } from '../scenarioServer';
-import { connectSse, listen, waitUntil } from './sseTestClient';
+import { INC_4127_STEPS } from '../../src/agent/scenarioRunner.ts';
+import { applyGraphEvents, createInitialStreamState } from '../../src/domain/graphReducer.ts';
+import type { RunAllResponse, ScenarioStatus, StepResponse } from '../../src/sse/protocol.ts';
+import { createScenarioServer } from '../scenarioServer.ts';
+import { connectSse, listen, waitUntil } from './sseTestClient.ts';
 
 const cleanups: (() => unknown)[] = [];
 afterEach(async () => {

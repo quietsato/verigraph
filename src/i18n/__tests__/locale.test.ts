@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { INC_4127_STEPS, SCENARIO_INCIDENT, ScenarioController } from '../../agent/scenarioRunner';
-import { sampleGraph } from '../../data/sampleGraph';
-import { applyFilter, createDefaultFilter } from '../../graph/filter';
-import { localizeGraph, localizeText, localizedSearchText } from '../demoContent';
+import { INC_4127_STEPS, SCENARIO_INCIDENT, ScenarioController } from '../../agent/scenarioRunner.ts';
+import { sampleGraph } from '../../data/sampleGraph.ts';
+import { applyFilter, createDefaultFilter } from '../../graph/filter.ts';
+import { localizeGraph, localizeText, localizedSearchText } from '../demoContent.ts';
 import {
   DEFAULT_LOCALE,
   LOCALE_STORAGE_KEY,
@@ -11,8 +11,8 @@ import {
   saveLocale,
   type Locale,
   type LocaleStorage,
-} from '../locale';
-import { MESSAGES } from '../messages';
+} from '../locale.ts';
+import { MESSAGES } from '../messages.ts';
 
 function memoryStorage(initial: Record<string, string> = {}): LocaleStorage & { data: Record<string, string> } {
   const data = { ...initial };

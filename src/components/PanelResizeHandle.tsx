@@ -1,5 +1,5 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { useI18n } from '../i18n/I18nContext';
+import { useI18n } from '../i18n/I18nContext.tsx';
 import {
   MIN_LEFT_WIDTH,
   MIN_PANEL_HEIGHT,
@@ -8,7 +8,7 @@ import {
   maxLeftWidth,
   maxPanelHeight,
   maxRightWidth,
-} from '../layout/panelPrefs';
+} from '../layout/panelPrefs.ts';
 
 interface PanelResizeHandleProps {
   /**

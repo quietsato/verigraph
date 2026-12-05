@@ -46,19 +46,19 @@ import {
   type NodeStaleInfo,
   type ObjectiveNode,
   type SymptomNode,
-} from '../domain/types';
-import type { GraphEvent } from '../domain/events';
-import { resumeCommand, type ActorMeta } from '../domain/workspace';
-import { actorLabel, computeEvidenceCounts, evidenceCountsOf, type EvidenceCounts, type GraphStats } from '../graph/filter';
-import { ActionStatusBadge, AwaitingHumanPill, EvidenceCountPills, SeverityBadge, StatusBadge } from './DagNode';
-import type { HumanAnswer, ObjectiveDraft } from '../domain/graphStore';
-import type { Messages } from '../i18n/messages';
-import { EventLog } from './EventLog';
-import { InlineRenameForm } from './InlineRenameForm';
-import { useI18n } from '../i18n/I18nContext';
-import { useNodeRefs } from './NodeRefContext';
-import { useNodePreview } from './NodePreviewPopover';
-import { NodeRefTag } from './NodeRefTag';
+} from '../domain/types.ts';
+import type { GraphEvent } from '../domain/events.ts';
+import { resumeCommand, type ActorMeta } from '../domain/workspace.ts';
+import { actorLabel, computeEvidenceCounts, evidenceCountsOf, type EvidenceCounts, type GraphStats } from '../graph/filter.ts';
+import { ActionStatusBadge, AwaitingHumanPill, EvidenceCountPills, SeverityBadge, StatusBadge } from './DagNode.tsx';
+import type { HumanAnswer, ObjectiveDraft } from '../domain/graphStore.ts';
+import type { Messages } from '../i18n/messages.ts';
+import { EventLog } from './EventLog.tsx';
+import { InlineRenameForm } from './InlineRenameForm.tsx';
+import { useI18n } from '../i18n/I18nContext.tsx';
+import { useNodeRefs } from './NodeRefContext.tsx';
+import { useNodePreview } from './NodePreviewPopover.tsx';
+import { NodeRefTag } from './NodeRefTag.tsx';
 import {
   KIND_META,
   isInconclusiveConclusionEdge,
@@ -69,14 +69,14 @@ import {
   nodeIcon,
   nodeKindLabel,
   nodeSource,
-} from './presentation';
-import { MarkdownSummary } from './MarkdownSummary';
-import { isSubmitChord, ObjectiveDetails, Objectives } from './ObjectiveEditor';
-import { ReferenceList } from './ReferenceList';
-import { PanelResizeHandle } from './PanelResizeHandle';
-import { PANEL_DOCKS, clampFloatRect, type FloatRect, type PanelDock } from '../layout/panelPrefs';
-import { VerificationDetailSection } from './VerificationDetailSection';
-import { hasVerificationDetail, verificationDetailText } from './verificationDetail';
+} from './presentation.ts';
+import { MarkdownSummary } from './MarkdownSummary.tsx';
+import { isSubmitChord, ObjectiveDetails, Objectives } from './ObjectiveEditor.tsx';
+import { ReferenceList } from './ReferenceList.tsx';
+import { PanelResizeHandle } from './PanelResizeHandle.tsx';
+import { PANEL_DOCKS, clampFloatRect, type FloatRect, type PanelDock } from '../layout/panelPrefs.ts';
+import { VerificationDetailSection } from './VerificationDetailSection.tsx';
+import { hasVerificationDetail, verificationDetailText } from './verificationDetail.ts';
 
 export type SidePanelTab = 'details' | 'events';
 

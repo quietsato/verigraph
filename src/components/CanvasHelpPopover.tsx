@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { MousePointerClick } from 'lucide-react';
-import { NODE_KINDS, type EdgeRelation, type HypothesisStatus } from '../domain/types';
-import { useI18n } from '../i18n/I18nContext';
-import { KIND_META, RELATION_META } from './presentation';
+import { NODE_KINDS, type EdgeRelation, type HypothesisStatus } from '../domain/types.ts';
+import { useI18n } from '../i18n/I18nContext.tsx';
+import { KIND_META, RELATION_META } from './presentation.ts';
 
 /** Class on the `?` control button, so a click on it toggles instead of counting as an outside click. */
 export const HELP_TOGGLE_CLASS = 'help-toggle';

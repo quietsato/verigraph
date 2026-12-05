@@ -1,11 +1,11 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import type { EdgeRelation, GraphEdge, GraphNode, HypothesisGraph } from '../../domain/types';
-import { computeStats } from '../../graph/filter';
-import { I18nProvider } from '../../i18n/I18nContext';
-import { InspectorPanel, groupRelatedEdges, listAttachedEvidence } from '../InspectorPanel';
-import { NodeRefProvider } from '../NodeRefContext';
+import type { EdgeRelation, GraphEdge, GraphNode, HypothesisGraph } from '../../domain/types.ts';
+import { computeStats } from '../../graph/filter.ts';
+import { I18nProvider } from '../../i18n/I18nContext.tsx';
+import { InspectorPanel, groupRelatedEdges, listAttachedEvidence } from '../InspectorPanel.tsx';
+import { NodeRefProvider } from '../NodeRefContext.tsx';
 
 const TS = '2026-01-01T00:00:00Z';
 
