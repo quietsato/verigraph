@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DEFAULT_DETAILS_SPLIT,
+  DETAILS_SPLIT_KEY,
+  DETAILS_LAYOUT_KEY,
+  loadDetailsLayout,
+  loadDetailsTab,
+  saveDetailsLayout,
+  saveDetailsTab,
+  clampDetailsSplit,
+  loadDetailsSplit,
+  saveDetailsSplit,
   DEFAULT_FOLLOW_LATEST,
   FOLLOW_LATEST_KEY,
   CANVAS_HOVER_PREVIEW_KEY,
@@ -466,6 +476,36 @@ describe('details panel docking', () => {
     expect(loadFloatRect(storage)).toEqual({ x: 10, y: 20, width: 400, height: 500 });
     expect(loadFloatRect(memoryStorage({ [PANEL_FLOAT_KEY]: '{"x":"a"}' }))).toBeNull();
     expect(loadFloatRect(memoryStorage({ [PANEL_FLOAT_KEY]: 'not json' }))).toBeNull();
+  });
+});
+
+describe('details column split', () => {
+  it('leaves both columns at least 300px of the grid', () => {
+    expect(clampDetailsSplit(0.05, 1000)).toBe(0.3);
+    expect(clampDetailsSplit(0.95, 1000)).toBe(0.7);
+    expect(clampDetailsSplit(0.5, 1000)).toBe(0.5);
+    expect(clampDetailsSplit(Number.NaN, 1000)).toBe(DEFAULT_DETAILS_SPLIT);
+  });
+
+  it('round-trips the split and falls back to the default on garbage', () => {
+    const storage = memoryStorage();
+    expect(loadDetailsSplit(storage)).toBe(DEFAULT_DETAILS_SPLIT);
+    saveDetailsSplit(0.55, storage);
+    expect(loadDetailsSplit(storage)).toBe(0.55);
+    expect(loadDetailsSplit(memoryStorage({ [DETAILS_SPLIT_KEY]: 'wide' }))).toBe(DEFAULT_DETAILS_SPLIT);
+  });
+});
+
+describe('details layout', () => {
+  it('round-trips the layout and the tab, falling back to two columns and the overview', () => {
+    const storage = memoryStorage();
+    expect(loadDetailsLayout(storage)).toBe('split');
+    expect(loadDetailsTab(storage)).toBe('overview');
+    saveDetailsLayout('tabs', storage);
+    saveDetailsTab('verification', storage);
+    expect(loadDetailsLayout(storage)).toBe('tabs');
+    expect(loadDetailsTab(storage)).toBe('verification');
+    expect(loadDetailsLayout(memoryStorage({ [DETAILS_LAYOUT_KEY]: 'grid' }))).toBe('split');
   });
 });
 
