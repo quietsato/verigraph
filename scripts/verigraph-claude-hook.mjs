@@ -9,7 +9,9 @@
 // Prints nothing and always exits 0: it never adds to the conversation, never
 // makes a permission decision, and never blocks the tool call.
 //
-//   VERIGRAPH_URL  Verigraph base URL (default: http://127.0.0.1:5173, then http://localhost:5173)
+//   VERIGRAPH_URL       Verigraph base URL. Without it, the server recorded in
+//                       server.json is used (see serverLocator.mjs), then http://127.0.0.1:5173.
+//   VERIGRAPH_DATA_DIR  Data directory whose server.json to read (default: ~/.verigraph)
 //
 // Register it in ~/.claude/settings.json or a project's .claude/settings.json,
 // matching the name the Verigraph MCP server was added under:
@@ -19,11 +21,10 @@
 //
 // Antigravity CLI needs no hook.
 
-const candidates = process.env.VERIGRAPH_URL
-  ? [process.env.VERIGRAPH_URL.replace(/\/+$/, '')]
-  : ['http://127.0.0.1:5173', 'http://localhost:5173'];
+import { locateServer } from './serverLocator.mjs';
 
 async function main() {
+  const candidates = await locateServer();
   let text = '';
   for await (const chunk of process.stdin) text += chunk;
   const input = JSON.parse(text);

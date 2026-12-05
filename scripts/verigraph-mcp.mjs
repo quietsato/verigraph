@@ -7,7 +7,10 @@
 //
 // Zero dependencies; Node 20+. Logs go to stderr only.
 //
-//   VERIGRAPH_URL=http://127.0.0.1:5173 node scripts/verigraph-mcp.mjs
+//   node scripts/verigraph-mcp.mjs
+//
+// The server is found through server.json (see serverLocator.mjs); set
+// VERIGRAPH_URL to pin it, or VERIGRAPH_DATA_DIR to follow another data directory.
 //
 // Optional environment:
 //   VERIGRAPH_SESSION        Session id this process writes as (default: mcp-<random>)
@@ -21,9 +24,10 @@
 
 import { randomUUID } from 'node:crypto';
 import { createInterface } from 'node:readline';
+import { locateServer } from './serverLocator.mjs';
 
-const DEFAULT_URLS = ['http://127.0.0.1:5173', 'http://localhost:5173'];
-const candidates = process.env.VERIGRAPH_URL ? [process.env.VERIGRAPH_URL.replace(/\/+$/, '')] : DEFAULT_URLS;
+// Read again when every candidate fails: the server may have restarted on another port.
+let candidates = await locateServer();
 let activeBase = candidates[0];
 let mcpSessionId = null;
 
@@ -45,7 +49,7 @@ const write = (message) => process.stdout.write(`${JSON.stringify(message)}\n`);
 
 const unreachableMessage = () =>
   `Verigraph is not reachable at ${candidates.join(' or ')}. ` +
-  'Start it with `npm run dev` in the verigraph repository (or set VERIGRAPH_URL), then retry.';
+  'Start it with `npm run dev` in the verigraph repository (or set VERIGRAPH_URL or VERIGRAPH_DATA_DIR), then retry.';
 
 async function post(base, body) {
   const headers = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...fixedHeaders };
@@ -53,8 +57,7 @@ async function post(base, body) {
   return fetch(`${base}/mcp`, { method: 'POST', headers, body });
 }
 
-/** POSTs to the active base URL, falling back to the other candidates on connection errors. */
-async function forward(body) {
+async function tryCandidates(body) {
   const order = [activeBase, ...candidates.filter((c) => c !== activeBase)];
   let lastError;
   for (const base of order) {
@@ -67,6 +70,23 @@ async function forward(body) {
     }
   }
   throw lastError;
+}
+
+/**
+ * POSTs to the active base URL, falling back to the other candidates on
+ * connection errors, then once more after locating the server again.
+ */
+async function forward(body) {
+  try {
+    return await tryCandidates(body);
+  } catch (error) {
+    const relocated = await locateServer();
+    if (relocated.join() === candidates.join()) throw error;
+    log(`Verigraph moved: ${candidates.join(' or ')} -> ${relocated.join(' or ')}`);
+    candidates = relocated;
+    activeBase = candidates[0];
+    return tryCandidates(body);
+  }
 }
 
 /** Extracts JSON-RPC messages from an SSE response body. */

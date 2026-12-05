@@ -5,6 +5,7 @@
 
 import { readFileSync } from 'node:fs';
 import { extname } from 'node:path';
+import { locateServer } from './serverLocator.mjs';
 
 const HELP = `Usage: verigraph-cli <command> [options]
 
@@ -92,7 +93,9 @@ Global options:
   --actor <label>        Human-readable session label (default: $VERIGRAPH_ACTOR)
   --json '<payload>'     JSON request body merged under the flags (use --json - to read stdin,
                          --json @file.json to read a file). Handy for multi-line detail.
-  --url <base>           Verigraph base URL (default: $VERIGRAPH_URL or http://127.0.0.1:5173)
+  --url <base>           Verigraph base URL (default: $VERIGRAPH_URL, then the server recorded in
+                         $VERIGRAPH_DATA_DIR/server.json or ~/.verigraph/server.json, then
+                         http://127.0.0.1:5173)
   -h, --help             Show this help
 
 Examples:
@@ -426,8 +429,7 @@ async function main() {
     : spec.api === 'workspace'
       ? spec.path(body, target)
       : `${graphBase(target)}${spec.path(body, target)}`;
-  const explicitUrl = flags.url ?? process.env.VERIGRAPH_URL;
-  const bases = explicitUrl ? [explicitUrl.replace(/\/+$/, '')] : ['http://127.0.0.1:5173', 'http://localhost:5173'];
+  const bases = await locateServer({ explicitUrl: flags.url });
   const hasBody = spec.method === 'POST' || spec.method === 'PATCH';
   const headers = upload ? { 'Content-Type': upload.mimeType } : hasBody ? { 'Content-Type': 'application/json' } : {};
   // Header values must be Latin-1; the server decodes percent-encoded labels.
@@ -451,7 +453,7 @@ async function main() {
   if (!res) {
     process.stderr.write(
       `Verigraph is not reachable at ${bases.join(' or ')} (${lastError?.cause?.code ?? lastError?.message}).\n` +
-        'Start it with `npm run dev` (or set VERIGRAPH_URL).\n',
+        'Start it with `npm run dev` (or set VERIGRAPH_URL or VERIGRAPH_DATA_DIR).\n',
     );
     process.exitCode = 2;
     return;
