@@ -7,10 +7,23 @@ import type {
   InvestigationAgent,
   LinkNodesInput,
 } from '../src/agent/investigationAgent';
+import { hasVerificationDetail } from '../src/components/verificationDetail';
 import { CycleDetectedError, DagValidationError, VersionConflictError } from '../src/domain/dagValidator';
 import { isStaleMarkEvent } from '../src/domain/events';
 import type { GraphStore, MutationOptions, NodePatch } from '../src/domain/graphStore';
-import type { HypothesisGraph, HypothesisStatus, NodeKind, NodeReference, NodeStaleInfo } from '../src/domain/types';
+import type {
+  ConclusionPolarity,
+  EdgeRelation,
+  GraphEdge,
+  GraphNode,
+  HypothesisGraph,
+  HypothesisStatus,
+  NextActionStatus,
+  NodeKind,
+  NodeReference,
+  NodeStaleInfo,
+  Severity,
+} from '../src/domain/types';
 import type { ActorMeta, SessionPresence } from '../src/domain/workspace';
 import { WorkspaceError } from './workspaceRegistry';
 
@@ -36,6 +49,7 @@ export interface JsonSchema {
   minimum?: number;
   maximum?: number;
   minLength?: number;
+  minItems?: number;
   minProperties?: number;
 }
 
@@ -84,8 +98,13 @@ export function validateInput(schema: JsonSchema, value: unknown, path = 'input'
   if (typeof value === 'string' && schema.minLength !== undefined && value.trim().length < schema.minLength) {
     throw new InvalidRequestError(`${path} must not be empty`);
   }
-  if (Array.isArray(value) && schema.items) {
-    value.forEach((item, i) => validateInput(schema.items!, item, `${path}[${i}]`));
+  if (Array.isArray(value)) {
+    if (schema.minItems !== undefined && value.length < schema.minItems) {
+      throw new InvalidRequestError(`${path} needs at least ${schema.minItems} item(s)`);
+    }
+    if (schema.items) {
+      value.forEach((item, i) => validateInput(schema.items!, item, `${path}[${i}]`));
+    }
   }
   if (actual === 'object') {
     const record = value as Record<string, unknown>;
@@ -116,6 +135,7 @@ const NEXT_ACTION_STATUSES = ['pending', 'in_progress', 'finished', 'obsolete'] 
 const SEVERITIES = ['low', 'medium', 'high', 'critical'] as const;
 const CONCLUSION_POLARITIES = ['positive', 'negative'] as const;
 const RELATIONS = ['suggests', 'derives', 'supports', 'refutes', 'concludes', 'proposes'] as const;
+const GRAPH_VIEWS = ['outline', 'full'] as const;
 
 const str = (description: string, minLength?: number): JsonSchema => ({
   type: 'string',
@@ -199,9 +219,11 @@ export interface StaleReport {
 }
 
 export const STALE_GUIDANCE =
-  'Upstream premise changed. Review each node in staleNodes in order: update its content/status with ' +
-  'verigraph_update_node or verigraph_update_hypothesis_status if its premise no longer holds, or call ' +
-  'verigraph_clear_stale if you verified it still holds unchanged.';
+  'Upstream premise changed. First read the staleNodes together with verigraph_get_nodes, then review each in order: ' +
+  'update its content/status with verigraph_update_node or verigraph_update_hypothesis_status if its premise no longer holds, ' +
+  'or call verigraph_clear_stale only after verifying it still holds unchanged.';
+
+const compareById = (a: { id: string }, b: { id: string }): number => a.id.localeCompare(b.id, 'en', { numeric: true });
 
 /**
  * Stale nodes to report back to an agent: those among `affectedIds` that are
@@ -211,12 +233,73 @@ export const STALE_GUIDANCE =
 export function buildStaleReport(graph: HypothesisGraph, affectedIds?: readonly string[]): StaleReport | null {
   const nodes =
     affectedIds === undefined
-      ? Object.values(graph.nodes).sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }))
+      ? Object.values(graph.nodes).sort(compareById)
       : [...new Set(affectedIds)].flatMap((id) => (Object.hasOwn(graph.nodes, id) ? [graph.nodes[id]!] : []));
   const staleNodes = nodes.flatMap((node) =>
     node.stale ? [{ id: node.id, kind: node.kind, title: node.title, stale: node.stale }] : [],
   );
   return staleNodes.length > 0 ? { staleNodes, guidance: STALE_GUIDANCE } : null;
+}
+
+// ── Outline & edge views ─────────────────────────────────────────────────
+
+export interface OutlineNode {
+  id: string;
+  kind: NodeKind;
+  title: string;
+  severity?: Severity;
+  source?: string;
+  status?: HypothesisStatus | NextActionStatus;
+  risk?: true;
+  polarity?: ConclusionPolarity;
+  hasDetail?: true;
+  refCount?: number;
+  stale?: true;
+}
+
+export interface EdgeView {
+  id: string;
+  source: string;
+  relation: EdgeRelation;
+  target: string;
+  label?: string;
+}
+
+function toOutlineNode(node: GraphNode): OutlineNode {
+  const out: OutlineNode = { id: node.id, kind: node.kind, title: node.title };
+  switch (node.kind) {
+    case 'symptom':
+      if (node.severity !== undefined) out.severity = node.severity;
+      if (node.source) out.source = node.source;
+      break;
+    case 'hypothesis':
+      out.status = node.status;
+      if (node.risk === true) out.risk = true;
+      break;
+    case 'evidence':
+      if (node.source) out.source = node.source;
+      break;
+    case 'conclusion':
+      if (node.polarity !== undefined) out.polarity = node.polarity;
+      break;
+    case 'next_action':
+      if (node.status !== undefined) out.status = node.status;
+      break;
+  }
+  if (hasVerificationDetail(node)) out.hasDetail = true;
+  if (node.references && node.references.length > 0) out.refCount = node.references.length;
+  if (node.stale !== undefined) out.stale = true;
+  return out;
+}
+
+function toEdgeView(edge: GraphEdge): EdgeView {
+  return {
+    id: edge.id,
+    source: edge.source,
+    relation: edge.relation,
+    target: edge.target,
+    ...(edge.label ? { label: edge.label } : {}),
+  };
 }
 
 // ── Operations ───────────────────────────────────────────────────────────
@@ -264,20 +347,84 @@ export const objectSchema = (properties: Record<string, JsonSchema>, required: s
 export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_get_graph',
-    description: 'Get DAG { graph, version, seq } and staleNodes if any. Call first for ids.',
-    inputSchema: objectSchema({}),
-    write: false,
-    run: ({ store }) => ({
-      graph: store.getGraph(),
-      version: store.version,
-      seq: store.seq,
-      ...buildStaleReport(store.getGraph()),
+    description:
+      'Get DAG outline by default ({ view, version, seq, nodes, edges } + staleNodes) or full graph (view: "full"). Call first for ids; use verigraph_get_nodes for details or before updating.',
+    inputSchema: objectSchema({
+      view: {
+        type: 'string',
+        enum: GRAPH_VIEWS,
+        description: '"outline" (default: ids, titles, status, clues, edges) or "full".',
+      },
     }),
+    write: false,
+    run: ({ store }, input) => {
+      const graph = store.getGraph();
+      const stale = buildStaleReport(graph);
+      if (input.view === 'full') {
+        return {
+          graph,
+          version: store.version,
+          seq: store.seq,
+          ...stale,
+        };
+      }
+      return {
+        view: 'outline',
+        version: store.version,
+        seq: store.seq,
+        nodes: Object.values(graph.nodes).sort(compareById).map(toOutlineNode),
+        edges: Object.values(graph.edges).sort(compareById).map(toEdgeView),
+        ...stale,
+      };
+    },
+  },
+  {
+    name: 'verigraph_get_nodes',
+    description:
+      'Get full node fields and incident edges for given ids. Pass all needed ids together in one call. Returns { version, nodes, edges, missingIds? }.',
+    inputSchema: objectSchema(
+      {
+        ids: {
+          type: 'array',
+          description: 'Node ids to read together.',
+          items: str('Node id.', 1),
+          minItems: 1,
+        },
+      },
+      ['ids'],
+    ),
+    write: false,
+    run: ({ store }, input) => {
+      const graph = store.getGraph();
+      const seen = new Set<string>();
+      const nodes: GraphNode[] = [];
+      const missingIds: string[] = [];
+      for (const id of input.ids as string[]) {
+        if (seen.has(id)) continue;
+        seen.add(id);
+        if (Object.hasOwn(graph.nodes, id)) {
+          nodes.push(graph.nodes[id]!);
+        } else {
+          missingIds.push(id);
+        }
+      }
+      const foundIds = new Set(nodes.map((n) => n.id));
+      const edges = Object.values(graph.edges)
+        .filter((e) => foundIds.has(e.source) || foundIds.has(e.target))
+        .sort(compareById)
+        .map(toEdgeView);
+      return {
+        version: store.version,
+        nodes,
+        edges,
+        ...(missingIds.length > 0 ? { missingIds } : {}),
+      };
+    },
   },
   {
     name: 'verigraph_reset_graph',
     description:
-      'Clear the graph. Refused with ACTIVE_OTHER_SESSIONS if other sessions exist; pass force: true only with user consent.',
+      'Clear the graph. Refused with ACTIVE_OTHER_SESSIONS if other sessions exist; pass force: true only with user consent. Returns { graph, version }.',
     inputSchema: objectSchema({
       force: {
         type: 'boolean',
@@ -292,12 +439,12 @@ export const GRAPH_OPERATIONS = [
     },
     run: (ctx) => {
       ctx.resetGraph(ctx.actor ? { actor: ctx.actor } : {});
-      return { graph: ctx.store.getGraph() };
+      return { graph: ctx.store.getGraph(), version: ctx.store.version };
     },
   },
   {
     name: 'verigraph_add_symptom',
-    description: 'Add a root symptom node. Returns { node }.',
+    description: 'Add a root symptom node. Returns { node, version }.',
     inputSchema: objectSchema(
       {
         id: idField('S'),
@@ -313,11 +460,14 @@ export const GRAPH_OPERATIONS = [
       ['title'],
     ),
     write: true,
-    run: (ctx, input) => ({ node: agentOf(ctx).addSymptom(input as unknown as AddSymptomInput) }),
+    run: (ctx, input) => {
+      const node = agentOf(ctx).addSymptom(input as unknown as AddSymptomInput);
+      return { node, version: ctx.store.version };
+    },
   },
   {
     name: 'verigraph_add_hypothesis',
-    description: 'Add a hypothesis with incoming suggests/derives links. Returns { node }.',
+    description: 'Add a hypothesis with incoming suggests/derives links. Returns { node, version }.',
     inputSchema: objectSchema(
       {
         id: idField('H'),
@@ -346,12 +496,15 @@ export const GRAPH_OPERATIONS = [
       ['title'],
     ),
     write: true,
-    run: (ctx, input) => ({ node: agentOf(ctx).addHypothesis(input as unknown as AddHypothesisInput) }),
+    run: (ctx, input) => {
+      const node = agentOf(ctx).addHypothesis(input as unknown as AddHypothesisInput);
+      return { node, version: ctx.store.version };
+    },
   },
   {
     name: 'verigraph_add_evidence',
     description:
-      'Add evidence with supports/refutes evaluations on hypotheses or actions. Returns { node }.',
+      'Add evidence with supports/refutes evaluations on hypotheses or actions. Returns { node, version }.',
     inputSchema: objectSchema(
       {
         id: idField('E'),
@@ -392,7 +545,8 @@ export const GRAPH_OPERATIONS = [
           }
         });
       }
-      return { node: agentOf(ctx).addEvidence(input as unknown as AddEvidenceInput) };
+      const node = agentOf(ctx).addEvidence(input as unknown as AddEvidenceInput);
+      return { node, version: ctx.store.version };
     },
   },
   {
@@ -466,7 +620,7 @@ export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_update_hypothesis_status',
     description:
-      'Set hypothesis status; optional detail/references replace existing (omit to keep). Returns { node }.',
+      'Set hypothesis status; detail/references replace existing (omit to keep; read with verigraph_get_nodes before modifying). Returns { node, version }.',
     inputSchema: objectSchema(
       {
         id: str('Hypothesis id.', 1),
@@ -480,8 +634,8 @@ export const GRAPH_OPERATIONS = [
       ['id', 'status'],
     ),
     write: true,
-    run: (ctx, input) => ({
-      node: agentOf(ctx).updateHypothesisStatus(
+    run: (ctx, input) => {
+      const node = agentOf(ctx).updateHypothesisStatus(
         input.id as string,
         input.status as HypothesisStatus,
         {
@@ -491,13 +645,14 @@ export const GRAPH_OPERATIONS = [
           references: input.references as NodeReference[] | undefined,
         },
         versionGuard(input),
-      ),
-    }),
+      );
+      return { node, version: ctx.store.version };
+    },
   },
   {
     name: 'verigraph_update_node',
     description:
-      'Edit node fields (not hypothesis status). All: title, summary, detail (replaces), references (replaces; [] clears), legacy query/snippet. By kind: severity (symptom); source (symptom/evidence); polarity (conclusion); status (next_action); risk, confidence (hypothesis).',
+      'Edit node fields (not hypothesis status). Read with verigraph_get_nodes before modifying existing detail/references (both replace; omit to keep; references: [] clears). All: title, summary, detail, references, legacy query/snippet. By kind: severity (symptom); source (symptom/evidence); polarity (conclusion); status (next_action); risk, confidence (hypothesis). Returns { node, version }.',
     inputSchema: objectSchema(
       {
         id: str('Node id.', 1),
@@ -530,16 +685,17 @@ export const GRAPH_OPERATIONS = [
       const assessmentOnly = Object.keys(patch).every((k) =>
         ['confidence', 'summary', 'detail', 'query', 'snippet', 'references'].includes(k),
       );
-      if (node?.kind === 'hypothesis' && patch.confidence !== undefined && assessmentOnly) {
-        return { node: agent.updateHypothesisAssessment(id, patch, options) };
-      }
-      return { node: agent.updateNode(id, patch, options) };
+      const updated =
+        node?.kind === 'hypothesis' && patch.confidence !== undefined && assessmentOnly
+          ? agent.updateHypothesisAssessment(id, patch, options)
+          : agent.updateNode(id, patch, options);
+      return { node: updated, version: ctx.store.version };
     },
   },
   {
     name: 'verigraph_link_nodes',
     description:
-      'Add a DAG edge (cycles rejected with cyclePath). Allowed: symptom --suggests--> hypothesis, hypothesis --derives--> hypothesis, evidence --supports|refutes--> hypothesis|next_action, hypothesis --concludes--> conclusion, conclusion|hypothesis --proposes--> next_action.',
+      'Add a DAG edge (cycles rejected with cyclePath). Allowed: symptom --suggests--> hypothesis, hypothesis --derives--> hypothesis, evidence --supports|refutes--> hypothesis|next_action, hypothesis --concludes--> conclusion, conclusion|hypothesis --proposes--> next_action. Returns { edge, version }.',
     inputSchema: objectSchema(
       {
         source: str('Upstream node id.', 1),
@@ -558,23 +714,28 @@ export const GRAPH_OPERATIONS = [
     write: true,
     run: (ctx, input) => {
       const { expectedVersion: _guard, ...link } = input;
-      return { edge: agentOf(ctx).linkNodes(link as unknown as LinkNodesInput, versionGuard(input)) };
+      const edge = agentOf(ctx).linkNodes(link as unknown as LinkNodesInput, versionGuard(input));
+      return { edge, version: ctx.store.version };
     },
   },
   {
     name: 'verigraph_unlink_nodes',
-    description: 'Remove an edge by id. Returns { edgeId }.',
-    inputSchema: objectSchema({ edgeId: str('Edge id.', 1), expectedVersion: FIELDS.expectedVersion }, ['edgeId']),
+    description:
+      'Remove an edge by id (take edgeId from verigraph_get_graph or verigraph_get_nodes edges). Returns { edgeId, version }.',
+    inputSchema: objectSchema(
+      { edgeId: str('Edge id from verigraph_get_graph or verigraph_get_nodes.', 1), expectedVersion: FIELDS.expectedVersion },
+      ['edgeId'],
+    ),
     write: true,
     run: (ctx, input) => {
       agentOf(ctx).unlinkNodes(input.edgeId as string, versionGuard(input));
-      return { edgeId: input.edgeId };
+      return { edgeId: input.edgeId, version: ctx.store.version };
     },
   },
   {
     name: 'verigraph_clear_stale',
     description:
-      'Clear a stale flag after verifying the node still holds (no downstream stale). Returns { node, version }.',
+      'Clear a stale flag after reading the node with verigraph_get_nodes and verifying it still holds (no downstream stale). Returns { node, version }.',
     inputSchema: objectSchema(
       { id: str('Stale node id.', 1), expectedVersion: FIELDS.expectedVersion },
       ['id'],

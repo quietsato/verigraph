@@ -37,8 +37,8 @@ Join an existing investigation when the user points you at one; create a new one
 When `activeSessions` (from `verigraph_open_investigation` or `verigraph_list_projects`) lists other sessions, you are collaborating:
 
 - **Let the server assign ids.** Omit `id` on `add_symptom` / `add_hypothesis` / `add_evidence` / `add_conclusion` / `add_next_action` and use the id returned in the response. Hand-picked ids like `H1` collide with other sessions.
-- **Re-read before building on others' work.** Call `verigraph_get_graph` before linking to nodes you did not create.
-- **Guard shared edits with `expectedVersion`.** Pass the `version` you read from `verigraph_get_graph` on `update_hypothesis_status`, `update_node`, `link_nodes` and `unlink_nodes`. A `VERSION_CONFLICT` error (with `expectedVersion` and `currentVersion`) means someone else changed the graph: re-read, reconsider, retry.
+- **Re-read before building on others' work.** Call `verigraph_get_graph` (returns the DAG outline by default; pass `view: "full"` for the whole graph) before linking to nodes you did not create, and call `verigraph_get_nodes` to read full node details and incident edges.
+- **Guard shared edits with `expectedVersion`.** Pass the latest `version` from `verigraph_get_graph`, `verigraph_get_nodes`, or any write tool response on `add_conclusion`, `add_next_action`, `update_hypothesis_status`, `update_node`, `link_nodes`, `unlink_nodes` and `clear_stale`. A `VERSION_CONFLICT` error (with `expectedVersion` and `currentVersion`) means someone else changed the graph: re-read, reconsider, retry.
 - **Never wipe others' work.** `verigraph_reset_graph` is refused with `ACTIVE_OTHER_SESSIONS` while other sessions are active. Do not retry with `force: true` unless the user explicitly agreed; prefer opening a new investigation instead.
 - Add evidence to a hypothesis another session owns rather than duplicating the hypothesis.
 
@@ -51,12 +51,12 @@ Downstream nodes rest on what is upstream of them, so some writes mark every dep
 - adding supporting or refuting evidence to a hypothesis whose verdict is already settled (`validated`, `invalidated` or `inconclusive`). The hypothesis itself is marked too,
 - removing an edge (`verigraph_unlink_nodes`). Its target is marked too.
 
-Such a write returns `staleNodes` (each `{ id, kind, title, stale: { fromNodeIds, reason, markedAt } }`, nearest first) and a `guidance` string. You MUST then go through `staleNodes` in order and, for each node, either:
+Such a write returns `staleNodes` (each `{ id, kind, title, stale: { fromNodeIds, reason, markedAt } }`, nearest first) and a `guidance` string. First read the listed nodes together with `verigraph_get_nodes`, then go through `staleNodes` in order and, for each node, either:
 
 - revise it with `verigraph_update_node` or `verigraph_update_hypothesis_status` when its premise no longer holds (this clears its flag and in turn marks its own downstream), or
-- acknowledge it unchanged with `verigraph_clear_stale` (`{ "id": "C1" }`) after checking that it still holds. This clears only that node's flag and marks nothing downstream.
+- acknowledge it unchanged with `verigraph_clear_stale` (`{ "id": "C1" }`) after reading the node and confirming that its summary/detail still holds. This clears only that node's flag and marks nothing downstream.
 
-`verigraph_get_graph` also lists every node still awaiting review in `staleNodes`, so check it when you join an investigation. Do not leave nodes stale at the end of your work.
+`verigraph_get_graph` also lists every node still awaiting review in `staleNodes`, so check it when you join an investigation (and read them with `verigraph_get_nodes` before clearing). Do not leave nodes stale at the end of your work.
 
 ## Modeling rules
 
@@ -95,7 +95,7 @@ histogram_quantile(0.99, rate(db_pool_wait_seconds_bucket[5m]))
 
 **Images.** Upload a PNG, JPEG, WebP or GIF (max 10 MB; SVG is rejected) with `verigraph_upload_image` (`{ "dataBase64": "...", "mimeType": "image/png", "alt": "..." }`) or `node scripts/verigraph-cli.mjs upload-image ./shot.png --alt "..."`. Both return `{ url, markdown }`; paste `markdown` into `detail`. Image URLs must be `https://`, `http://` or a `/api/assets/...` path returned by the upload; other URLs are not rendered. Always write alt text that says what the image shows.
 
-`detail` replaces the whole text on `update_node` and `update_hypothesis_status`, so send the full Markdown, including what you want to keep. The older `query` / `snippet` fields still work and are shown inside 検証詳細, but prefer `detail` for new nodes.
+`detail` replaces the whole text on `update_node` and `update_hypothesis_status`, so read the node with `verigraph_get_nodes` first and send the full Markdown, including what you want to keep. The older `query` / `snippet` fields still work and are shown inside 検証詳細, but prefer `detail` for new nodes.
 
 ## References
 
@@ -146,7 +146,7 @@ A finding nobody can verify is a guess. Whenever you assert, support, refute, va
 - **Verify before citing.** Only cite URLs you opened or that a tool returned in this session, and check that they say what you claim. Never invent or guess URLs; if no source exists yet, leave `references` empty rather than padding it.
 - **Descriptive titles.** Name the source and what it shows: `"PostgreSQL docs: pg_stat_activity view"`, `"PR #1234: retry payment capture"`, `"Grafana: checkout p99 09:00-09:30 UTC"`. Not `"link"` or a bare URL.
 - **Deep links.** Prefer a doc anchor, a dashboard with its time range, or a commit hash over a home page.
-- **On verdicts.** When moving a hypothesis to `validated` or `invalidated`, pass `references` with the sources that settled it. On `update_hypothesis_status` and `update_node`, `references` replaces the whole list, so include the ones to keep.
+- **On verdicts.** When moving a hypothesis to `validated` or `invalidated`, pass `references` with the sources that settled it. On `update_hypothesis_status` and `update_node`, `references` replaces the whole list, so read the node with `verigraph_get_nodes` first and include the ones to keep.
 - Only `http:` and `https:` URLs are accepted; anything else is rejected with `INVALID_REFERENCE`.
 
 ## Interface 1: MCP tools (preferred)
@@ -155,7 +155,7 @@ Workspace tools: `verigraph_list_projects`, `verigraph_list_investigations`, `ve
 
 Image tool: `verigraph_upload_image` stores a screenshot or chart and returns `{ url, markdown }` for `detail`.
 
-Graph tools: `verigraph_get_graph`, `verigraph_reset_graph`, `verigraph_add_symptom`, `verigraph_add_hypothesis`, `verigraph_add_evidence`, `verigraph_add_conclusion`, `verigraph_add_next_action`, `verigraph_update_hypothesis_status`, `verigraph_update_node`, `verigraph_link_nodes`, `verigraph_unlink_nodes`, `verigraph_clear_stale`. Each accepts optional `projectId` / `investigationId` to override the selected investigation for that call.
+Graph tools: `verigraph_get_graph`, `verigraph_get_nodes`, `verigraph_reset_graph`, `verigraph_add_symptom`, `verigraph_add_hypothesis`, `verigraph_add_evidence`, `verigraph_add_conclusion`, `verigraph_add_next_action`, `verigraph_update_hypothesis_status`, `verigraph_update_node`, `verigraph_link_nodes`, `verigraph_unlink_nodes`, `verigraph_clear_stale`. Each accepts optional `projectId` / `investigationId` to override the selected investigation for that call. `verigraph_get_graph` returns the compact `outline` view by default (`view: "full"` returns the whole graph); use `verigraph_get_nodes` with all needed `ids` in one call to read full node content (`summary`, `detail`, `references`) and incident edges.
 
 Verigraph must be running (`npm run dev`). Streamable HTTP endpoint: `http://localhost:5173/mcp`.
 
@@ -187,6 +187,7 @@ Example calls:
 
 ```json
 {"name":"verigraph_open_investigation","arguments":{"projectId":"checkout","investigationId":"inc-4127","title":"Checkout latency regression"}}
+{"name":"verigraph_get_nodes","arguments":{"ids":["H1","C1"]}}
 {"name":"verigraph_add_hypothesis","arguments":{"title":"DB connection pool exhausted","links":[{"fromNodeId":"S1","relation":"suggests"},{"fromNodeId":"S2","relation":"suggests"}]}}
 {"name":"verigraph_upload_image","arguments":{"dataBase64":"iVBORw0KGgo...","mimeType":"image/png","alt":"Pool wait p99 during the spike"}}
 {"name":"verigraph_add_evidence","arguments":{"title":"Pool wait p99 = 3.8s","detail":"```promql\nhistogram_quantile(0.99, rate(db_pool_wait_seconds_bucket[5m]))\n```\n```log\n3.81\n```\n![Pool wait p99 during the spike](/api/assets/2f1c....png)","references":[{"title":"HikariCP README: frequently used settings","url":"https://github.com/brettwooldridge/HikariCP#frequently-used"}],"evaluations":[{"hypothesisId":"H1","relation":"supports"},{"hypothesisId":"H2","relation":"refutes"}]}}

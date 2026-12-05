@@ -34,10 +34,10 @@ interface Route {
 }
 
 const bodyOnly = (_: string[], body: Record<string, unknown>) => body;
-const empty = () => ({});
+const fullGraph = () => ({ view: 'full' });
 
 const ROUTES: Route[] = [
-  { method: 'GET', pattern: /^$/, operation: 'verigraph_get_graph', status: 200, input: empty },
+  { method: 'GET', pattern: /^$/, operation: 'verigraph_get_graph', status: 200, input: fullGraph },
   { method: 'POST', pattern: /^\/reset$/, operation: 'verigraph_reset_graph', status: 200, input: bodyOnly },
   { method: 'POST', pattern: /^\/symptoms$/, operation: 'verigraph_add_symptom', status: 201, input: bodyOnly },
   { method: 'POST', pattern: /^\/hypotheses$/, operation: 'verigraph_add_hypothesis', status: 201, input: bodyOnly },
