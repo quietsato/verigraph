@@ -174,7 +174,6 @@ export const MCP_TOOLS = [...GRAPH_TOOLS, ...WORKSPACE_TOOLS];
 const WORKSPACE_TOOLS_BY_NAME = new Map<string, (typeof WORKSPACE_TOOLS)[number]>(WORKSPACE_TOOLS.map((t) => [t.name, t]));
 
 function toolResult(payload: Record<string, unknown>, isError = false) {
-  // Compact: indentation alone added 26-45% to every result the model reads.
   const text = JSON.stringify(payload);
   return isError ? { isError: true, content: [{ type: 'text', text }] } : { content: [{ type: 'text', text }], structuredContent: payload };
 }
