@@ -2033,6 +2033,8 @@ body.is-resizing-panel * {
   flex-direction: column;
   padding-bottom: 32px;
   overflow-y: auto;
+  /* Reserve the scrollbar track so switching between short and long nodes doesn't reflow. */
+  scrollbar-gutter: stable;
   scrollbar-width: thin;
   scrollbar-color: var(--scrollbar) transparent;
 }
@@ -3694,6 +3696,7 @@ a.ref-card:focus-visible .ref-card-external {
   padding: 4px 6px;
   list-style: none;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   scrollbar-width: thin;
   scrollbar-color: var(--scrollbar) transparent;
 }
@@ -4595,6 +4598,7 @@ body.is-resizing-panel .ws-sidebar {
   min-height: 0;
   padding: 10px 10px 24px;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   scrollbar-width: thin;
   scrollbar-color: var(--scrollbar) transparent;
 }
