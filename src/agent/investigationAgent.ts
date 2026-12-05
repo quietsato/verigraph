@@ -41,9 +41,9 @@ interface NodeContentInput {
   summary?: string;
   /** Markdown verification details: fenced queries/logs, tables, `![alt](url)` images. */
   detail?: string;
-  /** Legacy; prefer `detail`. */
+  /** Verification query. */
   query?: string;
-  /** Legacy; prefer `detail`. */
+  /** Raw output excerpt. */
   snippet?: string;
   /** Primary sources (docs, dashboards, PRs, runbooks, ...) backing this node. */
   references?: readonly NodeReference[];
@@ -73,9 +73,9 @@ export interface AddHypothesisInput extends NodeContentInput {
 }
 
 export interface EvidenceEvaluationInput {
-  /** Target hypothesis or next action id (preferred when targeting next actions). */
+  /** Target hypothesis or next action id. */
   targetId?: string;
-  /** Target hypothesis (or next action) id; kept for backwards compatibility. */
+  /** Target hypothesis or next action id. */
   hypothesisId?: string;
   relation: 'supports' | 'refutes';
   label?: string;
@@ -255,7 +255,7 @@ export class InvestigationAgent {
       evaluations.map((e) => {
         const target = e.targetId ?? e.hypothesisId;
         if (!target) {
-          throw new DagValidationError('DANGLING_REFERENCE', 'Evidence evaluation requires targetId or hypothesisId', {
+          throw new DagValidationError('DANGLING_REFERENCE', 'Evidence evaluation requires targetId', {
             source: node.id,
             relation: e.relation,
           });

@@ -3222,7 +3222,7 @@ body.is-resizing-panel * {
   font-size: 0.875rem;
 }
 
-/* ── References (出典) ─────────────────────────────────────────────────
+/* ── References ──────────────────────────────────────────────────────────
    Monochrome link cards: favicon badge, title, quiet host/path line. */
 
 .ref-list {
@@ -5782,7 +5782,7 @@ body.is-resizing-panel .ws-sidebar {
   }
 }
 
-/* ── 検証詳細 / Verification details ───────────────────────────────────── */
+/* ── Verification details ──────────────────────────────────────────────── */
 
 .detail-empty {
   margin: 0;
@@ -5964,7 +5964,7 @@ body.is-resizing-panel .ws-sidebar {
 /* ── Stale nodes: upstream premise changed, re-verification pending ────── */
 
 /*
- * Amber marks "needs review". The dashed outline sits outside the border, so
+ * Amber marks "Outdated". The dashed outline sits outside the border, so
  * it never fights the selection ring or the per-kind border colours.
  */
 .dag-node.is-stale {
@@ -6206,7 +6206,7 @@ body.is-resizing-panel .ws-sidebar {
   }
 }
 
-/* ── 設定 / Settings dialog ─────────────────────────────────────────────── */
+/* ── Settings dialog ───────────────────────────────────────────────────── */
 
 .settings-backdrop {
   position: fixed;

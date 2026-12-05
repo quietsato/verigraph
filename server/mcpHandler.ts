@@ -62,14 +62,13 @@ const INSTRUCTIONS =
   'Verigraph records root-cause investigations as a live hypothesis DAG. ' +
   'Select a target first with verigraph_open_investigation (use verigraph_list_projects to discover); ' +
   'later calls on this session go there unless overridden for one call via projectId/investigationId. ' +
-  'Call verigraph_get_graph to inspect node/edge ids and staleNodes. ' +
+  'Call verigraph_get_graph for the outline (ids, edges, staleNodes); use verigraph_get_nodes for details. ' +
   'Build the DAG from symptoms -> hypotheses -> evidence -> conclusions -> next actions, updating hypothesis status as you learn. ' +
   'Converge rather than duplicate: link multiple symptoms or parent hypotheses to one hypothesis, root-cause and mechanism hypotheses to a conclusion (multiple conclusions allowed), and multiple conclusions or hypotheses to one next action. ' +
   'Markdown detail: put queries, log excerpts, tables, and images (![alt](url)) in detail; upload images with verigraph_upload_image and embed its returned markdown. ' +
   'References: cite primary sources (docs, dashboards, PRs, commits, runbooks, tickets) with descriptive titles and specific deep links; only include URLs you actually opened and verified, never invent URLs (non-http(s) URLs are rejected). ' +
-  'Avoid legacy fields (query, snippet, confidence, faviconUrl). ' +
-  'Updates: in verigraph_update_node and verigraph_update_hypothesis_status, detail and references replace the entire existing value (omit to keep). ' +
-  'Collaboration: omit id on add_* tools to auto-generate and avoid collisions, pass expectedVersion from verigraph_get_graph for optimistic concurrency (re-read and retry on VERSION_CONFLICT), and never call verigraph_reset_graph with force: true without user consent.';
+  'Updates: on verigraph_update_node and verigraph_update_hypothesis_status, detail and references replace existing values (omit to keep; read via verigraph_get_nodes first). ' +
+  'Collaboration: omit id on add_* tools to auto-generate and avoid collisions, pass expectedVersion from the latest read/write for optimistic concurrency (re-read and retry on VERSION_CONFLICT), and never call verigraph_reset_graph with force: true without user consent.';
 
 export const JSON_RPC_ERRORS = {
   parseError: -32700,

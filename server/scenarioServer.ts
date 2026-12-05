@@ -45,7 +45,7 @@ import { WorkspaceRegistry, type InvestigationRuntime } from './workspaceRegistr
  *
  * Endpoints:
  * - `/api/events`, `/api/scenario/*`, `/api/graph/*`: the default investigation
- *   (unchanged single-investigation API).
+ *   (single-investigation API).
  * - `/api/workspaces/events`: workspace meta stream (`WorkspaceSnapshot` frames).
  * - `/api/projects[/:pid[/investigations[/:iid[/events|/graph/*|/scenario/*]]]]`.
  * - `/api/assets`, `/api/assets/:filename`: image upload and download for verification details.
@@ -574,7 +574,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     try {
       sendJson(res, 200, await runScenarioAction(registry.getDefaultInvestigation(), action, req));
     } catch (error) {
-      // Kept in the original `{ error: message }` shape for backward compatibility.
+      // Default scenario routes respond with `{ error: message }`.
       if (error instanceof NoScenarioError) sendJson(res, error.status, { error: error.message, code: error.code });
       else if (error instanceof HttpError) sendJson(res, error.status, { error: error.message });
       else throw error;

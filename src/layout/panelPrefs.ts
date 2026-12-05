@@ -91,8 +91,8 @@ export function saveLeftPinned(pinned: boolean, storage: PrefsStorage | undefine
 
 /**
  * Initial open state of the left sidebar. A pinned sidebar restores its last
- * open state (open by default); an overlay always starts closed, even when an
- * open state stored before overlays existed is still around.
+ * open state (open by default); an overlay always starts closed regardless of
+ * any stored open state.
  */
 export function loadInitialLeftOpen(pinned: boolean, storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
   return pinned ? loadBoolean(LEFT_SIDEBAR_OPEN_KEY, true, storage) : false;

@@ -66,9 +66,9 @@ export interface NodePatch {
   summary?: string;
   /** Markdown verification details (code blocks, tables, images). */
   detail?: string;
-  /** Legacy; prefer `detail`. */
+  /** Verification query. */
   query?: string;
-  /** Legacy; prefer `detail`. */
+  /** Raw output excerpt. */
   snippet?: string;
   /** Hypothesis only. */
   confidence?: number;

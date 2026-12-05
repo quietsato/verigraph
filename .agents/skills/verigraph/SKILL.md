@@ -37,26 +37,26 @@ Join an existing investigation when the user points you at one; create a new one
 When `activeSessions` (from `verigraph_open_investigation` or `verigraph_list_projects`) lists other sessions, you are collaborating:
 
 - **Let the server assign ids.** Omit `id` on `add_symptom` / `add_hypothesis` / `add_evidence` / `add_conclusion` / `add_next_action` and use the id returned in the response. Hand-picked ids like `H1` collide with other sessions.
-- **Re-read before building on others' work.** Call `verigraph_get_graph` before linking to nodes you did not create.
-- **Guard shared edits with `expectedVersion`.** Pass the `version` you read from `verigraph_get_graph` on `update_hypothesis_status`, `update_node`, `link_nodes` and `unlink_nodes`. A `VERSION_CONFLICT` error (with `expectedVersion` and `currentVersion`) means someone else changed the graph: re-read, reconsider, retry.
+- **Re-read before building on others' work.** Call `verigraph_get_graph` (returns the DAG outline by default; pass `view: "full"` for the whole graph) before linking to nodes you did not create, and call `verigraph_get_nodes` to read full node details and incident edges.
+- **Guard shared edits with `expectedVersion`.** Pass the latest `version` from `verigraph_get_graph`, `verigraph_get_nodes`, or any write tool response on `add_conclusion`, `add_next_action`, `update_hypothesis_status`, `update_node`, `link_nodes`, `unlink_nodes` and `clear_stale`. A `VERSION_CONFLICT` error (with `expectedVersion` and `currentVersion`) means someone else changed the graph: re-read, reconsider, retry.
 - **Never wipe others' work.** `verigraph_reset_graph` is refused with `ACTIVE_OTHER_SESSIONS` while other sessions are active. Do not retry with `force: true` unless the user explicitly agreed; prefer opening a new investigation instead.
 - Add evidence to a hypothesis another session owns rather than duplicating the hypothesis.
 
 ## Premise changes & downstream re-verification (`staleNodes`)
 
-Downstream nodes rest on what is upstream of them, so some writes mark every dependent downstream node `stale` (shown as 要再確認 / Needs review in the UI):
+Downstream nodes rest on what is upstream of them, so some writes mark every dependent downstream node `stale` (shown as `Outdated` in the UI):
 
 - updating a node's content (`verigraph_update_node`),
 - changing a hypothesis status or revising its summary, detail or references (`verigraph_update_hypothesis_status`). Merely starting work (`pending` -> `investigating` with no content change) does not count,
 - adding supporting or refuting evidence to a hypothesis whose verdict is already settled (`validated`, `invalidated` or `inconclusive`). The hypothesis itself is marked too,
 - removing an edge (`verigraph_unlink_nodes`). Its target is marked too.
 
-Such a write returns `staleNodes` (each `{ id, kind, title, stale: { fromNodeIds, reason, markedAt } }`, nearest first) and a `guidance` string. You MUST then go through `staleNodes` in order and, for each node, either:
+Such a write returns `staleNodes` (each `{ id, kind, title, stale: { fromNodeIds, reason, markedAt } }`, nearest first) and a `guidance` string. First read the listed nodes together with `verigraph_get_nodes`, then go through `staleNodes` in order and, for each node, either:
 
 - revise it with `verigraph_update_node` or `verigraph_update_hypothesis_status` when its premise no longer holds (this clears its flag and in turn marks its own downstream), or
-- acknowledge it unchanged with `verigraph_clear_stale` (`{ "id": "C1" }`) after checking that it still holds. This clears only that node's flag and marks nothing downstream.
+- acknowledge it unchanged with `verigraph_clear_stale` (`{ "id": "C1" }`) after reading the node and confirming that its summary/detail still holds. This clears only that node's flag and marks nothing downstream.
 
-`verigraph_get_graph` also lists every node still awaiting review in `staleNodes`, so check it when you join an investigation. Do not leave nodes stale at the end of your work.
+`verigraph_get_graph` also lists every node still awaiting review in `staleNodes`, so check it when you join an investigation (and read them with `verigraph_get_nodes` before clearing). Do not leave nodes stale at the end of your work.
 
 ## Modeling rules
 
@@ -72,7 +72,7 @@ Every node kind also accepts `detail` and `references`.
 
 ## Verification details (`detail`)
 
-`detail` is Markdown shown in the node's 検証詳細 / Verification details section. Record there how you checked the node, so a human can rerun it:
+`detail` is Markdown shown in the node's Verification details section. Record there how you checked the node, so a human can rerun it:
 
 - The exact queries and commands in fenced code blocks with a language tag (```` ```promql ````, ```` ```sql ````, ```` ```logql ````, ```` ```bash ````). The UI adds a copy button to each block.
 - The raw output you saw (log lines, metric samples, stack traces) in a ```` ```log ```` or ```` ```text ```` block. Trim it to the lines that matter.
@@ -95,11 +95,11 @@ histogram_quantile(0.99, rate(db_pool_wait_seconds_bucket[5m]))
 
 **Images.** Upload a PNG, JPEG, WebP or GIF (max 10 MB; SVG is rejected) with `verigraph_upload_image` (`{ "dataBase64": "...", "mimeType": "image/png", "alt": "..." }`) or `node scripts/verigraph-cli.mjs upload-image ./shot.png --alt "..."`. Both return `{ url, markdown }`; paste `markdown` into `detail`. Image URLs must be `https://`, `http://` or a `/api/assets/...` path returned by the upload; other URLs are not rendered. Always write alt text that says what the image shows.
 
-`detail` replaces the whole text on `update_node` and `update_hypothesis_status`, so send the full Markdown, including what you want to keep. The older `query` / `snippet` fields still work and are shown inside 検証詳細, but prefer `detail` for new nodes.
+`detail` replaces the whole text on `update_node` and `update_hypothesis_status`, so read the node with `verigraph_get_nodes` first and send the full Markdown, including what you want to keep.
 
 ## References
 
-Every node kind accepts `references`: an array of `{ "title": "...", "url": "https://..." }` (optional `faviconUrl`). They appear as clickable source cards in the node's 出典 / References section.
+Every node kind accepts `references`: an array of `{ "title": "...", "url": "https://..." }`. They appear as clickable source cards in the node's References section.
 
 Edges point downstream into a hypothesis, from a hypothesis into a conclusion, or from a conclusion or hypothesis into a next action:
 
@@ -120,7 +120,7 @@ Model the real shape of the problem:
 - **Cross-cutting evidence.** One evidence node can support one hypothesis and refute another in the same call via `evaluations`. Do not duplicate evidence per hypothesis.
 - **Converging conclusions.** Several hypotheses may conclude the same conclusion (e.g. the root cause `H5` and the failure mechanism `H1` both `concludes` `C1`), and an investigation may end in several conclusions.
 - **Next actions.** Once a conclusion is reached, record what to do about it as next actions (`C1 proposes A1`). A hypothesis may also propose a next action directly, e.g. a check that would settle an `inconclusive` hypothesis. Several conclusions or hypotheses may propose the same action, and one may propose several. When you execute an action, attach an `evidence` node documenting the PR/change/verification (`evaluations: [{ targetId: "A1", relation: "supports" }]`) and update the action to `status: "finished"` via `verigraph_update_node`. If a conclusion changes and an action is no longer needed, mark it `status: "obsolete"` via `verigraph_update_node` so it grays out cleanly.
-- **Affirmative disproof (PR reviews / risk checks).** When disproving a risk hypothesis (`invalidated`) is itself positive support for a conclusion (e.g. confirming no security/regression risk so a PR is safe to merge), link the `invalidated` hypothesis (ideally created with `risk: true`) to the conclusion with `concludes`. Verigraph automatically renders the edge as a dashed emerald ruled-out confirmation (`棄却により結論` / `ruled out → concludes`). Outgoing `concludes` / `derives` edges from an `inconclusive` hypothesis render in dashed violet (`保留のまま結論` / `inconclusive → concludes`) so unconfirmed reasoning is never mistaken for emerald confirmation.
+- **Affirmative disproof (PR reviews / risk checks).** When disproving a risk hypothesis (`invalidated`) is itself positive support for a conclusion (e.g. confirming no security/regression risk so a PR is safe to merge), link the `invalidated` hypothesis (ideally created with `risk: true`) to the conclusion with `concludes`. Verigraph automatically renders the edge as a dashed emerald ruled-out confirmation (`ruled out → concludes`). Outgoing `concludes` / `derives` edges from an `inconclusive` hypothesis render in dashed violet (`inconclusive → concludes`) so unconfirmed reasoning is never mistaken for emerald confirmation.
 - Create a hypothesis together with its links, evidence together with its evaluations, and a conclusion or next action together with its `links` in one call, so the graph never shows orphans.
 
 Status lifecycle:
@@ -131,7 +131,7 @@ pending -> investigating -> validated | invalidated | inconclusive
 
 - `pending`: proposed, not examined yet. `investigating`: you are checking it now.
 - `validated`: the evidence shows it is a cause. `invalidated`: the evidence rules it out. `inconclusive`: you checked, and the evidence does not settle it.
-- The weight of a hypothesis is carried by its `supports` / `refutes` evidence edges and its `summary`, not by a number. Do not invent confidence percentages; `confidence` is an optional legacy field you can leave out.
+- The weight of a hypothesis is carried by its `supports` / `refutes` evidence edges and its `summary`, not by a number.
 - After each piece of evidence, update the hypothesis `summary` (Markdown is rendered) with what the evidence showed and what remains open.
 - When concluding, set the status and a `summary` that states why, with the `references` that settled it.
 - Use `update_node` to refine `detail` / `title` / `summary` / `references` without changing status, or to flip a conclusion's `polarity` when the verdict turns out better or worse than first recorded, or a hypothesis's `risk` when you realize it frames an adverse risk.
@@ -146,7 +146,7 @@ A finding nobody can verify is a guess. Whenever you assert, support, refute, va
 - **Verify before citing.** Only cite URLs you opened or that a tool returned in this session, and check that they say what you claim. Never invent or guess URLs; if no source exists yet, leave `references` empty rather than padding it.
 - **Descriptive titles.** Name the source and what it shows: `"PostgreSQL docs: pg_stat_activity view"`, `"PR #1234: retry payment capture"`, `"Grafana: checkout p99 09:00-09:30 UTC"`. Not `"link"` or a bare URL.
 - **Deep links.** Prefer a doc anchor, a dashboard with its time range, or a commit hash over a home page.
-- **On verdicts.** When moving a hypothesis to `validated` or `invalidated`, pass `references` with the sources that settled it. On `update_hypothesis_status` and `update_node`, `references` replaces the whole list, so include the ones to keep.
+- **On verdicts.** When moving a hypothesis to `validated` or `invalidated`, pass `references` with the sources that settled it. On `update_hypothesis_status` and `update_node`, `references` replaces the whole list, so read the node with `verigraph_get_nodes` first and include the ones to keep.
 - Only `http:` and `https:` URLs are accepted; anything else is rejected with `INVALID_REFERENCE`.
 
 ## Interface 1: MCP tools (preferred)
@@ -155,7 +155,7 @@ Workspace tools: `verigraph_list_projects`, `verigraph_list_investigations`, `ve
 
 Image tool: `verigraph_upload_image` stores a screenshot or chart and returns `{ url, markdown }` for `detail`.
 
-Graph tools: `verigraph_get_graph`, `verigraph_reset_graph`, `verigraph_add_symptom`, `verigraph_add_hypothesis`, `verigraph_add_evidence`, `verigraph_add_conclusion`, `verigraph_add_next_action`, `verigraph_update_hypothesis_status`, `verigraph_update_node`, `verigraph_link_nodes`, `verigraph_unlink_nodes`, `verigraph_clear_stale`. Each accepts optional `projectId` / `investigationId` to override the selected investigation for that call.
+Graph tools: `verigraph_get_graph`, `verigraph_get_nodes`, `verigraph_reset_graph`, `verigraph_add_symptom`, `verigraph_add_hypothesis`, `verigraph_add_evidence`, `verigraph_add_conclusion`, `verigraph_add_next_action`, `verigraph_update_hypothesis_status`, `verigraph_update_node`, `verigraph_link_nodes`, `verigraph_unlink_nodes`, `verigraph_clear_stale`. Each accepts optional `projectId` / `investigationId` to override the selected investigation for that call. `verigraph_get_graph` returns the compact `outline` view by default (`view: "full"` returns the whole graph); use `verigraph_get_nodes` with all needed `ids` in one call to read full node content (`summary`, `detail`, `references`) and incident edges.
 
 Verigraph must be running (`npm run dev`). Streamable HTTP endpoint: `http://localhost:5173/mcp`.
 
@@ -187,9 +187,10 @@ Example calls:
 
 ```json
 {"name":"verigraph_open_investigation","arguments":{"projectId":"checkout","investigationId":"inc-4127","title":"Checkout latency regression"}}
+{"name":"verigraph_get_nodes","arguments":{"ids":["H1","C1"]}}
 {"name":"verigraph_add_hypothesis","arguments":{"title":"DB connection pool exhausted","links":[{"fromNodeId":"S1","relation":"suggests"},{"fromNodeId":"S2","relation":"suggests"}]}}
 {"name":"verigraph_upload_image","arguments":{"dataBase64":"iVBORw0KGgo...","mimeType":"image/png","alt":"Pool wait p99 during the spike"}}
-{"name":"verigraph_add_evidence","arguments":{"title":"Pool wait p99 = 3.8s","detail":"```promql\nhistogram_quantile(0.99, rate(db_pool_wait_seconds_bucket[5m]))\n```\n```log\n3.81\n```\n![Pool wait p99 during the spike](/api/assets/2f1c....png)","references":[{"title":"HikariCP README: frequently used settings","url":"https://github.com/brettwooldridge/HikariCP#frequently-used"}],"evaluations":[{"hypothesisId":"H1","relation":"supports"},{"hypothesisId":"H2","relation":"refutes"}]}}
+{"name":"verigraph_add_evidence","arguments":{"title":"Pool wait p99 = 3.8s","detail":"```promql\nhistogram_quantile(0.99, rate(db_pool_wait_seconds_bucket[5m]))\n```\n```log\n3.81\n```\n![Pool wait p99 during the spike](/api/assets/2f1c....png)","references":[{"title":"HikariCP README: frequently used settings","url":"https://github.com/brettwooldridge/HikariCP#frequently-used"}],"evaluations":[{"targetId":"H1","relation":"supports"},{"targetId":"H2","relation":"refutes"}]}}
 {"name":"verigraph_add_conclusion","arguments":{"title":"Move payment capture retry outside the DB transaction","summary":"H5 retries capture inside the order transaction and pins pool connections (H1). Fix: capture after commit and cap the pool wait.","links":[{"fromNodeId":"H5","label":"root cause"},{"fromNodeId":"H1","label":"mechanism"}]}}
 {"name":"verigraph_add_hypothesis","arguments":{"title":"New endpoint skips the auth check","risk":true,"links":[{"fromNodeId":"S1","relation":"suggests"}]}}
 {"name":"verigraph_add_conclusion","arguments":{"title":"Block merge: critical vulnerability confirmed","polarity":"negative","summary":"H2 is validated: the new endpoint skips the auth check. Do not merge until it is fixed.","links":[{"fromNodeId":"H2","label":"blocker"}]}}
@@ -200,7 +201,7 @@ Example calls:
 
 `verigraph_clear_stale` returns `{ node, version }`; a node that was not stale is returned unchanged.
 
-`verigraph_add_conclusion` and `verigraph_add_next_action` return `{ node, edges, version }`. `verigraph_add_conclusion` and `verigraph_update_node` accept `polarity` (`positive` | `negative`, default `positive`) on conclusions. `verigraph_add_next_action` and `verigraph_update_node` accept `status` (`pending` | `in_progress` | `finished` | `obsolete`) on next actions. `verigraph_add_hypothesis` and `verigraph_update_node` accept `risk` (boolean) on hypotheses; `risk: false` clears it. `verigraph_add_evidence` `evaluations` accept `targetId` (or legacy `hypothesisId`) targeting either a hypothesis or a next action. `verigraph_link_nodes` also accepts `relation: "concludes"` to link another hypothesis to an existing conclusion later, `relation: "proposes"` to link a conclusion or hypothesis to an existing next action, and `supports` / `refutes` from evidence to hypotheses or next actions.
+`verigraph_add_conclusion` and `verigraph_add_next_action` return `{ node, edges, version }`. `verigraph_add_conclusion` and `verigraph_update_node` accept `polarity` (`positive` | `negative`, default `positive`) on conclusions. `verigraph_add_next_action` and `verigraph_update_node` accept `status` (`pending` | `in_progress` | `finished` | `obsolete`) on next actions. `verigraph_add_hypothesis` and `verigraph_update_node` accept `risk` (boolean) on hypotheses; `risk: false` clears it. `verigraph_add_evidence` `evaluations` accept `targetId` targeting either a hypothesis or a next action. `verigraph_link_nodes` also accepts `relation: "concludes"` to link another hypothesis to an existing conclusion later, `relation: "proposes"` to link a conclusion or hypothesis to an existing next action, and `supports` / `refutes` from evidence to hypotheses or next actions.
 
 Errors come back as `isError: true` with `{ "error": { "code", "message", ... } }`. Read the code (`CYCLE_DETECTED`, `INVALID_EDGE_ENDPOINTS`, `NODE_NOT_FOUND`, `DUPLICATE_EDGE`, `INVALID_REFERENCE`, `INVALID_REQUEST`, `INVALID_INPUT`, `PAYLOAD_TOO_LARGE`, `VERSION_CONFLICT`, `ACTIVE_OTHER_SESSIONS`, `NOT_FOUND`, ...) and fix the call.
 
@@ -234,6 +235,6 @@ node scripts/verigraph-cli.mjs unlink --id H1-derives-H3
 node scripts/verigraph-cli.mjs clear-stale --id C1       # reviewed after a premise change; still holds
 ```
 
-`add-conclusion` (alias `conclusion`) takes `--from H5:label,H1`, and `add-next-action` (aliases `next-action`, `action`) takes `--from C1:label,H3`, where the text after `:` is an optional edge label. `--polarity positive|negative` sets a conclusion's tone on `add-conclusion` and `update-node`. `--risk` marks a hypothesis as a `RISK` on `add-hypothesis` and `update-node`, and `--no-risk` clears it on `update-node`. `link` infers `--relation` from the ids when omitted (`S* -> H*` suggests, `H* -> H*` derives, `H* -> C*` concludes, `C* -> A*` and `H* -> A*` proposes). `--ref "Title=https://..."` is repeatable on `add-symptom`, `add-hypothesis`, `add-evidence`, `add-conclusion`, `add-next-action`, `set-status` and `update-node`. `--json '<object>'` (or `--json -` for stdin, `--json @file`) passes any request body, including `references` with `faviconUrl`, which avoids shell-escaping multi-line Markdown in `detail`. `--detail <markdown>` sets it directly on `add-symptom`, `add-hypothesis`, `add-evidence`, `add-conclusion`, `add-next-action`, `set-status` and `update-node`. `--project`, `--investigation`, `--session` and `--actor` (or the matching `VERIGRAPH_*` variables) select the target and attribute writes; with neither project nor investigation the default investigation is used. `--expected-version N` guards `set-status`, `update-node`, `link`, `unlink` and `clear-stale`; write commands print the JSON response, including `staleNodes` and `guidance` when a premise changed; `reset --force` overrides the active-session check (only with the user's consent). Set `VERIGRAPH_URL` if Verigraph is not on port 5173.
+`add-conclusion` (alias `conclusion`) takes `--from H5:label,H1`, and `add-next-action` (aliases `next-action`, `action`) takes `--from C1:label,H3`, where the text after `:` is an optional edge label. `--polarity positive|negative` sets a conclusion's tone on `add-conclusion` and `update-node`. `--risk` marks a hypothesis as a `RISK` on `add-hypothesis` and `update-node`, and `--no-risk` clears it on `update-node`. `link` infers `--relation` from the ids when omitted (`S* -> H*` suggests, `H* -> H*` derives, `H* -> C*` concludes, `C* -> A*` and `H* -> A*` proposes). `--ref "Title=https://..."` is repeatable on `add-symptom`, `add-hypothesis`, `add-evidence`, `add-conclusion`, `add-next-action`, `set-status` and `update-node`. `--json '<object>'` (or `--json -` for stdin, `--json @file`) passes any request body directly, which avoids shell-escaping multi-line Markdown in `detail`. `--detail <markdown>` sets it directly on `add-symptom`, `add-hypothesis`, `add-evidence`, `add-conclusion`, `add-next-action`, `set-status` and `update-node`. `--project`, `--investigation`, `--session` and `--actor` (or the matching `VERIGRAPH_*` variables) select the target and attribute writes; with neither project nor investigation the default investigation is used. `--expected-version N` guards `set-status`, `update-node`, `link`, `unlink` and `clear-stale`; write commands print the JSON response, including `staleNodes` and `guidance` when a premise changed; `reset --force` overrides the active-session check (only with the user's consent). Set `VERIGRAPH_URL` if Verigraph is not on port 5173.
 
 Direct HTTP: `GET /api/projects`, `POST /api/projects`, `GET|POST /api/projects/:pid/investigations`; graph endpoints for one investigation live under `/api/projects/:pid/investigations/:iid/graph` with the same sub-paths as the default `GET /api/graph`, `POST /api/graph/reset`, `POST /api/graph/symptoms`, `POST /api/graph/hypotheses`, `POST /api/graph/evidence`, `POST /api/graph/conclusions` and `POST /api/graph/next-actions` (both return `201 { node, edges, version }`), `PATCH /api/graph/hypotheses/:id/status`, `PATCH /api/graph/nodes/:id`, `POST /api/graph/edges`, `DELETE /api/graph/edges/:id`, `POST /api/graph/nodes/:id/clear-stale` (optional `{ "expectedVersion" }`, returns `200 { node, version }`, `404` for an unknown node). Bodies use the same fields as the MCP tools. Images: `POST /api/assets` with a raw image body (`Content-Type: image/png`, optional `?alt=`) or JSON `{ "dataBase64", "mimeType", "alt" }` returns `201 { id, url, mimeType, bytes, markdown }`; `GET /api/assets/:filename` serves it. Send `X-Verigraph-Session` / `X-Verigraph-Actor` headers to attribute writes. Cycles, version conflicts and refused resets return `409`, missing projects/investigations `404`, other validation errors `400`.

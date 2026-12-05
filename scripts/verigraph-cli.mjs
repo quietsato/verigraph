@@ -61,8 +61,7 @@ or the default investigation when neither is set):
 
   Omit --id on add-* when other sessions share the investigation; the server assigns
   collision-free ids. --expected-version N rejects the write with VERSION_CONFLICT when
-  the graph version is no longer N (read it with "get"). --confidence 0..100 is still
-  accepted on add-hypothesis, set-status and update-node but is optional.
+  the graph version is no longer N (read it with "get").
 
 Image commands:
   upload-image <file> [--alt ..]        Upload a PNG/JPEG/WebP/GIF (max 10 MB) and print { url, markdown }.
@@ -71,14 +70,13 @@ Image commands:
 Verification details:
   --detail <markdown>  Markdown shown in the node's "Verification details" section: fenced code
                        blocks for queries and logs (\`\`\`promql, \`\`\`sql, \`\`\`log), tables, and
-                       images as ![alt](url) (use upload-image for local screenshots). Replaces the
-                       legacy --query / --snippet, which are still accepted. For multi-line Markdown
-                       use --json '{"detail":"..."}' or --json @file.json.
+                       images as ![alt](url) (use upload-image for local screenshots). For multi-line
+                       Markdown use --json '{"detail":"..."}' or --json @file.json.
 
 References (primary sources: docs, dashboards, PRs, commits, runbooks, status pages):
   --ref "Title=https://..."   Repeatable. Attaches a cited source to the node. On set-status and
                               update-node the list replaces the existing references, so pass every
-                              source to keep. For faviconUrl use --json '{"references":[...]}'.
+                              source to keep.
 
 Global options:
   --project <id>         Project to target (default: $VERIGRAPH_PROJECT)
@@ -86,7 +84,7 @@ Global options:
   --session <id>         Session id writes are attributed to (default: $VERIGRAPH_SESSION)
   --actor <label>        Human-readable session label (default: $VERIGRAPH_ACTOR)
   --json '<payload>'     JSON request body merged under the flags (use --json - to read stdin,
-                         --json @file.json to read a file). Handy for multi-line query/snippet.
+                         --json @file.json to read a file). Handy for multi-line detail.
   --url <base>           Verigraph base URL (default: $VERIGRAPH_URL or http://127.0.0.1:5173)
   -h, --help             Show this help
 
