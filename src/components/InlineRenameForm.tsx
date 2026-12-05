@@ -97,6 +97,8 @@ export function InlineRenameForm({ initialValue, label, onSubmit, onCancel, size
           aria-label={label}
           aria-invalid={failed || undefined}
           maxLength={maxLength}
+          spellCheck={false}
+          autoComplete="off"
           disabled={saving}
           onChange={(e) => {
             setValue(e.target.value);

@@ -608,6 +608,8 @@ function InlineForm({
         placeholder={placeholder}
         aria-label={label}
         maxLength={120}
+        spellCheck={false}
+        autoComplete="off"
         disabled={pending}
         onChange={(e) => setValue(e.target.value)}
         onKeyDown={onKeyDown}

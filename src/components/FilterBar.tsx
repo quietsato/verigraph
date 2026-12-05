@@ -70,6 +70,7 @@ export function FilterBar({ filter, stats, visibleCount, sessions, onFilterChang
           <Search size={13} aria-hidden />
           <input
             type="search"
+            spellCheck={false}
             placeholder={t.filter.searchPlaceholder}
             value={filter.search}
             onChange={(e) => onFilterChange({ ...filter, search: e.target.value })}
