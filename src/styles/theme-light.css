@@ -180,22 +180,9 @@
   background: var(--bg-secondary);
 }
 
-[data-theme='light'] .ws-tree-inv {
-  background: var(--bg-panel);
-}
-
-[data-theme='light'] .ws-tree-inv.is-current {
-  background: var(--bg-panel);
-  box-shadow: inset 2px 0 0 var(--text-0), 0 0 0 1px var(--line), var(--shadow-card);
-}
-
-[data-theme='light'] .ws-tree-inv.is-current .ws-tree-inv-actions {
-  background: var(--bg-panel);
-}
-
 [data-theme='light'] .ws-tree-project-row:hover,
 [data-theme='light'] .ws-tree-inv:hover:not(.is-current),
-[data-theme='light'] .ws-tree-inv:hover:not(.is-current) .ws-tree-inv-actions {
+[data-theme='light'] .ws-inbox-row:hover:not(.is-current) {
   background: var(--bg-active);
 }
 

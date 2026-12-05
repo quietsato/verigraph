@@ -133,38 +133,6 @@ body.is-resizing-panel .ws-sidebar {
   padding: 4px;
 }
 
-.ws-tree-flat .ws-tree-inv.is-current {
-  background: color-mix(in srgb, var(--sig-sky) 11%, var(--bg-panel));
-  border-color: color-mix(in srgb, var(--sig-sky) 34%, var(--line));
-}
-
-[data-theme='light'] .ws-tree-flat .ws-tree-inv.is-current {
-  background: color-mix(in srgb, var(--sig-sky) 9%, var(--bg-panel));
-  border-color: color-mix(in srgb, var(--sig-sky) 32%, var(--line));
-}
-
-.ws-tree-flat .ws-tree-inv.is-current .ws-tree-inv-actions {
-  background: color-mix(in srgb, var(--sig-sky) 11%, var(--bg-panel));
-}
-
-[data-theme='light'] .ws-tree-flat .ws-tree-inv.is-current .ws-tree-inv-actions {
-  background: color-mix(in srgb, var(--sig-sky) 9%, var(--bg-panel));
-}
-
-.ws-inv-topline {
-  height: 2.5px;
-  margin: 0;
-  border-radius: 0;
-  background: var(--line);
-}
-
-.ws-updated {
-  flex: none;
-  white-space: nowrap;
-  font-size: 0.78125rem;
-  color: var(--text-3);
-}
-
 .ws-sidebar-header {
   display: flex;
   flex: none;
@@ -213,8 +181,10 @@ body.is-resizing-panel .ws-sidebar {
   flex: 1 1 auto;
   min-height: 0;
   padding: 10px 10px 24px;
+  /* The selected row bleeds into the side padding; never scroll sideways for it. */
+  overflow-x: hidden;
   overflow-y: auto;
-  scrollbar-gutter: stable;
+  /* No reserved gutter: the selected band reaches the right edge. Overlay scrollbars shift nothing. */
   scrollbar-width: thin;
   scrollbar-color: var(--scrollbar) transparent;
 }
@@ -229,29 +199,16 @@ body.is-resizing-panel .ws-sidebar {
 }
 
 .ws-tree-projects {
-  gap: 10px;
+  gap: 2px;
 }
 
 .ws-tree-project {
-  padding: 6px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-lg);
-  transition: background 120ms, border-color 120ms;
-}
-
-.ws-tree-project.is-current {
-  background: color-mix(in srgb, var(--sig-sky) 10%, var(--bg-panel));
-  border-color: color-mix(in srgb, var(--sig-sky) 26%, var(--line));
-}
-
-[data-theme='light'] .ws-tree-project.is-current {
-  background: color-mix(in srgb, var(--sig-sky) 7%, var(--bg-panel));
-  border-color: color-mix(in srgb, var(--sig-sky) 24%, var(--line));
+  padding: 2px 0;
 }
 
 .ws-tree-investigations {
-  gap: 8px;
-  padding: 3px 4px;
+  gap: 1px;
+  padding: 2px 0;
 }
 
 .ws-tree-project-row {
@@ -266,14 +223,6 @@ body.is-resizing-panel .ws-sidebar {
 
 .ws-tree-project-row:hover {
   background: var(--bg-hover);
-}
-
-.ws-tree-project.is-current .ws-tree-project-row:hover {
-  background: color-mix(in srgb, var(--sig-sky) 14%, var(--bg-panel));
-}
-
-[data-theme='light'] .ws-tree-project.is-current .ws-tree-project-row:hover {
-  background: color-mix(in srgb, var(--sig-sky) 12%, var(--bg-panel));
 }
 
 .ws-tree-project-btn {
@@ -330,27 +279,19 @@ body.is-resizing-panel .ws-sidebar {
   border-radius: var(--radius-pill);
 }
 
-.ws-tree-rename,
-.ws-tree-add,
-.ws-tree-delete {
+/* Hidden buttons take no room, so the project name gets the whole row until the pointer arrives. */
+.ws-tree-project-row :is(.ws-tree-rename, .ws-tree-add, .ws-tree-delete) {
+  display: none;
   width: 22px;
   height: 22px;
-  opacity: 0;
-  transition: opacity 120ms, color 120ms, background 120ms;
 }
 
-.ws-tree-project-row:hover .ws-tree-rename,
-.ws-tree-project-row:hover .ws-tree-add,
-.ws-tree-project-row:hover .ws-tree-delete,
-.ws-tree-rename:focus-visible,
-.ws-tree-add:focus-visible,
-.ws-tree-delete:focus-visible,
+.ws-tree-project-row:is(:hover, :focus-within) :is(.ws-tree-rename, .ws-tree-add, .ws-tree-delete),
 .ws-tree-add.is-active {
-  opacity: 1;
+  display: grid;
 }
 
-.ws-tree-delete:hover,
-.ws-tree-delete-inv:hover {
+.ws-tree-delete:hover {
   color: var(--sig-rose-text);
 }
 
@@ -360,10 +301,6 @@ body.is-resizing-panel .ws-sidebar {
   border-left: 1px solid var(--line);
 }
 
-.ws-tree-project.is-current .ws-tree-children {
-  border-left-color: color-mix(in srgb, var(--sig-sky) 28%, var(--line));
-}
-
 .ws-tree-empty {
   margin: 4px 6px 6px;
   font-size: 0.84375rem;
@@ -371,68 +308,227 @@ body.is-resizing-panel .ws-sidebar {
 
 .ws-tree-inv {
   position: relative;
-  overflow: hidden;
-  background: var(--bg-secondary);
-  border: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  min-width: 0;
   border-radius: var(--radius);
-  transition: background 120ms, border-color 120ms, transform 160ms ease, box-shadow 160ms ease, margin 160ms ease;
+  transition: background 120ms;
 }
 
 .ws-tree-inv:hover {
   background: var(--bg-hover);
 }
 
-.ws-tree-inv.is-current {
-  z-index: 1;
-  margin: 2px 0;
-  background: var(--bg-active);
-  border-color: var(--line-strong);
-  transform: scale(1.025);
-  box-shadow:
-    inset 2.5px 0 0 var(--text-0),
-    0 4px 12px rgba(0, 0, 0, 0.24);
-}
 
-[data-theme='light'] .ws-tree-inv.is-current {
-  box-shadow:
-    inset 2.5px 0 0 var(--text-0),
-    0 4px 12px rgba(15, 23, 42, 0.1);
-}
-
-.ws-tree-inv.is-current.is-renaming {
-  transform: none;
-}
-
-.ws-tree-inv.is-current .ws-inv-topline {
-  height: 3.5px;
-}
 
 .ws-tree-inv-btn {
   display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  width: 100%;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 7px;
   min-width: 0;
-  padding: 9px 11px;
+  min-height: 28px;
+  padding: 3px 4px 3px 8px;
   text-align: left;
   color: var(--text-1);
   background: transparent;
   border: 0;
   border-radius: var(--radius);
   cursor: pointer;
-  transition: padding 160ms ease;
-}
-
-.ws-tree-inv.is-current .ws-tree-inv-btn {
-  padding: 11px 12px;
-}
-
-.ws-tree-inv-btn .inv-status-icon {
-  margin-top: 3px;
 }
 
 .ws-tree-inv-btn:has(.inv-status-resolved) .ws-tree-inv-title {
   color: var(--text-2);
+}
+
+/* Room for the herdr agent state, which will sit between the title and the ⋯ button. */
+.ws-tree-inv-more {
+  width: 22px;
+  height: 22px;
+  margin-right: 3px;
+  opacity: 0;
+  transition: opacity 120ms;
+}
+
+.ws-tree-inv:hover .ws-tree-inv-more,
+.ws-tree-inv:focus-within .ws-tree-inv-more,
+.ws-tree-inv-more[aria-expanded='true'] {
+  opacity: 1;
+}
+
+.ws-inv-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  min-width: 11em;
+  padding: 4px;
+  font-size: 0.84375rem;
+  color: var(--text-1);
+  background: var(--bg-panel);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-pop);
+}
+
+.ws-inv-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 28px;
+  padding: 0 8px;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  white-space: nowrap;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.ws-inv-menu-item:hover,
+.ws-inv-menu-item:focus-visible {
+  background: var(--bg-hover);
+  outline: none;
+}
+
+.ws-inv-menu-item.is-danger {
+  color: var(--sig-rose-text);
+}
+
+/*
+ * The shown investigation is a sky band across the whole sidebar width, with
+ * a sky rail on its left edge and a bold title. Negative margins undo the
+ * scroll padding and the tree indent, and the same amount comes back as
+ * padding, so the row's content does not move. The tint is mixed with
+ * transparent so the tree's guide line still shows through.
+ */
+/*
+ * Strongest tint that keeps the title at 10:1 and the violet badge text at
+ * 4.5:1 or more. Below ~20% the dark band matched the hover color.
+ */
+.ws-sidebar {
+  --ws-current-tint: 23%;
+  --ws-current-tint-hover: 29%;
+}
+
+[data-theme='light'] .ws-sidebar {
+  --ws-current-tint: 19%;
+  --ws-current-tint-hover: 25%;
+}
+
+.ws-tree-inv.is-current,
+.ws-inbox-row.is-current {
+  color: var(--text-0);
+  background: color-mix(in srgb, var(--sig-sky) var(--ws-current-tint), transparent);
+  border-radius: 0;
+  box-shadow: inset 2px 0 0 var(--sig-sky);
+}
+
+/* 10px .ws-tree padding + 9px margin + 1px guide line + 7px padding of .ws-tree-children. */
+.ws-tree-inv.is-current {
+  margin-left: -27px;
+  margin-right: -10px;
+  padding-left: 27px;
+  padding-right: 10px;
+}
+
+/* Flat list: no indent, only the 10px .ws-tree padding on both sides. */
+.ws-tree-flat .ws-tree-inv.is-current {
+  margin-inline: -10px;
+  padding-inline: 10px;
+}
+
+.ws-inbox-row.is-current {
+  width: calc(100% + 20px);
+  margin-inline: -10px;
+  padding-left: 20px;
+  padding-right: 16px;
+}
+
+.ws-inbox-row.is-current .ws-inbox-row-title {
+  font-weight: 600;
+}
+
+.ws-tree-inv.is-current :is(.ws-tree-inv-btn, .ws-tree-inv-title) {
+  color: var(--text-0);
+}
+
+.ws-tree-inv.is-current:hover,
+.ws-inbox-row.is-current:hover {
+  background: color-mix(in srgb, var(--sig-sky) var(--ws-current-tint-hover), transparent);
+}
+
+.ws-tree-inv.is-current .ws-tree-inv-more:hover {
+  color: var(--text-0);
+  background: color-mix(in srgb, var(--sig-sky) var(--ws-current-tint-hover), transparent);
+}
+
+/* ── Inbox: what waits on the user, then on the agent ───────────────────── */
+
+.ws-inbox {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.ws-inbox-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 2px;
+  padding: 0 6px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-3);
+}
+
+.ws-inbox-count {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.ws-inbox-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ws-inbox-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 28px;
+  padding: 3px 6px 3px 10px;
+  text-align: left;
+  color: var(--text-1);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.ws-inbox-row:hover:not(.is-current) {
+  background: var(--bg-hover);
+}
+
+
+
+.ws-inbox-row-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ws-archived {
@@ -463,67 +559,18 @@ body.is-resizing-panel .ws-sidebar {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: 3px;
   min-width: 0;
 }
 
 .ws-tree-inv-title {
-  display: -webkit-box;
   overflow: hidden;
-  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   line-height: 1.4;
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
 }
 
 .ws-tree-inv.is-current .ws-tree-inv-title {
-  color: var(--text-0);
-  font-size: 0.9375rem;
   font-weight: 600;
-}
-
-.ws-tree-inv-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  min-width: 0;
-  min-height: 16px;
-}
-
-.ws-tree-inv-actions {
-  position: absolute;
-  right: 4px;
-  bottom: 3px;
-  display: flex;
-  gap: 1px;
-  padding: 1px;
-  background: inherit;
-  border-radius: var(--radius-sm);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 120ms;
-}
-
-.ws-tree-inv:hover .ws-tree-inv-actions,
-.ws-tree-inv:focus-within .ws-tree-inv-actions {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.ws-tree-inv:hover .ws-tree-inv-actions {
-  background: var(--bg-hover);
-}
-
-.ws-tree-inv.is-current .ws-tree-inv-actions {
-  background: var(--bg-active);
-}
-
-.ws-tree-inv-actions .ws-icon-btn {
-  width: 20px;
-  height: 20px;
 }
 
 .ws-tree-create {
@@ -557,36 +604,6 @@ body.is-resizing-panel .ws-sidebar {
 .ws-icon-btn:disabled {
   opacity: 0.4;
   cursor: default;
-}
-
-.ws-count {
-  flex: none;
-  font-family: var(--font-mono);
-  font-size: 0.78125rem;
-  font-weight: 500;
-  color: var(--text-3);
-}
-
-.ws-tag {
-  flex: none;
-  padding: 0 4px;
-  font-size: 0.75rem;
-  font-weight: 600;
-  line-height: 1.25;
-  color: var(--text-2);
-  border: 1px solid var(--line-strong);
-  border-radius: 3px;
-}
-
-.ws-session-pill {
-  flex: none;
-  padding: 0 6px;
-  font-size: 0.78125rem;
-  font-weight: 500;
-  line-height: 1.35;
-  color: var(--text-1);
-  background: var(--tint);
-  border-radius: var(--radius-pill);
 }
 
 .ws-empty {
