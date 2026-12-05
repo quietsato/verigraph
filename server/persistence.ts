@@ -20,7 +20,7 @@ import { upgradePersistedState } from './migrations/index.ts';
  * `GraphStore`; this module only checks the document's shape.
  */
 
-export const PERSISTED_SCHEMA_VERSION = 2;
+export const PERSISTED_SCHEMA_VERSION = 3;
 export const SAVE_DEBOUNCE_MS = 200;
 
 export interface PersistedInvestigation {
@@ -96,6 +96,7 @@ function isGraphShape(value: unknown): value is HypothesisGraph {
     isRecord(value) &&
     isRecord(value.nodes) &&
     isRecord(value.edges) &&
+    isRecord(value.memos) &&
     Number.isSafeInteger(value.version) &&
     (value.version as number) >= 0
   );

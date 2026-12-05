@@ -43,6 +43,7 @@ import {
   type HypothesisGraph,
   type HypothesisNode,
   type HypothesisStatus,
+  type Memo,
   type NextActionNode,
   type NodeStaleInfo,
   type ObjectiveNode,
@@ -75,6 +76,7 @@ import { MarkdownSummary } from './MarkdownSummary.tsx';
 import { isSubmitChord, ObjectiveDetails, Objectives } from './ObjectiveEditor.tsx';
 import { AgentRequestBanner, AgentRequestComposer, AwaitingAgentPill, useActorName } from './AgentRequest.tsx';
 import { ReferenceList } from './ReferenceList.tsx';
+import { ArchivedMemos, listAllArchivedMemos, listArchivedMemos, listMemos, MemoArchive, MemoInbox } from './MemoInbox.tsx';
 import { PanelResizeHandle } from './PanelResizeHandle.tsx';
 import {
   FLOAT_EDGES,
@@ -88,7 +90,7 @@ import {
 import { VerificationDetailSection } from './VerificationDetailSection.tsx';
 import { hasVerificationDetail, verificationDetailText } from './verificationDetail.ts';
 
-export type SidePanelTab = 'details' | 'events';
+export type SidePanelTab = 'details' | 'events' | 'memos';
 
 /** Event stream state shown in the events tab; absent hides the tab. */
 export interface EventStreamInfo {
@@ -120,6 +122,10 @@ interface InspectorPanelProps {
   onRequestAgent?: (nodeId: string, ask: string) => Promise<boolean>;
   /** Withdraws the user's request on a node; omit to hide the button. */
   onResolveAgent?: (nodeId: string) => Promise<boolean>;
+  /** Drops a memo in the inbox for an agent to place; omit to hide the memo form. */
+  onAddMemo?: (text: string) => Promise<boolean>;
+  /** Takes back a memo no agent has handled yet; omit to hide the button. */
+  onWithdrawMemo?: (memoId: string) => Promise<boolean>;
   tab: SidePanelTab;
   onTabChange: (tab: SidePanelTab) => void;
   stream: EventStreamInfo | null;
@@ -157,6 +163,8 @@ export function InspectorPanel({
   onUpdateObjective,
   onRequestAgent,
   onResolveAgent,
+  onAddMemo,
+  onWithdrawMemo,
   tab,
   onTabChange,
   stream,
@@ -178,7 +186,21 @@ export function InspectorPanel({
   const { t } = useI18n();
   const { jumpTo } = useNodeRefs();
   const node = selectedId ? graph.nodes[selectedId] : undefined;
-  const activeTab: SidePanelTab = stream ? tab : 'details';
+  const pendingMemos = listMemos(graph);
+  const archivedMemos = listAllArchivedMemos(graph);
+  const tabs: SidePanelTab[] = [
+    'details',
+    ...(stream ? (['events'] as const) : []),
+    // The memo tab is where the user writes memos; read-only views show it only when there is something to read.
+    ...(onAddMemo || pendingMemos.length > 0 || archivedMemos.length > 0 ? (['memos'] as const) : []),
+  ];
+  const activeTab: SidePanelTab = tabs.includes(tab) ? tab : 'details';
+  const tabLabel = (which: SidePanelTab): string =>
+    which === 'details'
+      ? t.panel.details
+      : which === 'events'
+        ? t.panel.events(stream?.received ?? 0)
+        : t.panel.memos(pendingMemos.length);
   const tabId = (which: SidePanelTab) => `side-panel-tab-${which}`;
   const panelId = (which: SidePanelTab) => `side-panel-${which}`;
   const floating = dock === 'float';
@@ -211,9 +233,9 @@ export function InspectorPanel({
           <div key={edge} className={`float-resize-handle edge-${edge}`} aria-hidden="true" {...resizeProps(edge)} />
         ))}
       <div className={`panel-tabs-row ${floating ? 'is-draggable' : ''}`} {...(floating ? moveProps : {})}>
-        {stream ? (
+        {tabs.length > 1 ? (
           <div className="panel-tabs" role="tablist" aria-label={t.panel.tabs}>
-            {(['details', 'events'] as const).map((which) => (
+            {tabs.map((which, index) => (
               <button
                 key={which}
                 type="button"
@@ -227,14 +249,15 @@ export function InspectorPanel({
                 onKeyDown={(e) => {
                   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
                     e.preventDefault();
-                    const next = which === 'details' ? 'events' : 'details';
+                    const step = e.key === 'ArrowRight' ? 1 : -1;
+                    const next = tabs[(index + step + tabs.length) % tabs.length]!;
                     onTabChange(next);
                     document.getElementById(tabId(next))?.focus();
                   }
                 }}
-                title={which === 'events' && stream.ignored > 0 ? t.stream.ignoredTitle(stream.ignored) : undefined}
+                title={which === 'events' && stream && stream.ignored > 0 ? t.stream.ignoredTitle(stream.ignored) : undefined}
               >
-                {which === 'details' ? t.panel.details : t.panel.events(stream.received)}
+                {tabLabel(which)}
               </button>
             ))}
           </div>
@@ -272,7 +295,17 @@ export function InspectorPanel({
         </button>
       </div>
 
-      {activeTab === 'events' && stream ? (
+      {activeTab === 'memos' ? (
+        <div className="panel-body inspector" role="tabpanel" id={panelId('memos')} aria-labelledby={tabId('memos')}>
+          <MemoInbox
+            memos={pendingMemos}
+            formatTime={formatTime}
+            {...(onAddMemo ? { onAdd: onAddMemo } : {})}
+            {...(onWithdrawMemo ? { onWithdraw: onWithdrawMemo } : {})}
+          />
+          <MemoArchive memos={archivedMemos} formatTime={formatTime} />
+        </div>
+      ) : activeTab === 'events' && stream ? (
         <div className="panel-body panel-body-events" role="tabpanel" id={panelId('events')} aria-labelledby={tabId('events')}>
           <EventLog
             events={stream.events}
@@ -287,7 +320,7 @@ export function InspectorPanel({
       ) : (
         <div
           className="panel-body inspector"
-          {...(stream ? { role: 'tabpanel', id: panelId('details'), 'aria-labelledby': tabId('details') } : {})}
+          {...(tabs.length > 1 ? { role: 'tabpanel', id: panelId('details'), 'aria-labelledby': tabId('details') } : {})}
         >
           {/* With a selection the node owns the panel; the overview only appears when there is nothing more specific. */}
           {node ? (
@@ -316,7 +349,7 @@ export function InspectorPanel({
               />
               <StatsStrip stats={stats} />
               <AwaitingHumanList nodes={listAwaitingHumanNodes(graph)} visibleIds={visibleIds} />
-              <AwaitingHumanList nodes={listAnsweredNodes(graph)} visibleIds={visibleIds} answered />
+              <AwaitingHumanList nodes={listAnsweredNodes(graph)} memos={pendingMemos} visibleIds={visibleIds} answered />
               <NeedsReview nodes={listStaleNodes(graph)} visibleIds={visibleIds} />
               <KeyTakeaways kind="conclusion" nodes={listConclusions(graph)} visibleIds={visibleIds} />
               <KeyTakeaways kind="next_action" nodes={listNextActions(graph)} visibleIds={visibleIds} />
@@ -695,29 +728,38 @@ function StatsStrip({ stats }: { stats: GraphStats }) {
 /**
  * Nodes waiting on the user, at the very top of the overview with what each
  * one asks; with `answered`, the ones the user already answered, with the
- * answer, until the agent acts on them.
+ * answer, until the agent acts on them, followed by the user's pending `memos`.
  */
 function AwaitingHumanList({
   nodes,
+  memos = [],
   visibleIds,
   answered = false,
 }: {
   nodes: readonly GraphNode[];
+  memos?: readonly Memo[];
   visibleIds: ReadonlySet<string>;
   answered?: boolean;
 }) {
   const { t } = useI18n();
   const { jumpTo } = useNodeRefs();
-  if (nodes.length === 0) return null;
+  if (nodes.length === 0 && memos.length === 0) return null;
   const title = answered ? t.awaitingHuman.answeredSectionTitle : t.awaitingHuman.sectionTitle;
   return (
     <section className={`needs-review ${answered ? 'answered-human' : 'awaiting-human'}`} aria-label={title}>
       <h3 className="panel-eyebrow">
         {answered ? <MessageSquareReply className="icon-xs" /> : <Hand className="icon-xs" />}
         {title}
-        <span className="needs-review-count">{nodes.length}</span>
+        <span className="needs-review-count">{nodes.length + memos.length}</span>
       </h3>
       <ol className="needs-review-list">
+        {memos.map((memo) => (
+          <li key={memo.id} className="needs-review-row">
+            <span className="node-ref-tag variant-inline">{memo.id}</span>
+            <span className="needs-review-title">{t.memo.sectionTitle}</span>
+            <MarkdownSummary text={memo.text} variant="compact" className="awaiting-ask" />
+          </li>
+        ))}
         {nodes.map((node) => (
           <li key={node.id} className={`needs-review-row${visibleIds.has(node.id) ? '' : ' is-hidden'}`}>
             <NodeRefTag id={node.id} placement="left" />
@@ -995,6 +1037,7 @@ function NodeDetails({
         */}
         {(hasVerificationDetail(node) || attachedEvidence.length === 0) && <VerificationDetailSection node={node} />}
         {attachedEvidence.length > 0 && <EvidenceDetailsSection items={attachedEvidence} />}
+        <ArchivedMemos memos={listArchivedMemos(graph, node.id)} formatTime={formatTime} />
 
         {/* 3. Sources a human can open to verify the summary above */}
         <Section

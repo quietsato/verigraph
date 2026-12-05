@@ -44,7 +44,23 @@ export function summarizeEvent(
     }
     case 'edge_removed':
       return { text: event.payload.edgeId };
+    case 'memo_added': {
+      const { memo } = event.payload;
+      return { text: t.events.memoAdded(memo.id, firstLine(memo.text)) };
+    }
+    case 'memo_resolved': {
+      const { memoId, nodeIds, note, withdrawn } = event.payload;
+      if (withdrawn) return { text: t.events.memoWithdrawn(memoId) };
+      if (nodeIds.length > 0) {
+        return { text: t.events.memoResolved(memoId, nodeIds), nodeId: nodeIds[0]! };
+      }
+      return { text: t.events.memoDropped(memoId, note ?? '') };
+    }
   }
+}
+
+function firstLine(text: string): string {
+  return text.trim().split('\n', 1)[0]!;
 }
 
 /** `HH:MM:SS` in UTC, matching the scenario's virtual clock. */

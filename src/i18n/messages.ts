@@ -273,6 +273,8 @@ export interface Messages {
     tabs: string;
     details: string;
     events: (n: number) => string;
+    /** `n` is the number of memos waiting for an agent. */
+    memos: (n: number) => string;
   };
   inspector: {
     panel: string;
@@ -360,6 +362,10 @@ export interface Messages {
   events: {
     snapshot: (nodes: number, edges: number, version: number) => string;
     updated: string;
+    memoAdded: (memoId: string, firstLine: string) => string;
+    memoResolved: (memoId: string, nodeIds: readonly string[]) => string;
+    memoWithdrawn: (memoId: string) => string;
+    memoDropped: (memoId: string, note: string) => string;
   };
   nodeRef: {
     jumpHint: string;
@@ -393,6 +399,19 @@ export interface Messages {
     create: string;
     save: string;
     emptyHint: string;
+  };
+  memo: {
+    sectionTitle: string;
+    pendingTitle: string;
+    label: string;
+    placeholder: string;
+    submit: string;
+    withdraw: string;
+    hint: string;
+    archiveTitle: string;
+    archivedNote: (note: string) => string;
+    archiveEmpty: string;
+    appliedTo: string;
   };
   agentRequest: {
     bannerTitle: string;
@@ -722,6 +741,7 @@ const en: Messages = {
     tabs: 'Side panel',
     details: 'Details',
     events: (n) => `Events (${n})`,
+    memos: (n) => (n > 0 ? `Memos (${n})` : 'Memos'),
   },
   inspector: {
     panel: 'Node inspector',
@@ -822,6 +842,10 @@ const en: Messages = {
   events: {
     snapshot: (nodes, edges, version) => `${nodes} nodes · ${edges} edges · v${version}`,
     updated: 'updated',
+    memoAdded: (memoId, firstLine) => `${memoId} sent · ${firstLine}`,
+    memoResolved: (memoId, nodeIds) => `${memoId} applied to ${nodeIds.join(', ')}`,
+    memoWithdrawn: (memoId) => `${memoId} withdrawn`,
+    memoDropped: (memoId, note) => `${memoId} handled · ${note}`,
   },
   nodeRef: {
     jumpHint: 'Click to jump in graph',
@@ -858,6 +882,19 @@ const en: Messages = {
     create: 'Add',
     save: 'Save',
     emptyHint: 'Write what this investigation is for. Agents read it before planning.',
+  },
+  memo: {
+    sectionTitle: 'Memos',
+    pendingTitle: 'Pending memos',
+    label: 'Memo to the agent',
+    placeholder: 'Anything: a hunch, something you noticed, a request. The agent decides where it belongs.',
+    submit: 'Send memo',
+    withdraw: 'Withdraw',
+    hint: 'The agent applies each memo by updating or adding nodes, then moves it to Applied memos below. It also appears in the details of those nodes.',
+    archiveTitle: 'Applied memos',
+    archivedNote: (note) => `Agent: ${note}`,
+    archiveEmpty: 'No applied memos yet.',
+    appliedTo: 'Applied to',
   },
   agentRequest: {
     bannerTitle: 'Request to the agent',
@@ -1172,6 +1209,7 @@ const ja: Messages = {
     tabs: 'サイドパネル',
     details: '詳細',
     events: (n) => `イベント (${n})`,
+    memos: (n) => (n > 0 ? `メモ (${n})` : 'メモ'),
   },
   inspector: {
     panel: 'ノード詳細インスペクタ',
@@ -1272,6 +1310,10 @@ const ja: Messages = {
   events: {
     snapshot: (nodes, edges, version) => `${nodes} ノード · ${edges} エッジ · v${version}`,
     updated: '更新',
+    memoAdded: (memoId, firstLine) => `${memoId} を送信 · ${firstLine}`,
+    memoResolved: (memoId, nodeIds) => `${memoId} を ${nodeIds.join('、')} に反映`,
+    memoWithdrawn: (memoId) => `${memoId} を取り下げ`,
+    memoDropped: (memoId, note) => `${memoId} を処理 · ${note}`,
   },
   nodeRef: {
     jumpHint: 'クリックでグラフへ移動',
@@ -1308,6 +1350,19 @@ const ja: Messages = {
     create: '追加',
     save: '保存',
     emptyHint: 'この調査で達成したいことを書きます。エージェントは計画の前にこれを読みます。',
+  },
+  memo: {
+    sectionTitle: 'メモ',
+    pendingTitle: '処理待ちのメモ',
+    label: 'エージェントへのメモ',
+    placeholder: '思いつき、気づいたこと、頼みたいことなど何でも。どこに反映するかはエージェントが決めます。',
+    submit: 'メモを送る',
+    withdraw: '取り下げる',
+    hint: 'エージェントがメモをもとにノードを更新・追加すると、下の「反映済みメモ」に移ります。反映先のノードの詳細にも残ります。',
+    archiveTitle: '反映済みメモ',
+    archivedNote: (note) => `エージェント: ${note}`,
+    archiveEmpty: 'まだ反映されたメモはありません。',
+    appliedTo: '反映先',
   },
   agentRequest: {
     bannerTitle: 'エージェントへの依頼',

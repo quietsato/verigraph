@@ -617,7 +617,7 @@ export class WorkspaceRegistry {
       };
       const nodes = Object.values(graph.nodes);
       let awaitingHumanCount = 0;
-      // Latest time the turn went to the agent: a human answered its request or asked it something.
+      // Latest time the turn went to the agent: a human answered its request, asked it something or wrote a memo.
       let agentTurnSince: Timestamp | undefined;
       for (const node of nodes) {
         if (node.kind === 'hypothesis') hypothesisStatuses[node.status]++;
@@ -626,6 +626,11 @@ export class WorkspaceRegistry {
         for (const at of [respondedAt, node.awaitingAgent?.requestedAt]) {
           if (at && (!agentTurnSince || at > agentTurnSince)) agentTurnSince = at;
         }
+      }
+      // A memo the user wrote is a request too: the agent has yet to place it.
+      for (const memo of Object.values(graph.memos ?? {})) {
+        if (memo.resolution) continue;
+        if (!agentTurnSince || memo.createdAt > agentTurnSince) agentTurnSince = memo.createdAt;
       }
       const activeSessions = this.getActiveSessions(runtime);
       const agents = [

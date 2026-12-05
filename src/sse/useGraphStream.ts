@@ -83,6 +83,10 @@ export interface GraphStreamResult {
   requestAgent: (nodeId: string, ask: string) => Promise<boolean>;
   /** Withdraws the user's request on a node. */
   resolveAgent: (nodeId: string) => Promise<boolean>;
+  /** Drops a memo in the inbox for an agent to place. Live and mock modes only. */
+  addMemo: (text: string) => Promise<boolean>;
+  /** Takes back a memo no agent has handled yet. Live and mock modes only. */
+  withdrawMemo: (memoId: string) => Promise<boolean>;
 }
 
 // ── Reducer wrapper ─────────────────────────────────────────────────────
@@ -448,6 +452,16 @@ export function useGraphStream(
     [writeGraph],
   );
 
+  const addMemo = useCallback(
+    (text: string) => writeGraph((pid, iid) => postJson(workspacePaths.graph(pid, iid, '/memos'), { text })),
+    [writeGraph],
+  );
+
+  const withdrawMemo = useCallback(
+    (memoId: string) => writeGraph((pid, iid) => postJson(workspacePaths.graphMemoWithdraw(pid, iid, memoId))),
+    [writeGraph],
+  );
+
   return {
     graph: state.stream.graph,
     stream: state.stream,
@@ -469,5 +483,7 @@ export function useGraphStream(
     updateObjective,
     requestAgent,
     resolveAgent,
+    addMemo,
+    withdrawMemo,
   };
 }

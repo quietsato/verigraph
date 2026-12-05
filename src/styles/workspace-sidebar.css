@@ -404,10 +404,24 @@ body.is-resizing-panel .ws-sidebar {
  * padding, so the row's content does not move. The tint is mixed with
  * transparent so the tree's guide line still shows through.
  */
+/*
+ * Strongest tint that keeps the title at 10:1 and the violet badge text at
+ * 4.5:1 or more. Below ~20% the dark band matched the hover color.
+ */
+.ws-sidebar {
+  --ws-current-tint: 23%;
+  --ws-current-tint-hover: 29%;
+}
+
+[data-theme='light'] .ws-sidebar {
+  --ws-current-tint: 19%;
+  --ws-current-tint-hover: 25%;
+}
+
 .ws-tree-inv.is-current,
 .ws-inbox-row.is-current {
   color: var(--text-0);
-  background: color-mix(in srgb, var(--sig-sky) 13%, transparent);
+  background: color-mix(in srgb, var(--sig-sky) var(--ws-current-tint), transparent);
   border-radius: 0;
   box-shadow: inset 2px 0 0 var(--sig-sky);
 }
@@ -443,12 +457,12 @@ body.is-resizing-panel .ws-sidebar {
 
 .ws-tree-inv.is-current:hover,
 .ws-inbox-row.is-current:hover {
-  background: color-mix(in srgb, var(--sig-sky) 19%, transparent);
+  background: color-mix(in srgb, var(--sig-sky) var(--ws-current-tint-hover), transparent);
 }
 
 .ws-tree-inv.is-current .ws-tree-inv-more:hover {
   color: var(--text-0);
-  background: color-mix(in srgb, var(--sig-sky) 22%, transparent);
+  background: color-mix(in srgb, var(--sig-sky) var(--ws-current-tint-hover), transparent);
 }
 
 /* ── Inbox: what waits on the user, then on the agent ───────────────────── */

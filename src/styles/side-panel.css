@@ -257,6 +257,14 @@ body.is-moving-panel * {
   flex: 1 1 auto;
   min-width: 0;
   border-bottom: 0;
+  /* Three tabs fit the default 380px panel in English too; narrower panels scroll them instead of breaking the labels. */
+  padding: 0 2px 0 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.panel-tabs-row .panel-tab {
+  padding: 0 8px;
 }
 
 .panel-collapse-btn {
@@ -297,6 +305,7 @@ body.is-moving-panel * {
   font-size: 0.875rem;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   color: var(--text-3);
   background: transparent;
   border: 0;

@@ -106,6 +106,9 @@ export const workspacePaths = {
   /** `POST` target clearing the user's request once handled or withdrawn. */
   graphNodeResolveAgent: (projectId: string, investigationId: string, nodeId: string): string =>
     `${workspacePaths.graphNode(projectId, investigationId, nodeId)}/resolve-agent`,
+  /** `POST` target taking back a memo no agent has handled yet. */
+  graphMemoWithdraw: (projectId: string, investigationId: string, memoId: string): string =>
+    workspacePaths.graph(projectId, investigationId, `/memos/${seg(memoId)}/withdraw`),
   scenario: (projectId: string, investigationId: string, action: ScenarioAction): string =>
     `${workspacePaths.investigation(projectId, investigationId)}/scenario/${action}`,
 } as const;
