@@ -328,6 +328,7 @@ describe('/mcp Streamable HTTP', () => {
     expect(symptom.isError).toBeUndefined();
     expect(symptom.structuredContent.node).toMatchObject({ id: 'S1', kind: 'symptom' });
     expect(JSON.parse(symptom.content[0].text)).toEqual(symptom.structuredContent);
+    expect(symptom.content[0].text).toBe(JSON.stringify(symptom.structuredContent));
 
     await callTool('verigraph_add_hypothesis', { title: 'Consumer crashloop', links: [{ fromNodeId: 'S1', relation: 'suggests' }] });
     await callTool('verigraph_add_hypothesis', { title: 'Producer burst', links: [{ fromNodeId: 'S1', relation: 'suggests' }] });
