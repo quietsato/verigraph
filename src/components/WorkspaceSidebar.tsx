@@ -7,6 +7,7 @@ import {
   ChevronRight,
   CircleCheck,
   FolderTree,
+  Hourglass,
   PanelLeftClose,
   Pencil,
   Pin,
@@ -617,6 +618,14 @@ function InvestigationNode({
               <span className="ws-awaiting-pill">{t.awaitingHuman.count(investigation.awaitingHumanCount!)}</span>
             )}
             {investigation.agentTurnSince && <AgentTurnPill since={investigation.agentTurnSince} />}
+            {investigation.waitingOn && (
+              <span className="ws-agent-turn-pill is-waiting" title={investigation.waitingOn.join('\n')}>
+                <Hourglass className="icon-xs" strokeWidth={2.5} aria-hidden />
+                {t.awaitingHuman.waitingOn(
+                  investigation.waitingOn.map((ref) => ref.slice(ref.indexOf('/') + 1)).join(', '),
+                )}
+              </span>
+            )}
             {sessions > 0 && <span className="ws-session-pill">{t.sessions.count(sessions)}</span>}
           </span>
         </span>

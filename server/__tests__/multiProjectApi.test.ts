@@ -412,7 +412,7 @@ describe('multi-session collaboration over MCP', () => {
     expect(missing.code).toBe('NOT_FOUND');
   });
 
-  it('advertises 22 tools with target, version and force arguments and no transport tools', async () => {
+  it('advertises 24 tools with target, version and force arguments and no transport tools', async () => {
     const { baseUrl } = await setup();
     const res = await fetch(`${baseUrl}/mcp`, {
       method: 'POST',
@@ -422,7 +422,7 @@ describe('multi-session collaboration over MCP', () => {
     const { tools } = ((await res.json()) as {
       result: { tools: Array<{ name: string; inputSchema: Json; annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean } }> };
     }).result;
-    expect(tools).toHaveLength(22);
+    expect(tools).toHaveLength(24);
     expect(tools.find((t) => t.name === 'verigraph_get_nodes')?.annotations).toEqual({
       readOnlyHint: true,
       destructiveHint: false,

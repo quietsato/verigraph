@@ -67,6 +67,12 @@ or the default investigation when neither is set):
   resolve-agent  --id <nodeId> [--expected-version N]
                  Clear a request the user made in the UI (awaitingAgentNodes in "get")
                  once you have acted on it.
+  wait-on        --id <nodeId> --target <project>/<investigation>[/<nodeId>] --reason <markdown>
+                 Mark a node as waiting on another investigation or a node in one, e.g.
+                 when the user answers "wait for X". Once the target settles, the server
+                 turns the wait into a request for you (awaitingAgentNodes in "get").
+  cancel-wait    --id <nodeId> [--expected-version N]
+                 Drop a wait that is no longer needed.
   resolve-memo   --id <memoId> [--nodes H5,E7] [--note ..] [--expected-version N]
                  Archive a memo the user wrote in the UI (memos in "get") once you have
                  turned it into nodes: --nodes lists the nodes you added or updated from it,
@@ -222,6 +228,16 @@ const COMMANDS = {
     flags: ['id', 'expected-version'],
     method: 'POST',
     path: (b) => `/nodes/${encodeURIComponent(take(b, 'id'))}/resolve-agent`,
+  },
+  'wait-on': {
+    flags: ['id', 'target', 'reason', 'expected-version'],
+    method: 'POST',
+    path: (b) => `/nodes/${encodeURIComponent(take(b, 'id'))}/wait-on`,
+  },
+  'cancel-wait': {
+    flags: ['id', 'expected-version'],
+    method: 'POST',
+    path: (b) => `/nodes/${encodeURIComponent(take(b, 'id'))}/cancel-wait`,
   },
   'resolve-memo': {
     flags: ['id', 'nodes', 'note', 'expected-version'],

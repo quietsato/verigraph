@@ -78,6 +78,15 @@ The user also writes in the UI: they add objectives, change them, and send nodes
 - `verigraph_get_graph` lists them in `awaitingAgentNodes`, and the outline marks each `awaitingAgent: true`. Check it when you start or resume work, together with `awaitingHumanNodes`.
 - Do what the `ask` says: plan from a new objective, review the nodes downstream of a changed one, re-check a verdict the user sent back. Then clear the request with `verigraph_resolve_agent`.
 
+## Waiting on another investigation (`awaitingNode`)
+
+Sometimes a node cannot move until another investigation decides or builds something, e.g. the user answers "wait until stall-highlight concludes".
+
+- Call `verigraph_wait_on` with the node, a `target` of `project/investigation` or `project/investigation/nodeId`, and a `reason`. Then clear the answer with `verigraph_resolve_human` as usual. The outline marks the node `awaitingNode: "<target>"`, and the sidebar shows the investigation as waiting rather than stalled.
+- The server ends the wait when the target settles: an investigation is `resolved` or `archived`; a next action is `finished` or `obsolete`; a hypothesis has a verdict; any other node has no open request left. An answer alone does not settle a node until its agent resolves it.
+- When the wait ends, the node gets an `awaitingAgent` request naming the target and your reason, so it shows up in `awaitingAgentNodes` like any request from the user. Pick the work back up, then call `verigraph_resolve_agent`.
+- Use `verigraph_cancel_wait` when the wait is no longer needed. A wait on a missing or already settled target, on the node itself, or one that closes a loop of waits is refused.
+
 ## Memos from the user (`memos`)
 
 The user can also write a memo in the UI without choosing a node: a hunch, a fact they saw, a request. Deciding where it belongs is your job.
@@ -185,7 +194,7 @@ Workspace tools: `verigraph_list_projects`, `verigraph_list_investigations`, `ve
 
 Image tool: `verigraph_upload_image` stores a screenshot or chart and returns `{ url, markdown }` for `detail`.
 
-Graph tools: `verigraph_get_graph`, `verigraph_get_nodes`, `verigraph_reset_graph`, `verigraph_add_objective`, `verigraph_add_symptom`, `verigraph_add_hypothesis`, `verigraph_add_evidence`, `verigraph_add_conclusion`, `verigraph_add_next_action`, `verigraph_update_hypothesis_status`, `verigraph_update_node`, `verigraph_link_nodes`, `verigraph_unlink_nodes`, `verigraph_clear_stale`, `verigraph_request_human`, `verigraph_resolve_human`, `verigraph_resolve_agent`, `verigraph_resolve_memo`. Each accepts optional `projectId` / `investigationId` to override the selected investigation for that call. `verigraph_get_graph` returns the compact `outline` view by default (`view: "full"` returns the whole graph); use `verigraph_get_nodes` with all needed `ids` in one call to read full node content (`summary`, `detail`, `references`) and incident edges.
+Graph tools: `verigraph_get_graph`, `verigraph_get_nodes`, `verigraph_reset_graph`, `verigraph_add_objective`, `verigraph_add_symptom`, `verigraph_add_hypothesis`, `verigraph_add_evidence`, `verigraph_add_conclusion`, `verigraph_add_next_action`, `verigraph_update_hypothesis_status`, `verigraph_update_node`, `verigraph_link_nodes`, `verigraph_unlink_nodes`, `verigraph_clear_stale`, `verigraph_wait_on`, `verigraph_cancel_wait`, `verigraph_request_human`, `verigraph_resolve_human`, `verigraph_resolve_agent`, `verigraph_resolve_memo`. Each accepts optional `projectId` / `investigationId` to override the selected investigation for that call. `verigraph_get_graph` returns the compact `outline` view by default (`view: "full"` returns the whole graph); use `verigraph_get_nodes` with all needed `ids` in one call to read full node content (`summary`, `detail`, `references`) and incident edges.
 
 Verigraph must be running (`npm start`). Streamable HTTP endpoint: `http://localhost:5173/mcp`.
 

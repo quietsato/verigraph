@@ -2,7 +2,7 @@ import { createContext, memo, useContext, type MouseEvent } from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import { Hand, MessageSquareReply, RefreshCw, User } from 'lucide-react';
 import { isHumanActor } from '../domain/workspace.ts';
-import { AwaitingAgentPill } from './AgentRequest.tsx';
+import { AwaitingAgentPill, AwaitingNodePill } from './AgentRequest.tsx';
 import type { NodeChangeKind } from '../graph/followLatest.ts';
 import {
   isAwaitingHuman,
@@ -288,6 +288,7 @@ function DagNodeComponent({ data, selected }: NodeProps<DagFlowNode>) {
         )}
         {node.awaitingHuman && <AwaitingHumanPill awaiting={node.awaitingHuman} />}
         {node.awaitingAgent && <AwaitingAgentPill awaiting={node.awaitingAgent} />}
+        {node.awaitingNode && <AwaitingNodePill awaiting={node.awaitingNode} compact />}
         {node.stale && <OutdatedPill stale={node.stale} />}
         {node.kind === 'symptom' && node.severity && <SeverityBadge severity={node.severity} />}
         {node.kind === 'hypothesis' && <StatusBadge status={node.status} risk={isRiskHypothesis(node)} />}

@@ -74,7 +74,7 @@ import {
 } from './presentation.ts';
 import { MarkdownSummary } from './MarkdownSummary.tsx';
 import { isSubmitChord, ObjectiveDetails, Objectives } from './ObjectiveEditor.tsx';
-import { AgentRequestBanner, AgentRequestComposer, AwaitingAgentPill, useActorName } from './AgentRequest.tsx';
+import { AgentRequestBanner, AgentRequestComposer, AwaitingAgentPill, AwaitingNodePill, useActorName } from './AgentRequest.tsx';
 import { ReferenceList } from './ReferenceList.tsx';
 import { ArchivedMemos, listAllArchivedMemos, listArchivedMemos, listMemos, MemoArchive, MemoInbox } from './MemoInbox.tsx';
 import { PanelResizeHandle } from './PanelResizeHandle.tsx';
@@ -937,6 +937,7 @@ function NodeDetails({
           <NodeRefTag id={node.id} variant="pill" placement="left" className="inspector-id" />
           {node.awaitingHuman && <AwaitingHumanPill awaiting={node.awaitingHuman} />}
           {node.awaitingAgent && <AwaitingAgentPill awaiting={node.awaitingAgent} />}
+        {node.awaitingNode && <AwaitingNodePill awaiting={node.awaitingNode} />}
           {node.stale && (
             <span className="stale-pill" title={t.stale.fromNodes(node.stale.fromNodeIds.join(', '))}>
               <RefreshCw className="icon-xs" strokeWidth={2.5} aria-hidden />

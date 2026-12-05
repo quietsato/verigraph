@@ -181,3 +181,10 @@
 .inspector-hero > .objective-add {
   margin-top: 10px;
 }
+
+/* Waiting on another investigation: nobody's turn here, so grey rather than the turn colours. */
+.answered-pill.is-waiting,
+.ws-agent-turn-pill.is-waiting {
+  color: var(--text-2);
+  border-color: var(--line);
+}

@@ -100,6 +100,11 @@ export type InvestigationSummary = InvestigationMeta & {
    * and at least one of those is still waiting for the agent to pick it up.
    */
   agentTurnSince?: Timestamp;
+  /**
+   * `project/investigation` of each investigation a node here waits on
+   * (`awaitingNode`), sorted. Absent when nothing waits.
+   */
+  waitingOn?: readonly string[];
   activeSessions: readonly SessionPresence[];
   /** True when the investigation is backed by the scripted demo scenario. */
   isDemo?: boolean;

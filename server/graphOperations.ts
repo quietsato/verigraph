@@ -26,7 +26,7 @@ import type {
   NodeStaleInfo,
   Severity,
 } from '../src/domain/types.ts';
-import { HUMAN_RESPONSE_OUTCOMES, isPendingMemo } from '../src/domain/types.ts';
+import { HUMAN_RESPONSE_OUTCOMES, formatWaitTarget, isPendingMemo, type WaitTarget } from '../src/domain/types.ts';
 import { isHumanActor, type ActorMeta, type SessionPresence } from '../src/domain/workspace.ts';
 import { WorkspaceError } from './workspaceRegistry.ts';
 
@@ -358,6 +358,8 @@ export interface OutlineNode {
   awaitingHuman?: 'asked' | 'answered';
   /** True while a human waits on an agent to act on this node. */
   awaitingAgent?: true;
+  /** `project/investigation[/node]` this node waits on until it settles. */
+  awaitingNode?: string;
   /** True when a human wrote the node in the UI. */
   byHuman?: true;
 }
@@ -396,6 +398,7 @@ function toOutlineNode(node: GraphNode): OutlineNode {
   if (node.stale !== undefined) out.stale = true;
   if (node.awaitingHuman !== undefined) out.awaitingHuman = node.awaitingHuman.response ? 'answered' : 'asked';
   if (node.awaitingAgent !== undefined) out.awaitingAgent = true;
+  if (node.awaitingNode !== undefined) out.awaitingNode = formatWaitTarget(node.awaitingNode.target);
   if (isHumanActor(node.createdBy)) out.byHuman = true;
   return out;
 }
@@ -425,6 +428,8 @@ export interface GraphContext {
   otherActiveSessions?: () => readonly SessionPresence[];
   /** Records the actor's presence; called for every read and write. */
   recordActivity?: () => void;
+  /** Throws when `nodeId` may not wait on `target` (missing, settled, itself, a loop). Waits are refused without it. */
+  assertWaitable?: (nodeId: string, target: WaitTarget) => void;
 }
 
 export interface GraphOperation {
@@ -438,6 +443,13 @@ export interface GraphOperation {
   /** Runs before `beforeWrite`, so a refused operation has no side effects. */
   precheck?: (ctx: GraphContext, input: Record<string, unknown>) => void;
   run: (ctx: GraphContext, input: Record<string, unknown>) => Record<string, unknown>;
+}
+
+/** `project/investigation[/node]` -> `WaitTarget`. */
+function parseWaitTarget(value: string): WaitTarget {
+  const match = /^([a-z0-9_-]+)\/([a-z0-9_-]+)(?:\/([^/\s]+))?$/.exec(value.trim());
+  if (!match) throw new InvalidRequestError(`target ${JSON.stringify(value)}: expected project/investigation or project/investigation/nodeId`);
+  return { projectId: match[1]!, investigationId: match[2]!, ...(match[3] ? { nodeId: match[3] } : {}) };
 }
 
 /** Agent whose writes are attributed to the context's actor. */
@@ -949,6 +961,39 @@ export const GRAPH_OPERATIONS = [
     write: true,
     run: (ctx, input) => ({
       node: agentOf(ctx).resolveAgent(input.id as string, versionGuard(input)),
+      version: ctx.store.version,
+    }),
+  },
+  {
+    name: 'verigraph_wait_on',
+    description:
+      'Mark a node as waiting on another investigation (target "project/investigation") or a node in one ("project/investigation/nodeId"), e.g. when the user answers "wait for X". Replaces any earlier wait. Once the target settles (investigation resolved or archived, next action finished or obsolete, hypothesis verdict, other node with no open request) the server swaps the wait for an awaitingAgent request. Returns { node, version }.',
+    inputSchema: objectSchema(
+      {
+        id: str('Waiting node id.', 1),
+        target: str('project/investigation or project/investigation/nodeId.', 1),
+        reason: str('Why the node waits (Markdown); repeated in the request when the wait ends.', 1),
+        expectedVersion: FIELDS.expectedVersion,
+      },
+      ['id', 'target', 'reason'],
+    ),
+    write: true,
+    precheck: (ctx, input) => {
+      if (!ctx.assertWaitable) throw new InvalidRequestError('Waiting on other investigations is not available here');
+      ctx.assertWaitable(input.id as string, parseWaitTarget(input.target as string));
+    },
+    run: (ctx, input) => ({
+      node: agentOf(ctx).waitOn(input.id as string, parseWaitTarget(input.target as string), input.reason as string, versionGuard(input)),
+      version: ctx.store.version,
+    }),
+  },
+  {
+    name: 'verigraph_cancel_wait',
+    description: 'Drop a wait set with verigraph_wait_on when it is no longer needed. Returns { node, version }.',
+    inputSchema: objectSchema({ id: str('Node id.', 1), expectedVersion: FIELDS.expectedVersion }, ['id']),
+    write: true,
+    run: (ctx, input) => ({
+      node: agentOf(ctx).cancelWait(input.id as string, versionGuard(input)),
       version: ctx.store.version,
     }),
   },
