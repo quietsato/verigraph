@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import type { InvestigationStatus, InvestigationSummary, ProjectSummary } from '../domain/workspace.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
+import { CopyIdsMenuItems, openMenuAt } from './CopyIdsMenu.tsx';
 import { formatRelativeTime } from '../i18n/relativeTime.ts';
 import {
   loadPinnedInvestigations,
@@ -821,15 +822,7 @@ function InvestigationNode({
 
   /** Opens the menu at (x, y): under the ⋯ button, or at the pointer on right-click. */
   const openMenu = (x: number, y: number) => {
-    const menu = menuRef.current;
-    if (!menu) return;
-    menu.style.left = `${x}px`;
-    menu.style.top = `${y}px`;
-    menu.showPopover();
-    // Keep it inside the viewport once its size is known.
-    const rect = menu.getBoundingClientRect();
-    if (rect.right > window.innerWidth - 8) menu.style.left = `${Math.max(8, window.innerWidth - rect.width - 8)}px`;
-    if (rect.bottom > window.innerHeight - 8) menu.style.top = `${Math.max(8, y - rect.height)}px`;
+    if (menuRef.current) openMenuAt(menuRef.current, x, y);
   };
   const runAndClose = (action: () => void) => () => {
     menuRef.current?.hidePopover();
@@ -910,6 +903,12 @@ function InvestigationNode({
             {toggleLabel}
           </button>
         )}
+        <hr className="ws-inv-menu-sep" />
+        <CopyIdsMenuItems
+          target={{ projectId: investigation.projectId, investigationId: investigation.id }}
+          onDone={() => menuRef.current?.hidePopover()}
+        />
+        <hr className="ws-inv-menu-sep" />
         <button
           type="button"
           role="menuitem"
