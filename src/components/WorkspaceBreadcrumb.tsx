@@ -2,6 +2,7 @@ import { Check, Copy } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import type { WorkspacesResult } from '../sse/useWorkspaces.ts';
+import { idsForChat } from './CopyIdsMenu.tsx';
 import { InvestigationStatusIcon } from './InvestigationStatusIcon.tsx';
 import { WORKSPACE_SIDEBAR_ID } from './WorkspaceSidebar.tsx';
 import { IconButton } from './IconButton.tsx';
@@ -60,7 +61,7 @@ export function WorkspaceBreadcrumb({
 function CopyIdsButton({ projectId, investigationId }: { projectId: string; investigationId: string }) {
   const { t } = useI18n();
   const [copied, setCopied] = useState(false);
-  const text = `projectId: ${projectId}, investigationId: ${investigationId}`;
+  const text = idsForChat({ projectId, investigationId });
 
   useEffect(() => {
     if (!copied) return;

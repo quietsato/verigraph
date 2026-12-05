@@ -42,6 +42,7 @@ import { readNodeFromSearch, withNodeInUrl } from './sse/workspaceTarget.ts';
 import { ThemeToggle } from './theme/ThemeContext.tsx';
 import { usePanelLayout } from './layout/usePanelLayout.ts';
 import { PipHud } from './pip/PipHud.tsx';
+import { ToastHost } from './components/CopyIdsMenu.tsx';
 import { usePipWindow } from './pip/usePipWindow.ts';
 import {
   applyFontFamily,
@@ -526,6 +527,7 @@ function Workbench() {
               followLatest={followLatest}
               onFollowLatestChange={setFollowLatest}
               changeMarks={changeMarks}
+              copyScope={streamTarget}
             />
             <FilterBar
               filter={filter}
@@ -621,6 +623,7 @@ function Workbench() {
           onClose={closeSettings}
         />
       )}
+      <ToastHost />
     </div>
   );
 }

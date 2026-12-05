@@ -83,6 +83,15 @@ export interface Messages {
     breadcrumbOpenSidebar: (project: string, investigation: string) => string;
     breadcrumbShowInSidebar: (project: string, investigation: string) => string;
     copyIds: string;
+    copyAllIds: string;
+    copyInvestigationId: string;
+    copyProjectId: string;
+    copyNodeId: string;
+    copiedAllIds: string;
+    copiedInvestigationId: (id: string) => string;
+    copiedProjectId: (id: string) => string;
+    copiedNodeId: (id: string) => string;
+    nodeMenu: (id: string) => string;
     sortLabel: string;
     sortOrder: Record<'updated' | 'name' | 'created', string>;
     groupByProject: string;
@@ -550,7 +559,16 @@ const en: Messages = {
     collapseProject: (name) => `Collapse project “${name}”`,
     breadcrumbOpenSidebar: (project, investigation) => `${project} / ${investigation} · click to open the project sidebar`,
     breadcrumbShowInSidebar: (project, investigation) => `${project} / ${investigation} · click to show it in the sidebar`,
-    copyIds: 'Copy the project and investigation ids',
+    copyIds: 'Copy project and investigation IDs',
+    copyAllIds: 'Copy IDs',
+    copyInvestigationId: 'Copy investigation ID',
+    copyProjectId: 'Copy project ID',
+    copyNodeId: 'Copy node ID',
+    copiedAllIds: 'Copied IDs',
+    copiedInvestigationId: (id) => `Copied investigation ID (${id})`,
+    copiedProjectId: (id) => `Copied project ID (${id})`,
+    copiedNodeId: (id) => `Copied node ID (${id})`,
+    nodeMenu: (id) => `Actions for ${id}`,
     sortLabel: 'Sort',
     sortOrder: { updated: 'Updated', name: 'Name', created: 'Created' },
     groupByProject: 'Group by project',
@@ -1019,6 +1037,15 @@ const ja: Messages = {
     breadcrumbOpenSidebar: (project, investigation) => `${project} / ${investigation} · クリックでサイドバーを開く`,
     breadcrumbShowInSidebar: (project, investigation) => `${project} / ${investigation} · クリックでサイドバー内の位置を表示`,
     copyIds: 'プロジェクトと調査の ID をコピー',
+    copyAllIds: 'ID をコピー',
+    copyInvestigationId: '調査 ID をコピー',
+    copyProjectId: 'プロジェクト ID をコピー',
+    copyNodeId: 'ノード ID をコピー',
+    copiedAllIds: 'ID をコピーしました',
+    copiedInvestigationId: (id) => `調査 ID をコピーしました（${id}）`,
+    copiedProjectId: (id) => `プロジェクト ID をコピーしました（${id}）`,
+    copiedNodeId: (id) => `ノード ID をコピーしました（${id}）`,
+    nodeMenu: (id) => `${id} の操作`,
     sortLabel: '並び替え',
     sortOrder: { updated: '更新順', name: '名前順', created: '作成順' },
     groupByProject: 'プロジェクトごとにまとめる',
