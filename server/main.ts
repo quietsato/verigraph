@@ -1,0 +1,121 @@
+import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath } from 'node:url';
+import { FileAssetStore } from './assetStore.ts';
+import { FileWorkspacePersistence, resolveDataDir } from './persistence.ts';
+import { hasLocalHost, isLocalHostname } from './http.ts';
+import { createScenarioServer } from './scenarioServer.ts';
+
+/**
+ * The Verigraph server: the workspace runtime plus the built UI in `dist/`.
+ *
+ * Environment variables:
+ *   VERIGRAPH_DATA_DIR  where state.json, assets/ and server.json live (default ~/.verigraph)
+ *   VERIGRAPH_HOST      address to listen on (default 127.0.0.1)
+ *   VERIGRAPH_PORT      port to listen on (default: the previous run's port, else one the OS picks)
+ */
+
+const log = (message: string) => process.stderr.write(`[verigraph] ${message}\n`);
+
+const dataDir = resolveDataDir();
+mkdirSync(dataDir, { recursive: true });
+const serverFile = path.join(dataDir, 'server.json');
+const readServerFile = (): { url?: string } => {
+  try {
+    return JSON.parse(readFileSync(serverFile, 'utf8')) as { url?: string };
+  } catch {
+    return {};
+  }
+};
+
+// One server per data dir, or the two would overwrite each other's state.json.
+// SQLite's exclusive lock is an OS file lock: the kernel releases it when this
+// process dies, however it dies, so there is no stale lock to clean up.
+// Kept in a module-level binding so the connection, and with it the lock, is never collected.
+const lock = new DatabaseSync(path.join(dataDir, 'server.lock'), { timeout: 0 });
+try {
+  lock.exec('PRAGMA locking_mode = EXCLUSIVE; BEGIN EXCLUSIVE;');
+} catch {
+  log(`another Verigraph server already uses ${dataDir}: ${readServerFile().url ?? 'URL unknown'}`);
+  process.exit(1);
+}
+
+const persistence = new FileWorkspacePersistence({ log });
+const assets = new FileAssetStore({ dir: path.join(dataDir, 'assets') });
+const runtime = createScenarioServer({ persistence, assets, log });
+
+const distDir = fileURLToPath(new URL('../dist/', import.meta.url));
+const CONTENT_TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.json': 'application/json',
+  '.woff2': 'font/woff2',
+};
+
+const isFile = (file: string) => statSync(file, { throwIfNoEntry: false })?.isFile() ?? false;
+
+/** Files from dist/; any other path gets index.html, so the app's own routes load. */
+function serveUi(req: http.IncomingMessage, res: http.ServerResponse): void {
+  const candidate = path.join(distDir, new URL(req.url ?? '/', 'http://localhost').pathname);
+  const file = candidate.startsWith(distDir) && isFile(candidate) ? candidate : path.join(distDir, 'index.html');
+  if (!isFile(file)) {
+    res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8' }).end('The UI is not built yet: run `npm run build`.\n');
+    return;
+  }
+  res.writeHead(200, { 'Content-Type': CONTENT_TYPES[path.extname(file)] ?? 'application/octet-stream' });
+  res.end(readFileSync(file));
+}
+
+const host = process.env.VERIGRAPH_HOST?.trim() || '127.0.0.1';
+// On a loopback address only local names are expected; any other Host is DNS rebinding.
+// ponytail: a server on another address skips the check; give it an allow-list once one is deployed.
+const checkHost = isLocalHostname(host.includes(':') ? `[${host}]` : host);
+
+const server = http.createServer((req, res) => {
+  if (checkHost && !hasLocalHost(req)) {
+    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' }).end('Forbidden host\n');
+    return;
+  }
+  runtime.middleware(req, res, () => serveUi(req, res));
+});
+
+// Reusing the previous port keeps open browser tabs and pinned URLs working across restarts.
+const previousPort = Number(URL.parse(readServerFile().url ?? '')?.port) || 0;
+const requestedPort = Number(process.env.VERIGRAPH_PORT) || 0;
+
+function listen(port: number): void {
+  server.once('error', (error: NodeJS.ErrnoException) => {
+    if (error.code === 'EADDRINUSE' && !requestedPort && port !== 0) return listen(0);
+    log(`could not listen on ${host}:${port}: ${error.message}`);
+    process.exit(1);
+  });
+  server.listen(port, host, () => {
+    const { port: actual } = server.address() as { port: number };
+    // A wildcard address is not one a client can connect to.
+    const reachable = host === '0.0.0.0' || host === '::' ? '127.0.0.1' : host;
+    const url = `http://${reachable.includes(':') ? `[${reachable}]` : reachable}:${actual}`;
+    // Written only while holding the lock, so it always names the live server, or a dead
+    // one whose URL refuses connections. The next server overwrites it.
+    writeFileSync(serverFile, `${JSON.stringify({ url, pid: process.pid })}\n`);
+    log(`listening on ${url} (data: ${dataDir})`);
+  });
+}
+listen(requestedPort || previousPort);
+
+let stopping = false;
+async function stop(): Promise<void> {
+  if (stopping) return;
+  stopping = true;
+  server.close();
+  server.closeAllConnections();
+  // Flushes the debounced save of state.json.
+  await runtime.dispose();
+  process.exit(0);
+}
+process.on('SIGINT', () => void stop());
+process.on('SIGTERM', () => void stop());

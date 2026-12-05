@@ -170,7 +170,7 @@ Image tool: `verigraph_upload_image` stores a screenshot or chart and returns `{
 
 Graph tools: `verigraph_get_graph`, `verigraph_get_nodes`, `verigraph_reset_graph`, `verigraph_add_objective`, `verigraph_add_symptom`, `verigraph_add_hypothesis`, `verigraph_add_evidence`, `verigraph_add_conclusion`, `verigraph_add_next_action`, `verigraph_update_hypothesis_status`, `verigraph_update_node`, `verigraph_link_nodes`, `verigraph_unlink_nodes`, `verigraph_clear_stale`, `verigraph_request_human`, `verigraph_resolve_human`. Each accepts optional `projectId` / `investigationId` to override the selected investigation for that call. `verigraph_get_graph` returns the compact `outline` view by default (`view: "full"` returns the whole graph); use `verigraph_get_nodes` with all needed `ids` in one call to read full node content (`summary`, `detail`, `references`) and incident edges.
 
-Verigraph must be running (`npm run dev`). Streamable HTTP endpoint: `http://localhost:5173/mcp`.
+Verigraph must be running (`npm start`). Streamable HTTP endpoint: `http://localhost:5173/mcp`.
 
 Claude Code:
 

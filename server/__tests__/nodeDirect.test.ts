@@ -9,7 +9,8 @@ const serverDir = fileURLToPath(new URL('..', import.meta.url));
 // erasable syntax only. Vite and tsc accept extensionless imports, so only Node catches them.
 describe('server modules on plain Node', () => {
   it('import without a bundler', () => {
-    const modules = readdirSync(serverDir).filter((f) => f.endsWith('.ts'));
+    // main.ts starts a server on import; main.test.ts runs it in a temporary data dir instead.
+    const modules = readdirSync(serverDir).filter((f) => f.endsWith('.ts') && f !== 'main.ts');
     const code = modules.map((f) => `await import(${JSON.stringify(new URL(f, `file://${serverDir}`).href)});`).join('\n');
     expect(() => execFileSync(process.execPath, ['--input-type=module', '-e', code], { stdio: 'pipe' })).not.toThrow();
   });

@@ -335,7 +335,6 @@ export interface Messages {
     runFull: string;
     switchToStatic: string;
     waitingBefore: string;
-    waitingOr: string;
     waitingAfter: string;
     agentEyebrow: string;
     agentTitle: string;
@@ -775,7 +774,6 @@ const en: Messages = {
     runFull: 'Run Full Scenario',
     switchToStatic: 'Switch to Static Sample',
     waitingBefore: 'Waiting for the SSE endpoint… run ',
-    waitingOr: ' or ',
     waitingAfter: '.',
     agentEyebrow: 'Agent-driven investigation',
     agentTitle: 'Waiting for the first finding',
@@ -1205,7 +1203,6 @@ const ja: Messages = {
     runFull: '最後まで実行',
     switchToStatic: '静的サンプルを表示',
     waitingBefore: 'SSE サーバーへの接続を待機しています。',
-    waitingOr: ' または ',
     waitingAfter: ' を起動してください。',
     agentEyebrow: 'エージェント駆動の調査',
     agentTitle: '最初の調査結果を待っています',

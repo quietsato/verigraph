@@ -5,10 +5,10 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "dev": "node scripts/verigraph-dev.mjs",
-    "dev:vite": "vite",
+    "start": "node scripts/verigraph-start.mjs",
+    "dev": "vite",
+    "dev:server": "node --watch server/main.ts",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "mcp": "node scripts/verigraph-mcp.mjs",

@@ -76,9 +76,7 @@ export function StreamEmptyState({
         {!ready && mode === 'live' && (
           <p className="stream-empty-note">
             {copy.waitingBefore}
-            <code>npm run dev</code>
-            {copy.waitingOr}
-            <code>npm run preview</code>
+            <code>npm start</code>
             {copy.waitingAfter}
           </p>
         )}
