@@ -183,8 +183,8 @@ export interface Messages {
     toolbar: string;
     kind: string;
     status: string;
-    showChip: (label: string) => string;
-    hideChip: (label: string) => string;
+    /** Chip tooltip: a click shows only this option, a modifier click adds or removes it. */
+    onlyChip: (label: string) => string;
     searchPlaceholder: string;
     searchLabel: string;
     clearSearch: string;
@@ -560,8 +560,7 @@ const en: Messages = {
     toolbar: 'Graph filters',
     kind: 'Kind',
     status: 'Status',
-    showChip: (label) => `Show ${label}`,
-    hideChip: (label) => `Hide ${label}`,
+    onlyChip: (label) => `Show only ${label}. Shift- or ⌘-click to add or remove it`,
     searchPlaceholder: 'Search ID, title, details…',
     searchLabel: 'Search nodes',
     clearSearch: 'Clear search',
@@ -944,8 +943,7 @@ const ja: Messages = {
     toolbar: 'グラフフィルタ',
     kind: '種別',
     status: 'ステータス',
-    showChip: (label) => `${label}を表示する`,
-    hideChip: (label) => `${label}を非表示にする`,
+    onlyChip: (label) => `${label}だけを表示する。Shift か ⌘ を押しながらクリックすると追加・解除できる`,
     searchPlaceholder: 'ID・タイトル・検証詳細で検索…',
     searchLabel: 'ノードを検索',
     clearSearch: '検索をクリア',
