@@ -121,7 +121,7 @@
   border-radius: var(--radius-pill);
 }
 
-/* Outline like the card's Agent's turn pill: answered, waiting on the agent rather than on you. */
+/* Violet, not the human orange: in the sidebar the agent's turn belongs to the agent, so it must not read as "your turn". */
 .ws-agent-turn-pill {
   display: inline-flex;
   align-items: center;
@@ -132,9 +132,13 @@
   font-weight: 650;
   line-height: 1.35;
   white-space: nowrap;
-  color: var(--sig-human-text);
-  border: 1px solid color-mix(in srgb, var(--sig-human) 45%, transparent);
+  color: var(--sig-violet-text);
+  background: color-mix(in srgb, var(--sig-violet) 12%, transparent);
   border-radius: var(--radius-pill);
+}
+
+.ws-agent-turn-pill.is-icon-only {
+  padding: 1px 4px;
 }
 
 /* Keep the banner head and the resolve button on one line in a narrow inspector; the time gives way first. */
@@ -159,4 +163,24 @@
 .awaiting-ask,
 .awaiting-ask * {
   margin: 0;
+}
+
+/* Amber: nobody's turn, the investigation simply went quiet, so it reads apart from your orange and the agent's violet. */
+.ws-stalled-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  padding: 0 6px;
+  font-size: 0.78125rem;
+  font-weight: 650;
+  line-height: 1.35;
+  white-space: nowrap;
+  color: var(--sig-amber-text);
+  background: color-mix(in srgb, var(--sig-amber) 14%, transparent);
+  border-radius: var(--radius-pill);
+}
+
+.ws-stalled-pill.is-icon-only {
+  padding: 1px 4px;
 }

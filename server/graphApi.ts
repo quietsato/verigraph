@@ -5,7 +5,7 @@ import {
   type GraphContext,
   type GraphOperationName,
 } from './graphOperations.ts';
-import { HttpError, isLocalOrigin, readJsonObject, readQuery, sendJson } from './http.ts';
+import { HttpError, readJsonObject, readQuery, sendJson } from './http.ts';
 
 /**
  * Local Graph Mutation API, mounted at `/api/graph` (default investigation)
@@ -171,10 +171,6 @@ export function createGraphApi(resolve: GraphContext | GraphContextResolver, log
     pathname: string,
     subPath: string = pathname.slice(GRAPH_API_PREFIX.length),
   ): Promise<void> {
-    if (!isLocalOrigin(req)) {
-      sendError(res, 403, 'FORBIDDEN_ORIGIN', 'Cross-origin requests are not allowed');
-      return;
-    }
     const rest = subPath.replace(/\/$/, '');
     const matching = ROUTES.map((route) => ({ route, match: route.pattern.exec(rest) })).filter((m) => m.match);
     if (matching.length === 0) {

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { INC_4127_STEPS } from '../../src/agent/scenarioRunner.ts';
 import { VersionConflictError } from '../../src/domain/dagValidator.ts';
-import { isValidWorkspaceId, slugifyId, type WorkspaceSnapshot } from '../../src/domain/workspace.ts';
+import { isValidWorkspaceId, slugifyId, type HerdrAgent, type WorkspaceSnapshot } from '../../src/domain/workspace.ts';
 import {
   FileWorkspacePersistence,
   MemoryWorkspacePersistence,
@@ -229,6 +229,37 @@ describe('WorkspaceRegistry', () => {
     expect(registry.listInvestigations('shop')[0]!.activeSessions.map((s) => s.sessionId)).toEqual(['claude-db']);
   });
 
+  it('keeps the latest resume of each session and lists the herdr agents behind active sessions', async () => {
+    const registry = createRegistry();
+    const { runtime } = registry.openInvestigation({ projectId: 'shop', investigationId: 'inc-9001', title: 'Cart errors' });
+    const resume = { client: 'claude-code' as const, sessionId: 'cc-1', cwd: '/repo' };
+    runtime.agent.withActor({ ...DB, resume }).addSymptom({ id: 'S1', title: 'Cart 500s' });
+    // A later call without resume info (e.g. the hook missed it) keeps the one already known.
+    registry.recordSessionActivity(runtime, DB);
+    registry.recordSessionActivity(runtime, APP);
+    expect(registry.getActiveSessions(runtime).find((s) => s.sessionId === 'claude-db')?.resume).toEqual(resume);
+
+    const summary = () => registry.listInvestigations('shop')[0]!;
+    expect(summary()).not.toHaveProperty('agents');
+
+    const snapshots: WorkspaceSnapshot[] = [];
+    registry.subscribeWorkspaceChanges((snapshot) => snapshots.push(snapshot));
+    const agent: HerdrAgent = { paneId: 'w1:p1', status: 'idle', name: 'cart' };
+    const other: HerdrAgent = { paneId: 'w2:p1', status: 'working' };
+    registry.setHerdrAgents(new Map([['cc-1', agent], ['someone-else', other]]));
+    expect(summary().agents).toEqual([agent]);
+    await Promise.resolve();
+    expect(snapshots).toHaveLength(1);
+
+    // The same agents again do not notify.
+    registry.setHerdrAgents(new Map([['cc-1', { ...agent }], ['someone-else', { ...other }]]));
+    await Promise.resolve();
+    expect(snapshots).toHaveLength(1);
+
+    registry.setHerdrAgents(new Map());
+    expect(summary()).not.toHaveProperty('agents');
+  });
+
   it('opens investigations by title idempotently and respects createIfMissing: false', () => {
     const registry = createRegistry();
     const first = registry.openInvestigation({ projectId: 'ops', title: 'Disk Full on db-1' });
@@ -290,6 +321,41 @@ describe('WorkspaceRegistry', () => {
     };
     registry.deleteInvestigation('demo', inv.meta.id);
     expect(disposed).toBe(true);
+  });
+
+  it('flags writes to an archived investigation without un-archiving it, and not on a read', async () => {
+    const clock = manualClock();
+    const registry = createRegistry({ now: clock.now });
+    const inv = registry.createInvestigation(DEFAULT_PROJECT_ID, { id: 'old', title: 'Old' });
+    inv.agent.addSymptom({ title: 'Auth p99 > 3s' });
+    registry.updateInvestigation(DEFAULT_PROJECT_ID, 'old', { status: 'archived' });
+    const snapshots: WorkspaceSnapshot[] = [];
+    registry.subscribeWorkspaceChanges((s) => snapshots.push(s));
+    const inSnapshot = (s: WorkspaceSnapshot) =>
+      s.projects.find((p) => p.id === DEFAULT_PROJECT_ID)!.investigations.find((i) => i.id === 'old')!;
+
+    registry.openInvestigation({ projectId: DEFAULT_PROJECT_ID, investigationId: 'old', actor: DB });
+    inv.store.getGraph();
+    registry.listInvestigations(DEFAULT_PROJECT_ID);
+    expect(inv.meta.updatedWhileArchivedAt).toBeUndefined();
+
+    clock.advance(5);
+    inv.store.requestHuman('S1', 'Check the dashboard', undefined, { actor: DB });
+    expect(inv.meta).toMatchObject({ status: 'archived', updatedWhileArchivedAt: clock.now() });
+    await Promise.resolve();
+    expect(inSnapshot(snapshots.at(-1)!)).toMatchObject({ status: 'archived', updatedWhileArchivedAt: clock.now() });
+
+    // A rename keeps the flag; archiving again or restoring counts as having seen the writes.
+    registry.updateInvestigation(DEFAULT_PROJECT_ID, 'old', { title: 'Older' });
+    expect(inv.meta.updatedWhileArchivedAt).toBe(clock.now());
+    registry.updateInvestigation(DEFAULT_PROJECT_ID, 'old', { status: 'archived' });
+    expect(inv.meta.updatedWhileArchivedAt).toBeUndefined();
+
+    inv.store.respondHuman('S1', { outcome: 'respond', text: 'Looks fine' }, { actor: APP });
+    registry.updateInvestigation(DEFAULT_PROJECT_ID, 'old', { status: 'active' });
+    inv.store.resolveHuman('S1', { actor: DB });
+    expect(inv.meta).toMatchObject({ status: 'active' });
+    expect(inv.meta.updatedWhileArchivedAt).toBeUndefined();
   });
 
   it('coalesces workspace change notifications per synchronous burst', async () => {

@@ -1,7 +1,7 @@
 import { InvestigationAgent } from '../src/agent/investigationAgent.ts';
 import { ScenarioController } from '../src/agent/scenarioRunner.ts';
 import { DagValidationError, validateActor } from '../src/domain/dagValidator.ts';
-import { isStaleMarkEvent } from '../src/domain/events.ts';
+import { isStaleMarkEvent, type GraphEvent } from '../src/domain/events.ts';
 import { GraphStore } from '../src/domain/graphStore.ts';
 import { formatWaitTarget, type Timestamp, type WaitTarget } from '../src/domain/types.ts';
 import { waitTargetState } from '../src/domain/waits.ts';
@@ -11,6 +11,7 @@ import {
   isHumanActor,
   slugifyId,
   type ActorMeta,
+  type HerdrAgent,
   type InvestigationMeta,
   type InvestigationStatus,
   type InvestigationSummary,
@@ -26,6 +27,7 @@ import {
   type PersistedWorkspaceState,
   type WorkspacePersistence,
 } from './persistence.ts';
+import { MemoryEventLog, type EventLog } from './eventLog.ts';
 import { SseBroker, type SseBrokerOptions } from './sseBroker.ts';
 
 /**
@@ -74,6 +76,8 @@ export interface InvestigationRuntime {
 export interface WorkspaceRegistryOptions {
   /** Defaults to `MemoryWorkspacePersistence`, which never touches disk. */
   persistence?: WorkspacePersistence;
+  /** Defaults to `MemoryEventLog`, which never touches disk. */
+  eventLog?: EventLog;
   broker?: SseBrokerOptions;
   /** Clock for metadata and session presence. */
   now?: () => Timestamp;
@@ -159,18 +163,22 @@ export class WorkspaceRegistry {
   readonly #investigations = new Map<string, Map<string, RuntimeEntry>>();
   readonly #listeners = new Set<WorkspaceListener>();
   readonly #persistence: WorkspacePersistence;
+  readonly #eventLog: EventLog;
   readonly #brokerOptions: SseBrokerOptions | undefined;
   readonly #now: () => Timestamp;
   readonly #sessionWindowMs: number;
   readonly #log: (message: string) => void;
   /** Saved investigations that could not be rebuilt; written back untouched. */
   readonly #unrestorable: PersistedInvestigation[] = [];
+  /** herdr agents keyed by their conversation id (`agent_session`). */
+  #herdrAgents: ReadonlyMap<string, HerdrAgent> = new Map();
   #notifyQueued = false;
   #releaseQueued = false;
   #disposed = false;
 
   constructor(options: WorkspaceRegistryOptions = {}) {
     this.#persistence = options.persistence ?? new MemoryWorkspacePersistence();
+    this.#eventLog = options.eventLog ?? new MemoryEventLog();
     this.#brokerOptions = options.broker;
     this.#now = options.now ?? defaultNow;
     this.#sessionWindowMs = options.sessionWindowMs ?? DEFAULT_SESSION_WINDOW_MS;
@@ -260,6 +268,7 @@ export class WorkspaceRegistry {
       throw new WorkspaceError('CONFLICT', `Cannot delete ${projectId}: it is the last remaining project`);
     }
     for (const entry of this.#investigations.get(projectId)?.values() ?? []) this.#disposeEntry(entry);
+    this.#eventLog.remove(projectId);
     this.#investigations.delete(projectId);
     this.#projects.delete(projectId);
     this.#changed();
@@ -367,8 +376,10 @@ export class WorkspaceRegistry {
     }
     const title = input.title !== undefined ? requireText(input.title, 'title') : undefined;
     const runtime = entry.runtime;
+    // Any status change, archiving again included, counts as having seen the writes made while archived.
+    const { updatedWhileArchivedAt: _seen, ...rest } = runtime.meta;
     runtime.meta = {
-      ...runtime.meta,
+      ...(input.status !== undefined ? rest : runtime.meta),
       ...(title !== undefined ? { title } : {}),
       ...(input.status !== undefined ? { status: input.status } : {}),
       updatedAt: this.#now(),
@@ -377,10 +388,17 @@ export class WorkspaceRegistry {
     return runtime.meta;
   }
 
+  /** Every logged event of the investigation, oldest first. */
+  readHistory(projectId: string, investigationId: string): GraphEvent[] {
+    this.#requireEntry(projectId, investigationId);
+    return this.#eventLog.read(projectId, investigationId);
+  }
+
   /** Removes the investigation and disposes its broker (ending its SSE streams). */
   deleteInvestigation(projectId: string, investigationId: string): void {
     const entry = this.#requireEntry(projectId, investigationId);
     this.#disposeEntry(entry);
+    this.#eventLog.remove(projectId, investigationId);
     this.#investigations.get(projectId)!.delete(investigationId);
     this.#touchProject(projectId);
     this.#changed();
@@ -468,6 +486,20 @@ export class WorkspaceRegistry {
   }
 
   // ── Sessions ───────────────────────────────────────────────────────────
+
+  /**
+   * Replaces the herdr agents, keyed by conversation id. Summaries list the
+   * ones whose id matches an active session's `resume.sessionId`. Not
+   * persisted: the next poll rebuilds them.
+   */
+  setHerdrAgents(agents: ReadonlyMap<string, HerdrAgent>): void {
+    const same =
+      agents.size === this.#herdrAgents.size &&
+      [...agents].every(([id, agent]) => JSON.stringify(agent) === JSON.stringify(this.#herdrAgents.get(id)));
+    if (same) return;
+    this.#herdrAgents = agents;
+    this.#queueNotify();
+  }
 
   /** Marks `actor` as present on `runtime` without counting a write. */
   recordSessionActivity(runtime: InvestigationRuntime, actor?: ActorMeta): void {
@@ -582,6 +614,9 @@ export class WorkspaceRegistry {
       store = new GraphStore(restore ? { restoredGraph: restore.graph, initialSeq: restore.seq } : {});
       agent = new InvestigationAgent(store);
     }
+    // A new investigation starts at seq 0, so a log left under its id (e.g. by
+    // a state file that was set aside) belongs to something else.
+    if (!restore) this.#eventLog.remove(meta.projectId, meta.id);
     const runtime: InvestigationRuntime = {
       meta,
       store,
@@ -591,9 +626,16 @@ export class WorkspaceRegistry {
       sessions: new Map(),
     };
     const unsubscribe = store.subscribe((event) => {
+      this.#eventLog.append(runtime.meta.projectId, runtime.meta.id, event);
       // Downstream stale marks are side effects of the write that caused them.
       if (event.actor) this.#touchSession(runtime, event.actor, isStaleMarkEvent(event) ? 0 : 1);
-      runtime.meta = { ...runtime.meta, updatedAt: this.#now() };
+      // Every write from MCP, CLI, HTTP or the UI ends up here; an archived investigation stays archived but is flagged.
+      const now = this.#now();
+      runtime.meta = {
+        ...runtime.meta,
+        ...(runtime.meta.status === 'archived' ? { updatedWhileArchivedAt: now } : {}),
+        updatedAt: now,
+      };
       this.#changed();
     });
     return { runtime, unsubscribe };
@@ -689,6 +731,10 @@ export class WorkspaceRegistry {
         if (memo.resolution) continue;
         if (!agentTurnSince || memo.createdAt > agentTurnSince) agentTurnSince = memo.createdAt;
       }
+      const activeSessions = this.getActiveSessions(runtime);
+      const agents = [
+        ...new Set(activeSessions.flatMap((s) => (s.resume ? [this.#herdrAgents.get(s.resume.sessionId)] : []))),
+      ].filter((agent) => agent !== undefined);
       return {
         ...runtime.meta,
         nodeCount: nodes.length,
@@ -699,7 +745,8 @@ export class WorkspaceRegistry {
         ...(waitingOn.size > 0 ? { waitingOn: [...waitingOn].sort() } : {}),
         // Only once every request is answered: while one is open, the agent is rightly still waiting.
         ...(awaitingHumanCount === 0 && agentTurnSince ? { agentTurnSince } : {}),
-        activeSessions: this.getActiveSessions(runtime),
+        activeSessions,
+        ...(agents.length > 0 ? { agents } : {}),
         ...(runtime.scenarioController ? { isDemo: true } : {}),
       };
     });
@@ -711,11 +758,13 @@ export class WorkspaceRegistry {
     const sessionId = actor.sessionId.trim();
     const previous = runtime.sessions.get(sessionId);
     const label = actor.label ?? previous?.label;
+    const resume = actor.resume ?? previous?.resume;
     runtime.sessions.set(sessionId, {
       sessionId,
       ...(label !== undefined ? { label } : {}),
       lastSeenAt: this.#now(),
       writes: (previous?.writes ?? 0) + writes,
+      ...(resume ? { resume } : {}),
     });
     this.#pruneSessions(runtime);
   }

@@ -1,0 +1,103 @@
+import { Copy } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { useI18n } from '../i18n/I18nContext.tsx';
+
+export interface IdTarget {
+  projectId: string;
+  investigationId: string;
+  nodeId?: string;
+}
+
+/** The form users paste into chat to point an agent at an investigation or a node. */
+export function idsForChat({ projectId, investigationId, nodeId }: IdTarget): string {
+  const ids = `projectId: ${projectId}, investigationId: ${investigationId}`;
+  return nodeId ? `${ids}, nodeId: ${nodeId}` : ids;
+}
+
+/** Shows a popover menu at (x, y), kept inside the viewport once its size is known. */
+export function openMenuAt(menu: HTMLElement, x: number, y: number) {
+  menu.style.left = `${x}px`;
+  menu.style.top = `${y}px`;
+  menu.showPopover();
+  const rect = menu.getBoundingClientRect();
+  if (rect.right > window.innerWidth - 8) menu.style.left = `${Math.max(8, window.innerWidth - rect.width - 8)}px`;
+  if (rect.bottom > window.innerHeight - 8) menu.style.top = `${Math.max(8, y - rect.height)}px`;
+}
+
+const TOAST_EVENT = 'verigraph:toast';
+
+export function showToast(message: string) {
+  window.dispatchEvent(new CustomEvent<string>(TOAST_EVENT, { detail: message }));
+}
+
+/** Mount once. The live region stays in the DOM so screen readers announce each message. */
+export function ToastHost() {
+  const [toast, setToast] = useState<{ message: string; key: number } | null>(null);
+
+  useEffect(() => {
+    const onToast = (e: Event) => setToast({ message: (e as CustomEvent<string>).detail, key: Date.now() });
+    window.addEventListener(TOAST_EVENT, onToast);
+    return () => window.removeEventListener(TOAST_EVENT, onToast);
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 2000);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  return (
+    <div className="toast-region" role="status" aria-live="polite">
+      {toast && (
+        <div key={toast.key} className="toast">
+          <Copy className="icon-xs" aria-hidden />
+          {toast.message}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Copy items for a right-click menu: all the ids first, then the clicked
+ * item's own id, then its parent's. Each shows the exact text it copies.
+ */
+export function CopyIdsMenuItems({ target, onDone }: { target: IdTarget; onDone: () => void }) {
+  const { t } = useI18n();
+  const { projectId, investigationId, nodeId } = target;
+  const items = [
+    { label: t.workspace.copyAllIds, value: idsForChat(target), copied: t.workspace.copiedAllIds },
+    nodeId
+      ? { label: t.workspace.copyNodeId, value: nodeId, copied: t.workspace.copiedNodeId(nodeId) }
+      : [
+          { label: t.workspace.copyInvestigationId, value: investigationId, copied: t.workspace.copiedInvestigationId(investigationId) },
+          { label: t.workspace.copyProjectId, value: projectId, copied: t.workspace.copiedProjectId(projectId) },
+        ],
+  ].flat();
+
+  const copy = async (value: string, copied: string) => {
+    onDone();
+    try {
+      await navigator.clipboard.writeText(value);
+      showToast(copied);
+    } catch {
+      // Clipboard can be unavailable (insecure context); fail quietly.
+    }
+  };
+
+  return items.map(({ label, value, copied }) => (
+    <button
+      key={label}
+      type="button"
+      role="menuitem"
+      className="ws-inv-menu-item has-value"
+      onClick={() => void copy(value, copied)}
+    >
+      <Copy className="icon-xs" aria-hidden />
+      <span className="ws-inv-menu-text">
+        {label}
+        <span className="ws-inv-menu-value">{value}</span>
+      </span>
+    </button>
+  ));
+}

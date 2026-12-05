@@ -15,7 +15,7 @@ import {
   type NodeTypes,
   type OnNodesChange,
 } from '@xyflow/react';
-import { ArrowDown, ArrowRight, CircleHelp, Layers, LocateFixed, Map as MapIcon } from 'lucide-react';
+import { ArrowDown, ArrowRight, CircleHelp, Layers, LocateFixed, Map as MapIcon, Turtle } from 'lucide-react';
 import type { GraphEdge, GraphNode } from '../domain/types.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { useTheme } from '../theme/ThemeContext.tsx';
@@ -41,6 +41,7 @@ import {
   type DagNodeData,
   type EvidenceInteraction,
 } from './DagNode.tsx';
+import { CopyIdsMenuItems, openMenuAt } from './CopyIdsMenu.tsx';
 import { FitModeControl } from './FitModeControl.tsx';
 import { CANVAS_HOVER_DELAY_MS, NodePreviewPopover, usePreviewController } from './NodePreviewPopover.tsx';
 import {
@@ -116,8 +117,16 @@ interface DagCanvasProps {
   followLatest?: boolean;
   /** Shows the follow toggle in the canvas controls when given. */
   onFollowLatestChange?: (enabled: boolean) => void;
+  /** Slow mode; the toggle shows in the canvas controls when onSlowModeChange is given. */
+  slowMode?: boolean;
+  onSlowModeChange?: (enabled: boolean) => void;
+  /** Writes slow mode is holding back; a button under the toggle shows them all at once. */
+  backlog?: number;
+  onFlushBacklog?: () => void;
   /** Cards a streamed write added or changed, keyed by node id. */
   changeMarks?: ReadonlyMap<string, NonNullable<DagNodeData['change']>>;
+  /** The open investigation; right-clicking a card then offers to copy its ids. */
+  copyScope?: { projectId: string; investigationId: string } | null;
 }
 
 /** A layout result paired with the exact inputs it was computed for. */
@@ -150,7 +159,12 @@ export function DagCanvas({
   canvasHoverPreview = false,
   followLatest = false,
   onFollowLatestChange,
+  slowMode = false,
+  onSlowModeChange,
+  backlog = 0,
+  onFlushBacklog,
   changeMarks,
+  copyScope = null,
 }: DagCanvasProps) {
   const { fitView, setCenter, getZoom, setViewport } = useReactFlow();
   const updateNodeInternals = useUpdateNodeInternals();
@@ -524,6 +538,23 @@ export function DagCanvas({
     [canvasHoverPreview, openPreviewSoon],
   );
   const handleNodeMouseLeave = useCallback<NodeMouseHandler>(() => schedulePreviewClose(), [schedulePreviewClose]);
+  const nodeMenuRef = useRef<HTMLDivElement>(null);
+  const [menuNodeId, setMenuNodeId] = useState<string | null>(null);
+  const handleNodeContextMenu = useCallback<NodeMouseHandler>(
+    (event, node) => {
+      if (!copyScope) return;
+      event.preventDefault();
+      closePreview();
+      setMenuNodeId(node.id);
+      const { clientX, clientY } = event;
+      // Open after React renders the menu's items for this node, so its size is known.
+      requestAnimationFrame(() => {
+        if (nodeMenuRef.current) openMenuAt(nodeMenuRef.current, clientX, clientY);
+      });
+    },
+    [copyScope, closePreview],
+  );
+
   const handlePaneClick = useCallback(() => {
     closePreview();
     onSelect(null);
@@ -564,6 +595,7 @@ export function DagCanvas({
         nodeTypes={nodeTypes}
         onNodesChange={handleNodesChange}
         onNodeClick={handleNodeClick}
+        onNodeContextMenu={handleNodeContextMenu}
         onNodeMouseEnter={handleNodeMouseEnter}
         onNodeMouseLeave={handleNodeMouseLeave}
         onPaneClick={handlePaneClick}
@@ -582,6 +614,12 @@ export function DagCanvas({
           {/* Sits right under zoom out, where the built-in fit button used to be. */}
           <FitModeControl mode={fitMode} onPick={pickFitMode} />
           {onFollowLatestChange && <FollowLatestControlButton active={followLatest} onToggle={onFollowLatestChange} />}
+          {onSlowModeChange && <SlowModeControlButton active={slowMode} onToggle={onSlowModeChange} />}
+          {backlog > 0 && onFlushBacklog && (
+            <ControlButton onClick={onFlushBacklog} className="slow-backlog-btn" title={t.slowMode.flushTitle} aria-label={t.slowMode.flushTitle}>
+              {t.slowMode.backlog(backlog)}
+            </ControlButton>
+          )}
           {/* Layout direction sits with zoom and fit: all of them change how the graph is viewed. */}
           <ControlButton
             onClick={() => onDirectionChange(direction === 'RIGHT' ? 'DOWN' : 'RIGHT')}
@@ -589,7 +627,7 @@ export function DagCanvas({
             title={t.canvas.directionTitle(t.canvas.direction[direction])}
             aria-label={t.canvas.directionTitle(t.canvas.direction[direction])}
           >
-            {direction === 'RIGHT' ? <ArrowRight className="icon-xs" /> : <ArrowDown className="icon-xs" />}
+            {direction === 'RIGHT' ? <ArrowRight /> : <ArrowDown />}
             <span className="dir-toggle-label">{direction === 'RIGHT' ? 'LR' : 'TB'}</span>
           </ControlButton>
           <ControlButton
@@ -599,7 +637,7 @@ export function DagCanvas({
             aria-label={t.canvas.expandEvidence}
             aria-pressed={expandEvidence}
           >
-            <Layers className="icon-xs" />
+            <Layers />
           </ControlButton>
           <ControlButton
             onClick={() => setShowMiniMap((on) => !on)}
@@ -608,7 +646,7 @@ export function DagCanvas({
             aria-label={showMiniMap ? t.canvas.hideMiniMap : t.canvas.showMiniMap}
             aria-pressed={showMiniMap}
           >
-            <MapIcon className="icon-xs" />
+            <MapIcon />
           </ControlButton>
           <ControlButton
             onClick={() => setHelpOpen((on) => !on)}
@@ -619,7 +657,7 @@ export function DagCanvas({
             aria-controls={helpOpen ? helpId : undefined}
             aria-haspopup="dialog"
           >
-            <CircleHelp className="icon-xs" />
+            <CircleHelp />
           </ControlButton>
         </Controls>
         {showMiniMap && (
@@ -638,6 +676,22 @@ export function DagCanvas({
           />
         )}
       </ReactFlow>
+      {copyScope && (
+        <div
+          ref={nodeMenuRef}
+          className="ws-inv-menu"
+          role="menu"
+          aria-label={menuNodeId ? t.workspace.nodeMenu(menuNodeId) : undefined}
+          popover="auto"
+        >
+          {menuNodeId && (
+            <CopyIdsMenuItems
+              target={{ ...copyScope, nodeId: menuNodeId }}
+              onDone={() => nodeMenuRef.current?.hidePopover()}
+            />
+          )}
+        </div>
+      )}
       </EvidenceInteractionContext.Provider>
       </CanvasHoverContext.Provider>
 
@@ -690,7 +744,28 @@ export function FollowLatestControlButton({
       aria-label={t.follow.ariaLabel}
       aria-pressed={active}
     >
-      <LocateFixed className="icon-xs" />
+      <LocateFixed />
+    </ControlButton>
+  );
+}
+
+export function SlowModeControlButton({
+  active,
+  onToggle,
+}: {
+  active: boolean;
+  onToggle: (enabled: boolean) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <ControlButton
+      onClick={() => onToggle(!active)}
+      className={`slow-control-btn ${active ? 'is-active' : ''}`}
+      title={active ? t.slowMode.disableTitle : t.slowMode.enableTitle}
+      aria-label={t.slowMode.ariaLabel}
+      aria-pressed={active}
+    >
+      <Turtle />
     </ControlButton>
   );
 }

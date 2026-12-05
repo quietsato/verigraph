@@ -73,6 +73,15 @@
   color: var(--text-3);
 }
 
+/* Resolved is a filled disc, so it differs from the open circle of Active by shape, not just by its small check. */
+.inv-status-resolved circle {
+  fill: currentColor;
+}
+
+.inv-status-resolved path {
+  stroke: var(--bg-panel);
+}
+
 .inv-status-archived {
   color: var(--text-4);
 }
