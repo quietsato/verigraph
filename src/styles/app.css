@@ -6389,3 +6389,132 @@ body.is-resizing-panel .ws-sidebar {
     animation: none;
   }
 }
+
+/*
+ * Document Picture-in-Picture status card. These rules are copied into the
+ * PiP window together with the rest of this sheet.
+ */
+.header-icon-btn[aria-pressed='true'] {
+  color: var(--sig-sky-text);
+  background: color-mix(in srgb, var(--sig-sky) 14%, transparent);
+}
+
+.pip-hud {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 100%;
+  padding: 10px 12px 12px;
+  background: var(--bg-panel);
+  font-size: 0.8125rem;
+}
+
+.pip-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pip-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-0);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pip-sessions,
+.pip-counts,
+.pip-last-write {
+  color: var(--text-3);
+  font-size: 0.75rem;
+}
+
+.pip-progress {
+  display: grid;
+  gap: 4px;
+}
+
+.pip-progress .status-distribution {
+  margin-top: 0;
+}
+
+.pip-focus {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-left: 3px solid var(--text-3);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pip-focus:hover { background: var(--bg-hover); }
+.pip-focus.is-alert { border-left-color: var(--sig-rose); }
+.pip-focus.is-milestone { border-left-color: var(--sig-violet); }
+.pip-focus.is-latest { border-left-color: var(--sig-sky); }
+
+.pip-focus-reason {
+  color: var(--text-3);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.pip-focus.is-alert .pip-focus-reason { color: var(--sig-rose-text); }
+.pip-focus.is-milestone .pip-focus-reason { color: var(--sig-violet-text); }
+
+.pip-focus-meta,
+.pip-focus-evidence {
+  color: var(--text-2);
+  font-size: 0.75rem;
+}
+
+.pip-focus-title {
+  color: var(--text-0);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.pip-events {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pip-events button {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  padding: 3px 4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-2);
+  font-size: 0.75rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pip-events button:hover:not(:disabled) { background: var(--bg-hover); }
+
+.pip-events time {
+  flex: none;
+  color: var(--text-4);
+  font-family: var(--font-mono);
+}
+
+.pip-events span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

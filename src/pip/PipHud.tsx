@@ -1,0 +1,160 @@
+import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { ArrowUpRight } from 'lucide-react';
+import { isStaleMarkEvent, type GraphEvent } from '../domain/events';
+import { HYPOTHESIS_STATUSES, isNodeStale, nextActionStatus, type GraphNode, type HypothesisGraph } from '../domain/types';
+import type { EvidenceCounts, GraphStats } from '../graph/filter';
+import { summarizeEvent, formatEventTime } from '../components/eventSummary';
+import { useI18n } from '../i18n/I18nContext';
+import { formatRelativeTime } from '../i18n/relativeTime';
+import type { StreamConnection } from '../sse/useGraphStream';
+import { useTheme } from '../theme/ThemeContext';
+import { applyDocumentTheme } from '../theme/theme';
+import { pickFocusNode } from './focusNode';
+
+const TONE: Record<StreamConnection, string> = {
+  connected: 'ok',
+  connecting: 'warn',
+  reconnecting: 'warn',
+  disconnected: 'error',
+  local: 'ok',
+  static: 'off',
+};
+
+const RECENT_ROWS = 3;
+
+interface PipHudProps {
+  pipWindow: Window;
+  title: string;
+  graph: HypothesisGraph;
+  stats: GraphStats;
+  evidenceCounts: Record<string, EvidenceCounts>;
+  events: readonly GraphEvent[];
+  connection: StreamConnection;
+  sessionCount: number;
+  onJump: (nodeId: string) => void;
+}
+
+/** Newest write to the graph: the agent is likely stalled when this grows old. */
+function lastWriteAt(graph: HypothesisGraph): string | null {
+  let latest: string | null = null;
+  for (const n of Object.values(graph.nodes)) if (latest === null || n.updatedAt > latest) latest = n.updatedAt;
+  for (const e of Object.values(graph.edges)) if (latest === null || e.createdAt > latest) latest = e.createdAt;
+  return latest;
+}
+
+/**
+ * Glanceable status card rendered into the Document PiP window: is the
+ * investigation moving, where does it stand, and what deserves a look.
+ */
+export function PipHud({ pipWindow, title, graph, stats, evidenceCounts, events, connection, sessionCount, onJump }: PipHudProps) {
+  const { t, locale, content } = useI18n();
+  const { theme } = useTheme();
+
+  useEffect(() => applyDocumentTheme(theme, pipWindow.document), [theme, pipWindow]);
+  useEffect(() => {
+    pipWindow.document.title = title;
+  }, [title, pipWindow]);
+
+  // Timers of a background opener tab are throttled; the PiP window's are not.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = pipWindow.setInterval(() => setNow(Date.now()), 1000);
+    return () => pipWindow.clearInterval(id);
+  }, [pipWindow]);
+
+  const focus = useMemo(() => pickFocusNode(graph, sessionCount > 0), [graph, sessionCount]);
+  // Stale nodes leave the focus while the agent works, so keep them countable here.
+  const staleCount = Object.values(graph.nodes).filter(isNodeStale).length;
+  const lastWrite = lastWriteAt(graph);
+  const focusEvidence = focus?.node.kind === 'hypothesis' ? evidenceCounts[focus.node.id] : undefined;
+  const hypotheses = HYPOTHESIS_STATUSES.reduce((sum, s) => sum + stats.statuses[s], 0);
+  // A stale mark is a side effect of the write that caused it, as in follow-latest.
+  const recent = events.filter((e) => e.type !== 'snapshot' && !isStaleMarkEvent(e)).slice(0, RECENT_ROWS);
+
+  // A click inside PiP carries user activation to the opener, so it may take focus.
+  const jump = (id: string) => {
+    window.focus();
+    onJump(id);
+  };
+
+  return createPortal(
+    <div className="pip-hud">
+      <header className="pip-head">
+        <span className={`conn-dot tone-${TONE[connection]}`} title={t.stream.connection[connection]} aria-hidden />
+        <span className="pip-title" title={title}>
+          {title}
+        </span>
+        {sessionCount > 0 && <span className="pip-sessions">{t.sessions.count(sessionCount)}</span>}
+        <button type="button" className="header-icon-btn" title={t.pip.backToTab} aria-label={t.pip.backToTab} onClick={() => window.focus()}>
+          <ArrowUpRight size={14} strokeWidth={2} />
+        </button>
+      </header>
+
+      <section className="pip-progress">
+        <span className="status-distribution" role="img" aria-label={t.inspector.distribution}>
+          {HYPOTHESIS_STATUSES.map((s) =>
+            stats.statuses[s] > 0 ? (
+              <span key={s} className={`status-segment status-${s}`} style={{ flexGrow: stats.statuses[s] / hypotheses }} />
+            ) : null,
+          )}
+        </span>
+        <span className="pip-counts">
+          {HYPOTHESIS_STATUSES.filter((s) => stats.statuses[s] > 0)
+            .map((s) => `${t.status[s]} ${stats.statuses[s]}`)
+            .concat(staleCount > 0 ? [`${t.stale.badge} ${staleCount}`] : [])
+            .join(' · ')}
+        </span>
+        <span className="pip-last-write">
+          {lastWrite ? t.pip.lastWrite(formatRelativeTime(lastWrite, locale, Math.max(now, Date.parse(lastWrite)))) : t.pip.empty}
+        </span>
+      </section>
+
+      {focus && (
+        <button type="button" className={`pip-focus is-${focus.reason}`} onClick={() => jump(focus.node.id)}>
+          <span className="pip-focus-reason">{t.pip.reason[focus.reason]}</span>
+          <span className="pip-focus-meta">
+            <b>{focus.node.id}</b> · {kindLabel(focus.node, t)}
+            {statusLabel(focus.node, t) && ` · ${statusLabel(focus.node, t)}`}
+            {isNodeStale(focus.node) && ` · ${t.stale.badge}`}
+          </span>
+          <span className="pip-focus-title">{content(focus.node.title)}</span>
+          {focusEvidence && (
+            <span className="pip-focus-evidence">
+              +{focusEvidence.supports} / −{focusEvidence.refutes}
+            </span>
+          )}
+        </button>
+      )}
+
+      {recent.length > 0 && (
+        <ol className="pip-events" aria-label={t.pip.recent}>
+          {recent.map((e) => {
+            const { text, nodeId } = summarizeEvent(e, t, content);
+            return (
+              <li key={e.id}>
+                <button type="button" disabled={!nodeId} onClick={() => nodeId && jump(nodeId)}>
+                  <time>{formatEventTime(e.timestamp)}</time>
+                  <span>{text}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </div>,
+    pipWindow.document.body,
+  );
+}
+
+type Messages = ReturnType<typeof useI18n>['t'];
+
+function kindLabel(node: GraphNode, t: Messages): string {
+  return node.kind === 'hypothesis' && node.risk ? t.riskLabel : t.kind[node.kind];
+}
+
+function statusLabel(node: GraphNode, t: Messages): string | null {
+  if (node.kind === 'hypothesis') return t.status[node.status];
+  if (node.kind === 'next_action') return t.actionStatus[nextActionStatus(node)];
+  return null;
+}

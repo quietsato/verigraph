@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
-import { GitFork, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Settings } from 'lucide-react';
+import { GitFork, PanelLeftClose, PictureInPicture2, PanelLeftOpen, PanelRightClose, PanelRightOpen, Settings } from 'lucide-react';
 import { SCENARIO_INCIDENT } from './agent/scenarioRunner';
 import { SAMPLE_INCIDENT } from './data/sampleGraph';
 import type { GraphEvent } from './domain/events';
@@ -35,6 +35,8 @@ import { useWorkspaces } from './sse/useWorkspaces';
 import { readNodeFromSearch, withNodeInUrl } from './sse/workspaceTarget';
 import { ThemeToggle } from './theme/ThemeContext';
 import { usePanelLayout } from './layout/usePanelLayout';
+import { PipHud } from './pip/PipHud';
+import { usePipWindow } from './pip/usePipWindow';
 import {
   applyFontScale,
   clampFontScale,
@@ -175,6 +177,7 @@ function Workbench() {
   // Hidden nodes in the middle of a chain must not lift their visible descendants to the top row.
   const layoutLinks = useMemo(() => computeTransitiveLayoutEdges(graph, visibleIds), [graph, visibleIds]);
   const nodeCount = Object.keys(graph.nodes).length;
+  const pip = usePipWindow();
 
   // ── Auto-follow of the latest updated node ──
   const [followLatest, setFollowLatestState] = useState<boolean>(() => loadFollowLatest());
@@ -392,6 +395,18 @@ function Workbench() {
         />
         {live && investigation && <SessionPresence sessions={investigation.activeSessions} />}
         <span className="header-sep" aria-hidden />
+        {'documentPictureInPicture' in window && (
+          <button
+            type="button"
+            className={`header-icon-btn ${pip.pipWindow ? 'is-active' : ''}`}
+            aria-label={pip.pipWindow ? t.pip.close : t.pip.open}
+            title={pip.pipWindow ? t.pip.close : t.pip.open}
+            aria-pressed={pip.pipWindow !== null}
+            onClick={pip.toggle}
+          >
+            <PictureInPicture2 size={14} strokeWidth={2} />
+          </button>
+        )}
         <LanguageToggle />
         <ThemeToggle />
         <button
@@ -508,6 +523,20 @@ function Workbench() {
         </main>
       </NodeRefProvider>
       </CodeHighlightContext>
+
+      {pip.pipWindow && (
+        <PipHud
+          pipWindow={pip.pipWindow}
+          title={live ? (investigation ? content(investigation.title) : '') : content(incident.title)}
+          graph={displayGraph}
+          stats={stats}
+          evidenceCounts={evidenceCounts}
+          events={stream.recentEvents}
+          connection={connection}
+          sessionCount={live && investigation ? investigation.activeSessions.length : 0}
+          onJump={jumpToNode}
+        />
+      )}
 
       {settingsOpen && (
         <SettingsModal
