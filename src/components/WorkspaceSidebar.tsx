@@ -12,17 +12,15 @@ import {
 import {
   Archive,
   ArchiveRestore,
-  MessageSquareReply,
-  ArrowUpDown,
+  Check,
   ChevronRight,
   CircleCheck,
   Ellipsis,
-  FolderTree,
-  PanelLeftClose,
   Pencil,
   Pin,
   PinOff,
   Plus,
+  RefreshCw,
   RotateCcw,
   Trash2,
   X,
@@ -30,7 +28,7 @@ import {
 import type { InvestigationStatus, InvestigationSummary, ProjectSummary } from '../domain/workspace.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { CopyIdsMenuItems, openMenuAt } from './CopyIdsMenu.tsx';
-import { formatElapsed, formatRelativeTime } from '../i18n/relativeTime.ts';
+import { formatRelativeTime } from '../i18n/relativeTime.ts';
 import {
   loadPinnedInvestigations,
   loadWorkspaceGroupByProject,
@@ -47,6 +45,9 @@ import {
   type WorkspaceSortOrder,
 } from '../layout/workspaceSort.ts';
 import { HerdrAgentBadge } from './HerdrAgentBadge.tsx';
+import { waitingOn } from '../domain/waiting.ts';
+import { IconButton } from './IconButton.tsx';
+import { WaitPill, useMinuteClock } from './WaitPill.tsx';
 import { InlineRenameForm } from './InlineRenameForm.tsx';
 import { PanelResizeHandle } from './PanelResizeHandle.tsx';
 import type { WorkspacesResult } from '../sse/useWorkspaces.ts';
@@ -66,19 +67,111 @@ export function focusCurrentInvestigation(): void {
   });
 }
 
-/** Docks the sidebar beside the canvas, or lets it float over the canvas again. */
-export function SidebarPinToggle({ pinned, label, onToggle }: { pinned: boolean; label: string; onToggle: () => void }) {
+interface SidebarViewMenuProps {
+  sortOrder: WorkspaceSortOrder;
+  onSortChange: (order: WorkspaceSortOrder) => void;
+  groupByProject: boolean;
+  onToggleGroupByProject: () => void;
+  pinned: boolean;
+  /** Absent where the sidebar cannot be docked; the menu then leaves the item out. */
+  onTogglePin?: () => void;
+}
+
+/**
+ * View settings that are set once and rarely changed: sort order, grouping, and docking.
+ * They sit behind one "…" button so the header keeps room for its title.
+ */
+export function SidebarViewMenu({
+  sortOrder,
+  onSortChange,
+  groupByProject,
+  onToggleGroupByProject,
+  pinned,
+  onTogglePin,
+}: SidebarViewMenuProps) {
+  const { t } = useI18n();
+  const menuRef = useRef<HTMLDivElement>(null);
+  const menuId = useId();
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  const openMenu = (button: HTMLElement) => {
+    const menu = menuRef.current;
+    if (!menu) return;
+    const r = button.getBoundingClientRect();
+    menu.style.left = `${r.left}px`;
+    menu.style.top = `${r.bottom + 2}px`;
+    menu.showPopover();
+    const rect = menu.getBoundingClientRect();
+    if (rect.right > window.innerWidth - 8) menu.style.left = `${Math.max(8, window.innerWidth - rect.width - 8)}px`;
+  };
+  const runAndClose = (action: () => void) => () => {
+    menuRef.current?.hidePopover();
+    action();
+  };
+  const check = (on: boolean) => (on ? <Check className="icon-xs" aria-hidden /> : <span className="ws-menu-check-space" aria-hidden />);
+
   return (
-    <button
-      type="button"
-      className={`ws-icon-btn ws-pin-toggle ${pinned ? 'is-active' : ''}`}
-      aria-label={label}
-      title={label}
-      aria-pressed={pinned}
-      onClick={onToggle}
-    >
-      {pinned ? <PinOff /> : <Pin />}
-    </button>
+    <>
+      <IconButton
+        className="header-icon-btn"
+        label={t.workspace.viewOptions}
+        aria-haspopup="menu"
+        aria-controls={menuId}
+        aria-expanded={menuOpen}
+        onClick={(e) => (menuOpen ? menuRef.current?.hidePopover() : openMenu(e.currentTarget))}
+      >
+        <Ellipsis />
+      </IconButton>
+      <div
+        ref={menuRef}
+        id={menuId}
+        className="ws-inv-menu"
+        role="menu"
+        aria-label={t.workspace.viewOptions}
+        popover="auto"
+        onToggle={(e) => setMenuOpen(e.newState === 'open')}
+      >
+        <div className="ws-menu-label" role="presentation">
+          {t.workspace.sortLabel}
+        </div>
+        {WORKSPACE_SORT_ORDERS.map((order) => (
+          <button
+            key={order}
+            type="button"
+            role="menuitemradio"
+            aria-checked={order === sortOrder}
+            className="ws-inv-menu-item"
+            onClick={runAndClose(() => onSortChange(order))}
+          >
+            {check(order === sortOrder)}
+            {t.workspace.sortOrder[order]}
+          </button>
+        ))}
+        <div className="ws-menu-separator" role="separator" />
+        <button
+          type="button"
+          role="menuitemcheckbox"
+          aria-checked={groupByProject}
+          className="ws-inv-menu-item"
+          onClick={runAndClose(onToggleGroupByProject)}
+        >
+          {check(groupByProject)}
+          {t.workspace.groupByProject}
+        </button>
+        {onTogglePin && (
+          <button
+            type="button"
+            role="menuitemcheckbox"
+            aria-checked={pinned}
+            className="ws-inv-menu-item"
+            onClick={runAndClose(onTogglePin)}
+          >
+            {check(pinned)}
+            {t.layout.pinLeftSidebar}
+          </button>
+        )}
+      </div>
+    </>
   );
 }
 
@@ -193,6 +286,8 @@ export function WorkspaceSidebar({
       if (e.key !== 'Escape' || e.defaultPrevented) return;
       const target = e.target instanceof Element ? e.target : null;
       if (target?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return;
+      // An open menu in the sidebar takes this Escape for itself.
+      if (document.querySelector(`#${WORKSPACE_SIDEBAR_ID} [popover]:popover-open`)) return;
       onCollapse();
     };
     document.addEventListener('keydown', onKeyDown);
@@ -213,56 +308,23 @@ export function WorkspaceSidebar({
       <div className="ws-sidebar-inner">
         <div className="ws-sidebar-header">
           <h2 className="ws-sidebar-title">{groupByProject ? t.workspace.projects : t.workspace.investigations}</h2>
-          <label className="ws-sort-select" title={t.workspace.sortLabel}>
-            <ArrowUpDown className="icon-xs" aria-hidden />
-            <span className="visually-hidden">{t.workspace.sortLabel}</span>
-            <select value={sortOrder} onChange={(e) => handleSortChange(e.target.value as WorkspaceSortOrder)}>
-              {WORKSPACE_SORT_ORDERS.map((order) => (
-                <option key={order} value={order}>
-                  {t.workspace.sortOrder[order]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button
-            type="button"
-            className={`ws-icon-btn ws-group-toggle ${groupByProject ? 'is-active' : ''}`}
-            aria-label={t.workspace.groupByProject}
-            title={t.workspace.groupByProject}
-            aria-pressed={groupByProject}
-            onClick={toggleGroupByProject}
-          >
-            <FolderTree />
-          </button>
-          <button
-            type="button"
-            className={`ws-icon-btn ${creatingProject ? 'is-active' : ''}`}
-            aria-label={t.workspace.newProject}
-            title={t.workspace.newProject}
+          <IconButton
+            className="header-icon-btn"
+            label={t.workspace.newProject}
             aria-pressed={creatingProject}
             disabled={!snapshot}
             onClick={() => setCreatingProject((v) => !v)}
           >
             <Plus />
-          </button>
-          {onTogglePin && (
-            <SidebarPinToggle
-              pinned={pinned}
-              label={pinned ? t.layout.unpinLeftSidebar : t.layout.pinLeftSidebar}
-              onToggle={onTogglePin}
-            />
-          )}
-          <button
-            type="button"
-            className="ws-icon-btn"
-            aria-label={t.layout.closeLeftSidebar}
-            title={t.layout.closeLeftSidebar}
-            aria-controls={WORKSPACE_SIDEBAR_ID}
-            aria-expanded={open}
-            onClick={onCollapse}
-          >
-            <PanelLeftClose strokeWidth={2} />
-          </button>
+          </IconButton>
+          <SidebarViewMenu
+            sortOrder={sortOrder}
+            onSortChange={handleSortChange}
+            groupByProject={groupByProject}
+            onToggleGroupByProject={toggleGroupByProject}
+            pinned={pinned}
+            onTogglePin={onTogglePin}
+          />
         </div>
 
         {creatingProject && (
@@ -335,6 +397,7 @@ export function WorkspaceSidebar({
               <ul className="ws-tree-investigations ws-tree-flat">{flatLive.map(renderFlat)}</ul>
               <ArchivedSection
                 count={flatArchived.length}
+                updated={flatArchived.filter((e) => e.investigation.updatedWhileArchivedAt).length}
                 open={flatArchived.some(
                   (e) => e.project.id === project?.id && e.investigation.id === investigation?.id,
                 )}
@@ -377,11 +440,14 @@ function splitArchived<T>(items: readonly T[], investigationOf: (item: T) => Inv
 
 function ArchivedSection({
   count,
+  updated,
   open,
   flat = false,
   children,
 }: {
   count: number;
+  /** Archived investigations written to since they were archived. */
+  updated: number;
   open: boolean;
   flat?: boolean;
   children: ReactNode;
@@ -393,38 +459,29 @@ function ArchivedSection({
       <summary className="ws-archived-summary">
         <ChevronRight className="ws-tree-chevron icon-xs" aria-hidden />
         {t.workspace.archivedInvestigations(count)}
+        {updated > 0 && (
+          <span className="ws-archived-updated" title={t.workspace.archivedUpdatedCount(updated)}>
+            <RefreshCw className="icon-xs" strokeWidth={2.5} aria-hidden />
+            {updated}
+            <span className="visually-hidden">{t.workspace.archivedUpdatedCount(updated)}</span>
+          </span>
+        )}
       </summary>
       <ul className={`ws-tree-investigations${flat ? ' ws-tree-flat' : ''}`}>{children}</ul>
     </details>
   );
 }
 
-/** Earliest `agentTurnSince` among the project's non-archived investigations: the longest the agent has left answers unpicked. */
-function projectAgentTurnSince(project: ProjectSummary): string | undefined {
-  let oldest: string | undefined;
+/** Earliest start of an agent's turn and of a stall among the project's investigations: the longest each has gone on. */
+function projectOldestWaits(project: ProjectSummary, now: number): { agent?: string; stalled?: string } {
+  const oldest: { agent?: string; stalled?: string } = {};
   for (const inv of project.investigations) {
-    if (inv.status === 'archived' || !inv.agentTurnSince) continue;
-    if (!oldest || inv.agentTurnSince < oldest) oldest = inv.agentTurnSince;
+    const waiting = waitingOn(inv, now);
+    if (!waiting || waiting.kind === 'human') continue;
+    const current = oldest[waiting.kind];
+    if (!current || waiting.since < current) oldest[waiting.kind] = waiting.since;
   }
   return oldest;
-}
-
-/** "Agent's turn 12 min", re-rendered every minute so the time keeps growing while nobody picks the answers up. */
-function AgentTurnPill({ since, compact = false, iconOnly = false }: { since: string; compact?: boolean; iconOnly?: boolean }) {
-  const { t, locale } = useI18n();
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(id);
-  }, []);
-  const elapsed = formatElapsed(since, locale, now);
-  const label = t.awaitingHuman.agentTurnFor(elapsed);
-  return (
-    <span className={`ws-agent-turn-pill${iconOnly ? ' is-icon-only' : ''}`} title={`${label} · ${new Date(since).toLocaleString(locale)}`}>
-      <MessageSquareReply className="icon-xs" strokeWidth={2.5} aria-hidden />
-      {iconOnly ? <span className="visually-hidden">{label}</span> : compact ? <span aria-label={label}>{elapsed}</span> : label}
-    </span>
-  );
 }
 
 /** Key of a pinned investigation in localStorage. Ids cannot contain `/`, so it is unambiguous. */
@@ -451,22 +508,28 @@ function Inbox({
   onSelect: (projectId: string, investigationId: string) => void;
 }) {
   const { t, content } = useI18n();
+  const now = useMinuteClock();
   const yourTurn: InboxEntry[] = [];
   const agentTurn: InboxEntry[] = [];
+  const stalled: (InboxEntry & { since: string })[] = [];
   const pinned = new Map<string, InboxEntry>();
   for (const project of projects) {
     for (const investigation of project.investigations) {
       if (investigation.status === 'archived') continue;
       if ((investigation.awaitingHumanCount ?? 0) > 0) yourTurn.push({ project, investigation });
       if (investigation.agentTurnSince) agentTurn.push({ project, investigation });
+      const waiting = waitingOn(investigation, now);
+      if (waiting?.kind === 'stalled') stalled.push({ project, investigation, since: waiting.since });
       const key = investigationKey(project.id, investigation.id);
       if (pinnedKeys.includes(key)) pinned.set(key, { project, investigation });
     }
   }
   agentTurn.sort((a, b) => a.investigation.agentTurnSince!.localeCompare(b.investigation.agentTurnSince!));
+  stalled.sort((a, b) => a.since.localeCompare(b.since));
+  const stalledSince = new Map(stalled.map((e) => [e.investigation, e.since]));
   // Pin order, not tree order: the user decides what comes first.
   const pinnedEntries = pinnedKeys.flatMap((key) => pinned.get(key) ?? []);
-  if (yourTurn.length === 0 && agentTurn.length === 0 && pinnedEntries.length === 0) return null;
+  if (yourTurn.length === 0 && agentTurn.length === 0 && stalled.length === 0 && pinnedEntries.length === 0) return null;
 
   const section = (title: string, entries: InboxEntry[], badge: (inv: InvestigationSummary) => ReactNode) =>
     entries.length > 0 && (
@@ -508,7 +571,13 @@ function Inbox({
       {section(t.awaitingHuman.answeredSectionTitle, agentTurn, (inv) => (
         <>
           <HerdrAgentBadge investigation={inv} />
-          <AgentTurnPill since={inv.agentTurnSince!} compact />
+          <WaitPill kind="agent" since={inv.agentTurnSince!} now={now} compact />
+        </>
+      ))}
+      {section(t.awaitingHuman.stalledSectionTitle, stalled, (inv) => (
+        <>
+          <HerdrAgentBadge investigation={inv} />
+          <WaitPill kind="stalled" since={stalledSince.get(inv)!} now={now} compact />
         </>
       ))}
       {section(t.workspace.pinnedSection, pinnedEntries, () => null)}
@@ -542,7 +611,8 @@ function ProjectNode({
   const [renaming, setRenaming] = useState(false);
   const listId = `ws-tree-project-${project.id}`;
   const updatedRelative = formatRelativeTime(projectDagUpdatedAt(project), locale);
-  const agentTurnSince = projectAgentTurnSince(project);
+  const now = useMinuteClock();
+  const oldestWaits = projectOldestWaits(project, now);
   const awaitingHumanCount = projectAwaitingHumanCount(project);
   const [live, archived] = splitArchived(project.investigations, (inv) => inv);
   const renderInvestigation = (inv: InvestigationSummary) => (
@@ -601,7 +671,8 @@ function ProjectNode({
                 {awaitingHumanCount}
               </span>
             )}
-            {agentTurnSince && <AgentTurnPill since={agentTurnSince} iconOnly />}
+            {oldestWaits.agent && <WaitPill kind="agent" since={oldestWaits.agent} now={now} iconOnly />}
+            {oldestWaits.stalled && <WaitPill kind="stalled" since={oldestWaits.stalled} now={now} iconOnly />}
             <span className="ws-tree-count">{project.investigations.length}</span>
           </button>
           <button
@@ -646,7 +717,10 @@ function ProjectNode({
           ) : (
             <>
               <ul className="ws-tree-investigations">{live.map(renderInvestigation)}</ul>
-              <ArchivedSection count={archived.length} open={archived.some((inv) => inv.id === currentInvestigationId)}>
+              <ArchivedSection
+                count={archived.length}
+                updated={archived.filter((inv) => inv.updatedWhileArchivedAt).length}
+                open={archived.some((inv) => inv.id === currentInvestigationId)}>
                 {archived.map(renderInvestigation)}
               </ArchivedSection>
             </>
@@ -702,12 +776,18 @@ function InvestigationNode({
   const menuId = useId();
   const sessions = investigation.activeSessions.length;
   const awaiting = investigation.awaitingHumanCount ?? 0;
+  const now = useMinuteClock();
+  const waiting = waitingOn(investigation, now);
   const statusLabel = t.workspace.status[investigation.status];
   const archived = investigation.status === 'archived';
   const resolved = investigation.status === 'resolved';
   const toggleLabel = t.workspace.changeStatus(t.workspace.status[resolved ? 'active' : 'resolved']);
   const archiveLabel = archived ? t.workspace.unarchive : t.workspace.archive;
   const updatedRelative = formatRelativeTime(investigation.updatedAt, locale);
+  const updatedWhileArchived =
+    archived && investigation.updatedWhileArchivedAt
+      ? t.workspace.updatedWhileArchived(formatRelativeTime(investigation.updatedWhileArchivedAt, locale))
+      : null;
   // Node count, update time and the rest live in the tooltip so each row stays one line; only the waiting badges stay visible.
   const tooltip = [
     `${projectName ? `${projectName} / ` : ''}${title}`,
@@ -715,6 +795,7 @@ function InvestigationNode({
     investigation.isDemo ? t.workspace.demo : null,
     t.workspace.nodeCount(investigation.nodeCount),
     t.workspace.lastDagUpdate(updatedRelative),
+    updatedWhileArchived,
     sessions > 0 ? t.sessions.count(sessions) : null,
   ]
     .filter(Boolean)
@@ -770,13 +851,20 @@ function InvestigationNode({
           <span className="ws-tree-inv-title">{title}</span>
         </span>
         <span className="visually-hidden">{statusLabel}</span>
+        {updatedWhileArchived && (
+          <span className="ws-archived-updated" aria-label={updatedWhileArchived}>
+            <RefreshCw className="icon-xs" strokeWidth={2.5} aria-hidden />
+          </span>
+        )}
         {awaiting > 0 && (
           <span className="ws-awaiting-pill" aria-label={t.awaitingHuman.count(awaiting)}>
             {awaiting}
           </span>
         )}
         <HerdrAgentBadge investigation={investigation} />
-        {investigation.agentTurnSince && <AgentTurnPill since={investigation.agentTurnSince} compact />}
+        {(waiting?.kind === 'agent' || waiting?.kind === 'stalled') && (
+          <WaitPill kind={waiting.kind} since={waiting.since} now={now} compact />
+        )}
       </button>
       <button
         type="button"

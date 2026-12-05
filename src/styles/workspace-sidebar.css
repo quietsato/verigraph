@@ -60,10 +60,6 @@ body.is-resizing-panel .ws-sidebar {
   background: transparent;
 }
 
-.ws-pin-toggle.is-active {
-  color: var(--text-0);
-}
-
 /* Fixed inner width keeps text from reflowing while the sidebar animates. */
 .ws-sidebar-inner {
   display: flex;
@@ -76,46 +72,35 @@ body.is-resizing-panel .ws-sidebar {
   white-space: normal;
 }
 
-.ws-sort-select {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  min-height: 22px;
-  padding: 0 5px;
-  font-size: 0.8125rem;
-  color: var(--text-2);
-  background: var(--tint);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
+/* Section label, separator and the check column of the sidebar's "…" view menu. */
+.ws-menu-label {
+  padding: 6px 8px 2px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-3);
 }
 
-.ws-sort-select select {
-  appearance: none;
-  background: transparent;
-  border: 0;
-  padding: 0;
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
-  outline: none;
+.ws-menu-separator {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--line);
 }
 
-.ws-sort-select:hover,
-.ws-sort-select:focus-within {
+.ws-menu-check-space {
+  flex: none;
+  width: var(--icon-xs);
+}
+
+/* Pressed toggles here stay neutral; the sky tint on `.header-icon-btn` is for the PiP button. */
+.ws-sidebar-header .header-icon-btn[aria-pressed='true'],
+.ws-sidebar-header .header-icon-btn[aria-expanded='true'] {
   color: var(--text-0);
-  border-color: var(--line-strong);
+  background: var(--bg-active);
 }
 
-.ws-group-toggle {
-  width: 22px;
-  height: 22px;
-  border: 1px solid transparent;
-}
-
-.ws-group-toggle.is-active {
-  color: var(--text-0);
-  background: var(--tint-strong);
-  border-color: var(--line-strong);
+.ws-sidebar-header .header-icon-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 .ws-inv-project {
@@ -602,6 +587,22 @@ body.is-resizing-panel .ws-sidebar {
 
 .ws-archived-summary::-webkit-details-marker {
   display: none;
+}
+
+/* Amber like the outdated pill on nodes: something changed after the user put it away. */
+.ws-archived-updated {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  padding: 1px 5px;
+  font-size: 0.75rem;
+  font-weight: 650;
+  line-height: 1.2;
+  color: var(--sig-amber-text);
+  background: color-mix(in srgb, var(--sig-amber) 11%, transparent);
+  border: 1px solid color-mix(in srgb, var(--sig-amber) 34%, transparent);
+  border-radius: var(--radius-pill);
 }
 
 .ws-archived[open] > .ws-archived-summary .ws-tree-chevron {

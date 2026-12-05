@@ -27,7 +27,7 @@ describe('server modules on plain Node', () => {
       seen.add(file);
       for (const [, spec] of readFileSync(file, 'utf8').matchAll(/^\s*(?:import|export)\s[^'"]*?from\s+'([^']+)'/gm)) {
         if (spec!.startsWith('.')) visit(path.resolve(path.dirname(file), spec!));
-        else expect(spec, `${path.relative(repo, file)} imports a package`).toMatch(/^(node:|zod$)/);
+        else expect(spec, `${path.relative(repo, file)} imports a package`).toMatch(/^(node:|zod$|@modelcontextprotocol\/(server|node)$)/);
       }
     };
     visit(path.join(serverDir, 'main.ts'));

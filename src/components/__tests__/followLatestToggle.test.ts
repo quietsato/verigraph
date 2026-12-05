@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { I18nProvider } from '../../i18n/I18nContext.tsx';
 import { MESSAGES } from '../../i18n/messages.ts';
-import { FollowLatestControlButton } from '../DagCanvas.tsx';
+import { FollowLatestControlButton, SlowModeControlButton } from '../DagCanvas.tsx';
 import { FollowLatestSettingRow } from '../SettingsModal.tsx';
 import { SourceControl } from '../StreamBar.tsx';
 
@@ -12,39 +12,13 @@ const render = (element: ReactElement, locale: 'ja' | 'en' = 'ja') =>
 
 const noop = () => {};
 
-const header = (followLatest: boolean, locale: 'ja' | 'en' = 'ja') =>
-  render(
-    createElement(SourceControl, {
-      connection: 'connected',
-      status: null,
-      error: null,
-      version: 1,
-      lastSeq: 1,
-      followLatest,
-      onFollowLatestChange: noop,
-    }),
-    locale,
-  );
-
 /** The `<button …>` opening tag carrying `className`. */
 const buttonTag = (html: string, className: string) => new RegExp(`<button[^>]*class="${className}[^"]*"[^>]*>`).exec(html)?.[0];
 
-describe('follow latest toggle in the header', () => {
-  it('shows a pressed pill with the Japanese label when on', () => {
-    const html = header(true);
-    const tag = buttonTag(html, 'follow-toggle');
-    expect(tag).toContain('is-active');
-    expect(tag).toContain('aria-pressed="true"');
-    expect(tag).toContain('aria-label="直近更新ノードを自動追従"');
-    expect(html).toContain('>自動追従</span>');
-  });
-
-  it('is unpressed when off and uses English in the English locale', () => {
-    const tag = buttonTag(header(false, 'en'), 'follow-toggle');
-    expect(tag).not.toContain('is-active');
-    expect(tag).toContain('aria-pressed="false"');
-    expect(tag).toContain('aria-label="Auto-follow the latest updated node"');
-    expect(header(false, 'en')).toContain('>Follow</span>');
+describe('header', () => {
+  it('keeps only the connection state, the toggles live in the canvas controls', () => {
+    const html = render(createElement(SourceControl, { connection: 'connected', status: null, error: null, version: 1, lastSeq: 1 }));
+    expect(html).not.toContain('<button');
   });
 });
 
@@ -61,6 +35,19 @@ describe('follow latest toggle in the canvas controls', () => {
     expect(off).not.toContain('is-active');
     expect(off).toContain('aria-pressed="false"');
     expect(off).toContain('aria-label="Auto-follow the latest updated node"');
+  });
+});
+
+describe('slow mode toggle in the canvas controls', () => {
+  it('reflects the state through aria-pressed and is-active', () => {
+    const on = buttonTag(render(createElement(SlowModeControlButton, { active: true, onToggle: noop })), '[^"]*slow-control-btn');
+    expect(on).toContain('is-active');
+    expect(on).toContain('aria-pressed="true"');
+    expect(on).toContain(`title="${MESSAGES.ja.slowMode.disableTitle}"`);
+    const off = buttonTag(render(createElement(SlowModeControlButton, { active: false, onToggle: noop }), 'en'), '[^"]*slow-control-btn');
+    expect(off).not.toContain('is-active');
+    expect(off).toContain('aria-pressed="false"');
+    expect(off).toContain(`aria-label="${MESSAGES.en.slowMode.ariaLabel}"`);
   });
 });
 

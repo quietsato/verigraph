@@ -448,12 +448,6 @@ function Workbench() {
           error={error}
           version={graph.version}
           lastSeq={stream.lastSeq}
-          followLatest={followLatest}
-          onFollowLatestChange={setFollowLatest}
-          slowMode={slowMode}
-          onSlowModeChange={setSlowMode}
-          backlog={backlog}
-          onFlushBacklog={flushBacklog}
         />
         {investigation && <SessionPresence sessions={investigation.activeSessions} />}
         <span className="header-sep" aria-hidden />
@@ -526,6 +520,10 @@ function Workbench() {
               canvasHoverPreview={canvasHoverPreview}
               followLatest={followLatest}
               onFollowLatestChange={setFollowLatest}
+              slowMode={slowMode}
+              onSlowModeChange={setSlowMode}
+              backlog={backlog}
+              onFlushBacklog={flushBacklog}
               changeMarks={changeMarks}
               copyScope={streamTarget}
             />
@@ -578,6 +576,13 @@ function Workbench() {
             onResetHeight={panels.resetPanelHeight}
             floatRect={panels.floatRect}
             onFloatRectChange={panels.setFloatRect}
+            detailsSplit={panels.detailsSplit}
+            onDetailsSplitChange={panels.setDetailsSplit}
+            onResetDetailsSplit={panels.resetDetailsSplit}
+            detailsLayout={panels.detailsLayout}
+            onDetailsLayoutChange={panels.setDetailsLayout}
+            detailsTab={panels.detailsTab}
+            onDetailsTabChange={panels.setDetailsTab}
             {...(investigation
               ? {
                   investigationTitle: content(investigation.title),
@@ -601,6 +606,9 @@ function Workbench() {
           connection={connection}
           sessionCount={investigation ? investigation.activeSessions.length : 0}
           onJump={jumpToNode}
+          projects={workspaces.snapshot?.projects ?? []}
+          target={workspaces.target}
+          onSelect={workspaces.actions.select}
         />
       )}
 

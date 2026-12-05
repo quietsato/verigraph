@@ -15,7 +15,7 @@ import {
   type NodeTypes,
   type OnNodesChange,
 } from '@xyflow/react';
-import { ArrowDown, ArrowRight, CircleHelp, Layers, LocateFixed, Map as MapIcon } from 'lucide-react';
+import { ArrowDown, ArrowRight, CircleHelp, Layers, LocateFixed, Map as MapIcon, Turtle } from 'lucide-react';
 import type { GraphEdge, GraphNode } from '../domain/types.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { useTheme } from '../theme/ThemeContext.tsx';
@@ -117,6 +117,12 @@ interface DagCanvasProps {
   followLatest?: boolean;
   /** Shows the follow toggle in the canvas controls when given. */
   onFollowLatestChange?: (enabled: boolean) => void;
+  /** Slow mode; the toggle shows in the canvas controls when onSlowModeChange is given. */
+  slowMode?: boolean;
+  onSlowModeChange?: (enabled: boolean) => void;
+  /** Writes slow mode is holding back; a button under the toggle shows them all at once. */
+  backlog?: number;
+  onFlushBacklog?: () => void;
   /** Cards a streamed write added or changed, keyed by node id. */
   changeMarks?: ReadonlyMap<string, NonNullable<DagNodeData['change']>>;
   /** The open investigation; right-clicking a card then offers to copy its ids. */
@@ -153,6 +159,10 @@ export function DagCanvas({
   canvasHoverPreview = false,
   followLatest = false,
   onFollowLatestChange,
+  slowMode = false,
+  onSlowModeChange,
+  backlog = 0,
+  onFlushBacklog,
   changeMarks,
   copyScope = null,
 }: DagCanvasProps) {
@@ -604,6 +614,12 @@ export function DagCanvas({
           {/* Sits right under zoom out, where the built-in fit button used to be. */}
           <FitModeControl mode={fitMode} onPick={pickFitMode} />
           {onFollowLatestChange && <FollowLatestControlButton active={followLatest} onToggle={onFollowLatestChange} />}
+          {onSlowModeChange && <SlowModeControlButton active={slowMode} onToggle={onSlowModeChange} />}
+          {backlog > 0 && onFlushBacklog && (
+            <ControlButton onClick={onFlushBacklog} className="slow-backlog-btn" title={t.slowMode.flushTitle} aria-label={t.slowMode.flushTitle}>
+              {t.slowMode.backlog(backlog)}
+            </ControlButton>
+          )}
           {/* Layout direction sits with zoom and fit: all of them change how the graph is viewed. */}
           <ControlButton
             onClick={() => onDirectionChange(direction === 'RIGHT' ? 'DOWN' : 'RIGHT')}
@@ -611,7 +627,7 @@ export function DagCanvas({
             title={t.canvas.directionTitle(t.canvas.direction[direction])}
             aria-label={t.canvas.directionTitle(t.canvas.direction[direction])}
           >
-            {direction === 'RIGHT' ? <ArrowRight className="icon-xs" /> : <ArrowDown className="icon-xs" />}
+            {direction === 'RIGHT' ? <ArrowRight /> : <ArrowDown />}
             <span className="dir-toggle-label">{direction === 'RIGHT' ? 'LR' : 'TB'}</span>
           </ControlButton>
           <ControlButton
@@ -621,7 +637,7 @@ export function DagCanvas({
             aria-label={t.canvas.expandEvidence}
             aria-pressed={expandEvidence}
           >
-            <Layers className="icon-xs" />
+            <Layers />
           </ControlButton>
           <ControlButton
             onClick={() => setShowMiniMap((on) => !on)}
@@ -630,7 +646,7 @@ export function DagCanvas({
             aria-label={showMiniMap ? t.canvas.hideMiniMap : t.canvas.showMiniMap}
             aria-pressed={showMiniMap}
           >
-            <MapIcon className="icon-xs" />
+            <MapIcon />
           </ControlButton>
           <ControlButton
             onClick={() => setHelpOpen((on) => !on)}
@@ -641,7 +657,7 @@ export function DagCanvas({
             aria-controls={helpOpen ? helpId : undefined}
             aria-haspopup="dialog"
           >
-            <CircleHelp className="icon-xs" />
+            <CircleHelp />
           </ControlButton>
         </Controls>
         {showMiniMap && (
@@ -728,7 +744,28 @@ export function FollowLatestControlButton({
       aria-label={t.follow.ariaLabel}
       aria-pressed={active}
     >
-      <LocateFixed className="icon-xs" />
+      <LocateFixed />
+    </ControlButton>
+  );
+}
+
+export function SlowModeControlButton({
+  active,
+  onToggle,
+}: {
+  active: boolean;
+  onToggle: (enabled: boolean) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <ControlButton
+      onClick={() => onToggle(!active)}
+      className={`slow-control-btn ${active ? 'is-active' : ''}`}
+      title={active ? t.slowMode.disableTitle : t.slowMode.enableTitle}
+      aria-label={t.slowMode.ariaLabel}
+      aria-pressed={active}
+    >
+      <Turtle />
     </ControlButton>
   );
 }

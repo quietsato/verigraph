@@ -144,13 +144,13 @@
   transition: width 240ms ease;
 }
 
+/* Ghost like the header's icon buttons: no frame, only the chosen language is filled. */
 .lang-toggle {
   display: inline-flex;
   flex: none;
-  padding: 2px;
-  background: var(--bg-recessed);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
+  align-items: center;
+  min-height: var(--control-h-sm);
+  padding: 0 2px;
 }
 
 .lang-toggle button {
@@ -171,6 +171,7 @@
 
 .lang-toggle button:hover {
   color: var(--text-1);
+  background: var(--bg-hover);
 }
 
 .lang-toggle button.is-on {

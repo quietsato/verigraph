@@ -40,7 +40,7 @@ export function FitModeControl({ mode, onPick }: FitModeControlProps) {
         aria-label={t.canvas.fitModeTitle[mode]}
         onClick={() => onPick(mode)}
       >
-        <MainIcon className="icon-xs" aria-hidden="true" />
+        <MainIcon aria-hidden="true" />
       </button>
       <div className="fit-control-flyout" role="group" aria-label={t.canvas.fitModesLabel}>
         {FIT_MODES.filter((m) => m !== mode).map((m) => {
