@@ -368,8 +368,10 @@ export class WorkspaceRegistry {
     }
     const title = input.title !== undefined ? requireText(input.title, 'title') : undefined;
     const runtime = entry.runtime;
+    // Any status change, archiving again included, counts as having seen the writes made while archived.
+    const { updatedWhileArchivedAt: _seen, ...rest } = runtime.meta;
     runtime.meta = {
-      ...runtime.meta,
+      ...(input.status !== undefined ? rest : runtime.meta),
       ...(title !== undefined ? { title } : {}),
       ...(input.status !== undefined ? { status: input.status } : {}),
       updatedAt: this.#now(),
@@ -538,7 +540,13 @@ export class WorkspaceRegistry {
     const unsubscribe = store.subscribe((event) => {
       // Downstream stale marks are side effects of the write that caused them.
       if (event.actor) this.#touchSession(runtime, event.actor, isStaleMarkEvent(event) ? 0 : 1);
-      runtime.meta = { ...runtime.meta, updatedAt: this.#now() };
+      // Every write from MCP, CLI, HTTP or the UI ends up here; an archived investigation stays archived but is flagged.
+      const now = this.#now();
+      runtime.meta = {
+        ...runtime.meta,
+        ...(runtime.meta.status === 'archived' ? { updatedWhileArchivedAt: now } : {}),
+        updatedAt: now,
+      };
       this.#changed();
     });
     return { runtime, unsubscribe };

@@ -76,6 +76,8 @@ export interface Messages {
     archive: string;
     unarchive: string;
     archivedInvestigations: (count: number) => string;
+    updatedWhileArchived: (relative: string) => string;
+    archivedUpdatedCount: (count: number) => string;
     demo: string;
     newInvestigationIn: (project: string) => string;
     expandProject: (name: string) => string;
@@ -552,6 +554,8 @@ const en: Messages = {
     archive: 'Archive',
     unarchive: 'Unarchive',
     archivedInvestigations: (count) => `Archived (${count})`,
+    updatedWhileArchived: (relative) => `Updated while archived ${relative}`,
+    archivedUpdatedCount: (count) => `${count} updated while archived`,
     demo: 'Demo',
     newInvestigationIn: (project) => `New investigation in “${project}”`,
     expandProject: (name) => `Expand project “${name}”`,
@@ -1024,6 +1028,8 @@ const ja: Messages = {
     archive: 'アーカイブ',
     unarchive: 'アーカイブを解除',
     archivedInvestigations: (count) => `アーカイブ済み (${count})`,
+    updatedWhileArchived: (relative) => `アーカイブ後に更新 ${relative}`,
+    archivedUpdatedCount: (count) => `アーカイブ後に更新された調査 ${count} 件`,
     demo: 'デモ',
     newInvestigationIn: (project) => `「${project}」に調査を追加`,
     expandProject: (name) => `プロジェクト「${name}」を展開`,

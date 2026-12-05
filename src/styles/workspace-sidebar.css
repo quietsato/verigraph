@@ -536,6 +536,22 @@ body.is-resizing-panel .ws-sidebar {
   display: none;
 }
 
+/* Amber like the outdated pill on nodes: something changed after the user put it away. */
+.ws-archived-updated {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  padding: 1px 5px;
+  font-size: 0.75rem;
+  font-weight: 650;
+  line-height: 1.2;
+  color: var(--sig-amber-text);
+  background: color-mix(in srgb, var(--sig-amber) 11%, transparent);
+  border: 1px solid color-mix(in srgb, var(--sig-amber) 34%, transparent);
+  border-radius: var(--radius-pill);
+}
+
 .ws-archived[open] > .ws-archived-summary .ws-tree-chevron {
   transform: rotate(90deg);
 }

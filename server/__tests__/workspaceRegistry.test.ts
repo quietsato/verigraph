@@ -323,6 +323,41 @@ describe('WorkspaceRegistry', () => {
     expect(disposed).toBe(true);
   });
 
+  it('flags writes to an archived investigation without un-archiving it, and not on a read', async () => {
+    const clock = manualClock();
+    const registry = createRegistry({ now: clock.now });
+    const inv = registry.createInvestigation(DEFAULT_PROJECT_ID, { id: 'old', title: 'Old' });
+    inv.agent.addSymptom({ title: 'Auth p99 > 3s' });
+    registry.updateInvestigation(DEFAULT_PROJECT_ID, 'old', { status: 'archived' });
+    const snapshots: WorkspaceSnapshot[] = [];
+    registry.subscribeWorkspaceChanges((s) => snapshots.push(s));
+    const inSnapshot = (s: WorkspaceSnapshot) =>
+      s.projects.find((p) => p.id === DEFAULT_PROJECT_ID)!.investigations.find((i) => i.id === 'old')!;
+
+    registry.openInvestigation({ projectId: DEFAULT_PROJECT_ID, investigationId: 'old', actor: DB });
+    inv.store.getGraph();
+    registry.listInvestigations(DEFAULT_PROJECT_ID);
+    expect(inv.meta.updatedWhileArchivedAt).toBeUndefined();
+
+    clock.advance(5);
+    inv.store.requestHuman('S1', 'Check the dashboard', undefined, { actor: DB });
+    expect(inv.meta).toMatchObject({ status: 'archived', updatedWhileArchivedAt: clock.now() });
+    await Promise.resolve();
+    expect(inSnapshot(snapshots.at(-1)!)).toMatchObject({ status: 'archived', updatedWhileArchivedAt: clock.now() });
+
+    // A rename keeps the flag; archiving again or restoring counts as having seen the writes.
+    registry.updateInvestigation(DEFAULT_PROJECT_ID, 'old', { title: 'Older' });
+    expect(inv.meta.updatedWhileArchivedAt).toBe(clock.now());
+    registry.updateInvestigation(DEFAULT_PROJECT_ID, 'old', { status: 'archived' });
+    expect(inv.meta.updatedWhileArchivedAt).toBeUndefined();
+
+    inv.store.respondHuman('S1', { outcome: 'respond', text: 'Looks fine' }, { actor: APP });
+    registry.updateInvestigation(DEFAULT_PROJECT_ID, 'old', { status: 'active' });
+    inv.store.resolveHuman('S1', { actor: DB });
+    expect(inv.meta).toMatchObject({ status: 'active' });
+    expect(inv.meta.updatedWhileArchivedAt).toBeUndefined();
+  });
+
   it('coalesces workspace change notifications per synchronous burst', async () => {
     const registry = createRegistry();
     const snapshots: WorkspaceSnapshot[] = [];

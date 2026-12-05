@@ -84,6 +84,7 @@ const PersistedInvestigationSchema = z.object({
     status: z.enum(INVESTIGATION_STATUSES),
     createdAt: z.string(),
     updatedAt: z.string(),
+    updatedWhileArchivedAt: z.string().optional(),
   }),
   graph: z.object({
     nodes: z.record(z.string(), z.unknown()),
