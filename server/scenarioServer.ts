@@ -28,7 +28,7 @@ import { GRAPH_API_PREFIX, createGraphApi, isGraphApiPath } from './graphApi.ts'
 import { describeGraphError, objectSchema, validateInput, type GraphContext, type JsonSchema } from './graphOperations.ts';
 import { HttpError, isLocalOrigin, readActor, readBodyBuffer, readJsonObject, sendJson } from './http.ts';
 import { CLAUDE_TOOL_USE_PATH, createClaudeToolUseHandler, createClaudeToolUses } from './clientResume.ts';
-import { MCP_PATH, createMcpHandler, type McpHandler } from './mcpHandler.ts';
+import { MCP_PATH, createMcpHandler, sendMcpForbidden, type McpHandler } from './mcpHandler.ts';
 import type { AgentsListener, HerdrWatcher } from './herdrAgents.ts';
 import type { WorkspacePersistence } from './persistence.ts';
 import { SSE_HEADERS, type SseBroker, type SseBrokerOptions } from './sseBroker.ts';
@@ -413,10 +413,6 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     sendApiError(res, 405, 'METHOD_NOT_ALLOWED', `Method ${req.method ?? '?'} not allowed`, { Allow: allowed.join(', ') });
 
   const handleWorkspaceRequest = async (req: IncomingMessage, res: ServerResponse, pathname: string): Promise<void> => {
-    if (!isLocalOrigin(req)) {
-      sendApiError(res, 403, 'FORBIDDEN_ORIGIN', 'Cross-origin requests are not allowed');
-      return;
-    }
     const hit = WORKSPACE_ROUTES.map((route) => ({ route, match: route.pattern.exec(pathname) })).find((m) => m.match);
     if (!hit) {
       sendApiError(res, 404, 'NOT_FOUND', `No workspace API route for ${pathname}`);
@@ -515,7 +511,6 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   // ── Assets ────────────────────────────────────────────────────────────
 
   const handleAssetUpload = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
-    if (!isLocalOrigin(req)) return sendApiError(res, 403, 'FORBIDDEN_ORIGIN', 'Cross-origin requests are not allowed');
     if (req.method !== 'POST') return methodNotAllowed(res, req, ['POST']);
     try {
       const contentType = req.headers['content-type'] ?? '';
@@ -603,10 +598,6 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   };
 
   const handleWorkspaceEvents = (req: IncomingMessage, res: ServerResponse): void => {
-    if (!isLocalOrigin(req)) {
-      sendApiError(res, 403, 'FORBIDDEN_ORIGIN', 'Cross-origin requests are not allowed');
-      return;
-    }
     if (req.method !== 'GET') {
       methodNotAllowed(res, req, ['GET']);
       return;
@@ -634,6 +625,12 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     const handler = route(pathname);
     if (!handler) {
       next();
+      return;
+    }
+    // One check for every API route, so a new route cannot forget it. MCP clients expect a JSON-RPC error body.
+    if (!isLocalOrigin(req)) {
+      if (pathname === MCP_PATH) sendMcpForbidden(res);
+      else sendApiError(res, 403, 'FORBIDDEN_ORIGIN', 'Cross-origin requests are not allowed');
       return;
     }
     Promise.resolve()

@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { validateActor } from '../src/domain/dagValidator.ts';
 import type { ClientResume } from '../src/domain/workspace.ts';
-import { HttpError, isLocalOrigin, readJsonObject, sendJson } from './http.ts';
+import { HttpError, readJsonObject, sendJson } from './http.ts';
 
 /**
  * Derives which client conversation made an MCP tool call, so the UI can
@@ -64,7 +64,6 @@ export function resumeFromMeta(meta: unknown, claude: ClaudeToolUses): ClientRes
 /** `POST CLAUDE_TOOL_USE_PATH` with `{ toolUseId, sessionId, cwd }` from the Claude Code hook. */
 export function createClaudeToolUseHandler(claude: ClaudeToolUses) {
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
-    if (!isLocalOrigin(req)) return sendJson(res, 403, { error: { code: 'FORBIDDEN_ORIGIN', message: 'Cross-origin requests are not allowed' } });
     if (req.method !== 'POST') {
       res.setHeader('Allow', 'POST');
       return sendJson(res, 405, { error: { code: 'METHOD_NOT_ALLOWED', message: 'Use POST' } });
