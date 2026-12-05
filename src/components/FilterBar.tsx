@@ -70,6 +70,7 @@ export function FilterBar({ filter, stats, visibleCount, sessions, onFilterChang
           <Search size={13} aria-hidden />
           <input
             type="search"
+            spellCheck={false}
             placeholder={t.filter.searchPlaceholder}
             value={filter.search}
             onChange={(e) => onFilterChange({ ...filter, search: e.target.value })}
@@ -192,7 +193,8 @@ function FilterPopover({ id, filter, stats, sessions, filtered, onFilterChange, 
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      // Ignore Escape that cancels an IME conversion, e.g. in the search box.
+      if (e.key === 'Escape' && !e.isComposing && e.keyCode !== 229) onClose();
     };
     const onPointerDown = (e: PointerEvent) => {
       const target = e.target;

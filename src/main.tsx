@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import '@xyflow/react/dist/style.css';
 import './styles/app.css';
 import { App } from './App';
+import { CodeWrapProvider } from './components/CodeWrapContext';
 import { I18nProvider } from './i18n/I18nContext';
 import { ThemeProvider } from './theme/ThemeContext';
 
@@ -13,7 +14,9 @@ createRoot(container).render(
   <StrictMode>
     <I18nProvider>
       <ThemeProvider>
-        <App />
+        <CodeWrapProvider>
+          <App />
+        </CodeWrapProvider>
       </ThemeProvider>
     </I18nProvider>
   </StrictMode>,

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { GraphNode, HypothesisGraph } from '../../domain/types';
 import { I18nProvider } from '../../i18n/I18nContext';
 import { DagNode, type DagFlowNode } from '../DagNode';
-import { MarkdownSummary } from '../MarkdownSummary';
+import { CodeHighlightContext, MarkdownSummary } from '../MarkdownSummary';
 import { NodeRefProvider } from '../NodeRefContext';
 import { NodeRefTag } from '../NodeRefTag';
 import { parseInline, parseMarkdown, sanitizeHref, sanitizeImageSrc } from '../markdown';
@@ -351,7 +351,21 @@ describe('Markdown images', () => {
     expect(html).toContain('<span class="md-code-lang">promql</span>');
     expect(html).toMatch(/<button type="button" class="md-code-copy[^"]*" aria-label="promql のコードをコピー"/);
     expect(html).toContain('<span>コピー</span>');
-    expect(html).toContain('<pre class="md-code-block" data-lang="promql"><code>rate(errors[5m])</code></pre>');
+    expect(html).toContain(
+      '<pre class="md-code-block" data-lang="promql"><code><span class="tok-keyword">rate</span>(errors[<span class="tok-number">5m</span>])</code></pre>',
+    );
+    expect(html).toMatch(/<button type="button" class="md-code-copy md-code-highlight is-on" aria-pressed="true" aria-label="シンタックスハイライト"/);
+  });
+
+  it('renders code monochrome when the highlight setting is off, and skips the toggle for unknown languages', () => {
+    const off = withRefs(
+      createElement(CodeHighlightContext, { value: false }, createElement(MarkdownSummary, { text: '```promql\nrate(errors[5m])\n```' })),
+    );
+    expect(off).toContain('<code>rate(errors[5m])</code>');
+    expect(off).toContain('aria-pressed="false"');
+    const plain = render('```text\nrate(errors[5m])\n```');
+    expect(plain).toContain('<code>rate(errors[5m])</code>');
+    expect(plain).not.toContain('md-code-highlight');
   });
 });
 

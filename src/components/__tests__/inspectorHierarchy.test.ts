@@ -285,7 +285,7 @@ describe('attached evidence details', () => {
     expect(section).toContain('検証エビデンス (3)');
     expect(section).toContain('同一 created_at の行が 4,812 件あり、ORDER BY に tie-breaker がない');
     expect(section).toContain('<strong>ページ跨ぎで重複</strong>');
-    expect(section).toContain('HAVING count(*) &gt; 1');
+    expect(section).toContain('HAVING</span> <span class="tok-keyword">count</span>(*) &gt; <span class="tok-number">1</span>');
     expect(section).toContain('<details class="inspector-evidence-detail-block" open="">');
     expect(section).toContain('https://example.com/plan');
     expect(section).toContain('本番 DB で確認');

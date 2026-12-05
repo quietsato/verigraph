@@ -1,10 +1,13 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, Copy, ImageOff, X } from 'lucide-react';
+import { Check, Copy, Highlighter, ImageOff, WrapText, X } from 'lucide-react';
+import { DEFAULT_CODE_HIGHLIGHT } from '../layout/panelPrefs';
 import { useMessages } from '../i18n/I18nContext';
+import { useCodeWrap } from './CodeWrapContext';
 import type { Messages } from '../i18n/messages';
 import type { PreviewPlacement } from './NodePreviewPopover';
 import { NodeRefText } from './RichNodeText';
+import { canHighlight, tokenize } from './highlight';
 import { parseMarkdown, type Block, type Inline } from './markdown';
 
 interface MarkdownSummaryProps {
@@ -163,8 +166,21 @@ function ImageLightbox({
 // Code blocks
 // ---------------------------------------------------------------------------
 
+/** The Settings default for code highlighting; App provides the saved value. */
+export const CodeHighlightContext = createContext(DEFAULT_CODE_HIGHLIGHT);
+
 function CodeBlock({ lang, text, messages }: { lang: string; text: string; messages: Messages['markdown'] }) {
   const [copied, setCopied] = useState(false);
+  const { codeWrap } = useCodeWrap();
+  // null follows the global default; a local toggle pins this block only.
+  const [wrapOverride, setWrapOverride] = useState<boolean | null>(null);
+  const wrap = wrapOverride ?? codeWrap;
+  // `null` follows the Settings default; a click pins this block only, without saving.
+  const [highlightOverride, setHighlightOverride] = useState<boolean | null>(null);
+  const highlightDefault = useContext(CodeHighlightContext);
+  const highlightable = canHighlight(lang);
+  const highlighted = highlightable && (highlightOverride ?? highlightDefault);
+  const tokens = useMemo(() => (highlighted ? tokenize(text, lang) : null), [highlighted, text, lang]);
 
   useEffect(() => {
     if (!copied) return;
@@ -182,9 +198,31 @@ function CodeBlock({ lang, text, messages }: { lang: string; text: string; messa
   };
 
   return (
-    <div className="md-code" data-lang={lang || undefined}>
+    <div className={`md-code ${wrap ? 'is-wrap' : 'is-nowrap'}`} data-lang={lang || undefined}>
       <div className="md-code-toolbar">
         {lang && <span className="md-code-lang">{lang}</span>}
+        {highlightable && (
+          <button
+            type="button"
+            className={`md-code-copy md-code-highlight ${highlighted ? 'is-on' : ''}`}
+            onClick={() => setHighlightOverride(!highlighted)}
+            aria-pressed={highlighted}
+            aria-label={messages.highlightCode}
+            title={messages.highlightCode}
+          >
+            <Highlighter size={11} aria-hidden />
+          </button>
+        )}
+        <button
+          type="button"
+          className="md-code-wrap"
+          onClick={() => setWrapOverride(!wrap)}
+          aria-pressed={wrap}
+          aria-label={messages.wrapCode}
+          title={messages.wrapCode}
+        >
+          <WrapText size={11} aria-hidden />
+        </button>
         <button
           type="button"
           className={`md-code-copy ${copied ? 'is-copied' : ''}`}
@@ -197,7 +235,19 @@ function CodeBlock({ lang, text, messages }: { lang: string; text: string; messa
         </button>
       </div>
       <pre className="md-code-block" data-lang={lang || undefined}>
-        <code>{text}</code>
+        <code>
+          {tokens
+            ? tokens.map((tok, i) =>
+                tok.type ? (
+                  <span key={i} className={`tok-${tok.type}`}>
+                    {tok.text}
+                  </span>
+                ) : (
+                  tok.text
+                ),
+              )
+            : text}
+        </code>
       </pre>
     </div>
   );

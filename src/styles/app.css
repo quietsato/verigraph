@@ -206,6 +206,34 @@ body.is-resizing-panel * {
   -webkit-user-select: none !important;
 }
 
+/*
+  UI chrome (kind labels, headings, counts, toolbars, placeholders) stays out of text selection, so
+  selecting across the inspector or a preview copies only the node's content. Node IDs stay
+  selectable because they are how nodes are referenced elsewhere.
+*/
+.panel-tabs,
+.kind-label,
+.inspector-time,
+.stale-pill,
+.actor-chip,
+.panel-eyebrow,
+.section-title,
+.conclusion-label,
+.muted-note,
+.detail-empty,
+.ref-empty,
+.md-code-toolbar,
+.inspector-evidence-relation,
+.inspector-evidence-detail-summary,
+.related-nodes-count,
+.related-group-label,
+.node-preview-hint,
+.event-log-title,
+.event-log-empty {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 @media (max-width: 820px) {
   .app-main {
     flex-direction: column;
@@ -2033,6 +2061,8 @@ body.is-resizing-panel * {
   flex-direction: column;
   padding-bottom: 32px;
   overflow-y: auto;
+  /* Reserve the scrollbar track so switching between short and long nodes doesn't reflow. */
+  scrollbar-gutter: stable;
   scrollbar-width: thin;
   scrollbar-color: var(--scrollbar) transparent;
 }
@@ -3000,8 +3030,6 @@ body.is-resizing-panel * {
   font-size: 0.84375rem;
   line-height: 1.55;
   color: var(--text-1);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
   background: var(--bg-recessed);
   border: 1px solid var(--line-control);
   border-radius: var(--radius);
@@ -3694,6 +3722,7 @@ a.ref-card:focus-visible .ref-card-external {
   padding: 4px 6px;
   list-style: none;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   scrollbar-width: thin;
   scrollbar-color: var(--scrollbar) transparent;
 }
@@ -4087,9 +4116,21 @@ li:first-child > .event-row {
   overflow-wrap: anywhere;
 }
 
-:lang(ja) .dag-node-title {
-  /* Break at phrase boundaries so katakana words are not split mid-word. */
+/* Break headings at phrase boundaries (overflow-wrap: anywhere above still splits
+   unbreakable strings) and even out line lengths so no line is left with one character. */
+:lang(ja) .dag-node-title,
+:lang(ja) .inspector-title,
+:lang(ja) .node-preview-title {
   word-break: auto-phrase;
+  text-wrap: balance;
+}
+
+/* The negative tracking on .inspector-title is tuned for Inter; it crowds kana and kanji. */
+:lang(ja) .inspector-title {
+  letter-spacing: 0;
+}
+
+:lang(ja) .dag-node-title {
   font-size: 0.9375rem;
   font-weight: 600;
   line-height: 1.45;
@@ -4583,6 +4624,7 @@ body.is-resizing-panel .ws-sidebar {
   min-height: 0;
   padding: 10px 10px 24px;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   scrollbar-width: thin;
   scrollbar-color: var(--scrollbar) transparent;
 }
@@ -5472,6 +5514,90 @@ body.is-resizing-panel .ws-sidebar {
   }
 }
 
+/* Line wrapping: the global default from Settings, or the block's own toggle. */
+.md-code.is-wrap .md-code-block {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.md-code.is-nowrap .md-code-block {
+  overflow-x: auto;
+  white-space: pre;
+  overflow-wrap: normal;
+}
+
+.md-code-wrap {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  min-height: 20px;
+  margin-left: auto;
+  padding: 0;
+  color: var(--text-3);
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: auto;
+  transition: opacity 120ms, color 120ms, border-color 120ms;
+}
+
+/* The wrap toggle takes the auto margin so both buttons sit together on the right. */
+.md-code-wrap + .md-code-copy {
+  margin-left: 0;
+}
+
+.md-code:hover .md-code-wrap,
+.md-code:focus-within .md-code-wrap {
+  opacity: 1;
+}
+
+.md-code-wrap:hover {
+  color: var(--text-0);
+  border-color: var(--line-strong);
+}
+
+.md-code-wrap[aria-pressed='true'] {
+  color: var(--text-0);
+  background: var(--bg-active);
+  border-color: var(--line-strong);
+}
+
+.md-code-wrap:focus-visible {
+  outline: 1px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+@media (hover: none) {
+  .md-code-wrap {
+    opacity: 1;
+  }
+}
+/* Per-block highlight toggle: sits left of the copy button and shares its look. */
+.md-code-highlight {
+  margin-left: auto;
+  padding: 0 5px;
+}
+
+.md-code-highlight + .md-code-wrap,
+.md-code-highlight + .md-code-copy {
+  margin-left: 0;
+}
+
+.md-code-highlight.is-on {
+  color: var(--sig-sky-text);
+}
+
+/* Syntax tokens: signal text colors are tuned per theme, so both themes keep their contrast. */
+.md-code-block .tok-comment { color: var(--text-3); font-style: italic; }
+.md-code-block .tok-string { color: var(--sig-emerald-text); }
+.md-code-block .tok-number { color: var(--sig-amber-text); }
+.md-code-block .tok-keyword { color: var(--sig-violet-text); }
+.md-code-block .tok-property { color: var(--sig-sky-text); }
+.md-code-block .tok-error { color: var(--sig-rose-text); font-weight: 600; }
+.md-code-block .tok-warn { color: var(--sig-amber-text); font-weight: 600; }
+
 .md-summary .md-figure {
   display: flex;
   flex-direction: column;
@@ -5645,12 +5771,10 @@ body.is-resizing-panel .ws-sidebar {
   margin: 0;
 }
 
-/* Logs and query output keep their column alignment; long lines scroll instead of wrapping. */
+/* Long logs and query output scroll inside a bounded box. */
 .detail-text .md-code-block {
   max-height: 360px;
   overflow: auto;
-  white-space: pre;
-  overflow-wrap: normal;
 }
 
 /* ── Inline rename (node titles, project names, investigation titles) ───── */
