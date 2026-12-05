@@ -364,8 +364,3 @@ export const sampleGraph: HypothesisGraph = {
   edges: Object.fromEntries(edgeList.map((e) => [e.id, e])),
   version: 1,
 };
-
-export const SAMPLE_INCIDENT = {
-  id: 'INC-4127',
-  title: 'Checkout latency regression',
-} as const;

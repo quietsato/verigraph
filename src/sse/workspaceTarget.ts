@@ -32,7 +32,7 @@ export function readTargetFromSearch(search: string): WorkspaceTarget | null {
   return projectId && investigationId ? { projectId, investigationId } : null;
 }
 
-/** Returns `href` with the target params set (or removed), keeping every other param such as `?mode=`. */
+/** Returns `href` with the target params set (or removed), keeping every other param. */
 export function withTargetInUrl(href: string, target: WorkspaceTarget | null): string {
   const url = new URL(href);
   if (target) {

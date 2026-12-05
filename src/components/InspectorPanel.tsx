@@ -82,7 +82,7 @@ import { hasVerificationDetail, verificationDetailText } from './verificationDet
 
 export type SidePanelTab = 'details' | 'events';
 
-/** Event stream state shown in the events tab; absent for the static sample. */
+/** Event stream state shown in the events tab; absent hides the tab. */
 export interface EventStreamInfo {
   /** Newest first. */
   events: readonly GraphEvent[];
@@ -135,7 +135,7 @@ interface InspectorPanelProps {
   projectName?: string;
 }
 
-/** The right side panel: node details, plus the event stream as a second tab while streaming. */
+/** The right side panel: node details, plus the event stream as a second tab. */
 export function InspectorPanel({
   graph,
   stats,

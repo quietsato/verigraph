@@ -71,7 +71,7 @@ const errorMessage = (error: unknown): string => (error instanceof Error ? error
 const readUrlTarget = (): WorkspaceTarget | null =>
   typeof window === 'undefined' ? null : readTargetFromSearch(window.location.search);
 
-export function useWorkspaces(enabled: boolean): WorkspacesResult {
+export function useWorkspaces(): WorkspacesResult {
   const [snapshot, setSnapshot] = useState<WorkspaceSnapshot | null>(null);
   const [state, setState] = useState<WorkspaceLoadState>('idle');
   const [error, setError] = useState<string | null>(null);
@@ -91,10 +91,6 @@ export function useWorkspaces(enabled: boolean): WorkspacesResult {
 
   // Initial fetch plus the live meta stream. EventSource reconnects on its own.
   useEffect(() => {
-    if (!enabled) {
-      setState('idle');
-      return;
-    }
     let disposed = false;
     setState((prev) => (prev === 'ready' ? prev : 'loading'));
     requestJson<WorkspaceSnapshot>(WORKSPACE_API_PATHS.projects)
@@ -119,27 +115,26 @@ export function useWorkspaces(enabled: boolean): WorkspacesResult {
       disposed = true;
       source.close();
     };
-  }, [enabled]);
+  }, []);
 
   const target = useMemo(() => resolveTarget(snapshot, requested), [snapshot, requested]);
   const found = useMemo(() => findInvestigation(snapshot, target), [snapshot, target]);
 
   // Sync requested target when the user navigates with browser Back / Forward.
   useEffect(() => {
-    if (!enabled) return;
     const onPopState = () => {
       setRequested(readUrlTarget());
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [enabled]);
+  }, []);
 
   // Mirror the shown investigation into the URL, replacing params that named a deleted one.
   useEffect(() => {
-    if (!enabled || !target) return;
+    if (!target) return;
     if (sameTarget(readUrlTarget(), target)) return;
     window.history.replaceState(window.history.state, '', withTargetInUrl(window.location.href, target));
-  }, [enabled, target]);
+  }, [target]);
 
   const navigateToTarget = useCallback((next: WorkspaceTarget) => {
     if (typeof window !== 'undefined' && !sameTarget(readUrlTarget(), next)) {

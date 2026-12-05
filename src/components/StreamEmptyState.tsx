@@ -1,10 +1,8 @@
-import { Bot, FastForward, Image, Play, StepForward } from 'lucide-react';
-import type { StreamMode } from '../sse/streamMode.ts';
+import { Bot, FastForward, Play, StepForward } from 'lucide-react';
 import type { PlaybackControls } from '../sse/useGraphStream.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 
 interface StreamEmptyStateProps {
-  mode: Exclude<StreamMode, 'static'>;
   ready: boolean;
   total: number;
   incidentId: string;
@@ -14,18 +12,15 @@ interface StreamEmptyStateProps {
    * MCP / CLI agents write to it, so there is nothing to play.
    */
   agentDriven?: { title: string; projectId: string; investigationId: string } | null;
-  onSwitchToStatic: () => void;
 }
 
 /** Shown over the canvas while a streamed graph has no nodes yet. */
 export function StreamEmptyState({
-  mode,
   ready,
   total,
   incidentId,
   controls,
   agentDriven = null,
-  onSwitchToStatic,
 }: StreamEmptyStateProps) {
   const { t } = useI18n();
   const copy = t.emptyState;
@@ -52,13 +47,13 @@ export function StreamEmptyState({
   return (
     <div className="stream-empty">
       <div className="stream-empty-card">
-        <p className="stream-empty-eyebrow">{copy.eyebrow[mode]}</p>
+        <p className="stream-empty-eyebrow">{copy.eyebrow}</p>
         <h2 className="stream-empty-title">{copy.title}</h2>
         <p className="stream-empty-hint">{copy.hint(incidentId, total)}</p>
         <div className="stream-empty-actions">
           <button type="button" className="btn btn-primary" onClick={controls.play} disabled={!ready}>
             <Play />
-            {copy.start[mode]}
+            {copy.start}
           </button>
           <button type="button" className="btn" onClick={controls.step} disabled={!ready}>
             <StepForward />
@@ -68,12 +63,8 @@ export function StreamEmptyState({
             <FastForward />
             {copy.runFull}
           </button>
-          <button type="button" className="btn btn-ghost" onClick={onSwitchToStatic}>
-            <Image />
-            {copy.switchToStatic}
-          </button>
         </div>
-        {!ready && mode === 'live' && (
+        {!ready && (
           <p className="stream-empty-note">
             {copy.waitingBefore}
             <code>npm start</code>
