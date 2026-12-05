@@ -105,7 +105,9 @@ export type GraphMutation =
   | ({ type: 'changeHypothesisStatus'; hypothesisId: string } & HypothesisStatusChange)
   | { type: 'addEdge'; edge: GraphEdge }
   | { type: 'removeEdge'; edgeId: string }
-  | { type: 'clearStale'; nodeId: string };
+  | { type: 'clearStale'; nodeId: string }
+  | { type: 'requestHuman'; nodeId: string; ask: string }
+  | { type: 'resolveHuman'; nodeId: string };
 
 export interface GraphStoreOptions {
   /** Graph restored by `reset()` without arguments. Defaults to an empty graph. */
@@ -296,6 +298,26 @@ export class GraphStore {
    */
   clearNodeStale(nodeId: string, options: MutationOptions = {}): GraphNode | null {
     const events = this.commit([{ type: 'clearStale', nodeId }], options);
+    return events.length > 0 ? this.#graph.nodes[nodeId]! : null;
+  }
+
+  /**
+   * Marks `nodeId` as waiting for a human to do `ask`, replacing any earlier
+   * request. Like `stale`, this is a flag next to the content: it leaves
+   * `status`, `updatedAt` / `updatedBy` and everything downstream alone.
+   */
+  requestHuman(nodeId: string, ask: string, options: MutationOptions = {}): GraphNode {
+    this.commit([{ type: 'requestHuman', nodeId, ask }], options);
+    return this.#graph.nodes[nodeId]!;
+  }
+
+  /**
+   * Records that the human did what `nodeId` was waiting for: removes its
+   * `awaitingHuman` flag. Returns the updated node, or null (emitting
+   * nothing) when the node was not waiting.
+   */
+  resolveHuman(nodeId: string, options: MutationOptions = {}): GraphNode | null {
+    const events = this.commit([{ type: 'resolveHuman', nodeId }], options);
     return events.length > 0 ? this.#graph.nodes[nodeId]! : null;
   }
 
@@ -610,6 +632,30 @@ function applyMutation(
       const current = requireNode(draft, mutation.nodeId);
       if (current.stale === undefined) return [];
       const node = Object.freeze(withoutStale(current));
+      draft.nodes[node.id] = node;
+      draft.version += 1;
+      return [{ type: 'node_updated', payload: { nodeId: node.id, patch: {}, node }, version: draft.version }];
+    }
+
+    case 'requestHuman': {
+      const current = requireNode(draft, mutation.nodeId);
+      const awaitingHuman = Object.freeze({
+        ask: mutation.ask,
+        requestedAt: timestamp,
+        ...(actor ? { requestedBy: actor } : {}),
+      });
+      const node = Object.freeze({ ...current, awaitingHuman });
+      assertNodeFields(node);
+      draft.nodes[node.id] = node;
+      draft.version += 1;
+      return [{ type: 'node_updated', payload: { nodeId: node.id, patch: { awaitingHuman }, node }, version: draft.version }];
+    }
+
+    case 'resolveHuman': {
+      const current = requireNode(draft, mutation.nodeId);
+      if (current.awaitingHuman === undefined) return [];
+      const { awaitingHuman: _resolved, ...rest } = current;
+      const node = Object.freeze(rest as GraphNode);
       draft.nodes[node.id] = node;
       draft.version += 1;
       return [{ type: 'node_updated', payload: { nodeId: node.id, patch: {}, node }, version: draft.version }];

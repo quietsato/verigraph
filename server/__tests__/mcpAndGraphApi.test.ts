@@ -313,6 +313,8 @@ describe('/mcp Streamable HTTP', () => {
         'verigraph_list_investigations',
         'verigraph_list_projects',
         'verigraph_open_investigation',
+        'verigraph_request_human',
+        'verigraph_resolve_human',
         'verigraph_reset_graph',
         'verigraph_unlink_nodes',
         'verigraph_update_hypothesis_status',
@@ -409,7 +411,7 @@ describe('scripts', () => {
     const replies = out.stdout.trim().split('\n').map((l) => JSON.parse(l));
     expect(replies.map((r) => r.id)).toEqual([1, 2, 3]);
     expect(replies[0].result.protocolVersion).toBe('2024-11-05');
-    expect(replies[1].result.tools).toHaveLength(17);
+    expect(replies[1].result.tools).toHaveLength(19);
     expect(replies[2].result.structuredContent.node).toMatchObject({ id: 'S1', title: 'from stdio' });
   });
 
@@ -961,6 +963,38 @@ describe('stale propagation over REST, MCP and CLI', () => {
     const conflict = await callTool('verigraph_clear_stale', { id: 'A1', expectedVersion: 0 });
     expect(conflict.isError).toBe(true);
     expect(JSON.stringify(conflict.structuredContent ?? conflict.content)).toContain('VERSION_CONFLICT');
+  });
+
+  it('flags a node as waiting on a human without touching its status or downstream', async () => {
+    const { api, callTool } = await setup();
+    await seedChain(api);
+    await callTool('verigraph_update_hypothesis_status', { id: 'H2', status: 'investigating' });
+
+    const requested = await callTool('verigraph_request_human', { id: 'H2', ask: 'Check the pool size on the device' });
+    expect(requested.isError).toBeFalsy();
+    expect(requested.structuredContent.node).toMatchObject({
+      id: 'H2',
+      status: 'investigating',
+      awaitingHuman: { ask: 'Check the pool size on the device', requestedAt: expect.any(String) },
+    });
+    expect(requested.structuredContent).not.toHaveProperty('staleNodes');
+
+    const got = await callTool('verigraph_get_graph');
+    expect(got.structuredContent.awaitingHumanNodes).toEqual([
+      expect.objectContaining({ id: 'H2', kind: 'hypothesis', ask: 'Check the pool size on the device' }),
+    ]);
+    expect(got.structuredContent.nodes.find((n: { id: string }) => n.id === 'H2')).toMatchObject({ awaitingHuman: true });
+
+    const blank = await callTool('verigraph_request_human', { id: 'H2', ask: '   ' });
+    expect(blank.isError).toBe(true);
+
+    const resolved = await callTool('verigraph_resolve_human', { id: 'H2' });
+    expect(resolved.structuredContent.node).not.toHaveProperty('awaitingHuman');
+    expect(resolved.structuredContent.node.status).toBe('investigating');
+    expect((await callTool('verigraph_get_graph')).structuredContent).not.toHaveProperty('awaitingHumanNodes');
+
+    const again = await callTool('verigraph_resolve_human', { id: 'H2' });
+    expect(again.structuredContent.version).toBe(resolved.structuredContent.version);
   });
 
   it('reports evidence on a settled hypothesis and unlinked edges', async () => {

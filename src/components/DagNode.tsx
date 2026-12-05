@@ -1,6 +1,6 @@
 import { createContext, memo, useContext, type MouseEvent } from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
-import { RefreshCw } from 'lucide-react';
+import { Hand, RefreshCw } from 'lucide-react';
 import {
   isNegativeConclusion,
   isRiskHypothesis,
@@ -194,6 +194,17 @@ function OutdatedPill({ stale }: { stale: NodeStaleInfo }) {
   );
 }
 
+/** Compact top-right pill: the node cannot progress until a human acts. */
+function AwaitingHumanPill({ ask }: { ask: string }) {
+  const { t } = useI18n();
+  return (
+    <span className="awaiting-pill" title={ask}>
+      <Hand size={10} strokeWidth={2.5} aria-hidden />
+      {t.awaitingHuman.badge}
+    </span>
+  );
+}
+
 function DagNodeComponent({ data, selected }: NodeProps<DagFlowNode>) {
   const { node, direction, related, pulse, evidence, attached } = data;
   const interaction = useContext(EvidenceInteractionContext);
@@ -218,6 +229,7 @@ function DagNodeComponent({ data, selected }: NodeProps<DagFlowNode>) {
     hostsActive ? 'hosts-active-evidence' : '',
     attached && attached.length > 0 ? 'has-attached' : '',
     node.stale ? 'is-stale' : '',
+    node.awaitingHuman ? 'is-awaiting-human' : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -249,6 +261,7 @@ function DagNodeComponent({ data, selected }: NodeProps<DagFlowNode>) {
         </span>
         <span className="dag-node-id">{node.id}</span>
         <span className="dag-node-spacer" />
+        {node.awaitingHuman && <AwaitingHumanPill ask={node.awaitingHuman.ask} />}
         {node.stale && <OutdatedPill stale={node.stale} />}
         {node.kind === 'symptom' && node.severity && <SeverityBadge severity={node.severity} />}
         {node.kind === 'hypothesis' && <StatusBadge status={node.status} risk={isRiskHypothesis(node)} />}

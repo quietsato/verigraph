@@ -41,6 +41,10 @@
   --sig-rose-text: #fd8a9b;
   --sig-amber-text: #fbb13c;
   --sig-violet-text: #b9a2fc;
+  /* Waiting on the user: a solid orange call to action, apart from stale's dashed amber. */
+  --sig-human: #fb923c;
+  --sig-human-text: #fdba74;
+  --sig-human-ink: #1c0d02;
 
   /* Links */
   --link: #7cc8fb;
@@ -215,6 +219,7 @@ body.is-resizing-panel * {
 .kind-label,
 .inspector-time,
 .stale-pill,
+.awaiting-pill,
 .actor-chip,
 .panel-eyebrow,
 .section-title,
@@ -5246,6 +5251,9 @@ body.is-resizing-panel .ws-sidebar {
   --sig-rose-text: #be123c;
   --sig-amber-text: #b45309;
   --sig-violet-text: #6d28d9;
+  --sig-human: #ea580c;
+  --sig-human-text: #c2410c;
+  --sig-human-ink: #ffffff;
 
   --link: #005fb8;
   --link-hover: #004a8f;
@@ -6518,4 +6526,151 @@ body.is-resizing-panel .ws-sidebar {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* ── Waiting on the user (awaitingHuman) ──────────────────────────────────
+   Solid orange so "your turn" reads before anything else on the canvas and
+   never blends with the dashed amber of "Outdated". */
+.dag-node.is-awaiting-human {
+  outline: 2px solid var(--sig-human);
+  outline-offset: 2px;
+}
+
+.awaiting-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 2px 7px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--sig-human-ink);
+  background: var(--sig-human);
+  border-radius: 999px;
+}
+
+.needs-review.awaiting-human {
+  background: color-mix(in srgb, var(--sig-human) 7%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--sig-human) 34%, var(--line));
+}
+
+.needs-review.awaiting-human .panel-eyebrow,
+.needs-review.awaiting-human .needs-review-count {
+  color: var(--sig-human-text);
+}
+
+.needs-review.awaiting-human .needs-review-count {
+  background: color-mix(in srgb, var(--sig-human) 16%, transparent);
+}
+
+.needs-review.awaiting-human .needs-review-row {
+  border-color: color-mix(in srgb, var(--sig-human) 34%, var(--line));
+  box-shadow: inset 3px 0 0 var(--sig-human);
+}
+
+.needs-review.awaiting-human .needs-review-row:hover,
+.needs-review.awaiting-human .needs-review-row:focus-within {
+  background: color-mix(in srgb, var(--sig-human) 9%, var(--bg-raised));
+}
+
+.awaiting-ask {
+  grid-column: 2;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: normal;
+  font-family: var(--font-sans);
+  color: var(--text-1);
+}
+
+.awaiting-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  background: color-mix(in srgb, var(--sig-human) 9%, transparent);
+  border: 1px solid color-mix(in srgb, var(--sig-human) 45%, transparent);
+  border-radius: var(--radius);
+}
+
+.awaiting-banner .stale-banner-head {
+  color: var(--sig-human-text);
+}
+
+.awaiting-banner-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.awaiting-by {
+  font-size: 0.78125rem;
+  color: var(--text-3);
+}
+
+.awaiting-resolve {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 650;
+  color: var(--sig-human-ink);
+  background: var(--sig-human);
+  border: 0;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.awaiting-resolve:hover {
+  filter: brightness(1.08);
+}
+
+.awaiting-resolve:focus-visible {
+  outline: 2px solid var(--line-focus);
+  outline-offset: 2px;
+}
+
+.awaiting-resolve:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.ws-awaiting-pill {
+  flex: none;
+  padding: 0 6px;
+  font-size: 0.78125rem;
+  font-weight: 650;
+  line-height: 1.35;
+  color: var(--sig-human-ink);
+  background: var(--sig-human);
+  border-radius: 999px;
+}
+
+/* Keep the banner head and the resolve button on one line in a narrow inspector; the time gives way first. */
+.awaiting-banner .stale-banner-title,
+.awaiting-resolve {
+  flex: none;
+  white-space: nowrap;
+}
+
+.awaiting-banner .inspector-time {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.awaiting-by {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.awaiting-ask,
+.awaiting-ask * {
+  margin: 0;
 }

@@ -62,7 +62,8 @@ const INSTRUCTIONS =
   'Verigraph records root-cause investigations as a live hypothesis DAG. ' +
   'Select a target first with verigraph_open_investigation (use verigraph_list_projects to discover); ' +
   'later calls on this session go there unless overridden for one call via projectId/investigationId. ' +
-  'Call verigraph_get_graph for the outline (ids, edges, staleNodes); use verigraph_get_nodes for details. ' +
+  'Call verigraph_get_graph for the outline (ids, edges, staleNodes, awaitingHumanNodes); use verigraph_get_nodes for details. ' +
+  'When work cannot continue without the user (an on-device check, a decision, an approval), call verigraph_request_human with an ask; keep the status as is. ' +
   'Build the DAG from symptoms -> hypotheses -> evidence -> conclusions -> next actions, updating hypothesis status as you learn. ' +
   'Converge rather than duplicate: link multiple symptoms or parent hypotheses to one hypothesis, root-cause and mechanism hypotheses to a conclusion (multiple conclusions allowed), and multiple conclusions or hypotheses to one next action. ' +
   'Markdown detail: put queries, log excerpts, tables, and images (![alt](url)) in detail; upload images with verigraph_upload_image and embed its returned markdown. ' +

@@ -9,6 +9,7 @@ import {
   Network,
   PanelRightClose,
   FlaskConical,
+  Hand,
   Pencil,
   RefreshCw,
   Target,
@@ -17,6 +18,7 @@ import {
 import {
   HYPOTHESIS_STATUSES,
   NODE_KINDS,
+  type AwaitingHumanInfo,
   isConclusion,
   isNegativeConclusion,
   isNextAction,
@@ -81,6 +83,8 @@ interface InspectorPanelProps {
   onSelect: (id: string | null) => void;
   /** Renames a node; resolves to false on failure. Omit to make titles read-only. */
   onRenameNode?: (nodeId: string, title: string) => Promise<boolean>;
+  /** Clears a node's `awaitingHuman` flag; omit to hide the button. */
+  onResolveHuman?: (nodeId: string) => Promise<boolean>;
   tab: SidePanelTab;
   onTabChange: (tab: SidePanelTab) => void;
   stream: EventStreamInfo | null;
@@ -104,6 +108,7 @@ export function InspectorPanel({
   visibleIds,
   onSelect,
   onRenameNode,
+  onResolveHuman,
   tab,
   onTabChange,
   stream,
@@ -199,11 +204,13 @@ export function InspectorPanel({
               hidden={!visibleIds.has(node.id)}
               onSelect={onSelect}
               {...(onRenameNode ? { onRename: onRenameNode } : {})}
+              {...(onResolveHuman ? { onResolveHuman } : {})}
             />
           ) : (
             <>
               {investigationTitle && <OverviewHeader title={investigationTitle} projectName={projectName} />}
               <StatsStrip stats={stats} />
+              <AwaitingHumanList nodes={listAwaitingHumanNodes(graph)} visibleIds={visibleIds} />
               <NeedsReview nodes={listStaleNodes(graph)} visibleIds={visibleIds} />
               <KeyTakeaways kind="conclusion" nodes={listConclusions(graph)} visibleIds={visibleIds} />
               <KeyTakeaways kind="next_action" nodes={listNextActions(graph)} visibleIds={visibleIds} />
@@ -339,6 +346,13 @@ export function listStaleNodes(graph: HypothesisGraph): GraphNode[] {
   return Object.values(graph.nodes)
     .filter((node) => node.stale !== undefined)
     .sort(byNumericId);
+}
+
+/** Nodes that cannot progress until the user acts, oldest request first. */
+export function listAwaitingHumanNodes(graph: HypothesisGraph): GraphNode[] {
+  return Object.values(graph.nodes)
+    .filter((node) => node.awaitingHuman !== undefined)
+    .sort((a, b) => a.awaitingHuman!.requestedAt.localeCompare(b.awaitingHuman!.requestedAt) || byNumericId(a, b));
 }
 
 type TakeawayKind = 'conclusion' | 'next_action';
@@ -483,6 +497,33 @@ function StatsStrip({ stats }: { stats: GraphStats }) {
   );
 }
 
+/** Nodes waiting on the user, at the very top of the overview with what each one asks. */
+function AwaitingHumanList({ nodes, visibleIds }: { nodes: readonly GraphNode[]; visibleIds: ReadonlySet<string> }) {
+  const { t } = useI18n();
+  const { jumpTo } = useNodeRefs();
+  if (nodes.length === 0) return null;
+  return (
+    <section className="needs-review awaiting-human" aria-label={t.awaitingHuman.sectionTitle}>
+      <h3 className="panel-eyebrow">
+        <Hand size={11} />
+        {t.awaitingHuman.sectionTitle}
+        <span className="needs-review-count">{nodes.length}</span>
+      </h3>
+      <ol className="needs-review-list">
+        {nodes.map((node) => (
+          <li key={node.id} className={`needs-review-row${visibleIds.has(node.id) ? '' : ' is-hidden'}`}>
+            <NodeRefTag id={node.id} placement="left" />
+            <button type="button" className="needs-review-title" title={node.title} onClick={() => jumpTo(node.id)}>
+              {node.title}
+            </button>
+            <MarkdownSummary text={node.awaitingHuman!.ask} variant="compact" className="awaiting-ask" />
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 /** Nodes awaiting re-verification after an upstream premise change, above the takeaways. */
 function NeedsReview({ nodes, visibleIds }: { nodes: readonly GraphNode[]; visibleIds: ReadonlySet<string> }) {
   const { t } = useI18n();
@@ -582,9 +623,10 @@ interface NodeDetailsProps {
   hidden: boolean;
   onSelect: (id: string | null) => void;
   onRename?: (nodeId: string, title: string) => Promise<boolean>;
+  onResolveHuman?: (nodeId: string) => Promise<boolean>;
 }
 
-function NodeDetails({ graph, node, hidden, onSelect, onRename }: NodeDetailsProps) {
+function NodeDetails({ graph, node, hidden, onSelect, onRename, onResolveHuman }: NodeDetailsProps) {
   const { t } = useI18n();
   const Icon = nodeIcon(node);
   const allEdges = Object.values(graph.edges);
@@ -612,6 +654,12 @@ function NodeDetails({ graph, node, hidden, onSelect, onRename }: NodeDetailsPro
             {nodeKindLabel(node, t)}
           </span>
           <NodeRefTag id={node.id} variant="pill" placement="left" className="inspector-id" />
+          {node.awaitingHuman && (
+            <span className="awaiting-pill" title={node.awaitingHuman.ask}>
+              <Hand size={10} strokeWidth={2.5} aria-hidden />
+              {t.awaitingHuman.badge}
+            </span>
+          )}
           {node.stale && (
             <span className="stale-pill" title={t.stale.fromNodes(node.stale.fromNodeIds.join(', '))}>
               <RefreshCw size={10} strokeWidth={2.5} aria-hidden />
@@ -637,6 +685,12 @@ function NodeDetails({ graph, node, hidden, onSelect, onRename }: NodeDetailsPro
           </p>
         )}
 
+        {node.awaitingHuman && (
+          <AwaitingHumanBanner
+            awaiting={node.awaitingHuman}
+            {...(onResolveHuman ? { onResolve: () => onResolveHuman(node.id) } : {})}
+          />
+        )}
         {node.stale && <StaleBanner stale={node.stale} />}
 
         {node.kind === 'conclusion' ? null : node.kind === 'next_action' ? (
@@ -911,6 +965,45 @@ function Section({
       </div>
       {children}
     </section>
+  );
+}
+
+/** What the user is asked to do, who asked, and a button to record it as done. */
+function AwaitingHumanBanner({ awaiting, onResolve }: { awaiting: AwaitingHumanInfo; onResolve?: () => Promise<boolean> }) {
+  const { t } = useI18n();
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="awaiting-banner" role="status">
+      <div className="stale-banner-head">
+        <Hand size={12} strokeWidth={2.5} aria-hidden />
+        <span className="stale-banner-title">{t.awaitingHuman.bannerTitle}</span>
+        <span className="dag-node-spacer" />
+        <time className="inspector-time" dateTime={awaiting.requestedAt}>
+          {formatTime(awaiting.requestedAt)}
+        </time>
+      </div>
+      <MarkdownSummary text={awaiting.ask} placement="left" className="awaiting-ask-text" />
+      <div className="awaiting-banner-foot">
+        {awaiting.requestedBy && (
+          <span className="awaiting-by">{t.awaitingHuman.requestedBy(actorLabel(awaiting.requestedBy))}</span>
+        )}
+        <span className="dag-node-spacer" />
+        {onResolve && (
+          <button
+            type="button"
+            className="awaiting-resolve"
+            disabled={busy}
+            onClick={() => {
+              setBusy(true);
+              void onResolve().finally(() => setBusy(false));
+            }}
+          >
+            <Check size={12} aria-hidden />
+            {t.awaitingHuman.resolve}
+          </button>
+        )}
+      </div>
+    </div>
   );
 }
 

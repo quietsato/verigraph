@@ -232,6 +232,29 @@ export function buildStaleReport(graph: HypothesisGraph, affectedIds?: readonly 
   return staleNodes.length > 0 ? { staleNodes, guidance: STALE_GUIDANCE } : null;
 }
 
+// ── Awaiting-human report ────────────────────────────────────────────────
+
+/** A node that cannot progress until a human does what `ask` says. */
+export interface AwaitingHumanNodeSummary {
+  id: string;
+  kind: NodeKind;
+  title: string;
+  ask: string;
+  requestedAt: string;
+}
+
+/** Every node waiting for a human, sorted by id; null when there are none. */
+export function buildAwaitingHumanReport(graph: HypothesisGraph): { awaitingHumanNodes: AwaitingHumanNodeSummary[] } | null {
+  const awaitingHumanNodes = Object.values(graph.nodes)
+    .sort(compareById)
+    .flatMap((node) =>
+      node.awaitingHuman
+        ? [{ id: node.id, kind: node.kind, title: node.title, ask: node.awaitingHuman.ask, requestedAt: node.awaitingHuman.requestedAt }]
+        : [],
+    );
+  return awaitingHumanNodes.length > 0 ? { awaitingHumanNodes } : null;
+}
+
 // ── Outline & edge views ─────────────────────────────────────────────────
 
 export interface OutlineNode {
@@ -246,6 +269,7 @@ export interface OutlineNode {
   hasDetail?: true;
   refCount?: number;
   stale?: true;
+  awaitingHuman?: true;
 }
 
 export interface EdgeView {
@@ -280,6 +304,7 @@ function toOutlineNode(node: GraphNode): OutlineNode {
   if (hasVerificationDetail(node)) out.hasDetail = true;
   if (node.references && node.references.length > 0) out.refCount = node.references.length;
   if (node.stale !== undefined) out.stale = true;
+  if (node.awaitingHuman !== undefined) out.awaitingHuman = true;
   return out;
 }
 
@@ -339,7 +364,7 @@ export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_get_graph',
     description:
-      'Get DAG outline by default ({ view, version, seq, nodes, edges } + staleNodes) or full graph (view: "full"). Call first for ids; use verigraph_get_nodes for details or before updating.',
+      'Get DAG outline by default ({ view, version, seq, nodes, edges } + staleNodes, awaitingHumanNodes) or full graph (view: "full"). Call first for ids; use verigraph_get_nodes for details or before updating.',
     inputSchema: objectSchema({
       view: {
         type: 'string',
@@ -351,12 +376,14 @@ export const GRAPH_OPERATIONS = [
     run: ({ store }, input) => {
       const graph = store.getGraph();
       const stale = buildStaleReport(graph);
+      const awaiting = buildAwaitingHumanReport(graph);
       if (input.view === 'full') {
         return {
           graph,
           version: store.version,
           seq: store.seq,
           ...stale,
+          ...awaiting,
         };
       }
       return {
@@ -366,6 +393,7 @@ export const GRAPH_OPERATIONS = [
         nodes: Object.values(graph.nodes).sort(compareById).map(toOutlineNode),
         edges: Object.values(graph.edges).sort(compareById).map(toEdgeView),
         ...stale,
+        ...awaiting,
       };
     },
   },
@@ -704,6 +732,34 @@ export const GRAPH_OPERATIONS = [
     write: true,
     run: (ctx, input) => ({
       node: agentOf(ctx).clearNodeStale(input.id as string, versionGuard(input)),
+      version: ctx.store.version,
+    }),
+  },
+  {
+    name: 'verigraph_request_human',
+    description:
+      'Flag a node as blocked on a human (on-device check, decision, approval) without changing its status. ask says what the human should do. Returns { node, version }.',
+    inputSchema: objectSchema(
+      {
+        id: str('Node id.', 1),
+        ask: str('What the human should do (Markdown).', 1),
+        expectedVersion: FIELDS.expectedVersion,
+      },
+      ['id', 'ask'],
+    ),
+    write: true,
+    run: (ctx, input) => ({
+      node: agentOf(ctx).requestHuman(input.id as string, input.ask as string, versionGuard(input)),
+      version: ctx.store.version,
+    }),
+  },
+  {
+    name: 'verigraph_resolve_human',
+    description: 'Clear the awaitingHuman flag once the human has acted. Returns { node, version }.',
+    inputSchema: objectSchema({ id: str('Node id.', 1), expectedVersion: FIELDS.expectedVersion }, ['id']),
+    write: true,
+    run: (ctx, input) => ({
+      node: agentOf(ctx).resolveHuman(input.id as string, versionGuard(input)),
       version: ctx.store.version,
     }),
   },

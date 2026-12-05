@@ -598,8 +598,10 @@ export class WorkspaceRegistry {
         inconclusive: 0,
       };
       const nodes = Object.values(graph.nodes);
+      let awaitingHumanCount = 0;
       for (const node of nodes) {
         if (node.kind === 'hypothesis') hypothesisStatuses[node.status]++;
+        if (node.awaitingHuman) awaitingHumanCount++;
       }
       return {
         ...runtime.meta,
@@ -607,6 +609,7 @@ export class WorkspaceRegistry {
         edgeCount: Object.keys(graph.edges).length,
         graphVersion: graph.version,
         hypothesisStatuses,
+        awaitingHumanCount,
         activeSessions: this.getActiveSessions(runtime),
         ...(runtime.scenarioController ? { isDemo: true } : {}),
       };

@@ -341,6 +341,14 @@ export interface Messages {
     reason: Record<StaleReason, string>;
     markReviewed: string;
   };
+  awaitingHuman: {
+    badge: string;
+    sectionTitle: string;
+    bannerTitle: string;
+    resolve: string;
+    count: (n: number) => string;
+    requestedBy: (who: string) => string;
+  };
 }
 
 const en: Messages = {
@@ -724,6 +732,14 @@ const en: Messages = {
     },
     markReviewed: 'Mark as reviewed',
   },
+  awaitingHuman: {
+    badge: 'Your turn',
+    sectionTitle: 'Waiting on you',
+    bannerTitle: 'Waiting on you',
+    resolve: 'Mark as done',
+    count: (n) => `${n} waiting on you`,
+    requestedBy: (who) => `Asked by ${who}`,
+  },
 };
 
 const ja: Messages = {
@@ -1093,6 +1109,14 @@ const ja: Messages = {
       edge_removed: '上流との接続が削除されました',
     },
     markReviewed: '確認済みにする',
+  },
+  awaitingHuman: {
+    badge: '要対応',
+    sectionTitle: 'あなたの対応待ち',
+    bannerTitle: 'あなたの対応待ち',
+    resolve: '対応済みにする',
+    count: (n) => `対応待ち ${n}`,
+    requestedBy: (who) => `依頼元: ${who}`,
   },
 };
 
