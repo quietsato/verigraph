@@ -12,26 +12,26 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { HYPOTHESIS_STATUSES } from '../domain/types';
-import type { InvestigationStatus, InvestigationSummary, ProjectSummary } from '../domain/workspace';
-import { useI18n } from '../i18n/I18nContext';
-import { formatRelativeTime } from '../i18n/relativeTime';
+import { HYPOTHESIS_STATUSES } from '../domain/types.ts';
+import type { InvestigationStatus, InvestigationSummary, ProjectSummary } from '../domain/workspace.ts';
+import { useI18n } from '../i18n/I18nContext.tsx';
+import { formatRelativeTime } from '../i18n/relativeTime.ts';
 import {
   loadWorkspaceGroupByProject,
   loadWorkspaceSort,
   saveWorkspaceGroupByProject,
   saveWorkspaceSort,
-} from '../layout/panelPrefs';
+} from '../layout/panelPrefs.ts';
 import {
   WORKSPACE_SORT_ORDERS,
   flattenInvestigations,
   projectDagUpdatedAt,
   sortProjects,
   type WorkspaceSortOrder,
-} from '../layout/workspaceSort';
-import { InlineRenameForm } from './InlineRenameForm';
-import { PanelResizeHandle } from './PanelResizeHandle';
-import { NEXT_INVESTIGATION_STATUS, type WorkspacesResult } from '../sse/useWorkspaces';
+} from '../layout/workspaceSort.ts';
+import { InlineRenameForm } from './InlineRenameForm.tsx';
+import { PanelResizeHandle } from './PanelResizeHandle.tsx';
+import { NEXT_INVESTIGATION_STATUS, type WorkspacesResult } from '../sse/useWorkspaces.ts';
 
 export const WORKSPACE_SIDEBAR_ID = 'workspace-sidebar';
 

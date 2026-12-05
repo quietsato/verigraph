@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { ExternalLink, Globe } from 'lucide-react';
-import type { NodeReference } from '../domain/types';
-import { useI18n } from '../i18n/I18nContext';
-import { describeReferenceUrl, parseHttpUrl, resolveFaviconUrl } from './references';
+import type { NodeReference } from '../domain/types.ts';
+import { useI18n } from '../i18n/I18nContext.tsx';
+import { describeReferenceUrl, parseHttpUrl, resolveFaviconUrl } from './references.ts';
 
 /**
  * Cited sources of a node as a stack of link cards. With no references it

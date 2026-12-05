@@ -1,11 +1,11 @@
 import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { I18nProvider } from '../../i18n/I18nContext';
-import { MESSAGES } from '../../i18n/messages';
-import { FollowLatestControlButton } from '../DagCanvas';
-import { FollowLatestSettingRow } from '../SettingsModal';
-import { SourceControl } from '../StreamBar';
+import { I18nProvider } from '../../i18n/I18nContext.tsx';
+import { MESSAGES } from '../../i18n/messages.ts';
+import { FollowLatestControlButton } from '../DagCanvas.tsx';
+import { FollowLatestSettingRow } from '../SettingsModal.tsx';
+import { SourceControl } from '../StreamBar.tsx';
 
 const render = (element: ReactElement, locale: 'ja' | 'en' = 'ja') =>
   renderToStaticMarkup(createElement(I18nProvider, { initialLocale: locale, children: element }));

@@ -1,4 +1,4 @@
-import type { ActorMeta } from './workspace';
+import type { ActorMeta } from './workspace.ts';
 
 /**
  * Core domain model for the Hypothesis DAG.

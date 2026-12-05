@@ -1,12 +1,12 @@
 import { useId, useState, type KeyboardEvent } from 'react';
 import { Check, Pencil, Plus } from 'lucide-react';
-import type { ObjectiveDraft } from '../domain/graphStore';
-import type { ObjectiveNode } from '../domain/types';
-import { useI18n } from '../i18n/I18nContext';
-import { KIND_META } from './presentation';
-import { MarkdownSummary } from './MarkdownSummary';
-import { useNodeRefs } from './NodeRefContext';
-import { useNodePreview } from './NodePreviewPopover';
+import type { ObjectiveDraft } from '../domain/graphStore.ts';
+import type { ObjectiveNode } from '../domain/types.ts';
+import { useI18n } from '../i18n/I18nContext.tsx';
+import { KIND_META } from './presentation.ts';
+import { MarkdownSummary } from './MarkdownSummary.tsx';
+import { useNodeRefs } from './NodeRefContext.tsx';
+import { useNodePreview } from './NodePreviewPopover.tsx';
 
 
 export function draftOf(node: ObjectiveNode): ObjectiveDraft {

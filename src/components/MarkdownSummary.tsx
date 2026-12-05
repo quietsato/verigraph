@@ -1,14 +1,14 @@
 import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Copy, Highlighter, ImageOff, WrapText, X } from 'lucide-react';
-import { DEFAULT_CODE_HIGHLIGHT } from '../layout/panelPrefs';
-import { useMessages } from '../i18n/I18nContext';
-import { useCodeWrap } from './CodeWrapContext';
-import type { Messages } from '../i18n/messages';
-import type { PreviewPlacement } from './NodePreviewPopover';
-import { NodeRefText } from './RichNodeText';
-import { canHighlight, tokenize } from './highlight';
-import { parseMarkdown, type Block, type Inline } from './markdown';
+import { DEFAULT_CODE_HIGHLIGHT } from '../layout/panelPrefs.ts';
+import { useMessages } from '../i18n/I18nContext.tsx';
+import { useCodeWrap } from './CodeWrapContext.tsx';
+import type { Messages } from '../i18n/messages.ts';
+import type { PreviewPlacement } from './NodePreviewPopover.tsx';
+import { NodeRefText } from './RichNodeText.tsx';
+import { canHighlight, tokenize } from './highlight.ts';
+import { parseMarkdown, type Block, type Inline } from './markdown.ts';
 
 interface MarkdownSummaryProps {
   text: string;

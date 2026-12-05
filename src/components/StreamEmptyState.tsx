@@ -1,7 +1,7 @@
 import { Bot, FastForward, Image, Play, StepForward } from 'lucide-react';
-import type { StreamMode } from '../sse/streamMode';
-import type { PlaybackControls } from '../sse/useGraphStream';
-import { useI18n } from '../i18n/I18nContext';
+import type { StreamMode } from '../sse/streamMode.ts';
+import type { PlaybackControls } from '../sse/useGraphStream.ts';
+import { useI18n } from '../i18n/I18nContext.tsx';
 
 interface StreamEmptyStateProps {
   mode: Exclude<StreamMode, 'static'>;

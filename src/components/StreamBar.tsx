@@ -1,8 +1,8 @@
 import { ChevronDown, LocateFixed, Turtle } from 'lucide-react';
-import type { ScenarioStatus } from '../sse/protocol';
-import { STREAM_MODES, type StreamMode } from '../sse/streamMode';
-import type { StreamConnection } from '../sse/useGraphStream';
-import { useI18n } from '../i18n/I18nContext';
+import type { ScenarioStatus } from '../sse/protocol.ts';
+import { STREAM_MODES, type StreamMode } from '../sse/streamMode.ts';
+import type { StreamConnection } from '../sse/useGraphStream.ts';
+import { useI18n } from '../i18n/I18nContext.tsx';
 
 const CONNECTION_TONE: Record<StreamConnection, 'ok' | 'warn' | 'off' | 'error'> = {
   connected: 'ok',

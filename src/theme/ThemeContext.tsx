@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Moon, Sun } from 'lucide-react';
-import { useI18n } from '../i18n/I18nContext';
-import { applyDocumentTheme, loadTheme, saveTheme, type Theme } from './theme';
+import { useI18n } from '../i18n/I18nContext.tsx';
+import { applyDocumentTheme, loadTheme, saveTheme, type Theme } from './theme.ts';
 
 export interface ThemeValue {
   theme: Theme;

@@ -1,5 +1,5 @@
-import type { EdgeRelation, GraphEdge, GraphNode, HypothesisGraph } from '../domain/types';
-import { DEMO_REFERENCES as REF } from './demoReferences';
+import type { EdgeRelation, GraphEdge, GraphNode, HypothesisGraph } from '../domain/types.ts';
+import { DEMO_REFERENCES as REF } from './demoReferences.ts';
 
 /**
  * Static sample incident: checkout latency regression (INC-4127).

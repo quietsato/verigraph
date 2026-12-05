@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { sampleGraph } from '../data/sampleGraph';
-import type { GraphEdge, GraphNode } from '../domain/types';
-import { partitionEvidence } from '../graph/evidence';
-import { flowEndpoints } from '../graph/direction';
-import { applyFilter, computeTransitiveLayoutEdges, createDefaultFilter } from '../graph/filter';
-import type { HypothesisGraph } from '../domain/types';
+import { sampleGraph } from '../data/sampleGraph.ts';
+import type { GraphEdge, GraphNode } from '../domain/types.ts';
+import { partitionEvidence } from '../graph/evidence.ts';
+import { flowEndpoints } from '../graph/direction.ts';
+import { applyFilter, computeTransitiveLayoutEdges, createDefaultFilter } from '../graph/filter.ts';
+import type { HypothesisGraph } from '../domain/types.ts';
 import {
   MAX_NODES_PER_TRACK,
   MIN_EDGE_VERTICAL_GAP,
@@ -17,7 +17,7 @@ import {
   NODE_SIZE,
   type NodeSize,
   type Point,
-} from './elkLayout';
+} from './elkLayout.ts';
 
 const nodes = Object.values(sampleGraph.nodes);
 const edges = Object.values(sampleGraph.edges);

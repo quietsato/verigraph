@@ -1,10 +1,10 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { GraphEvent } from '../../src/domain/events';
-import type { GraphEdge, GraphNode, HypothesisGraph, HypothesisNode } from '../../src/domain/types';
-import { createScenarioServer } from '../scenarioServer';
-import { connectSse, listen } from './sseTestClient';
+import type { GraphEvent } from '../../src/domain/events.ts';
+import type { GraphEdge, GraphNode, HypothesisGraph, HypothesisNode } from '../../src/domain/types.ts';
+import { createScenarioServer } from '../scenarioServer.ts';
+import { connectSse, listen } from './sseTestClient.ts';
 
 const SCRIPTS = fileURLToPath(new URL('../../scripts/', import.meta.url));
 

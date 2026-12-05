@@ -1,5 +1,5 @@
-import type { InvestigationSummary, ProjectSummary } from '../domain/workspace';
-import type { Locale } from '../i18n/locale';
+import type { InvestigationSummary, ProjectSummary } from '../domain/workspace.ts';
+import type { Locale } from '../i18n/locale.ts';
 
 export type WorkspaceSortOrder = 'updated' | 'name' | 'created';
 

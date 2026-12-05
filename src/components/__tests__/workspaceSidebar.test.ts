@@ -1,9 +1,9 @@
 import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { I18nProvider } from '../../i18n/I18nContext';
-import type { WorkspacesResult } from '../../sse/useWorkspaces';
-import { SidebarPinToggle, WorkspaceSidebar } from '../WorkspaceSidebar';
+import { I18nProvider } from '../../i18n/I18nContext.tsx';
+import type { WorkspacesResult } from '../../sse/useWorkspaces.ts';
+import { SidebarPinToggle, WorkspaceSidebar } from '../WorkspaceSidebar.tsx';
 
 const workspaces = {
   snapshot: null,

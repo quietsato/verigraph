@@ -1,6 +1,6 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
-import { verigraphSsePlugin } from './server/sseVitePlugin';
+import { verigraphSsePlugin } from './server/sseVitePlugin.ts';
 
 export default defineConfig({
   // Vitest starts a Vite dev server too. Without this guard it would mount the

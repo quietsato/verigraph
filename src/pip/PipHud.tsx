@@ -1,17 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowUpRight } from 'lucide-react';
-import { isStaleMarkEvent, type GraphEvent } from '../domain/events';
-import { HYPOTHESIS_STATUSES, isAwaitingHuman, isNodeStale, nextActionStatus, type GraphNode, type HypothesisGraph } from '../domain/types';
-import type { EvidenceCounts, GraphStats } from '../graph/filter';
-import { summarizeEvent, formatEventTime } from '../components/eventSummary';
-import { useI18n } from '../i18n/I18nContext';
-import { formatRelativeTime } from '../i18n/relativeTime';
-import type { StreamConnection } from '../sse/useGraphStream';
-import { useTheme } from '../theme/ThemeContext';
-import { applyDocumentTheme } from '../theme/theme';
-import { pickFocusNode } from './focusNode';
-import { MarkdownSummary } from '../components/MarkdownSummary';
+import { isStaleMarkEvent, type GraphEvent } from '../domain/events.ts';
+import { HYPOTHESIS_STATUSES, isAwaitingHuman, isNodeStale, nextActionStatus, type GraphNode, type HypothesisGraph } from '../domain/types.ts';
+import type { EvidenceCounts, GraphStats } from '../graph/filter.ts';
+import { summarizeEvent, formatEventTime } from '../components/eventSummary.ts';
+import { useI18n } from '../i18n/I18nContext.tsx';
+import { formatRelativeTime } from '../i18n/relativeTime.ts';
+import type { StreamConnection } from '../sse/useGraphStream.ts';
+import { useTheme } from '../theme/ThemeContext.tsx';
+import { applyDocumentTheme } from '../theme/theme.ts';
+import { pickFocusNode } from './focusNode.ts';
+import { MarkdownSummary } from '../components/MarkdownSummary.tsx';
 
 const TONE: Record<StreamConnection, string> = {
   connected: 'ok',

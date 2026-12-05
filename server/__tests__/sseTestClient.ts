@@ -1,6 +1,6 @@
 import http, { type IncomingHttpHeaders, type RequestListener, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import type { GraphEvent } from '../../src/domain/events';
+import type { GraphEvent } from '../../src/domain/events.ts';
 
 /** Minimal SSE client over `node:http` for tests. */
 

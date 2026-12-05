@@ -5,8 +5,8 @@ import {
   NODE_KINDS,
   type HypothesisStatus,
   type NodeKind,
-} from '../domain/types';
-import type { ActorMeta } from '../domain/workspace';
+} from '../domain/types.ts';
+import type { ActorMeta } from '../domain/workspace.ts';
 import {
   actorLabel,
   clearActiveFilter,
@@ -16,9 +16,9 @@ import {
   type ActiveFilter,
   type GraphFilter,
   type GraphStats,
-} from '../graph/filter';
-import { useI18n } from '../i18n/I18nContext';
-import { KIND_META } from './presentation';
+} from '../graph/filter.ts';
+import { useI18n } from '../i18n/I18nContext.tsx';
+import { KIND_META } from './presentation.ts';
 
 interface FilterBarProps {
   filter: GraphFilter;

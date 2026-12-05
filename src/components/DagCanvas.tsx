@@ -16,22 +16,22 @@ import {
   type OnNodesChange,
 } from '@xyflow/react';
 import { ArrowDown, ArrowRight, CircleHelp, Layers, LocateFixed, Map as MapIcon } from 'lucide-react';
-import type { GraphEdge, GraphNode } from '../domain/types';
-import { useI18n } from '../i18n/I18nContext';
-import { useTheme } from '../theme/ThemeContext';
-import { HANDLE_IDS, flowEndpoints, isEvidential, type LayoutDirection } from '../graph/direction';
-import { partitionEvidence, type AttachedEvidence } from '../graph/evidence';
-import { evidenceCountsOf, type EvidenceCounts, type LayoutLink } from '../graph/filter';
+import type { GraphEdge, GraphNode } from '../domain/types.ts';
+import { useI18n } from '../i18n/I18nContext.tsx';
+import { useTheme } from '../theme/ThemeContext.tsx';
+import { HANDLE_IDS, flowEndpoints, isEvidential, type LayoutDirection } from '../graph/direction.ts';
+import { partitionEvidence, type AttachedEvidence } from '../graph/evidence.ts';
+import { evidenceCountsOf, type EvidenceCounts, type LayoutLink } from '../graph/filter.ts';
 import {
   computeElkLayout,
   estimateNodeSize,
   nodeSize,
   type NodeSize,
   type Point,
-} from '../layout/elkLayout';
-import { boundsOfLayout, computeFitViewport } from '../layout/fitViewport';
-import { loadCanvasFitMode, saveCanvasFitMode, type CanvasFitMode } from '../layout/panelPrefs';
-import { CanvasHelpPopover, HELP_TOGGLE_CLASS } from './CanvasHelpPopover';
+} from '../layout/elkLayout.ts';
+import { boundsOfLayout, computeFitViewport } from '../layout/fitViewport.ts';
+import { loadCanvasFitMode, saveCanvasFitMode, type CanvasFitMode } from '../layout/panelPrefs.ts';
+import { CanvasHelpPopover, HELP_TOGGLE_CLASS } from './CanvasHelpPopover.tsx';
 import {
   CanvasHoverContext,
   DagNode,
@@ -40,9 +40,9 @@ import {
   type DagFlowNode,
   type DagNodeData,
   type EvidenceInteraction,
-} from './DagNode';
-import { FitModeControl } from './FitModeControl';
-import { CANVAS_HOVER_DELAY_MS, NodePreviewPopover, usePreviewController } from './NodePreviewPopover';
+} from './DagNode.tsx';
+import { FitModeControl } from './FitModeControl.tsx';
+import { CANVAS_HOVER_DELAY_MS, NodePreviewPopover, usePreviewController } from './NodePreviewPopover.tsx';
 import {
   CANVAS_PALETTE,
   RELATION_META,
@@ -54,7 +54,7 @@ import {
   isRuledOutConclusionEdge,
   isValidatedRiskConclusionEdge,
   minimapColor,
-} from './presentation';
+} from './presentation.ts';
 
 const nodeTypes: NodeTypes = { dag: DagNode };
 

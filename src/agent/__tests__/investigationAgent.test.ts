@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { CycleDetectedError, DagValidationError, validateGraph } from '../../domain/dagValidator';
-import { GRAPH_EVENT_TYPES, type GraphEvent } from '../../domain/events';
-import { GraphStore } from '../../domain/graphStore';
-import { HYPOTHESIS_STATUSES, type HypothesisNode, type HypothesisStatus } from '../../domain/types';
-import { InvestigationAgent } from '../investigationAgent';
-import { INC_4127_STEPS, ScenarioController } from '../scenarioRunner';
+import { CycleDetectedError, DagValidationError, validateGraph } from '../../domain/dagValidator.ts';
+import { GRAPH_EVENT_TYPES, type GraphEvent } from '../../domain/events.ts';
+import { GraphStore } from '../../domain/graphStore.ts';
+import { HYPOTHESIS_STATUSES, type HypothesisNode, type HypothesisStatus } from '../../domain/types.ts';
+import { InvestigationAgent } from '../investigationAgent.ts';
+import { INC_4127_STEPS, ScenarioController } from '../scenarioRunner.ts';
 
 const NOW = '2026-11-30T09:00:00.000Z';
 

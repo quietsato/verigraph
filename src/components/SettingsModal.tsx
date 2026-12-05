@@ -1,9 +1,9 @@
 import { useEffect, useId, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { RotateCcw, X } from 'lucide-react';
-import type { LayoutDirection } from '../graph/direction';
-import { useI18n } from '../i18n/I18nContext';
-import { LOCALES, type Locale } from '../i18n/locale';
+import type { LayoutDirection } from '../graph/direction.ts';
+import { useI18n } from '../i18n/I18nContext.tsx';
+import { LOCALES, type Locale } from '../i18n/locale.ts';
 import {
   DEFAULT_FONT_SCALE,
   FONT_SCALE_PRESETS,
@@ -14,12 +14,12 @@ import {
   clampFontScale,
   type FontFamilyKind,
   type SlowModeStepMs,
-} from '../layout/panelPrefs';
-import { useTheme } from '../theme/ThemeContext';
-import type { Theme } from '../theme/theme';
-import { useCodeWrap } from './CodeWrapContext';
-import { StatusBadge } from './DagNode';
-import { FontFamilyPicker } from './FontFamilyPicker';
+} from '../layout/panelPrefs.ts';
+import { useTheme } from '../theme/ThemeContext.tsx';
+import type { Theme } from '../theme/theme.ts';
+import { useCodeWrap } from './CodeWrapContext.tsx';
+import { StatusBadge } from './DagNode.tsx';
+import { FontFamilyPicker } from './FontFamilyPicker.tsx';
 
 const THEMES: readonly Theme[] = ['dark', 'light'];
 const DIRECTIONS: readonly LayoutDirection[] = ['RIGHT', 'DOWN'];

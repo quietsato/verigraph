@@ -2,21 +2,21 @@ import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { INC_4127_STEPS } from '../../src/agent/scenarioRunner';
-import { VersionConflictError } from '../../src/domain/dagValidator';
-import { isValidWorkspaceId, slugifyId, type WorkspaceSnapshot } from '../../src/domain/workspace';
+import { INC_4127_STEPS } from '../../src/agent/scenarioRunner.ts';
+import { VersionConflictError } from '../../src/domain/dagValidator.ts';
+import { isValidWorkspaceId, slugifyId, type WorkspaceSnapshot } from '../../src/domain/workspace.ts';
 import {
   FileWorkspacePersistence,
   MemoryWorkspacePersistence,
   resolveDataFilePath,
-} from '../persistence';
+} from '../persistence.ts';
 import {
   DEFAULT_INVESTIGATION_ID,
   DEFAULT_PROJECT_ID,
   WorkspaceError,
   WorkspaceRegistry,
   type WorkspaceRegistryOptions,
-} from '../workspaceRegistry';
+} from '../workspaceRegistry.ts';
 
 const DB = { sessionId: 'claude-db', label: 'Claude (DB)' };
 const APP = { sessionId: 'agy-app', label: 'Antigravity (App)' };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { sampleGraph } from '../data/sampleGraph';
-import type { EdgeRelation, GraphEdge, GraphNode, HypothesisGraph, HypothesisStatus } from '../domain/types';
+import { sampleGraph } from '../data/sampleGraph.ts';
+import type { EdgeRelation, GraphEdge, GraphNode, HypothesisGraph, HypothesisStatus } from '../domain/types.ts';
 import {
   applyFilter,
   clearActiveFilter,
@@ -11,7 +11,7 @@ import {
   isDefaultFilter,
   listActiveFilters,
   selectFilterOption,
-} from './filter';
+} from './filter.ts';
 
 describe('applyFilter', () => {
   it('shows everything with the default filter', () => {

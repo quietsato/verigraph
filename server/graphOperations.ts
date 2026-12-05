@@ -7,11 +7,11 @@ import type {
   AddSymptomInput,
   InvestigationAgent,
   LinkNodesInput,
-} from '../src/agent/investigationAgent';
-import { hasVerificationDetail } from '../src/components/verificationDetail';
-import { CycleDetectedError, DagValidationError, VersionConflictError } from '../src/domain/dagValidator';
-import { isStaleMarkEvent } from '../src/domain/events';
-import type { GraphStore, MutationOptions, NodePatch } from '../src/domain/graphStore';
+} from '../src/agent/investigationAgent.ts';
+import { hasVerificationDetail } from '../src/components/verificationDetail.ts';
+import { CycleDetectedError, DagValidationError, VersionConflictError } from '../src/domain/dagValidator.ts';
+import { isStaleMarkEvent } from '../src/domain/events.ts';
+import type { GraphStore, MutationOptions, NodePatch } from '../src/domain/graphStore.ts';
 import type {
   ConclusionPolarity,
   EdgeRelation,
@@ -25,10 +25,10 @@ import type {
   HumanResponse,
   NodeStaleInfo,
   Severity,
-} from '../src/domain/types';
-import { HUMAN_RESPONSE_OUTCOMES } from '../src/domain/types';
-import type { ActorMeta, SessionPresence } from '../src/domain/workspace';
-import { WorkspaceError } from './workspaceRegistry';
+} from '../src/domain/types.ts';
+import { HUMAN_RESPONSE_OUTCOMES } from '../src/domain/types.ts';
+import type { ActorMeta, SessionPresence } from '../src/domain/workspace.ts';
+import { WorkspaceError } from './workspaceRegistry.ts';
 
 /**
  * Domain-only operations exposed to external investigation agents through

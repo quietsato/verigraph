@@ -1,14 +1,14 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { ActorMeta } from '../src/domain/workspace';
+import type { ActorMeta } from '../src/domain/workspace.ts';
 
 /** Small HTTP helpers shared by the scenario, graph and MCP endpoints. */
 
 export class HttpError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-  ) {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
     super(message);
+    this.status = status;
   }
 }
 

@@ -1,5 +1,5 @@
-import type { InvestigationPhase, ScenarioProgress } from '../agent/scenarioRunner';
-import type { InvestigationStatus, InvestigationSummary, ProjectMeta } from '../domain/workspace';
+import type { InvestigationPhase, ScenarioProgress } from '../agent/scenarioRunner.ts';
+import type { InvestigationStatus, InvestigationSummary, ProjectMeta } from '../domain/workspace.ts';
 
 /**
  * Wire contract between the localhost SSE server (`server/`) and the browser
@@ -104,7 +104,7 @@ export const workspacePaths = {
     `${workspacePaths.investigation(projectId, investigationId)}/scenario/${action}`,
 } as const;
 
-export type { InvestigationSummary, ProjectMeta, ProjectSummary, SessionPresence, WorkspaceSnapshot } from '../domain/workspace';
+export type { InvestigationSummary, ProjectMeta, ProjectSummary, SessionPresence, WorkspaceSnapshot } from '../domain/workspace.ts';
 
 export interface CreateProjectRequest {
   id?: string;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { sampleGraph } from '../../data/sampleGraph';
-import type { EdgeAddedEvent } from '../../domain/events';
+import { sampleGraph } from '../../data/sampleGraph.ts';
+import type { EdgeAddedEvent } from '../../domain/events.ts';
 import {
   isFinishedNextAction,
   isObsoleteNextAction,
@@ -8,10 +8,10 @@ import {
   type HypothesisGraph,
   type HypothesisNode,
   type NextActionNode,
-} from '../../domain/types';
-import { MESSAGES } from '../../i18n/messages';
-import { summarizeEvent } from '../eventSummary';
-import { listNextActions } from '../InspectorPanel';
+} from '../../domain/types.ts';
+import { MESSAGES } from '../../i18n/messages.ts';
+import { summarizeEvent } from '../eventSummary.ts';
+import { listNextActions } from '../InspectorPanel.tsx';
 import {
   ACTION_STATUS_META,
   CANVAS_PALETTE,
@@ -24,7 +24,7 @@ import {
   isRuledOutConclusionEdge,
   minimapColor,
   nodeSource,
-} from '../presentation';
+} from '../presentation.ts';
 
 const TS = '2026-11-30T09:30:00.000Z';
 const nextAction = (id: string): NextActionNode => ({ id, kind: 'next_action', title: id, createdAt: TS, updatedAt: TS });

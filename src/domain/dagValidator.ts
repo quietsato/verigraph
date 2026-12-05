@@ -13,8 +13,8 @@ import {
   type HypothesisGraph,
   type NodeKind,
   type NodeReference,
-} from './types';
-import { RESUME_CLIENTS, RESUME_SESSION_ID_PATTERN, type ActorMeta, type ClientResume } from './workspace';
+} from './types.ts';
+import { RESUME_CLIENTS, RESUME_SESSION_ID_PATTERN, type ActorMeta, type ClientResume } from './workspace.ts';
 
 /**
  * Pure integrity rules for the Hypothesis DAG.

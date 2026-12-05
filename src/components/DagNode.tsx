@@ -1,7 +1,7 @@
 import { createContext, memo, useContext, type MouseEvent } from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import { Hand, MessageSquareReply, RefreshCw } from 'lucide-react';
-import type { NodeChangeKind } from '../graph/followLatest';
+import type { NodeChangeKind } from '../graph/followLatest.ts';
 import {
   isAwaitingHuman,
   isNegativeConclusion,
@@ -13,13 +13,13 @@ import {
   type NextActionStatus,
   type NodeStaleInfo,
   type Severity,
-} from '../domain/types';
-import { HANDLE_IDS, type LayoutDirection } from '../graph/direction';
-import type { AttachedEvidence } from '../graph/evidence';
-import type { EvidenceCounts } from '../graph/filter';
-import { useI18n } from '../i18n/I18nContext';
-import { MarkdownSummary } from './MarkdownSummary';
-import { nodeIcon, nodeKindLabel, nodeSource } from './presentation';
+} from '../domain/types.ts';
+import { HANDLE_IDS, type LayoutDirection } from '../graph/direction.ts';
+import type { AttachedEvidence } from '../graph/evidence.ts';
+import type { EvidenceCounts } from '../graph/filter.ts';
+import { useI18n } from '../i18n/I18nContext.tsx';
+import { MarkdownSummary } from './MarkdownSummary.tsx';
+import { nodeIcon, nodeKindLabel, nodeSource } from './presentation.ts';
 
 export interface EvidenceInteraction {
   /** Evidence row to emphasize everywhere it appears (hovered, else selected). */

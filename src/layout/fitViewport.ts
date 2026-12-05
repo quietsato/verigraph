@@ -1,4 +1,4 @@
-import type { CanvasFitMode } from './panelPrefs';
+import type { CanvasFitMode } from './panelPrefs.ts';
 
 /** Axis-aligned extent of the laid-out cards in flow coordinates. */
 export interface FitBounds {

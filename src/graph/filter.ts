@@ -6,9 +6,9 @@ import {
   type HypothesisGraph,
   type HypothesisStatus,
   type NodeKind,
-} from '../domain/types';
-import type { ActorMeta } from '../domain/workspace';
-import { flowEndpoints } from './direction';
+} from '../domain/types.ts';
+import type { ActorMeta } from '../domain/workspace.ts';
+import { flowEndpoints } from './direction.ts';
 
 export interface GraphFilter {
   statuses: Record<HypothesisStatus, boolean>;
