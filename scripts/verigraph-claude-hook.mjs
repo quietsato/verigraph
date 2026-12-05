@@ -10,6 +10,14 @@
 // makes a permission decision, and never blocks the tool call.
 //
 //   VERIGRAPH_URL  Verigraph base URL (default: http://127.0.0.1:5173, then http://localhost:5173)
+//
+// Register it in ~/.claude/settings.json or a project's .claude/settings.json,
+// matching the name the Verigraph MCP server was added under:
+//
+//   { "hooks": { "PreToolUse": [ { "matcher": "mcp__verigraph__.*",
+//       "hooks": [ { "type": "command", "command": "node /path/to/verigraph/scripts/verigraph-claude-hook.mjs" } ] } ] } }
+//
+// Antigravity CLI needs no hook: it sends its conversation id in `_meta` itself.
 
 const candidates = process.env.VERIGRAPH_URL
   ? [process.env.VERIGRAPH_URL.replace(/\/+$/, '')]

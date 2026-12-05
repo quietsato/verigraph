@@ -183,23 +183,6 @@ Generic `mcp_config.json` / `.mcp.json` (Cursor, Antigravity, ...):
 
 The stdio bridge also reads `VERIGRAPH_SESSION` (defaults to a random per-process id), `VERIGRAPH_ACTOR`, `VERIGRAPH_PROJECT` and `VERIGRAPH_INVESTIGATION`, and keeps the `Mcp-Session-Id` so `verigraph_open_investigation` stays in effect for the whole process.
 
-**Resume commands.** The inspector shows a copy button next to "Created by" / "Updated by" with the command that reopens the client conversation which wrote the node, when the client revealed it. Nothing is asked of the agent and no tokens are spent:
-
-- Antigravity CLI: works as is. It sends its conversation id in `tools/call` `_meta`, which gives `agy --conversation <id>`.
-- Claude Code: add a PreToolUse hook (in `~/.claude/settings.json` or the project's `.claude/settings.json`) that tells Verigraph which session is calling, which gives `cd '<cwd>' && claude --resume <id>`. Match the MCP server name you registered (`verigraph` above). The hook prints nothing and always exits 0, so it never adds to the conversation, never decides permissions and never blocks a tool call. Set `VERIGRAPH_URL` in the command if Verigraph is not on port 5173.
-
-```json
-{
-  "hooks": {
-    "PreToolUse": [
-      { "matcher": "mcp__verigraph__.*", "hooks": [{ "type": "command", "command": "node /path/to/verigraph/scripts/verigraph-claude-hook.mjs" }] }
-    ]
-  }
-}
-```
-
-Both rely on `_meta` keys the clients send but do not document (`antigravity.google/conversation_id`, `claudecode/toolUseId`). If a client stops sending them, writes still succeed and the copy button is simply not shown.
-
 Example calls:
 
 ```json
