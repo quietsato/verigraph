@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { ScenarioController } from '../src/agent/scenarioRunner.ts';
 import type { MutationOptions } from '../src/domain/graphStore.ts';
@@ -25,7 +26,7 @@ import {
   type AssetStore,
 } from './assetStore.ts';
 import { GRAPH_API_PREFIX, createGraphApi, isGraphApiPath } from './graphApi.ts';
-import { describeGraphError, objectSchema, validateInput, type GraphContext, type JsonSchema } from './graphOperations.ts';
+import { describeGraphError, objectSchema, str, validateInput, type GraphContext } from './graphOperations.ts';
 import { HttpError, isLocalOrigin, readActor, readBodyBuffer, readJsonObject, sendJson } from './http.ts';
 import { CLAUDE_TOOL_USE_PATH, createClaudeToolUseHandler, createClaudeToolUses } from './clientResume.ts';
 import { MCP_PATH, createMcpHandler, sendMcpForbidden, type McpHandler } from './mcpHandler.ts';
@@ -135,14 +136,14 @@ const DEFAULT_SCENARIO_ROUTES: Record<string, ScenarioAction> = {
   [API_PATHS.reset]: 'reset',
 };
 
-const text = (description: string): JsonSchema => ({ type: 'string', description, minLength: 1 });
+const text = (description: string) => str(description, 1);
 
 const CREATE_PROJECT_SCHEMA = objectSchema(
-  { id: text('Project id'), name: text('Project name'), description: { type: 'string', description: 'Description' } },
+  { id: text('Project id'), name: text('Project name'), description: z.string().describe('Description') },
   ['name'],
 );
 const UPDATE_PROJECT_SCHEMA = objectSchema(
-  { name: text('Project name'), description: { type: 'string', description: 'Description' } },
+  { name: text('Project name'), description: z.string().describe('Description') },
   [],
   { minProperties: 1 },
 );
@@ -150,14 +151,14 @@ const CREATE_INVESTIGATION_SCHEMA = objectSchema(
   {
     id: text('Investigation id'),
     title: text('Investigation title'),
-    seedDemo: { type: 'boolean' },
-    createProjectIfMissing: { type: 'boolean' },
+    seedDemo: z.boolean(),
+    createProjectIfMissing: z.boolean(),
     projectName: text('Name for a project created on the fly'),
   },
   ['title'],
 );
 const UPDATE_INVESTIGATION_SCHEMA = objectSchema(
-  { title: text('Investigation title'), status: { type: 'string', enum: ['active', 'resolved', 'archived'] } },
+  { title: text('Investigation title'), status: z.enum(['active', 'resolved', 'archived']) },
   [],
   { minProperties: 1 },
 );

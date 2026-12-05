@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { ActorMeta, ClientResume } from '../src/domain/workspace.ts';
+import { z } from 'zod';
 import { createClaudeToolUses, resumeFromMeta, type ClaudeToolUses } from './clientResume.ts';
 import {
   ASSET_MIME_TYPE_LIST,
@@ -22,7 +23,8 @@ import {
   type GraphContext,
   type GraphOperation,
   type GraphOperationName,
-  type JsonSchema,
+  str,
+  toJsonSchema,
 } from './graphOperations.ts';
 import { HttpError, decodeHeaderText, readBodyText, readHeader, readQuery, sendJson } from './http.ts';
 import { WorkspaceError, type InvestigationRuntime, type WorkspaceRegistry } from './workspaceRegistry.ts';
@@ -114,22 +116,24 @@ class RpcError extends Error {
 
 // ── Tool definitions ─────────────────────────────────────────────────────
 
-const idText = (description: string): JsonSchema => ({ type: 'string', description, minLength: 1 });
+const idText = (description: string) => str(description, 1);
 
-const TARGET_PROPERTIES: Record<string, JsonSchema> = {
+const TARGET_PROPERTIES = {
   projectId: idText('Target project.'),
   investigationId: idText('Target investigation.'),
 };
 
-const withTarget = (schema: JsonSchema): JsonSchema => ({
-  ...schema,
-  properties: { ...schema.properties, ...TARGET_PROPERTIES },
-});
+/** Adds the per-call target to a graph operation's schema; `extend` drops metadata, so it is copied over. */
+const withTarget = (schema: z.ZodObject): z.ZodObject => {
+  const extended = schema.extend({ projectId: TARGET_PROPERTIES.projectId.optional(), investigationId: TARGET_PROPERTIES.investigationId.optional() });
+  const meta = schema.meta();
+  return meta ? extended.meta(meta) : extended;
+};
 
 const GRAPH_TOOLS = GRAPH_OPERATIONS.filter((op: GraphOperation) => op.mcp !== false).map((op) => ({
   name: op.name,
   description: op.description,
-  inputSchema: withTarget(op.inputSchema),
+  schema: withTarget(op.inputSchema),
   annotations: { readOnlyHint: !op.write, destructiveHint: op.name === 'verigraph_reset_graph' || op.name === 'verigraph_unlink_nodes' },
 }));
 
@@ -137,26 +141,26 @@ const WORKSPACE_TOOLS = [
   {
     name: 'verigraph_list_projects',
     description: 'List all projects, their investigations, and the default target.',
-    inputSchema: objectSchema({}),
+    schema: objectSchema({}),
     annotations: { readOnlyHint: true, destructiveHint: false },
   },
   {
     name: 'verigraph_list_investigations',
     description: 'List investigations in one project, or all if projectId omitted.',
-    inputSchema: objectSchema({ projectId: idText('Project id; omit for all.') }),
+    schema: objectSchema({ projectId: idText('Project id; omit for all.') }),
     annotations: { readOnlyHint: true, destructiveHint: false },
   },
   {
     name: 'verigraph_open_investigation',
     description:
       'Select or create the session target investigation (by investigationId or title). Returns investigation, graphVersion, activeSessions.',
-    inputSchema: objectSchema(
+    schema: objectSchema(
       {
         projectId: idText('Project id ([a-z0-9_-], max 64).'),
         investigationId: idText('Investigation id; omit to match by title.'),
         title: idText('Title to create or match.'),
         projectName: idText('Project display name.'),
-        createIfMissing: { type: 'boolean', description: 'Create if missing (default true).' },
+        createIfMissing: z.boolean().describe('Create if missing (default true).'),
       },
       ['projectId'],
     ),
@@ -166,11 +170,11 @@ const WORKSPACE_TOOLS = [
     name: 'verigraph_upload_image',
     description:
       `Upload PNG/JPEG/WebP/GIF (max ${MAX_ASSET_BYTES / (1024 * 1024)} MB; no SVG). Returns { url, markdown } for detail.`,
-    inputSchema: objectSchema(
+    schema: objectSchema(
       {
         dataBase64: idText('Base64 image (data: URI ok).'),
-        mimeType: { type: 'string', enum: ASSET_MIME_TYPE_LIST, description: 'MIME type.' },
-        alt: { type: 'string', description: 'Alt text.' },
+        mimeType: z.enum(ASSET_MIME_TYPE_LIST as [string, ...string[]]).describe('MIME type.'),
+        alt: z.string().describe('Alt text.'),
       },
       ['dataBase64', 'mimeType'],
     ),
@@ -180,7 +184,13 @@ const WORKSPACE_TOOLS = [
 
 type WorkspaceToolName = (typeof WORKSPACE_TOOLS)[number]['name'];
 
-export const MCP_TOOLS = [...GRAPH_TOOLS, ...WORKSPACE_TOOLS];
+/** What `tools/list` returns: each schema as the JSON Schema clients read. */
+export const MCP_TOOLS = [...GRAPH_TOOLS, ...WORKSPACE_TOOLS].map(({ name, description, schema, annotations }) => ({
+  name,
+  description,
+  inputSchema: toJsonSchema(schema),
+  annotations,
+}));
 
 const WORKSPACE_TOOLS_BY_NAME = new Map<string, (typeof WORKSPACE_TOOLS)[number]>(WORKSPACE_TOOLS.map((t) => [t.name, t]));
 
@@ -366,7 +376,7 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
     const args = rawArgs ?? {};
     try {
       if (workspaceTool) {
-        validateInput(workspaceTool.inputSchema, args);
+        validateInput(workspaceTool.schema, args);
         return toolResult(runWorkspaceTool(scope, workspaceTool.name, args as Record<string, unknown>));
       }
       validateInput(withTarget(graphOperation!.inputSchema), args);

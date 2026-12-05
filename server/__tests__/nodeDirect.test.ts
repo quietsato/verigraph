@@ -16,7 +16,8 @@ describe('server modules on plain Node', () => {
     expect(() => execFileSync(process.execPath, ['--input-type=module', '-e', code], { stdio: 'pipe' })).not.toThrow();
   });
 
-  // The server shares the domain model with the UI but must not pull in UI code.
+  // The server shares the domain model with the UI but must not pull in UI code. Packages are
+  // listed one by one, so adding a dependency to the server is a visible decision.
   it('reach only the shared parts of src/', () => {
     const repo = path.resolve(serverDir, '..');
     const allowed = ['src/domain/', 'src/sse/protocol.ts', 'src/agent/', 'src/data/demoReferences.ts'];
@@ -26,7 +27,7 @@ describe('server modules on plain Node', () => {
       seen.add(file);
       for (const [, spec] of readFileSync(file, 'utf8').matchAll(/^\s*(?:import|export)\s[^'"]*?from\s+'([^']+)'/gm)) {
         if (spec!.startsWith('.')) visit(path.resolve(path.dirname(file), spec!));
-        else expect(spec, `${path.relative(repo, file)} imports a package`).toMatch(/^node:/);
+        else expect(spec, `${path.relative(repo, file)} imports a package`).toMatch(/^(node:|zod$)/);
       }
     };
     visit(path.join(serverDir, 'main.ts'));
