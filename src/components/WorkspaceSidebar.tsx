@@ -12,8 +12,6 @@ import {
 import {
   Archive,
   ArchiveRestore,
-  Hourglass,
-  MessageSquareReply,
   ArrowUpDown,
   ChevronRight,
   CircleCheck,
@@ -30,7 +28,7 @@ import {
 } from 'lucide-react';
 import type { InvestigationStatus, InvestigationSummary, ProjectSummary } from '../domain/workspace.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
-import { formatElapsed, formatRelativeTime } from '../i18n/relativeTime.ts';
+import { formatRelativeTime } from '../i18n/relativeTime.ts';
 import {
   loadPinnedInvestigations,
   loadWorkspaceGroupByProject,
@@ -48,6 +46,7 @@ import {
 } from '../layout/workspaceSort.ts';
 import { HerdrAgentBadge } from './HerdrAgentBadge.tsx';
 import { waitingOn } from '../domain/waiting.ts';
+import { WaitPill, useMinuteClock } from './WaitPill.tsx';
 import { InlineRenameForm } from './InlineRenameForm.tsx';
 import { PanelResizeHandle } from './PanelResizeHandle.tsx';
 import type { WorkspacesResult } from '../sse/useWorkspaces.ts';
@@ -400,16 +399,6 @@ function ArchivedSection({
   );
 }
 
-/** The clock, ticking every minute: elapsed times grow, and investigations become stalled without any new event. */
-function useMinuteClock(): number {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(id);
-  }, []);
-  return now;
-}
-
 /** Earliest start of an agent's turn and of a stall among the project's investigations: the longest each has gone on. */
 function projectOldestWaits(project: ProjectSummary, now: number): { agent?: string; stalled?: string } {
   const oldest: { agent?: string; stalled?: string } = {};
@@ -420,38 +409,6 @@ function projectOldestWaits(project: ProjectSummary, now: number): { agent?: str
     if (!current || waiting.since < current) oldest[waiting.kind] = waiting.since;
   }
   return oldest;
-}
-
-/**
- * "Waiting on agent (12 min)" while answers wait to be picked up, "Stopped
- * (40 min)" when the agent went quiet without asking anything.
- */
-function WaitPill({
-  kind,
-  since,
-  now,
-  compact = false,
-  iconOnly = false,
-}: {
-  kind: 'agent' | 'stalled';
-  since: string;
-  now: number;
-  compact?: boolean;
-  iconOnly?: boolean;
-}) {
-  const { t, locale } = useI18n();
-  const elapsed = formatElapsed(since, locale, now);
-  const label = kind === 'agent' ? t.awaitingHuman.agentTurnFor(elapsed) : t.awaitingHuman.stalledFor(elapsed);
-  const Icon = kind === 'agent' ? MessageSquareReply : Hourglass;
-  return (
-    <span
-      className={`${kind === 'agent' ? 'ws-agent-turn-pill' : 'ws-stalled-pill'}${iconOnly ? ' is-icon-only' : ''}`}
-      title={`${label} · ${new Date(since).toLocaleString(locale)}`}
-    >
-      <Icon className="icon-xs" strokeWidth={2.5} aria-hidden />
-      {iconOnly ? <span className="visually-hidden">{label}</span> : compact ? <span aria-label={label}>{elapsed}</span> : label}
-    </span>
-  );
 }
 
 /** Key of a pinned investigation in localStorage. Ids cannot contain `/`, so it is unambiguous. */

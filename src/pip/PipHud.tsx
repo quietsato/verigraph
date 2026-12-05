@@ -5,10 +5,10 @@ import { isStaleMarkEvent, type GraphEvent } from '../domain/events.ts';
 import { HYPOTHESIS_STATUSES, isAwaitingHuman, isNodeStale, nextActionStatus, type GraphNode, type HypothesisGraph } from '../domain/types.ts';
 import type { EvidenceCounts, GraphStats } from '../graph/filter.ts';
 import { summarizeEvent, formatEventTime } from '../components/eventSummary.ts';
-import { listWaiting, type WaitingInvestigation } from '../domain/waiting.ts';
+import { listWaiting } from '../domain/waiting.ts';
 import type { ProjectSummary } from '../domain/workspace.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
-import { formatElapsed, formatRelativeTime } from '../i18n/relativeTime.ts';
+import { formatRelativeTime } from '../i18n/relativeTime.ts';
 import type { WorkspaceTarget } from '../sse/workspaceTarget.ts';
 import type { StreamConnection } from '../sse/useGraphStream.ts';
 import { useTheme } from '../theme/ThemeContext.tsx';
@@ -16,6 +16,8 @@ import { applyDocumentTheme } from '../theme/theme.ts';
 import { pickFocusNode } from './focusNode.ts';
 import { MarkdownSummary } from '../components/MarkdownSummary.tsx';
 import { IconButton } from '../components/IconButton.tsx';
+import { HerdrAgentBadge } from '../components/HerdrAgentBadge.tsx';
+import { WaitPill } from '../components/WaitPill.tsx';
 
 const TONE: Record<StreamConnection, string> = {
   connected: 'ok',
@@ -26,7 +28,7 @@ const TONE: Record<StreamConnection, string> = {
 
 const RECENT_ROWS = 3;
 /** Rows of other waiting investigations; the rest fold into "N more" so the card keeps its room. */
-const WAITING_ROWS = 4;
+const WAITING_ROWS = 3;
 
 interface PipHudProps {
   pipWindow: Window;
@@ -109,32 +111,52 @@ export function PipHud({
   return createPortal(
     <div className="pip-hud">
       {waiting.length > 0 && (
-        <section className="pip-waiting" aria-label={t.pip.waiting}>
-          <ul>
-            {waiting.slice(0, WAITING_ROWS).map((w) => (
-              <li key={`${w.projectId}/${w.investigation.id}`}>
-                <button
-                  type="button"
-                  className={`pip-waiting-row is-${w.kind}`}
-                  onClick={() => onSelect({ projectId: w.projectId, investigationId: w.investigation.id })}
-                >
-                  <span className="pip-waiting-name">
-                    <span className="pip-waiting-project">{w.projectName}</span> {content(w.investigation.title)}
-                  </span>
-                  <span className="pip-waiting-state">{waitLabel(w, t, locale, now)}</span>
-                </button>
-              </li>
-            ))}
+        <section className="ws-inbox pip-waiting" aria-label={t.pip.waiting}>
+          <h3 className="ws-inbox-title">
+            {t.pip.waiting}
+            <span className="ws-inbox-count">{waiting.length}</span>
+          </h3>
+          <ul className="ws-inbox-list">
+            {waiting.slice(0, WAITING_ROWS).map((w) => {
+              const name = content(w.investigation.title);
+              return (
+                <li key={`${w.projectId}/${w.investigation.id}`}>
+                  <button
+                    type="button"
+                    className="ws-inbox-row"
+                    title={`${w.projectName} / ${name}`}
+                    onClick={() => onSelect({ projectId: w.projectId, investigationId: w.investigation.id })}
+                  >
+                    <span className="ws-inbox-row-title">
+                      <span className="pip-waiting-project">{w.projectName}</span> {name}
+                    </span>
+                    <HerdrAgentBadge investigation={w.investigation} />
+                    {w.kind === 'human' ? (
+                      <span className="ws-awaiting-pill" aria-label={t.awaitingHuman.count(w.investigation.awaitingHumanCount ?? 0)}>
+                        {w.investigation.awaitingHumanCount}
+                      </span>
+                    ) : (
+                      <WaitPill kind={w.kind} since={w.since} now={Math.max(now, Date.parse(w.since))} compact />
+                    )}
+                  </button>
+                </li>
+              );
+            })}
           </ul>
           {waiting.length > WAITING_ROWS && <span className="pip-waiting-more">{t.pip.moreWaiting(waiting.length - WAITING_ROWS)}</span>}
         </section>
       )}
+
       <header className="pip-head">
         <span className={`conn-dot tone-${TONE[connection]}`} title={t.stream.connection[connection]} aria-hidden />
         <span className="pip-title" title={title}>
           {title}
         </span>
-        {awaitingCount > 0 && <span className="ws-awaiting-pill">{t.awaitingHuman.count(awaitingCount)}</span>}
+        {awaitingCount > 0 && (
+          <span className="ws-awaiting-pill" aria-label={t.awaitingHuman.count(awaitingCount)}>
+            {awaitingCount}
+          </span>
+        )}
         {sessionCount > 0 && <span className="pip-sessions">{t.sessions.count(sessionCount)}</span>}
         <IconButton className="header-icon-btn" label={t.pip.backToTab} onClick={() => window.focus()}>
           <ArrowUpRight />
@@ -202,11 +224,6 @@ export function PipHud({
 
 type Messages = ReturnType<typeof useI18n>['t'];
 
-function waitLabel(w: WaitingInvestigation, t: Messages, locale: ReturnType<typeof useI18n>['locale'], now: number): string {
-  if (w.kind === 'human') return t.awaitingHuman.count(w.investigation.awaitingHumanCount ?? 0);
-  const elapsed = formatElapsed(w.since, locale, Math.max(now, Date.parse(w.since)));
-  return w.kind === 'agent' ? t.awaitingHuman.agentTurnFor(elapsed) : t.awaitingHuman.stalledFor(elapsed);
-}
 
 function kindLabel(node: GraphNode, t: Messages): string {
   return node.kind === 'hypothesis' && node.risk ? t.riskLabel : t.kind[node.kind];
