@@ -71,7 +71,7 @@ import {
   nodeSource,
 } from './presentation';
 import { MarkdownSummary } from './MarkdownSummary';
-import { ObjectiveDetails, Objectives } from './ObjectiveEditor';
+import { isSubmitChord, ObjectiveDetails, Objectives } from './ObjectiveEditor';
 import { ReferenceList } from './ReferenceList';
 import { PanelResizeHandle } from './PanelResizeHandle';
 import { PANEL_DOCKS, clampFloatRect, type FloatRect, type PanelDock } from '../layout/panelPrefs';
@@ -1238,7 +1238,14 @@ function AwaitingHumanBanner({
             className="awaiting-form"
             onSubmit={(e) => {
               e.preventDefault();
-              run(() => onRespond(answer('respond')));
+              if (!busy) run(() => onRespond(answer('respond')));
+            }}
+            onKeyDown={(e) => {
+              // Cmd/Ctrl+Enter answers from the text box or a focused choice, like the submit button.
+              if (isSubmitChord(e)) {
+                e.preventDefault();
+                e.currentTarget.requestSubmit();
+              }
             }}
           >
             {awaiting.options && (
@@ -1276,6 +1283,7 @@ function AwaitingHumanBanner({
                 {t.awaitingHuman.decline}
               </button>
               <span className="dag-node-spacer" />
+              <span className="submit-hint">{t.submitHint}</span>
               <button type="submit" className="awaiting-resolve" disabled={busy}>
                 <Check size={12} aria-hidden />
                 {t.awaitingHuman.respond}

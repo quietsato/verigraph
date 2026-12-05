@@ -128,7 +128,7 @@ export function ObjectiveForm({
         onChange={(e) => setSummary(e.target.value)}
       />
       <div className="awaiting-banner-foot">
-        <span className="objective-hint">{t.objective.submitHint}</span>
+        <span className="submit-hint">{t.submitHint}</span>
         <span className="dag-node-spacer" />
         <button type="button" className="awaiting-secondary" disabled={busy} onClick={onCancel}>
           {t.objective.cancel}
