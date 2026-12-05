@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "mcp": "node scripts/verigraph-mcp.mjs",
-    "cli": "node scripts/verigraph-cli.mjs"
+    "cli": "node scripts/verigraph-cli.mjs",
+    "screenshots": "node scripts/readme-screenshots.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/node": "^2.1.2",
@@ -29,6 +30,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "playwright": "^1.65.2",
     "typescript": "^7.0.2",
     "vite": "^8.4.0",
     "vitest": "^5.1.2"

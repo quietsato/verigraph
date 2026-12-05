@@ -4,6 +4,10 @@
 
 複数の事象・仮説の合流や、1 つの証拠による複数仮説の同時支持・反証を自動レイアウトで描画し、仮説ステータス・検証サマリー・検証詳細・出典をインスペクタで確認できます。AI エージェントからは MCP またはローカル API / CLI を通じて調査結果をリアルタイムに反映できます。
 
-![Live SSE による可視化・出典リンク・ノード参照ポップアップ](docs/images/02-live-sse-validated-hypothesis.png)
+![デモの調査を最後まで再生した仮説 DAG と、仮説の検証サマリーを開いた詳細パネル](docs/images/01-overview.png)
 
-![デモの調査シナリオを最後まで再生した仮説 DAG](docs/images/03-demo-scenario-run-all.png)
+![同じ画面のダークテーマ](docs/images/02-dark.png)
+
+![エージェントからの確認を待つ調査がサイドバーの要対応に並び、詳細パネルから回答できる画面](docs/images/03-awaiting-human.png)
+
+スクリーンショットは `npm run screenshots` で撮り直せます。空の一時データでサーバーを起動し、デモの調査だけを写します。インストール済みの Google Chrome を使います。
