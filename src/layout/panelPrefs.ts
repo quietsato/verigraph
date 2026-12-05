@@ -241,6 +241,49 @@ export function applyFontScale(scale: number): void {
   doc?.documentElement?.style.setProperty('--font-scale', String(clampFontScale(scale)));
 }
 
+// ── Application font family ──────────────────────────────────────────────
+
+export type FontFamilyKind = 'sans' | 'mono';
+
+export const FONT_FAMILY_KEYS: Record<FontFamilyKind, string> = {
+  sans: 'verigraph.fontFamilySans',
+  mono: 'verigraph.fontFamilyMono',
+};
+
+/** The user's font family; an empty string means the stylesheet default. */
+export function loadFontFamily(kind: FontFamilyKind, storage: PrefsStorage | undefined = getDefaultStorage()): string {
+  return read(FONT_FAMILY_KEYS[kind], storage)?.trim() ?? '';
+}
+
+export function saveFontFamily(
+  kind: FontFamilyKind,
+  family: string,
+  storage: PrefsStorage | undefined = getDefaultStorage(),
+): boolean {
+  return write(FONT_FAMILY_KEYS[kind], family.trim(), storage);
+}
+
+/**
+ * The `font-family` value for a user choice: a bare name is quoted, a stack the user typed is kept, and the
+ * default stack always follows so missing faces and Japanese glyphs still fall back. Empty means the default.
+ * index.html repeats this rule before first paint.
+ */
+export function fontFamilyValue(kind: FontFamilyKind, family: string): string | null {
+  const trimmed = family.trim();
+  if (trimmed === '') return null;
+  const head = /[,'"]/.test(trimmed) ? trimmed : `"${trimmed}"`;
+  return `${head}, var(--font-${kind}-default)`;
+}
+
+/** Sets or clears `--font-sans` / `--font-mono` on the root element; a no-op outside the browser. */
+export function applyFontFamily(kind: FontFamilyKind, family: string): void {
+  const style = (globalThis as { document?: Document }).document?.documentElement?.style;
+  if (!style) return;
+  const value = fontFamilyValue(kind, family);
+  if (value === null) style.removeProperty(`--font-${kind}`);
+  else style.setProperty(`--font-${kind}`, value);
+}
+
 // ── Canvas hover preview ─────────────────────────────────────────────────
 
 /** Off by default so panning and reading dense graphs never flashes popups over neighbours. */

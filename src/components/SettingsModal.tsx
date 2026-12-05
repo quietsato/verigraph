@@ -11,11 +11,13 @@ import {
   MAX_FONT_SCALE,
   MIN_FONT_SCALE,
   clampFontScale,
+  type FontFamilyKind,
 } from '../layout/panelPrefs';
 import { useTheme } from '../theme/ThemeContext';
 import type { Theme } from '../theme/theme';
 import { useCodeWrap } from './CodeWrapContext';
 import { StatusBadge } from './DagNode';
+import { FontFamilyPicker } from './FontFamilyPicker';
 
 const THEMES: readonly Theme[] = ['dark', 'light'];
 const DIRECTIONS: readonly LayoutDirection[] = ['RIGHT', 'DOWN'];
@@ -24,6 +26,8 @@ const LOCALE_NAME: Record<Locale, string> = { ja: '日本語', en: 'English' };
 interface SettingsModalProps {
   fontScale: number;
   onFontScaleChange: (scale: number) => void;
+  fontFamily: Record<FontFamilyKind, string>;
+  onFontFamilyChange: (kind: FontFamilyKind, family: string) => void;
   direction: LayoutDirection;
   onDirectionChange: (direction: LayoutDirection) => void;
   canvasHoverPreview: boolean;
@@ -39,6 +43,8 @@ interface SettingsModalProps {
 export function SettingsModal({
   fontScale,
   onFontScaleChange,
+  fontFamily,
+  onFontFamilyChange,
   direction,
   onDirectionChange,
   canvasHoverPreview,
@@ -61,7 +67,7 @@ export function SettingsModal({
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     closeRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !(e.target instanceof Element && e.target.closest('[aria-expanded="true"]'))) {
         e.preventDefault();
         e.stopPropagation();
         onClose();
@@ -155,6 +161,21 @@ export function SettingsModal({
               <RotateCcw size={13} strokeWidth={2} />
               {s.reset}
             </button>
+          </div>
+
+          <div className="settings-font-families">
+            <FontFamilyPicker
+              kind="sans"
+              label={s.fontFamilySans}
+              value={fontFamily.sans}
+              onChange={(family) => onFontFamilyChange('sans', family)}
+            />
+            <FontFamilyPicker
+              kind="mono"
+              label={s.fontFamilyMono}
+              value={fontFamily.mono}
+              onChange={(family) => onFontFamilyChange('mono', family)}
+            />
           </div>
 
           <div className="settings-preview" aria-label={s.previewLabel}>

@@ -29,6 +29,9 @@ import {
   WORKSPACE_GROUP_BY_PROJECT_KEY,
   WORKSPACE_SORT_KEY,
   applyFontScale,
+  fontFamilyValue,
+  loadFontFamily,
+  saveFontFamily,
   clampFontScale,
   clampLeftWidth,
   clampRightWidth,
@@ -383,5 +386,21 @@ describe('follow latest', () => {
     expect(saveFollowLatest(true, throwingStorage())).toBe(false);
     expect(loadFollowLatest(undefined)).toBe(false);
     expect(saveFollowLatest(true, undefined)).toBe(false);
+  });
+});
+
+describe('font family', () => {
+  it('round-trips a trimmed family and defaults to empty', () => {
+    const storage = memoryStorage();
+    expect(loadFontFamily('sans', storage)).toBe('');
+    saveFontFamily('mono', '  HackGen  ', storage);
+    expect(loadFontFamily('mono', storage)).toBe('HackGen');
+    expect(loadFontFamily('sans', storage)).toBe('');
+  });
+
+  it('quotes a bare name, keeps a typed stack, and always falls back to the default stack', () => {
+    expect(fontFamilyValue('sans', '')).toBeNull();
+    expect(fontFamilyValue('sans', 'BIZ UDPGothic')).toBe('"BIZ UDPGothic", var(--font-sans-default)');
+    expect(fontFamilyValue('mono', "'Fira Code', Menlo")).toBe("'Fira Code', Menlo, var(--font-mono-default)");
   });
 });

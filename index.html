@@ -28,6 +28,16 @@
           document.documentElement.style.setProperty('--font-scale', String(scale));
         }
       } catch (e) {}
+      // And the saved typefaces, with the same rule as fontFamilyValue() in src/layout/panelPrefs.ts.
+      try {
+        ['sans', 'mono'].forEach(function (kind) {
+          var family = (window.localStorage.getItem(kind === 'sans' ? 'verigraph.fontFamilySans' : 'verigraph.fontFamilyMono') || '').trim();
+          if (family) {
+            var head = /[,'"]/.test(family) ? family : '"' + family + '"';
+            document.documentElement.style.setProperty('--font-' + kind, head + ', var(--font-' + kind + '-default)');
+          }
+        });
+      } catch (e) {}
     </script>
   </head>
   <body>

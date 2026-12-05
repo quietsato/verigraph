@@ -110,6 +110,12 @@ export interface Messages {
     fontPresetsLabel: string;
     fontPreset: Record<FontScalePresetId, string>;
     fontSliderLabel: string;
+    fontFamilySection: string;
+    fontFamilySans: string;
+    fontFamilyMono: string;
+    fontFamilyDefault: string;
+    fontFamilyNoMatch: string;
+    fontFamilyLoadAll: string;
     reset: string;
     previewLabel: string;
     previewTitle: string;
@@ -473,11 +479,17 @@ const en: Messages = {
     open: 'Settings',
     title: 'Settings',
     close: 'Close settings',
-    fontSection: 'Font size',
+    fontSection: 'Font',
     fontSizeLabel: 'Application font size',
     fontPresetsLabel: 'Font size presets',
     fontPreset: { sm: 'Small', md: 'Default', lg: 'Large', xl: 'Extra large' },
     fontSliderLabel: 'Font size',
+    fontFamilySection: 'Typeface',
+    fontFamilySans: 'Text',
+    fontFamilyMono: 'Code',
+    fontFamilyDefault: 'Default',
+    fontFamilyNoMatch: 'No installed face matches. Press Enter to use it as typed.',
+    fontFamilyLoadAll: 'Load every installed font…',
     reset: 'Reset',
     previewLabel: 'Preview',
     previewTitle: 'Connection pool exhausted on the checkout API',
@@ -851,11 +863,17 @@ const ja: Messages = {
     open: '設定',
     title: '設定',
     close: '設定を閉じる',
-    fontSection: '文字サイズ',
+    fontSection: '文字',
     fontSizeLabel: 'アプリ全体の文字サイズ',
     fontPresetsLabel: '文字サイズのプリセット',
     fontPreset: { sm: '小', md: '標準', lg: '大', xl: '特大' },
     fontSliderLabel: '文字サイズ',
+    fontFamilySection: '書体',
+    fontFamilySans: '本文',
+    fontFamilyMono: 'コード',
+    fontFamilyDefault: '既定',
+    fontFamilyNoMatch: '一致する書体がありません。Enter で入力したまま使います。',
+    fontFamilyLoadAll: 'インストール済みの書体をすべて読み込む…',
     reset: 'リセット',
     previewLabel: 'プレビュー',
     previewTitle: '決済 API のコネクションプールが枯渇している',
