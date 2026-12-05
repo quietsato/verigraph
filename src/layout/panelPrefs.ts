@@ -212,6 +212,31 @@ export function clampFloatRect(rect: FloatRect, areaWidth?: number, areaHeight?:
   return { x, y, width, height };
 }
 
+/** An edge or corner of the floating panel, by compass direction. */
+export type FloatEdge = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
+
+export const FLOAT_EDGES: readonly FloatEdge[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
+
+/**
+ * The rect after dragging `edge` of `start` by (dx, dy). The opposite edges stay put, also when the
+ * minimum size stops the drag, and the top edge stops at the top of the area.
+ */
+export function resizeFloatRect(start: FloatRect, edge: FloatEdge, dx: number, dy: number): FloatRect {
+  let { x, y, width, height } = start;
+  if (edge.includes('e')) width = Math.max(MIN_RIGHT_WIDTH, start.width + dx);
+  if (edge.includes('s')) height = Math.max(MIN_PANEL_HEIGHT, start.height + dy);
+  if (edge.includes('w')) {
+    width = Math.max(MIN_RIGHT_WIDTH, start.width - dx);
+    x = start.x + start.width - width;
+  }
+  if (edge.includes('n')) {
+    const bottom = start.y + start.height;
+    height = Math.min(bottom, Math.max(MIN_PANEL_HEIGHT, start.height - dy));
+    y = bottom - height;
+  }
+  return { x, y, width, height };
+}
+
 /** The stored floating rect, or null when none is stored yet (the panel then floats near the right edge). */
 export function loadFloatRect(storage: PrefsStorage | undefined = getDefaultStorage()): FloatRect | null {
   try {
