@@ -135,6 +135,16 @@ export interface Messages {
     enableTitle: string;
     disableTitle: string;
   };
+  /** Always-on-top status card in a Document Picture-in-Picture window. */
+  pip: {
+    open: string;
+    close: string;
+    backToTab: string;
+    lastWrite: (relative: string) => string;
+    empty: string;
+    recent: string;
+    reason: Record<'alert' | 'milestone' | 'latest', string>;
+  };
   sessions: {
     count: (n: number) => string;
     title: string;
@@ -481,6 +491,15 @@ const en: Messages = {
     ariaLabel: 'Auto-follow the latest updated node',
     enableTitle: 'Auto-follow off · click to focus each newly updated node',
     disableTitle: 'Auto-follow on · click to stop following updates',
+  },
+  pip: {
+    open: 'Open status in picture-in-picture',
+    close: 'Close picture-in-picture',
+    backToTab: 'Back to tab',
+    lastWrite: (relative) => `Last write ${relative}`,
+    empty: 'No nodes yet',
+    recent: 'Recent events',
+    reason: { alert: 'Needs a look', milestone: 'Milestone', latest: 'Latest' },
   },
   sessions: {
     count: (n) => `${n} ${n === 1 ? 'session' : 'sessions'}`,
@@ -842,6 +861,15 @@ const ja: Messages = {
     ariaLabel: '直近更新ノードを自動追従',
     enableTitle: '自動追従: オフ · クリックすると更新されたノードへ自動でフォーカスします',
     disableTitle: '自動追従: オン · クリックで追従を止めます',
+  },
+  pip: {
+    open: 'ピクチャー イン ピクチャーで状態を表示',
+    close: 'ピクチャー イン ピクチャーを閉じる',
+    backToTab: 'タブに戻る',
+    lastWrite: (relative) => `最終更新 ${relative}`,
+    empty: 'ノードはまだありません',
+    recent: '直近のイベント',
+    reason: { alert: '要確認', milestone: '進展', latest: '最新' },
   },
   sessions: {
     count: (n) => `${n} セッション`,
