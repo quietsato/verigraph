@@ -400,7 +400,7 @@ describe('FileWorkspacePersistence', () => {
     // Atomic write: only the final file remains, no temp files.
     expect(readdirSync(path.dirname(filePath))).toEqual(['state.json']);
     const raw = JSON.parse(readFileSync(filePath, 'utf8'));
-    expect(raw).toMatchObject({ schemaVersion: 2, projects: [{ id: 'demo' }, { id: 'payments' }] });
+    expect(raw).toMatchObject({ schemaVersion: 3, projects: [{ id: 'demo' }, { id: 'payments' }] });
 
     const second = createRegistry({ persistence: new FileWorkspacePersistence({ filePath, log: () => {} }) });
     expect(second.getProject('payments')).toMatchObject({ name: 'Payments', description: 'card flows' });
@@ -455,11 +455,11 @@ describe('FileWorkspacePersistence', () => {
 
     writeFileSync(filePath, '{ not json');
     expect(persistence.load()).toBeNull();
-    writeFileSync(filePath, JSON.stringify({ schemaVersion: 3, savedAt: 'x', projects: [], investigations: [] }));
+    writeFileSync(filePath, JSON.stringify({ schemaVersion: 99, savedAt: 'x', projects: [], investigations: [] }));
     expect(persistence.load()).toBeNull();
     writeFileSync(
       filePath,
-      JSON.stringify({ schemaVersion: 2, savedAt: 'x', projects: [{ id: '../evil', name: 'x', createdAt: 'x', updatedAt: 'x' }], investigations: [] }),
+      JSON.stringify({ schemaVersion: 3, savedAt: 'x', projects: [{ id: '../evil', name: 'x', createdAt: 'x', updatedAt: 'x' }], investigations: [] }),
     );
     expect(persistence.load()).toBeNull();
     expect(logs).toHaveLength(3);
@@ -517,12 +517,13 @@ describe('FileWorkspacePersistence', () => {
       graph: {
         nodes: {},
         edges: { e1: { id: 'e1', source: 'A', target: 'B', relation: 'suggests', createdAt: now } },
+        memos: {},
         version: 3,
       },
       seq: 3,
     };
     persistence.saveSync({
-      schemaVersion: 2,
+      schemaVersion: 3,
       savedAt: now,
       projects: [{ id: 'p', name: 'P', createdAt: now, updatedAt: now }],
       investigations: [broken as never],

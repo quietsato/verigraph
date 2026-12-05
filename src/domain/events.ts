@@ -1,5 +1,5 @@
 import type { ActorMeta } from './workspace.ts';
-import type { GraphEdge, GraphNode, HypothesisGraph, HypothesisStatus, NodeReference, Timestamp } from './types.ts';
+import type { GraphEdge, GraphNode, HypothesisGraph, HypothesisStatus, Memo, NodeReference, Timestamp } from './types.ts';
 
 /**
  * Domain events emitted by `GraphStore`. They describe graph changes only;
@@ -12,7 +12,9 @@ export type GraphEventType =
   | 'node_updated'
   | 'status_changed'
   | 'edge_added'
-  | 'edge_removed';
+  | 'edge_removed'
+  | 'memo_added'
+  | 'memo_resolved';
 
 export const GRAPH_EVENT_TYPES: readonly GraphEventType[] = [
   'snapshot',
@@ -21,6 +23,8 @@ export const GRAPH_EVENT_TYPES: readonly GraphEventType[] = [
   'status_changed',
   'edge_added',
   'edge_removed',
+  'memo_added',
+  'memo_resolved',
 ];
 
 export interface SnapshotPayload {
@@ -61,6 +65,22 @@ export interface EdgeRemovedPayload {
   edgeId: string;
 }
 
+export interface MemoAddedPayload {
+  memo: Memo;
+}
+
+export interface MemoResolvedPayload {
+  memoId: string;
+  /** The memo as it was, so the event log still shows what it said. */
+  memo: Memo;
+  /** Nodes the agent added or updated from the memo; empty when it made none or the memo was withdrawn. */
+  nodeIds: readonly string[];
+  /** What the agent did with the memo, or why it made no node. */
+  note?: string;
+  /** True when the user took the memo back before an agent handled it. */
+  withdrawn?: true;
+}
+
 export interface GraphEventPayloadMap {
   snapshot: SnapshotPayload;
   node_added: NodeAddedPayload;
@@ -68,6 +88,8 @@ export interface GraphEventPayloadMap {
   status_changed: StatusChangedPayload;
   edge_added: EdgeAddedPayload;
   edge_removed: EdgeRemovedPayload;
+  memo_added: MemoAddedPayload;
+  memo_resolved: MemoResolvedPayload;
 }
 
 export interface GraphEventEnvelope<T extends GraphEventType = GraphEventType> {
@@ -93,6 +115,8 @@ export type NodeUpdatedEvent = GraphEventEnvelope<'node_updated'>;
 export type StatusChangedEvent = GraphEventEnvelope<'status_changed'>;
 export type EdgeAddedEvent = GraphEventEnvelope<'edge_added'>;
 export type EdgeRemovedEvent = GraphEventEnvelope<'edge_removed'>;
+export type MemoAddedEvent = GraphEventEnvelope<'memo_added'>;
+export type MemoResolvedEvent = GraphEventEnvelope<'memo_resolved'>;
 
 /** Discriminated union over `type`. */
 export type GraphEvent = { [K in GraphEventType]: GraphEventEnvelope<K> }[GraphEventType];

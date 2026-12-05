@@ -149,7 +149,8 @@ describe('ScenarioController (INC-4127)', () => {
 
     const graph = controller.agent.getSnapshot();
     expect(validateGraph(graph)).toEqual({ valid: true, errors: [] });
-    expect(new Set(events.map((e) => e.type))).toEqual(new Set(GRAPH_EVENT_TYPES));
+    // Memos come from the user, never from the scenario.
+    expect(new Set(events.map((e) => e.type))).toEqual(new Set(GRAPH_EVENT_TYPES.filter((type) => !type.startsWith('memo_'))));
     expect(events.map((e) => e.seq)).toEqual(events.map((_, i) => i + 1));
 
     // Every status appears over the run.

@@ -1,5 +1,5 @@
 import { DagValidationError } from '../domain/dagValidator.ts';
-import type { GraphMutation, GraphStore, HumanAnswer, MutationOptions, NodePatch } from '../domain/graphStore.ts';
+import type { GraphMutation, GraphStore, HumanAnswer, MemoResolution, MutationOptions, NodePatch } from '../domain/graphStore.ts';
 import type {
   ConclusionNode,
   ConclusionPolarity,
@@ -16,6 +16,7 @@ import type {
   Severity,
   ObjectiveNode,
   SymptomNode,
+  Memo,
 } from '../domain/types.ts';
 import type { ActorMeta } from '../domain/workspace.ts';
 
@@ -376,6 +377,14 @@ export class InvestigationAgent {
 
   resolveAgent(nodeId: string, options?: AgentCallOptions): GraphNode {
     return this.#store.resolveAgent(nodeId, this.#options(options)) ?? this.#store.getNode(nodeId)!;
+  }
+
+  addMemo(text: string, options?: AgentCallOptions): Memo {
+    return this.#store.addMemo(text, this.#options(options));
+  }
+
+  resolveMemo(memoId: string, resolution: MemoResolution, options?: AgentCallOptions): Memo {
+    return this.#store.resolveMemo(memoId, resolution, this.#options(options));
   }
 
   /** Nodes awaiting re-verification after an upstream premise change, sorted by id. */

@@ -317,6 +317,28 @@ export function buildAwaitingAgentReport(
   return awaitingAgentNodes.length > 0 ? { awaitingAgentNodes, awaitingAgentGuidance: AWAITING_AGENT_GUIDANCE } : null;
 }
 
+// ── Memo report ──────────────────────────────────────────────────────────
+
+/** A memo the user wrote without choosing a node for it. */
+export interface MemoSummary {
+  id: string;
+  text: string;
+  createdAt: string;
+}
+
+export const MEMO_GUIDANCE =
+  'The user wrote these memos without choosing where they belong (memos[].text). For each one, decide which nodes it concerns: update existing nodes or add new ones and link them, ' +
+  'without rewriting byHuman nodes unasked. Then call verigraph_resolve_memo with the memo id, the nodeIds you added or updated and a short note. ' +
+  'If it calls for no node, resolve it with empty nodeIds and say why in note. The memo then disappears from the graph.';
+
+/** Pending memos, oldest first; null when there are none. */
+export function buildMemoReport(graph: HypothesisGraph): { memos: MemoSummary[]; memoGuidance: string } | null {
+  const memos = Object.values(graph.memos ?? {})
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || compareById(a, b))
+    .map(({ id, text, createdAt }) => ({ id, text, createdAt }));
+  return memos.length > 0 ? { memos, memoGuidance: MEMO_GUIDANCE } : null;
+}
+
 // ── Outline & edge views ─────────────────────────────────────────────────
 
 export interface OutlineNode {
@@ -435,7 +457,7 @@ export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_get_graph',
     description:
-      'Get DAG outline by default ({ view, version, seq, nodes, edges } + staleNodes, awaitingHumanNodes, awaitingAgentNodes) or full graph (view: "full"). Call first for ids; use verigraph_get_nodes for details or before updating.',
+      'Get DAG outline by default ({ view, version, seq, nodes, edges } + staleNodes, awaitingHumanNodes, awaitingAgentNodes, memos) or full graph (view: "full"). Call first for ids; use verigraph_get_nodes for details or before updating.',
     inputSchema: objectSchema({
       view: {
         type: 'string',
@@ -449,6 +471,7 @@ export const GRAPH_OPERATIONS = [
       const stale = buildStaleReport(graph);
       const awaiting = buildAwaitingHumanReport(graph);
       const awaitingAgent = buildAwaitingAgentReport(graph);
+      const memos = buildMemoReport(graph);
       if (input.view === 'full') {
         return {
           graph,
@@ -457,6 +480,7 @@ export const GRAPH_OPERATIONS = [
           ...stale,
           ...awaiting,
           ...awaitingAgent,
+          ...memos,
         };
       }
       return {
@@ -468,6 +492,7 @@ export const GRAPH_OPERATIONS = [
         ...stale,
         ...awaiting,
         ...awaitingAgent,
+        ...memos,
       };
     },
   },
@@ -918,6 +943,59 @@ export const GRAPH_OPERATIONS = [
     write: true,
     run: (ctx, input) => ({
       node: agentOf(ctx).resolveAgent(input.id as string, versionGuard(input)),
+      version: ctx.store.version,
+    }),
+  },
+  {
+    // The human's side: the UI drops a memo in the inbox. Never offered to agents.
+    name: 'verigraph_add_memo',
+    description: 'Add a memo for an agent to turn into nodes. Returns { memo, version }.',
+    inputSchema: objectSchema({ text: str('The memo (Markdown).', 1), expectedVersion: FIELDS.expectedVersion }, ['text']),
+    write: true,
+    mcp: false,
+    run: (ctx, input) => ({
+      memo: agentOf(ctx).addMemo(input.text as string, versionGuard(input)),
+      version: ctx.store.version,
+    }),
+  },
+  {
+    // The human's side: takes back a memo no agent has handled yet. Never offered to agents.
+    name: 'verigraph_withdraw_memo',
+    description: 'Withdraw a pending memo. Returns { memo, version }.',
+    inputSchema: objectSchema({ id: str('Memo id.', 1), expectedVersion: FIELDS.expectedVersion }, ['id']),
+    write: true,
+    mcp: false,
+    run: (ctx, input) => ({
+      memo: agentOf(ctx).resolveMemo(input.id as string, { withdrawn: true }, versionGuard(input)),
+      version: ctx.store.version,
+    }),
+  },
+  {
+    name: 'verigraph_resolve_memo',
+    description:
+      "Remove a user's memo (memos in verigraph_get_graph) once you have turned it into nodes: add or update the nodes first, then pass their ids. With no nodes, explain why in note. Returns { memo, version }.",
+    inputSchema: objectSchema(
+      {
+        id: str('Memo id (M...).', 1),
+        nodeIds: { type: 'array', description: 'Nodes you added or updated from the memo; [] if none.', items: str('Node id.', 1) },
+        note: str('What you did with it, or why no node.'),
+        expectedVersion: FIELDS.expectedVersion,
+      },
+      ['id', 'nodeIds'],
+    ),
+    write: true,
+    precheck: (_ctx, input) => {
+      const note = typeof input.note === 'string' ? input.note.trim() : '';
+      if ((input.nodeIds as string[]).length === 0 && note.length === 0) {
+        throw new InvalidRequestError('input.note is required when nodeIds is empty: say why the memo needs no node');
+      }
+    },
+    run: (ctx, input) => ({
+      memo: agentOf(ctx).resolveMemo(
+        input.id as string,
+        { nodeIds: input.nodeIds as string[], ...(typeof input.note === 'string' ? { note: input.note } : {}) },
+        versionGuard(input),
+      ),
       version: ctx.store.version,
     }),
   },

@@ -43,6 +43,7 @@ import {
   type HypothesisGraph,
   type HypothesisNode,
   type HypothesisStatus,
+  type Memo,
   type NextActionNode,
   type NodeStaleInfo,
   type ObjectiveNode,
@@ -75,6 +76,7 @@ import { MarkdownSummary } from './MarkdownSummary.tsx';
 import { isSubmitChord, ObjectiveDetails, Objectives } from './ObjectiveEditor.tsx';
 import { AgentRequestBanner, AgentRequestComposer, AwaitingAgentPill, useActorName } from './AgentRequest.tsx';
 import { ReferenceList } from './ReferenceList.tsx';
+import { listMemos, MemoInbox } from './MemoInbox.tsx';
 import { PanelResizeHandle } from './PanelResizeHandle.tsx';
 import { PANEL_DOCKS, clampFloatRect, type FloatRect, type PanelDock } from '../layout/panelPrefs.ts';
 import { VerificationDetailSection } from './VerificationDetailSection.tsx';
@@ -112,6 +114,10 @@ interface InspectorPanelProps {
   onRequestAgent?: (nodeId: string, ask: string) => Promise<boolean>;
   /** Withdraws the user's request on a node; omit to hide the button. */
   onResolveAgent?: (nodeId: string) => Promise<boolean>;
+  /** Drops a memo in the inbox for an agent to place; omit to hide the memo form. */
+  onAddMemo?: (text: string) => Promise<boolean>;
+  /** Takes back a memo no agent has handled yet; omit to hide the button. */
+  onWithdrawMemo?: (memoId: string) => Promise<boolean>;
   tab: SidePanelTab;
   onTabChange: (tab: SidePanelTab) => void;
   stream: EventStreamInfo | null;
@@ -149,6 +155,8 @@ export function InspectorPanel({
   onUpdateObjective,
   onRequestAgent,
   onResolveAgent,
+  onAddMemo,
+  onWithdrawMemo,
   tab,
   onTabChange,
   stream,
@@ -302,9 +310,15 @@ export function InspectorPanel({
                 visibleIds={visibleIds}
                 {...(onAddObjective ? { onAdd: (draft: ObjectiveDraft) => onAddObjective(draft, t.agentRequest.objectiveAddedAsk) } : {})}
               />
+              <MemoInbox
+                memos={listMemos(graph)}
+                formatTime={formatTime}
+                {...(onAddMemo ? { onAdd: onAddMemo } : {})}
+                {...(onWithdrawMemo ? { onWithdraw: onWithdrawMemo } : {})}
+              />
               <StatsStrip stats={stats} />
               <AwaitingHumanList nodes={listAwaitingHumanNodes(graph)} visibleIds={visibleIds} />
-              <AwaitingHumanList nodes={listAnsweredNodes(graph)} visibleIds={visibleIds} answered />
+              <AwaitingHumanList nodes={listAnsweredNodes(graph)} memos={listMemos(graph)} visibleIds={visibleIds} answered />
               <NeedsReview nodes={listStaleNodes(graph)} visibleIds={visibleIds} />
               <KeyTakeaways kind="conclusion" nodes={listConclusions(graph)} visibleIds={visibleIds} />
               <KeyTakeaways kind="next_action" nodes={listNextActions(graph)} visibleIds={visibleIds} />
@@ -677,29 +691,38 @@ function StatsStrip({ stats }: { stats: GraphStats }) {
 /**
  * Nodes waiting on the user, at the very top of the overview with what each
  * one asks; with `answered`, the ones the user already answered, with the
- * answer, until the agent acts on them.
+ * answer, until the agent acts on them, followed by the user's pending `memos`.
  */
 function AwaitingHumanList({
   nodes,
+  memos = [],
   visibleIds,
   answered = false,
 }: {
   nodes: readonly GraphNode[];
+  memos?: readonly Memo[];
   visibleIds: ReadonlySet<string>;
   answered?: boolean;
 }) {
   const { t } = useI18n();
   const { jumpTo } = useNodeRefs();
-  if (nodes.length === 0) return null;
+  if (nodes.length === 0 && memos.length === 0) return null;
   const title = answered ? t.awaitingHuman.answeredSectionTitle : t.awaitingHuman.sectionTitle;
   return (
     <section className={`needs-review ${answered ? 'answered-human' : 'awaiting-human'}`} aria-label={title}>
       <h3 className="panel-eyebrow">
         {answered ? <MessageSquareReply className="icon-xs" /> : <Hand className="icon-xs" />}
         {title}
-        <span className="needs-review-count">{nodes.length}</span>
+        <span className="needs-review-count">{nodes.length + memos.length}</span>
       </h3>
       <ol className="needs-review-list">
+        {memos.map((memo) => (
+          <li key={memo.id} className="needs-review-row">
+            <span className="node-ref-tag variant-inline">{memo.id}</span>
+            <span className="needs-review-title">{t.memo.sectionTitle}</span>
+            <MarkdownSummary text={memo.text} variant="compact" className="awaiting-ask" />
+          </li>
+        ))}
         {nodes.map((node) => (
           <li key={node.id} className={`needs-review-row${visibleIds.has(node.id) ? '' : ' is-hidden'}`}>
             <NodeRefTag id={node.id} placement="left" />

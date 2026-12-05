@@ -1,0 +1,54 @@
+/* The overview's memo inbox: write without choosing a node, the agent places it. */
+.memo-inbox {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 22px 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.memo-inbox .panel-eyebrow {
+  margin: 0;
+}
+
+.memo-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.memo-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 10px 8px;
+  border: 1px dashed var(--line-control);
+  border-radius: var(--radius);
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--sig-human) 45%, transparent);
+}
+
+.memo-row-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.memo-row .awaiting-secondary {
+  padding: 2px 8px;
+  font-size: 0.75rem;
+}
+
+.memo-text {
+  font-size: 0.875rem;
+  color: var(--text-0);
+  overflow-wrap: anywhere;
+}
+
+.memo-hint {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--text-3);
+}

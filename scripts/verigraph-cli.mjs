@@ -67,6 +67,10 @@ or the default investigation when neither is set):
   resolve-agent  --id <nodeId> [--expected-version N]
                  Clear a request the user made in the UI (awaitingAgentNodes in "get")
                  once you have acted on it.
+  resolve-memo   --id <memoId> [--nodes H5,E7] [--note ..] [--expected-version N]
+                 Remove a memo the user wrote in the UI (memos in "get") once you have
+                 turned it into nodes: --nodes lists the nodes you added or updated from it.
+                 Without --nodes, --note must say why it needs no node.
 
   Premise changes: update-node, set-status, add-evidence on a settled hypothesis, link and
   unlink mark dependent downstream nodes stale and print them as "staleNodes" with "guidance".
@@ -218,6 +222,14 @@ const COMMANDS = {
     method: 'POST',
     path: (b) => `/nodes/${encodeURIComponent(take(b, 'id'))}/resolve-agent`,
   },
+  'resolve-memo': {
+    flags: ['id', 'nodes', 'note', 'expected-version'],
+    method: 'POST',
+    path: (b) => {
+      b.nodeIds ??= [];
+      return `/memos/${encodeURIComponent(take(b, 'id'))}/resolve`;
+    },
+  },
 };
 
 /** Alternative command names. */
@@ -368,7 +380,8 @@ function buildBody(command, flags) {
     else if (name === 'option') body.options = [...(body.options ?? []), ...value];
     else if (name === 'supports' || name === 'refutes') {
       body.evaluations = [...(body.evaluations ?? []), ...splitList(value).map((targetId) => ({ targetId, relation: name }))];
-    } else if (name === 'edge-id') body.id = value;
+    } else if (name === 'nodes') body.nodeIds = splitList(value);
+    else if (name === 'edge-id') body.id = value;
     else body[name] = value;
   }
   if (command === 'link' && body.relation === undefined) {

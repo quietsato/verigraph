@@ -23,7 +23,7 @@ export interface GraphStreamState {
   recentEvents: readonly GraphEvent[];
 }
 
-const EMPTY_GRAPH: HypothesisGraph = { nodes: {}, edges: {}, version: 0 };
+const EMPTY_GRAPH: HypothesisGraph = { nodes: {}, edges: {}, memos: {}, version: 0 };
 
 export function createInitialStreamState(graph: HypothesisGraph = EMPTY_GRAPH): GraphStreamState {
   return { graph, lastSeq: 0, seenEventIds: new Set(), recentEvents: [] };
@@ -47,17 +47,30 @@ function withUpdatedBy(node: GraphNode, updatedBy: GraphNode['updatedBy']): Grap
   return rest as GraphNode;
 }
 
-/** Returns the next `nodes`/`edges` maps, or the current ones when the event is a no-op. */
+/** Returns the next `nodes`/`edges`/`memos` maps, or the current ones when the event is a no-op. */
 function reduceGraphContent(
   graph: HypothesisGraph,
   event: Exclude<GraphEvent, { type: 'snapshot' }>,
-): Pick<HypothesisGraph, 'nodes' | 'edges'> {
-  const unchanged = { nodes: graph.nodes, edges: graph.edges };
+): Omit<HypothesisGraph, 'version'> {
+  const unchanged = { nodes: graph.nodes, edges: graph.edges, memos: graph.memos ?? {} };
 
   switch (event.type) {
+    case 'memo_added': {
+      const { memo } = event.payload;
+      return { ...unchanged, memos: { ...unchanged.memos, [memo.id]: memo } };
+    }
+
+    case 'memo_resolved': {
+      const { memoId } = event.payload;
+      if (!Object.hasOwn(unchanged.memos, memoId)) return unchanged;
+      const memos = { ...unchanged.memos };
+      delete memos[memoId];
+      return { ...unchanged, memos };
+    }
+
     case 'node_added': {
       const { node } = event.payload;
-      return { nodes: { ...graph.nodes, [node.id]: node }, edges: graph.edges };
+      return { ...unchanged, nodes: { ...graph.nodes, [node.id]: node } };
     }
 
     case 'node_updated': {
@@ -70,7 +83,7 @@ function reduceGraphContent(
         node && node.id === nodeId && node.kind === current.kind
           ? node
           : withUpdatedBy({ ...current, ...patch, id: nodeId, kind: current.kind } as GraphNode, event.actor);
-      return { nodes: { ...graph.nodes, [nodeId]: next }, edges: graph.edges };
+      return { ...unchanged, nodes: { ...graph.nodes, [nodeId]: next } };
     }
 
     case 'status_changed': {
@@ -91,7 +104,7 @@ function reduceGraphContent(
         },
         updatedBy ?? event.actor,
       );
-      return { nodes: { ...graph.nodes, [hypothesisId]: next }, edges: graph.edges };
+      return { ...unchanged, nodes: { ...graph.nodes, [hypothesisId]: next } };
     }
 
     case 'edge_added': {
@@ -99,7 +112,7 @@ function reduceGraphContent(
       // Covers duplicate ids, duplicate (source, target, relation), dangling
       // endpoints and cycles: any of them leaves the client graph untouched.
       if (validateEdgeAddition(graph, edge).length > 0) return unchanged;
-      return { nodes: graph.nodes, edges: { ...graph.edges, [edge.id]: edge } };
+      return { ...unchanged, edges: { ...graph.edges, [edge.id]: edge } };
     }
 
     case 'edge_removed': {
@@ -107,7 +120,7 @@ function reduceGraphContent(
       if (!Object.hasOwn(graph.edges, edgeId)) return unchanged;
       const edges: Record<string, GraphEdge> = { ...graph.edges };
       delete edges[edgeId];
-      return { nodes: graph.nodes, edges };
+      return { ...unchanged, edges };
     }
   }
 }

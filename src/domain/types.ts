@@ -200,9 +200,25 @@ export interface GraphEdge {
   createdBy?: ActorMeta;
 }
 
+/**
+ * A note the user wrote without picking a place for it. Not part of the DAG:
+ * an agent reads it, turns it into nodes or node updates where it decides
+ * they belong, and then resolves it, which removes it from the graph.
+ */
+export interface Memo {
+  /** `M<seq>`: the seq of the `memo_added` event, so ids are never reused. */
+  id: string;
+  /** The note, as Markdown. */
+  text: string;
+  createdAt: Timestamp;
+  createdBy?: ActorMeta;
+}
+
 export interface HypothesisGraph {
   nodes: Record<string, GraphNode>;
   edges: Record<string, GraphEdge>;
+  /** Memos still waiting for an agent, by id. `GraphStore` always sets it; older literals may omit it. */
+  memos?: Record<string, Memo>;
   /** Monotonic version, bumped on every mutation. */
   version: number;
 }

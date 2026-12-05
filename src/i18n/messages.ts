@@ -351,6 +351,9 @@ export interface Messages {
   events: {
     snapshot: (nodes: number, edges: number, version: number) => string;
     updated: string;
+    memoResolved: (memoId: string, nodeIds: readonly string[]) => string;
+    memoWithdrawn: (memoId: string) => string;
+    memoDropped: (memoId: string, note: string) => string;
   };
   nodeRef: {
     jumpHint: string;
@@ -384,6 +387,14 @@ export interface Messages {
     create: string;
     save: string;
     emptyHint: string;
+  };
+  memo: {
+    sectionTitle: string;
+    label: string;
+    placeholder: string;
+    submit: string;
+    withdraw: string;
+    hint: string;
   };
   agentRequest: {
     bannerTitle: string;
@@ -808,6 +819,9 @@ const en: Messages = {
   events: {
     snapshot: (nodes, edges, version) => `${nodes} nodes · ${edges} edges · v${version}`,
     updated: 'updated',
+    memoResolved: (memoId, nodeIds) => `${memoId} → ${nodeIds.join(', ')}`,
+    memoWithdrawn: (memoId) => `${memoId} withdrawn`,
+    memoDropped: (memoId, note) => `${memoId} · ${note}`,
   },
   nodeRef: {
     jumpHint: 'Click to jump in graph',
@@ -844,6 +858,14 @@ const en: Messages = {
     create: 'Add',
     save: 'Save',
     emptyHint: 'Write what this investigation is for. Agents read it before planning.',
+  },
+  memo: {
+    sectionTitle: 'Memos',
+    label: 'Memo to the agent',
+    placeholder: 'Anything: a hunch, a fact you saw, a request. The agent decides where it belongs.',
+    submit: 'Add memo',
+    withdraw: 'Withdraw',
+    hint: 'The agent turns each memo into nodes, then it disappears. See the events tab for where it went.',
   },
   agentRequest: {
     bannerTitle: 'Request to the agent',
@@ -1253,6 +1275,9 @@ const ja: Messages = {
   events: {
     snapshot: (nodes, edges, version) => `${nodes} ノード · ${edges} エッジ · v${version}`,
     updated: '更新',
+    memoResolved: (memoId, nodeIds) => `${memoId} を ${nodeIds.join('、')} に反映`,
+    memoWithdrawn: (memoId) => `${memoId} を取り下げ`,
+    memoDropped: (memoId, note) => `${memoId} · ${note}`,
   },
   nodeRef: {
     jumpHint: 'クリックでグラフへ移動',
@@ -1289,6 +1314,14 @@ const ja: Messages = {
     create: '追加',
     save: '保存',
     emptyHint: 'この調査で達成したいことを書きます。エージェントは計画の前にこれを読みます。',
+  },
+  memo: {
+    sectionTitle: 'メモ',
+    label: 'エージェントへのメモ',
+    placeholder: '思いつき、見かけた事実、頼みたいことなど何でも。どこに紐づけるかはエージェントが決めます。',
+    submit: 'メモを送る',
+    withdraw: '取り下げる',
+    hint: 'エージェントがメモをノードに直すと、一覧から消えます。行き先はイベントタブで確かめられます。',
   },
   agentRequest: {
     bannerTitle: 'エージェントへの依頼',

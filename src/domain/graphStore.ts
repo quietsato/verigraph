@@ -6,6 +6,7 @@ import {
   assertValidNodeAddition,
   getDownstreamNodeIds,
   validateActor,
+  validateMemo,
   validateNode,
 } from './dagValidator.ts';
 import type {
@@ -26,6 +27,7 @@ import {
   type HypothesisNode,
   type HumanResponseOutcome,
   type HypothesisStatus,
+  type Memo,
   type NextActionStatus,
   type NodeKind,
   type NodeReference,
@@ -116,7 +118,19 @@ export type GraphMutation =
   | { type: 'respondHuman'; nodeId: string; answer: HumanAnswer }
   | { type: 'resolveHuman'; nodeId: string }
   | { type: 'requestAgent'; nodeId: string; ask: string }
-  | { type: 'resolveAgent'; nodeId: string };
+  | { type: 'resolveAgent'; nodeId: string }
+  | { type: 'addMemo'; memo: Memo }
+  | { type: 'resolveMemo'; memoId: string; resolution: MemoResolution };
+
+/**
+ * How a memo left the inbox: the nodes an agent made or updated from it and
+ * a note, or `withdrawn` when the user took it back.
+ */
+export interface MemoResolution {
+  nodeIds?: readonly string[];
+  note?: string;
+  withdrawn?: boolean;
+}
 
 /** What the human sends back; the store stamps `respondedAt` / `respondedBy`. */
 export interface HumanAnswer {
@@ -172,6 +186,7 @@ function freezeActor(actor: ActorMeta): ActorMeta {
 interface Draft {
   nodes: Record<string, GraphNode>;
   edges: Record<string, GraphEdge>;
+  memos: Record<string, Memo>;
   version: number;
 }
 
@@ -187,6 +202,7 @@ function freezeGraph(draft: Draft): HypothesisGraph {
   return Object.freeze({
     nodes: Object.freeze(draft.nodes),
     edges: Object.freeze(draft.edges),
+    memos: Object.freeze(draft.memos),
     version: draft.version,
   });
 }
@@ -197,11 +213,12 @@ function importGraph(graph: HypothesisGraph, version: number): HypothesisGraph {
   return freezeGraph({
     nodes: Object.fromEntries(Object.entries(copy.nodes).map(([id, n]) => [id, Object.freeze(n)])),
     edges: Object.fromEntries(Object.entries(copy.edges).map(([id, e]) => [id, Object.freeze(e)])),
+    memos: Object.fromEntries(Object.entries(copy.memos ?? {}).map(([id, m]) => [id, Object.freeze(m)])),
     version,
   });
 }
 
-const EMPTY_GRAPH: HypothesisGraph = { nodes: {}, edges: {}, version: 0 };
+const EMPTY_GRAPH: HypothesisGraph = { nodes: {}, edges: {}, memos: {}, version: 0 };
 
 export class GraphStore {
   #graph: HypothesisGraph;
@@ -239,6 +256,11 @@ export class GraphStore {
 
   getNode(id: string): GraphNode | undefined {
     return Object.hasOwn(this.#graph.nodes, id) ? this.#graph.nodes[id] : undefined;
+  }
+
+  getMemo(id: string): Memo | undefined {
+    const memos = this.#graph.memos!;
+    return Object.hasOwn(memos, id) ? memos[id] : undefined;
   }
 
   getEdge(id: string): GraphEdge | undefined {
@@ -378,6 +400,27 @@ export class GraphStore {
   }
 
   /**
+   * Adds a memo the user wrote without choosing a node for it. Its id is
+   * `M<seq>` of the `memo_added` event, so a resolved memo's id is never
+   * handed out again.
+   */
+  addMemo(text: string, options: MutationOptions = {}): Memo {
+    const id = `M${this.#seq + 1}`;
+    this.commit([{ type: 'addMemo', memo: { id, text, createdAt: this.#now() } }], options);
+    return this.getMemo(id)!;
+  }
+
+  /**
+   * Removes a memo once an agent turned it into nodes (`nodeIds`, `note`) or
+   * the user withdrew it. Fails with `MEMO_NOT_FOUND` when it is already gone.
+   */
+  resolveMemo(memoId: string, resolution: MemoResolution, options: MutationOptions = {}): Memo {
+    const memo = this.getMemo(memoId);
+    this.commit([{ type: 'resolveMemo', memoId, resolution }], options);
+    return memo!;
+  }
+
+  /**
    * Replaces the whole graph (the constructor's `initialGraph` by default)
    * and emits a `snapshot`. `version` keeps increasing across resets.
    */
@@ -406,6 +449,7 @@ export class GraphStore {
     const draft: Draft = {
       nodes: { ...this.#graph.nodes },
       edges: { ...this.#graph.edges },
+      memos: { ...this.#graph.memos },
       version: this.#graph.version,
     };
     const pending = mutations.flatMap((m) => applyMutation(draft, m, timestamp, actor));
@@ -762,6 +806,43 @@ function applyMutation(
       draft.nodes[node.id] = node;
       draft.version += 1;
       return [{ type: 'node_updated', payload: { nodeId: node.id, patch: {}, node }, version: draft.version }];
+    }
+
+    case 'addMemo': {
+      const { id, text, createdAt } = mutation.memo;
+      const memo: Memo = Object.freeze({ id, text, createdAt, ...(actor ? { createdBy: actor } : {}) });
+      const error = validateMemo(memo);
+      if (error) throw error;
+      if (Object.hasOwn(draft.memos, id)) {
+        throw new DagValidationError('INVALID_MEMO', `Memo ${id} already exists`, { value: id });
+      }
+      draft.memos[id] = memo;
+      draft.version += 1;
+      return [{ type: 'memo_added', payload: { memo }, version: draft.version }];
+    }
+
+    case 'resolveMemo': {
+      const { memoId, resolution } = mutation;
+      const memo = Object.hasOwn(draft.memos, memoId) ? draft.memos[memoId]! : undefined;
+      if (!memo) throw new DagValidationError('MEMO_NOT_FOUND', `Memo ${memoId} does not exist`, { value: memoId });
+      const nodeIds = [...new Set(resolution.nodeIds ?? [])];
+      for (const nodeId of nodeIds) requireNode(draft, nodeId);
+      const note = resolution.note?.trim();
+      delete draft.memos[memoId];
+      draft.version += 1;
+      return [
+        {
+          type: 'memo_resolved',
+          payload: {
+            memoId,
+            memo,
+            nodeIds: Object.freeze(nodeIds),
+            ...(note ? { note } : {}),
+            ...(resolution.withdrawn ? { withdrawn: true as const } : {}),
+          },
+          version: draft.version,
+        },
+      ];
     }
   }
 }
