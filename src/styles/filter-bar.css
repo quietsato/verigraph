@@ -17,8 +17,7 @@
   align-items: center;
   gap: 8px;
   max-width: 100%;
-  min-height: 42px;
-  padding: 6px 12px 6px 8px;
+  padding: 8px 12px 8px 8px;
   background: color-mix(in srgb, var(--bg-panel) 92%, transparent);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
@@ -35,6 +34,14 @@
 
 .filter-toggle {
   gap: 6px;
+}
+
+/* Every control in the bar shares the header's control height, so the row lines up at any font scale. */
+.filter-bar .btn,
+.filter-bar .quick-toggle,
+.filter-summary-chip,
+.search-box {
+  min-height: var(--control-h-sm);
 }
 
 .filter-count-badge {
@@ -122,7 +129,6 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  min-height: 24px;
   max-width: 220px;
   padding: 0 7px 0 10px;
   font-size: 0.8125rem;
@@ -152,7 +158,6 @@
 }
 
 .quick-toggle {
-  min-height: 28px;
   padding: 0 10px;
   border-color: var(--line);
 }
@@ -242,7 +247,6 @@
   flex: 0 0 auto;
   width: min(240px, 42vw);
   min-width: 160px;
-  min-height: 30px;
   padding: 0 10px;
   color: var(--text-3);
   background: var(--bg-panel);
