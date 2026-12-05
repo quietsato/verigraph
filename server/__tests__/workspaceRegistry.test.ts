@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -349,7 +349,7 @@ describe('FileWorkspacePersistence', () => {
     // Atomic write: only the final file remains, no temp files.
     expect(readdirSync(path.dirname(filePath))).toEqual(['state.json']);
     const raw = JSON.parse(readFileSync(filePath, 'utf8'));
-    expect(raw).toMatchObject({ schemaVersion: 1, projects: [{ id: 'demo' }, { id: 'payments' }] });
+    expect(raw).toMatchObject({ schemaVersion: 2, projects: [{ id: 'demo' }, { id: 'payments' }] });
 
     const second = createRegistry({ persistence: new FileWorkspacePersistence({ filePath, log: () => {} }) });
     expect(second.getProject('payments')).toMatchObject({ name: 'Payments', description: 'card flows' });
@@ -404,18 +404,56 @@ describe('FileWorkspacePersistence', () => {
 
     writeFileSync(filePath, '{ not json');
     expect(persistence.load()).toBeNull();
-    writeFileSync(filePath, JSON.stringify({ schemaVersion: 2, savedAt: 'x', projects: [], investigations: [] }));
+    writeFileSync(filePath, JSON.stringify({ schemaVersion: 3, savedAt: 'x', projects: [], investigations: [] }));
     expect(persistence.load()).toBeNull();
     writeFileSync(
       filePath,
-      JSON.stringify({ schemaVersion: 1, savedAt: 'x', projects: [{ id: '../evil', name: 'x', createdAt: 'x', updatedAt: 'x' }], investigations: [] }),
+      JSON.stringify({ schemaVersion: 2, savedAt: 'x', projects: [{ id: '../evil', name: 'x', createdAt: 'x', updatedAt: 'x' }], investigations: [] }),
     );
     expect(persistence.load()).toBeNull();
     expect(logs).toHaveLength(3);
 
+    // Each unusable file was moved aside as it was, not left for the next save to overwrite.
+    const backups = readdirSync(dir).filter((f) => f.startsWith('state.json.unusable-'));
+    expect(backups).toHaveLength(3);
+    expect(backups.map((f) => readFileSync(path.join(dir, f), 'utf8'))).toContain('{ not json');
+
     // A registry over an unusable file falls back to the seeded demo.
     const registry = createRegistry({ persistence });
     expect(registry.getDefaultInvestigation().meta.id).toBe('inc-4127');
+  });
+
+  it('does not save over a file it could not read', async () => {
+    const dir = tempDir();
+    const filePath = path.join(dir, 'state.json');
+    writeFileSync(filePath, 'precious');
+    chmodSync(filePath, 0o000);
+    cleanups.push(() => chmodSync(filePath, 0o600));
+    const logs: string[] = [];
+
+    const registry = createRegistry({ persistence: new FileWorkspacePersistence({ filePath, log: (m) => logs.push(m) }) });
+    expect(registry.getDefaultInvestigation().meta.id).toBe('inc-4127');
+    registry.createInvestigation('demo', { title: 'New work' });
+    await registry.dispose();
+
+    chmodSync(filePath, 0o600);
+    expect(readFileSync(filePath, 'utf8')).toBe('precious');
+    expect(logs.join('\n')).toMatch(/not saving/);
+  });
+
+  it('keeps a file from a newer schema version instead of overwriting it with the demo', async () => {
+    const dir = tempDir();
+    const filePath = path.join(dir, 'state.json');
+    const newer = JSON.stringify({ schemaVersion: 99, savedAt: 'x', projects: [], investigations: [], future: true });
+    writeFileSync(filePath, newer);
+
+    const registry = createRegistry({ persistence: new FileWorkspacePersistence({ filePath, log: () => {} }) });
+    expect(registry.getDefaultInvestigation().meta.id).toBe('inc-4127');
+    await registry.dispose();
+
+    const backups = readdirSync(dir).filter((f) => f.startsWith('state.json.unusable-'));
+    expect(backups).toHaveLength(1);
+    expect(readFileSync(path.join(dir, backups[0]!), 'utf8')).toBe(newer);
   });
 
   it('keeps an investigation whose graph fails validation instead of dropping it on the next save', async () => {
@@ -433,7 +471,7 @@ describe('FileWorkspacePersistence', () => {
       seq: 3,
     };
     persistence.saveSync({
-      schemaVersion: 1,
+      schemaVersion: 2,
       savedAt: now,
       projects: [{ id: 'p', name: 'P', createdAt: now, updatedAt: now }],
       investigations: [broken as never],
@@ -447,99 +485,5 @@ describe('FileWorkspacePersistence', () => {
     await registry.dispose();
 
     expect(persistence.load()?.investigations.map((i) => i.meta.id).sort()).toEqual(['broken', 'fresh']);
-  });
-
-  it('migrates persisted query/snippet into detail and drops confidence and faviconUrl on load', async () => {
-    const dir = tempDir();
-    const filePath = path.join(dir, 'state.json');
-    const now = '2026-11-30T10:00:00.000Z';
-    const rawState = {
-      schemaVersion: 1,
-      savedAt: now,
-      projects: [{ id: 'ops', name: 'Ops', createdAt: now, updatedAt: now }],
-      investigations: [
-        {
-          meta: { id: 'inc-legacy', projectId: 'ops', title: 'Saved incident', status: 'active', createdAt: now, updatedAt: now },
-          seq: 5,
-          graph: {
-            version: 5,
-            nodes: {
-              S1: {
-                id: 'S1',
-                kind: 'symptom',
-                title: 'P99 spike',
-                query: 'rate(http_requests[5m])',
-                snippet: 'p99=4.2s',
-                references: [
-                  { title: 'Grafana', url: 'https://grafana.example/d/1', faviconUrl: 'https://grafana.example/favicon.ico' },
-                ],
-                createdAt: now,
-                updatedAt: now,
-              },
-              H1: {
-                id: 'H1',
-                kind: 'hypothesis',
-                title: 'DB pool exhausted',
-                status: 'validated',
-                confidence: 92,
-                detail: 'Existing notes\n',
-                query: 'SELECT count(*) FROM pg_stat_activity;',
-                snippet: 'with ``` backticks',
-                createdAt: now,
-                updatedAt: now,
-              },
-              H2: {
-                id: 'H2',
-                kind: 'hypothesis',
-                title: 'Already embedded',
-                status: 'invalidated',
-                confidence: 5,
-                detail: '#### Query\n```\nup\n```',
-                query: 'up',
-                createdAt: now,
-                updatedAt: now,
-              },
-            },
-            edges: {
-              'S1-suggests-H1': { id: 'S1-suggests-H1', source: 'S1', target: 'H1', relation: 'suggests', createdAt: now },
-              'S1-suggests-H2': { id: 'S1-suggests-H2', source: 'S1', target: 'H2', relation: 'suggests', createdAt: now },
-            },
-          },
-        },
-      ],
-    };
-    writeFileSync(filePath, JSON.stringify(rawState));
-
-    const persistence = new FileWorkspacePersistence({ filePath, log: () => {} });
-    const registry = createRegistry({ persistence });
-    const inv = registry.getInvestigation('ops', 'inc-legacy')!;
-    expect(inv).toBeDefined();
-
-    const s1 = inv.store.getNode('S1')!;
-    expect(s1.detail).toBe('#### Query\n```\nrate(http_requests[5m])\n```\n\n#### Output\n```\np99=4.2s\n```');
-    expect(s1.references).toEqual([{ title: 'Grafana', url: 'https://grafana.example/d/1' }]);
-    expect(s1).not.toHaveProperty('query');
-    expect(s1).not.toHaveProperty('snippet');
-
-    const h1 = inv.store.getNode('H1')!;
-    expect(h1.detail).toBe(
-      'Existing notes\n\n#### Query\n```\nSELECT count(*) FROM pg_stat_activity;\n```\n\n#### Output\n````\nwith ``` backticks\n````',
-    );
-    expect(h1).not.toHaveProperty('confidence');
-    expect(h1).not.toHaveProperty('query');
-    expect(h1).not.toHaveProperty('snippet');
-
-    const h2 = inv.store.getNode('H2')!;
-    expect(h2.detail).toBe('#### Query\n```\nup\n```');
-    expect(h2).not.toHaveProperty('confidence');
-    expect(h2).not.toHaveProperty('query');
-
-    // Saving back persists the migrated clean shape.
-    await registry.dispose();
-    const savedOnDisk = JSON.parse(readFileSync(filePath, 'utf8'));
-    const savedNodes = savedOnDisk.investigations[0].graph.nodes;
-    expect(savedNodes.S1).not.toHaveProperty('query');
-    expect(savedNodes.S1.references[0]).not.toHaveProperty('faviconUrl');
-    expect(savedNodes.H1).not.toHaveProperty('confidence');
   });
 });

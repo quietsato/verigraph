@@ -19,6 +19,7 @@ import {
 } from '../src/domain/workspace';
 import {
   MemoryWorkspacePersistence,
+  PERSISTED_SCHEMA_VERSION,
   type PersistedInvestigation,
   type PersistedWorkspaceState,
   type WorkspacePersistence,
@@ -455,7 +456,7 @@ export class WorkspaceRegistry {
       }
     }
     return {
-      schemaVersion: 1,
+      schemaVersion: PERSISTED_SCHEMA_VERSION,
       savedAt: this.#now(),
       projects: [...this.#projects.values()],
       investigations,
