@@ -148,6 +148,31 @@ describe('WorkspaceRegistry', () => {
     expect(since()).toBeUndefined();
   });
 
+  it('counts a request a human made to the agent as the turn passing to it', () => {
+    vi.useFakeTimers({ now: Date.UTC(2026, 10, 30, 10, 0, 0) });
+    cleanups.push(() => vi.useRealTimers());
+    const registry = createRegistry();
+    const inv = registry.createInvestigation(registry.createProject({ name: 'P' }).id, { title: 'T' });
+    const since = () => registry.listInvestigations(inv.meta.projectId)[0]!.agentTurnSince;
+    inv.agent.addSymptom({ title: 'a' });
+    inv.agent.addSymptom({ title: 'b' });
+    inv.agent.requestAgent('S1', 'look again');
+    expect(since()).toBe('2026-11-30T10:00:00.000Z');
+
+    // An open ask to the human still holds the turn back.
+    vi.advanceTimersByTime(5 * 60_000);
+    inv.agent.requestHuman('S2', 'check b');
+    expect(since()).toBeUndefined();
+    vi.advanceTimersByTime(5 * 60_000);
+    inv.agent.respondHuman('S2', { outcome: 'respond' });
+    expect(since()).toBe('2026-11-30T10:10:00.000Z');
+
+    inv.agent.resolveHuman('S2');
+    expect(since()).toBe('2026-11-30T10:00:00.000Z');
+    inv.agent.resolveAgent('S1');
+    expect(since()).toBeUndefined();
+  });
+
   it('shares one graph between sessions while attributing and tracking each session', () => {
     const clock = manualClock();
     const registry = createRegistry({ now: clock.now });
