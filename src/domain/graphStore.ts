@@ -114,7 +114,9 @@ export type GraphMutation =
   | { type: 'clearStale'; nodeId: string }
   | { type: 'requestHuman'; nodeId: string; ask: string; options?: readonly string[] }
   | { type: 'respondHuman'; nodeId: string; answer: HumanAnswer }
-  | { type: 'resolveHuman'; nodeId: string };
+  | { type: 'resolveHuman'; nodeId: string }
+  | { type: 'requestAgent'; nodeId: string; ask: string }
+  | { type: 'resolveAgent'; nodeId: string };
 
 /** What the human sends back; the store stamps `respondedAt` / `respondedBy`. */
 export interface HumanAnswer {
@@ -162,6 +164,7 @@ function freezeActor(actor: ActorMeta): ActorMeta {
   return Object.freeze({
     sessionId: actor.sessionId.trim(),
     ...(actor.label !== undefined ? { label: actor.label } : {}),
+    ...(actor.kind !== undefined ? { kind: actor.kind } : {}),
     ...(actor.resume !== undefined ? { resume: Object.freeze({ ...actor.resume }) } : {}),
   });
 }
@@ -351,6 +354,26 @@ export class GraphStore {
    */
   resolveHuman(nodeId: string, options: MutationOptions = {}): GraphNode | null {
     const events = this.commit([{ type: 'resolveHuman', nodeId }], options);
+    return events.length > 0 ? this.#graph.nodes[nodeId]! : null;
+  }
+
+  /**
+   * Marks `nodeId` as waiting for an agent to do `ask`, replacing any earlier
+   * request. The human's side of `requestHuman`: a flag next to the content
+   * that leaves `status`, `updatedAt` / `updatedBy` and downstream alone.
+   */
+  requestAgent(nodeId: string, ask: string, options: MutationOptions = {}): GraphNode {
+    this.commit([{ type: 'requestAgent', nodeId, ask }], options);
+    return this.#graph.nodes[nodeId]!;
+  }
+
+  /**
+   * Records that an agent acted on the human's request: removes the
+   * `awaitingAgent` flag. Returns the updated node, or null (emitting
+   * nothing) when nothing was requested.
+   */
+  resolveAgent(nodeId: string, options: MutationOptions = {}): GraphNode | null {
+    const events = this.commit([{ type: 'resolveAgent', nodeId }], options);
     return events.length > 0 ? this.#graph.nodes[nodeId]! : null;
   }
 
@@ -711,6 +734,30 @@ function applyMutation(
       const current = requireNode(draft, mutation.nodeId);
       if (current.awaitingHuman === undefined) return [];
       const { awaitingHuman: _resolved, ...rest } = current;
+      const node = Object.freeze(rest as GraphNode);
+      draft.nodes[node.id] = node;
+      draft.version += 1;
+      return [{ type: 'node_updated', payload: { nodeId: node.id, patch: {}, node }, version: draft.version }];
+    }
+
+    case 'requestAgent': {
+      const current = requireNode(draft, mutation.nodeId);
+      const awaitingAgent = Object.freeze({
+        ask: mutation.ask,
+        requestedAt: timestamp,
+        ...(actor ? { requestedBy: actor } : {}),
+      });
+      const node = Object.freeze({ ...current, awaitingAgent });
+      assertNodeFields(node);
+      draft.nodes[node.id] = node;
+      draft.version += 1;
+      return [{ type: 'node_updated', payload: { nodeId: node.id, patch: { awaitingAgent }, node }, version: draft.version }];
+    }
+
+    case 'resolveAgent': {
+      const current = requireNode(draft, mutation.nodeId);
+      if (current.awaitingAgent === undefined) return [];
+      const { awaitingAgent: _resolved, ...rest } = current;
       const node = Object.freeze(rest as GraphNode);
       draft.nodes[node.id] = node;
       draft.version += 1;

@@ -28,6 +28,7 @@ import {
   type AwaitingHumanInfo,
   type HumanResponse,
   isAwaitingHuman,
+  isAwaitingAgent,
   isHumanAnswered,
   isConclusion,
   isNegativeConclusion,
@@ -72,6 +73,7 @@ import {
 } from './presentation.ts';
 import { MarkdownSummary } from './MarkdownSummary.tsx';
 import { isSubmitChord, ObjectiveDetails, Objectives } from './ObjectiveEditor.tsx';
+import { AgentRequestBanner, AgentRequestComposer, AwaitingAgentPill, useActorName } from './AgentRequest.tsx';
 import { ReferenceList } from './ReferenceList.tsx';
 import { PanelResizeHandle } from './PanelResizeHandle.tsx';
 import { PANEL_DOCKS, clampFloatRect, type FloatRect, type PanelDock } from '../layout/panelPrefs.ts';
@@ -102,10 +104,14 @@ interface InspectorPanelProps {
   onResolveHuman?: (nodeId: string) => Promise<boolean>;
   /** Sends the user's answer to a node's request; omit to make the banner read-only. */
   onRespondHuman?: (nodeId: string, answer: HumanAnswer) => Promise<boolean>;
-  /** Adds an objective written by the user; omit to hide the add button. */
-  onAddObjective?: (draft: ObjectiveDraft) => Promise<boolean>;
-  /** Saves the user's edit of an objective; omit to make objectives read-only. */
-  onUpdateObjective?: (nodeId: string, draft: ObjectiveDraft) => Promise<boolean>;
+  /** Adds an objective written by the user and asks an agent to act on it; omit to hide the add button. */
+  onAddObjective?: (draft: ObjectiveDraft, ask: string) => Promise<boolean>;
+  /** Saves the user's edit of an objective and asks an agent to review; omit to make objectives read-only. */
+  onUpdateObjective?: (nodeId: string, draft: ObjectiveDraft, ask: string) => Promise<boolean>;
+  /** Asks an agent to act on a node; omit to hide the request button. */
+  onRequestAgent?: (nodeId: string, ask: string) => Promise<boolean>;
+  /** Withdraws the user's request on a node; omit to hide the button. */
+  onResolveAgent?: (nodeId: string) => Promise<boolean>;
   tab: SidePanelTab;
   onTabChange: (tab: SidePanelTab) => void;
   stream: EventStreamInfo | null;
@@ -141,6 +147,8 @@ export function InspectorPanel({
   onRespondHuman,
   onAddObjective,
   onUpdateObjective,
+  onRequestAgent,
+  onResolveAgent,
   tab,
   onTabChange,
   stream,
@@ -280,7 +288,11 @@ export function InspectorPanel({
               {...(onRenameNode ? { onRename: onRenameNode } : {})}
               {...(onResolveHuman ? { onResolveHuman } : {})}
               {...(onRespondHuman ? { onRespondHuman } : {})}
-              {...(onUpdateObjective ? { onUpdateObjective } : {})}
+              {...(onUpdateObjective
+                ? { onUpdateObjective: (id: string, draft: ObjectiveDraft) => onUpdateObjective(id, draft, t.agentRequest.objectiveChangedAsk) }
+                : {})}
+              {...(onRequestAgent ? { onRequestAgent } : {})}
+              {...(onResolveAgent ? { onResolveAgent } : {})}
             />
           ) : (
             <>
@@ -288,7 +300,7 @@ export function InspectorPanel({
               <Objectives
                 nodes={listObjectives(graph)}
                 visibleIds={visibleIds}
-                {...(onAddObjective ? { onAdd: onAddObjective } : {})}
+                {...(onAddObjective ? { onAdd: (draft: ObjectiveDraft) => onAddObjective(draft, t.agentRequest.objectiveAddedAsk) } : {})}
               />
               <StatsStrip stats={stats} />
               <AwaitingHumanList nodes={listAwaitingHumanNodes(graph)} visibleIds={visibleIds} />
@@ -500,14 +512,19 @@ export function listAwaitingHumanNodes(graph: HypothesisGraph): GraphNode[] {
     .sort((a, b) => a.awaitingHuman!.requestedAt.localeCompare(b.awaitingHuman!.requestedAt) || byNumericId(a, b));
 }
 
-/** Nodes the user answered that the agent has yet to act on, oldest answer first. */
+/** When the agent's turn on a node began: the human's answer, else the human's request. */
+function agentTurnSince(node: GraphNode): string {
+  return node.awaitingHuman?.response?.respondedAt ?? node.awaitingAgent!.requestedAt;
+}
+
+/**
+ * Nodes the agent has yet to act on, oldest first: answers to its requests
+ * and requests the user made in the UI.
+ */
 export function listAnsweredNodes(graph: HypothesisGraph): GraphNode[] {
   return Object.values(graph.nodes)
-    .filter(isHumanAnswered)
-    .sort(
-      (a, b) =>
-        a.awaitingHuman!.response!.respondedAt.localeCompare(b.awaitingHuman!.response!.respondedAt) || byNumericId(a, b),
-    );
+    .filter((n) => isHumanAnswered(n) || isAwaitingAgent(n))
+    .sort((a, b) => agentTurnSince(a).localeCompare(agentTurnSince(b)) || byNumericId(a, b));
 }
 
 /** One-line gist of an answer for lists: outcome, picked option, then the text. */
@@ -690,7 +707,13 @@ function AwaitingHumanList({
               {node.title}
             </button>
             <MarkdownSummary
-              text={answered ? answerGist(node.awaitingHuman!.response!, t) : node.awaitingHuman!.ask}
+              text={
+                !answered
+                  ? node.awaitingHuman!.ask
+                  : node.awaitingHuman?.response
+                    ? answerGist(node.awaitingHuman.response, t)
+                    : node.awaitingAgent!.ask
+              }
               variant="compact"
               className="awaiting-ask"
             />
@@ -809,6 +832,8 @@ interface NodeDetailsProps {
   onResolveHuman?: (nodeId: string) => Promise<boolean>;
   onRespondHuman?: (nodeId: string, answer: HumanAnswer) => Promise<boolean>;
   onUpdateObjective?: (nodeId: string, draft: ObjectiveDraft) => Promise<boolean>;
+  onRequestAgent?: (nodeId: string, ask: string) => Promise<boolean>;
+  onResolveAgent?: (nodeId: string) => Promise<boolean>;
 }
 
 function NodeDetails({
@@ -820,6 +845,8 @@ function NodeDetails({
   onResolveHuman,
   onRespondHuman,
   onUpdateObjective,
+  onRequestAgent,
+  onResolveAgent,
 }: NodeDetailsProps) {
   const { t } = useI18n();
   const Icon = nodeIcon(node);
@@ -849,6 +876,7 @@ function NodeDetails({
           </span>
           <NodeRefTag id={node.id} variant="pill" placement="left" className="inspector-id" />
           {node.awaitingHuman && <AwaitingHumanPill awaiting={node.awaitingHuman} />}
+          {node.awaitingAgent && <AwaitingAgentPill awaiting={node.awaitingAgent} />}
           {node.stale && (
             <span className="stale-pill" title={t.stale.fromNodes(node.stale.fromNodeIds.join(', '))}>
               <RefreshCw className="icon-xs" strokeWidth={2.5} aria-hidden />
@@ -881,6 +909,16 @@ function NodeDetails({
             {...(onResolveHuman ? { onResolve: () => onResolveHuman(node.id) } : {})}
             {...(onRespondHuman ? { onRespond: (answer: HumanAnswer) => onRespondHuman(node.id, answer) } : {})}
           />
+        )}
+        {node.awaitingAgent ? (
+          <AgentRequestBanner
+            key={node.awaitingAgent.requestedAt}
+            awaiting={node.awaitingAgent}
+            formatTime={formatTime}
+            {...(onResolveAgent ? { onWithdraw: () => onResolveAgent(node.id) } : {})}
+          />
+        ) : (
+          onRequestAgent && <AgentRequestComposer onRequest={(ask) => onRequestAgent(node.id, ask)} />
         )}
         {node.stale && <StaleBanner stale={node.stale} />}
 
@@ -1086,6 +1124,7 @@ function NodeTitle({
 /** Quiet attribution of the sessions that wrote this node. */
 function Contributors({ createdBy, updatedBy }: { createdBy?: ActorMeta; updatedBy?: ActorMeta }) {
   const { t } = useI18n();
+  const name = useActorName();
   if (!createdBy && !updatedBy) return null;
   // The same Verigraph session may span several client conversations (e.g. after /clear).
   const showUpdated =
@@ -1093,8 +1132,8 @@ function Contributors({ createdBy, updatedBy }: { createdBy?: ActorMeta; updated
     (updatedBy.sessionId !== createdBy?.sessionId || updatedBy.resume?.sessionId !== createdBy?.resume?.sessionId);
   return (
     <div className="contributor-row" aria-label={t.inspector.contributors}>
-      {createdBy && <ActorChip actor={createdBy} text={t.inspector.createdBy(actorLabel(createdBy))} />}
-      {showUpdated && <ActorChip actor={updatedBy} text={t.inspector.updatedBy(actorLabel(updatedBy))} />}
+      {createdBy && <ActorChip actor={createdBy} text={t.inspector.createdBy(name(createdBy))} />}
+      {showUpdated && <ActorChip actor={updatedBy} text={t.inspector.updatedBy(name(updatedBy))} />}
     </div>
   );
 }

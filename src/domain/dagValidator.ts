@@ -37,6 +37,7 @@ export type DagValidationCode =
   | 'INVALID_STALE'
   | 'INVALID_AWAITING_HUMAN'
   | 'NOT_AWAITING_HUMAN'
+  | 'INVALID_AWAITING_AGENT'
   | 'DUPLICATE_EDGE_ID'
   | 'EDGE_ID_MISMATCH'
   | 'EDGE_NOT_FOUND'
@@ -277,6 +278,20 @@ export function validateStale(stale: unknown, nodeId?: string): DagValidationErr
 }
 
 /** Checks an optional `AwaitingHumanInfo`; returns null when absent or well-formed. */
+export function validateAwaitingAgent(awaiting: unknown, nodeId?: string): DagValidationError | null {
+  if (awaiting === undefined) return null;
+  const on = nodeId ? ` on ${nodeId}` : '';
+  const fail = (message: string, value: unknown) =>
+    new DagValidationError('INVALID_AWAITING_AGENT', `${message}${on}`, { nodeId, value });
+  if (typeof awaiting !== 'object' || awaiting === null || Array.isArray(awaiting)) {
+    return fail('awaitingAgent must be an object with ask and requestedAt', awaiting);
+  }
+  const { ask, requestedAt, requestedBy } = awaiting as Record<string, unknown>;
+  if (typeof ask !== 'string' || ask.trim().length === 0) return fail('awaitingAgent.ask must be a non-blank string', ask);
+  if (typeof requestedAt !== 'string') return fail('awaitingAgent.requestedAt must be a timestamp string', requestedAt);
+  return validateActor(requestedBy, 'awaitingAgent.requestedBy', nodeId ? { nodeId } : {});
+}
+
 export function validateAwaitingHuman(awaiting: unknown, nodeId?: string): DagValidationError | null {
   if (awaiting === undefined) return null;
   const on = nodeId ? ` on ${nodeId}` : '';
@@ -386,7 +401,10 @@ export function validateActor(
       value: actor,
     });
   }
-  const { sessionId, label } = actor as Partial<Record<keyof ActorMeta, unknown>>;
+  const { sessionId, label, kind } = actor as Partial<Record<keyof ActorMeta, unknown>>;
+  if (kind !== undefined && kind !== 'human') {
+    return new DagValidationError('INVALID_ACTOR', `${field}.kind must be "human" when set${on}`, { ...details, value: kind });
+  }
   if (typeof sessionId !== 'string' || sessionId.trim().length === 0) {
     return new DagValidationError('INVALID_ACTOR', `${field}.sessionId must be a non-empty string${on}`, {
       ...details,
@@ -447,6 +465,8 @@ export function validateNode(node: GraphNode): DagValidationError[] {
   if (staleError) errors.push(staleError);
   const awaitingError = validateAwaitingHuman(node.awaitingHuman, node.id);
   if (awaitingError) errors.push(awaitingError);
+  const agentError = validateAwaitingAgent(node.awaitingAgent, node.id);
+  if (agentError) errors.push(agentError);
   if (node.kind === 'hypothesis') {
     if (!(HYPOTHESIS_STATUSES as readonly string[]).includes(node.status)) {
       errors.push(

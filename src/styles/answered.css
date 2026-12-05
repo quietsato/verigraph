@@ -168,3 +168,16 @@
   opacity: 0.6;
   cursor: default;
 }
+
+/* A node the user wrote in the UI: a quiet person mark before the pills. */
+.by-human-mark {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-2);
+}
+
+/* The "Ask the agent" button and its form in the node details. */
+.inspector-hero > .agent-request-form,
+.inspector-hero > .objective-add {
+  margin-top: 10px;
+}

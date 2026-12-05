@@ -69,6 +69,20 @@ export interface BaseNode {
    * `investigating` while it waits. Absent when nobody is being waited on.
    */
   awaitingHuman?: AwaitingHumanInfo;
+  /**
+   * Set while a human waits on an agent: the user added or changed something
+   * in the UI, or sent the node back, and asked an agent to act on it. The
+   * agent clears it once it has. Independent of `status` and `awaitingHuman`.
+   */
+  awaitingAgent?: AwaitingAgentInfo;
+}
+
+/** What a human asked an agent to do about a node. */
+export interface AwaitingAgentInfo {
+  /** What the agent should do, as Markdown. */
+  ask: string;
+  requestedAt: Timestamp;
+  requestedBy?: ActorMeta;
 }
 
 /** What a node is waiting for a human to do. */
@@ -288,6 +302,11 @@ export function isNodeStale(node: GraphNode | undefined): boolean {
 /** True while it is the human's turn: the node is flagged and nobody has answered yet. */
 export function isAwaitingHuman(node: GraphNode | undefined): boolean {
   return node?.awaitingHuman !== undefined && node.awaitingHuman.response === undefined;
+}
+
+/** True while a human's request on the node waits for an agent. */
+export function isAwaitingAgent(node: GraphNode | undefined): boolean {
+  return node?.awaitingAgent !== undefined;
 }
 
 /** True once the human answered and the agent has yet to pick the answer up. */

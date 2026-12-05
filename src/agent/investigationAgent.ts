@@ -370,6 +370,14 @@ export class InvestigationAgent {
     return this.#store.resolveHuman(nodeId, this.#options(options)) ?? this.#store.getNode(nodeId)!;
   }
 
+  requestAgent(nodeId: string, ask: string, options?: AgentCallOptions): GraphNode {
+    return this.#store.requestAgent(nodeId, ask, this.#options(options));
+  }
+
+  resolveAgent(nodeId: string, options?: AgentCallOptions): GraphNode {
+    return this.#store.resolveAgent(nodeId, this.#options(options)) ?? this.#store.getNode(nodeId)!;
+  }
+
   /** Nodes awaiting re-verification after an upstream premise change, sorted by id. */
   getStaleNodes(): GraphNode[] {
     return Object.values(this.#store.getGraph().nodes)

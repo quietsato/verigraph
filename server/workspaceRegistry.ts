@@ -7,6 +7,7 @@ import type { Timestamp } from '../src/domain/types.ts';
 import {
   INVESTIGATION_STATUSES,
   isValidWorkspaceId,
+  isHumanActor,
   slugifyId,
   type ActorMeta,
   type InvestigationMeta,
@@ -617,6 +618,8 @@ export class WorkspaceRegistry {
   }
 
   #touchSession(runtime: InvestigationRuntime, actor: ActorMeta, writes: number): void {
+    // The user's own writes from the UI are not an agent session.
+    if (isHumanActor(actor)) return;
     const sessionId = actor.sessionId.trim();
     const previous = runtime.sessions.get(sessionId);
     const label = actor.label ?? previous?.label;

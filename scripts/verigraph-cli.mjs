@@ -64,6 +64,9 @@ or the default investigation when neither is set):
                  awaitingHumanNodes[].response; act on it, then run resolve-human.
   resolve-human  --id <nodeId> [--expected-version N]
                  Clear the flag once the human has acted.
+  resolve-agent  --id <nodeId> [--expected-version N]
+                 Clear a request the user made in the UI (awaitingAgentNodes in "get")
+                 once you have acted on it.
 
   Premise changes: update-node, set-status, add-evidence on a settled hypothesis, link and
   unlink mark dependent downstream nodes stale and print them as "staleNodes" with "guidance".
@@ -209,6 +212,11 @@ const COMMANDS = {
     flags: ['id', 'expected-version'],
     method: 'POST',
     path: (b) => `/nodes/${encodeURIComponent(take(b, 'id'))}/resolve-human`,
+  },
+  'resolve-agent': {
+    flags: ['id', 'expected-version'],
+    method: 'POST',
+    path: (b) => `/nodes/${encodeURIComponent(take(b, 'id'))}/resolve-agent`,
   },
 };
 

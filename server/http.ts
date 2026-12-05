@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { ActorMeta } from '../src/domain/workspace.ts';
+import { HUMAN_ACTOR, type ActorMeta } from '../src/domain/workspace.ts';
 
 /** Small HTTP helpers shared by the scenario, graph and MCP endpoints. */
 
@@ -85,9 +85,12 @@ export function decodeHeaderText(value: string): string {
  * Actor attributed to a REST write: `X-Verigraph-Session` (or `?session=`)
  * and `X-Verigraph-Actor` (or `?actor=`). A label alone doubles as the
  * session id. Undefined when neither is sent, so the write stays
- * unattributed.
+ * unattributed. `X-Verigraph-Human: 1` marks a write the user made in the
+ * UI.
  */
 export function readActor(req: IncomingMessage): ActorMeta | undefined {
+  // The Verigraph UI marks the user's own writes; they are attributed to the human, not a session.
+  if (readHeader(req, 'x-verigraph-human') === '1') return HUMAN_ACTOR;
   const sessionId = readHeader(req, 'x-verigraph-session') ?? readQuery(req, 'session');
   const header = readHeader(req, 'x-verigraph-actor');
   const label = header !== undefined ? decodeHeaderText(header) : readQuery(req, 'actor');

@@ -6,6 +6,7 @@ import { applyGraphEvent, createInitialStreamState, type GraphStreamState } from
 import type { GraphNode, HypothesisGraph } from '../domain/types.ts';
 import type { HumanAnswer, ObjectiveDraft } from '../domain/graphStore.ts';
 import type { InvestigationAgent } from '../agent/investigationAgent.ts';
+import { HUMAN_ACTOR } from '../domain/workspace.ts';
 
 type MockAgent = InvestigationAgent;
 import {
@@ -93,10 +94,17 @@ export interface GraphStreamResult {
   flushBacklog: () => void;
   /** Sends the user's answer to a node's request. Same per-mode routing as `clearNodeStale`. */
   respondHuman: (nodeId: string, answer: HumanAnswer) => Promise<boolean>;
-  /** Adds an objective the user wrote. Live and mock modes only; the static sample is read-only here. */
-  addObjective: (draft: ObjectiveDraft) => Promise<boolean>;
-  /** Saves the user's edit of an objective. Live and mock modes only. */
-  updateObjective: (nodeId: string, draft: ObjectiveDraft) => Promise<boolean>;
+  /**
+   * Adds an objective the user wrote and asks an agent to act on it with
+   * `ask`. Live and mock modes only; the static sample is read-only here.
+   */
+  addObjective: (draft: ObjectiveDraft, ask: string) => Promise<boolean>;
+  /** Saves the user's edit of an objective and asks an agent to act on it with `ask`. Live and mock modes only. */
+  updateObjective: (nodeId: string, draft: ObjectiveDraft, ask: string) => Promise<boolean>;
+  /** Asks an agent to act on a node, e.g. to re-check a verdict. Live and mock modes only. */
+  requestAgent: (nodeId: string, ask: string) => Promise<boolean>;
+  /** Withdraws the user's request on a node. Live and mock modes only. */
+  resolveAgent: (nodeId: string) => Promise<boolean>;
 }
 
 // ── Reducer wrapper ─────────────────────────────────────────────────────
@@ -645,7 +653,8 @@ export function useGraphStream(
         }
       }
       if (mode === 'mock') {
-        const agent = mockRef.current?.controller.agent;
+        // The in-browser agent writes as the human, as the server does for UI writes.
+        const agent = mockRef.current?.controller.agent.withActor(HUMAN_ACTOR);
         if (!agent) return false;
         try {
           mock(agent);
@@ -662,25 +671,52 @@ export function useGraphStream(
   );
 
   const addObjective = useCallback(
-    (draft: ObjectiveDraft) => {
+    (draft: ObjectiveDraft, ask: string) => {
       const body = objectiveFields(draft);
       return writeGraph(
-        (pid, iid) => postJson(workspacePaths.graph(pid, iid, '/objectives'), body),
-        (agent) => agent.addObjective(body),
+        async (pid, iid) => {
+          const { node } = await postJson<{ node: GraphNode }>(workspacePaths.graph(pid, iid, '/objectives'), body);
+          await postJson(workspacePaths.graphNodeRequestAgent(pid, iid, node.id), { ask });
+        },
+        (agent) => agent.requestAgent(agent.addObjective(body).id, ask),
       );
     },
     [writeGraph],
   );
 
   const updateObjective = useCallback(
-    (nodeId: string, draft: ObjectiveDraft) => {
+    (nodeId: string, draft: ObjectiveDraft, ask: string) => {
       // Edits send every field so a cleared field is cleared on the server too.
       const patch = { title: draft.title, summary: draft.summary, doneWhen: draft.doneWhen, constraints: draft.constraints };
       return writeGraph(
-        (pid, iid) => sendJson('PATCH', workspacePaths.graphNode(pid, iid, nodeId), patch),
-        (agent) => agent.updateNode(nodeId, patch),
+        async (pid, iid) => {
+          await sendJson('PATCH', workspacePaths.graphNode(pid, iid, nodeId), patch);
+          await postJson(workspacePaths.graphNodeRequestAgent(pid, iid, nodeId), { ask });
+        },
+        (agent) => {
+          agent.updateNode(nodeId, patch);
+          agent.requestAgent(nodeId, ask);
+        },
       );
     },
+    [writeGraph],
+  );
+
+  const requestAgent = useCallback(
+    (nodeId: string, ask: string) =>
+      writeGraph(
+        (pid, iid) => postJson(workspacePaths.graphNodeRequestAgent(pid, iid, nodeId), { ask }),
+        (agent) => agent.requestAgent(nodeId, ask),
+      ),
+    [writeGraph],
+  );
+
+  const resolveAgent = useCallback(
+    (nodeId: string) =>
+      writeGraph(
+        (pid, iid) => postJson(workspacePaths.graphNodeResolveAgent(pid, iid, nodeId)),
+        (agent) => agent.resolveAgent(nodeId),
+      ),
     [writeGraph],
   );
 
@@ -735,5 +771,7 @@ export function useGraphStream(
     respondHuman,
     addObjective,
     updateObjective,
+    requestAgent,
+    resolveAgent,
   };
 }

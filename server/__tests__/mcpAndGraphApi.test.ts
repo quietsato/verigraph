@@ -315,6 +315,7 @@ describe('/mcp Streamable HTTP', () => {
         'verigraph_list_projects',
         'verigraph_open_investigation',
         'verigraph_request_human',
+        'verigraph_resolve_agent',
         'verigraph_resolve_human',
         'verigraph_reset_graph',
         'verigraph_unlink_nodes',
@@ -412,7 +413,7 @@ describe('scripts', () => {
     const replies = out.stdout.trim().split('\n').map((l) => JSON.parse(l));
     expect(replies.map((r) => r.id)).toEqual([1, 2, 3]);
     expect(replies[0].result.protocolVersion).toBe('2024-11-05');
-    expect(replies[1].result.tools).toHaveLength(20);
+    expect(replies[1].result.tools).toHaveLength(21);
     expect(replies[2].result.structuredContent.node).toMatchObject({ id: 'S1', title: 'from stdio' });
   });
 
@@ -1020,6 +1021,44 @@ describe('stale propagation over REST, MCP and CLI', () => {
 
     const again = await callTool('verigraph_resolve_human', { id: 'H2' });
     expect(again.structuredContent.version).toBe(resolved.structuredContent.version);
+  });
+
+  it('lets the user ask an agent from the UI and the agent clear it over MCP', async () => {
+    const { api, callTool, rpc, baseUrl } = await setup();
+    await seedChain(api);
+    const { tools } = (await rpc('tools/list')).result as { tools: Array<{ name: string }> };
+    expect(tools.map((t) => t.name)).not.toContain('verigraph_request_agent');
+
+    const human = (path: string, body: unknown) =>
+      fetch(`${baseUrl}/api/graph${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Verigraph-Human': '1' },
+        body: JSON.stringify(body),
+      }).then(async (res) => ({ status: res.status, body: (await res.json()) as any }));
+
+    const added = await human('/objectives', { title: 'Restore checkout' });
+    expect(added.body.node.createdBy).toEqual({ sessionId: 'human', kind: 'human' });
+    const asked = await human('/nodes/H2/request-agent', { ask: 'Ruled out too early' });
+    expect(asked.status).toBe(200);
+    expect(asked.body.node.awaitingAgent).toMatchObject({ ask: 'Ruled out too early', requestedBy: { kind: 'human' } });
+
+    const got = await callTool('verigraph_get_graph');
+    expect(got.structuredContent.awaitingAgentNodes).toEqual([expect.objectContaining({ id: 'H2', ask: 'Ruled out too early' })]);
+    expect(got.structuredContent.awaitingAgentGuidance).toContain('verigraph_resolve_agent');
+    const outline = got.structuredContent.nodes as Array<{ id: string; byHuman?: boolean; awaitingAgent?: boolean }>;
+    expect(outline.find((n) => n.id === 'O1')).toMatchObject({ byHuman: true });
+    expect(outline.find((n) => n.id === 'H2')).toMatchObject({ awaitingAgent: true });
+
+    const listed = await callTool('verigraph_list_projects');
+    const sessions = (listed.structuredContent.projects as Array<{ investigations: Array<{ activeSessions: Array<{ sessionId: string }> }> }>)
+      .flatMap((p) => p.investigations)
+      .flatMap((i) => i.activeSessions);
+    expect(sessions.length).toBeGreaterThan(0);
+    expect(sessions.map((x) => x.sessionId)).not.toContain('human');
+
+    const resolved = await callTool('verigraph_resolve_agent', { id: 'H2' });
+    expect(resolved.structuredContent.node).not.toHaveProperty('awaitingAgent');
+    expect((await callTool('verigraph_get_graph')).structuredContent).not.toHaveProperty('awaitingAgentNodes');
   });
 
   it('carries a human answer back to the agent until the agent clears it', async () => {

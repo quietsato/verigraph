@@ -27,7 +27,7 @@ import type {
   Severity,
 } from '../src/domain/types.ts';
 import { HUMAN_RESPONSE_OUTCOMES } from '../src/domain/types.ts';
-import type { ActorMeta, SessionPresence } from '../src/domain/workspace.ts';
+import { isHumanActor, type ActorMeta, type SessionPresence } from '../src/domain/workspace.ts';
 import { WorkspaceError } from './workspaceRegistry.ts';
 
 /**
@@ -289,6 +289,34 @@ export function buildAwaitingHumanReport(
     : { awaitingHumanNodes };
 }
 
+// ── Awaiting-agent report ────────────────────────────────────────────────
+
+/** A node a human asked an agent to act on. */
+export interface AwaitingAgentNodeSummary {
+  id: string;
+  kind: NodeKind;
+  title: string;
+  ask: string;
+  requestedAt: string;
+}
+
+export const AWAITING_AGENT_GUIDANCE =
+  'A human asked you to act on these nodes (awaitingAgentNodes[].ask), e.g. a new or changed objective, a node they added, or a verdict they sent back. Read each with verigraph_get_nodes, do what is asked, then call verigraph_resolve_agent to clear the request.';
+
+/** Every node a human is waiting on an agent for, sorted by id; null when there are none. */
+export function buildAwaitingAgentReport(
+  graph: HypothesisGraph,
+): { awaitingAgentNodes: AwaitingAgentNodeSummary[]; awaitingAgentGuidance: string } | null {
+  const awaitingAgentNodes = Object.values(graph.nodes)
+    .sort(compareById)
+    .flatMap((node): AwaitingAgentNodeSummary[] =>
+      node.awaitingAgent
+        ? [{ id: node.id, kind: node.kind, title: node.title, ask: node.awaitingAgent.ask, requestedAt: node.awaitingAgent.requestedAt }]
+        : [],
+    );
+  return awaitingAgentNodes.length > 0 ? { awaitingAgentNodes, awaitingAgentGuidance: AWAITING_AGENT_GUIDANCE } : null;
+}
+
 // ── Outline & edge views ─────────────────────────────────────────────────
 
 export interface OutlineNode {
@@ -305,6 +333,10 @@ export interface OutlineNode {
   stale?: true;
   /** `asked`: the human's turn. `answered`: the agent's turn to act on the answer. */
   awaitingHuman?: 'asked' | 'answered';
+  /** True while a human waits on an agent to act on this node. */
+  awaitingAgent?: true;
+  /** True when a human wrote the node in the UI. */
+  byHuman?: true;
 }
 
 export interface EdgeView {
@@ -340,6 +372,8 @@ function toOutlineNode(node: GraphNode): OutlineNode {
   if (node.references && node.references.length > 0) out.refCount = node.references.length;
   if (node.stale !== undefined) out.stale = true;
   if (node.awaitingHuman !== undefined) out.awaitingHuman = node.awaitingHuman.response ? 'answered' : 'asked';
+  if (node.awaitingAgent !== undefined) out.awaitingAgent = true;
+  if (isHumanActor(node.createdBy)) out.byHuman = true;
   return out;
 }
 
@@ -401,7 +435,7 @@ export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_get_graph',
     description:
-      'Get DAG outline by default ({ view, version, seq, nodes, edges } + staleNodes, awaitingHumanNodes) or full graph (view: "full"). Call first for ids; use verigraph_get_nodes for details or before updating.',
+      'Get DAG outline by default ({ view, version, seq, nodes, edges } + staleNodes, awaitingHumanNodes, awaitingAgentNodes) or full graph (view: "full"). Call first for ids; use verigraph_get_nodes for details or before updating.',
     inputSchema: objectSchema({
       view: {
         type: 'string',
@@ -414,6 +448,7 @@ export const GRAPH_OPERATIONS = [
       const graph = store.getGraph();
       const stale = buildStaleReport(graph);
       const awaiting = buildAwaitingHumanReport(graph);
+      const awaitingAgent = buildAwaitingAgentReport(graph);
       if (input.view === 'full') {
         return {
           graph,
@@ -421,6 +456,7 @@ export const GRAPH_OPERATIONS = [
           seq: store.seq,
           ...stale,
           ...awaiting,
+          ...awaitingAgent,
         };
       }
       return {
@@ -431,6 +467,7 @@ export const GRAPH_OPERATIONS = [
         edges: Object.values(graph.edges).sort(compareById).map(toEdgeView),
         ...stale,
         ...awaiting,
+        ...awaitingAgent,
       };
     },
   },
@@ -856,6 +893,31 @@ export const GRAPH_OPERATIONS = [
     write: true,
     run: (ctx, input) => ({
       node: agentOf(ctx).resolveHuman(input.id as string, versionGuard(input)),
+      version: ctx.store.version,
+    }),
+  },
+  {
+    // The human's side: the UI asks an agent to act on a node. Never offered to agents.
+    name: 'verigraph_request_agent',
+    description: 'Ask an agent to act on a node. Replaces any earlier request. Returns { node, version }.',
+    inputSchema: objectSchema(
+      { id: str('Node id.', 1), ask: str('What the agent should do (Markdown).', 1), expectedVersion: FIELDS.expectedVersion },
+      ['id', 'ask'],
+    ),
+    write: true,
+    mcp: false,
+    run: (ctx, input) => ({
+      node: agentOf(ctx).requestAgent(input.id as string, input.ask as string, versionGuard(input)),
+      version: ctx.store.version,
+    }),
+  },
+  {
+    name: 'verigraph_resolve_agent',
+    description: "Clear a human's awaitingAgent request once you have acted on it. Returns { node, version }.",
+    inputSchema: objectSchema({ id: str('Node id.', 1), expectedVersion: FIELDS.expectedVersion }, ['id']),
+    write: true,
+    run: (ctx, input) => ({
+      node: agentOf(ctx).resolveAgent(input.id as string, versionGuard(input)),
       version: ctx.store.version,
     }),
   },
