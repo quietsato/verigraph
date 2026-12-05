@@ -1,4 +1,4 @@
-import { ChevronDown, LocateFixed } from 'lucide-react';
+import { ChevronDown, LocateFixed, Turtle } from 'lucide-react';
 import type { ScenarioStatus } from '../sse/protocol';
 import { STREAM_MODES, type StreamMode } from '../sse/streamMode';
 import type { StreamConnection } from '../sse/useGraphStream';
@@ -24,6 +24,12 @@ interface SourceControlProps {
   /** Auto-follow of the latest updated node; the toggle shows only while streaming. */
   followLatest?: boolean;
   onFollowLatestChange?: (enabled: boolean) => void;
+  /** Slow mode; the toggle shows only while streaming. */
+  slowMode?: boolean;
+  onSlowModeChange?: (enabled: boolean) => void;
+  /** Writes slow mode is holding back. */
+  backlog?: number;
+  onFlushBacklog?: () => void;
 }
 
 /**
@@ -40,6 +46,10 @@ export function SourceControl({
   onModeChange,
   followLatest = false,
   onFollowLatestChange,
+  slowMode = false,
+  onSlowModeChange,
+  backlog = 0,
+  onFlushBacklog,
 }: SourceControlProps) {
   const { t } = useI18n();
   const tone = CONNECTION_TONE[connection];
@@ -89,6 +99,27 @@ export function SourceControl({
           <LocateFixed size={13} strokeWidth={2} aria-hidden />
           <span className="follow-toggle-label">{t.follow.label}</span>
         </button>
+      )}
+
+      {streaming && onSlowModeChange && (
+        <span className="slow-mode-group">
+          <button
+            type="button"
+            className={`follow-toggle ${slowMode ? 'is-active' : ''}`}
+            aria-pressed={slowMode}
+            aria-label={t.slowMode.ariaLabel}
+            title={slowMode ? t.slowMode.disableTitle : t.slowMode.enableTitle}
+            onClick={() => onSlowModeChange(!slowMode)}
+          >
+            <Turtle size={13} strokeWidth={2} aria-hidden />
+            <span className="follow-toggle-label">{t.slowMode.label}</span>
+          </button>
+          {backlog > 0 && onFlushBacklog && (
+            <button type="button" className="slow-mode-backlog" title={t.slowMode.flushTitle} onClick={onFlushBacklog}>
+              {t.slowMode.backlog(backlog)}
+            </button>
+          )}
+        </span>
       )}
 
       {error && (

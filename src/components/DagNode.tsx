@@ -1,6 +1,7 @@
 import { createContext, memo, useContext, type MouseEvent } from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import { Hand, RefreshCw } from 'lucide-react';
+import type { NodeChangeKind } from '../graph/followLatest';
 import {
   isNegativeConclusion,
   isRiskHypothesis,
@@ -51,6 +52,8 @@ export type DagNodeData = {
   related: boolean;
   /** Set briefly after a jump; a new value restarts the focus pulse. */
   pulse?: number;
+  /** Set when a streamed write added or changed this card; a new nonce restarts the highlight. */
+  change?: { kind: NodeChangeKind; nonce: number; latest?: boolean };
   /** Grounded `supports` / `refutes` counts over the whole graph (hypotheses only). */
   evidence?: EvidenceCounts;
   /** Evidence folded into this hypothesis card, in attached mode. */
@@ -206,7 +209,7 @@ function AwaitingHumanPill({ ask }: { ask: string }) {
 }
 
 function DagNodeComponent({ data, selected }: NodeProps<DagFlowNode>) {
-  const { node, direction, related, pulse, evidence, attached } = data;
+  const { node, direction, related, pulse, change, evidence, attached } = data;
   const interaction = useContext(EvidenceInteractionContext);
   const { t } = useI18n();
   const Icon = nodeIcon(node);
@@ -239,6 +242,7 @@ function DagNodeComponent({ data, selected }: NodeProps<DagFlowNode>) {
   return (
     <div className={classes}>
       {pulse !== undefined && <span key={pulse} className="dag-node-pulse" aria-hidden="true" />}
+      {change && <span key={change.nonce} className={`dag-node-change is-${change.kind}${change.latest ? ' is-latest' : ''}`} aria-hidden="true" />}
       <Handle
         id={HANDLE_IDS.RIGHT.target}
         type="target"

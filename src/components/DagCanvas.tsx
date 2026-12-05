@@ -38,6 +38,7 @@ import {
   EvidenceInteractionContext,
   type CanvasHover,
   type DagFlowNode,
+  type DagNodeData,
   type EvidenceInteraction,
 } from './DagNode';
 import { FitModeControl } from './FitModeControl';
@@ -115,6 +116,8 @@ interface DagCanvasProps {
   followLatest?: boolean;
   /** Shows the follow toggle in the canvas controls when given. */
   onFollowLatestChange?: (enabled: boolean) => void;
+  /** Cards a streamed write added or changed, keyed by node id. */
+  changeMarks?: ReadonlyMap<string, NonNullable<DagNodeData['change']>>;
 }
 
 /** A layout result paired with the exact inputs it was computed for. */
@@ -147,6 +150,7 @@ export function DagCanvas({
   canvasHoverPreview = false,
   followLatest = false,
   onFollowLatestChange,
+  changeMarks,
 }: DagCanvasProps) {
   const { fitView, setCenter, getZoom, setViewport } = useReactFlow();
   const updateNodeInternals = useUpdateNodeInternals();
@@ -383,6 +387,12 @@ export function DagCanvas({
     return () => cancelAnimationFrame(frame);
   }, [layout, updateNodeInternals]);
 
+  // The newest batch keeps a static mark under reduced motion, where the glow does not play.
+  const latestChangeNonce = useMemo(
+    () => Math.max(0, ...[...(changeMarks?.values() ?? [])].map((m) => m.nonce)),
+    [changeMarks],
+  );
+
   const flowNodes = useMemo<DagFlowNode[]>(() => {
     if (!layout) return [];
     const selectedIsAttached = selectedId !== null && layout.hostsByEvidence[selectedId] !== undefined;
@@ -405,6 +415,7 @@ export function DagCanvas({
           direction: layout.direction,
           related: neighbourIds.has(node.id) && !selectedIsAttached,
           pulse: pulse?.id === node.id ? pulse.nonce : undefined,
+          change: changeOf(changeMarks?.get(node.id), latestChangeNonce),
           ...(node.kind === 'hypothesis'
             ? { evidence: evidenceCountsOf(evidenceCounts, node.id), attached: layout.attachments[node.id] }
             : node.kind === 'next_action' && layout.attachments[node.id]
@@ -413,7 +424,7 @@ export function DagCanvas({
         },
       };
     });
-  }, [layout, selectedId, neighbourIds, pulse, evidenceCounts]);
+  }, [layout, selectedId, neighbourIds, pulse, evidenceCounts, changeMarks, latestChangeNonce]);
 
   const flowEdges = useMemo<Edge[]>(() => {
     if (!layout) return [];
@@ -657,6 +668,9 @@ export function DagCanvas({
     </div>
   );
 }
+
+const changeOf = (mark: DagNodeData['change'], latestNonce: number): DagNodeData['change'] =>
+  mark && { ...mark, latest: mark.nonce === latestNonce };
 
 /** Canvas-controls toggle for auto-following the latest updated node. */
 export function FollowLatestControlButton({

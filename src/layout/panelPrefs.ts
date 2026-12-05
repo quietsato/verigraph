@@ -315,6 +315,34 @@ export function saveFollowLatest(enabled: boolean, storage: PrefsStorage | undef
   return saveBoolean(FOLLOW_LATEST_KEY, enabled, storage);
 }
 
+// ── Slow mode ────────────────────────────────────────────────────────────
+
+/** Off by default: holding writes back only helps while a human watches a burst of them. */
+export const SLOW_MODE_KEY = 'verigraph.slowMode';
+
+export function loadSlowMode(storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
+  return loadBoolean(SLOW_MODE_KEY, false, storage);
+}
+
+export function saveSlowMode(enabled: boolean, storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
+  return saveBoolean(SLOW_MODE_KEY, enabled, storage);
+}
+
+/** Interval between two writes in slow mode: fast, normal, slow. */
+export const SLOW_MODE_STEP_PRESETS = [600, 1200, 2400] as const;
+export type SlowModeStepMs = (typeof SLOW_MODE_STEP_PRESETS)[number];
+export const SLOW_MODE_STEP_KEY = 'verigraph.slowModeStepMs';
+export const DEFAULT_SLOW_MODE_STEP_MS: SlowModeStepMs = 1200;
+
+export function loadSlowModeStepMs(storage: PrefsStorage | undefined = getDefaultStorage()): SlowModeStepMs {
+  const stored = Number(read(SLOW_MODE_STEP_KEY, storage));
+  return SLOW_MODE_STEP_PRESETS.find((ms) => ms === stored) ?? DEFAULT_SLOW_MODE_STEP_MS;
+}
+
+export function saveSlowModeStepMs(ms: SlowModeStepMs, storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
+  return write(SLOW_MODE_STEP_KEY, String(ms), storage);
+}
+
 // ── Canvas quick-fit mode ────────────────────────────────────────────────
 
 /** How the quick-fit control frames the graph: the whole graph, its width, or its height. */

@@ -14,7 +14,13 @@ import {
   createDefaultFilter,
   type GraphFilter,
 } from './graph/filter';
-import { findLatestUpdatedNodeId, resolveFocusTarget, targetNodeIdFromEvents } from './graph/followLatest';
+import {
+  changedNodesFromEvents,
+  findLatestUpdatedNodeId,
+  resolveFocusTarget,
+  targetNodeIdFromEvents,
+  type NodeChangeKind,
+} from './graph/followLatest';
 import { DagCanvas, type FocusRequest } from './components/DagCanvas';
 import { FilterBar } from './components/FilterBar';
 import { InspectorPanel, type SidePanelTab } from './components/InspectorPanel';
@@ -47,6 +53,8 @@ import {
   loadFontFamily,
   loadFontScale,
   loadLayoutDirection,
+  loadSlowMode,
+  loadSlowModeStepMs,
   saveCanvasHoverPreview,
   saveCodeHighlight,
   saveFollowLatest,
@@ -54,6 +62,9 @@ import {
   saveFontScale,
   saveLayoutDirection,
   type FontFamilyKind,
+  saveSlowMode,
+  saveSlowModeStepMs,
+  type SlowModeStepMs,
 } from './layout/panelPrefs';
 
 export function App() {
@@ -83,6 +94,16 @@ function Workbench() {
     [live, targetProjectId, targetInvestigationId, hasScenario],
   );
   const targetKey = streamTarget ? `${streamTarget.projectId}/${streamTarget.investigationId}` : null;
+  const [slowMode, setSlowModeState] = useState<boolean>(() => loadSlowMode());
+  const setSlowMode = useCallback((next: boolean) => {
+    setSlowModeState(next);
+    saveSlowMode(next);
+  }, []);
+  const [slowModeStepMs, setSlowModeStepMsState] = useState<SlowModeStepMs>(() => loadSlowModeStepMs());
+  const setSlowModeStepMs = useCallback((next: SlowModeStepMs) => {
+    setSlowModeStepMsState(next);
+    saveSlowModeStepMs(next);
+  }, []);
 
   const {
     graph,
@@ -97,7 +118,9 @@ function Workbench() {
     scenarioAvailable,
     updateNodeTitle,
     resolveHuman,
-  } = useGraphStream(mode, streamTarget);
+    backlog,
+    flushBacklog,
+  } = useGraphStream(mode, streamTarget, slowMode, slowModeStepMs);
 
   // The tab title carries how many nodes wait on the user, so a background tab still shows it.
   const awaitingHumanCount = useMemo(
@@ -243,6 +266,34 @@ function Workbench() {
     },
     [followTo],
   );
+
+  // ── Change highlight: cards a streamed write added or changed pulse once ──
+  const [changeMarks, setChangeMarks] = useState<ReadonlyMap<string, { kind: NodeChangeKind; nonce: number }>>(
+    () => new Map(),
+  );
+  const markedEventRef = useRef<GraphEvent | null>(null);
+  const markNonceRef = useRef(0);
+  useEffect(() => {
+    const events = stream.recentEvents;
+    const newest = events[0] ?? null;
+    if (newest === markedEventRef.current) return;
+    const seenAt = markedEventRef.current ? events.indexOf(markedEventRef.current) : -1;
+    markedEventRef.current = newest;
+    // Without a known previous event this is a (re)load, not news.
+    if (seenAt === -1) return;
+    const changes = changedNodesFromEvents(events.slice(0, seenAt), graph, visibleIds);
+    if (changes.size === 0) return;
+    const nonce = ++markNonceRef.current;
+    setChangeMarks((prev) => {
+      const next = new Map(prev);
+      for (const [id, kind] of changes) next.set(id, { kind, nonce });
+      return next;
+    });
+  }, [stream.recentEvents, graph, visibleIds]);
+  useEffect(() => {
+    setChangeMarks(new Map());
+    markedEventRef.current = null;
+  }, [targetKey, mode]);
 
   // Newest event already looked at. Tracking the event object rather than its
   // seq also copes with resets and snapshots that reuse or lower the seq.
@@ -419,6 +470,10 @@ function Workbench() {
           onModeChange={handleModeChange}
           followLatest={followLatest}
           onFollowLatestChange={setFollowLatest}
+          slowMode={slowMode}
+          onSlowModeChange={setSlowMode}
+          backlog={backlog}
+          onFlushBacklog={flushBacklog}
         />
         {live && investigation && <SessionPresence sessions={investigation.activeSessions} />}
         <span className="header-sep" aria-hidden />
@@ -498,6 +553,7 @@ function Workbench() {
               canvasHoverPreview={canvasHoverPreview}
               followLatest={followLatest}
               {...(streaming ? { onFollowLatestChange: setFollowLatest } : {})}
+              changeMarks={changeMarks}
             />
             <FilterBar
               filter={filter}
@@ -579,6 +635,8 @@ function Workbench() {
           onCanvasHoverPreviewChange={setCanvasHoverPreview}
           followLatest={followLatest}
           onFollowLatestChange={setFollowLatest}
+          slowModeStepMs={slowModeStepMs}
+          onSlowModeStepMsChange={setSlowModeStepMs}
           codeHighlight={codeHighlight}
           onCodeHighlightChange={setCodeHighlight}
           onClose={closeSettings}
