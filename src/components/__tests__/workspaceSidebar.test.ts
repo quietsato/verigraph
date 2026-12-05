@@ -15,9 +15,12 @@ const workspaces = {
   actions: {},
 } as unknown as WorkspacesResult;
 
-function render(props: { pinned?: boolean; open?: boolean; onTogglePin?: () => void }, locale: 'ja' | 'en' = 'ja'): string {
+function render(
+  props: { pinned?: boolean; open?: boolean; onTogglePin?: () => void; workspaces?: WorkspacesResult },
+  locale: 'ja' | 'en' = 'ja',
+): string {
   const sidebar = createElement(WorkspaceSidebar, {
-    workspaces,
+    workspaces: props.workspaces ?? workspaces,
     open: props.open ?? true,
     width: 276,
     onResize: () => {},
@@ -56,5 +59,36 @@ describe('WorkspaceSidebar overlay and pinning', () => {
     const button = SidebarPinToggle({ pinned: false, label: 'pin', onToggle }) as ReactElement<{ onClick: () => void }>;
     button.props.onClick();
     expect(onToggle).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('WorkspaceSidebar archived projects', () => {
+  const project = (id: string, archivedAt?: string) => ({
+    id,
+    name: id,
+    createdAt: '2026-12-01T00:00:00.000Z',
+    updatedAt: '2026-12-01T00:00:00.000Z',
+    ...(archivedAt ? { archivedAt } : {}),
+    investigations: [],
+  });
+  const withProjects = {
+    ...workspaces,
+    snapshot: {
+      projects: [project('live'), project('old', '2026-12-02T00:00:00.000Z')],
+      defaultTarget: { projectId: 'live', investigationId: 'x' },
+    },
+  } as unknown as WorkspacesResult;
+
+  it('moves archived projects into a collapsed section at the bottom', () => {
+    const html = render({ workspaces: withProjects });
+    const [main, archived] = html.split('<details class="ws-archived">');
+    expect(main).toContain('プロジェクト「live」をアーカイブ');
+    expect(main).not.toContain('プロジェクト「old」');
+    expect(archived).toContain('アーカイブ済み (1)');
+    expect(archived).toContain('プロジェクト「old」のアーカイブを解除');
+  });
+
+  it('omits the section when nothing is archived', () => {
+    expect(render({})).not.toContain('ws-archived');
   });
 });

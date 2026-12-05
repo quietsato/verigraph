@@ -59,6 +59,9 @@ export interface Messages {
     create: string;
     cancel: string;
     deleteProject: (name: string) => string;
+    archiveProject: (name: string) => string;
+    unarchiveProject: (name: string) => string;
+    archivedProjects: (count: number) => string;
     deleteInvestigation: (title: string) => string;
     confirmDeleteProject: (name: string) => string;
     confirmDeleteInvestigation: (title: string) => string;
@@ -409,6 +412,9 @@ const en: Messages = {
     create: 'Create',
     cancel: 'Cancel',
     deleteProject: (name) => `Delete project “${name}”`,
+    archiveProject: (name) => `Archive project “${name}”`,
+    unarchiveProject: (name) => `Unarchive project “${name}”`,
+    archivedProjects: (count) => `Archived (${count})`,
     deleteInvestigation: (title) => `Delete investigation “${title}”`,
     confirmDeleteProject: (name) => `Delete project “${name}” and all of its investigations?`,
     confirmDeleteInvestigation: (title) => `Delete investigation “${title}” and its graph?`,
@@ -770,6 +776,9 @@ const ja: Messages = {
     create: '作成',
     cancel: 'キャンセル',
     deleteProject: (name) => `プロジェクト「${name}」を削除`,
+    archiveProject: (name) => `プロジェクト「${name}」をアーカイブ`,
+    unarchiveProject: (name) => `プロジェクト「${name}」のアーカイブを解除`,
+    archivedProjects: (count) => `アーカイブ済み (${count})`,
     deleteInvestigation: (title) => `調査「${title}」を削除`,
     confirmDeleteProject: (name) => `プロジェクト「${name}」とその調査をすべて削除しますか？`,
     confirmDeleteInvestigation: (title) => `調査「${title}」とそのグラフを削除しますか？`,

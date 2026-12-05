@@ -56,6 +56,8 @@ export interface ProjectMeta {
   id: string;
   name: string;
   description?: string;
+  /** Set while the project is archived. Archiving only moves it to the sidebar's archived section. */
+  archivedAt?: Timestamp;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }

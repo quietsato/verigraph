@@ -4696,6 +4696,7 @@ body.is-resizing-panel .ws-sidebar {
 
 .ws-tree-rename,
 .ws-tree-add,
+.ws-tree-archive,
 .ws-tree-delete {
   width: 22px;
   height: 22px;
@@ -4705,7 +4706,9 @@ body.is-resizing-panel .ws-sidebar {
 
 .ws-tree-project-row:hover .ws-tree-rename,
 .ws-tree-project-row:hover .ws-tree-add,
+.ws-tree-project-row:hover .ws-tree-archive,
 .ws-tree-project-row:hover .ws-tree-delete,
+.ws-tree-archive:focus-visible,
 .ws-tree-rename:focus-visible,
 .ws-tree-add:focus-visible,
 .ws-tree-delete:focus-visible,
@@ -4716,6 +4719,32 @@ body.is-resizing-panel .ws-sidebar {
 .ws-tree-delete:hover,
 .ws-tree-delete-inv:hover {
   color: var(--sig-rose-text);
+}
+
+.ws-archived {
+  margin-top: 10px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+
+.ws-archived-summary {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 0 2px;
+  list-style: none;
+  font-size: 0.8125rem;
+  color: var(--text-3);
+  cursor: pointer;
+}
+
+.ws-archived-summary::-webkit-details-marker {
+  display: none;
+}
+
+.ws-archived[open] > .ws-archived-summary .ws-tree-chevron {
+  transform: rotate(90deg);
 }
 
 .ws-tree-children {

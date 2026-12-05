@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react';
 import {
+  Archive,
+  ArchiveRestore,
   ArrowUpDown,
   ChevronRight,
   FolderTree,
@@ -88,9 +90,15 @@ export function WorkspaceSidebar({
 }: WorkspaceSidebarProps) {
   const { t, content, locale } = useI18n();
   const { snapshot, state, project, investigation, actions, error } = workspaces;
-  const rawProjects = snapshot?.projects ?? [];
+  const allProjects = snapshot?.projects;
   const [sortOrder, setSortOrder] = useState<WorkspaceSortOrder>(loadWorkspaceSort);
   const [groupByProject, setGroupByProject] = useState<boolean>(loadWorkspaceGroupByProject);
+  // Archived projects leave the main list for the archived section at the bottom.
+  const rawProjects = useMemo(() => (allProjects ?? []).filter((p) => !p.archivedAt), [allProjects]);
+  const archivedProjects = useMemo(
+    () => sortProjects((allProjects ?? []).filter((p) => p.archivedAt), sortOrder, locale),
+    [allProjects, sortOrder, locale],
+  );
   const projects = useMemo(() => sortProjects(rawProjects, sortOrder, locale), [rawProjects, sortOrder, locale]);
   const flatInvestigations = useMemo(
     () => (groupByProject ? [] : flattenInvestigations(rawProjects, sortOrder, locale)),
@@ -148,6 +156,23 @@ export function WorkspaceSidebar({
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [open, pinned, formActive, onCollapse]);
+
+  const renderProject = (p: ProjectSummary) => (
+    <ProjectNode
+      key={p.id}
+      project={p}
+      expanded={!collapsed.has(p.id)}
+      isCurrentProject={p.id === project?.id}
+      currentInvestigationId={p.id === project?.id ? (investigation?.id ?? null) : null}
+      deletable={(allProjects?.length ?? 0) > 1}
+      adding={addingTo === p.id}
+      actions={actions}
+      onToggle={() => toggleProject(p.id)}
+      onStartAdding={() => startInvestigation(p.id)}
+      onStopAdding={() => setAddingTo(null)}
+      onNavigate={afterNavigate}
+    />
+  );
 
   const style = { '--left-sidebar-width': `${width}px` } as CSSProperties;
 
@@ -246,24 +271,7 @@ export function WorkspaceSidebar({
           {!snapshot ? (
             <p className="ws-empty">{state === 'error' ? t.workspace.unavailable : t.workspace.loading}</p>
           ) : groupByProject ? (
-            <ul className="ws-tree-projects">
-              {projects.map((p) => (
-                <ProjectNode
-                  key={p.id}
-                  project={p}
-                  expanded={!collapsed.has(p.id)}
-                  isCurrentProject={p.id === project?.id}
-                  currentInvestigationId={p.id === project?.id ? (investigation?.id ?? null) : null}
-                  deletable={projects.length > 1}
-                  adding={addingTo === p.id}
-                  actions={actions}
-                  onToggle={() => toggleProject(p.id)}
-                  onStartAdding={() => startInvestigation(p.id)}
-                  onStopAdding={() => setAddingTo(null)}
-                  onNavigate={afterNavigate}
-                />
-              ))}
-            </ul>
+            <ul className="ws-tree-projects">{projects.map(renderProject)}</ul>
           ) : flatInvestigations.length === 0 ? (
             <p className="ws-empty">{t.workspace.noInvestigations}</p>
           ) : (
@@ -289,6 +297,15 @@ export function WorkspaceSidebar({
                 />
               ))}
             </ul>
+          )}
+          {archivedProjects.length > 0 && (
+            <details className="ws-archived">
+              <summary className="ws-archived-summary">
+                <ChevronRight size={13} className="ws-tree-chevron" aria-hidden />
+                {t.workspace.archivedProjects(archivedProjects.length)}
+              </summary>
+              <ul className="ws-tree-projects">{archivedProjects.map(renderProject)}</ul>
+            </details>
           )}
         </div>
       </div>
@@ -328,6 +345,8 @@ function ProjectNode({
   const [renaming, setRenaming] = useState(false);
   const listId = `ws-tree-project-${project.id}`;
   const updatedRelative = formatRelativeTime(projectDagUpdatedAt(project), locale);
+  const archived = Boolean(project.archivedAt);
+  const archiveLabel = archived ? t.workspace.unarchiveProject(project.name) : t.workspace.archiveProject(project.name);
   return (
     <li className={`ws-tree-project ${isCurrentProject ? 'is-current' : ''}`}>
       {renaming ? (
@@ -378,6 +397,15 @@ function ProjectNode({
             onClick={onStartAdding}
           >
             <Plus size={13} />
+          </button>
+          <button
+            type="button"
+            className="ws-icon-btn ws-tree-archive"
+            aria-label={archiveLabel}
+            title={archiveLabel}
+            onClick={() => void actions.updateProject(project.id, { archived: !archived })}
+          >
+            {archived ? <ArchiveRestore size={12} /> : <Archive size={12} />}
           </button>
           {deletable && (
             <button

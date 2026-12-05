@@ -88,6 +88,8 @@ export interface CreateProjectInput {
 export interface UpdateProjectInput {
   name?: string;
   description?: string;
+  /** Only the web UI sends this: neither MCP nor the CLI exposes archiving. */
+  archived?: boolean;
 }
 
 export interface CreateInvestigationInput {
@@ -224,21 +226,29 @@ export class WorkspaceRegistry {
     return project;
   }
 
-  /** Renames a project and/or replaces its description. */
+  /** Renames a project, replaces its description, and/or archives or unarchives it. */
   updateProject(projectId: string, patch: UpdateProjectInput): ProjectMeta {
     const project = this.#requireProject(projectId);
-    if (patch.name === undefined && patch.description === undefined) {
-      throw new WorkspaceError('INVALID_INPUT', 'Nothing to update: pass name and/or description');
+    if (patch.name === undefined && patch.description === undefined && patch.archived === undefined) {
+      throw new WorkspaceError('INVALID_INPUT', 'Nothing to update: pass name, description and/or archived');
     }
     const name = patch.name !== undefined ? requireText(patch.name, 'name') : undefined;
     if (patch.description !== undefined && typeof patch.description !== 'string') {
       throw new WorkspaceError('INVALID_INPUT', 'description must be a string');
     }
+    if (patch.archived !== undefined && typeof patch.archived !== 'boolean') {
+      throw new WorkspaceError('INVALID_INPUT', 'archived must be a boolean');
+    }
+    const now = this.#now();
+    const { archivedAt: _previous, ...rest } = project;
+    // Archiving an archived project keeps its original archivedAt.
+    const archivedAt = patch.archived === undefined ? project.archivedAt : patch.archived ? (project.archivedAt ?? now) : undefined;
     const next: ProjectMeta = {
-      ...project,
+      ...rest,
       ...(name !== undefined ? { name } : {}),
       ...(patch.description !== undefined ? { description: patch.description } : {}),
-      updatedAt: this.#now(),
+      ...(archivedAt !== undefined ? { archivedAt } : {}),
+      updatedAt: now,
     };
     this.#projects.set(projectId, next);
     this.#changed();

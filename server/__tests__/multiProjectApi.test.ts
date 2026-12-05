@@ -166,6 +166,13 @@ describe('project & investigation REST API', () => {
     expect((await request('PATCH', workspacePaths.investigation('payments', 'inc-1'), { status: 'done' })).status).toBe(400);
     expect((await request('PATCH', workspacePaths.investigation('payments', 'zzz'), { title: 'x' })).status).toBe(404);
 
+    const archived = await request('PATCH', workspacePaths.project('payments'), { archived: true });
+    expect(archived.status).toBe(200);
+    expect(typeof archived.body.project.archivedAt).toBe('string');
+    expect((await request('PATCH', workspacePaths.project('payments'), { archived: 'yes' })).status).toBe(400);
+    const unarchived = await request('PATCH', workspacePaths.project('payments'), { archived: false });
+    expect(unarchived.body.project.archivedAt).toBeUndefined();
+
     // Scoped scenario endpoints only work on demo-backed investigations.
     const noScenario = await request('GET', workspacePaths.scenario('payments', 'inc-1', 'status'));
     expect(noScenario).toMatchObject({ status: 404, body: { error: { code: 'NO_SCENARIO' } } });
