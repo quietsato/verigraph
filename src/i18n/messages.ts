@@ -84,6 +84,8 @@ export interface Messages {
     breadcrumbShowInSidebar: (project: string, investigation: string) => string;
     copyIds: string;
     sortLabel: string;
+    /** The "…" button and menu in the sidebar header that hold sort order, grouping and docking. */
+    viewOptions: string;
     sortOrder: Record<'updated' | 'name' | 'created', string>;
     groupByProject: string;
     lastDagUpdate: (relative: string) => string;
@@ -112,7 +114,6 @@ export interface Messages {
     dock: Record<'right' | 'bottom' | 'top' | 'float', string>;
     moveFloatingPanel: string;
     pinLeftSidebar: string;
-    unpinLeftSidebar: string;
   };
   settings: {
     open: string;
@@ -549,6 +550,7 @@ const en: Messages = {
     breadcrumbShowInSidebar: (project, investigation) => `${project} / ${investigation} · click to show it in the sidebar`,
     copyIds: 'Copy the project and investigation ids',
     sortLabel: 'Sort',
+    viewOptions: 'View options',
     sortOrder: { updated: 'Updated', name: 'Name', created: 'Created' },
     groupByProject: 'Group by project',
     lastDagUpdate: (relative) => `Last DAG update ${relative}`,
@@ -577,7 +579,6 @@ const en: Messages = {
     dock: { right: 'Dock to right', bottom: 'Dock to bottom', top: 'Dock to top', float: 'Float panel' },
     moveFloatingPanel: 'Drag to move the panel',
     pinLeftSidebar: 'Keep sidebar open',
-    unpinLeftSidebar: 'Unpin sidebar',
   },
   settings: {
     open: 'Settings',
@@ -1015,6 +1016,7 @@ const ja: Messages = {
     breadcrumbShowInSidebar: (project, investigation) => `${project} / ${investigation} · クリックでサイドバー内の位置を表示`,
     copyIds: 'プロジェクトと調査の ID をコピー',
     sortLabel: '並び替え',
+    viewOptions: '表示の設定',
     sortOrder: { updated: '更新順', name: '名前順', created: '作成順' },
     groupByProject: 'プロジェクトごとにまとめる',
     lastDagUpdate: (relative) => `DAG 最終更新 ${relative}`,
@@ -1043,7 +1045,6 @@ const ja: Messages = {
     dock: { right: '右にドッキング', bottom: '下にドッキング', top: '上にドッキング', float: 'フローティング表示' },
     moveFloatingPanel: 'パネルをドラッグで移動',
     pinLeftSidebar: 'サイドバーを常に表示',
-    unpinLeftSidebar: 'サイドバーの固定表示を解除',
   },
   settings: {
     open: '設定',

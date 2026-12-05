@@ -12,13 +12,11 @@ import {
 import {
   Archive,
   ArchiveRestore,
+  Check,
   MessageSquareReply,
-  ArrowUpDown,
   ChevronRight,
   CircleCheck,
   Ellipsis,
-  FolderTree,
-  PanelLeftClose,
   Pencil,
   Pin,
   PinOff,
@@ -46,6 +44,7 @@ import {
   type WorkspaceSortOrder,
 } from '../layout/workspaceSort.ts';
 import { HerdrAgentBadge } from './HerdrAgentBadge.tsx';
+import { IconButton } from './IconButton.tsx';
 import { InlineRenameForm } from './InlineRenameForm.tsx';
 import { PanelResizeHandle } from './PanelResizeHandle.tsx';
 import type { WorkspacesResult } from '../sse/useWorkspaces.ts';
@@ -65,19 +64,111 @@ export function focusCurrentInvestigation(): void {
   });
 }
 
-/** Docks the sidebar beside the canvas, or lets it float over the canvas again. */
-export function SidebarPinToggle({ pinned, label, onToggle }: { pinned: boolean; label: string; onToggle: () => void }) {
+interface SidebarViewMenuProps {
+  sortOrder: WorkspaceSortOrder;
+  onSortChange: (order: WorkspaceSortOrder) => void;
+  groupByProject: boolean;
+  onToggleGroupByProject: () => void;
+  pinned: boolean;
+  /** Absent where the sidebar cannot be docked; the menu then leaves the item out. */
+  onTogglePin?: () => void;
+}
+
+/**
+ * View settings that are set once and rarely changed: sort order, grouping, and docking.
+ * They sit behind one "…" button so the header keeps room for its title.
+ */
+export function SidebarViewMenu({
+  sortOrder,
+  onSortChange,
+  groupByProject,
+  onToggleGroupByProject,
+  pinned,
+  onTogglePin,
+}: SidebarViewMenuProps) {
+  const { t } = useI18n();
+  const menuRef = useRef<HTMLDivElement>(null);
+  const menuId = useId();
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  const openMenu = (button: HTMLElement) => {
+    const menu = menuRef.current;
+    if (!menu) return;
+    const r = button.getBoundingClientRect();
+    menu.style.left = `${r.left}px`;
+    menu.style.top = `${r.bottom + 2}px`;
+    menu.showPopover();
+    const rect = menu.getBoundingClientRect();
+    if (rect.right > window.innerWidth - 8) menu.style.left = `${Math.max(8, window.innerWidth - rect.width - 8)}px`;
+  };
+  const runAndClose = (action: () => void) => () => {
+    menuRef.current?.hidePopover();
+    action();
+  };
+  const check = (on: boolean) => (on ? <Check className="icon-xs" aria-hidden /> : <span className="ws-menu-check-space" aria-hidden />);
+
   return (
-    <button
-      type="button"
-      className={`ws-icon-btn ws-pin-toggle ${pinned ? 'is-active' : ''}`}
-      aria-label={label}
-      title={label}
-      aria-pressed={pinned}
-      onClick={onToggle}
-    >
-      {pinned ? <PinOff /> : <Pin />}
-    </button>
+    <>
+      <IconButton
+        className="header-icon-btn"
+        label={t.workspace.viewOptions}
+        aria-haspopup="menu"
+        aria-controls={menuId}
+        aria-expanded={menuOpen}
+        onClick={(e) => (menuOpen ? menuRef.current?.hidePopover() : openMenu(e.currentTarget))}
+      >
+        <Ellipsis />
+      </IconButton>
+      <div
+        ref={menuRef}
+        id={menuId}
+        className="ws-inv-menu"
+        role="menu"
+        aria-label={t.workspace.viewOptions}
+        popover="auto"
+        onToggle={(e) => setMenuOpen(e.newState === 'open')}
+      >
+        <div className="ws-menu-label" role="presentation">
+          {t.workspace.sortLabel}
+        </div>
+        {WORKSPACE_SORT_ORDERS.map((order) => (
+          <button
+            key={order}
+            type="button"
+            role="menuitemradio"
+            aria-checked={order === sortOrder}
+            className="ws-inv-menu-item"
+            onClick={runAndClose(() => onSortChange(order))}
+          >
+            {check(order === sortOrder)}
+            {t.workspace.sortOrder[order]}
+          </button>
+        ))}
+        <div className="ws-menu-separator" role="separator" />
+        <button
+          type="button"
+          role="menuitemcheckbox"
+          aria-checked={groupByProject}
+          className="ws-inv-menu-item"
+          onClick={runAndClose(onToggleGroupByProject)}
+        >
+          {check(groupByProject)}
+          {t.workspace.groupByProject}
+        </button>
+        {onTogglePin && (
+          <button
+            type="button"
+            role="menuitemcheckbox"
+            aria-checked={pinned}
+            className="ws-inv-menu-item"
+            onClick={runAndClose(onTogglePin)}
+          >
+            {check(pinned)}
+            {t.layout.pinLeftSidebar}
+          </button>
+        )}
+      </div>
+    </>
   );
 }
 
@@ -192,6 +283,8 @@ export function WorkspaceSidebar({
       if (e.key !== 'Escape' || e.defaultPrevented) return;
       const target = e.target instanceof Element ? e.target : null;
       if (target?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return;
+      // An open menu in the sidebar takes this Escape for itself.
+      if (document.querySelector(`#${WORKSPACE_SIDEBAR_ID} [popover]:popover-open`)) return;
       onCollapse();
     };
     document.addEventListener('keydown', onKeyDown);
@@ -212,56 +305,23 @@ export function WorkspaceSidebar({
       <div className="ws-sidebar-inner">
         <div className="ws-sidebar-header">
           <h2 className="ws-sidebar-title">{groupByProject ? t.workspace.projects : t.workspace.investigations}</h2>
-          <label className="ws-sort-select" title={t.workspace.sortLabel}>
-            <ArrowUpDown className="icon-xs" aria-hidden />
-            <span className="visually-hidden">{t.workspace.sortLabel}</span>
-            <select value={sortOrder} onChange={(e) => handleSortChange(e.target.value as WorkspaceSortOrder)}>
-              {WORKSPACE_SORT_ORDERS.map((order) => (
-                <option key={order} value={order}>
-                  {t.workspace.sortOrder[order]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button
-            type="button"
-            className={`ws-icon-btn ws-group-toggle ${groupByProject ? 'is-active' : ''}`}
-            aria-label={t.workspace.groupByProject}
-            title={t.workspace.groupByProject}
-            aria-pressed={groupByProject}
-            onClick={toggleGroupByProject}
-          >
-            <FolderTree />
-          </button>
-          <button
-            type="button"
-            className={`ws-icon-btn ${creatingProject ? 'is-active' : ''}`}
-            aria-label={t.workspace.newProject}
-            title={t.workspace.newProject}
+          <IconButton
+            className="header-icon-btn"
+            label={t.workspace.newProject}
             aria-pressed={creatingProject}
             disabled={!snapshot}
             onClick={() => setCreatingProject((v) => !v)}
           >
             <Plus />
-          </button>
-          {onTogglePin && (
-            <SidebarPinToggle
-              pinned={pinned}
-              label={pinned ? t.layout.unpinLeftSidebar : t.layout.pinLeftSidebar}
-              onToggle={onTogglePin}
-            />
-          )}
-          <button
-            type="button"
-            className="ws-icon-btn"
-            aria-label={t.layout.closeLeftSidebar}
-            title={t.layout.closeLeftSidebar}
-            aria-controls={WORKSPACE_SIDEBAR_ID}
-            aria-expanded={open}
-            onClick={onCollapse}
-          >
-            <PanelLeftClose strokeWidth={2} />
-          </button>
+          </IconButton>
+          <SidebarViewMenu
+            sortOrder={sortOrder}
+            onSortChange={handleSortChange}
+            groupByProject={groupByProject}
+            onToggleGroupByProject={toggleGroupByProject}
+            pinned={pinned}
+            onTogglePin={onTogglePin}
+          />
         </div>
 
         {creatingProject && (
