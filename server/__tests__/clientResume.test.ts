@@ -1,9 +1,12 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GraphNode } from '../../src/domain/types.ts';
-import { createScenarioServer } from '../scenarioServer.ts';
-import { listen } from './sseTestClient.ts';
+import type { HerdrAgent, WorkspaceSnapshot } from '../../src/domain/workspace.ts';
+import { WORKSPACE_API_PATHS, WORKSPACE_SSE_EVENT } from '../../src/sse/protocol.ts';
+import type { AgentsListener } from '../herdrAgents.ts';
+import { createScenarioServer, type ScenarioServerOptions } from '../scenarioServer.ts';
+import { connectSse, listen, waitUntil } from './sseTestClient.ts';
 
 const HOOK = fileURLToPath(new URL('../../scripts/verigraph-claude-hook.mjs', import.meta.url));
 
@@ -12,8 +15,8 @@ afterEach(async () => {
   for (const fn of cleanups.splice(0).reverse()) await fn();
 });
 
-async function setup() {
-  const runtime = createScenarioServer({ intervalMs: 100 });
+async function setup(options: ScenarioServerOptions = {}) {
+  const runtime = createScenarioServer({ intervalMs: 100, ...options });
   const http = await listen((req, res) => runtime.middleware(req, res, () => res.writeHead(404).end()));
   cleanups.push(() => runtime.dispose(), http.close);
 
@@ -26,7 +29,7 @@ async function setup() {
         jsonrpc: '2.0',
         id: ++rpcId,
         method: 'tools/call',
-        params: { name: 'verigraph_add_symptom', arguments: { title: `s${rpcId}` }, ...(meta ? { _meta: meta } : {}) },
+        params: { name: 'verigraph_add_symptom', arguments: { title: `s${rpcId}`, projectId: 'demo', investigationId: 'inc-4127' }, ...(meta ? { _meta: meta } : {}) },
       }),
     });
     const { result } = (await res.json()) as { result: { isError?: boolean; structuredContent: { node: GraphNode } } };
@@ -86,5 +89,40 @@ describe('client resume info on MCP writes', () => {
   it('hook script stays silent and succeeds when Verigraph is down', async () => {
     const hook = await runHook(JSON.stringify({ session_id: 'a', cwd: '/w', tool_use_id: 't' }), 'http://127.0.0.1:9');
     expect(hook).toEqual({ code: 0, stdout: '' });
+  });
+});
+
+describe('herdr agents behind active sessions', () => {
+  it('watches herdr only while a browser follows the workspace and lists the agent of a Claude Code session', async () => {
+    let report: AgentsListener = () => {};
+    const watcher = { start: vi.fn(), stop: vi.fn() };
+    const { baseUrl, addSymptom, register } = await setup({
+      watchHerdr: (onAgents) => {
+        report = onAgents;
+        return watcher;
+      },
+    });
+    expect(watcher.start).not.toHaveBeenCalled();
+
+    const conn = await connectSse(baseUrl, WORKSPACE_API_PATHS.events);
+    expect(watcher.start).toHaveBeenCalledTimes(1);
+    await register({ toolUseId: 'toolu_herdr', sessionId: 'cc-herdr', cwd: '/work/repo' });
+    await addSymptom({ 'claudecode/toolUseId': 'toolu_herdr' });
+
+    const agent: HerdrAgent = { paneId: 'w1:p1', status: 'idle', name: 'cart', title: 'Cart errors' };
+    report(new Map([['cc-herdr', agent]]));
+    const demo = () =>
+      conn
+        .frames()
+        .filter((f) => f.event === WORKSPACE_SSE_EVENT && f.data !== undefined)
+        .map((f) => JSON.parse(f.data!) as WorkspaceSnapshot)
+        .at(-1)
+        ?.projects.flatMap((p) => p.investigations)
+        .find((i) => i.activeSessions.length > 0);
+    await waitUntil(() => demo()?.agents !== undefined);
+    expect(demo()?.agents).toEqual([agent]);
+
+    conn.close();
+    await waitUntil(() => watcher.stop.mock.calls.length > 0);
   });
 });

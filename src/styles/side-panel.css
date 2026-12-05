@@ -181,6 +181,12 @@ body.is-moving-panel * {
   box-shadow: 0 0 0 1px var(--line);
 }
 
+/* The two-column choice is kept while the panel is too narrow for it; the button only dims. */
+.panel-dock-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 /* Drag handle straddling the panel's left border; the visible rule appears on hover, focus and drag. */
 .panel-resize-handle {
   position: absolute;

@@ -1,4 +1,4 @@
-import type { GraphNode } from '../domain/types.ts';
+import type { GraphNode } from './types.ts';
 
 /**
  * Pure helpers for a node's "Verification details" Markdown (`detail`).

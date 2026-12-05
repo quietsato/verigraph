@@ -12,12 +12,14 @@
 // Optional environment:
 //   VERIGRAPH_SESSION        Session id this process writes as (default: mcp-<random>)
 //   VERIGRAPH_ACTOR          Human-readable session label, e.g. "claude-db"
-//   VERIGRAPH_PROJECT        Project to target by default
-//   VERIGRAPH_INVESTIGATION  Investigation (within the project) to target by default
+//   VERIGRAPH_PROJECT        Sent as X-Verigraph-Project; fills in projectId if a caller omits it
+//   VERIGRAPH_INVESTIGATION  Sent as X-Verigraph-Investigation; fills in investigationId if a caller omits it
 //
 // The `Mcp-Session-Id` returned by `initialize` is sent on every later
-// request, so the investigation chosen with `verigraph_open_investigation`
-// stays selected for the life of this process.
+// request (for writer attribution and client label only; the server
+// remembers no selected investigation). When the server answers 404 because
+// it forgot the session (it restarted), the bridge replays the client's
+// `initialize` and retries.
 
 import { randomUUID } from 'node:crypto';
 import { createInterface } from 'node:readline';
@@ -26,6 +28,8 @@ const DEFAULT_URLS = ['http://127.0.0.1:5173', 'http://localhost:5173'];
 const candidates = process.env.VERIGRAPH_URL ? [process.env.VERIGRAPH_URL.replace(/\/+$/, '')] : DEFAULT_URLS;
 let activeBase = candidates[0];
 let mcpSessionId = null;
+/** The client's `initialize`, replayed when the server has forgotten the session (e.g. it restarted). */
+let initializeLine = null;
 
 const env = (name) => process.env[name]?.trim() || undefined;
 const verigraphSession = env('VERIGRAPH_SESSION') ?? `mcp-${randomUUID().slice(0, 8)}`;
@@ -108,9 +112,22 @@ async function handleLine(line) {
     return;
   }
 
+  if (message?.method === 'initialize') initializeLine = line;
+
   let res;
   try {
     res = await forward(line);
+    if (res.status === 404 && mcpSessionId && initializeLine) {
+      // The server forgot the session: start a new one as the client did, then retry once.
+      log('session not found (server restarted?); starting a new one');
+      await res.text();
+      mcpSessionId = null;
+      const init = await forward(initializeLine);
+      mcpSessionId = init.headers.get('mcp-session-id');
+      await init.text();
+      await (await forward(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }))).text();
+      res = await forward(line);
+    }
   } catch (error) {
     log(`request failed: ${error?.cause?.code ?? error?.message ?? error}`);
     for (const reply of errorReplies(message, unreachableMessage())) write(reply);

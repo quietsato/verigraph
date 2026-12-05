@@ -243,6 +243,22 @@
   font-size: 0.8125rem;
 }
 
+/* Other investigations not moving, above the card: the sidebar's inbox rows, under one heading to save height. */
+.pip-waiting {
+  gap: 2px;
+  margin-bottom: 0;
+}
+
+.pip-waiting-project {
+  color: var(--text-3);
+}
+
+.pip-waiting-more {
+  padding-left: 10px;
+  color: var(--text-3);
+  font-size: 0.75rem;
+}
+
 .pip-head {
   display: flex;
   align-items: center;
