@@ -16,17 +16,15 @@ export function parseHttpUrl(value: string | undefined): URL | null {
   }
 }
 
-/** Favicon service used when a reference has no explicit `faviconUrl`. */
+/** Favicon service used to derive a favicon from a reference URL's host. */
 export const FAVICON_SERVICE = 'https://www.google.com/s2/favicons';
 
 /**
- * Favicon to show for a reference. An explicit http(s) `faviconUrl` wins;
- * otherwise one is derived from the URL host. Null when neither is usable,
- * in which case the UI shows a generic globe icon.
+ * Favicon to show for a reference, derived from the URL host. Null when the
+ * URL is not a valid http(s) URL, in which case the UI shows a generic globe
+ * icon.
  */
-export function resolveFaviconUrl(ref: Pick<NodeReference, 'url' | 'faviconUrl'>): string | null {
-  const explicit = parseHttpUrl(ref.faviconUrl);
-  if (explicit) return explicit.href;
+export function resolveFaviconUrl(ref: Pick<NodeReference, 'url'>): string | null {
   const url = parseHttpUrl(ref.url);
   if (!url) return null;
   return `${FAVICON_SERVICE}?domain=${encodeURIComponent(url.hostname)}&sz=32`;

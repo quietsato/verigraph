@@ -59,9 +59,7 @@ import { MarkdownSummary } from './MarkdownSummary';
 import { ReferenceList } from './ReferenceList';
 import { PanelResizeHandle } from './PanelResizeHandle';
 import { VerificationDetailSection } from './VerificationDetailSection';
-import { composeVerificationDetail } from './verificationDetail';
-
-export { composeVerificationDetail } from './verificationDetail';
+import { hasVerificationDetail, verificationDetailText } from './verificationDetail';
 
 export type SidePanelTab = 'details' | 'events';
 
@@ -688,7 +686,7 @@ function NodeDetails({ graph, node, hidden, onSelect, onRename }: NodeDetailsPro
         here in full. The node's own section shows whenever it has content, and its empty note only
         when there is no attached evidence either, so the inspector never lacks verification material.
       */}
-      {(composeVerificationDetail(node, t) || attachedEvidence.length === 0) && <VerificationDetailSection node={node} />}
+      {(hasVerificationDetail(node) || attachedEvidence.length === 0) && <VerificationDetailSection node={node} />}
       {attachedEvidence.length > 0 && <EvidenceDetailsSection items={attachedEvidence} />}
 
       {/* 3. Sources a human can open to verify the summary above */}
@@ -1002,7 +1000,7 @@ function EvidenceDetailsSection({ items }: { items: readonly AttachedEvidenceIte
 function EvidenceDetailCard({ item }: { item: AttachedEvidenceItem }) {
   const { t } = useI18n();
   const { edge, evidence, relation } = item;
-  const detail = composeVerificationDetail(evidence, t);
+  const detail = verificationDetailText(evidence);
   const source = nodeSource(evidence);
   return (
     <article className={`inspector-evidence-card relation-${relation}`} aria-label={`${evidence.id} ${evidence.title}`}>

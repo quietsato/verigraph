@@ -38,8 +38,6 @@ export type Timestamp = string;
 export interface NodeReference {
   title: string;
   url: string;
-  /** Explicit favicon. The UI derives one from the URL host when omitted. */
-  faviconUrl?: string;
 }
 
 export interface BaseNode {
@@ -52,10 +50,6 @@ export interface BaseNode {
    * code blocks, tables, and `![alt](url)` screenshots or diagrams.
    */
   detail?: string;
-  /** Query used to gather/verify this node (PromQL, SQL, LogQL, ...). */
-  query?: string;
-  /** Raw output excerpt (log lines, metric samples, ...). */
-  snippet?: string;
   /** Primary sources a human can open to verify this node. */
   references?: readonly NodeReference[];
   createdAt: Timestamp;
@@ -94,8 +88,6 @@ export interface SymptomNode extends BaseNode {
 export interface HypothesisNode extends BaseNode {
   kind: 'hypothesis';
   status: HypothesisStatus;
-  /** Confidence in the range 0..100. */
-  confidence: number;
   /** When true, this hypothesis frames an adverse risk (displayed as `RISK`; turns red when `validated`). */
   risk?: boolean;
 }

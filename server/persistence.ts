@@ -9,6 +9,7 @@ import {
   type InvestigationMeta,
   type ProjectMeta,
 } from '../src/domain/workspace';
+import { upgradePersistedState } from './migrations';
 
 /**
  * Disk persistence for the whole workspace: every project, investigation and
@@ -19,7 +20,7 @@ import {
  * `GraphStore`; this module only checks the document's shape.
  */
 
-export const PERSISTED_SCHEMA_VERSION = 1;
+export const PERSISTED_SCHEMA_VERSION = 2;
 export const SAVE_DEBOUNCE_MS = 200;
 
 export interface PersistedInvestigation {
@@ -33,7 +34,7 @@ export interface PersistedInvestigation {
 }
 
 export interface PersistedWorkspaceState {
-  schemaVersion: 1;
+  schemaVersion: typeof PERSISTED_SCHEMA_VERSION;
   savedAt: Timestamp;
   projects: ProjectMeta[];
   investigations: PersistedInvestigation[];
@@ -160,6 +161,8 @@ export class FileWorkspacePersistence implements WorkspacePersistence {
   #timer: ReturnType<typeof setTimeout> | null = null;
   /** Serialises writes so an older state can never land after a newer one. */
   #writing: Promise<void> = Promise.resolve();
+  /** Set when an existing file could neither be read nor moved aside, so saving would overwrite it. */
+  #writesDisabled = false;
 
   constructor(options: FileWorkspacePersistenceOptions = {}) {
     this.filePath = options.filePath ?? resolveDataFilePath();
@@ -173,22 +176,44 @@ export class FileWorkspacePersistence implements WorkspacePersistence {
       text = readFileSync(this.filePath, 'utf8');
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
-      this.#log(`could not read ${this.filePath}: ${errorMessage(error)}`);
+      this.#disableWrites(`could not read ${this.filePath}: ${errorMessage(error)}`);
       return null;
     }
     let parsed: unknown;
     try {
       parsed = JSON.parse(text);
     } catch (error) {
-      this.#log(`ignoring ${this.filePath}: invalid JSON (${errorMessage(error)})`);
+      this.#setAside(`invalid JSON (${errorMessage(error)})`);
       return null;
     }
-    const problem = describePersistedStateProblem(parsed);
+    const upgraded = upgradePersistedState(parsed);
+    const problem = describePersistedStateProblem(upgraded);
     if (problem) {
-      this.#log(`ignoring ${this.filePath}: ${problem}`);
+      this.#setAside(problem);
       return null;
     }
-    return parsed as PersistedWorkspaceState;
+    return upgraded as PersistedWorkspaceState;
+  }
+
+  /**
+   * Moves an unusable state file out of the way instead of letting the next
+   * save overwrite it. A file from a newer version, for example, is kept and
+   * can be read again by that version.
+   */
+  #setAside(reason: string): void {
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const backup = `${this.filePath}.unusable-${stamp}-${Math.random().toString(36).slice(2, 8)}`;
+    try {
+      renameSync(this.filePath, backup);
+      this.#log(`ignoring ${this.filePath}: ${reason}; moved it to ${backup}`);
+    } catch (error) {
+      this.#disableWrites(`ignoring ${this.filePath}: ${reason}; could not move it aside (${errorMessage(error)})`);
+    }
+  }
+
+  #disableWrites(message: string): void {
+    this.#writesDisabled = true;
+    this.#log(`${message}; not saving, so the file is not overwritten`);
   }
 
   /**
@@ -197,6 +222,7 @@ export class FileWorkspacePersistence implements WorkspacePersistence {
    * at most `debounceMs` after the first.
    */
   scheduleSave(stateProvider: () => PersistedWorkspaceState): void {
+    if (this.#writesDisabled) return;
     this.#pending = stateProvider;
     if (this.#timer) return;
     this.#timer = setTimeout(() => {
@@ -216,6 +242,7 @@ export class FileWorkspacePersistence implements WorkspacePersistence {
 
   /** Synchronous atomic write, e.g. from a process `exit` handler. */
   saveSync(state: PersistedWorkspaceState): void {
+    if (this.#writesDisabled) return;
     if (this.#timer) {
       clearTimeout(this.#timer);
       this.#timer = null;

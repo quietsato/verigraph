@@ -147,8 +147,6 @@ const FIELDS = {
   title: str('Node title.', 1),
   summary: str('Node summary.'),
   detail: str('Markdown detail.'),
-  query: str('Verification query.'),
-  snippet: str('Raw output excerpt.'),
   severity: { type: 'string', enum: SEVERITIES, description: 'Impact.' } satisfies JsonSchema,
   source: str('Origin (e.g. Grafana).'),
   polarity: {
@@ -165,12 +163,6 @@ const FIELDS = {
     type: 'string',
     enum: NEXT_ACTION_STATUSES,
     description: 'pending (default) -> in_progress -> finished|obsolete.',
-  } satisfies JsonSchema,
-  confidence: {
-    type: 'number',
-    minimum: 0,
-    maximum: 100,
-    description: 'Confidence score (0-100).',
   } satisfies JsonSchema,
   risk: {
     type: 'boolean',
@@ -189,7 +181,6 @@ const REFERENCE_ITEM: JsonSchema = {
   properties: {
     title: str('Title.', 1),
     url: str('Verified http(s) URL.', 1),
-    faviconUrl: str('Custom favicon http(s) URL.', 1),
   },
   required: ['title', 'url'],
   additionalProperties: false,
@@ -453,8 +444,6 @@ export const GRAPH_OPERATIONS = [
         source: FIELDS.source,
         summary: FIELDS.summary,
         detail: FIELDS.detail,
-        query: FIELDS.query,
-        snippet: FIELDS.snippet,
         references: referencesField(),
       },
       ['title'],
@@ -473,12 +462,9 @@ export const GRAPH_OPERATIONS = [
         id: idField('H'),
         title: FIELDS.title,
         status: { ...FIELDS.status, description: 'Initial status (default pending).' },
-        confidence: FIELDS.confidence,
         risk: FIELDS.risk,
         summary: FIELDS.summary,
         detail: FIELDS.detail,
-        query: FIELDS.query,
-        snippet: FIELDS.snippet,
         references: referencesField(),
         links: {
           type: 'array',
@@ -512,8 +498,6 @@ export const GRAPH_OPERATIONS = [
         source: FIELDS.source,
         summary: FIELDS.summary,
         detail: FIELDS.detail,
-        query: FIELDS.query,
-        snippet: FIELDS.snippet,
         references: referencesField(),
         evaluations: {
           type: 'array',
@@ -521,7 +505,6 @@ export const GRAPH_OPERATIONS = [
           items: objectSchema(
             {
               targetId: str('Hypothesis or next action id.', 1),
-              hypothesisId: str('Target hypothesis or next action id.', 1),
               relation: {
                 type: 'string',
                 enum: ['supports', 'refutes'],
@@ -529,7 +512,7 @@ export const GRAPH_OPERATIONS = [
               },
               label: str('Edge label.'),
             },
-            ['relation'],
+            ['targetId', 'relation'],
           ),
         },
       },
@@ -537,14 +520,6 @@ export const GRAPH_OPERATIONS = [
     ),
     write: true,
     run: (ctx, input) => {
-      const evals = input.evaluations as Array<{ targetId?: string; hypothesisId?: string }> | undefined;
-      if (evals) {
-        evals.forEach((e, i) => {
-          if (!e.targetId && !e.hypothesisId) {
-            throw new InvalidRequestError(`input.evaluations[${i}] requires targetId`);
-          }
-        });
-      }
       const node = agentOf(ctx).addEvidence(input as unknown as AddEvidenceInput);
       return { node, version: ctx.store.version };
     },
@@ -625,7 +600,6 @@ export const GRAPH_OPERATIONS = [
       {
         id: str('Hypothesis id.', 1),
         status: FIELDS.status,
-        confidence: FIELDS.confidence,
         summary: str('Reasoning; omit to keep.'),
         detail: { ...FIELDS.detail, description: 'Markdown detail (replaces).' },
         references: referencesField(' Replaces list.'),
@@ -639,7 +613,6 @@ export const GRAPH_OPERATIONS = [
         input.id as string,
         input.status as HypothesisStatus,
         {
-          confidence: input.confidence as number | undefined,
           summary: input.summary as string | undefined,
           detail: input.detail as string | undefined,
           references: input.references as NodeReference[] | undefined,
@@ -659,9 +632,6 @@ export const GRAPH_OPERATIONS = [
         title: FIELDS.title,
         summary: FIELDS.summary,
         detail: { ...FIELDS.detail, description: 'Markdown detail (replaces).' },
-        query: FIELDS.query,
-        snippet: FIELDS.snippet,
-        confidence: { ...FIELDS.confidence, description: 'Confidence score (0-100, hypotheses only).' },
         risk: { ...FIELDS.risk, description: 'Flag adverse risk (hypotheses; false clears).' },
         severity: { ...FIELDS.severity, description: 'Symptoms only.' },
         source: { ...FIELDS.source, description: 'Symptoms/evidence only.' },
@@ -679,16 +649,7 @@ export const GRAPH_OPERATIONS = [
     write: true,
     run: (ctx, input) => {
       const { id, expectedVersion: _guard, ...patch } = input as unknown as { id: string; expectedVersion?: number } & NodePatch;
-      const agent = agentOf(ctx);
-      const options = versionGuard(input);
-      const node = ctx.store.getNode(id);
-      const assessmentOnly = Object.keys(patch).every((k) =>
-        ['confidence', 'summary', 'detail', 'query', 'snippet', 'references'].includes(k),
-      );
-      const updated =
-        node?.kind === 'hypothesis' && patch.confidence !== undefined && assessmentOnly
-          ? agent.updateHypothesisAssessment(id, patch, options)
-          : agent.updateNode(id, patch, options);
+      const updated = agentOf(ctx).updateNode(id, patch, versionGuard(input));
       return { node: updated, version: ctx.store.version };
     },
   },

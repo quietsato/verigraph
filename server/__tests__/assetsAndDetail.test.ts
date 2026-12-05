@@ -270,16 +270,16 @@ describe('detail field', () => {
     expect(runtime.store.getNode(e.id)?.detail).toBe('replaced');
   });
 
-  it('flows through the agent and reducer while legacy query/snippet keep working', () => {
+  it('flows through the agent and reducer', () => {
     const store = new GraphStore();
     const events: Parameters<Parameters<GraphStore['subscribe']>[0]>[0][] = [];
     store.subscribe((event) => events.push(event));
     const agent = new InvestigationAgent(store);
-    agent.addSymptom({ title: 'S', detail: 'sym', query: 'q', snippet: 'out' });
+    agent.addSymptom({ title: 'S', detail: 'sym' });
     const h = agent.addHypothesis({ title: 'H', detail: 'a' });
-    agent.updateHypothesisAssessment(h.id, { detail: 'b' });
+    agent.updateNode(h.id, { detail: 'b' });
     agent.updateHypothesisStatus(h.id, 'invalidated', { detail: 'c' });
-    expect(store.getNode('S1')).toMatchObject({ detail: 'sym', query: 'q', snippet: 'out' });
+    expect(store.getNode('S1')).toMatchObject({ detail: 'sym' });
     expect(store.getNode(h.id)?.detail).toBe('c');
     expect(events.at(-1)).toMatchObject({ type: 'status_changed', payload: { detail: 'c' } });
     // A status change without detail keeps the current one.

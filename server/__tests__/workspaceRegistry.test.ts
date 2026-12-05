@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -143,8 +143,8 @@ describe('WorkspaceRegistry', () => {
     const app = runtime.agent.withActor(APP);
     db.addSymptom({ id: 'S1', title: 'Cart 500s' });
     db.addHypothesis({ id: 'H1', title: 'DB lock contention', links: [{ fromNodeId: 'S1', relation: 'suggests' }] });
-    app.addEvidence({ id: 'E1', title: 'Deploy at 09:58', evaluations: [{ hypothesisId: 'H1', relation: 'refutes' }] });
-    app.updateHypothesisStatus('H1', 'invalidated', { confidence: 10 });
+    app.addEvidence({ id: 'E1', title: 'Deploy at 09:58', evaluations: [{ targetId: 'H1', relation: 'refutes' }] });
+    app.updateHypothesisStatus('H1', 'invalidated');
     // Per-call options override the handle's default actor.
     app.updateNode('S1', { summary: 'started 09:59' }, { actor: DB });
 
@@ -337,7 +337,7 @@ describe('FileWorkspacePersistence', () => {
     const app = runtime.agent.withActor(APP);
     db.addSymptom({ id: 'S1', title: 'Auth p99 > 3s', references: [{ title: 'Dashboard', url: 'https://grafana.example/d/auth' }] });
     db.addHypothesis({ id: 'H1', title: 'Issuer slow', links: [{ fromNodeId: 'S1', relation: 'suggests' }] });
-    app.updateHypothesisStatus('H1', 'investigating', { confidence: 60 });
+    app.updateHypothesisStatus('H1', 'investigating');
     first.updateInvestigation('payments', 'inc-1', { status: 'resolved' });
     const expectedGraph = structuredClone(runtime.store.getGraph());
     const expectedSeq = runtime.store.seq;
@@ -349,7 +349,7 @@ describe('FileWorkspacePersistence', () => {
     // Atomic write: only the final file remains, no temp files.
     expect(readdirSync(path.dirname(filePath))).toEqual(['state.json']);
     const raw = JSON.parse(readFileSync(filePath, 'utf8'));
-    expect(raw).toMatchObject({ schemaVersion: 1, projects: [{ id: 'demo' }, { id: 'payments' }] });
+    expect(raw).toMatchObject({ schemaVersion: 2, projects: [{ id: 'demo' }, { id: 'payments' }] });
 
     const second = createRegistry({ persistence: new FileWorkspacePersistence({ filePath, log: () => {} }) });
     expect(second.getProject('payments')).toMatchObject({ name: 'Payments', description: 'card flows' });
@@ -367,7 +367,7 @@ describe('FileWorkspacePersistence', () => {
     // seq resumes monotonically after the restart.
     const events: number[] = [];
     restored.store.subscribe((e) => events.push(e.seq));
-    restored.agent.addEvidence({ title: 'Issuer status page green', evaluations: [{ hypothesisId: 'H1', relation: 'refutes' }] });
+    restored.agent.addEvidence({ title: 'Issuer status page green', evaluations: [{ targetId: 'H1', relation: 'refutes' }] });
     expect(events).toEqual([expectedSeq + 1, expectedSeq + 2]);
 
     // The demo keeps its scenario controller and playback position.
@@ -404,18 +404,56 @@ describe('FileWorkspacePersistence', () => {
 
     writeFileSync(filePath, '{ not json');
     expect(persistence.load()).toBeNull();
-    writeFileSync(filePath, JSON.stringify({ schemaVersion: 2, savedAt: 'x', projects: [], investigations: [] }));
+    writeFileSync(filePath, JSON.stringify({ schemaVersion: 3, savedAt: 'x', projects: [], investigations: [] }));
     expect(persistence.load()).toBeNull();
     writeFileSync(
       filePath,
-      JSON.stringify({ schemaVersion: 1, savedAt: 'x', projects: [{ id: '../evil', name: 'x', createdAt: 'x', updatedAt: 'x' }], investigations: [] }),
+      JSON.stringify({ schemaVersion: 2, savedAt: 'x', projects: [{ id: '../evil', name: 'x', createdAt: 'x', updatedAt: 'x' }], investigations: [] }),
     );
     expect(persistence.load()).toBeNull();
     expect(logs).toHaveLength(3);
 
+    // Each unusable file was moved aside as it was, not left for the next save to overwrite.
+    const backups = readdirSync(dir).filter((f) => f.startsWith('state.json.unusable-'));
+    expect(backups).toHaveLength(3);
+    expect(backups.map((f) => readFileSync(path.join(dir, f), 'utf8'))).toContain('{ not json');
+
     // A registry over an unusable file falls back to the seeded demo.
     const registry = createRegistry({ persistence });
     expect(registry.getDefaultInvestigation().meta.id).toBe('inc-4127');
+  });
+
+  it('does not save over a file it could not read', async () => {
+    const dir = tempDir();
+    const filePath = path.join(dir, 'state.json');
+    writeFileSync(filePath, 'precious');
+    chmodSync(filePath, 0o000);
+    cleanups.push(() => chmodSync(filePath, 0o600));
+    const logs: string[] = [];
+
+    const registry = createRegistry({ persistence: new FileWorkspacePersistence({ filePath, log: (m) => logs.push(m) }) });
+    expect(registry.getDefaultInvestigation().meta.id).toBe('inc-4127');
+    registry.createInvestigation('demo', { title: 'New work' });
+    await registry.dispose();
+
+    chmodSync(filePath, 0o600);
+    expect(readFileSync(filePath, 'utf8')).toBe('precious');
+    expect(logs.join('\n')).toMatch(/not saving/);
+  });
+
+  it('keeps a file from a newer schema version instead of overwriting it with the demo', async () => {
+    const dir = tempDir();
+    const filePath = path.join(dir, 'state.json');
+    const newer = JSON.stringify({ schemaVersion: 99, savedAt: 'x', projects: [], investigations: [], future: true });
+    writeFileSync(filePath, newer);
+
+    const registry = createRegistry({ persistence: new FileWorkspacePersistence({ filePath, log: () => {} }) });
+    expect(registry.getDefaultInvestigation().meta.id).toBe('inc-4127');
+    await registry.dispose();
+
+    const backups = readdirSync(dir).filter((f) => f.startsWith('state.json.unusable-'));
+    expect(backups).toHaveLength(1);
+    expect(readFileSync(path.join(dir, backups[0]!), 'utf8')).toBe(newer);
   });
 
   it('keeps an investigation whose graph fails validation instead of dropping it on the next save', async () => {
@@ -433,7 +471,7 @@ describe('FileWorkspacePersistence', () => {
       seq: 3,
     };
     persistence.saveSync({
-      schemaVersion: 1,
+      schemaVersion: 2,
       savedAt: now,
       projects: [{ id: 'p', name: 'P', createdAt: now, updatedAt: now }],
       investigations: [broken as never],

@@ -17,12 +17,11 @@ function fixedClock() {
 }
 
 const symptom = (id: string): GraphNode => ({ id, kind: 'symptom', title: id, createdAt: T0, updatedAt: T0 });
-const hypothesis = (id: string, confidence = 50): HypothesisNode => ({
+const hypothesis = (id: string): HypothesisNode => ({
   id,
   kind: 'hypothesis',
   title: id,
   status: 'pending',
-  confidence,
   createdAt: T0,
   updatedAt: T0,
 });
@@ -50,8 +49,8 @@ describe('GraphStore', () => {
     store.addNode(hypothesis('H1'));
     store.addEdge(edge('S1', 'H1', 'suggests'));
     clock.tick();
-    store.updateNode('H1', { summary: 'pool saturated', confidence: 70 });
-    store.changeHypothesisStatus('H1', { status: 'investigating', confidence: 75, summary: 'digging in' });
+    store.updateNode('H1', { summary: 'pool saturated' });
+    store.changeHypothesisStatus('H1', { status: 'investigating', summary: 'digging in' });
     store.removeEdge('S1-suggests-H1');
     store.reset();
 
@@ -75,8 +74,8 @@ describe('GraphStore', () => {
     const updated = events[3];
     expect(updated?.type === 'node_updated' && updated.payload).toMatchObject({
       nodeId: 'H1',
-      patch: { summary: 'pool saturated', confidence: 70 },
-      node: { id: 'H1', confidence: 70, updatedAt: '2026-11-30T09:01:00.000Z' },
+      patch: { summary: 'pool saturated' },
+      node: { id: 'H1', summary: 'pool saturated', updatedAt: '2026-11-30T09:01:00.000Z' },
     });
 
     const status = events[4];
@@ -84,7 +83,6 @@ describe('GraphStore', () => {
       hypothesisId: 'H1',
       previousStatus: 'pending',
       status: 'investigating',
-      confidence: 75,
       summary: 'digging in',
       updatedAt: '2026-11-30T09:01:00.000Z',
     });
@@ -140,10 +138,8 @@ describe('GraphStore', () => {
     };
     expect(code(() => store.changeHypothesisStatus('S1', { status: 'validated' }))).toBe('NOT_A_HYPOTHESIS');
     expect(code(() => store.changeHypothesisStatus('H9', { status: 'validated' }))).toBe('NODE_NOT_FOUND');
-    expect(code(() => store.changeHypothesisStatus('H1', { status: 'validated', confidence: 101 }))).toBe(
-      'CONFIDENCE_OUT_OF_RANGE',
-    );
-    expect(code(() => store.updateNode('S1', { confidence: 10 }))).toBe('INVALID_PATCH');
+    expect(code(() => store.updateNode('S1', { risk: true }))).toBe('INVALID_PATCH');
+    expect(code(() => store.updateNode('H1', { confidence: 10 } as never))).toBe('INVALID_PATCH');
     expect(code(() => store.updateNode('H1', {}))).toBe('INVALID_PATCH');
     expect(code(() => store.updateNode('H1', { status: 'validated' } as never))).toBe('INVALID_PATCH');
     expect(code(() => store.removeEdge('nope'))).toBe('EDGE_NOT_FOUND');
@@ -157,8 +153,8 @@ describe('GraphStore', () => {
     const graph = store.getGraph();
     expect(Object.isFrozen(graph)).toBe(true);
     expect(Object.isFrozen(graph.nodes['H1'])).toBe(true);
-    store.updateNode('H1', { confidence: 90 });
-    expect((graph.nodes['H1'] as HypothesisNode).confidence).toBe(50);
+    store.updateNode('H1', { title: 'Updated title' });
+    expect((graph.nodes['H1'] as HypothesisNode).title).toBe('H1');
   });
 
   it('creates snapshot events without advancing seq or notifying subscribers', () => {
@@ -197,7 +193,6 @@ describe('GraphStore references', () => {
     kind: 'hypothesis',
     title: id,
     status: 'pending',
-    confidence: 50,
     createdAt: T0,
     updatedAt: T0,
   });
@@ -412,16 +407,13 @@ describe('GraphStore conclusions', () => {
       title: 'Move retry out of the transaction',
       summary: 'H5 + H1',
       detail: '**Fix**',
-      query: 'q',
-      snippet: 's',
       references: [{ title: 'Docs', url: 'https://example.com/docs' }],
     });
     expect(patched).toMatchObject({ kind: 'conclusion', title: 'Move retry out of the transaction', detail: '**Fix**' });
     expect(patched).not.toHaveProperty('status');
-    expect(patched).not.toHaveProperty('confidence');
 
     const version = store.version;
-    expect(codeOf(() => store.updateNode('C1', { confidence: 90 }))).toBe('INVALID_PATCH');
+    expect(codeOf(() => store.updateNode('C1', { risk: true }))).toBe('INVALID_PATCH');
     expect(codeOf(() => store.updateNode('C1', { status: 'validated' } as never))).toBe('INVALID_PATCH');
     expect(codeOf(() => store.updateNode('C1', { severity: 'high' }))).toBe('INVALID_PATCH');
     expect(codeOf(() => store.updateNode('C1', { source: 'Grafana' }))).toBe('INVALID_PATCH');
@@ -527,15 +519,13 @@ describe('GraphStore next actions', () => {
       title: 'Ship fix PR',
       summary: 'Implements C1',
       detail: '1. Move retry',
-      query: 'q',
-      snippet: 's',
       references: [{ title: 'Docs', url: 'https://example.com/docs' }],
     });
     expect(patched).toMatchObject({ kind: 'next_action', title: 'Ship fix PR', detail: '1. Move retry' });
     expect(patched).not.toHaveProperty('status');
 
     const version = store.version;
-    expect(codeOf(() => store.updateNode('A1', { confidence: 90 }))).toBe('INVALID_PATCH');
+    expect(codeOf(() => store.updateNode('A1', { risk: true }))).toBe('INVALID_PATCH');
     expect(codeOf(() => store.updateNode('A1', { severity: 'high' }))).toBe('INVALID_PATCH');
     expect(codeOf(() => store.updateNode('A1', { source: 'Grafana' }))).toBe('INVALID_PATCH');
     expect(codeOf(() => store.changeHypothesisStatus('A1', { status: 'validated' }))).toBe('NOT_A_HYPOTHESIS');
@@ -646,7 +636,7 @@ describe('GraphStore premise changes (stale)', () => {
   describe('changeHypothesisStatus', () => {
     it('does not stale downstream when investigation merely starts', () => {
       const { store, events } = chainStore();
-      store.changeHypothesisStatus('H1', { status: 'investigating', confidence: 60 });
+      store.changeHypothesisStatus('H1', { status: 'investigating' });
       expect(staleIds(store)).toEqual([]);
       expect(events.map((e) => e.type)).toEqual(['status_changed']);
     });

@@ -14,22 +14,10 @@ describe('resolveFaviconUrl', () => {
     );
   });
 
-  it('prefers an explicit http(s) faviconUrl', () => {
-    expect(resolveFaviconUrl({ url: 'https://github.com/a/b/pull/1', faviconUrl: 'https://github.githubassets.com/favicon.ico' })).toBe(
-      'https://github.githubassets.com/favicon.ico',
-    );
-  });
-
-  it('ignores an unsafe faviconUrl and falls back to the derived one', () => {
-    expect(resolveFaviconUrl({ url: 'https://status.stripe.com/', faviconUrl: 'javascript:alert(1)' })).toBe(
-      `${FAVICON_SERVICE}?domain=status.stripe.com&sz=32`,
-    );
-  });
-
-  it('returns null when nothing usable is available', () => {
+  it('returns null when the URL is not a valid http(s) URL', () => {
     expect(resolveFaviconUrl({ url: 'javascript:alert(1)' })).toBeNull();
     expect(resolveFaviconUrl({ url: 'not a url' })).toBeNull();
-    expect(resolveFaviconUrl({ url: 'data:text/html,hi', faviconUrl: 'data:image/png;base64,AA' })).toBeNull();
+    expect(resolveFaviconUrl({ url: 'data:text/html,hi' })).toBeNull();
   });
 });
 

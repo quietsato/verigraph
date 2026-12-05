@@ -74,7 +74,7 @@ function reduceGraphContent(
     }
 
     case 'status_changed': {
-      const { hypothesisId, status, confidence, summary, detail, references, updatedAt, updatedBy } = event.payload;
+      const { hypothesisId, status, summary, detail, references, updatedAt, updatedBy } = event.payload;
       if (!hasNode(graph, hypothesisId)) return unchanged;
       const current = graph.nodes[hypothesisId]!;
       if (current.kind !== 'hypothesis') return unchanged;
@@ -84,7 +84,6 @@ function reduceGraphContent(
         {
           ...rest,
           status,
-          confidence,
           ...(summary !== undefined ? { summary } : {}),
           ...(detail !== undefined ? { detail } : {}),
           ...(references !== undefined ? { references } : {}),

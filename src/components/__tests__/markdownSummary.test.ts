@@ -10,13 +10,13 @@ import { NodeRefProvider } from '../NodeRefContext';
 import { NodeRefTag } from '../NodeRefTag';
 import { parseInline, parseMarkdown, sanitizeHref, sanitizeImageSrc } from '../markdown';
 import { tokenizeNodeRefs } from '../nodeRefs';
-import { appendMarkdownBlock, composeVerificationDetail, insertMarkdownAt } from '../verificationDetail';
+import { appendMarkdownBlock, hasVerificationDetail, insertMarkdownAt, verificationDetailText } from '../verificationDetail';
 
 const TS = '2026-01-01T00:00:00Z';
 
 function node(id: string): GraphNode {
   if (id.startsWith('H')) {
-    return { id, kind: 'hypothesis', title: id, status: 'investigating', confidence: 50, createdAt: TS, updatedAt: TS };
+    return { id, kind: 'hypothesis', title: id, status: 'investigating', createdAt: TS, updatedAt: TS };
   }
   return { id, kind: id.startsWith('S') ? 'symptom' : 'evidence', title: id, createdAt: TS, updatedAt: TS };
 }
@@ -27,7 +27,6 @@ const TITLED: GraphNode = {
   kind: 'hypothesis',
   title: '接続プールの枯渇',
   status: 'pending',
-  confidence: 30,
   createdAt: TS,
   updatedAt: TS,
 };
@@ -369,39 +368,13 @@ describe('Markdown images', () => {
   });
 });
 
-describe('composeVerificationDetail', () => {
-  const t = { inspector: { query: 'クエリ', output: '出力ログ' } };
-
-  it('returns detail as is when there is nothing legacy to add', () => {
-    expect(composeVerificationDetail({ detail: '#### メモ\n本文\n' }, t)).toBe('#### メモ\n本文');
-    expect(composeVerificationDetail({}, t)).toBe('');
-  });
-
-  it('turns legacy query and snippet into fenced sections', () => {
-    expect(composeVerificationDetail({ query: 'SELECT 1;', snippet: 'ERROR pool exhausted' }, t)).toBe(
-      '#### クエリ\n```\nSELECT 1;\n```\n\n#### 出力ログ\n```\nERROR pool exhausted\n```',
-    );
-  });
-
-  it('appends legacy fields after detail unless detail already contains them', () => {
-    expect(composeVerificationDetail({ detail: '![a](/api/assets/a.png)', query: 'up' }, t)).toBe(
-      '![a](/api/assets/a.png)\n\n#### クエリ\n```\nup\n```',
-    );
-    const saved = composeVerificationDetail({ query: 'up', snippet: '1' }, t);
-    expect(composeVerificationDetail({ detail: saved, query: 'up', snippet: '1' }, t)).toBe(saved);
-  });
-
-  it('uses a longer fence when the content contains backticks', () => {
-    expect(composeVerificationDetail({ snippet: 'a ``` b' }, t)).toBe('#### 出力ログ\n````\na ``` b\n````');
-  });
-
-  it('renders legacy-only nodes as headed code blocks with copy buttons', () => {
-    const html = render(composeVerificationDetail({ query: 'rate(x[5m])', snippet: 'H5 spike' }, t));
-    expect(html).toContain('<h6 class="md-heading md-h4">クエリ</h6>');
-    expect(html).toContain('<code>rate(x[5m])</code>');
-    expect(html).toContain('<code>H5 spike</code>');
-    expect(tags(html)).toEqual([]);
-    expect(html.match(/class="md-code-copy/g)).toHaveLength(2);
+describe('verificationDetail helpers', () => {
+  it('detects and trims non-empty detail text', () => {
+    expect(hasVerificationDetail({ detail: '#### メモ\n本文\n' })).toBe(true);
+    expect(hasVerificationDetail({ detail: '   \n  ' })).toBe(false);
+    expect(hasVerificationDetail({})).toBe(false);
+    expect(verificationDetailText({ detail: '#### メモ\n本文\n' })).toBe('#### メモ\n本文');
+    expect(verificationDetailText({})).toBe('');
   });
 
   it('inserts and appends images on their own paragraph', () => {

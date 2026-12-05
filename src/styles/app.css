@@ -3166,56 +3166,6 @@ body.is-resizing-panel * {
   white-space: nowrap;
 }
 
-.code-block {
-  margin: 0;
-  max-height: 260px;
-  padding: 9px 11px;
-  font-size: 0.84375rem;
-  line-height: 1.6;
-  color: var(--text-1);
-  background: var(--bg-recessed);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  overflow-y: auto;
-  overflow-x: hidden;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  scroll-behavior: smooth;
-  scrollbar-width: thin;
-  scrollbar-color: var(--scrollbar) transparent;
-}
-
-.code-query {
-  color: var(--text-0);
-}
-
-.code-snippet {
-  color: var(--text-2);
-}
-
-.copy-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 20px;
-  padding: 0 7px;
-  font-size: 0.8125rem;
-  color: var(--text-3);
-  background: transparent;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-
-.copy-btn:hover {
-  color: var(--text-0);
-  border-color: var(--line-strong);
-}
-
-.copy-btn.is-copied {
-  color: var(--sig-emerald-text);
-}
-
 .muted-note {
   margin: 0;
   color: var(--text-3);

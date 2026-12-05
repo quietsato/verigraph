@@ -8,14 +8,14 @@ import { rankKeyHypotheses } from '../InspectorPanel';
 const TS = '2026-01-01T00:00:00Z';
 
 describe('grounded evidence in the UI', () => {
-  it('summarizes status changes without a confidence percentage', () => {
+  it('summarizes status changes cleanly', () => {
     const event: StatusChangedEvent = {
       id: 'ev-1',
       seq: 4,
       version: 4,
       type: 'status_changed',
       timestamp: TS,
-      payload: { hypothesisId: 'H1', previousStatus: 'investigating', status: 'validated', confidence: 92, updatedAt: TS },
+      payload: { hypothesisId: 'H1', previousStatus: 'investigating', status: 'validated', updatedAt: TS },
     };
     expect(summarizeEvent(event, MESSAGES.ja).text).toBe('H1 · 検証中 → 立証済み');
     expect(summarizeEvent(event, MESSAGES.en).text).toBe('H1 · Investigating → Validated');

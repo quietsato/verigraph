@@ -15,12 +15,11 @@ const T0 = '2026-11-30T09:00:00.000Z';
 const T1 = '2026-11-30T09:05:00.000Z';
 
 const symptom = (id: string): GraphNode => ({ id, kind: 'symptom', title: id, createdAt: T0, updatedAt: T0 });
-const hypothesis = (id: string, confidence = 50): HypothesisNode => ({
+const hypothesis = (id: string): HypothesisNode => ({
   id,
   kind: 'hypothesis',
   title: id,
   status: 'pending',
-  confidence,
   createdAt: T0,
   updatedAt: T0,
 });
@@ -56,8 +55,8 @@ describe('applyGraphEvent', () => {
       s.addNode(symptom('S1'));
       s.addNode(hypothesis('H1'));
       s.addEdge(edge('S1', 'H1', 'suggests'));
-      s.updateNode('H1', { title: 'Pool exhaustion', confidence: 60 });
-      s.changeHypothesisStatus('H1', { status: 'validated', confidence: 90, summary: 'confirmed' });
+      s.updateNode('H1', { title: 'Pool exhaustion', summary: 'draft' });
+      s.changeHypothesisStatus('H1', { status: 'validated', summary: 'confirmed' });
       s.removeEdge('S1-suggests-H1');
     });
     expect(events.map((e) => e.type)).toEqual([
@@ -77,7 +76,6 @@ describe('applyGraphEvent', () => {
     expect(state.graph.nodes.H1).toMatchObject({
       title: 'Pool exhaustion',
       status: 'validated',
-      confidence: 90,
       summary: 'confirmed',
       updatedAt: T1,
     });
@@ -124,7 +122,7 @@ describe('applyGraphEvent', () => {
     const { events } = record((s) => {
       s.addNode(symptom('S1'));
       s.addNode(hypothesis('H1'));
-      s.updateNode('H1', { confidence: 70 });
+      s.updateNode('H1', { summary: 'revised' });
       s.changeHypothesisStatus('H1', { status: 'investigating' });
     });
     const [, , updated, status] = events as [GraphEvent, GraphEvent, GraphEvent, GraphEvent];
@@ -281,7 +279,6 @@ describe('applyGraphEvent references', () => {
       kind: 'hypothesis',
       title: 'H1',
       status: 'pending',
-      confidence: 50,
       references: [REF],
       createdAt: '2026-11-30T09:00:00.000Z',
       updatedAt: '2026-11-30T09:00:00.000Z',
@@ -366,7 +363,7 @@ describe('applyGraphEvent conclusions', () => {
       version: 99,
       type: 'status_changed',
       timestamp: T1,
-      payload: { hypothesisId: 'C1', previousStatus: 'pending', status: 'validated', confidence: 90, updatedAt: T1 },
+      payload: { hypothesisId: 'C1', previousStatus: 'pending', status: 'validated', updatedAt: T1 },
     };
     expect(applyGraphEvent(state, bogus).graph.nodes).toBe(state.graph.nodes);
   });

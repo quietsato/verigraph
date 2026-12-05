@@ -66,12 +66,6 @@ export interface NodePatch {
   summary?: string;
   /** Markdown verification details (code blocks, tables, images). */
   detail?: string;
-  /** Verification query. */
-  query?: string;
-  /** Raw output excerpt. */
-  snippet?: string;
-  /** Hypothesis only. */
-  confidence?: number;
   /** Hypothesis only. */
   risk?: boolean;
   /** Symptom only. */
@@ -86,10 +80,10 @@ export interface NodePatch {
   references?: readonly NodeReference[];
 }
 
-const COMMON_PATCH_KEYS = ['title', 'summary', 'detail', 'query', 'snippet', 'references'] as const;
+const COMMON_PATCH_KEYS = ['title', 'summary', 'detail', 'references'] as const;
 const PATCH_KEYS_BY_KIND: Record<NodeKind, ReadonlySet<string>> = {
   symptom: new Set([...COMMON_PATCH_KEYS, 'severity', 'source']),
-  hypothesis: new Set([...COMMON_PATCH_KEYS, 'confidence', 'risk']),
+  hypothesis: new Set([...COMMON_PATCH_KEYS, 'risk']),
   evidence: new Set([...COMMON_PATCH_KEYS, 'source']),
   conclusion: new Set([...COMMON_PATCH_KEYS, 'polarity']),
   next_action: new Set([...COMMON_PATCH_KEYS, 'status']),
@@ -97,7 +91,6 @@ const PATCH_KEYS_BY_KIND: Record<NodeKind, ReadonlySet<string>> = {
 
 export interface HypothesisStatusChange {
   status: HypothesisStatus;
-  confidence?: number;
   /** Omit to keep the current summary. */
   summary?: string;
   /** Omit to keep the current verification details; otherwise replaces them. */
@@ -390,11 +383,7 @@ function assertNodeFields(node: GraphNode): void {
  * array afterwards cannot change committed state. Only known keys are kept.
  */
 function freezeReferences(references: readonly NodeReference[]): readonly NodeReference[] {
-  return Object.freeze(
-    references.map((r) =>
-      Object.freeze({ title: r.title, url: r.url, ...(r.faviconUrl !== undefined ? { faviconUrl: r.faviconUrl } : {}) }),
-    ),
-  );
+  return Object.freeze(references.map((r) => Object.freeze({ title: r.title, url: r.url })));
 }
 
 /** Copies `references` (when present and well-formed) into frozen form. */
@@ -546,7 +535,6 @@ function applyMutation(
         {
           ...withoutStale(current),
           status: mutation.status,
-          confidence: mutation.confidence ?? current.confidence,
           ...(mutation.summary !== undefined ? { summary: mutation.summary } : {}),
           ...(mutation.detail !== undefined ? { detail: mutation.detail } : {}),
           updatedAt: timestamp,
@@ -568,7 +556,6 @@ function applyMutation(
             hypothesisId: node.id,
             previousStatus: current.status,
             status: node.status,
-            confidence: node.confidence,
             ...(node.summary !== undefined ? { summary: node.summary } : {}),
             ...(mutation.detail !== undefined ? { detail: node.detail } : {}),
             ...(mutation.references !== undefined ? { references: node.references } : {}),

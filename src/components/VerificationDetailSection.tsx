@@ -2,19 +2,19 @@ import { ScrollText } from 'lucide-react';
 import type { GraphNode } from '../domain/types';
 import { useI18n } from '../i18n/I18nContext';
 import { MarkdownSummary } from './MarkdownSummary';
-import { composeVerificationDetail } from './verificationDetail';
+import { verificationDetailText } from './verificationDetail';
 
 /**
  * The inspector's Verification details section, read-only.
  *
- * Shows `detail` (along with `query` / `snippet`, composed into fenced code
- * blocks) as Markdown with zoomable images and copyable code blocks. AI agents
- * author the details and upload images through MCP, the CLI or the REST API.
+ * Shows `detail` as Markdown with zoomable images and copyable code blocks.
+ * AI agents author the details and upload images through MCP, the CLI or the
+ * REST API.
  */
 export function VerificationDetailSection({ node }: { node: GraphNode }) {
   const { t } = useI18n();
   const m = t.inspector.detail;
-  const text = composeVerificationDetail(node, t);
+  const text = verificationDetailText(node);
 
   return (
     <section className="inspector-section detail-section" aria-label={m.title}>

@@ -141,7 +141,6 @@ describe('wide fan-out layer wrapping', () => {
         kind: 'hypothesis',
         title: `Candidate cause #${i + 1} with longer title text`,
         status: i === 0 ? 'validated' : 'investigating',
-        confidence: 50,
         createdAt: TS,
         updatedAt: TS,
       })),
@@ -244,7 +243,6 @@ describe('TB 3-card corridor', () => {
     kind: 'hypothesis',
     title,
     status,
-    confidence: 50,
     ...at,
   });
   const ev = (id: string, title: string): GraphNode => ({ id, kind: 'evidence', title, ...at });
@@ -502,7 +500,7 @@ describe('TB disconnected components', () => {
   const TS = '2026-12-01T00:00:00Z';
   const at = { createdAt: TS, updatedAt: TS };
   const sym = (id: string): GraphNode => ({ id, kind: 'symptom', title: `${id}: low contrast on investigation summary and links`, ...at });
-  const hyp = (id: string): GraphNode => ({ id, kind: 'hypothesis', title: `${id}: token contrast is too low`, status: 'validated', confidence: 80, ...at });
+  const hyp = (id: string): GraphNode => ({ id, kind: 'hypothesis', title: `${id}: token contrast is too low`, status: 'validated', ...at });
   const ev = (id: string): GraphNode => ({ id, kind: 'evidence', title: `${id}: measured contrast ratio is below 4.5:1`, ...at });
   const con = (id: string): GraphNode => ({ id, kind: 'conclusion', title: `${id}: raise text tokens`, summary: 'summary', ...at });
   const act = (id: string): GraphNode => ({ id, kind: 'next_action', title: `${id}: adjust tokens`, summary: 'summary', ...at });
@@ -723,9 +721,9 @@ describe('layout across hidden nodes', () => {
   const TS = '2026-01-01T00:00:00Z';
   const list: GraphNode[] = [
     { id: 'S1', kind: 'symptom', title: 'S1', createdAt: TS, updatedAt: TS },
-    { id: 'H2', kind: 'hypothesis', title: 'H2', status: 'invalidated', confidence: 10, createdAt: TS, updatedAt: TS },
-    { id: 'H3', kind: 'hypothesis', title: 'H3', status: 'inconclusive', confidence: 40, createdAt: TS, updatedAt: TS },
-    { id: 'H4', kind: 'hypothesis', title: 'H4', status: 'validated', confidence: 90, createdAt: TS, updatedAt: TS },
+    { id: 'H2', kind: 'hypothesis', title: 'H2', status: 'invalidated', createdAt: TS, updatedAt: TS },
+    { id: 'H3', kind: 'hypothesis', title: 'H3', status: 'inconclusive', createdAt: TS, updatedAt: TS },
+    { id: 'H4', kind: 'hypothesis', title: 'H4', status: 'validated', createdAt: TS, updatedAt: TS },
     { id: 'C1', kind: 'conclusion', title: 'C1', createdAt: TS, updatedAt: TS },
     { id: 'A1', kind: 'next_action', title: 'A1', status: 'pending', createdAt: TS, updatedAt: TS },
   ];

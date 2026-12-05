@@ -43,7 +43,6 @@ export interface StatusChangedPayload {
   hypothesisId: string;
   previousStatus: HypothesisStatus;
   status: HypothesisStatus;
-  confidence: number;
   summary?: string;
   /** Present only when the status change also replaced the verification details. */
   detail?: string;
