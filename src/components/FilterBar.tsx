@@ -192,7 +192,8 @@ function FilterPopover({ id, filter, stats, sessions, filtered, onFilterChange, 
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      // Ignore Escape that cancels an IME conversion, e.g. in the search box.
+      if (e.key === 'Escape' && !e.isComposing && e.keyCode !== 229) onClose();
     };
     const onPointerDown = (e: PointerEvent) => {
       const target = e.target;

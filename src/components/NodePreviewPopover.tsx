@@ -256,7 +256,8 @@ export function usePreviewController(openDelay: number = OPEN_DELAY_MS) {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close();
+      // Ignore Escape that cancels an IME conversion, e.g. in the search box.
+      if (e.key === 'Escape' && !e.isComposing && e.keyCode !== 229) close();
     };
     // A scroll or resize moves the anchor; closing is simpler and less jumpy than tracking it.
     // Scrolling inside a long popover is the exception.
