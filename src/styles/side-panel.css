@@ -1,0 +1,266 @@
+/* ── Side panel ─────────────────────────────────────────────────────────── */
+
+.side-panel {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: var(--right-panel-width, var(--right-panel-default-width));
+  min-height: 0;
+  min-width: 0;
+  background: var(--bg-panel);
+  border-left: 1px solid var(--line);
+  container: side-panel / inline-size;
+}
+
+.side-panel[hidden] {
+  display: none;
+}
+
+/* Canvas plus details panel; the panel docks to the right, bottom or top, or floats over the canvas. */
+.work-area {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.work-area.dock-bottom {
+  flex-direction: column;
+}
+
+.work-area.dock-top {
+  flex-direction: column-reverse;
+}
+
+.side-panel.dock-bottom,
+.side-panel.dock-top {
+  width: auto;
+  height: var(--panel-height);
+  border-left: 0;
+}
+
+.side-panel.dock-bottom {
+  border-top: 1px solid var(--line);
+}
+
+.side-panel.dock-top {
+  border-bottom: 1px solid var(--line);
+}
+
+/* Size comes from inline styles; the native grip in the bottom-right corner resizes it. */
+.side-panel.dock-float {
+  position: absolute;
+  z-index: 25;
+  overflow: hidden;
+  resize: both;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-pop);
+}
+
+.panel-tabs-row.is-draggable {
+  cursor: grab;
+}
+
+body.is-resizing-panel.is-resizing-rows,
+body.is-resizing-panel.is-resizing-rows * {
+  cursor: row-resize !important;
+}
+
+body.is-moving-panel,
+body.is-moving-panel * {
+  cursor: grabbing !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
+.panel-tabs-spacer {
+  flex: 1 1 auto;
+  align-self: stretch;
+  min-height: 36px;
+}
+
+.panel-dock-group {
+  display: flex;
+  flex: none;
+  gap: 1px;
+  margin-right: 4px;
+  padding: 2px;
+  background: var(--bg-hover);
+  border-radius: var(--radius-sm);
+}
+
+.panel-dock-btn {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  color: var(--text-3);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: color 120ms, background 120ms;
+}
+
+.panel-dock-btn:hover {
+  color: var(--text-0);
+}
+
+.panel-dock-btn.is-active {
+  color: var(--text-0);
+  background: var(--bg-panel);
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+/* Drag handle straddling the panel's left border; the visible rule appears on hover, focus and drag. */
+.panel-resize-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -4px;
+  z-index: 15;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+
+.panel-resize-handle.side-left {
+  left: auto;
+  right: -4px;
+}
+
+/* Panels docked above or below the canvas resize from their inner horizontal edge. */
+.panel-resize-handle.side-top,
+.panel-resize-handle.side-bottom {
+  top: -4px;
+  bottom: auto;
+  left: 0;
+  right: 0;
+  width: auto;
+  height: 8px;
+  cursor: row-resize;
+}
+
+.panel-resize-handle.side-top {
+  top: auto;
+  bottom: -4px;
+}
+
+.panel-resize-handle.side-top::after,
+.panel-resize-handle.side-bottom::after {
+  top: 3px;
+  bottom: auto;
+  left: 0;
+  right: 0;
+  width: auto;
+  height: 2px;
+}
+
+.panel-resize-handle::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 2px;
+  background: transparent;
+  transition: background 120ms;
+}
+
+.panel-resize-handle:hover::after,
+.panel-resize-handle.is-dragging::after {
+  background: var(--line-focus);
+}
+
+.panel-resize-handle:focus-visible::after {
+  background: var(--focus-ring);
+}
+
+.panel-tabs-row {
+  display: flex;
+  flex: none;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+}
+
+.panel-tabs-row .panel-tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+  border-bottom: 0;
+}
+
+.panel-collapse-btn {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  margin-right: 8px;
+  padding: 0;
+  color: var(--text-3);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: color 120ms, background 120ms;
+}
+
+.panel-collapse-btn:hover {
+  color: var(--text-0);
+  background: var(--bg-hover);
+}
+
+.panel-tabs {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  min-height: 44px;
+  padding: 0 12px 0 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.panel-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 100%;
+  padding: 0 10px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  transition: color 120ms;
+}
+
+.panel-tab:hover {
+  color: var(--text-1);
+}
+
+.panel-tab.is-active {
+  color: var(--text-0);
+  font-weight: 600;
+}
+
+.panel-tab.is-active::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--text-0);
+}
+
+.panel-body {
+  flex: 1 1 auto;
+  min-height: 0;
+}

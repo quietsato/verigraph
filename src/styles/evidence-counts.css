@@ -1,0 +1,54 @@
+/* ── Grounded evidence counts ───────────────────────────────────────────── */
+
+.evidence-counts {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: 0.8125rem;
+}
+
+.evidence-counts.is-empty {
+  color: var(--text-3);
+  font-weight: 500;
+}
+
+.evidence-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  min-height: 20px;
+  padding: 0 7px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--rel-text, var(--rel));
+  background: color-mix(in srgb, var(--rel) 9%, transparent);
+  border: 1px solid color-mix(in srgb, var(--rel) 30%, transparent);
+  border-radius: 999px;
+}
+
+.evidence-count.relation-refutes {
+  border-style: dashed;
+}
+
+.evidence-count-mark {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--rel);
+}
+
+.evidence-counts-hero {
+  gap: 6px;
+}
+
+.evidence-counts-hero .evidence-count {
+  min-height: 26px;
+  padding: 0 11px;
+  font-size: 0.90625rem;
+}
+
+.evidence-counts-hero.is-empty {
+  font-size: 0.875rem;
+}

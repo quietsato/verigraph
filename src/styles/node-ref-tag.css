@@ -1,0 +1,111 @@
+/* ── Node reference tags ────────────────────────────────────────────────── */
+
+/*
+ * A node link. Its color comes from `--ref-color` (link blue by default, the
+ * status or kind signal otherwise); background and border are derived from it
+ * so every tag reads as clickable. The inline variant is a `<span>`, a true
+ * inline box, so a titled tag wraps across lines like a hyperlink.
+ */
+.node-ref-tag {
+  --ref-color: var(--link);
+  display: inline;
+  margin: 0 1px;
+  padding: 0 4px;
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  font-weight: 600;
+  line-height: inherit;
+  color: var(--ref-color);
+  background: color-mix(in srgb, var(--ref-color) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ref-color) 38%, var(--line-strong));
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background 120ms, border-color 120ms;
+}
+
+.node-ref-tag.status-validated { --ref-color: var(--sig-emerald-text); }
+.node-ref-tag.status-investigating { --ref-color: var(--sig-sky-text); }
+.node-ref-tag.status-invalidated,
+.node-ref-tag.action-status-obsolete { --ref-color: var(--text-3); text-decoration: line-through; }
+.node-ref-tag.is-risk.status-validated { --ref-color: var(--sig-rose-text); --status-color: var(--sig-rose); --status-text: var(--sig-rose-text); }
+.node-ref-tag.kind-objective { --ref-color: var(--text-1); }
+.node-ref-tag.kind-conclusion { --ref-color: var(--sig-emerald-text); }
+.node-ref-tag.kind-conclusion.polarity-negative { --ref-color: var(--sig-rose-text); }
+.node-ref-tag.kind-next_action { --ref-color: var(--sig-violet-text); }
+.node-ref-tag.kind-next_action.action-status-obsolete { --ref-color: var(--text-3); }
+
+.node-ref-tag:hover {
+  background: color-mix(in srgb, var(--ref-color) 18%, transparent);
+  border-color: color-mix(in srgb, var(--ref-color) 65%, transparent);
+}
+
+.node-ref-tag:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.node-ref-tag.is-hidden {
+  border-style: dashed;
+  opacity: 0.75;
+}
+
+.node-ref-tag.is-missing {
+  cursor: default;
+  color: var(--text-3);
+  background: transparent;
+  border-color: transparent;
+}
+
+.node-ref-tag.variant-pill {
+  padding: 1px 7px;
+  font-size: 0.84375rem;
+}
+
+.node-ref-tag.variant-inline {
+  display: inline;
+  vertical-align: baseline;
+  padding: 0.5px 5px;
+  margin: 0 1px;
+  border-radius: var(--radius-sm);
+  line-height: inherit;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.node-ref-tag.has-title {
+  font-family: var(--font-sans);
+  font-weight: 500;
+  text-align: left;
+}
+
+/* Titled inline links wrap across lines; no vertical padding keeps a gap between the cloned boxes. */
+.node-ref-tag.variant-inline.has-title {
+  padding: 0 5px;
+}
+
+.node-ref-id {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  font-weight: 600;
+  color: var(--ref-color);
+  margin-right: 5px;
+}
+
+.node-ref-tag.has-title .node-ref-id {
+  white-space: nowrap;
+}
+
+.node-ref-tag.has-title .node-ref-title {
+  white-space: normal;
+  color: var(--text-0);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--ref-color) 45%, transparent);
+  text-underline-offset: 2px;
+}
+
+.node-ref-tag.has-title.status-invalidated .node-ref-title,
+.node-ref-tag.has-title.action-status-obsolete .node-ref-title {
+  color: var(--text-2);
+  text-decoration: line-through;
+}

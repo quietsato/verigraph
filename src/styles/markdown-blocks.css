@@ -1,0 +1,322 @@
+/* ── Markdown: code blocks with copy, images, lightbox ──────────────────── */
+
+:root {
+  --lightbox-backdrop: rgba(3, 6, 10, 0.86);
+}
+
+[data-theme='light'] {
+  --lightbox-backdrop: rgba(15, 23, 42, 0.72);
+}
+
+.md-summary .md-code {
+  position: relative;
+  min-width: 0;
+}
+
+.md-summary .md-code[data-lang] .md-code-block {
+  padding-top: 22px;
+}
+
+.md-code-toolbar {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  left: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.md-code-lang {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  color: var(--text-3);
+  text-transform: lowercase;
+}
+
+.md-code-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 20px;
+  margin-left: auto;
+  padding: 0 7px;
+  font-size: 0.78125rem;
+  color: var(--text-2);
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: auto;
+  transition: opacity 120ms, color 120ms, border-color 120ms;
+}
+
+.md-code:hover .md-code-copy,
+.md-code:focus-within .md-code-copy,
+.md-code-copy.is-copied {
+  opacity: 1;
+}
+
+.md-code-copy:hover {
+  color: var(--text-0);
+  border-color: var(--line-strong);
+}
+
+.md-code-copy:focus-visible {
+  outline: 1px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.md-code-copy.is-copied {
+  color: var(--sig-emerald-text);
+}
+
+@media (hover: none) {
+  .md-code-copy {
+    opacity: 1;
+  }
+}
+
+/* Line wrapping: the global default from Settings, or the block's own toggle. */
+.md-code.is-wrap .md-code-block {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.md-code.is-nowrap .md-code-block {
+  overflow-x: auto;
+  white-space: pre;
+  overflow-wrap: normal;
+}
+
+.md-code-wrap {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  min-height: 20px;
+  margin-left: auto;
+  padding: 0;
+  color: var(--text-3);
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: auto;
+  transition: opacity 120ms, color 120ms, border-color 120ms;
+}
+
+/* The wrap toggle takes the auto margin so both buttons sit together on the right. */
+.md-code-wrap + .md-code-copy {
+  margin-left: 0;
+}
+
+.md-code:hover .md-code-wrap,
+.md-code:focus-within .md-code-wrap {
+  opacity: 1;
+}
+
+.md-code-wrap:hover {
+  color: var(--text-0);
+  border-color: var(--line-strong);
+}
+
+.md-code-wrap[aria-pressed='true'] {
+  color: var(--text-0);
+  background: var(--bg-active);
+  border-color: var(--line-strong);
+}
+
+.md-code-wrap:focus-visible {
+  outline: 1px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+@media (hover: none) {
+  .md-code-wrap {
+    opacity: 1;
+  }
+}
+/* Per-block highlight toggle: sits left of the copy button and shares its look. */
+.md-code-highlight {
+  margin-left: auto;
+  padding: 0 5px;
+}
+
+.md-code-highlight + .md-code-wrap,
+.md-code-highlight + .md-code-copy {
+  margin-left: 0;
+}
+
+.md-code-highlight.is-on {
+  color: var(--sig-sky-text);
+}
+
+/* Syntax tokens: signal text colors are tuned per theme, so both themes keep their contrast. */
+.md-code-block .tok-comment { color: var(--text-3); font-style: italic; }
+.md-code-block .tok-string { color: var(--sig-emerald-text); }
+.md-code-block .tok-number { color: var(--sig-amber-text); }
+.md-code-block .tok-keyword { color: var(--sig-violet-text); }
+.md-code-block .tok-property { color: var(--sig-sky-text); }
+.md-code-block .tok-error { color: var(--sig-rose-text); font-weight: 600; }
+.md-code-block .tok-warn { color: var(--sig-amber-text); font-weight: 600; }
+
+.md-summary .md-figure {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  margin: 0;
+  min-width: 0;
+}
+
+.md-summary .md-figure figcaption {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--text-3);
+}
+
+.md-image-button {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0;
+  line-height: 0;
+  background: none;
+  border: 0;
+  border-radius: var(--radius);
+  cursor: zoom-in;
+  vertical-align: middle;
+}
+
+.md-image-button:focus-visible {
+  outline: 1px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.md-image {
+  display: block;
+  max-width: 100%;
+  max-height: 320px;
+  height: auto;
+  object-fit: contain;
+  background: var(--bg-recessed);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  transition: border-color 120ms;
+}
+
+.md-image-button:hover .md-image {
+  border-color: var(--line-strong);
+}
+
+.md-image.is-inline {
+  display: inline-block;
+  max-height: 1.6em;
+  vertical-align: middle;
+  border: 0;
+  background: none;
+}
+
+.md-image-fallback {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 2px 7px;
+  font-size: 0.84375rem;
+  color: var(--text-3);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-sm);
+  overflow-wrap: anywhere;
+}
+
+.md-image-fallback.is-block {
+  display: flex;
+  padding: 8px 10px;
+}
+
+.md-compact .md-compact-image {
+  color: var(--text-3);
+}
+
+.image-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px;
+  background: var(--lightbox-backdrop);
+  backdrop-filter: blur(2px);
+  cursor: zoom-out;
+  animation: lightbox-in 140ms ease-out;
+}
+
+.image-lightbox-figure {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  max-height: 100%;
+  margin: 0;
+}
+
+.image-lightbox-figure img {
+  max-width: min(1600px, 100%);
+  max-height: calc(100vh - 120px);
+  object-fit: contain;
+  background: var(--bg-raised);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-modal);
+}
+
+.image-lightbox-figure figcaption {
+  max-width: 720px;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  text-align: center;
+  color: #e2e8f0;
+}
+
+.image-lightbox-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  color: #e2e8f0;
+  background: rgba(15, 23, 42, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.image-lightbox-close:hover {
+  background: rgba(15, 23, 42, 0.85);
+}
+
+.image-lightbox-close:focus-visible {
+  outline: 1px solid rgba(226, 232, 240, 0.7);
+  outline-offset: 2px;
+}
+
+@keyframes lightbox-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .image-lightbox {
+    animation: none;
+  }
+}

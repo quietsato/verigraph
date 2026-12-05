@@ -1,0 +1,19 @@
+/* ── Agent-driven empty state ───────────────────────────────────────────── */
+
+.stream-empty-eyebrow svg {
+  vertical-align: -2px;
+}
+
+.stream-empty-snippet {
+  margin: 14px 0 0;
+  padding: 8px 10px;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  text-align: left;
+  white-space: pre;
+  overflow-x: auto;
+  color: var(--text-1);
+  background: var(--bg-recessed);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}

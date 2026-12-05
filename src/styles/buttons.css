@@ -1,0 +1,95 @@
+/* ── Buttons ────────────────────────────────────────────────────────────── */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+  padding: 0 9px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--text-1);
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 120ms, border-color 120ms, color 120ms;
+}
+
+.btn svg {
+  flex: none;
+  color: var(--text-2);
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  border-color: var(--line-strong);
+  color: var(--text-0);
+}
+
+.btn:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+/* Text-weight buttons that only take a surface on hover. */
+.btn-quiet {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-2);
+}
+
+.btn-quiet.is-active {
+  color: var(--text-0);
+  background: var(--bg-active);
+  border-color: var(--line);
+}
+
+.btn-icon {
+  width: 26px;
+  padding: 0;
+  justify-content: center;
+}
+
+.btn-ghost {
+  background: transparent;
+}
+
+/* The single primary action: neutral light on dark, no glow. */
+.btn-primary {
+  color: var(--primary-fg);
+  background: var(--primary-bg);
+  border-color: transparent;
+  font-weight: 600;
+}
+
+.btn-primary svg {
+  color: inherit;
+}
+
+.btn-primary:hover:not(:disabled) {
+  color: var(--primary-fg);
+  background: var(--primary-bg-hover);
+  border-color: transparent;
+}
+
+.icon-btn {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: var(--text-3);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.icon-btn:hover {
+  color: var(--text-0);
+  background: var(--bg-hover);
+  border-color: var(--line);
+}

@@ -1,0 +1,210 @@
+/* ── Light theme ────────────────────────────────────────────────────────── */
+
+/* Same monochrome-plus-signal hierarchy on paper: white elevated surfaces
+   over a cool grey canvas, slate type, and the deeper 600 signal shades so
+   emerald / sky / rose / amber keep their contrast on white. */
+[data-theme='light'] {
+  color-scheme: light;
+
+  --bg-canvas: #edf1f6;
+  --bg-panel: #ffffff;
+  --bg-raised: #f8fafc;
+  --bg-hover: #edf2f7;
+  --bg-recessed: #eff3f8;
+  --bg-active: #e2e8f0;
+  --bg-secondary: #f8fafc;
+
+  --line: rgba(15, 23, 42, 0.12);
+  --line-strong: rgba(15, 23, 42, 0.22);
+  --line-focus: rgba(15, 23, 42, 0.4);
+  --line-control: #8492a6;
+
+  --text-0: #0f172a;
+  --text-1: #1e293b;
+  --text-2: #3b4758;
+  --text-3: #526071;
+  --text-4: #768396;
+
+  --sig-emerald: #059669;
+  --sig-sky: #0284c7;
+  --sig-rose: #e11d48;
+  --sig-amber: #d97706;
+  --sig-violet: #7c3aed;
+  --sig-emerald-text: #047857;
+  --sig-sky-text: #0369a1;
+  --sig-rose-text: #be123c;
+  --sig-amber-text: #b45309;
+  --sig-violet-text: #6d28d9;
+  --sig-human: #ea580c;
+  --sig-human-text: #c2410c;
+  --sig-human-ink: #ffffff;
+
+  --link: #005fb8;
+  --link-hover: #004a8f;
+  --link-underline: color-mix(in srgb, var(--link) 65%, transparent);
+
+  --st-pending: #94a3b8;
+  --st-invalidated: #6e7d91;
+  --sev-low: #94a3b8;
+  --sev-medium: #64748b;
+  --rel-suggests: #64748b;
+  --rel-derives: #78879b;
+
+  --focus-ring: rgba(15, 23, 42, 0.45);
+
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.06), 0 2px 6px -1px rgba(15, 23, 42, 0.08);
+  --shadow-selected: 0 12px 26px -12px rgba(15, 23, 42, 0.24);
+  --shadow-pop: 0 1px 2px rgba(15, 23, 42, 0.06), 0 18px 44px -14px rgba(15, 23, 42, 0.24);
+  --shadow-dock: 0 1px 2px rgba(15, 23, 42, 0.06), 0 12px 32px -12px rgba(15, 23, 42, 0.26);
+  --shadow-modal: 0 1px 2px rgba(15, 23, 42, 0.05), 0 24px 60px -24px rgba(15, 23, 42, 0.28);
+  --shadow-validated: 0 1px 2px rgba(15, 23, 42, 0.04), 0 14px 30px -16px rgba(5, 150, 105, 0.32);
+  --shadow-investigating: 0 1px 2px rgba(15, 23, 42, 0.04), 0 14px 30px -16px rgba(2, 132, 199, 0.26);
+  --hyp-inset: 0 0 0 0 transparent;
+  --primary-bg: #0f172a;
+  --primary-bg-hover: #1e293b;
+  --primary-fg: #ffffff;
+  --line-related: rgba(15, 23, 42, 0.3);
+  --node-ring-neutral: rgba(15, 23, 42, 0.55);
+  --rail-quiet: #cbd5e1;
+  --seg-pending: #cbd5e1;
+  --seg-invalidated: #e2e8f0;
+  --tint: rgba(100, 116, 139, 0.09);
+  --tint-strong: rgba(100, 116, 139, 0.16);
+  --scrollbar: rgba(15, 23, 42, 0.18);
+  --flash: rgba(15, 23, 42, 0.05);
+  --text-strong: #0f172a;
+  --minimap-bg: #ffffff;
+}
+
+/* Controls sit on the white header and panels; a faint secondary surface keeps them legible. */
+[data-theme='light'] .btn,
+[data-theme='light'] .source-select select,
+[data-theme='light'] .chip.is-on,
+[data-theme='light'] .search-box {
+  background: var(--bg-secondary);
+}
+
+[data-theme='light'] .btn-primary {
+  background: var(--primary-bg);
+}
+
+[data-theme='light'] .btn-quiet,
+[data-theme='light'] .btn-ghost {
+  background: transparent;
+}
+
+[data-theme='light'] .filter-bar {
+  background: color-mix(in srgb, var(--bg-panel) 94%, transparent);
+}
+
+[data-theme='light'] .conclusion-card {
+  background: var(--bg-secondary);
+  box-shadow: var(--shadow-card);
+}
+
+[data-theme='light'] .dag-node.kind-symptom {
+  background: var(--bg-panel);
+}
+
+[data-theme='light'] .dag-node.kind-conclusion {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--sig-emerald) 7%, var(--bg-panel)) 0%, var(--bg-panel) 72%);
+}
+
+[data-theme='light'] .dag-node.kind-conclusion.polarity-negative {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--sig-rose) 7%, var(--bg-panel)) 0%, var(--bg-panel) 70%);
+}
+
+[data-theme='light'] .dag-node.kind-hypothesis.is-risk.status-validated {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--sig-rose) 7%, var(--bg-panel)) 0%, var(--bg-panel) 70%);
+}
+
+[data-theme='light'] .conclusion-card.is-risk.status-validated {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--sig-rose) 6%, var(--bg-secondary)), var(--bg-secondary));
+}
+
+[data-theme='light'] .dag-node.kind-next_action {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--sig-violet) 6%, var(--bg-panel)) 0%, var(--bg-panel) 72%);
+}
+
+[data-theme='light'] .dag-node.kind-next_action.action-status-finished {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--sig-violet) 11%, var(--bg-panel)) 0%, var(--bg-panel) 74%);
+}
+
+[data-theme='light'] .dag-node.kind-next_action.action-status-obsolete {
+  background: var(--bg-secondary);
+  opacity: 0.6;
+}
+
+[data-theme='light'] .dag-node.kind-evidence {
+  background: var(--bg-secondary);
+  box-shadow: none;
+}
+
+[data-theme='light'] .dag-node.kind-hypothesis.status-invalidated {
+  background: var(--bg-secondary);
+  opacity: 0.6;
+}
+
+[data-theme='light'] .attached-evidence {
+  background: var(--bg-secondary);
+}
+
+[data-theme='light'] .react-flow__controls,
+[data-theme='light'] .react-flow__minimap {
+  box-shadow: var(--shadow-card);
+}
+
+[data-theme='light'] .playback-dock {
+  background: color-mix(in srgb, var(--bg-panel) 88%, transparent);
+  border-color: var(--line);
+}
+
+[data-theme='light'] .node-preview.kind-evidence {
+  background: var(--bg-panel);
+}
+
+[data-theme='light'] .canvas-help {
+  background: var(--bg-panel);
+}
+
+[data-theme='light'] .lang-toggle,
+[data-theme='light'] .theme-toggle {
+  background: var(--bg-secondary);
+}
+
+[data-theme='light'] .lang-toggle button.is-on {
+  background: var(--bg-panel);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+[data-theme='light'] .ws-sidebar {
+  background: var(--bg-secondary);
+}
+
+[data-theme='light'] .ws-tree-inv {
+  background: var(--bg-panel);
+}
+
+[data-theme='light'] .ws-tree-inv.is-current {
+  background: var(--bg-panel);
+  box-shadow: inset 2px 0 0 var(--text-0), 0 0 0 1px var(--line), var(--shadow-card);
+}
+
+[data-theme='light'] .ws-tree-inv.is-current .ws-tree-inv-actions {
+  background: var(--bg-panel);
+}
+
+[data-theme='light'] .ws-tree-project-row:hover,
+[data-theme='light'] .ws-tree-inv:hover:not(.is-current),
+[data-theme='light'] .ws-tree-inv:hover:not(.is-current) .ws-tree-inv-actions {
+  background: var(--bg-active);
+}
+
+[data-theme='light'] .ws-create input {
+  background: var(--bg-panel);
+}
+
+[data-theme='light'] .panel-resize-handle:hover::after,
+[data-theme='light'] .panel-resize-handle.is-dragging::after {
+  background: var(--line-strong);
+}

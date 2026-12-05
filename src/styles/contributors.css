@@ -1,0 +1,64 @@
+/* ── Contributor attribution ────────────────────────────────────────────── */
+
+.actor-chip {
+  display: inline-block;
+  flex: none;
+  max-width: 160px;
+  padding: 0 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 0.78125rem;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--text-2);
+  background: var(--tint);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+
+.event-row .actor-chip {
+  max-width: 110px;
+  font-size: 0.75rem;
+  line-height: 1.2;
+}
+
+.contributor-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.actor-chip-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.actor-resume-copy,
+.ws-copy-ids {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  color: var(--text-2);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.actor-resume-copy:hover,
+.actor-resume-copy:focus-visible,
+.actor-resume-copy.is-copied,
+.ws-copy-ids:hover,
+.ws-copy-ids:focus-visible,
+.ws-copy-ids.is-copied {
+  color: var(--text-1);
+  border-color: var(--line);
+}
