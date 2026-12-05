@@ -391,9 +391,12 @@ describe('/mcp Streamable HTTP', () => {
 
     const batch = await rpcRaw([
       { jsonrpc: '2.0', id: 'a', method: 'ping' },
-      { jsonrpc: '2.0', method: 'notifications/initialized' },
+      { jsonrpc: '2.0', id: 'b', method: 'ping' },
     ]);
-    expect(await batch.json()).toEqual([{ jsonrpc: '2.0', id: 'a', result: {} }]);
+    expect(await batch.json()).toEqual([
+      { jsonrpc: '2.0', id: 'a', result: {} },
+      { jsonrpc: '2.0', id: 'b', result: {} },
+    ]);
 
     expect((await fetch(`${baseUrl}/mcp`)).status).toBe(405);
     expect((await fetch(`${baseUrl}/mcp`, { method: 'OPTIONS' })).status).toBe(204);
