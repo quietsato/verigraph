@@ -49,7 +49,6 @@ export function MemoInbox({
       <h3 className="panel-eyebrow">
         <NotebookPen className="icon-xs" />
         {t.memo.sectionTitle}
-        {memos.length > 0 && <span className="needs-review-count">{memos.length}</span>}
       </h3>
       {onAdd && (
         <form
@@ -85,6 +84,11 @@ export function MemoInbox({
       )}
       {memos.length > 0 && (
         <>
+          {/* The count sits on the pending list, so the tab's count reads as "waiting", not as a total. */}
+          <h4 className="panel-eyebrow memo-subtitle">
+            {t.memo.pendingTitle}
+            <span className="needs-review-count">{memos.length}</span>
+          </h4>
           <ol className="memo-list">
             {memos.map((memo) => (
               <MemoRow key={memo.id} memo={memo} formatTime={formatTime} {...(onWithdraw ? { onWithdraw } : {})} />

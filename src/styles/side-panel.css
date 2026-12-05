@@ -257,9 +257,14 @@ body.is-moving-panel * {
   flex: 1 1 auto;
   min-width: 0;
   border-bottom: 0;
-  /* With three tabs a narrow panel scrolls them sideways instead of breaking the labels. */
+  /* Three tabs fit the default 380px panel in English too; narrower panels scroll them instead of breaking the labels. */
+  padding: 0 2px 0 6px;
   overflow-x: auto;
   scrollbar-width: none;
+}
+
+.panel-tabs-row .panel-tab {
+  padding: 0 8px;
 }
 
 .panel-collapse-btn {

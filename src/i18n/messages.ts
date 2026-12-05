@@ -348,6 +348,7 @@ export interface Messages {
   events: {
     snapshot: (nodes: number, edges: number, version: number) => string;
     updated: string;
+    memoAdded: (memoId: string, firstLine: string) => string;
     memoResolved: (memoId: string, nodeIds: readonly string[]) => string;
     memoWithdrawn: (memoId: string) => string;
     memoDropped: (memoId: string, note: string) => string;
@@ -387,6 +388,7 @@ export interface Messages {
   };
   memo: {
     sectionTitle: string;
+    pendingTitle: string;
     label: string;
     placeholder: string;
     submit: string;
@@ -815,9 +817,10 @@ const en: Messages = {
   events: {
     snapshot: (nodes, edges, version) => `${nodes} nodes · ${edges} edges · v${version}`,
     updated: 'updated',
-    memoResolved: (memoId, nodeIds) => `${memoId} → ${nodeIds.join(', ')}`,
+    memoAdded: (memoId, firstLine) => `${memoId} sent · ${firstLine}`,
+    memoResolved: (memoId, nodeIds) => `${memoId} applied to ${nodeIds.join(', ')}`,
     memoWithdrawn: (memoId) => `${memoId} withdrawn`,
-    memoDropped: (memoId, note) => `${memoId} · ${note}`,
+    memoDropped: (memoId, note) => `${memoId} handled · ${note}`,
   },
   nodeRef: {
     jumpHint: 'Click to jump in graph',
@@ -857,14 +860,15 @@ const en: Messages = {
   },
   memo: {
     sectionTitle: 'Memos',
+    pendingTitle: 'Pending memos',
     label: 'Memo to the agent',
     placeholder: 'Anything: a hunch, something you noticed, a request. The agent decides where it belongs.',
     submit: 'Send memo',
     withdraw: 'Withdraw',
-    hint: "The agent applies each memo by updating or adding nodes, then moves it to Archived memos below. It also appears in those nodes' details.",
-    archiveTitle: 'Archived memos',
+    hint: 'The agent applies each memo by updating or adding nodes, then moves it to Applied memos below. It also appears in the details of those nodes.',
+    archiveTitle: 'Applied memos',
     archivedNote: (note) => `Agent: ${note}`,
-    archiveEmpty: 'No archived memos yet.',
+    archiveEmpty: 'No applied memos yet.',
     appliedTo: 'Applied to',
   },
   agentRequest: {
@@ -1270,9 +1274,10 @@ const ja: Messages = {
   events: {
     snapshot: (nodes, edges, version) => `${nodes} ノード · ${edges} エッジ · v${version}`,
     updated: '更新',
+    memoAdded: (memoId, firstLine) => `${memoId} を送信 · ${firstLine}`,
     memoResolved: (memoId, nodeIds) => `${memoId} を ${nodeIds.join('、')} に反映`,
     memoWithdrawn: (memoId) => `${memoId} を取り下げ`,
-    memoDropped: (memoId, note) => `${memoId} · ${note}`,
+    memoDropped: (memoId, note) => `${memoId} を処理 · ${note}`,
   },
   nodeRef: {
     jumpHint: 'クリックでグラフへ移動',
@@ -1312,6 +1317,7 @@ const ja: Messages = {
   },
   memo: {
     sectionTitle: 'メモ',
+    pendingTitle: '処理待ちのメモ',
     label: 'エージェントへのメモ',
     placeholder: '思いつき、気づいたこと、頼みたいことなど何でも。どこに反映するかはエージェントが決めます。',
     submit: 'メモを送る',

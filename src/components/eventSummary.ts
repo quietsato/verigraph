@@ -46,7 +46,7 @@ export function summarizeEvent(
       return { text: event.payload.edgeId };
     case 'memo_added': {
       const { memo } = event.payload;
-      return { text: `${memo.id} · ${firstLine(memo.text)}` };
+      return { text: t.events.memoAdded(memo.id, firstLine(memo.text)) };
     }
     case 'memo_resolved': {
       const { memoId, nodeIds, note, withdrawn } = event.payload;
