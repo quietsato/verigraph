@@ -122,6 +122,7 @@ export interface Messages {
     canvasHoverPreviewLabel: string;
     followLatestLabel: string;
     codeWrapLabel: string;
+    codeHighlightLabel: string;
     toggle: Record<'on' | 'off', string>;
   };
   /** Auto-follow of the most recently updated node, shared by the header and canvas toggles. */
@@ -277,6 +278,8 @@ export interface Messages {
     copied: string;
     copyCodeLabel: (lang: string) => string;
     wrapCode: string;
+    /** Stable accessible name of the per-block toggle; `aria-pressed` carries the on/off state. */
+    highlightCode: string;
     imagePlaceholder: (alt: string) => string;
     imageUntitled: string;
     zoomImage: string;
@@ -469,6 +472,7 @@ const en: Messages = {
     canvasHoverPreviewLabel: 'Card hover preview',
     followLatestLabel: 'Auto-focus latest updated node',
     codeWrapLabel: 'Wrap code blocks',
+    codeHighlightLabel: 'Code syntax highlighting',
     toggle: { off: 'Off', on: 'On' },
   },
   follow: {
@@ -645,6 +649,7 @@ const en: Messages = {
     copied: 'Copied',
     copyCodeLabel: (lang) => (lang ? `Copy ${lang} code` : 'Copy code'),
     wrapCode: 'Wrap long lines',
+    highlightCode: 'Syntax highlighting',
     imagePlaceholder: (alt) => `[Image: ${alt}]`,
     imageUntitled: 'untitled',
     zoomImage: 'Enlarge image',
@@ -829,6 +834,7 @@ const ja: Messages = {
     canvasHoverPreviewLabel: 'カードのホバープレビュー',
     followLatestLabel: '直近更新ノードへの自動フォーカス',
     codeWrapLabel: 'コードブロックの折り返し',
+    codeHighlightLabel: 'コードのシンタックスハイライト',
     toggle: { off: 'オフ', on: 'オン' },
   },
   follow: {
@@ -1005,6 +1011,7 @@ const ja: Messages = {
     copied: 'コピー済み',
     copyCodeLabel: (lang) => (lang ? `${lang} のコードをコピー` : 'コードをコピー'),
     wrapCode: '長い行を折り返す',
+    highlightCode: 'シンタックスハイライト',
     imagePlaceholder: (alt) => `[画像: ${alt}]`,
     imageUntitled: '無題',
     zoomImage: '画像を拡大表示',

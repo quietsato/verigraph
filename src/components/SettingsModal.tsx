@@ -30,10 +30,12 @@ interface SettingsModalProps {
   onCanvasHoverPreviewChange: (enabled: boolean) => void;
   followLatest: boolean;
   onFollowLatestChange: (enabled: boolean) => void;
+  codeHighlight: boolean;
+  onCodeHighlightChange: (enabled: boolean) => void;
   onClose: () => void;
 }
 
-/** Application settings: font size with a live preview, plus theme, language, graph direction, canvas hover preview, and auto-follow. */
+/** Application settings: font size with a live preview, plus theme, language, graph direction, canvas hover preview, auto-follow, and code highlighting. */
 export function SettingsModal({
   fontScale,
   onFontScaleChange,
@@ -43,6 +45,8 @@ export function SettingsModal({
   onCanvasHoverPreviewChange,
   followLatest,
   onFollowLatestChange,
+  codeHighlight,
+  onCodeHighlightChange,
   onClose,
 }: SettingsModalProps) {
   const { t, locale, setLocale } = useI18n();
@@ -200,6 +204,14 @@ export function SettingsModal({
           </SettingRow>
           <FollowLatestSettingRow enabled={followLatest} onChange={onFollowLatestChange} />
           <CodeWrapSettingRow />
+          <SettingRow label={s.codeHighlightLabel}>
+            <SegmentButton on={!codeHighlight} onClick={() => onCodeHighlightChange(false)}>
+              {s.toggle.off}
+            </SegmentButton>
+            <SegmentButton on={codeHighlight} onClick={() => onCodeHighlightChange(true)}>
+              {s.toggle.on}
+            </SegmentButton>
+          </SettingRow>
         </section>
       </div>
     </div>,

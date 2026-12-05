@@ -19,6 +19,7 @@ import { DagCanvas, type FocusRequest } from './components/DagCanvas';
 import { FilterBar } from './components/FilterBar';
 import { InspectorPanel, type SidePanelTab } from './components/InspectorPanel';
 import { NodeRefProvider } from './components/NodeRefContext';
+import { CodeHighlightContext } from './components/MarkdownSummary';
 import { PlaybackDock } from './components/PlaybackDock';
 import { SessionPresence } from './components/SessionPresence';
 import { SettingsModal } from './components/SettingsModal';
@@ -38,10 +39,12 @@ import {
   applyFontScale,
   clampFontScale,
   loadCanvasHoverPreview,
+  loadCodeHighlight,
   loadFollowLatest,
   loadFontScale,
   loadLayoutDirection,
   saveCanvasHoverPreview,
+  saveCodeHighlight,
   saveFollowLatest,
   saveFontScale,
   saveLayoutDirection,
@@ -111,6 +114,12 @@ function Workbench() {
   const setCanvasHoverPreview = useCallback((next: boolean) => {
     setCanvasHoverPreviewState(next);
     saveCanvasHoverPreview(next);
+  }, []);
+  // Default for every code block; a block's own toggle overrides it locally without saving.
+  const [codeHighlight, setCodeHighlightState] = useState<boolean>(() => loadCodeHighlight());
+  const setCodeHighlight = useCallback((next: boolean) => {
+    setCodeHighlightState(next);
+    saveCodeHighlight(next);
   }, []);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const closeSettings = useCallback(() => setSettingsOpen(false), []);
@@ -409,6 +418,7 @@ function Workbench() {
         </button>
       </header>
 
+      <CodeHighlightContext value={codeHighlight}>
       <NodeRefProvider graph={displayGraph} visibleIds={visibleIds} jumpTo={jumpToNode}>
         <main className="app-main">
           {live && (
@@ -497,6 +507,7 @@ function Workbench() {
           />
         </main>
       </NodeRefProvider>
+      </CodeHighlightContext>
 
       {settingsOpen && (
         <SettingsModal
@@ -508,6 +519,8 @@ function Workbench() {
           onCanvasHoverPreviewChange={setCanvasHoverPreview}
           followLatest={followLatest}
           onFollowLatestChange={setFollowLatest}
+          codeHighlight={codeHighlight}
+          onCodeHighlightChange={setCodeHighlight}
           onClose={closeSettings}
         />
       )}

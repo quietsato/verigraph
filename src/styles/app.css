@@ -5546,6 +5546,29 @@ body.is-resizing-panel .ws-sidebar {
     opacity: 1;
   }
 }
+/* Per-block highlight toggle: sits left of the copy button and shares its look. */
+.md-code-highlight {
+  margin-left: auto;
+  padding: 0 5px;
+}
+
+.md-code-highlight + .md-code-wrap,
+.md-code-highlight + .md-code-copy {
+  margin-left: 0;
+}
+
+.md-code-highlight.is-on {
+  color: var(--sig-sky-text);
+}
+
+/* Syntax tokens: signal text colors are tuned per theme, so both themes keep their contrast. */
+.md-code-block .tok-comment { color: var(--text-3); font-style: italic; }
+.md-code-block .tok-string { color: var(--sig-emerald-text); }
+.md-code-block .tok-number { color: var(--sig-amber-text); }
+.md-code-block .tok-keyword { color: var(--sig-violet-text); }
+.md-code-block .tok-property { color: var(--sig-sky-text); }
+.md-code-block .tok-error { color: var(--sig-rose-text); font-weight: 600; }
+.md-code-block .tok-warn { color: var(--sig-amber-text); font-weight: 600; }
 
 .md-summary .md-figure {
   display: flex;
