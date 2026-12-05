@@ -494,7 +494,7 @@ export class WorkspaceRegistry {
               restore: {
                 graph: restore.graph,
                 seq: restore.seq,
-                // Older saves lack the playback position: treat a non-empty
+                // When playback position is omitted, treat a non-empty
                 // graph as fully played so steps never re-add existing nodes.
                 completedSteps:
                   restore.completedSteps ?? (Object.keys(restore.graph.nodes).length > 0 ? Number.MAX_SAFE_INTEGER : 0),

@@ -5,7 +5,7 @@ export async function requestJson<T>(path: string, init?: RequestInit): Promise<
   if (!res.ok) {
     let message = `${res.status} ${res.statusText}`;
     try {
-      // Legacy routes answer `{ error: string }`, workspace routes `{ error: { code, message } }`.
+      // Default scenario routes answer `{ error: string }`, workspace routes `{ error: { code, message } }`.
       const body = (await res.json()) as { error?: string | { message?: string } };
       if (typeof body.error === 'string') message = body.error;
       else if (body.error?.message) message = body.error.message;

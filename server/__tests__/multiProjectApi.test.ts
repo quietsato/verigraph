@@ -353,7 +353,7 @@ describe('multi-session collaboration over MCP', () => {
     const e1 = (await b.call('verigraph_add_evidence', { title: 'PSP p99 = 30s', evaluations: [{ hypothesisId: 'H1', relation: 'supports' }] })).structuredContent.node;
     expect(e1).toMatchObject({ id: 'E1', createdBy: { sessionId: b.sessionId, label: 'agent-b' } });
 
-    const graph = (await b.call('verigraph_get_graph')).structuredContent.graph as HypothesisGraph;
+    const graph = (await b.call('verigraph_get_graph', { view: 'full' })).structuredContent.graph as HypothesisGraph;
     expect(graph.nodes.S1!.createdBy?.sessionId).toBe(a.sessionId);
     expect(graph.nodes.E1!.createdBy?.sessionId).toBe(b.sessionId);
     expect(graph.edges['E1-supports-H1']?.createdBy?.sessionId).toBe(b.sessionId);
@@ -383,11 +383,16 @@ describe('multi-session collaboration over MCP', () => {
     const elsewhere = await b.call('verigraph_add_symptom', { title: 'demo write', projectId: 'demo', investigationId: 'inc-4127' });
     expect(elsewhere.isError).toBeUndefined();
     expect(server.registry.getDefaultInvestigation().store.getNode('S1')?.title).toBe('demo write');
-    const viaHeader = await b.call('verigraph_get_graph', {}, { 'X-Verigraph-Project': 'demo', 'X-Verigraph-Investigation': 'inc-4127' });
+    const viaHeader = await b.call('verigraph_get_graph', { view: 'full' }, { 'X-Verigraph-Project': 'demo', 'X-Verigraph-Investigation': 'inc-4127' });
     expect(Object.keys(viaHeader.structuredContent.graph.nodes)).toEqual(['S1']);
+    const nodesOverride = await b.call('verigraph_get_nodes', { ids: ['S1'], projectId: 'demo', investigationId: 'inc-4127' });
+    expect(nodesOverride.isError).toBeUndefined();
+    expect(nodesOverride.structuredContent.nodes).toMatchObject([{ id: 'S1', title: 'demo write' }]);
+    const nodesBound = await b.call('verigraph_get_nodes', { ids: ['S1'] });
+    expect(nodesBound.structuredContent.nodes).toMatchObject([{ id: 'S1', title: '5xx on /pay' }]);
     const notFound = errorOf(await b.call('verigraph_get_graph', { projectId: 'checkout', investigationId: 'nope' }));
     expect(notFound.code).toBe('NOT_FOUND');
-    const projectOnly = await b.call('verigraph_get_graph', { projectId: 'checkout' });
+    const projectOnly = await b.call('verigraph_get_graph', { projectId: 'checkout', view: 'full' });
     expect(projectOnly.structuredContent.graph.nodes).toHaveProperty('E1');
 
     // With consent, force wins.
@@ -407,15 +412,21 @@ describe('multi-session collaboration over MCP', () => {
     expect(missing.code).toBe('NOT_FOUND');
   });
 
-  it('advertises 16 tools with target, version and force arguments and no transport tools', async () => {
+  it('advertises 17 tools with target, version and force arguments and no transport tools', async () => {
     const { baseUrl } = await setup();
     const res = await fetch(`${baseUrl}/mcp`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
     });
-    const { tools } = ((await res.json()) as { result: { tools: Array<{ name: string; inputSchema: Json }> } }).result;
-    expect(tools).toHaveLength(16);
+    const { tools } = ((await res.json()) as {
+      result: { tools: Array<{ name: string; inputSchema: Json; annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean } }> };
+    }).result;
+    expect(tools).toHaveLength(17);
+    expect(tools.find((t) => t.name === 'verigraph_get_nodes')?.annotations).toEqual({
+      readOnlyHint: true,
+      destructiveHint: false,
+    });
     for (const tool of tools) expect(tool.name).not.toMatch(/sse|stream|broadcast|scenario|playback|client|connection/i);
     const byName = new Map(tools.map((t) => [t.name, t.inputSchema]));
     for (const name of [...byName.keys()].filter((n) => !/list_|open_|upload_image/.test(n))) {
@@ -436,7 +447,7 @@ describe('multi-session collaboration over MCP', () => {
     }
     expect(byName.get('verigraph_reset_graph')!.properties.force).toMatchObject({ type: 'boolean' });
     expect(byName.get('verigraph_open_investigation')!.required).toEqual(['projectId']);
-    expect(byName.get('verigraph_add_hypothesis')!.properties.confidence.description).toMatch(/leave it out/i);
+    expect(byName.get('verigraph_add_hypothesis')!.properties.confidence.description).toBe('Confidence score (0-100).');
   });
 
   it('accepts a client-chosen Mcp-Session-Id and adopts unknown ones', async () => {

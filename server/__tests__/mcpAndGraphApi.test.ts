@@ -298,7 +298,9 @@ describe('/mcp Streamable HTTP', () => {
 
     expect((await rpc('ping')).result).toEqual({});
 
-    const { tools } = (await rpc('tools/list')).result as { tools: Array<{ name: string; inputSchema: { type: string } }> };
+    const { tools } = (await rpc('tools/list')).result as {
+      tools: Array<{ name: string; inputSchema: { type: string }; annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean } }>;
+    };
     expect(tools.map((t) => t.name).sort()).toEqual(
       [
         'verigraph_add_conclusion',
@@ -308,6 +310,7 @@ describe('/mcp Streamable HTTP', () => {
         'verigraph_add_symptom',
         'verigraph_clear_stale',
         'verigraph_get_graph',
+        'verigraph_get_nodes',
         'verigraph_link_nodes',
         'verigraph_list_investigations',
         'verigraph_list_projects',
@@ -319,6 +322,10 @@ describe('/mcp Streamable HTTP', () => {
         'verigraph_upload_image',
       ].sort(),
     );
+    expect(tools.find((t) => t.name === 'verigraph_get_nodes')?.annotations).toEqual({
+      readOnlyHint: true,
+      destructiveHint: false,
+    });
     for (const tool of tools) {
       expect(tool.inputSchema.type).toBe('object');
       expect(tool.name).not.toMatch(/sse|stream|broadcast|scenario|playback|client|connection/i);
@@ -358,7 +365,7 @@ describe('/mcp Streamable HTTP', () => {
     const unlink = await callTool('verigraph_unlink_nodes', { edgeId: 'H1-derives-H2' });
     expect(unlink.structuredContent).toMatchObject({ edgeId: 'H1-derives-H2', staleNodes: [{ id: 'H2' }] });
 
-    const got = await callTool('verigraph_get_graph');
+    const got = await callTool('verigraph_get_graph', { view: 'full' });
     expect(Object.keys(got.structuredContent.graph.nodes)).toHaveLength(4);
     await callTool('verigraph_reset_graph');
 
@@ -404,7 +411,7 @@ describe('scripts', () => {
     const replies = out.stdout.trim().split('\n').map((l) => JSON.parse(l));
     expect(replies.map((r) => r.id)).toEqual([1, 2, 3]);
     expect(replies[0].result.protocolVersion).toBe('2024-11-05');
-    expect(replies[1].result.tools).toHaveLength(16);
+    expect(replies[1].result.tools).toHaveLength(17);
     expect(replies[2].result.structuredContent.node).toMatchObject({ id: 'S1', title: 'from stdio' });
   });
 
@@ -917,6 +924,7 @@ describe('stale propagation over REST, MCP and CLI', () => {
       },
       { id: 'A1', kind: 'next_action', title: 'Ship fix PR', stale: expect.objectContaining({ fromNodeIds: ['H2'] }) },
     ]);
+    expect(content.guidance).toContain('verigraph_get_nodes');
     expect(content.guidance).toContain('verigraph_clear_stale');
     expect(content.guidance).toContain('verigraph_update_hypothesis_status');
 
@@ -1019,5 +1027,295 @@ describe('stale propagation over REST, MCP and CLI', () => {
     const missingId = await runScript('verigraph-cli.mjs', ['clear-stale'], { VERIGRAPH_URL: baseUrl });
     expect(missingId.code).toBe(64);
     expect(missingId.stderr).toContain('--id is required');
+  });
+});
+
+describe('graph outline and verigraph_get_nodes', () => {
+  it('returns outline by default, omits empty/legacy fields, and preserves full view and HTTP GET /api/graph', async () => {
+    const { api, callTool } = await setup();
+
+    // Populate every node kind with both minimal and populated variants.
+    await callTool('verigraph_add_symptom', { id: 'S1', title: 'Minimal symptom' });
+    await callTool('verigraph_add_symptom', {
+      id: 'S2',
+      title: 'High latency',
+      severity: 'high',
+      source: 'Grafana',
+      summary: 'p99 spiked',
+      detail: '```promql\nup\n```',
+      references: [{ title: 'Dashboard', url: 'https://grafana.example.com/d/1' }],
+    });
+    await callTool('verigraph_add_hypothesis', {
+      id: 'H2',
+      title: 'Auth bypass risk',
+      status: 'investigating',
+      confidence: 80,
+      risk: true,
+      summary: 'Checking middleware',
+      links: [{ fromNodeId: 'S2', relation: 'suggests', label: 'primary' }],
+    });
+    await callTool('verigraph_add_hypothesis', {
+      id: 'H10',
+      title: 'Non-risk hypothesis',
+      risk: false,
+      query: 'SELECT 1',
+      links: [{ fromNodeId: 'S1', relation: 'suggests' }],
+    });
+    await callTool('verigraph_add_evidence', {
+      id: 'E1',
+      title: 'Trace log',
+      source: 'Tempo',
+      detail: 'trace output',
+      references: [
+        { title: 'Trace', url: 'https://tempo.example.com/1' },
+        { title: 'Runbook', url: 'https://wiki.example.com/rb' },
+      ],
+      evaluations: [{ targetId: 'H2', relation: 'supports' }],
+    });
+    await callTool('verigraph_add_conclusion', {
+      id: 'C1',
+      title: 'Minimal conclusion',
+      links: [{ fromNodeId: 'H2' }],
+    });
+    await callTool('verigraph_add_conclusion', {
+      id: 'C2',
+      title: 'Block release',
+      polarity: 'negative',
+      links: [{ fromNodeId: 'H2', label: 'blocker' }],
+    });
+    await callTool('verigraph_add_next_action', {
+      id: 'A1',
+      title: 'Minimal action',
+      links: [{ fromNodeId: 'C1' }],
+    });
+    await callTool('verigraph_add_next_action', {
+      id: 'A2',
+      title: 'Patch middleware',
+      status: 'in_progress',
+      links: [{ fromNodeId: 'C2', label: 'urgent' }],
+    });
+    // Mark C1/C2/A1/A2 stale by revising H2.
+    await callTool('verigraph_update_node', { id: 'H2', summary: 'Updated premise' });
+
+    const outlineRes = await callTool('verigraph_get_graph');
+    expect(outlineRes.isError).toBeUndefined();
+    const outline = outlineRes.structuredContent;
+    expect(outline.view).toBe('outline');
+    expect(outline).not.toHaveProperty('graph');
+    expect(typeof outline.version).toBe('number');
+    expect(typeof outline.seq).toBe('number');
+
+    // Numeric-aware id order (H2 before H10).
+    expect(outline.nodes.map((n: { id: string }) => n.id)).toEqual(['A1', 'A2', 'C1', 'C2', 'E1', 'H2', 'H10', 'S1', 'S2']);
+
+    expect(outline.nodes).toEqual([
+      { id: 'A1', kind: 'next_action', title: 'Minimal action', stale: true },
+      { id: 'A2', kind: 'next_action', title: 'Patch middleware', status: 'in_progress', stale: true },
+      { id: 'C1', kind: 'conclusion', title: 'Minimal conclusion', stale: true },
+      { id: 'C2', kind: 'conclusion', title: 'Block release', polarity: 'negative', stale: true },
+      { id: 'E1', kind: 'evidence', title: 'Trace log', source: 'Tempo', hasDetail: true, refCount: 2 },
+      { id: 'H2', kind: 'hypothesis', title: 'Auth bypass risk', status: 'investigating', risk: true },
+      { id: 'H10', kind: 'hypothesis', title: 'Non-risk hypothesis', status: 'pending', hasDetail: true },
+      { id: 'S1', kind: 'symptom', title: 'Minimal symptom' },
+      { id: 'S2', kind: 'symptom', title: 'High latency', severity: 'high', source: 'Grafana', hasDetail: true, refCount: 1 },
+    ]);
+
+    for (const node of outline.nodes) {
+      expect(node).not.toHaveProperty('confidence');
+      expect(node).not.toHaveProperty('summary');
+      expect(node).not.toHaveProperty('detail');
+      expect(node).not.toHaveProperty('references');
+      expect(node).not.toHaveProperty('createdAt');
+    }
+
+    // Edges include id and optional label (omitted when unset; no createdAt).
+    expect(outline.edges).toEqual(
+      expect.arrayContaining([
+        { id: 'S2-suggests-H2', source: 'S2', relation: 'suggests', target: 'H2', label: 'primary' },
+        { id: 'S1-suggests-H10', source: 'S1', relation: 'suggests', target: 'H10' },
+        { id: 'H2-concludes-C2', source: 'H2', relation: 'concludes', target: 'C2', label: 'blocker' },
+      ]),
+    );
+    const unlabeled = outline.edges.find((e: { id: string }) => e.id === 'S1-suggests-H10');
+    expect(unlabeled).not.toHaveProperty('label');
+    expect(unlabeled).not.toHaveProperty('createdAt');
+
+    expect(outline.staleNodes.map((n: { id: string }) => n.id)).toEqual(['A1', 'A2', 'C1', 'C2']);
+    expect(outline.guidance).toContain('verigraph_get_nodes');
+
+    // Explicit view: "outline" matches default.
+    const explicitOutline = await callTool('verigraph_get_graph', { view: 'outline' });
+    expect(explicitOutline.structuredContent).toEqual(outline);
+
+    // view: "full" returns the full graph payload without view field.
+    const fullRes = await callTool('verigraph_get_graph', { view: 'full' });
+    const full = fullRes.structuredContent;
+    expect(full).not.toHaveProperty('view');
+    expect(full.version).toBe(outline.version);
+    expect(full.seq).toBe(outline.seq);
+    expect(full.graph.nodes.S2).toMatchObject({
+      id: 'S2',
+      summary: 'p99 spiked',
+      detail: '```promql\nup\n```',
+      references: [{ title: 'Dashboard', url: 'https://grafana.example.com/d/1' }],
+    });
+    expect(full.graph.nodes.H2.confidence).toBe(80);
+    expect(full.graph.edges['S2-suggests-H2']).toMatchObject({ id: 'S2-suggests-H2', label: 'primary' });
+
+    // HTTP GET /api/graph keeps returning the full graph.
+    const httpGraph = await api<{ graph: HypothesisGraph; version: number; seq: number }>('GET', '');
+    expect(httpGraph.status).toBe(200);
+    expect(httpGraph.body).not.toHaveProperty('view');
+    expect(httpGraph.body.graph.nodes.S2?.detail).toBe('```promql\nup\n```');
+    expect(httpGraph.body.graph.nodes.H2).toMatchObject({ confidence: 80, summary: 'Updated premise' });
+  });
+
+  it('verigraph_get_nodes preserves order, deduplicates ids and incident edges, and reports missingIds', async () => {
+    const { callTool } = await setup();
+    await callTool('verigraph_add_symptom', { id: 'S1', title: 'Error burst', summary: '5xx > 10%' });
+    await callTool('verigraph_add_symptom', { id: 'S2', title: 'Unrelated symptom' });
+    await callTool('verigraph_add_hypothesis', {
+      id: 'H1',
+      title: 'Pool leak',
+      detail: '```sql\nSELECT count(*) FROM pg_stat_activity;\n```',
+      links: [{ fromNodeId: 'S1', relation: 'suggests', label: 'causes' }],
+    });
+    await callTool('verigraph_add_hypothesis', {
+      id: 'H2',
+      title: 'Unrelated hypothesis',
+      links: [{ fromNodeId: 'S2', relation: 'suggests' }],
+    });
+    await callTool('verigraph_add_evidence', {
+      id: 'E1',
+      title: 'Connections maxed',
+      evaluations: [{ targetId: 'H1', relation: 'supports' }],
+    });
+
+    // Order preserved, duplicate ids deduplicated, shared edge S1->H1 returned once, unrelated S2->H2 excluded.
+    const partial = await callTool('verigraph_get_nodes', {
+      ids: ['H1', 'MISSING_1', 'S1', 'H1', 'MISSING_1', 'MISSING_2'],
+    });
+    expect(partial.isError).toBeUndefined();
+    const res = partial.structuredContent;
+    expect(typeof res.version).toBe('number');
+    expect(res.nodes.map((n: { id: string }) => n.id)).toEqual(['H1', 'S1']);
+    expect(res.nodes[0]).toMatchObject({
+      id: 'H1',
+      detail: '```sql\nSELECT count(*) FROM pg_stat_activity;\n```',
+    });
+    expect(res.nodes[1]).toMatchObject({ id: 'S1', summary: '5xx > 10%' });
+    expect(res.edges).toEqual([
+      { id: 'E1-supports-H1', source: 'E1', relation: 'supports', target: 'H1' },
+      { id: 'S1-suggests-H1', source: 'S1', relation: 'suggests', target: 'H1', label: 'causes' },
+    ]);
+    expect(res.missingIds).toEqual(['MISSING_1', 'MISSING_2']);
+
+    // When all ids exist, missingIds is omitted.
+    const foundAll = await callTool('verigraph_get_nodes', { ids: ['E1'] });
+    expect(foundAll.structuredContent).not.toHaveProperty('missingIds');
+    expect(foundAll.structuredContent.nodes.map((n: { id: string }) => n.id)).toEqual(['E1']);
+    expect(foundAll.structuredContent.edges).toEqual([
+      { id: 'E1-supports-H1', source: 'E1', relation: 'supports', target: 'H1' },
+    ]);
+
+    // When no ids exist, succeeds with empty nodes/edges and missingIds.
+    const foundNone = await callTool('verigraph_get_nodes', { ids: ['NOPE'] });
+    expect(foundNone.isError).toBeUndefined();
+    expect(foundNone.structuredContent).toEqual({
+      version: res.version,
+      nodes: [],
+      edges: [],
+      missingIds: ['NOPE'],
+    });
+
+    // Empty ids array is rejected.
+    const emptyIds = await callTool('verigraph_get_nodes', { ids: [] });
+    expect(emptyIds.isError).toBe(true);
+    expect(JSON.parse(emptyIds.content[0].text).error.code).toBe('INVALID_REQUEST');
+  });
+
+  it('returns the post-write version from every write tool so callers can chain expectedVersion', async () => {
+    const { api, callTool, runtime } = await setup();
+    const store = runtime.controller.store;
+
+    const s1 = await callTool('verigraph_add_symptom', { id: 'S1', title: 'Error burst' });
+    expect(s1.structuredContent.version).toBe(store.version);
+
+    const h1 = await callTool('verigraph_add_hypothesis', {
+      id: 'H1',
+      title: 'Pool exhausted',
+      links: [{ fromNodeId: 'S1', relation: 'suggests' }],
+    });
+    expect(h1.structuredContent.version).toBe(store.version);
+    expect(h1.structuredContent.version).toBeGreaterThan(s1.structuredContent.version);
+
+    const h2 = await callTool('verigraph_add_hypothesis', {
+      id: 'H2',
+      title: 'Retry leak',
+      links: [{ fromNodeId: 'S1', relation: 'suggests' }],
+    });
+    expect(h2.structuredContent.version).toBe(store.version);
+
+    const e1 = await callTool('verigraph_add_evidence', {
+      id: 'E1',
+      title: 'Wait p99 = 3.8s',
+      evaluations: [{ targetId: 'H1', relation: 'supports' }],
+    });
+    expect(e1.structuredContent.version).toBe(store.version);
+
+    // Chain expectedVersion directly from each previous write without calling verigraph_get_graph.
+    const status = await callTool('verigraph_update_hypothesis_status', {
+      id: 'H1',
+      status: 'validated',
+      expectedVersion: e1.structuredContent.version,
+    });
+    expect(status.isError).toBeUndefined();
+    expect(status.structuredContent.version).toBe(store.version);
+
+    const updated = await callTool('verigraph_update_node', {
+      id: 'S1',
+      severity: 'high',
+      expectedVersion: status.structuredContent.version,
+    });
+    expect(updated.isError).toBeUndefined();
+    expect(updated.structuredContent.version).toBe(store.version);
+
+    // Assessment-only branch of verigraph_update_node (hypothesis + confidence).
+    const assessed = await callTool('verigraph_update_node', {
+      id: 'H2',
+      confidence: 70,
+      summary: 'Assessing retry path',
+      expectedVersion: updated.structuredContent.version,
+    });
+    expect(assessed.isError).toBeUndefined();
+    expect(assessed.structuredContent.version).toBe(store.version);
+
+    const linked = await callTool('verigraph_link_nodes', {
+      source: 'H1',
+      target: 'H2',
+      relation: 'derives',
+      expectedVersion: assessed.structuredContent.version,
+    });
+    expect(linked.isError).toBeUndefined();
+    expect(linked.structuredContent.edge.id).toBe('H1-derives-H2');
+    expect(linked.structuredContent.version).toBe(store.version);
+
+    const unlinked = await callTool('verigraph_unlink_nodes', {
+      edgeId: 'H1-derives-H2',
+      expectedVersion: linked.structuredContent.version,
+    });
+    expect(unlinked.isError).toBeUndefined();
+    expect(unlinked.structuredContent.edgeId).toBe('H1-derives-H2');
+    expect(unlinked.structuredContent.version).toBe(store.version);
+
+    // HTTP write responses share the same operation and also return version.
+    const httpAdded = await api<{ node: GraphNode; version: number }>('POST', '/symptoms', { title: 'HTTP symptom' });
+    expect(httpAdded.status).toBe(201);
+    expect(httpAdded.body.version).toBe(store.version);
+
+    const reset = await callTool('verigraph_reset_graph');
+    expect(reset.isError).toBeUndefined();
+    expect(reset.structuredContent.graph).toMatchObject({ nodes: {}, edges: {} });
+    expect(reset.structuredContent.version).toBe(store.version);
   });
 });

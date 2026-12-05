@@ -4,11 +4,9 @@ import type { GraphNode } from '../domain/types';
  * Builds the Markdown shown in a node's unified "Verification details"
  * section. Pure: no React, no I/O.
  *
- * `detail` is the primary field. Older and demo nodes only carry the legacy
- * `query` / `snippet` fields; those are turned into headed fenced code blocks
- * so they render inside the same Markdown view. A legacy field already
- * contained in `detail` (e.g. after the user saved the composed text once) is
- * not repeated.
+ * Combines `detail` with `query` and `snippet` (turned into headed fenced
+ * code blocks) so they render inside the same Markdown view. Any `query` or
+ * `snippet` already contained in `detail` is not repeated.
  */
 
 export interface VerificationDetailLabels {

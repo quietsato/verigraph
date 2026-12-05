@@ -85,7 +85,7 @@ export function decodeHeaderText(value: string): string {
  * Actor attributed to a REST write: `X-Verigraph-Session` (or `?session=`)
  * and `X-Verigraph-Actor` (or `?actor=`). A label alone doubles as the
  * session id. Undefined when neither is sent, so the write stays
- * unattributed as before.
+ * unattributed.
  */
 export function readActor(req: IncomingMessage): ActorMeta | undefined {
   const sessionId = readHeader(req, 'x-verigraph-session') ?? readQuery(req, 'session');
