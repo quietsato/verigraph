@@ -7437,3 +7437,15 @@ body.is-resizing-panel .ws-sidebar {
 @media (prefers-reduced-motion: reduce) {
   .dag-node-change.is-latest { opacity: 1; }
 }
+
+/* A node the user wrote in the UI: a quiet person mark before the pills. */
+.by-human-mark {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-2);
+}
+
+.inspector-hero > .agent-request-form,
+.inspector-hero > .objective-add {
+  margin-top: 10px;
+}

@@ -20,7 +20,8 @@ export async function requestJson<T>(path: string, init?: RequestInit): Promise<
 export function sendJson<T>(method: 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> {
   return requestJson<T>(path, {
     method,
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    // Every write from the UI is the user's own; the server attributes it to the human.
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-Verigraph-Human': '1' },
     ...(method === 'DELETE' && body === undefined ? {} : { body: JSON.stringify(body ?? {}) }),
   });
 }

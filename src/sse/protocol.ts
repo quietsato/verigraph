@@ -100,6 +100,12 @@ export const workspacePaths = {
   /** `POST` target recording that the human did what the node was waiting for. */
   graphNodeResolveHuman: (projectId: string, investigationId: string, nodeId: string): string =>
     `${workspacePaths.graphNode(projectId, investigationId, nodeId)}/resolve-human`,
+  /** `POST` target asking an agent to act on the node (the user's side of `request-human`). */
+  graphNodeRequestAgent: (projectId: string, investigationId: string, nodeId: string): string =>
+    `${workspacePaths.graphNode(projectId, investigationId, nodeId)}/request-agent`,
+  /** `POST` target clearing the user's request once handled or withdrawn. */
+  graphNodeResolveAgent: (projectId: string, investigationId: string, nodeId: string): string =>
+    `${workspacePaths.graphNode(projectId, investigationId, nodeId)}/resolve-agent`,
   scenario: (projectId: string, investigationId: string, action: ScenarioAction): string =>
     `${workspacePaths.investigation(projectId, investigationId)}/scenario/${action}`,
 } as const;

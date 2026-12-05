@@ -15,8 +15,17 @@ export interface ActorMeta {
   sessionId: string;
   /** Human-readable name such as `claude-db` or `agy-app`. */
   label?: string;
+  /** `'human'` when a person wrote from the UI; absent for agent sessions. */
+  kind?: 'human';
   /** The client conversation that made the change, when the client revealed it. */
   resume?: ClientResume;
+}
+
+/** Actor stamped on writes the user makes in the Verigraph UI. */
+export const HUMAN_ACTOR: ActorMeta = Object.freeze({ sessionId: 'human', kind: 'human' });
+
+export function isHumanActor(actor: ActorMeta | undefined): boolean {
+  return actor?.kind === 'human';
 }
 
 export type ResumeClient = 'claude-code' | 'antigravity';

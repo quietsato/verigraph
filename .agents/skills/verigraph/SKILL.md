@@ -70,6 +70,14 @@ When a node cannot progress without the user (an on-device check, a decision, an
 - When a node carries a `response`, it is your turn: act on the answer (record it as evidence, update the node, change course on a decline), then clear the flag with `verigraph_resolve_human`. Do not leave answered requests behind.
 - Asking again with `verigraph_request_human` replaces the request and drops the earlier answer.
 
+## Requests from the user (`awaitingAgent`)
+
+The user also writes in the UI: they add objectives, change them, and send nodes back to you with a note. Those writes are attributed to the human (`createdBy.kind: "human"`), and the outline marks such nodes `byHuman: true`. Do not rewrite or delete them without asking.
+
+- When the user wants you to act on a node, it carries `awaitingAgent` (`ask`, `requestedAt`). The UI shows an outlined "Agent's turn" pill and lists it under "Waiting on the agent".
+- `verigraph_get_graph` lists them in `awaitingAgentNodes`, and the outline marks each `awaitingAgent: true`. Check it when you start or resume work, together with `awaitingHumanNodes`.
+- Do what the `ask` says: plan from a new objective, review the nodes downstream of a changed one, re-check a verdict the user sent back. Then clear the request with `verigraph_resolve_agent`.
+
 ## Modeling rules
 
 Node kinds:
@@ -168,7 +176,7 @@ Workspace tools: `verigraph_list_projects`, `verigraph_list_investigations`, `ve
 
 Image tool: `verigraph_upload_image` stores a screenshot or chart and returns `{ url, markdown }` for `detail`.
 
-Graph tools: `verigraph_get_graph`, `verigraph_get_nodes`, `verigraph_reset_graph`, `verigraph_add_objective`, `verigraph_add_symptom`, `verigraph_add_hypothesis`, `verigraph_add_evidence`, `verigraph_add_conclusion`, `verigraph_add_next_action`, `verigraph_update_hypothesis_status`, `verigraph_update_node`, `verigraph_link_nodes`, `verigraph_unlink_nodes`, `verigraph_clear_stale`, `verigraph_request_human`, `verigraph_resolve_human`. Each accepts optional `projectId` / `investigationId` to override the selected investigation for that call. `verigraph_get_graph` returns the compact `outline` view by default (`view: "full"` returns the whole graph); use `verigraph_get_nodes` with all needed `ids` in one call to read full node content (`summary`, `detail`, `references`) and incident edges.
+Graph tools: `verigraph_get_graph`, `verigraph_get_nodes`, `verigraph_reset_graph`, `verigraph_add_objective`, `verigraph_add_symptom`, `verigraph_add_hypothesis`, `verigraph_add_evidence`, `verigraph_add_conclusion`, `verigraph_add_next_action`, `verigraph_update_hypothesis_status`, `verigraph_update_node`, `verigraph_link_nodes`, `verigraph_unlink_nodes`, `verigraph_clear_stale`, `verigraph_request_human`, `verigraph_resolve_human`, `verigraph_resolve_agent`. Each accepts optional `projectId` / `investigationId` to override the selected investigation for that call. `verigraph_get_graph` returns the compact `outline` view by default (`view: "full"` returns the whole graph); use `verigraph_get_nodes` with all needed `ids` in one call to read full node content (`summary`, `detail`, `references`) and incident edges.
 
 Verigraph must be running (`npm run dev`). Streamable HTTP endpoint: `http://localhost:5173/mcp`.
 

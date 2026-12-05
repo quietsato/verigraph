@@ -383,6 +383,21 @@ export interface Messages {
     save: string;
     emptyHint: string;
   };
+  agentRequest: {
+    bannerTitle: string;
+    open: string;
+    askLabel: string;
+    askPlaceholder: string;
+    submit: string;
+    cancel: string;
+    withdraw: string;
+    handledHint: string;
+    requestedBy: (label: string) => string;
+    you: string;
+    byHuman: string;
+    objectiveAddedAsk: string;
+    objectiveChangedAsk: string;
+  };
   awaitingHuman: {
     badge: string;
     sectionTitle: string;
@@ -824,6 +839,21 @@ const en: Messages = {
     save: 'Save',
     emptyHint: 'Write what this investigation is for. Agents read it before planning.',
   },
+  agentRequest: {
+    bannerTitle: 'Request to the agent',
+    open: 'Ask the agent',
+    askLabel: 'What should the agent do?',
+    askPlaceholder: 'e.g. This was ruled out too early: check the pool size in production',
+    submit: 'Send request',
+    cancel: 'Cancel',
+    withdraw: 'Withdraw',
+    handledHint: 'The agent reads it from the graph and clears it once handled.',
+    requestedBy: (label) => `Requested by ${label}`,
+    you: 'you',
+    byHuman: 'Written by you',
+    objectiveAddedAsk: 'I added this objective. Read it, keep its constraints, and plan hypotheses toward it.',
+    objectiveChangedAsk: 'I changed this objective. Review the nodes downstream of it against the new goal and constraints.',
+  },
   awaitingHuman: {
     badge: 'Your turn',
     sectionTitle: 'Waiting on you',
@@ -1250,6 +1280,21 @@ const ja: Messages = {
     create: '追加',
     save: '保存',
     emptyHint: 'この調査で達成したいことを書きます。エージェントは計画の前にこれを読みます。',
+  },
+  agentRequest: {
+    bannerTitle: 'エージェントへの依頼',
+    open: 'エージェントに依頼',
+    askLabel: 'エージェントにしてほしいこと',
+    askPlaceholder: '例: 棄却が早い。本番のプールサイズを確かめてほしい',
+    submit: '依頼する',
+    cancel: '取り消し',
+    withdraw: '依頼を取り下げる',
+    handledHint: 'エージェントがグラフから読み取り、対応が済むと消えます。',
+    requestedBy: (label) => `依頼: ${label}`,
+    you: 'あなた',
+    byHuman: 'あなたが書いたノード',
+    objectiveAddedAsk: '目的を追加しました。読んで制約を守り、この目的に向けた仮説を立ててください。',
+    objectiveChangedAsk: '目的を書き換えました。新しい目的と制約に照らして、下流のノードを見直してください。',
   },
   awaitingHuman: {
     badge: '要対応',
