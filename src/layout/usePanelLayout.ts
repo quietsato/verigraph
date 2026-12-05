@@ -12,6 +12,12 @@ import {
   DEFAULT_DETAILS_SPLIT,
   clampDetailsSplit,
   loadDetailsSplit,
+  loadDetailsLayout,
+  loadDetailsTab,
+  saveDetailsLayout,
+  saveDetailsTab,
+  type DetailsLayout,
+  type DetailsTab,
   saveDetailsSplit,
   loadFloatRect,
   loadPanelDock,
@@ -68,6 +74,11 @@ export interface PanelLayout {
   detailsSplit: number;
   setDetailsSplit: (split: number, commit: boolean) => void;
   resetDetailsSplit: () => void;
+  detailsLayout: DetailsLayout;
+  setDetailsLayout: (layout: DetailsLayout) => void;
+  /** The half shown when `detailsLayout` is `tabs`. */
+  detailsTab: DetailsTab;
+  setDetailsTab: (tab: DetailsTab) => void;
 }
 
 const viewportHeight = () => (typeof window === 'undefined' ? undefined : window.innerHeight);
@@ -88,6 +99,8 @@ export function usePanelLayout(): PanelLayout {
   const [preferredPanelHeight, setPreferredPanelHeight] = useState(loadPanelHeight);
   const [storedFloatRect, setStoredFloatRect] = useState(loadFloatRect);
   const [detailsSplit, setDetailsSplitState] = useState(loadDetailsSplit);
+  const [detailsLayout, setDetailsLayoutState] = useState(loadDetailsLayout);
+  const [detailsTab, setDetailsTabState] = useState(loadDetailsTab);
 
   // Only a docked sidebar remembers being open; an overlay starts closed on every load.
   useEffect(() => {
@@ -171,6 +184,16 @@ export function usePanelLayout(): PanelLayout {
     saveDetailsSplit(DEFAULT_DETAILS_SPLIT);
   }, []);
 
+  const setDetailsLayout = useCallback((layout: DetailsLayout) => {
+    setDetailsLayoutState(layout);
+    saveDetailsLayout(layout);
+  }, []);
+
+  const setDetailsTab = useCallback((tab: DetailsTab) => {
+    setDetailsTabState(tab);
+    saveDetailsTab(tab);
+  }, []);
+
   const rightWidth = clampRightWidth(preferredRightWidth, viewport);
   // Until the user places it, the floating panel appears near the top-right corner at the docked width.
   const floatRect = clampFloatRect(
@@ -213,5 +236,9 @@ export function usePanelLayout(): PanelLayout {
     detailsSplit,
     setDetailsSplit,
     resetDetailsSplit,
+    detailsLayout,
+    setDetailsLayout,
+    detailsTab,
+    setDetailsTab,
   };
 }

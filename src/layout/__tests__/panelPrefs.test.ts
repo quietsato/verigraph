@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_DETAILS_SPLIT,
   DETAILS_SPLIT_KEY,
+  DETAILS_LAYOUT_KEY,
+  loadDetailsLayout,
+  loadDetailsTab,
+  saveDetailsLayout,
+  saveDetailsTab,
   clampDetailsSplit,
   loadDetailsSplit,
   saveDetailsSplit,
@@ -488,6 +493,19 @@ describe('details column split', () => {
     saveDetailsSplit(0.55, storage);
     expect(loadDetailsSplit(storage)).toBe(0.55);
     expect(loadDetailsSplit(memoryStorage({ [DETAILS_SPLIT_KEY]: 'wide' }))).toBe(DEFAULT_DETAILS_SPLIT);
+  });
+});
+
+describe('details layout', () => {
+  it('round-trips the layout and the tab, falling back to two columns and the overview', () => {
+    const storage = memoryStorage();
+    expect(loadDetailsLayout(storage)).toBe('split');
+    expect(loadDetailsTab(storage)).toBe('overview');
+    saveDetailsLayout('tabs', storage);
+    saveDetailsTab('verification', storage);
+    expect(loadDetailsLayout(storage)).toBe('tabs');
+    expect(loadDetailsTab(storage)).toBe('verification');
+    expect(loadDetailsLayout(memoryStorage({ [DETAILS_LAYOUT_KEY]: 'grid' }))).toBe('split');
   });
 });
 

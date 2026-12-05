@@ -501,25 +501,62 @@
 
 /* A panel wide enough for two readable columns keeps the header on the left and the verification on the right. */
 @container side-panel (min-width: 760px) {
-  .inspector-details {
+  .inspector-details.layout-split {
     display: grid;
     /* `--details-split` is the left column's share, set from the separator; both columns keep 300px. */
     grid-template-columns: clamp(300px, var(--details-split, 40%), calc(100% - 300px)) minmax(0, 1fr);
     align-items: start;
   }
 
-  .inspector-hero {
+  .layout-split > .inspector-hero {
     border-bottom: 0;
   }
 
-  .inspector-body {
+  .layout-split > .inspector-body {
     position: relative;
     border-left: 1px solid var(--line);
   }
 
-  .inspector-body > .details-split-handle {
+  .layout-split > .inspector-body > .details-split-handle {
     display: block;
   }
+}
+
+/* The tabbed layout shows one half at a time; `.inspector-body` sets display, so `hidden` needs restating. */
+.inspector-details > [hidden] {
+  display: none;
+}
+
+.layout-tabs > .inspector-hero {
+  border-bottom: 0;
+}
+
+.inspector-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 10px 22px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.inspector-tab {
+  padding: 6px 10px;
+  margin-bottom: -1px;
+  font: inherit;
+  font-size: 0.8125rem;
+  color: var(--text-3);
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+}
+
+.inspector-tab:hover {
+  color: var(--text-0);
+}
+
+.inspector-tab.is-active {
+  color: var(--text-0);
+  border-bottom-color: var(--text-0);
 }
 
 /* The column separator only exists while the details are in two columns. */

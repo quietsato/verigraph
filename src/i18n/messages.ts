@@ -111,6 +111,13 @@ export interface Messages {
     resizePanelHeight: string;
     panelDock: string;
     dock: Record<'right' | 'bottom' | 'top' | 'float', string>;
+    detailsLayout: string;
+    detailsLayouts: Record<'single' | 'split' | 'tabs', string>;
+    /** Why the two-column button is disabled. */
+    detailsLayoutTooNarrow: string;
+    /** Tabs inside the node details in the tabbed layout. */
+    detailsTabs: string;
+    detailsTab: Record<'overview' | 'verification', string>;
     moveFloatingPanel: string;
     pinLeftSidebar: string;
     unpinLeftSidebar: string;
@@ -576,6 +583,11 @@ const en: Messages = {
     resizePanelHeight: 'Drag to resize the panel height (double-click to reset)',
     panelDock: 'Panel position',
     dock: { right: 'Dock to right', bottom: 'Dock to bottom', top: 'Dock to top', float: 'Float panel' },
+    detailsLayout: 'Display layout',
+    detailsLayouts: { single: 'Single-column view', split: 'Two-column view', tabs: 'Tabbed view' },
+    detailsLayoutTooNarrow: 'Two-column view (widen the panel to use it)',
+    detailsTabs: 'Node details tabs',
+    detailsTab: { overview: 'Overview', verification: 'Verification' },
     moveFloatingPanel: 'Drag to move the panel',
     pinLeftSidebar: 'Keep sidebar open',
     unpinLeftSidebar: 'Unpin sidebar',
@@ -1041,6 +1053,11 @@ const ja: Messages = {
     resizePanelHeight: 'パネルの高さをドラッグで調整（ダブルクリックで初期の高さ）',
     panelDock: 'パネルの位置',
     dock: { right: '右にドッキング', bottom: '下にドッキング', top: '上にドッキング', float: 'フローティング表示' },
+    detailsLayout: '表示レイアウト',
+    detailsLayouts: { single: '1 列表示', split: '2 列表示', tabs: 'タブ表示' },
+    detailsLayoutTooNarrow: '2 列表示はパネルの幅を広げると使えます',
+    detailsTabs: 'ノードの内容のタブ',
+    detailsTab: { overview: '概要', verification: '検証' },
     moveFloatingPanel: 'パネルをドラッグで移動',
     pinLeftSidebar: 'サイドバーを常に表示',
     unpinLeftSidebar: 'サイドバーの固定表示を解除',

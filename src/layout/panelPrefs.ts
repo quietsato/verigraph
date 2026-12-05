@@ -285,6 +285,34 @@ export function saveDetailsSplit(split: number, storage: PrefsStorage | undefine
   return write(DETAILS_SPLIT_KEY, String(clampDetailsSplit(split)), storage);
 }
 
+/** How the node details are laid out: one column, two columns side by side, or the two halves as tabs. */
+export type DetailsLayout = 'single' | 'split' | 'tabs';
+export const DETAILS_LAYOUTS: readonly DetailsLayout[] = ['single', 'split', 'tabs'];
+export const DETAILS_LAYOUT_KEY = 'verigraph.detailsLayout';
+/** `split` only takes effect once the panel is wide enough, which is how the details behaved before the choice existed. */
+export const DEFAULT_DETAILS_LAYOUT: DetailsLayout = 'split';
+
+export function loadDetailsLayout(storage: PrefsStorage | undefined = getDefaultStorage()): DetailsLayout {
+  const stored = read(DETAILS_LAYOUT_KEY, storage);
+  return DETAILS_LAYOUTS.includes(stored as DetailsLayout) ? (stored as DetailsLayout) : DEFAULT_DETAILS_LAYOUT;
+}
+
+export function saveDetailsLayout(layout: DetailsLayout, storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
+  return DETAILS_LAYOUTS.includes(layout) && write(DETAILS_LAYOUT_KEY, layout, storage);
+}
+
+/** The half of the node details shown in the tabbed layout. */
+export type DetailsTab = 'overview' | 'verification';
+export const DETAILS_TAB_KEY = 'verigraph.detailsTab';
+
+export function loadDetailsTab(storage: PrefsStorage | undefined = getDefaultStorage()): DetailsTab {
+  return read(DETAILS_TAB_KEY, storage) === 'verification' ? 'verification' : 'overview';
+}
+
+export function saveDetailsTab(tab: DetailsTab, storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
+  return (tab === 'overview' || tab === 'verification') && write(DETAILS_TAB_KEY, tab, storage);
+}
+
 // ── Layout direction ─────────────────────────────────────────────────────
 
 /** Global (not per-project) DAG layout direction: `RIGHT` is LR, `DOWN` is TB. */
