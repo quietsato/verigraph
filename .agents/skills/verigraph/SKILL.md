@@ -64,7 +64,6 @@ When a node cannot progress without the user (an on-device check, a decision, an
 
 - Keep the status as it is: a hypothesis stays `investigating`, a next action stays `pending` or `in_progress`. The flag says whose turn it is; the status says how far the work got.
 - Write `ask` as a concrete request the user can act on without reading the whole graph. Markdown is rendered.
-- Never mark a wait by writing "[保留]", "waiting for confirmation" or similar into the title or summary instead.
 - The UI shows the node with a solid orange "Your turn" pill, lists it under "Waiting on you" and counts it in the sidebar and the tab title. The user clears it with "Mark as done"; you clear it with `verigraph_resolve_human` once you have the answer.
 - `verigraph_get_graph` lists open requests in `awaitingHumanNodes`. Check it when you resume work.
 
