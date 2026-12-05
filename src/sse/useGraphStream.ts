@@ -83,6 +83,10 @@ export interface GraphStreamResult {
    * `awaitingHuman` flag. Same per-mode routing as `clearNodeStale`.
    */
   resolveHuman: (nodeId: string) => Promise<boolean>;
+  /** Writes received but not shown yet; always 0 unless slow mode is on. */
+  backlog: number;
+  /** Shows every held-back write at once. */
+  flushBacklog: () => void;
 }
 
 // ── Reducer wrapper ─────────────────────────────────────────────────────
@@ -179,10 +183,40 @@ const errorMessage = (error: unknown): string => (error instanceof Error ? error
 const STATUS_DEBOUNCE_MS = 150;
 const STATUS_POLL_MS = 4000;
 const MAX_RECONNECT_DELAY_MS = 10_000;
+/**
+ * Events slow mode may hold back. Past this the backlog is shown at once:
+ * a live status view may skip to the latest state rather than lag minutes behind.
+ */
+export const SLOW_MODE_MAX_BACKLOG = 60;
+
+/**
+ * Length of the leading run of `queue` that one write produced: a store
+ * transaction emits its events with one timestamp and one actor, so a node
+ * and the edges it was created with appear together.
+ */
+export function firstWriteLength(queue: readonly GraphEvent[]): number {
+  const head = queue[0];
+  if (!head) return 0;
+  let n = 1;
+  while (
+    n < queue.length &&
+    queue[n]!.type !== 'snapshot' &&
+    queue[n]!.timestamp === head.timestamp &&
+    queue[n]!.actor?.sessionId === head.actor?.sessionId
+  ) {
+    n += 1;
+  }
+  return n;
+}
 
 // ── Hook ────────────────────────────────────────────────────────────────
 
-export function useGraphStream(mode: StreamMode, target: StreamTarget | null = null): GraphStreamResult {
+export function useGraphStream(
+  mode: StreamMode,
+  target: StreamTarget | null = null,
+  slowMode = false,
+  slowModeStepMs = 1200,
+): GraphStreamResult {
   const projectId = target?.projectId ?? null;
   const investigationId = target?.investigationId ?? null;
   const hasScenario = target?.hasScenario ?? false;
@@ -196,6 +230,45 @@ export function useGraphStream(mode: StreamMode, target: StreamTarget | null = n
   const [status, setStatus] = useState<ScenarioStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // Slow mode: incoming events wait here and are released one write per step.
+  const queueRef = useRef<GraphEvent[]>([]);
+  const [backlog, setBacklog] = useState(0);
+  const slowModeRef = useRef(slowMode);
+  slowModeRef.current = slowMode;
+  const flushBacklog = useCallback(() => {
+    for (const event of queueRef.current.splice(0)) dispatch({ type: 'event', event });
+    setBacklog(0);
+  }, []);
+  /** Every incoming event goes through here, from live and mock alike. */
+  const deliver = useCallback((event: GraphEvent) => {
+    // A snapshot is a (re)load that replaces the whole graph: shown at once, and
+    // anything still waiting is superseded by it.
+    if (event.type === 'snapshot') queueRef.current = [];
+    if (!slowModeRef.current || event.type === 'snapshot') {
+      dispatch({ type: 'event', event });
+      setBacklog(0);
+      return;
+    }
+    queueRef.current.push(event);
+    if (queueRef.current.length > SLOW_MODE_MAX_BACKLOG) {
+      flushBacklog();
+      return;
+    }
+    setBacklog(queueRef.current.length);
+  }, [flushBacklog]);
+  useEffect(() => {
+    if (!slowMode) {
+      flushBacklog();
+      return;
+    }
+    const timer = setInterval(() => {
+      const queue = queueRef.current;
+      for (const event of queue.splice(0, firstWriteLength(queue))) dispatch({ type: 'event', event });
+      setBacklog(queue.length);
+    }, slowModeStepMs);
+    return () => clearInterval(timer);
+  }, [slowMode, slowModeStepMs, flushBacklog]);
 
   // Live mode
   const lastEventIdRef = useRef<string | null>(null);
@@ -212,6 +285,8 @@ export function useGraphStream(mode: StreamMode, target: StreamTarget | null = n
     setBusy(false);
     setConnection(mode === 'live' ? 'connecting' : mode === 'mock' ? 'local' : 'static');
     lastEventIdRef.current = null;
+    queueRef.current = [];
+    setBacklog(0);
   }, [mode, targetKey]);
 
   // ── Live: EventSource + status polling ──────────────────────────────
@@ -246,7 +321,7 @@ export function useGraphStream(mode: StreamMode, target: StreamTarget | null = n
       const event = parseGraphEvent(message.data);
       if (!event) return;
       lastEventIdRef.current = event.id;
-      dispatch({ type: 'event', event });
+      deliver(event);
       scheduleStatus();
     };
 
@@ -294,7 +369,7 @@ export function useGraphStream(mode: StreamMode, target: StreamTarget | null = n
       if (poll) clearInterval(poll);
       refreshStatusRef.current = () => {};
     };
-  }, [mode, projectId, investigationId, hasScenario]);
+  }, [mode, projectId, investigationId, hasScenario, deliver]);
 
   // ── Mock: in-browser ScenarioController ─────────────────────────────
   const mockStatus = useCallback((): ScenarioStatus | null => {
@@ -318,7 +393,7 @@ export function useGraphStream(mode: StreamMode, target: StreamTarget | null = n
     const mock = { controller, timer: null as ReturnType<typeof setInterval> | null };
     mockRef.current = mock;
     // Same path as live: store events -> reducer.
-    const unsubscribe = controller.subscribe((event) => dispatch({ type: 'event', event }));
+    const unsubscribe = controller.subscribe(deliver);
     dispatch({ type: 'event', event: controller.store.createSnapshotEvent() });
     setStatus(mockStatus());
     return () => {
@@ -326,7 +401,7 @@ export function useGraphStream(mode: StreamMode, target: StreamTarget | null = n
       if (mock.timer) clearInterval(mock.timer);
       if (mockRef.current === mock) mockRef.current = null;
     };
-  }, [mode, mockStatus]);
+  }, [mode, mockStatus, deliver]);
 
   const mockAction = useCallback(
     (action: (mock: NonNullable<typeof mockRef.current>) => void) => {
@@ -540,5 +615,7 @@ export function useGraphStream(mode: StreamMode, target: StreamTarget | null = n
     updateNodeTitle,
     clearNodeStale,
     resolveHuman,
+    backlog,
+    flushBacklog,
   };
 }

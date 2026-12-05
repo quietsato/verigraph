@@ -3,7 +3,7 @@ import type { GraphEvent } from '../domain/events';
 import { applyGraphEvents, createInitialStreamState, type GraphStreamState } from '../domain/graphReducer';
 import { GraphStore } from '../domain/graphStore';
 import type { GraphEdge, GraphNode, HypothesisGraph } from '../domain/types';
-import { findLatestUpdatedNodeId, resolveFocusTarget, targetNodeIdFromEvents } from './followLatest';
+import { changedNodesFromEvents, findLatestUpdatedNodeId, resolveFocusTarget, targetNodeIdFromEvents } from './followLatest';
 
 const T0 = '2026-11-30T09:00:00.000Z';
 
@@ -206,5 +206,40 @@ describe('targetNodeIdFromEvents', () => {
     const reset = live.store.reset({ nodes: {}, edges: {}, version: 0 });
     const cleared = applyGraphEvents(state, [reset]);
     expect(targetNodeIdFromEvents(cleared.recentEvents, -1, cleared.graph).nodeId).toBeNull();
+  });
+});
+
+describe('changedNodesFromEvents', () => {
+  const freshSince = (state: GraphStreamState, afterSeq: number) => state.recentEvents.filter((e) => e.seq > afterSeq);
+
+  it('marks added nodes as added and their link targets not at all', () => {
+    const live = seeded();
+    const before = live.sync().lastSeq;
+    live.store.addNode(node('H2', 'hypothesis'));
+    live.store.addEdge(edge('S1', 'H2', 'suggests'));
+    live.store.updateNode('C1', { title: 'renamed' });
+    const state = live.sync();
+    expect(changedNodesFromEvents(freshSince(state, before), state.graph)).toEqual(
+      new Map([
+        ['H2', 'added'],
+        ['C1', 'updated'],
+      ]),
+    );
+  });
+
+  it('marks the host card as updated when new evidence is folded into it', () => {
+    const live = seeded();
+    const before = live.sync().lastSeq;
+    live.store.addNode(node('E2', 'evidence'));
+    live.store.addEdge(edge('E2', 'H1', 'refutes'));
+    const state = live.sync();
+    const visible = new Set(['S1', 'H1', 'C1', 'A1']);
+    expect(changedNodesFromEvents(freshSince(state, before), state.graph, visible)).toEqual(new Map([['H1', 'updated']]));
+  });
+
+  it('ignores snapshots', () => {
+    const state = seeded().sync();
+    const snapshot = { ...state.recentEvents[0]!, type: 'snapshot', payload: { graph: state.graph } } as GraphEvent;
+    expect(changedNodesFromEvents([snapshot], state.graph).size).toBe(0);
   });
 });

@@ -10,8 +10,10 @@ import {
   FONT_SCALE_STEP,
   MAX_FONT_SCALE,
   MIN_FONT_SCALE,
+  SLOW_MODE_STEP_PRESETS,
   clampFontScale,
   type FontFamilyKind,
+  type SlowModeStepMs,
 } from '../layout/panelPrefs';
 import { useTheme } from '../theme/ThemeContext';
 import type { Theme } from '../theme/theme';
@@ -34,6 +36,8 @@ interface SettingsModalProps {
   onCanvasHoverPreviewChange: (enabled: boolean) => void;
   followLatest: boolean;
   onFollowLatestChange: (enabled: boolean) => void;
+  slowModeStepMs: SlowModeStepMs;
+  onSlowModeStepMsChange: (ms: SlowModeStepMs) => void;
   codeHighlight: boolean;
   onCodeHighlightChange: (enabled: boolean) => void;
   onClose: () => void;
@@ -51,6 +55,8 @@ export function SettingsModal({
   onCanvasHoverPreviewChange,
   followLatest,
   onFollowLatestChange,
+  slowModeStepMs,
+  onSlowModeStepMsChange,
   codeHighlight,
   onCodeHighlightChange,
   onClose,
@@ -224,6 +230,13 @@ export function SettingsModal({
             </SegmentButton>
           </SettingRow>
           <FollowLatestSettingRow enabled={followLatest} onChange={onFollowLatestChange} />
+          <SettingRow label={s.slowModeStepLabel}>
+            {SLOW_MODE_STEP_PRESETS.map((ms) => (
+              <SegmentButton key={ms} on={slowModeStepMs === ms} onClick={() => onSlowModeStepMsChange(ms)}>
+                {s.slowModeStep[ms]}
+              </SegmentButton>
+            ))}
+          </SettingRow>
           <CodeWrapSettingRow />
           <SettingRow label={s.codeHighlightLabel}>
             <SegmentButton on={!codeHighlight} onClick={() => onCodeHighlightChange(false)}>

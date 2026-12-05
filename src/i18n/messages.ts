@@ -4,7 +4,7 @@ import type { InvestigationStatus } from '../domain/workspace';
 import type { StreamConnection } from '../sse/useGraphStream';
 import type { StreamMode } from '../sse/streamMode';
 import type { LayoutDirection } from '../graph/direction';
-import type { FontScalePresetId } from '../layout/panelPrefs';
+import type { FontScalePresetId, SlowModeStepMs } from '../layout/panelPrefs';
 import type { Theme } from '../theme/theme';
 import type { Locale } from './locale';
 import type { FocusReason } from '../pip/focusNode';
@@ -129,6 +129,8 @@ export interface Messages {
     direction: Record<LayoutDirection, string>;
     canvasHoverPreviewLabel: string;
     followLatestLabel: string;
+    slowModeStepLabel: string;
+    slowModeStep: Record<SlowModeStepMs, string>;
     codeWrapLabel: string;
     codeHighlightLabel: string;
     toggle: Record<'on' | 'off', string>;
@@ -141,6 +143,16 @@ export interface Messages {
     ariaLabel: string;
     enableTitle: string;
     disableTitle: string;
+  };
+  /** Slow mode: streamed writes are shown one at a time instead of as they arrive. */
+  slowMode: {
+    label: string;
+    ariaLabel: string;
+    enableTitle: string;
+    disableTitle: string;
+    /** Held-back writes; the button shows them all at once. */
+    backlog: (count: number) => string;
+    flushTitle: string;
   };
   /** Always-on-top status card in a Document Picture-in-Picture window. */
   pip: {
@@ -503,6 +515,8 @@ const en: Messages = {
     direction: { RIGHT: 'Left → Right (LR)', DOWN: 'Top → Bottom (TB)' },
     canvasHoverPreviewLabel: 'Card hover preview',
     followLatestLabel: 'Auto-focus latest updated node',
+    slowModeStepLabel: 'Slow mode interval',
+    slowModeStep: { 600: 'Fast 0.6s', 1200: 'Normal 1.2s', 2400: 'Slow 2.4s' },
     codeWrapLabel: 'Wrap code blocks',
     codeHighlightLabel: 'Code syntax highlighting',
     toggle: { off: 'Off', on: 'On' },
@@ -512,6 +526,14 @@ const en: Messages = {
     ariaLabel: 'Auto-follow the latest updated node',
     enableTitle: 'Auto-follow off · click to focus each newly updated node',
     disableTitle: 'Auto-follow on · click to stop following updates',
+  },
+  slowMode: {
+    label: 'Slow',
+    ariaLabel: 'Show streamed writes one at a time',
+    enableTitle: 'Slow mode off · click to show incoming writes one at a time',
+    disableTitle: 'Slow mode on · click to show every write as it arrives',
+    backlog: (count) => `+${count}`,
+    flushTitle: 'Show all held-back writes now',
   },
   pip: {
     open: 'Open status in picture-in-picture',
@@ -886,6 +908,8 @@ const ja: Messages = {
     direction: { RIGHT: '横方向 (LR)', DOWN: '縦方向 (TB)' },
     canvasHoverPreviewLabel: 'カードのホバープレビュー',
     followLatestLabel: '直近更新ノードへの自動フォーカス',
+    slowModeStepLabel: 'スロー反映の間隔',
+    slowModeStep: { 600: '速い 0.6 秒', 1200: '標準 1.2 秒', 2400: '遅い 2.4 秒' },
     codeWrapLabel: 'コードブロックの折り返し',
     codeHighlightLabel: 'コードのシンタックスハイライト',
     toggle: { off: 'オフ', on: 'オン' },
@@ -895,6 +919,14 @@ const ja: Messages = {
     ariaLabel: '直近更新ノードを自動追従',
     enableTitle: '自動追従: オフ · クリックすると更新されたノードへ自動でフォーカスします',
     disableTitle: '自動追従: オン · クリックで追従を止めます',
+  },
+  slowMode: {
+    label: 'スロー',
+    ariaLabel: '受信した書き込みを 1 件ずつ反映',
+    enableTitle: 'スロー: オフ · クリックすると受信した書き込みを 1 件ずつ反映します',
+    disableTitle: 'スロー: オン · クリックで受信と同時に反映します',
+    backlog: (count) => `+${count}`,
+    flushTitle: '待機中の書き込みをすべて反映',
   },
   pip: {
     open: 'ピクチャー イン ピクチャーで状態を表示',
