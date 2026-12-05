@@ -1,6 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { ActorMeta, ClientResume } from '../src/domain/workspace.ts';
+import { Server } from '@modelcontextprotocol/sdk/server/index.js';
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import {
+  CallToolRequestSchema,
+  ErrorCode,
+  ListToolsRequestSchema,
+  McpError,
+  isInitializeRequest,
+  type CallToolResult,
+  type RequestInfo,
+} from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { createClaudeToolUses, resumeFromMeta, type ClaudeToolUses } from './clientResume.ts';
 import {
@@ -14,7 +25,6 @@ import {
 } from './assetStore.ts';
 import {
   GRAPH_OPERATIONS,
-  InvalidRequestError,
   describeGraphError,
   findOperation,
   objectSchema,
@@ -26,7 +36,7 @@ import {
   str,
   toJsonSchema,
 } from './graphOperations.ts';
-import { HttpError, decodeHeaderText, readBodyText, readHeader, readQuery, sendJson } from './http.ts';
+import { HttpError, decodeHeaderText, readBodyText, readHeader, sendJson } from './http.ts';
 import { WorkspaceError, type InvestigationRuntime, type WorkspaceRegistry } from './workspaceRegistry.ts';
 
 /**
@@ -37,9 +47,14 @@ import { WorkspaceError, type InvestigationRuntime, type WorkspaceRegistry } fro
  * `verigraph_upload_image` for attaching images to verification details. Streaming, SSE clients
  * and playback are deliberately not reachable here.
  *
- * `initialize` hands out an `Mcp-Session-Id`. The session remembers the
- * client name and the investigation chosen with `verigraph_open_investigation`,
- * so later tool calls on the same session land there without repeating ids.
+ * The MCP SDK speaks the protocol (initialize, version negotiation, JSON-RPC,
+ * batches); this module supplies the tools. `initialize` hands out an
+ * `Mcp-Session-Id`. The session remembers the client name and the
+ * investigation chosen with `verigraph_open_investigation`, so later tool
+ * calls on the same session land there without repeating ids. A session id
+ * the server does not know (it restarted, or the session was evicted) gets
+ * 404, which tells the client to initialize again. A request without a
+ * session id is served on its own, for one-off scripts.
  *
  * Target resolution for graph tools, highest priority first:
  * 1. `projectId` / `investigationId` tool arguments,
@@ -50,7 +65,6 @@ import { WorkspaceError, type InvestigationRuntime, type WorkspaceRegistry } fro
  */
 
 export const MCP_PATH = '/mcp';
-export const SUPPORTED_PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'] as const;
 export const SERVER_INFO = { name: 'verigraph', version: '0.1.0' } as const;
 /** Actor session id used when a request carries no session identity at all. */
 export const FALLBACK_MCP_SESSION_ID = 'mcp-client';
@@ -58,8 +72,6 @@ export const FALLBACK_MCP_SESSION_ID = 'mcp-client';
 /** Room for one base64-encoded image at the asset size cap plus the JSON-RPC envelope. */
 const MAX_BODY_BYTES = Math.ceil((MAX_ASSET_BYTES * 4) / 3) + 256 * 1024;
 const DEFAULT_MAX_SESSIONS = 1000;
-/** MCP session ids must be visible ASCII. */
-const SESSION_ID_PATTERN = /^[\x21-\x7E]{1,128}$/;
 
 const INSTRUCTIONS =
   'Verigraph records root-cause investigations as a live hypothesis DAG. ' +
@@ -82,6 +94,9 @@ export function sendMcpForbidden(res: ServerResponse): void {
   sendJson(res, 403, { jsonrpc: '2.0', id: null, error: { code: JSON_RPC_ERRORS.invalidRequest, message: 'Forbidden origin' } });
 }
 
+/** JSON-RPC error code for an unknown `Mcp-Session-Id`, as the SDK clients expect. */
+const SESSION_NOT_FOUND = -32001;
+
 export const JSON_RPC_ERRORS = {
   parseError: -32700,
   invalidRequest: -32600,
@@ -89,30 +104,6 @@ export const JSON_RPC_ERRORS = {
   invalidParams: -32602,
   internalError: -32603,
 } as const;
-
-type JsonRpcId = string | number | null;
-
-interface JsonRpcMessage {
-  jsonrpc?: unknown;
-  id?: unknown;
-  method?: unknown;
-  params?: unknown;
-}
-
-type JsonRpcResponse =
-  | { jsonrpc: '2.0'; id: JsonRpcId; result: unknown }
-  | { jsonrpc: '2.0'; id: JsonRpcId; error: { code: number; message: string; data?: unknown } };
-
-class RpcError extends Error {
-  readonly code: number;
-  readonly data?: unknown;
-
-  constructor(code: number, message: string, data?: unknown) {
-    super(message);
-    this.code = code;
-    this.data = data;
-  }
-}
 
 // ── Tool definitions ─────────────────────────────────────────────────────
 
@@ -194,9 +185,9 @@ export const MCP_TOOLS = [...GRAPH_TOOLS, ...WORKSPACE_TOOLS].map(({ name, descr
 
 const WORKSPACE_TOOLS_BY_NAME = new Map<string, (typeof WORKSPACE_TOOLS)[number]>(WORKSPACE_TOOLS.map((t) => [t.name, t]));
 
-function toolResult(payload: Record<string, unknown>, isError = false) {
-  const text = JSON.stringify(payload);
-  return isError ? { isError: true, content: [{ type: 'text', text }] } : { content: [{ type: 'text', text }], structuredContent: payload };
+function toolResult(payload: Record<string, unknown>, isError = false): CallToolResult {
+  const content = [{ type: 'text' as const, text: JSON.stringify(payload) }];
+  return isError ? { isError: true, content } : { content, structuredContent: payload };
 }
 
 // ── Sessions & request scope ─────────────────────────────────────────────
@@ -214,12 +205,10 @@ interface TargetSelector {
   investigationId?: string;
 }
 
-/** What one HTTP request tells us about who is calling and where. */
+/** What one request tells us about who is calling and where. */
 interface RequestScope {
-  /** `Mcp-Session-Id` sent by the client, or the one `initialize` just issued. */
+  /** `Mcp-Session-Id` of the request's MCP session. */
   mcpSessionId?: string;
-  /** Set when `initialize` issued or confirmed a session in this request. */
-  issuedSessionId?: string;
   /** `X-Verigraph-Session` / `?session=`. */
   explicitSessionId?: string;
   /** `X-Verigraph-Actor` / `?actor=`. */
@@ -228,15 +217,20 @@ interface RequestScope {
   target: TargetSelector;
 }
 
-function readScope(req: IncomingMessage): RequestScope {
-  const mcpSessionId = readHeader(req, 'mcp-session-id');
-  const explicitSessionId = readHeader(req, 'x-verigraph-session') ?? readQuery(req, 'session');
-  const actorHeader = readHeader(req, 'x-verigraph-actor');
-  const actorLabel = actorHeader !== undefined ? decodeHeaderText(actorHeader) : readQuery(req, 'actor');
-  const projectId = readHeader(req, 'x-verigraph-project') ?? readQuery(req, 'project');
-  const investigationId = readHeader(req, 'x-verigraph-investigation') ?? readQuery(req, 'investigation');
+function readScope(info: RequestInfo | undefined, mcpSessionId: string | undefined): RequestScope {
+  const header = (name: string) => {
+    const raw = info?.headers[name];
+    const value = (Array.isArray(raw) ? raw[0] : raw)?.trim();
+    return value ? value : undefined;
+  };
+  const query = (name: string) => info?.url?.searchParams.get(name)?.trim() || undefined;
+  const explicitSessionId = header('x-verigraph-session') ?? query('session');
+  const actorHeader = header('x-verigraph-actor');
+  const actorLabel = actorHeader !== undefined ? decodeHeaderText(actorHeader) : query('actor');
+  const projectId = header('x-verigraph-project') ?? query('project');
+  const investigationId = header('x-verigraph-investigation') ?? query('investigation');
   return {
-    ...(mcpSessionId && SESSION_ID_PATTERN.test(mcpSessionId) ? { mcpSessionId } : {}),
+    ...(mcpSessionId ? { mcpSessionId } : {}),
     ...(explicitSessionId ? { explicitSessionId } : {}),
     ...(actorLabel ? { actorLabel } : {}),
     target: { ...(projectId ? { projectId } : {}), ...(investigationId ? { investigationId } : {}) },
@@ -262,8 +256,6 @@ export interface McpHandler {
   getSession: (sessionId: string) => McpSession | undefined;
 }
 
-const isValidId = (id: unknown): id is string | number => typeof id === 'string' || typeof id === 'number';
-
 export function createMcpHandler(options: McpHandlerOptions): McpHandler {
   const { registry, contextFor } = options;
   const assets = options.assets ?? new MemoryAssetStore();
@@ -272,12 +264,21 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
   const claudeToolUses = options.claudeToolUses ?? createClaudeToolUses();
   /** Insertion order doubles as LRU order. */
   const sessions = new Map<string, McpSession>();
+  /** SDK transports of initialized MCP sessions, by `Mcp-Session-Id`. */
+  const transports = new Map<string, StreamableHTTPServerTransport>();
+
+  const forgetSession = (sessionId: string) => {
+    sessions.delete(sessionId);
+    const transport = transports.get(sessionId);
+    transports.delete(sessionId);
+    void transport?.close();
+  };
 
   const upsertSession = (sessionId: string, patch: Partial<McpSession> = {}): McpSession => {
     const next: McpSession = { ...(sessions.get(sessionId) ?? { sessionId }), ...patch, sessionId };
     sessions.delete(sessionId);
     sessions.set(sessionId, next);
-    while (sessions.size > maxSessions) sessions.delete(sessions.keys().next().value!);
+    while (sessions.size > maxSessions) forgetSession(sessions.keys().next().value!);
     return next;
   };
 
@@ -365,13 +366,13 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
     }
   };
 
-  const callTool = (scope: RequestScope, params: unknown): unknown => {
+  const callTool = (scope: RequestScope, params: unknown): CallToolResult => {
     const { name, arguments: rawArgs, _meta: meta } = (params ?? {}) as { name?: unknown; arguments?: unknown; _meta?: unknown };
     const workspaceTool = typeof name === 'string' ? WORKSPACE_TOOLS_BY_NAME.get(name) : undefined;
     const found = typeof name === 'string' ? findOperation(name) : undefined;
     const graphOperation = found?.mcp === false ? undefined : found;
     if (!workspaceTool && !graphOperation) {
-      throw new RpcError(JSON_RPC_ERRORS.invalidParams, `Unknown tool: ${String(name)}`);
+      throw new McpError(ErrorCode.InvalidParams, `Unknown tool: ${String(name)}`);
     }
     const args = rawArgs ?? {};
     try {
@@ -395,68 +396,33 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
     }
   };
 
-  const initialize = (scope: RequestScope, params: unknown) => {
-    const { protocolVersion: requested, clientInfo } = (params ?? {}) as { protocolVersion?: unknown; clientInfo?: { name?: unknown } };
-    const sessionId = scope.mcpSessionId ?? randomUUID();
-    const clientName = typeof clientInfo?.name === 'string' && clientInfo.name.trim() ? clientInfo.name.trim() : undefined;
-    upsertSession(sessionId, clientName ? { label: clientName } : {});
-    scope.mcpSessionId = sessionId;
-    scope.issuedSessionId = sessionId;
-    const protocolVersion = SUPPORTED_PROTOCOL_VERSIONS.includes(requested as never)
-      ? (requested as string)
-      : SUPPORTED_PROTOCOL_VERSIONS[0];
-    return {
-      protocolVersion,
-      capabilities: { tools: { listChanged: false } },
-      serverInfo: SERVER_INFO,
-      instructions: INSTRUCTIONS,
-    };
+  /** An SDK server with the tools. The SDK binds each server to one transport, so every session gets its own. */
+  const createServer = (): Server => {
+    const server = new Server(SERVER_INFO, { capabilities: { tools: { listChanged: false } }, instructions: INSTRUCTIONS });
+    server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: MCP_TOOLS }));
+    server.setRequestHandler(CallToolRequestSchema, (request, extra) => {
+      try {
+        return callTool(readScope(extra.requestInfo, extra.sessionId), request.params);
+      } catch (error) {
+        if (!(error instanceof McpError)) log(`MCP tools/call ${request.params.name} failed: ${error instanceof Error ? error.message : String(error)}`);
+        throw error;
+      }
+    });
+    return server;
   };
 
-  const dispatch = (scope: RequestScope, method: string, params: unknown): unknown => {
-    switch (method) {
-      case 'initialize':
-        return initialize(scope, params);
-      case 'ping':
-        return {};
-      case 'tools/list':
-        return { tools: MCP_TOOLS };
-      case 'tools/call':
-        return callTool(scope, params);
-      default:
-        throw new RpcError(JSON_RPC_ERRORS.methodNotFound, `Method not found: ${method}`);
-    }
-  };
-
-  /** Handles one JSON-RPC message; returns null for notifications and client responses. */
-  const handleMessage = (scope: RequestScope, message: unknown): JsonRpcResponse | null => {
-    const msg = (typeof message === 'object' && message !== null && !Array.isArray(message) ? message : {}) as JsonRpcMessage;
-    const hasId = Object.hasOwn(msg, 'id');
-    const id: JsonRpcId = isValidId(msg.id) ? msg.id : null;
-
-    if (msg.jsonrpc !== '2.0' || (hasId && !isValidId(msg.id))) {
-      return { jsonrpc: '2.0', id, error: { code: JSON_RPC_ERRORS.invalidRequest, message: 'Invalid JSON-RPC 2.0 message' } };
-    }
-    if (typeof msg.method !== 'string') {
-      // A response from the client (to a server request we never send): ignore.
-      if (hasId && (Object.hasOwn(msg, 'result') || Object.hasOwn(msg, 'error'))) return null;
-      return { jsonrpc: '2.0', id, error: { code: JSON_RPC_ERRORS.invalidRequest, message: 'Missing method' } };
-    }
-    if (!hasId) return null; // Notification (e.g. notifications/initialized): nothing to reply.
-
-    try {
-      return { jsonrpc: '2.0', id, result: dispatch(scope, msg.method, msg.params) };
-    } catch (error) {
-      if (error instanceof RpcError) {
-        return { jsonrpc: '2.0', id, error: { code: error.code, message: error.message, ...(error.data ? { data: error.data } : {}) } };
-      }
-      if (error instanceof InvalidRequestError) {
-        return { jsonrpc: '2.0', id, error: { code: JSON_RPC_ERRORS.invalidParams, message: error.message } };
-      }
-      const message = error instanceof Error ? error.message : String(error);
-      log(`MCP ${msg.method} failed: ${message}`);
-      return { jsonrpc: '2.0', id, error: { code: JSON_RPC_ERRORS.internalError, message } };
-    }
+  const openSession = async (clientName: string | undefined): Promise<StreamableHTTPServerTransport> => {
+    const transport: StreamableHTTPServerTransport = new StreamableHTTPServerTransport({
+      sessionIdGenerator: randomUUID,
+      enableJsonResponse: true,
+      onsessioninitialized: (sessionId) => {
+        transports.set(sessionId, transport);
+        upsertSession(sessionId, clientName ? { label: clientName } : {});
+      },
+      onsessionclosed: (sessionId) => forgetSession(sessionId),
+    });
+    await createServer().connect(transport);
+    return transport;
   };
 
   const handleMcp = async function handleMcp(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -464,11 +430,20 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
       res.writeHead(204, { Allow: 'POST, DELETE, OPTIONS' }).end();
       return;
     }
+    // The SDK insists on `Accept: application/json, text/event-stream`. This server only ever
+    // answers with JSON, so a client that asks for JSON alone (curl, older scripts) is fine too.
+    const accept = req.headers.accept ?? '';
+    if (!accept.includes('text/event-stream')) req.headers.accept = `${accept ? `${accept}, ` : ''}application/json, text/event-stream`;
+    const sessionId = readHeader(req, 'mcp-session-id');
+    const transport = sessionId ? transports.get(sessionId) : undefined;
+    if (sessionId && !transport) {
+      // Forgotten by a restart or evicted: 404 tells the client to initialize a new session.
+      sendJson(res, 404, { jsonrpc: '2.0', id: null, error: { code: SESSION_NOT_FOUND, message: 'Session not found' } });
+      return;
+    }
     if (req.method === 'DELETE') {
-      // Explicit session termination by the client.
-      const sessionId = readScope(req).mcpSessionId;
-      if (sessionId) sessions.delete(sessionId);
-      res.writeHead(sessionId ? 204 : 400).end();
+      if (transport) await transport.handleRequest(req, res);
+      else res.writeHead(400).end();
       return;
     }
     if (req.method !== 'POST') {
@@ -479,8 +454,7 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
 
     let parsed: unknown;
     try {
-      const text = await readBodyText(req, MAX_BODY_BYTES);
-      parsed = JSON.parse(text);
+      parsed = JSON.parse(await readBodyText(req, MAX_BODY_BYTES));
     } catch (error) {
       const tooLarge = error instanceof HttpError && error.status === 413;
       sendJson(res, tooLarge ? 413 : 400, {
@@ -491,22 +465,22 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
       return;
     }
 
-    const batch = Array.isArray(parsed);
-    const messages = batch ? (parsed as unknown[]) : [parsed];
-    if (messages.length === 0) {
-      sendJson(res, 400, { jsonrpc: '2.0', id: null, error: { code: JSON_RPC_ERRORS.invalidRequest, message: 'Empty batch' } });
+    if (transport) {
+      upsertSession(sessionId!); // Keeps it recently used.
+      await transport.handleRequest(req, res, parsed);
       return;
     }
-    const scope = readScope(req);
-    // A session id the server forgot (e.g. after a restart) is adopted rather than rejected.
-    if (scope.mcpSessionId) upsertSession(scope.mcpSessionId);
-    const responses = messages.map((m) => handleMessage(scope, m)).filter((r): r is JsonRpcResponse => r !== null);
-    const headers: Record<string, string> = scope.issuedSessionId ? { 'Mcp-Session-Id': scope.issuedSessionId } : {};
-    if (responses.length === 0) {
-      res.writeHead(202, headers).end();
+    if (isInitializeRequest(parsed)) {
+      const clientName = parsed.params.clientInfo.name.trim();
+      await (await openSession(clientName || undefined)).handleRequest(req, res, parsed);
       return;
     }
-    sendJson(res, 200, batch ? responses : responses[0], headers);
+    // No session (one-off scripts, hooks): a stateless transport serves just this request.
+    const server = createServer();
+    const oneOff = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+    res.on('close', () => void server.close());
+    await server.connect(oneOff);
+    await oneOff.handleRequest(req, res, parsed);
   };
 
   return Object.assign(handleMcp, {

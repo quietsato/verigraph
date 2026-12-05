@@ -456,22 +456,23 @@ describe('multi-session collaboration over MCP', () => {
     expect(byName.get('verigraph_add_symptom')!.properties.references.items.properties).not.toHaveProperty('faviconUrl');
   });
 
-  it('accepts a client-chosen Mcp-Session-Id and adopts unknown ones', async () => {
-    const { server, mcpClient } = await setup();
-    const client = mcpClient({ 'Mcp-Session-Id': 'my-session-1' });
+  it('issues its own session id, answers 404 to an unknown one, and serves calls without a session', async () => {
+    const { baseUrl, mcpClient } = await setup();
+    const client = mcpClient();
     await client.initialize('custom');
-    expect(client.sessionId).toBe('my-session-1');
-    await client.call('verigraph_open_investigation', { projectId: 'p1', title: 'First' });
-    const s = (await client.call('verigraph_add_symptom', { title: 'x' })).structuredContent.node;
-    expect(s.createdBy).toEqual({ sessionId: 'my-session-1', label: 'custom' });
-    expect(server.registry.getInvestigation('p1', 'first')!.store.getNode('S1')).toBeDefined();
+    expect(client.sessionId).toMatch(/^[0-9a-f-]{36}$/);
 
-    // A session the server never initialised (e.g. after a restart) still works.
-    const stranger = mcpClient({ 'Mcp-Session-Id': 'unknown-after-restart' });
-    const got = await stranger.call('verigraph_get_graph');
-    expect(got.isError).toBeUndefined();
-    const unbound = errorOf(await stranger.call('verigraph_get_graph', { projectId: 'p1' }));
-    expect(unbound.code).toBe('INVALID_INPUT');
+    // A session the server does not know (e.g. it restarted): 404 tells the client to initialize again.
+    const stale = await fetch(`${baseUrl}/mcp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'Mcp-Session-Id': 'unknown-after-restart' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'verigraph_get_graph', arguments: {} } }),
+    });
+    expect(stale.status).toBe(404);
+
+    // One-off calls without a session still work and target the default investigation.
+    const oneOff = mcpClient();
+    expect((await oneOff.call('verigraph_get_graph')).isError).toBeUndefined();
   });
 });
 
@@ -495,6 +496,45 @@ describe('scripts with multiple projects', () => {
     expect(node.createdBy?.label).toBe('claude-db');
     expect(node.createdBy?.sessionId).toMatch(/^mcp-[0-9a-f]{8}$/);
     expect(server.registry.getDefaultInvestigation().store.getGraph().nodes).toEqual({});
+  });
+
+  it('verigraph-mcp.mjs starts a new session when the server restarts and forgets it', async () => {
+    // One listener whose runtime can be swapped, like a restart on the same port.
+    let runtime = createScenarioServer({ intervalMs: 100 });
+    const http = await listen((req, res) => runtime.middleware(req, res, () => res.writeHead(404).end()));
+    cleanups.push(() => runtime.dispose(), http.close);
+
+    const child = spawn(process.execPath, [`${SCRIPTS}verigraph-mcp.mjs`], {
+      env: { ...process.env, VERIGRAPH_URL: http.baseUrl },
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    cleanups.push(() => child.kill());
+    const replies: Array<{ id: number; result?: any; error?: unknown }> = [];
+    let buffer = '';
+    child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
+      buffer += chunk;
+      for (let i = buffer.indexOf('\n'); i >= 0; i = buffer.indexOf('\n')) {
+        replies.push(JSON.parse(buffer.slice(0, i)));
+        buffer = buffer.slice(i + 1);
+      }
+    });
+    const send = (message: unknown) => child.stdin.write(`${JSON.stringify(message)}\n`);
+
+    send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'stdio-client', version: '1' } } });
+    send({ jsonrpc: '2.0', method: 'notifications/initialized' });
+    send({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'verigraph_get_graph', arguments: {} } });
+    await waitUntil(() => replies.length === 2);
+
+    const previous = runtime;
+    runtime = createScenarioServer({ intervalMs: 100 });
+    cleanups.push(() => runtime.dispose());
+    await previous.dispose();
+
+    send({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'verigraph_add_symptom', arguments: { title: 'after restart' } } });
+    await waitUntil(() => replies.length === 3);
+    expect(replies.map((r) => r.id)).toEqual([1, 2, 3]);
+    expect(replies[2]!.error).toBeUndefined();
+    expect(replies[2]!.result.structuredContent.node).toMatchObject({ title: 'after restart', createdBy: { label: 'stdio-client' } });
   });
 
   it('verigraph-mcp.mjs targets VERIGRAPH_PROJECT / VERIGRAPH_INVESTIGATION from the environment', async () => {
