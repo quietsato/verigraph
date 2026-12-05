@@ -75,6 +75,28 @@ export interface BaseNode {
    * agent clears it once it has. Independent of `status` and `awaitingHuman`.
    */
   awaitingAgent?: AwaitingAgentInfo;
+  /**
+   * Set while the node waits on another investigation, or a node in one, to
+   * settle. The server swaps it for `awaitingAgent` once the target settles.
+   * Independent of `status` and the other two flags.
+   */
+  awaitingNode?: AwaitingNodeInfo;
+}
+
+/** What a node waits on: an investigation, or one of its nodes when `nodeId` is set. */
+export interface WaitTarget {
+  projectId: string;
+  investigationId: string;
+  nodeId?: string;
+}
+
+/** A wait on another investigation's node (or the investigation itself). */
+export interface AwaitingNodeInfo {
+  target: WaitTarget;
+  /** Why the node waits, as Markdown; repeated in the agent's ask once the wait ends. */
+  reason: string;
+  requestedAt: Timestamp;
+  requestedBy?: ActorMeta;
 }
 
 /** What a human asked an agent to do about a node. */
@@ -341,6 +363,16 @@ export function isAwaitingHuman(node: GraphNode | undefined): boolean {
 /** True while a human's request on the node waits for an agent. */
 export function isAwaitingAgent(node: GraphNode | undefined): boolean {
   return node?.awaitingAgent !== undefined;
+}
+
+/** True while the node waits on another investigation. */
+export function isAwaitingNode(node: GraphNode | undefined): boolean {
+  return node?.awaitingNode !== undefined;
+}
+
+/** `project/investigation` or `project/investigation/node`. */
+export function formatWaitTarget(target: WaitTarget): string {
+  return [target.projectId, target.investigationId, target.nodeId].filter(Boolean).join('/');
 }
 
 /** True once the human answered and the agent has yet to pick the answer up. */

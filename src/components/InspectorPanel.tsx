@@ -8,6 +8,9 @@ import {
   MousePointerClick,
   Network,
   AppWindow,
+  Columns2,
+  PanelsTopLeft,
+  RectangleVertical,
   PanelBottom,
   PanelBottomClose,
   PanelRight,
@@ -16,6 +19,7 @@ import {
   PanelTopClose,
   FlaskConical,
   Hand,
+  History,
   MessageSquareReply,
   Pencil,
   RefreshCw,
@@ -50,6 +54,7 @@ import {
   type SymptomNode,
 } from '../domain/types.ts';
 import type { GraphEvent } from '../domain/events.ts';
+import type { RequestRecord } from '../domain/requestHistory.ts';
 import { resumeCommand, type ActorMeta } from '../domain/workspace.ts';
 import { actorLabel, computeEvidenceCounts, evidenceCountsOf, type EvidenceCounts, type GraphStats } from '../graph/filter.ts';
 import { ActionStatusBadge, AwaitingHumanPill, EvidenceCountPills, SeverityBadge, StatusBadge } from './DagNode.tsx';
@@ -74,16 +79,19 @@ import {
 } from './presentation.ts';
 import { MarkdownSummary } from './MarkdownSummary.tsx';
 import { isSubmitChord, ObjectiveDetails, Objectives } from './ObjectiveEditor.tsx';
-import { AgentRequestBanner, AgentRequestComposer, AwaitingAgentPill, useActorName } from './AgentRequest.tsx';
+import { AgentRequestBanner, AgentRequestComposer, AwaitingAgentPill, AwaitingNodePill, useActorName } from './AgentRequest.tsx';
 import { ReferenceList } from './ReferenceList.tsx';
 import { ArchivedMemos, listAllArchivedMemos, listArchivedMemos, listMemos, MemoArchive, MemoInbox } from './MemoInbox.tsx';
 import { activePresetCount, isDraftDirty, PresetsPanel, type PresetDraft, type PresetsTabProps } from './PresetsPanel.tsx';
-import { PanelResizeHandle } from './PanelResizeHandle.tsx';
+import { DetailsSplitHandle, PanelResizeHandle } from './PanelResizeHandle.tsx';
 import {
+  DETAILS_LAYOUTS,
   FLOAT_EDGES,
   PANEL_DOCKS,
   clampFloatRect,
   resizeFloatRect,
+  type DetailsLayout,
+  type DetailsTab,
   type FloatEdge,
   type FloatRect,
   type PanelDock,
@@ -146,10 +154,20 @@ interface InspectorPanelProps {
   onResetHeight: () => void;
   floatRect: FloatRect;
   onFloatRectChange: (rect: FloatRect, commit: boolean) => void;
+  /** Share of the width given to the left column when the node details split into two columns. */
+  detailsSplit: number;
+  onDetailsSplitChange: (split: number, commit: boolean) => void;
+  onResetDetailsSplit: () => void;
+  detailsLayout: DetailsLayout;
+  onDetailsLayoutChange: (layout: DetailsLayout) => void;
+  detailsTab: DetailsTab;
+  onDetailsTabChange: (tab: DetailsTab) => void;
   /** Shown as the overview header when nothing is selected. */
   investigationTitle?: string;
   /** Eyebrow above `investigationTitle`. */
   projectName?: string;
+  /** Requests rebuilt from the event log, oldest first; null hides past requests. */
+  requests?: readonly RequestRecord[] | null;
 }
 
 /** The right side panel: node details, plus the event stream as a second tab. */
@@ -184,8 +202,16 @@ export function InspectorPanel({
   onResetHeight,
   floatRect,
   onFloatRectChange,
+  detailsSplit,
+  onDetailsSplitChange,
+  onResetDetailsSplit,
+  detailsLayout,
+  onDetailsLayoutChange,
+  detailsTab,
+  onDetailsTabChange,
   investigationTitle,
   projectName,
+  requests = null,
 }: InspectorPanelProps) {
   const { t } = useI18n();
   const { jumpTo } = useNodeRefs();
@@ -228,6 +254,7 @@ export function InspectorPanel({
   const floating = dock === 'float';
   const { asideRef, moveProps, resizeProps } = useFloatingPanel(floatRect, onFloatRectChange);
   const CollapseIcon = DOCK_CLOSE_ICON[dock];
+  const wide = useIsWide(asideRef);
 
   return (
     <aside
@@ -240,6 +267,7 @@ export function InspectorPanel({
         {
           '--right-panel-width': `${width}px`,
           '--panel-height': `${height}px`,
+          '--details-split': `${detailsSplit * 100}%`,
           ...(floating
             ? { left: floatRect.x, top: floatRect.y, width: floatRect.width, height: floatRect.height }
             : {}),
@@ -288,6 +316,28 @@ export function InspectorPanel({
           </div>
         ) : (
           <div className="panel-tabs-spacer" title={floating ? t.layout.moveFloatingPanel : undefined} />
+        )}
+        {activeTab === 'details' && node && (
+          <div className="panel-dock-group" role="group" aria-label={t.layout.detailsLayout}>
+            {DETAILS_LAYOUTS.map((which) => {
+              const Icon = DETAILS_LAYOUT_ICON[which];
+              const label = which === 'split' && !wide ? t.layout.detailsLayoutTooNarrow : t.layout.detailsLayouts[which];
+              return (
+                <button
+                  key={which}
+                  type="button"
+                  className={`panel-dock-btn ${detailsLayout === which ? 'is-active' : ''}`}
+                  aria-label={label}
+                  title={label}
+                  aria-pressed={detailsLayout === which}
+                  disabled={which === 'split' && !wide}
+                  onClick={() => onDetailsLayoutChange(which)}
+                >
+                  <Icon strokeWidth={2} />
+                </button>
+              );
+            })}
+          </div>
         )}
         <DockMenu dock={dock} onDockChange={onDockChange} />
         <button
@@ -342,6 +392,10 @@ export function InspectorPanel({
               node={node}
               hidden={!visibleIds.has(node.id)}
               onSelect={onSelect}
+              layout={detailsLayout}
+              tab={detailsTab}
+              onTabChange={onDetailsTabChange}
+              splitHandle={<DetailsSplitHandle split={detailsSplit} onResize={onDetailsSplitChange} onReset={onResetDetailsSplit} />}
               {...(onRenameNode ? { onRename: onRenameNode } : {})}
               {...(onResolveHuman ? { onResolveHuman } : {})}
               {...(onRespondHuman ? { onRespondHuman } : {})}
@@ -350,6 +404,7 @@ export function InspectorPanel({
                 : {})}
               {...(onRequestAgent ? { onRequestAgent } : {})}
               {...(onResolveAgent ? { onResolveAgent } : {})}
+              pastRequests={pastRequests(requests, node.id)}
             />
           ) : (
             <>
@@ -362,6 +417,7 @@ export function InspectorPanel({
               <StatsStrip stats={stats} />
               <AwaitingHumanList nodes={listAwaitingHumanNodes(graph)} visibleIds={visibleIds} />
               <AwaitingHumanList nodes={listAnsweredNodes(graph)} memos={pendingMemos} visibleIds={visibleIds} answered />
+              <PastRequestList records={pastRequests(requests)} visibleIds={visibleIds} />
               <NeedsReview nodes={listStaleNodes(graph)} visibleIds={visibleIds} />
               <KeyTakeaways kind="conclusion" nodes={listConclusions(graph)} visibleIds={visibleIds} />
               <KeyTakeaways kind="next_action" nodes={listNextActions(graph)} visibleIds={visibleIds} />
@@ -374,6 +430,21 @@ export function InspectorPanel({
       )}
     </aside>
   );
+}
+
+const DETAILS_LAYOUT_ICON = { single: RectangleVertical, split: Columns2, tabs: PanelsTopLeft } as const;
+
+/** Whether the panel is wide enough for two columns; matches the `side-panel` container query in inspector.css. */
+function useIsWide(ref: { current: HTMLElement | null }): boolean {
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(([entry]) => setWide((entry?.contentRect.width ?? 0) >= 760));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [ref]);
+  return wide;
 }
 
 const DOCK_ICON = { right: PanelRight, bottom: PanelBottom, top: PanelTop, float: AppWindow } as const;
@@ -867,6 +938,61 @@ function AwaitingHumanList({
   );
 }
 
+/** Closed requests, newest first, optionally only those on `nodeId`. */
+export function pastRequests(requests: readonly RequestRecord[] | null, nodeId?: string): RequestRecord[] {
+  return (requests ?? [])
+    .filter((r) => r.endedAt !== undefined && (nodeId === undefined || r.nodeId === nodeId))
+    .sort((a, b) => b.endedAt!.localeCompare(a.endedAt!));
+}
+
+/** The investigation's closed requests in the overview, so answers stay visible after the agent clears them. */
+function PastRequestList({ records, visibleIds }: { records: readonly RequestRecord[]; visibleIds: ReadonlySet<string> }) {
+  const { t } = useI18n();
+  if (records.length === 0) return null;
+  return (
+    <section className="needs-review past-requests" aria-label={t.requestHistory.title}>
+      <h3 className="panel-eyebrow">
+        <History className="icon-xs" />
+        {t.requestHistory.title}
+        <span className="needs-review-count">{records.length}</span>
+      </h3>
+      <ol className="past-request-list">
+        {records.map((record) => (
+          <PastRequestRow key={`${record.nodeId} ${record.turn} ${record.requestedAt}`} record={record} hidden={!visibleIds.has(record.nodeId)} showNode />
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function PastRequestRow({ record, showNode = false, hidden = false }: { record: RequestRecord; showNode?: boolean; hidden?: boolean }) {
+  const { t } = useI18n();
+  const actorName = useActorName();
+  const { response } = record;
+  return (
+    <li className={`past-request turn-${record.turn}${hidden ? ' is-hidden' : ''}`}>
+      <div className="past-request-head">
+        {showNode && <NodeRefTag id={record.nodeId} placement="left" />}
+        <time className="past-request-turn" dateTime={record.requestedAt} title={formatTime(record.requestedAt)}>
+          {t.requestHistory.turn[record.turn]}
+        </time>
+        {record.replaced && <span className="past-request-tag">{t.requestHistory.replaced}</span>}
+      </div>
+      <MarkdownSummary text={record.ask} variant="compact" className="past-request-ask" />
+      {record.turn === 'human' && (
+        <div className={`past-request-answer${response ? ` outcome-${response.outcome}` : ' is-unanswered'}`}>
+          {response ? answerGist(response, t) : t.requestHistory.unanswered}
+        </div>
+      )}
+      <div className="past-request-foot">
+        {record.requestedBy && <span className="awaiting-by">{t.awaitingHuman.requestedBy(actorName(record.requestedBy))}</span>}
+        <span className="dag-node-spacer" />
+        <span className="awaiting-by">{t.requestHistory.ended(formatTime(record.endedAt!))}</span>
+      </div>
+    </li>
+  );
+}
+
 /** Nodes awaiting re-verification after an upstream premise change, above the takeaways. */
 function NeedsReview({ nodes, visibleIds }: { nodes: readonly GraphNode[]; visibleIds: ReadonlySet<string> }) {
   const { t } = useI18n();
@@ -971,12 +1097,19 @@ interface NodeDetailsProps {
   node: GraphNode;
   hidden: boolean;
   onSelect: (id: string | null) => void;
+  layout: DetailsLayout;
+  /** The half shown when `layout` is `tabs`. */
+  tab: DetailsTab;
+  onTabChange: (tab: DetailsTab) => void;
+  /** Separator between the two columns of a wide panel. */
+  splitHandle?: ReactNode;
   onRename?: (nodeId: string, title: string) => Promise<boolean>;
   onResolveHuman?: (nodeId: string) => Promise<boolean>;
   onRespondHuman?: (nodeId: string, answer: HumanAnswer) => Promise<boolean>;
   onUpdateObjective?: (nodeId: string, draft: ObjectiveDraft) => Promise<boolean>;
   onRequestAgent?: (nodeId: string, ask: string) => Promise<boolean>;
   onResolveAgent?: (nodeId: string) => Promise<boolean>;
+  pastRequests: readonly RequestRecord[];
 }
 
 function NodeDetails({
@@ -984,12 +1117,17 @@ function NodeDetails({
   node,
   hidden,
   onSelect,
+  layout,
+  tab,
+  onTabChange,
+  splitHandle,
   onRename,
   onResolveHuman,
   onRespondHuman,
   onUpdateObjective,
   onRequestAgent,
   onResolveAgent,
+  pastRequests: past,
 }: NodeDetailsProps) {
   const { t } = useI18n();
   const Icon = nodeIcon(node);
@@ -1005,13 +1143,45 @@ function NodeDetails({
   const severity = node.kind === 'symptom' ? node.severity : undefined;
   const risk = isRiskHypothesis(node);
   const attachedEvidence = listAttachedEvidence(graph, node);
+  const tabsId = useId();
+  const tabbed = layout === 'tabs';
+  const tabId = (which: DetailsTab) => `${tabsId}-tab-${which}`;
+  const halfProps = (which: DetailsTab) =>
+    tabbed ? { role: 'tabpanel', id: `${tabsId}-${which}`, 'aria-labelledby': tabId(which), hidden: tab !== which } : {};
 
   return (
     <div
-      className={`inspector-details kind-${node.kind} ${statusClass}${isNegativeConclusion(node) ? ' polarity-negative' : ''}${risk ? ' is-risk' : ''}`}
+      className={`inspector-details layout-${layout} kind-${node.kind} ${statusClass}${isNegativeConclusion(node) ? ' polarity-negative' : ''}${risk ? ' is-risk' : ''}`}
     >
+      {tabbed && (
+        <div className="inspector-tabs" role="tablist" aria-label={t.layout.detailsTabs}>
+          {(['overview', 'verification'] as const).map((which) => (
+            <button
+              key={which}
+              type="button"
+              role="tab"
+              id={tabId(which)}
+              aria-selected={tab === which}
+              aria-controls={`${tabsId}-${which}`}
+              tabIndex={tab === which ? 0 : -1}
+              className={`inspector-tab ${tab === which ? 'is-active' : ''}`}
+              onClick={() => onTabChange(which)}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                  e.preventDefault();
+                  const next = which === 'overview' ? 'verification' : 'overview';
+                  onTabChange(next);
+                  document.getElementById(tabId(next))?.focus();
+                }
+              }}
+            >
+              {t.layout.detailsTab[which]}
+            </button>
+          ))}
+        </div>
+      )}
       {/* 1. Header and conclusion */}
-      <header className="inspector-hero">
+      <header className="inspector-hero" {...halfProps('overview')}>
         <div className="inspector-header-row">
           <span className="kind-label">
             <Icon className="icon-xs" strokeWidth={2} />
@@ -1020,6 +1190,7 @@ function NodeDetails({
           <NodeRefTag id={node.id} variant="pill" placement="left" className="inspector-id" />
           {node.awaitingHuman && <AwaitingHumanPill awaiting={node.awaitingHuman} />}
           {node.awaitingAgent && <AwaitingAgentPill awaiting={node.awaitingAgent} />}
+        {node.awaitingNode && <AwaitingNodePill awaiting={node.awaitingNode} />}
           {node.stale && (
             <span className="stale-pill" title={t.stale.fromNodes(node.stale.fromNodeIds.join(', '))}>
               <RefreshCw className="icon-xs" strokeWidth={2.5} aria-hidden />
@@ -1111,7 +1282,7 @@ function NodeDetails({
       </header>
 
       {/* A wide panel (docked above or below the canvas) puts these sections in a second column beside the header. */}
-      <div className="inspector-body">
+      <div className="inspector-body" {...halfProps('verification')}>
         {/*
           2. How it was verified: queries, logs, tables and screenshots. Agents usually record them on
           evidence nodes, which the canvas folds into this card, so the attached evidence is spelled out
@@ -1133,6 +1304,17 @@ function NodeDetails({
 
         {/* 4. Neighbours not already listed in the header, grouped by relation */}
         <RelatedNodes graph={graph} node={node} />
+        {/* 5. Requests already closed: the banners above only show the open one */}
+        {past.length > 0 && (
+          <Section icon={<History className="icon-xs" />} title={`${t.requestHistory.title} (${past.length})`} className="inspector-past-requests">
+            <ol className="past-request-list">
+              {past.map((record) => (
+                <PastRequestRow key={`${record.turn} ${record.requestedAt}`} record={record} />
+              ))}
+            </ol>
+          </Section>
+        )}
+        {splitHandle}
       </div>
     </div>
   );

@@ -147,6 +147,16 @@ body.is-moving-panel * {
   min-height: 36px;
 }
 
+.panel-dock-group {
+  display: flex;
+  flex: none;
+  gap: 1px;
+  margin-right: 4px;
+  padding: 2px;
+  background: var(--bg-hover);
+  border-radius: var(--radius-sm);
+}
+
 .panel-dock-menu {
   position: relative;
   flex: none;
@@ -222,6 +232,12 @@ body.is-moving-panel * {
   color: var(--text-0);
   background: var(--bg-panel);
   box-shadow: 0 0 0 1px var(--line);
+}
+
+/* The two-column choice is kept while the panel is too narrow for it; the button only dims. */
+.panel-dock-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 /* Drag handle straddling the panel's left border; the visible rule appears on hover, focus and drag. */

@@ -41,6 +41,8 @@ export type DagValidationCode =
   | 'MEMO_NOT_FOUND'
   | 'MEMO_ALREADY_RESOLVED'
   | 'INVALID_AWAITING_AGENT'
+  | 'INVALID_AWAITING_NODE'
+  | 'INVALID_WAIT_TARGET'
   | 'DUPLICATE_EDGE_ID'
   | 'EDGE_ID_MISMATCH'
   | 'EDGE_NOT_FOUND'
@@ -295,6 +297,31 @@ export function validateAwaitingAgent(awaiting: unknown, nodeId?: string): DagVa
   return validateActor(requestedBy, 'awaitingAgent.requestedBy', nodeId ? { nodeId } : {});
 }
 
+/** Checks an optional `AwaitingNodeInfo`; returns null when absent or well-formed. */
+export function validateAwaitingNode(awaiting: unknown, nodeId?: string): DagValidationError | null {
+  if (awaiting === undefined) return null;
+  const on = nodeId ? ` on ${nodeId}` : '';
+  const fail = (message: string, value: unknown) =>
+    new DagValidationError('INVALID_AWAITING_NODE', `${message}${on}`, { nodeId, value });
+  if (typeof awaiting !== 'object' || awaiting === null || Array.isArray(awaiting)) {
+    return fail('awaitingNode must be an object with target, reason and requestedAt', awaiting);
+  }
+  const { target, reason, requestedAt, requestedBy } = awaiting as Record<string, unknown>;
+  const t = target as Record<string, unknown> | null;
+  if (
+    typeof t !== 'object' ||
+    t === null ||
+    typeof t.projectId !== 'string' ||
+    typeof t.investigationId !== 'string' ||
+    (t.nodeId !== undefined && (typeof t.nodeId !== 'string' || t.nodeId.length === 0))
+  ) {
+    return fail('awaitingNode.target must have projectId, investigationId and an optional nodeId', target);
+  }
+  if (typeof reason !== 'string' || reason.trim().length === 0) return fail('awaitingNode.reason must be a non-blank string', reason);
+  if (typeof requestedAt !== 'string') return fail('awaitingNode.requestedAt must be a timestamp string', requestedAt);
+  return validateActor(requestedBy, 'awaitingNode.requestedBy', nodeId ? { nodeId } : {});
+}
+
 export function validateAwaitingHuman(awaiting: unknown, nodeId?: string): DagValidationError | null {
   if (awaiting === undefined) return null;
   const on = nodeId ? ` on ${nodeId}` : '';
@@ -470,6 +497,8 @@ export function validateNode(node: GraphNode): DagValidationError[] {
   if (awaitingError) errors.push(awaitingError);
   const agentError = validateAwaitingAgent(node.awaitingAgent, node.id);
   if (agentError) errors.push(agentError);
+  const waitError = validateAwaitingNode(node.awaitingNode, node.id);
+  if (waitError) errors.push(waitError);
   if (node.kind === 'hypothesis') {
     if (!(HYPOTHESIS_STATUSES as readonly string[]).includes(node.status)) {
       errors.push(

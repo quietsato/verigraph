@@ -1,9 +1,9 @@
-import { createElement, type ReactElement } from 'react';
+import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { I18nProvider } from '../../i18n/I18nContext.tsx';
 import type { WorkspacesResult } from '../../sse/useWorkspaces.ts';
-import { SidebarPinToggle, WorkspaceSidebar } from '../WorkspaceSidebar.tsx';
+import { WorkspaceSidebar } from '../WorkspaceSidebar.tsx';
 
 const workspaces = {
   snapshot: null,
@@ -16,7 +16,7 @@ const workspaces = {
 } as unknown as WorkspacesResult;
 
 function render(
-  props: { pinned?: boolean; open?: boolean; onTogglePin?: () => void; workspaces?: WorkspacesResult },
+  props: { pinned?: boolean; open?: boolean; onTogglePin?: (() => void) | null; workspaces?: WorkspacesResult },
   locale: 'ja' | 'en' = 'ja',
 ): string {
   const sidebar = createElement(WorkspaceSidebar, {
@@ -26,7 +26,7 @@ function render(
     onResize: () => {},
     onResetWidth: () => {},
     onCollapse: () => {},
-    onTogglePin: props.onTogglePin ?? (() => {}),
+    ...(props.onTogglePin === null ? {} : { onTogglePin: props.onTogglePin ?? (() => {}) }),
     ...(props.pinned === undefined ? {} : { pinned: props.pinned }),
   });
   return renderToStaticMarkup(createElement(I18nProvider, { initialLocale: locale, children: sidebar }));
@@ -45,20 +45,15 @@ describe('WorkspaceSidebar overlay and pinning', () => {
     expect(asideClass(render({ pinned: true }))).toBe('ws-sidebar is-pinned is-open');
   });
 
-  it('renders a pressed-state pin toggle with localized labels', () => {
-    const unpinned = render({ pinned: false });
-    expect(unpinned).toMatch(/class="ws-icon-btn ws-pin-toggle "[^>]*aria-label="サイドバーを常に表示"[^>]*aria-pressed="false"/);
-    const pinned = render({ pinned: true });
-    expect(pinned).toMatch(/class="ws-icon-btn ws-pin-toggle is-active"[^>]*aria-label="サイドバーの固定表示を解除"[^>]*aria-pressed="true"/);
-    expect(render({ pinned: false }, 'en')).toContain('aria-label="Keep sidebar open"');
-    expect(render({ pinned: true }, 'en')).toContain('aria-label="Unpin sidebar"');
+  it('keeps docking, grouping and sort order in the view menu as checked items', () => {
+    expect(render({ pinned: false })).toMatch(/role="menuitemcheckbox" aria-checked="false"[^>]*>.*?サイドバーを常に表示</);
+    expect(render({ pinned: true })).toMatch(/role="menuitemcheckbox" aria-checked="true"[^>]*>.*?サイドバーを常に表示</);
+    expect(render({ pinned: true }, 'en')).toMatch(/role="menuitemcheckbox" aria-checked="true"[^>]*>.*?Keep sidebar open</);
+    expect(render({})).toMatch(/role="menuitemradio" aria-checked="true"[^>]*>.*?更新順</);
   });
 
-  it('calls onTogglePin when the pin toggle is clicked', () => {
-    const onToggle = vi.fn();
-    const button = SidebarPinToggle({ pinned: false, label: 'pin', onToggle }) as ReactElement<{ onClick: () => void }>;
-    button.props.onClick();
-    expect(onToggle).toHaveBeenCalledTimes(1);
+  it('leaves docking out of the view menu when the sidebar cannot be docked', () => {
+    expect(render({ onTogglePin: null })).not.toContain('サイドバーを常に表示');
   });
 });
 

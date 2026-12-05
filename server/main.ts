@@ -4,6 +4,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { FileAssetStore } from './assetStore.ts';
+import { FileEventLog } from './eventLog.ts';
 import { FileWorkspacePersistence, resolveDataDir } from './persistence.ts';
 import { createHerdrWatcher } from './herdrAgents.ts';
 import { hasLocalHost, isLocalHostname } from './http.ts';
@@ -47,8 +48,10 @@ process.on('exit', () => lock.close());
 
 const persistence = new FileWorkspacePersistence({ log });
 const assets = new FileAssetStore({ dir: path.join(dataDir, 'assets') });
+const eventLog = new FileEventLog({ dir: path.join(dataDir, 'events'), log });
 const runtime = createScenarioServer({
   persistence,
+  eventLog,
   assets,
   log,
   // Without herdr installed the watcher stops after its first try.

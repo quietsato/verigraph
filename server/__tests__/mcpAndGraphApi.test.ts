@@ -7,6 +7,8 @@ import { createScenarioServer } from '../scenarioServer.ts';
 import { connectSse, listen } from './sseTestClient.ts';
 
 const SCRIPTS = fileURLToPath(new URL('../../scripts/', import.meta.url));
+const DEFAULT_TARGET = { projectId: 'demo', investigationId: 'inc-4127' };
+const WORKSPACE_TOOL_NAMES = new Set(['verigraph_list_projects', 'verigraph_list_investigations', 'verigraph_open_investigation', 'verigraph_upload_image']);
 
 const cleanups: (() => unknown)[] = [];
 afterEach(async () => {
@@ -43,7 +45,9 @@ async function setup() {
     expect(res.status).toBe(200);
     return (await res.json()) as { id: number; result?: any; error?: { code: number; message: string } };
   };
-  const callTool = async (name: string, args: Record<string, unknown> = {}) => (await rpc('tools/call', { name, arguments: args })).result;
+  // Graph tools name their investigation on every call; these tests work on the default one.
+  const callTool = async (name: string, args: Record<string, unknown> = {}) =>
+    (await rpc('tools/call', { name, arguments: WORKSPACE_TOOL_NAMES.has(name) ? args : { ...DEFAULT_TARGET, ...args } })).result;
 
   return { runtime, ...http, api, rpc, rpcRaw, callTool };
 }
@@ -323,6 +327,8 @@ describe('/mcp Streamable HTTP', () => {
         'verigraph_update_hypothesis_status',
         'verigraph_update_node',
         'verigraph_upload_image',
+        'verigraph_wait_on',
+        'verigraph_cancel_wait',
       ].sort(),
     );
     expect(tools.find((t) => t.name === 'verigraph_get_nodes')?.annotations).toEqual({
@@ -410,14 +416,14 @@ describe('scripts', () => {
       { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 't', version: '1' } } },
       { jsonrpc: '2.0', method: 'notifications/initialized' },
       { jsonrpc: '2.0', id: 2, method: 'tools/list' },
-      { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'verigraph_add_symptom', arguments: { title: 'from stdio' } } },
+      { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'verigraph_add_symptom', arguments: { title: 'from stdio', projectId: 'demo', investigationId: 'inc-4127' } } },
     ];
     const out = await runScript('verigraph-mcp.mjs', [], { VERIGRAPH_URL: baseUrl }, lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
     expect(out.code).toBe(0);
     const replies = out.stdout.trim().split('\n').map((l) => JSON.parse(l));
     expect(replies.map((r) => r.id)).toEqual([1, 2, 3]);
     expect(replies[0].result.protocolVersion).toBe('2024-11-05');
-    expect(replies[1].result.tools).toHaveLength(22);
+    expect(replies[1].result.tools).toHaveLength(24);
     expect(replies[2].result.structuredContent.node).toMatchObject({ id: 'S1', title: 'from stdio' });
   });
 
@@ -573,7 +579,7 @@ describe('conclusions over REST, MCP and CLI', () => {
       tools: Array<{ name: string; description: string; inputSchema: { properties: Record<string, any>; required?: string[] } }>;
     };
     const add = tools.find((t) => t.name === 'verigraph_add_conclusion')!;
-    expect(add.inputSchema.required).toEqual(['title']);
+    expect(add.inputSchema.required).toEqual(['title', 'projectId', 'investigationId']);
     expect(Object.keys(add.inputSchema.properties)).toEqual(
       expect.arrayContaining(['id', 'title', 'summary', 'detail', 'references', 'links', 'expectedVersion']),
     );
@@ -846,7 +852,7 @@ describe('next actions over REST, MCP and CLI', () => {
       tools: Array<{ name: string; description: string; inputSchema: { properties: Record<string, any>; required?: string[] } }>;
     };
     const add = tools.find((t) => t.name === 'verigraph_add_next_action')!;
-    expect(add.inputSchema.required).toEqual(['title']);
+    expect(add.inputSchema.required).toEqual(['title', 'projectId', 'investigationId']);
     expect(Object.keys(add.inputSchema.properties)).toEqual(
       expect.arrayContaining(['id', 'title', 'summary', 'detail', 'references', 'links', 'expectedVersion', 'projectId']),
     );
@@ -1063,6 +1069,30 @@ describe('stale propagation over REST, MCP and CLI', () => {
     const resolved = await callTool('verigraph_resolve_agent', { id: 'H2' });
     expect(resolved.structuredContent.node).not.toHaveProperty('awaitingAgent');
     expect((await callTool('verigraph_get_graph')).structuredContent).not.toHaveProperty('awaitingAgentNodes');
+  });
+
+  it('lets an agent wait on another investigation over MCP and hands the turn back once the target settles', async () => {
+    const { callTool } = await setup();
+    const target = { projectId: 'p', investigationId: 'target' };
+    const waiter = { projectId: 'p', investigationId: 'waiter' };
+    await callTool('verigraph_open_investigation', target);
+    await callTool('verigraph_open_investigation', waiter);
+    await callTool('verigraph_add_next_action', { title: 'build it', ...target });
+    await callTool('verigraph_add_symptom', { title: 'blocked', ...waiter });
+
+    const refused = await callTool('verigraph_wait_on', { id: 'S1', target: 'p/target/Z9', reason: 'x', ...waiter });
+    expect(refused.isError).toBe(true);
+    const waited = await callTool('verigraph_wait_on', { id: 'S1', target: 'p/target/A1', reason: 'needs the build', ...waiter });
+    expect(waited.structuredContent.node.awaitingNode).toMatchObject({ target: { projectId: 'p', investigationId: 'target', nodeId: 'A1' } });
+    const outline = (await callTool('verigraph_get_graph', waiter)).structuredContent.nodes as Array<{ id: string; awaitingNode?: string }>;
+    expect(outline.find((n) => n.id === 'S1')?.awaitingNode).toBe('p/target/A1');
+
+    await callTool('verigraph_update_node', { id: 'A1', status: 'finished', ...target });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const got = await callTool('verigraph_get_graph', waiter);
+    expect(got.structuredContent.awaitingAgentNodes).toEqual([
+      expect.objectContaining({ id: 'S1', ask: expect.stringContaining('p/target/A1 has settled') }),
+    ]);
   });
 
   it('takes memos from the UI over HTTP only and lets the agent resolve them over MCP and the CLI', async () => {

@@ -17,6 +17,7 @@ import type {
   ObjectiveNode,
   SymptomNode,
   Memo,
+  WaitTarget,
 } from '../domain/types.ts';
 import type { ActorMeta } from '../domain/workspace.ts';
 
@@ -377,6 +378,14 @@ export class InvestigationAgent {
 
   resolveAgent(nodeId: string, options?: AgentCallOptions): GraphNode {
     return this.#store.resolveAgent(nodeId, this.#options(options)) ?? this.#store.getNode(nodeId)!;
+  }
+
+  waitOn(nodeId: string, target: WaitTarget, reason: string, options?: AgentCallOptions): GraphNode {
+    return this.#store.waitOn(nodeId, target, reason, this.#options(options));
+  }
+
+  cancelWait(nodeId: string, options?: AgentCallOptions): GraphNode {
+    return this.#store.cancelWait(nodeId, this.#options(options)) ?? this.#store.getNode(nodeId)!;
   }
 
   addMemo(text: string, options?: AgentCallOptions): Memo {

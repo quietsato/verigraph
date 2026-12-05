@@ -86,7 +86,7 @@ describe('presets', () => {
     const opened = await agent.call('verigraph_open_investigation', { projectId: 'ops', investigationId: 'inc-1', title: 'Disk' });
     expect(opened.presets).toEqual([{ id: 'P1', text: 'Everywhere' }]);
     expect(opened.presetsGuidance).toEqual(expect.any(String));
-    expect((await agent.call('verigraph_get_graph')).presets).toBeUndefined();
+    expect((await agent.call('verigraph_get_graph', { projectId: 'ops', investigationId: 'inc-1' })).presets).toBeUndefined();
 
     const reopened = await agent.call('verigraph_open_investigation', { projectId: 'verigraph', investigationId: 'ui', title: 'UI' });
     expect(reopened.presets).toEqual([
@@ -95,12 +95,12 @@ describe('presets', () => {
     ]);
 
     await request('PATCH', `${PRESETS_API_PATH}/P1`, { enabled: false });
-    const graph = await agent.call('verigraph_get_graph');
+    const graph = await agent.call('verigraph_get_graph', { projectId: 'verigraph', investigationId: 'ui' });
     expect(graph.presets).toEqual([{ id: 'P2', text: 'Only verigraph', when: 'UI copy changed' }]);
-    expect((await agent.call('verigraph_get_graph')).presets).toBeUndefined();
+    expect((await agent.call('verigraph_get_graph', { projectId: 'verigraph', investigationId: 'ui' })).presets).toBeUndefined();
 
     await request('DELETE', `${PRESETS_API_PATH}/P2`);
-    expect((await agent.call('verigraph_get_graph')).presets).toEqual([]);
+    expect((await agent.call('verigraph_get_graph', { projectId: 'verigraph', investigationId: 'ui' })).presets).toEqual([]);
   });
 
   it('survive a restart', async () => {
