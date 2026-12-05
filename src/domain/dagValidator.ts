@@ -13,7 +13,7 @@ import {
   type NodeKind,
   type NodeReference,
 } from './types';
-import type { ActorMeta } from './workspace';
+import { RESUME_CLIENTS, RESUME_SESSION_ID_PATTERN, type ActorMeta, type ClientResume } from './workspace';
 
 /**
  * Pure integrity rules for the Hypothesis DAG.
@@ -358,7 +358,26 @@ export function validateActor(
   if (label !== undefined && typeof label !== 'string') {
     return new DagValidationError('INVALID_ACTOR', `${field}.label must be a string${on}`, { ...details, value: label });
   }
+  const { resume } = actor as ActorMeta;
+  if (resume !== undefined && !isValidResume(resume)) {
+    return new DagValidationError(
+      'INVALID_ACTOR',
+      `${field}.resume must be { client: ${RESUME_CLIENTS.join(' | ')}, sessionId, cwd? }${on}`,
+      { ...details, value: resume },
+    );
+  }
   return null;
+}
+
+function isValidResume(resume: unknown): boolean {
+  if (typeof resume !== 'object' || resume === null || Array.isArray(resume)) return false;
+  const { client, sessionId, cwd } = resume as Partial<Record<keyof ClientResume, unknown>>;
+  return (
+    (RESUME_CLIENTS as readonly unknown[]).includes(client) &&
+    typeof sessionId === 'string' &&
+    RESUME_SESSION_ID_PATTERN.test(sessionId) &&
+    (cwd === undefined || (typeof cwd === 'string' && cwd.trim().length > 0 && !/[\u0000-\u001f]/.test(cwd)))
+  );
 }
 
 /** Field-level checks that do not depend on the rest of the graph. */

@@ -27,6 +27,7 @@ import {
 import { GRAPH_API_PREFIX, createGraphApi, isGraphApiPath } from './graphApi';
 import { describeGraphError, objectSchema, validateInput, type GraphContext, type JsonSchema } from './graphOperations';
 import { HttpError, isLocalOrigin, readActor, readBodyBuffer, readJsonObject, sendJson } from './http';
+import { CLAUDE_TOOL_USE_PATH, createClaudeToolUseHandler, createClaudeToolUses } from './clientResume';
 import { MCP_PATH, createMcpHandler, type McpHandler } from './mcpHandler';
 import type { WorkspacePersistence } from './persistence';
 import { SSE_HEADERS, type SseBroker, type SseBrokerOptions } from './sseBroker';
@@ -48,6 +49,7 @@ import { WorkspaceRegistry, type InvestigationRuntime } from './workspaceRegistr
  * - `/api/workspaces/events`: workspace meta stream (`WorkspaceSnapshot` frames).
  * - `/api/projects[/:pid[/investigations[/:iid[/events|/graph/*|/scenario/*]]]]`.
  * - `/api/assets`, `/api/assets/:filename`: image upload and download for verification details.
+ * - `/api/claude-code/tool-uses`: Claude Code hook registering which session makes a tool call.
  * - `/mcp`: MCP tools (domain operations, workspace selection and image upload).
  *
  * External agents only reach domain operations, never brokers or playback.
@@ -328,7 +330,9 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   /** Scoped graph API; the target runtime is attached per request. */
   const scopedTargets = new WeakMap<IncomingMessage, InvestigationRuntime>();
   const scopedGraphApi = createGraphApi((req) => contextFor(scopedTargets.get(req)!, readActor(req)), log);
-  const mcp: McpHandler = createMcpHandler({ registry, contextFor, assets, log });
+  const claudeToolUses = createClaudeToolUses();
+  const handleClaudeToolUse = createClaudeToolUseHandler(claudeToolUses);
+  const mcp: McpHandler = createMcpHandler({ registry, contextFor, assets, log, claudeToolUses });
 
   // ── Workspace meta stream ─────────────────────────────────────────────
 
@@ -603,6 +607,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
 
   const route = (pathname: string): ((req: IncomingMessage, res: ServerResponse) => Promise<void> | void) | null => {
     if (pathname === MCP_PATH) return mcp;
+    if (pathname === CLAUDE_TOOL_USE_PATH) return handleClaudeToolUse;
     if (pathname === ASSET_URL_PREFIX || pathname === `${ASSET_URL_PREFIX}/`) return handleAssetUpload;
     const asset = ASSET_FILE_PATH.exec(pathname);
     if (asset) return (req, res) => handleAssetDownload(req, res, asset[1]!);

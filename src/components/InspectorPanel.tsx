@@ -1,6 +1,8 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import {
+  Check,
   ChevronDown,
+  Copy,
   EyeOff,
   Link2,
   MousePointerClick,
@@ -33,7 +35,7 @@ import {
   type SymptomNode,
 } from '../domain/types';
 import type { GraphEvent } from '../domain/events';
-import type { ActorMeta } from '../domain/workspace';
+import { resumeCommand, type ActorMeta } from '../domain/workspace';
 import { actorLabel, computeEvidenceCounts, evidenceCountsOf, type EvidenceCounts, type GraphStats } from '../graph/filter';
 import { ActionStatusBadge, EvidenceCountPills, SeverityBadge, StatusBadge } from './DagNode';
 import { EventLog } from './EventLog';
@@ -835,20 +837,55 @@ function NodeTitle({
 function Contributors({ createdBy, updatedBy }: { createdBy?: ActorMeta; updatedBy?: ActorMeta }) {
   const { t } = useI18n();
   if (!createdBy && !updatedBy) return null;
-  const showUpdated = updatedBy && updatedBy.sessionId !== createdBy?.sessionId;
+  // The same Verigraph session may span several client conversations (e.g. after /clear).
+  const showUpdated =
+    updatedBy &&
+    (updatedBy.sessionId !== createdBy?.sessionId || updatedBy.resume?.sessionId !== createdBy?.resume?.sessionId);
   return (
     <div className="contributor-row" aria-label={t.inspector.contributors}>
-      {createdBy && (
-        <span className="actor-chip" title={createdBy.sessionId}>
-          {t.inspector.createdBy(actorLabel(createdBy))}
-        </span>
-      )}
-      {showUpdated && (
-        <span className="actor-chip" title={updatedBy.sessionId}>
-          {t.inspector.updatedBy(actorLabel(updatedBy))}
-        </span>
-      )}
+      {createdBy && <ActorChip actor={createdBy} text={t.inspector.createdBy(actorLabel(createdBy))} />}
+      {showUpdated && <ActorChip actor={updatedBy} text={t.inspector.updatedBy(actorLabel(updatedBy))} />}
     </div>
+  );
+}
+
+function ActorChip({ actor, text }: { actor: ActorMeta; text: string }) {
+  const { t } = useI18n();
+  const [copied, setCopied] = useState(false);
+  const command = resumeCommand(actor.resume);
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 1500);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(command!);
+      setCopied(true);
+    } catch {
+      // Clipboard can be unavailable (insecure context); fail quietly.
+    }
+  };
+
+  return (
+    <span className="actor-chip-group">
+      <span className="actor-chip" title={actor.sessionId}>
+        {text}
+      </span>
+      {command && (
+        <button
+          type="button"
+          className={`actor-resume-copy ${copied ? 'is-copied' : ''}`}
+          onClick={() => void copy()}
+          aria-label={t.inspector.copyResume(actorLabel(actor))}
+          title={copied ? t.inspector.resumeCopied : command}
+        >
+          {copied ? <Check size={11} aria-hidden /> : <Copy size={11} aria-hidden />}
+        </button>
+      )}
+    </span>
   );
 }
 

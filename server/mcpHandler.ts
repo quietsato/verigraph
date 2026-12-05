@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { ActorMeta } from '../src/domain/workspace';
+import type { ActorMeta, ClientResume } from '../src/domain/workspace';
+import { createClaudeToolUses, resumeFromMeta, type ClaudeToolUses } from './clientResume';
 import {
   ASSET_MIME_TYPE_LIST,
   AssetError,
@@ -231,6 +232,8 @@ export interface McpHandlerOptions {
   log?: (message: string) => void;
   /** Sessions remembered before the least recently used one is forgotten. */
   maxSessions?: number;
+  /** Claude Code tool uses registered by its hook. Defaults to an empty, private registry. */
+  claudeToolUses?: ClaudeToolUses;
 }
 
 export interface McpHandler {
@@ -246,6 +249,7 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
   const assets = options.assets ?? new MemoryAssetStore();
   const log = options.log ?? (() => {});
   const maxSessions = options.maxSessions ?? DEFAULT_MAX_SESSIONS;
+  const claudeToolUses = options.claudeToolUses ?? createClaudeToolUses();
   /** Insertion order doubles as LRU order. */
   const sessions = new Map<string, McpSession>();
 
@@ -260,12 +264,13 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
   /** Session that holds the binding: the MCP session, else the explicit Verigraph session. */
   const bindingKey = (scope: RequestScope): string | undefined => scope.mcpSessionId ?? scope.explicitSessionId;
 
-  const resolveActor = (scope: RequestScope): ActorMeta => {
+  const resolveActor = (scope: RequestScope, resume?: ClientResume): ActorMeta => {
     const key = bindingKey(scope);
     const label = scope.actorLabel ?? (key ? sessions.get(key)?.label : undefined);
     return {
       sessionId: scope.explicitSessionId ?? scope.mcpSessionId ?? FALLBACK_MCP_SESSION_ID,
       ...(label !== undefined ? { label } : {}),
+      ...(resume !== undefined ? { resume } : {}),
     };
   };
 
@@ -341,7 +346,7 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
   };
 
   const callTool = (scope: RequestScope, params: unknown): unknown => {
-    const { name, arguments: rawArgs } = (params ?? {}) as { name?: unknown; arguments?: unknown };
+    const { name, arguments: rawArgs, _meta: meta } = (params ?? {}) as { name?: unknown; arguments?: unknown; _meta?: unknown };
     const workspaceTool = typeof name === 'string' ? WORKSPACE_TOOLS_BY_NAME.get(name) : undefined;
     const graphOperation = typeof name === 'string' ? findOperation(name) : undefined;
     if (!workspaceTool && !graphOperation) {
@@ -359,7 +364,8 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
         ...(typeof projectId === 'string' ? { projectId } : {}),
         ...(typeof investigationId === 'string' ? { investigationId } : {}),
       });
-      return toolResult(runOperation(contextFor(runtime, resolveActor(scope)), name as GraphOperationName, input));
+      const actor = resolveActor(scope, resumeFromMeta(meta, claudeToolUses));
+      return toolResult(runOperation(contextFor(runtime, actor), name as GraphOperationName, input));
     } catch (error) {
       if (error instanceof AssetError) return toolResult({ error: { code: error.code, message: error.message } }, true);
       const mapped = describeGraphError(error);

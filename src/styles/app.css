@@ -5203,6 +5203,34 @@ body.is-resizing-panel .ws-sidebar {
   margin-top: 8px;
 }
 
+.actor-chip-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.actor-resume-copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  color: var(--text-2);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.actor-resume-copy:hover,
+.actor-resume-copy:focus-visible,
+.actor-resume-copy.is-copied {
+  color: var(--text-1);
+  border-color: var(--line);
+}
+
 /* ── Agent-driven empty state ───────────────────────────────────────────── */
 
 .stream-empty-eyebrow svg {

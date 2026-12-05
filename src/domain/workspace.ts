@@ -15,6 +15,37 @@ export interface ActorMeta {
   sessionId: string;
   /** Human-readable name such as `claude-db` or `agy-app`. */
   label?: string;
+  /** The client conversation that made the change, when the client revealed it. */
+  resume?: ClientResume;
+}
+
+export type ResumeClient = 'claude-code' | 'antigravity';
+
+export const RESUME_CLIENTS: readonly ResumeClient[] = ['claude-code', 'antigravity'];
+
+/**
+ * Enough to reopen the client conversation that wrote a change: Claude Code
+ * resumes by session id inside the directory it ran in, Antigravity CLI by
+ * conversation id alone.
+ */
+export interface ClientResume {
+  client: ResumeClient;
+  sessionId: string;
+  /** Working directory the client ran in; required to resume Claude Code. */
+  cwd?: string;
+}
+
+/** Session ids are interpolated into a shell command, so only plain ids pass. */
+export const RESUME_SESSION_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
+
+const shellQuote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`;
+
+/** Shell command that reopens the conversation, or undefined when it cannot be built. */
+export function resumeCommand(resume: ClientResume | undefined): string | undefined {
+  if (!resume || !RESUME_SESSION_ID_PATTERN.test(resume.sessionId)) return undefined;
+  if (resume.client === 'antigravity') return `agy --conversation ${resume.sessionId}`;
+  if (!resume.cwd) return undefined;
+  return `cd ${shellQuote(resume.cwd)} && claude --resume ${resume.sessionId}`;
 }
 
 export type InvestigationStatus = 'active' | 'resolved' | 'archived';

@@ -272,6 +272,9 @@ export interface Messages {
     createdBy: (label: string) => string;
     updatedBy: (label: string) => string;
     contributors: string;
+    /** Copies the shell command that reopens the client conversation behind a contributor. */
+    copyResume: (label: string) => string;
+    resumeCopied: string;
   };
   markdown: {
     copyCode: string;
@@ -643,6 +646,8 @@ const en: Messages = {
     createdBy: (label) => `Created by ${label}`,
     updatedBy: (label) => `Updated by ${label}`,
     contributors: 'Contributors',
+    copyResume: (label) => `Copy the command that resumes ${label}`,
+    resumeCopied: 'Copied',
   },
   markdown: {
     copyCode: 'Copy',
@@ -1005,6 +1010,8 @@ const ja: Messages = {
     createdBy: (label) => `作成: ${label}`,
     updatedBy: (label) => `更新: ${label}`,
     contributors: '記録したセッション',
+    copyResume: (label) => `${label} を再開するコマンドをコピー`,
+    resumeCopied: 'コピーしました',
   },
   markdown: {
     copyCode: 'コピー',
