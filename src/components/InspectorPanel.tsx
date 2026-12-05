@@ -234,7 +234,7 @@ export function InspectorPanel({
                 aria-pressed={dock === which}
                 onClick={() => onDockChange(which)}
               >
-                <Icon size={13} strokeWidth={2} />
+                <Icon strokeWidth={2} />
               </button>
             );
           })}
@@ -248,7 +248,7 @@ export function InspectorPanel({
           aria-expanded={open}
           onClick={onCollapse}
         >
-          <CollapseIcon size={14} strokeWidth={2} />
+          <CollapseIcon strokeWidth={2} />
         </button>
       </div>
 
@@ -414,7 +414,7 @@ function KeyHypotheses({ graph, visibleIds }: { graph: HypothesisGraph; visibleI
   return (
     <section className="key-hypotheses" aria-label={t.inspector.keyHypotheses}>
       <h3 className="panel-eyebrow">
-        <Target size={11} />
+        <Target className="icon-xs" />
         {t.inspector.keyHypotheses}
       </h3>
       {ranked.length === 0 ? (
@@ -541,7 +541,7 @@ function KeyTakeaways({
   return (
     <section className={`${cls}s`} aria-label={title}>
       <h3 className="panel-eyebrow">
-        <Icon size={11} />
+        <Icon className="icon-xs" />
         {title}
       </h3>
       <ol className={`${cls}-list`}>
@@ -630,7 +630,7 @@ function StatsStrip({ stats }: { stats: GraphStats }) {
           </span>
           <span className="stats-strip-toggle">
             {t.inspector.breakdown}
-            <ChevronDown size={12} aria-hidden />
+            <ChevronDown className="icon-xs" aria-hidden />
           </span>
         </summary>
         <div className="stats-breakdown">
@@ -678,7 +678,7 @@ function AwaitingHumanList({
   return (
     <section className={`needs-review ${answered ? 'answered-human' : 'awaiting-human'}`} aria-label={title}>
       <h3 className="panel-eyebrow">
-        {answered ? <MessageSquareReply size={11} /> : <Hand size={11} />}
+        {answered ? <MessageSquareReply className="icon-xs" /> : <Hand className="icon-xs" />}
         {title}
         <span className="needs-review-count">{nodes.length}</span>
       </h3>
@@ -709,7 +709,7 @@ function NeedsReview({ nodes, visibleIds }: { nodes: readonly GraphNode[]; visib
   return (
     <section className="needs-review" aria-label={t.stale.sectionTitle}>
       <h3 className="panel-eyebrow">
-        <RefreshCw size={11} />
+        <RefreshCw className="icon-xs" />
         {t.stale.sectionTitle}
         <span className="needs-review-count">{nodes.length}</span>
       </h3>
@@ -751,7 +751,7 @@ function Symptoms({ nodes, visibleIds }: { nodes: readonly SymptomNode[]; visibl
   return (
     <section className="key-symptoms" aria-label={t.inspector.symptoms}>
       <h3 className="panel-eyebrow">
-        <Icon size={11} />
+        <Icon className="icon-xs" />
         {t.inspector.symptoms}
       </h3>
       <ol className="key-symptom-list">
@@ -793,7 +793,7 @@ function EmptyState() {
   return (
     <div className="inspector-empty">
       <p className="inspector-empty-hint">
-        <MousePointerClick size={12} aria-hidden />
+        <MousePointerClick className="icon-xs" aria-hidden />
         {t.inspector.selectHint}
       </p>
     </div>
@@ -844,14 +844,14 @@ function NodeDetails({
       <header className="inspector-hero">
         <div className="inspector-header-row">
           <span className="kind-label">
-            <Icon size={12} strokeWidth={2} />
+            <Icon className="icon-xs" strokeWidth={2} />
             {nodeKindLabel(node, t)}
           </span>
           <NodeRefTag id={node.id} variant="pill" placement="left" className="inspector-id" />
           {node.awaitingHuman && <AwaitingHumanPill awaiting={node.awaitingHuman} />}
           {node.stale && (
             <span className="stale-pill" title={t.stale.fromNodes(node.stale.fromNodeIds.join(', '))}>
-              <RefreshCw size={10} strokeWidth={2.5} aria-hidden />
+              <RefreshCw className="icon-xs" strokeWidth={2.5} aria-hidden />
               {t.stale.badge}
             </span>
           )}
@@ -860,7 +860,7 @@ function NodeDetails({
             {formatTime(node.updatedAt)}
           </time>
           <button type="button" className="icon-btn" aria-label={t.inspector.close} onClick={() => onSelect(null)}>
-            <X size={14} />
+            <X />
           </button>
         </div>
 
@@ -870,7 +870,7 @@ function NodeDetails({
 
         {hidden && (
           <p className="hidden-note">
-            <EyeOff size={12} /> {t.inspector.hidden}
+            <EyeOff className="icon-xs" /> {t.inspector.hidden}
           </p>
         )}
 
@@ -942,7 +942,7 @@ function NodeDetails({
 
         {/* 3. Sources a human can open to verify the summary above */}
         <Section
-          icon={<Link2 size={12} />}
+          icon={<Link2 className="icon-xs" />}
           title={node.references?.length ? `${t.inspector.references} (${node.references.length})` : t.inspector.references}
           className="inspector-references"
         >
@@ -1076,7 +1076,7 @@ function NodeTitle({
           title={t.rename.node}
           onClick={() => setEditing(true)}
         >
-          <Pencil size={12} strokeWidth={2} />
+          <Pencil className="icon-xs" strokeWidth={2} />
         </button>
       )}
     </div>
@@ -1132,7 +1132,7 @@ function ActorChip({ actor, text }: { actor: ActorMeta; text: string }) {
           aria-label={t.inspector.copyResume(actorLabel(actor))}
           title={copied ? t.inspector.resumeCopied : command}
         >
-          {copied ? <Check size={11} aria-hidden /> : <Copy size={11} aria-hidden />}
+          {copied ? <Check className="icon-xs" aria-hidden /> : <Copy className="icon-xs" aria-hidden />}
         </button>
       )}
     </span>
@@ -1199,7 +1199,7 @@ function AwaitingHumanBanner({
   return (
     <div className={`awaiting-banner${response ? ' is-answered' : ''}`} role="status">
       <div className="stale-banner-head">
-        {response ? <MessageSquareReply size={12} strokeWidth={2.5} aria-hidden /> : <Hand size={12} strokeWidth={2.5} aria-hidden />}
+        {response ? <MessageSquareReply className="icon-xs" strokeWidth={2.5} aria-hidden /> : <Hand className="icon-xs" strokeWidth={2.5} aria-hidden />}
         <span className="stale-banner-title">{response ? t.awaitingHuman.answeredBannerTitle : t.awaitingHuman.bannerTitle}</span>
         <span className="dag-node-spacer" />
         <time className="inspector-time" dateTime={awaiting.requestedAt}>
@@ -1285,7 +1285,7 @@ function AwaitingHumanBanner({
               <span className="dag-node-spacer" />
               <span className="submit-hint">{t.submitHint}</span>
               <button type="submit" className="awaiting-resolve" disabled={busy}>
-                <Check size={12} aria-hidden />
+                <Check className="icon-xs" aria-hidden />
                 {t.awaitingHuman.respond}
               </button>
             </div>
@@ -1302,7 +1302,7 @@ function StaleBanner({ stale }: { stale: NodeStaleInfo }) {
   return (
     <div className="stale-banner" role="status">
       <div className="stale-banner-head">
-        <RefreshCw size={12} strokeWidth={2.5} aria-hidden />
+        <RefreshCw className="icon-xs" strokeWidth={2.5} aria-hidden />
         <span className="stale-banner-title">{t.stale.bannerTitle}</span>
       </div>
       <p className="stale-banner-reason">{t.stale.reason[stale.reason]}</p>
@@ -1364,7 +1364,7 @@ function EvidenceDetailsSection({ items }: { items: readonly AttachedEvidenceIte
     <section className="inspector-section inspector-evidence-section" aria-label={t.inspector.evidenceDetails}>
       <div className="section-header">
         <span className="section-title">
-          <FlaskConical size={12} />
+          <FlaskConical className="icon-xs" />
           {title}
         </span>
       </div>
@@ -1391,7 +1391,7 @@ function EvidenceDetailCard({ item }: { item: AttachedEvidenceItem }) {
         <NodeRefTag id={evidence.id} placement="left" />
         {evidence.stale && (
           <span className="stale-pill" title={t.stale.fromNodes(evidence.stale.fromNodeIds.join(', '))}>
-            <RefreshCw size={10} strokeWidth={2.5} aria-hidden />
+            <RefreshCw className="icon-xs" strokeWidth={2.5} aria-hidden />
             {t.stale.badge}
           </span>
         )}
@@ -1413,7 +1413,7 @@ function EvidenceDetailCard({ item }: { item: AttachedEvidenceItem }) {
       {detail && (
         <details className="inspector-evidence-detail-block" open>
           <summary className="inspector-evidence-detail-summary">
-            <ChevronDown size={12} aria-hidden />
+            <ChevronDown className="icon-xs" aria-hidden />
             {t.inspector.detail.title}
           </summary>
           <MarkdownSummary text={detail} placement="left" className="detail-text inspector-evidence-detail" />
@@ -1474,11 +1474,11 @@ function RelatedNodes({ graph, node }: { graph: HypothesisGraph; node: GraphNode
     <details className="inspector-section related-nodes-section" open>
       <summary className="related-nodes-summary">
         <span className="section-title">
-          <Network size={12} />
+          <Network className="icon-xs" />
           {t.inspector.relatedNodes}
         </span>
         <span className="related-nodes-count">{total}</span>
-        <ChevronDown size={12} className="related-nodes-chevron" aria-hidden />
+        <ChevronDown className="related-nodes-chevron icon-xs" aria-hidden />
       </summary>
       <dl className="related-groups">
         {groups.map((group) => (

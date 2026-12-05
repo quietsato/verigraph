@@ -589,7 +589,7 @@ export function DagCanvas({
             title={t.canvas.directionTitle(t.canvas.direction[direction])}
             aria-label={t.canvas.directionTitle(t.canvas.direction[direction])}
           >
-            {direction === 'RIGHT' ? <ArrowRight size={10} /> : <ArrowDown size={10} />}
+            {direction === 'RIGHT' ? <ArrowRight className="icon-xs" /> : <ArrowDown className="icon-xs" />}
             <span className="dir-toggle-label">{direction === 'RIGHT' ? 'LR' : 'TB'}</span>
           </ControlButton>
           <ControlButton
@@ -599,7 +599,7 @@ export function DagCanvas({
             aria-label={t.canvas.expandEvidence}
             aria-pressed={expandEvidence}
           >
-            <Layers size={12} />
+            <Layers className="icon-xs" />
           </ControlButton>
           <ControlButton
             onClick={() => setShowMiniMap((on) => !on)}
@@ -608,7 +608,7 @@ export function DagCanvas({
             aria-label={showMiniMap ? t.canvas.hideMiniMap : t.canvas.showMiniMap}
             aria-pressed={showMiniMap}
           >
-            <MapIcon size={12} />
+            <MapIcon className="icon-xs" />
           </ControlButton>
           <ControlButton
             onClick={() => setHelpOpen((on) => !on)}
@@ -619,7 +619,7 @@ export function DagCanvas({
             aria-controls={helpOpen ? helpId : undefined}
             aria-haspopup="dialog"
           >
-            <CircleHelp size={12} />
+            <CircleHelp className="icon-xs" />
           </ControlButton>
         </Controls>
         {showMiniMap && (
@@ -690,7 +690,7 @@ export function FollowLatestControlButton({
       aria-label={t.follow.ariaLabel}
       aria-pressed={active}
     >
-      <LocateFixed size={12} />
+      <LocateFixed className="icon-xs" />
     </ControlButton>
   );
 }

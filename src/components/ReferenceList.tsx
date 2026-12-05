@@ -36,7 +36,7 @@ function ReferenceCard({ reference }: { reference: NodeReference }) {
         <span className="ref-card-title">{reference.title}</span>
         <span className="ref-card-url">{describeReferenceUrl(reference.url)}</span>
       </span>
-      {safeUrl && <ExternalLink size={12} className="ref-card-external" aria-hidden />}
+      {safeUrl && <ExternalLink className="ref-card-external icon-xs" aria-hidden />}
     </>
   );
   if (!safeUrl) return <span className="ref-card is-disabled">{body}</span>;
@@ -61,7 +61,7 @@ function Favicon({ src }: { src: string | null }) {
   return (
     <span className="ref-favicon" aria-hidden>
       {failed ? (
-        <Globe size={11} strokeWidth={1.75} />
+        <Globe className="icon-xs" strokeWidth={1.75} />
       ) : (
         <img
           src={src}

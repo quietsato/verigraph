@@ -12,7 +12,7 @@
   line-height: 1.2;
   color: var(--sig-human-text);
   border: 1px solid color-mix(in srgb, var(--sig-human) 45%, transparent);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
 }
 
 .needs-review.answered-human {
@@ -125,7 +125,7 @@
   font-size: 0.8125rem;
   color: var(--sig-human-ink);
   background: var(--sig-human);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
 }
 
 .awaiting-text {

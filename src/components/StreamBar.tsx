@@ -78,7 +78,7 @@ export function SourceControl({
               </option>
             ))}
           </select>
-          <ChevronDown size={12} aria-hidden />
+          <ChevronDown className="icon-xs" aria-hidden />
         </label>
         {streaming && (
           <span className={`conn-label tone-${tone}`} role="status">
@@ -96,7 +96,7 @@ export function SourceControl({
           title={followLatest ? t.follow.disableTitle : t.follow.enableTitle}
           onClick={() => onFollowLatestChange(!followLatest)}
         >
-          <LocateFixed size={13} strokeWidth={2} aria-hidden />
+          <LocateFixed strokeWidth={2} aria-hidden />
           <span className="follow-toggle-label">{t.follow.label}</span>
         </button>
       )}
@@ -111,7 +111,7 @@ export function SourceControl({
             title={slowMode ? t.slowMode.disableTitle : t.slowMode.enableTitle}
             onClick={() => onSlowModeChange(!slowMode)}
           >
-            <Turtle size={13} strokeWidth={2} aria-hidden />
+            <Turtle strokeWidth={2} aria-hidden />
             <span className="follow-toggle-label">{t.slowMode.label}</span>
           </button>
           {backlog > 0 && onFlushBacklog && (

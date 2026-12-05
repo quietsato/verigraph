@@ -146,7 +146,7 @@ export function NodePreviewPopover({
     >
       <div className="node-preview-header">
         <span className="kind-label">
-          <Icon size={12} strokeWidth={2} />
+          <Icon className="icon-xs" strokeWidth={2} />
           {nodeKindLabel(node, t)}
         </span>
         <code className="node-preview-id">{node.id}</code>
@@ -172,14 +172,14 @@ export function NodePreviewPopover({
 
       {hidden && (
         <p className="node-preview-hidden">
-          <EyeOff size={11} /> {t.nodeRef.hidden}
+          <EyeOff className="icon-xs" /> {t.nodeRef.hidden}
         </p>
       )}
 
       <div className="node-preview-footer">
         <span>{t.nodeRef.edgeCount(inCount, outCount)}</span>
         <span className="node-preview-hint">
-          <MousePointerClick size={11} /> {hint === 'select' ? t.nodeRef.selectHint : t.nodeRef.jumpHint}
+          <MousePointerClick className="icon-xs" /> {hint === 'select' ? t.nodeRef.selectHint : t.nodeRef.jumpHint}
         </span>
       </div>
     </div>,

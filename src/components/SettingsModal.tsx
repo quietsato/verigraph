@@ -120,7 +120,7 @@ export function SettingsModal({
             {s.title}
           </h2>
           <button ref={closeRef} type="button" className="settings-close" aria-label={s.close} title={s.close} onClick={onClose}>
-            <X size={16} strokeWidth={2} />
+            <X className="icon-md" strokeWidth={2} />
           </button>
         </header>
 
@@ -164,7 +164,7 @@ export function SettingsModal({
               disabled={fontScale === DEFAULT_FONT_SCALE}
               onClick={() => onFontScaleChange(DEFAULT_FONT_SCALE)}
             >
-              <RotateCcw size={13} strokeWidth={2} />
+              <RotateCcw strokeWidth={2} />
               {s.reset}
             </button>
           </div>

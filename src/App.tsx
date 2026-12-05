@@ -434,7 +434,7 @@ function Workbench() {
         <div className="header-lead">
           <div className="brand" title={t.header.brandSub}>
             <span className="brand-mark">
-              <GitFork size={14} strokeWidth={2.4} />
+              <GitFork strokeWidth={2.4} />
             </span>
             <span className="brand-name">Verigraph</span>
           </div>
@@ -448,7 +448,7 @@ function Workbench() {
               aria-expanded={panels.leftOpen}
               onClick={panels.toggleLeft}
             >
-              {panels.leftOpen ? <PanelLeftClose size={14} strokeWidth={2} /> : <PanelLeftOpen size={14} strokeWidth={2} />}
+              {panels.leftOpen ? <PanelLeftClose strokeWidth={2} /> : <PanelLeftOpen strokeWidth={2} />}
             </button>
           )}
           <span className="header-sep" aria-hidden />
@@ -490,7 +490,7 @@ function Workbench() {
             aria-pressed={pip.pipWindow !== null}
             onClick={pip.toggle}
           >
-            <PictureInPicture2 size={14} strokeWidth={2} />
+            <PictureInPicture2 strokeWidth={2} />
           </button>
         )}
         <LanguageToggle />
@@ -504,7 +504,7 @@ function Workbench() {
           aria-expanded={settingsOpen}
           onClick={() => setSettingsOpen(true)}
         >
-          <Settings size={14} strokeWidth={2} />
+          <Settings strokeWidth={2} />
         </button>
         <button
           type="button"
@@ -515,7 +515,7 @@ function Workbench() {
           aria-expanded={panels.rightOpen}
           onClick={toggleRight}
         >
-          {panels.rightOpen ? <PanelRightClose size={14} strokeWidth={2} /> : <PanelRightOpen size={14} strokeWidth={2} />}
+          {panels.rightOpen ? <PanelRightClose strokeWidth={2} /> : <PanelRightOpen strokeWidth={2} />}
         </button>
       </header>
 

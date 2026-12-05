@@ -134,7 +134,7 @@ export function ObjectiveForm({
           {t.objective.cancel}
         </button>
         <button type="submit" className="awaiting-resolve" disabled={!canSubmit}>
-          <Check size={12} aria-hidden />
+          <Check className="icon-xs" aria-hidden />
           {initial ? t.objective.save : t.objective.create}
         </button>
       </div>
@@ -187,7 +187,7 @@ export function Objectives({
   return (
     <section className="key-objectives" aria-label={t.objective.sectionTitle}>
       <h3 className="panel-eyebrow">
-        <Icon size={11} />
+        <Icon className="icon-xs" />
         {t.objective.sectionTitle}
       </h3>
       {nodes.length > 0 ? (
@@ -206,7 +206,7 @@ export function Objectives({
           <ObjectiveForm onSubmit={onAdd} onCancel={() => setAdding(false)} />
         ) : (
           <button type="button" className="objective-add" onClick={() => setAdding(true)}>
-            <Plus size={12} aria-hidden />
+            <Plus className="icon-xs" aria-hidden />
             {t.objective.add}
           </button>
         ))}
@@ -261,7 +261,7 @@ export function ObjectiveDetails({
       <ObjectiveTerms node={node} />
       {onUpdate && (
         <button type="button" className="objective-add" onClick={() => setEditing(true)}>
-          <Pencil size={12} aria-hidden />
+          <Pencil className="icon-xs" aria-hidden />
           {t.objective.edit}
         </button>
       )}

@@ -85,7 +85,7 @@
   line-height: 1.25;
   color: var(--text-3);
   border: 1px solid var(--line-strong);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
 }
 
 /* Every card that hosts the hovered or selected evidence gets a quiet outer ring. */

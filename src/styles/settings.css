@@ -102,7 +102,7 @@
   font-variant-numeric: tabular-nums;
   color: var(--text-0);
   background: var(--tint);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
 }
 
 .settings-segmented {

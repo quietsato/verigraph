@@ -58,7 +58,7 @@ export function SidebarPinToggle({ pinned, label, onToggle }: { pinned: boolean;
       aria-pressed={pinned}
       onClick={onToggle}
     >
-      {pinned ? <PinOff size={13} /> : <Pin size={13} />}
+      {pinned ? <PinOff /> : <Pin />}
     </button>
   );
 }
@@ -164,7 +164,7 @@ export function WorkspaceSidebar({
         <div className="ws-sidebar-header">
           <h2 className="ws-sidebar-title">{groupByProject ? t.workspace.projects : t.workspace.investigations}</h2>
           <label className="ws-sort-select" title={t.workspace.sortLabel}>
-            <ArrowUpDown size={11} aria-hidden />
+            <ArrowUpDown className="icon-xs" aria-hidden />
             <span className="visually-hidden">{t.workspace.sortLabel}</span>
             <select value={sortOrder} onChange={(e) => handleSortChange(e.target.value as WorkspaceSortOrder)}>
               {WORKSPACE_SORT_ORDERS.map((order) => (
@@ -182,7 +182,7 @@ export function WorkspaceSidebar({
             aria-pressed={groupByProject}
             onClick={toggleGroupByProject}
           >
-            <FolderTree size={13} />
+            <FolderTree />
           </button>
           <button
             type="button"
@@ -193,7 +193,7 @@ export function WorkspaceSidebar({
             disabled={!snapshot}
             onClick={() => setCreatingProject((v) => !v)}
           >
-            <Plus size={14} />
+            <Plus />
           </button>
           {onTogglePin && (
             <SidebarPinToggle
@@ -211,7 +211,7 @@ export function WorkspaceSidebar({
             aria-expanded={open}
             onClick={onCollapse}
           >
-            <PanelLeftClose size={14} strokeWidth={2} />
+            <PanelLeftClose strokeWidth={2} />
           </button>
         </div>
 
@@ -356,7 +356,7 @@ function ProjectNode({
             onClick={onToggle}
             onDoubleClick={() => setRenaming(true)}
           >
-            <ChevronRight size={13} className={`ws-tree-chevron ${expanded ? 'is-open' : ''}`} aria-hidden />
+            <ChevronRight className={`ws-tree-chevron ${expanded ? 'is-open' : ''}`} aria-hidden />
             <span className="ws-tree-project-name">{project.name}</span>
             <span className="ws-tree-count">{project.investigations.length}</span>
           </button>
@@ -367,7 +367,7 @@ function ProjectNode({
             title={t.rename.project}
             onClick={() => setRenaming(true)}
           >
-            <Pencil size={11} />
+            <Pencil className="icon-xs" />
           </button>
           <button
             type="button"
@@ -377,7 +377,7 @@ function ProjectNode({
             aria-pressed={adding}
             onClick={onStartAdding}
           >
-            <Plus size={13} />
+            <Plus />
           </button>
           {deletable && (
             <button
@@ -389,7 +389,7 @@ function ProjectNode({
                 if (window.confirm(t.workspace.confirmDeleteProject(project.name))) void actions.deleteProject(project.id);
               }}
             >
-              <Trash2 size={12} />
+              <Trash2 className="icon-xs" />
             </button>
           )}
         </div>
@@ -542,7 +542,7 @@ function InvestigationNode({
           title={t.rename.investigation}
           onClick={() => setRenaming(true)}
         >
-          <Pencil size={11} />
+          <Pencil className="icon-xs" />
         </button>
         <button
           type="button"
@@ -551,7 +551,7 @@ function InvestigationNode({
           title={changeLabel}
           onClick={() => onStatus(next)}
         >
-          <RefreshCw size={11} />
+          <RefreshCw className="icon-xs" />
         </button>
         <button
           type="button"
@@ -560,7 +560,7 @@ function InvestigationNode({
           title={t.workspace.deleteInvestigation(title)}
           onClick={onDelete}
         >
-          <Trash2 size={11} />
+          <Trash2 className="icon-xs" />
         </button>
       </div>
     </li>
@@ -621,7 +621,7 @@ function InlineForm({
         {t.workspace.create}
       </button>
       <button type="button" className="ws-icon-btn" aria-label={t.workspace.cancel} title={t.workspace.cancel} onClick={onCancel}>
-        <X size={12} />
+        <X className="icon-xs" />
       </button>
     </form>
   );

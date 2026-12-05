@@ -20,7 +20,7 @@ export function VerificationDetailSection({ node }: { node: GraphNode }) {
     <section className="inspector-section detail-section" aria-label={m.title}>
       <div className="section-header">
         <span className="section-title">
-          <ScrollText size={12} />
+          <ScrollText className="icon-xs" />
           {m.title}
         </span>
       </div>

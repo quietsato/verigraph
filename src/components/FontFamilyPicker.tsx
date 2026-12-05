@@ -172,7 +172,7 @@ export function FontFamilyPicker({ kind, label, value, onChange }: FontFamilyPic
           }}
           onKeyDown={onKeyDown}
         />
-        <ChevronDown className="font-picker-chevron" size={14} strokeWidth={2} aria-hidden />
+        <ChevronDown className="font-picker-chevron" strokeWidth={2} aria-hidden />
         {open && (
           <div className="font-picker-popup">
             <ul id={listId} role="listbox" aria-label={label} className="font-picker-list">
@@ -189,7 +189,7 @@ export function FontFamilyPicker({ kind, label, value, onChange }: FontFamilyPic
                     commit(family);
                   }}
                 >
-                  <span className="font-picker-check">{family === value && <Check size={13} strokeWidth={2.4} />}</span>
+                  <span className="font-picker-check">{family === value && <Check strokeWidth={2.4} />}</span>
                   <span className="font-picker-name">{family || s.fontFamilyDefault}</span>
                   <span
                     className="font-picker-sample"
@@ -203,7 +203,7 @@ export function FontFamilyPicker({ kind, label, value, onChange }: FontFamilyPic
             </ul>
             {queryLocalFonts && allLocal === null && (
               <button type="button" className="font-picker-more" onMouseDown={(e) => e.preventDefault()} onClick={loadAllLocal}>
-                <HardDriveDownload size={13} strokeWidth={2} />
+                <HardDriveDownload strokeWidth={2} />
                 {s.fontFamilyLoadAll}
               </button>
             )}

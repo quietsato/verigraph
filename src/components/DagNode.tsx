@@ -193,7 +193,7 @@ function OutdatedPill({ stale }: { stale: NodeStaleInfo }) {
   const from = t.stale.fromNodes(stale.fromNodeIds.join(', '));
   return (
     <span className="stale-pill" title={`${from} · ${t.stale.reason[stale.reason]}`}>
-      <RefreshCw size={10} strokeWidth={2.5} aria-hidden />
+      <RefreshCw className="icon-xs" strokeWidth={2.5} aria-hidden />
       {t.stale.badge}
     </span>
   );
@@ -209,14 +209,14 @@ export function AwaitingHumanPill({ awaiting }: { awaiting: AwaitingHumanInfo })
   if (awaiting.response) {
     return (
       <span className="answered-pill" title={awaiting.response.text ?? awaiting.response.option ?? awaiting.ask}>
-        <MessageSquareReply size={10} strokeWidth={2.5} aria-hidden />
+        <MessageSquareReply className="icon-xs" strokeWidth={2.5} aria-hidden />
         {t.awaitingHuman.answeredBadge}
       </span>
     );
   }
   return (
     <span className="awaiting-pill" title={awaiting.ask}>
-      <Hand size={10} strokeWidth={2.5} aria-hidden />
+      <Hand className="icon-xs" strokeWidth={2.5} aria-hidden />
       {t.awaitingHuman.badge}
     </span>
   );
@@ -274,7 +274,7 @@ function DagNodeComponent({ data, selected }: NodeProps<DagFlowNode>) {
 
       <div className="dag-node-header">
         <span className="dag-node-kind">
-          <Icon size={12} strokeWidth={2} />
+          <Icon className="icon-xs" strokeWidth={2} />
           {nodeKindLabel(node, t)}
         </span>
         <span className="dag-node-id">{node.id}</span>

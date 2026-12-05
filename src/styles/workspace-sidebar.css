@@ -327,7 +327,7 @@ body.is-resizing-panel .ws-sidebar {
   font-variant-numeric: tabular-nums;
   color: var(--text-3);
   background: var(--tint);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
 }
 
 .ws-tree-rename,
@@ -558,7 +558,7 @@ body.is-resizing-panel .ws-sidebar {
   line-height: 1.35;
   color: var(--text-1);
   background: var(--tint);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
 }
 
 .ws-empty {
