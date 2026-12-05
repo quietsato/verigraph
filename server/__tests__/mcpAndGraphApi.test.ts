@@ -983,7 +983,7 @@ describe('stale propagation over REST, MCP and CLI', () => {
     expect(got.structuredContent.awaitingHumanNodes).toEqual([
       expect.objectContaining({ id: 'H2', kind: 'hypothesis', ask: 'Check the pool size on the device' }),
     ]);
-    expect(got.structuredContent.nodes.find((n: { id: string }) => n.id === 'H2')).toMatchObject({ awaitingHuman: true });
+    expect(got.structuredContent.nodes.find((n: { id: string }) => n.id === 'H2')).toMatchObject({ awaitingHuman: 'asked' });
 
     const blank = await callTool('verigraph_request_human', { id: 'H2', ask: '   ' });
     expect(blank.isError).toBe(true);
@@ -995,6 +995,63 @@ describe('stale propagation over REST, MCP and CLI', () => {
 
     const again = await callTool('verigraph_resolve_human', { id: 'H2' });
     expect(again.structuredContent.version).toBe(resolved.structuredContent.version);
+  });
+
+  it('carries a human answer back to the agent until the agent clears it', async () => {
+    const { api, callTool, rpc } = await setup();
+    await seedChain(api);
+
+    const { tools } = (await rpc('tools/list')).result as { tools: Array<{ name: string }> };
+    expect(tools.map((t) => t.name)).not.toContain('verigraph_respond_human');
+    const viaMcp = await rpc('tools/call', { name: 'verigraph_respond_human', arguments: { id: 'H2', outcome: 'respond' } });
+    expect(viaMcp.error?.message).toContain('Unknown tool');
+
+    const notAsked = await api('POST', '/nodes/H2/respond-human', { outcome: 'respond' });
+    expect(notAsked.status).toBe(400);
+    expect(JSON.stringify(notAsked.body)).toContain('NOT_AWAITING_HUMAN');
+
+    const asked = await callTool('verigraph_request_human', { id: 'H2', ask: 'Which port?', options: ['7070', '8374'] });
+    expect(asked.structuredContent.node.awaitingHuman).toMatchObject({ ask: 'Which port?', options: ['7070', '8374'] });
+
+    const wrongOption = await api('POST', '/nodes/H2/respond-human', { outcome: 'respond', option: '9999' });
+    expect(wrongOption.status).toBe(400);
+    expect(JSON.stringify(wrongOption.body)).toContain('INVALID_AWAITING_HUMAN');
+
+    const answered = await api<{ node: { awaitingHuman: Record<string, unknown> } }>('POST', '/nodes/H2/respond-human', {
+      outcome: 'respond',
+      option: '7070',
+      text: 'Easy to remember',
+    });
+    expect(answered.status).toBe(200);
+    expect(answered.body.node.awaitingHuman.response).toMatchObject({
+      outcome: 'respond',
+      option: '7070',
+      text: 'Easy to remember',
+      respondedAt: expect.any(String),
+    });
+
+    const got = await callTool('verigraph_get_graph');
+    expect(got.structuredContent.awaitingHumanNodes).toEqual([
+      expect.objectContaining({ id: 'H2', options: ['7070', '8374'], response: expect.objectContaining({ option: '7070' }) }),
+    ]);
+    expect(got.structuredContent.answeredGuidance).toContain('verigraph_resolve_human');
+    expect(got.structuredContent.nodes.find((n: { id: string }) => n.id === 'H2').awaitingHuman).toBe('answered');
+
+    // Asking again starts over: the earlier answer belonged to the previous question.
+    const again = await callTool('verigraph_request_human', { id: 'H2', ask: 'Which host?' });
+    expect(again.structuredContent.node.awaitingHuman).not.toHaveProperty('response');
+    expect((await callTool('verigraph_get_graph')).structuredContent.nodes.find((n: { id: string }) => n.id === 'H2').awaitingHuman).toBe(
+      'asked',
+    );
+
+    const declined = await api<{ node: { awaitingHuman: Record<string, unknown> } }>('POST', '/nodes/H2/respond-human', {
+      outcome: 'decline',
+      text: 'Not now',
+    });
+    expect(declined.body.node.awaitingHuman.response).toMatchObject({ outcome: 'decline', text: 'Not now' });
+
+    await callTool('verigraph_resolve_human', { id: 'H2' });
+    expect((await callTool('verigraph_get_graph')).structuredContent).not.toHaveProperty('awaitingHumanNodes');
   });
 
   it('reports evidence on a settled hypothesis and unlinked edges', async () => {

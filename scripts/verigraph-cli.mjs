@@ -53,9 +53,11 @@ or the default investigation when neither is set):
   unlink         --id <edgeId> [--expected-version N]
   clear-stale    --id <nodeId> [--expected-version N]
                  Acknowledge that a stale node still holds after an upstream premise change.
-  request-human  --id <nodeId> --ask <markdown> [--expected-version N]
+  request-human  --id <nodeId> --ask <markdown> [--option <choice>]... [--expected-version N]
                  Flag a node as waiting for a human (on-device check, decision, approval).
-                 The status stays as is; the UI lists it under "Waiting on you".
+                 The status stays as is; the UI lists it under "Waiting on you". --option
+                 offers choices as buttons. The human's answer shows up in "get" under
+                 awaitingHumanNodes[].response; act on it, then run resolve-human.
   resolve-human  --id <nodeId> [--expected-version N]
                  Clear the flag once the human has acted.
 
@@ -190,7 +192,7 @@ const COMMANDS = {
     path: (b) => `/nodes/${encodeURIComponent(take(b, 'id'))}/clear-stale`,
   },
   'request-human': {
-    flags: ['id', 'ask', 'expected-version'],
+    flags: ['id', 'ask', 'option', 'expected-version'],
     method: 'POST',
     path: (b) => `/nodes/${encodeURIComponent(take(b, 'id'))}/request-human`,
   },
@@ -205,7 +207,7 @@ const COMMANDS = {
 const ALIASES = { conclusion: 'add-conclusion', 'next-action': 'add-next-action', action: 'add-next-action' };
 
 /** Flags that may be given more than once; their values are collected into an array. */
-const REPEATABLE = new Set(['ref']);
+const REPEATABLE = new Set(['ref', 'option']);
 /** Flags that take no value. */
 const BOOLEAN = new Set(['force', 'risk', 'no-risk']);
 /** Flags accepted by every command; they select the target, not the body. */
@@ -344,6 +346,7 @@ function buildBody(command, flags) {
       body.links = [...(body.links ?? []), ...links];
     }
     else if (name === 'ref') body.references = [...(body.references ?? []), ...value.map(parseRef)];
+    else if (name === 'option') body.options = [...(body.options ?? []), ...value];
     else if (name === 'supports' || name === 'refutes') {
       body.evaluations = [...(body.evaluations ?? []), ...splitList(value).map((targetId) => ({ targetId, relation: name }))];
     } else if (name === 'edge-id') body.id = value;

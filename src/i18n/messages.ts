@@ -1,5 +1,5 @@
 import type { InvestigationPhase } from '../agent/scenarioRunner';
-import type { EdgeRelation, HypothesisStatus, NextActionStatus, NodeKind, Severity, StaleReason } from '../domain/types';
+import type { EdgeRelation, HumanResponseOutcome, HypothesisStatus, NextActionStatus, NodeKind, Severity, StaleReason } from '../domain/types';
 import type { InvestigationStatus } from '../domain/workspace';
 import type { StreamConnection } from '../sse/useGraphStream';
 import type { StreamMode } from '../sse/streamMode';
@@ -367,6 +367,16 @@ export interface Messages {
     resolve: string;
     count: (n: number) => string;
     requestedBy: (who: string) => string;
+    answeredBadge: string;
+    answeredSectionTitle: string;
+    answerLabel: string;
+    answerPlaceholder: string;
+    respond: string;
+    decline: string;
+    outcome: Record<HumanResponseOutcome, string>;
+    respondedBy: (who: string) => string;
+    answeredHint: string;
+    clear: string;
   };
 }
 
@@ -773,6 +783,16 @@ const en: Messages = {
     resolve: 'Mark as done',
     count: (n) => `${n} waiting on you`,
     requestedBy: (who) => `Asked by ${who}`,
+    answeredBadge: 'Answered',
+    answeredSectionTitle: 'Answered · agent to act',
+    answerLabel: 'Your answer',
+    answerPlaceholder: 'Answer or reason (Markdown, optional)',
+    respond: 'Send answer',
+    decline: 'Decline',
+    outcome: { respond: 'Answered', decline: 'Declined' },
+    respondedBy: (who) => `by ${who}`,
+    answeredHint: 'The agent picks this up from the graph and clears it once handled.',
+    clear: 'Clear',
   },
 };
 
@@ -1166,6 +1186,16 @@ const ja: Messages = {
     resolve: '対応済みにする',
     count: (n) => `対応待ち ${n}`,
     requestedBy: (who) => `依頼元: ${who}`,
+    answeredBadge: '回答済み',
+    answeredSectionTitle: '回答済み・エージェントの番',
+    answerLabel: 'あなたの回答',
+    answerPlaceholder: '回答や理由 (Markdown、省略可)',
+    respond: '回答する',
+    decline: '断る',
+    outcome: { respond: '回答', decline: '辞退' },
+    respondedBy: (who) => `回答者: ${who}`,
+    answeredHint: 'エージェントがグラフから読み取り、処理が済むと消えます。',
+    clear: '外す',
   },
 };
 

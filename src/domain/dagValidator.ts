@@ -5,6 +5,7 @@ import {
   NEXT_ACTION_STATUSES,
   NODE_KINDS,
   STALE_REASONS,
+  HUMAN_RESPONSE_OUTCOMES,
   isEvidentialRelation,
   type EdgeRelation,
   type GraphEdge,
@@ -35,6 +36,7 @@ export type DagValidationCode =
   | 'INVALID_ACTOR'
   | 'INVALID_STALE'
   | 'INVALID_AWAITING_HUMAN'
+  | 'NOT_AWAITING_HUMAN'
   | 'DUPLICATE_EDGE_ID'
   | 'EDGE_ID_MISMATCH'
   | 'EDGE_NOT_FOUND'
@@ -283,11 +285,45 @@ export function validateAwaitingHuman(awaiting: unknown, nodeId?: string): DagVa
   if (typeof awaiting !== 'object' || awaiting === null || Array.isArray(awaiting)) {
     return fail('awaitingHuman must be an object with ask and requestedAt', awaiting);
   }
-  const { ask, requestedAt, requestedBy } = awaiting as Record<string, unknown>;
+  const { ask, options, requestedAt, requestedBy, response } = awaiting as Record<string, unknown>;
   if (typeof ask !== 'string' || ask.trim().length === 0) return fail('awaitingHuman.ask must be a non-blank string', ask);
+  if (options !== undefined) {
+    if (
+      !Array.isArray(options) ||
+      options.length === 0 ||
+      options.length > MAX_HUMAN_OPTIONS ||
+      !options.every((o) => typeof o === 'string' && o.trim().length > 0 && o.length <= MAX_HUMAN_OPTION_LENGTH) ||
+      new Set(options).size !== options.length
+    ) {
+      return fail(
+        `awaitingHuman.options must be 1-${MAX_HUMAN_OPTIONS} distinct non-blank strings of at most ${MAX_HUMAN_OPTION_LENGTH} characters`,
+        options,
+      );
+    }
+  }
   if (typeof requestedAt !== 'string') return fail('awaitingHuman.requestedAt must be a timestamp string', requestedAt);
-  return validateActor(requestedBy, 'awaitingHuman.requestedBy', nodeId ? { nodeId } : {});
+  const actorDetails = nodeId ? { nodeId } : {};
+  const requesterError = validateActor(requestedBy, 'awaitingHuman.requestedBy', actorDetails);
+  if (requesterError) return requesterError;
+  if (response === undefined) return null;
+  if (typeof response !== 'object' || response === null || Array.isArray(response)) {
+    return fail('awaitingHuman.response must be an object with outcome and respondedAt', response);
+  }
+  const { outcome, text, option, respondedAt, respondedBy } = response as Record<string, unknown>;
+  if (!(HUMAN_RESPONSE_OUTCOMES as readonly unknown[]).includes(outcome)) {
+    return fail(`awaitingHuman.response.outcome must be one of ${HUMAN_RESPONSE_OUTCOMES.join(', ')}`, outcome);
+  }
+  if (text !== undefined && typeof text !== 'string') return fail('awaitingHuman.response.text must be a string', text);
+  if (option !== undefined && !(Array.isArray(options) && options.includes(option))) {
+    return fail('awaitingHuman.response.option must be one of awaitingHuman.options', option);
+  }
+  if (typeof respondedAt !== 'string') return fail('awaitingHuman.response.respondedAt must be a timestamp string', respondedAt);
+  return validateActor(respondedBy, 'awaitingHuman.response.respondedBy', actorDetails);
 }
+
+/** Choices are buttons in the inspector, so keep them few and short. */
+export const MAX_HUMAN_OPTIONS = 10;
+export const MAX_HUMAN_OPTION_LENGTH = 200;
 
 /** True for an absolute `http:` / `https:` URL with a host. */
 export function isHttpUrl(value: unknown): value is string {

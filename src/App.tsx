@@ -4,6 +4,7 @@ import { GitFork, PanelLeftClose, PictureInPicture2, PanelLeftOpen, PanelRightCl
 import { SCENARIO_INCIDENT } from './agent/scenarioRunner';
 import { SAMPLE_INCIDENT } from './data/sampleGraph';
 import type { GraphEvent } from './domain/events';
+import { isAwaitingHuman } from './domain/types';
 import type { LayoutDirection } from './graph/direction';
 import {
   applyFilter,
@@ -120,11 +121,12 @@ function Workbench() {
     resolveHuman,
     backlog,
     flushBacklog,
+    respondHuman,
   } = useGraphStream(mode, streamTarget, slowMode, slowModeStepMs);
 
   // The tab title carries how many nodes wait on the user, so a background tab still shows it.
   const awaitingHumanCount = useMemo(
-    () => Object.values(graph.nodes).filter((node) => node.awaitingHuman !== undefined).length,
+    () => Object.values(graph.nodes).filter(isAwaitingHuman).length,
     [graph],
   );
   useEffect(() => {
@@ -584,6 +586,7 @@ function Workbench() {
             onSelect={selectNode}
             onRenameNode={updateNodeTitle}
             onResolveHuman={resolveHuman}
+            onRespondHuman={respondHuman}
             tab={panelTab}
             onTabChange={setPanelTab}
             stream={

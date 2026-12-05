@@ -21,9 +21,11 @@ import type {
   NextActionStatus,
   NodeKind,
   NodeReference,
+  HumanResponse,
   NodeStaleInfo,
   Severity,
 } from '../src/domain/types';
+import { HUMAN_RESPONSE_OUTCOMES } from '../src/domain/types';
 import type { ActorMeta, SessionPresence } from '../src/domain/workspace';
 import { WorkspaceError } from './workspaceRegistry';
 
@@ -240,19 +242,44 @@ export interface AwaitingHumanNodeSummary {
   kind: NodeKind;
   title: string;
   ask: string;
+  options?: readonly string[];
   requestedAt: string;
+  /** The human's answer; present when it is the agent's turn to act on it. */
+  response?: HumanResponse;
 }
 
-/** Every node waiting for a human, sorted by id; null when there are none. */
-export function buildAwaitingHumanReport(graph: HypothesisGraph): { awaitingHumanNodes: AwaitingHumanNodeSummary[] } | null {
+export const ANSWERED_GUIDANCE =
+  'A human answered (awaitingHumanNodes[].response). Act on each answer, e.g. record it as evidence or update the node, then call verigraph_resolve_human to clear the flag.';
+
+/**
+ * Every flagged node, sorted by id, with the human's answer when there is
+ * one; null when there are none. Adds `guidance` when an answer is waiting
+ * for the agent.
+ */
+export function buildAwaitingHumanReport(
+  graph: HypothesisGraph,
+): { awaitingHumanNodes: AwaitingHumanNodeSummary[]; answeredGuidance?: string } | null {
   const awaitingHumanNodes = Object.values(graph.nodes)
     .sort(compareById)
-    .flatMap((node) =>
-      node.awaitingHuman
-        ? [{ id: node.id, kind: node.kind, title: node.title, ask: node.awaitingHuman.ask, requestedAt: node.awaitingHuman.requestedAt }]
-        : [],
-    );
-  return awaitingHumanNodes.length > 0 ? { awaitingHumanNodes } : null;
+    .flatMap((node): AwaitingHumanNodeSummary[] => {
+      const awaiting = node.awaitingHuman;
+      if (!awaiting) return [];
+      return [
+        {
+          id: node.id,
+          kind: node.kind,
+          title: node.title,
+          ask: awaiting.ask,
+          ...(awaiting.options ? { options: awaiting.options } : {}),
+          requestedAt: awaiting.requestedAt,
+          ...(awaiting.response ? { response: awaiting.response } : {}),
+        },
+      ];
+    });
+  if (awaitingHumanNodes.length === 0) return null;
+  return awaitingHumanNodes.some((n) => n.response)
+    ? { awaitingHumanNodes, answeredGuidance: ANSWERED_GUIDANCE }
+    : { awaitingHumanNodes };
 }
 
 // ── Outline & edge views ─────────────────────────────────────────────────
@@ -269,7 +296,8 @@ export interface OutlineNode {
   hasDetail?: true;
   refCount?: number;
   stale?: true;
-  awaitingHuman?: true;
+  /** `asked`: the human's turn. `answered`: the agent's turn to act on the answer. */
+  awaitingHuman?: 'asked' | 'answered';
 }
 
 export interface EdgeView {
@@ -304,7 +332,7 @@ function toOutlineNode(node: GraphNode): OutlineNode {
   if (hasVerificationDetail(node)) out.hasDetail = true;
   if (node.references && node.references.length > 0) out.refCount = node.references.length;
   if (node.stale !== undefined) out.stale = true;
-  if (node.awaitingHuman !== undefined) out.awaitingHuman = true;
+  if (node.awaitingHuman !== undefined) out.awaitingHuman = node.awaitingHuman.response ? 'answered' : 'asked';
   return out;
 }
 
@@ -341,6 +369,8 @@ export interface GraphOperation {
   description: string;
   inputSchema: JsonSchema;
   write: boolean;
+  /** False keeps the operation off the MCP tool list (HTTP only). Defaults to true. */
+  mcp?: boolean;
   /** Runs before `beforeWrite`, so a refused operation has no side effects. */
   precheck?: (ctx: GraphContext, input: Record<string, unknown>) => void;
   run: (ctx: GraphContext, input: Record<string, unknown>) => Record<string, unknown>;
@@ -738,18 +768,53 @@ export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_request_human',
     description:
-      'Flag a node as blocked on a human (on-device check, decision, approval) without changing its status. ask says what the human should do. Returns { node, version }.',
+      'Flag a node as blocked on a human (on-device check, decision, approval) without changing its status. ask says what the human should do; options offers choices (free text still allowed). Replaces any earlier request and answer. Returns { node, version }.',
     inputSchema: objectSchema(
       {
         id: str('Node id.', 1),
         ask: str('What the human should do (Markdown).', 1),
+        options: { type: 'array', description: 'Choices shown as buttons.', items: str('Choice.', 1), minItems: 1 },
         expectedVersion: FIELDS.expectedVersion,
       },
       ['id', 'ask'],
     ),
     write: true,
     run: (ctx, input) => ({
-      node: agentOf(ctx).requestHuman(input.id as string, input.ask as string, versionGuard(input)),
+      node: agentOf(ctx).requestHuman(
+        input.id as string,
+        input.ask as string,
+        input.options as string[] | undefined,
+        versionGuard(input),
+      ),
+      version: ctx.store.version,
+    }),
+  },
+  {
+    // The human's side of the exchange: reachable over HTTP from the UI, never offered to agents.
+    name: 'verigraph_respond_human',
+    description: 'Answer or decline an open request on a node. Returns { node, version }.',
+    inputSchema: objectSchema(
+      {
+        id: str('Node id.', 1),
+        outcome: { type: 'string', enum: HUMAN_RESPONSE_OUTCOMES, description: 'respond or decline.' },
+        text: { type: 'string', description: 'Answer or reason (Markdown).' },
+        option: str('One of the request options.', 1),
+        expectedVersion: FIELDS.expectedVersion,
+      },
+      ['id', 'outcome'],
+    ),
+    write: true,
+    mcp: false,
+    run: (ctx, input) => ({
+      node: agentOf(ctx).respondHuman(
+        input.id as string,
+        {
+          outcome: input.outcome as HumanResponse['outcome'],
+          ...(typeof input.text === 'string' ? { text: input.text } : {}),
+          ...(typeof input.option === 'string' ? { option: input.option } : {}),
+        },
+        versionGuard(input),
+      ),
       version: ctx.store.version,
     }),
   },

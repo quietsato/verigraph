@@ -224,6 +224,7 @@ body.is-resizing-panel * {
 .inspector-time,
 .stale-pill,
 .awaiting-pill,
+.answered-pill,
 .actor-chip,
 .panel-eyebrow,
 .section-title,
@@ -6849,6 +6850,143 @@ body.is-resizing-panel .ws-sidebar {
 .settings-font-families .font-picker:nth-child(2) .font-picker-popup {
   right: 0;
   left: auto;
+
+/* ── Answered: the user replied, the agent's turn ─────────────────────────
+   Quiet on purpose: it no longer needs the user, so it must not compete with
+   the solid orange of "Your turn". */
+.answered-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 1px 6px;
+  font-size: 0.75rem;
+  font-weight: 650;
+  line-height: 1.2;
+  color: var(--sig-human-text);
+  border: 1px solid color-mix(in srgb, var(--sig-human) 45%, transparent);
+  border-radius: 999px;
+}
+
+.needs-review.answered-human {
+  background: transparent;
+  border-bottom-color: var(--line);
+}
+
+.needs-review.answered-human .panel-eyebrow,
+.needs-review.answered-human .needs-review-count {
+  color: var(--text-2);
+}
+
+.needs-review.answered-human .needs-review-row {
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--sig-human) 45%, transparent);
+}
+
+.awaiting-banner.is-answered {
+  background: transparent;
+  border-style: dashed;
+}
+
+.awaiting-answer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  background: var(--bg-raised);
+  border-radius: var(--radius);
+}
+
+.awaiting-answer-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.awaiting-outcome {
+  flex: none;
+  font-size: 0.78125rem;
+  font-weight: 700;
+  color: var(--sig-emerald-text);
+}
+
+.awaiting-answer.outcome-decline .awaiting-outcome {
+  color: var(--text-2);
+}
+
+.awaiting-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.awaiting-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.awaiting-option {
+  padding: 3px 10px;
+  font: inherit;
+  font-size: 0.8125rem;
+  color: var(--text-1);
+  background: var(--bg-raised);
+  border: 1px solid var(--line-control);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.awaiting-option:hover {
+  border-color: var(--sig-human);
+}
+
+.awaiting-option.is-picked {
+  color: var(--sig-human-ink);
+  background: var(--sig-human);
+  border-color: var(--sig-human);
+}
+
+.awaiting-text {
+  width: 100%;
+  min-height: 3.5em;
+  padding: 6px 8px;
+  font: inherit;
+  font-size: 0.875rem;
+  color: var(--text-0);
+  background: var(--bg-recessed);
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius);
+  resize: vertical;
+}
+
+.awaiting-text:focus-visible,
+.awaiting-option:focus-visible,
+.awaiting-secondary:focus-visible {
+  outline: 2px solid var(--line-focus);
+  outline-offset: 2px;
+}
+
+.awaiting-secondary {
+  flex: none;
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  color: var(--text-1);
+  background: transparent;
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.awaiting-secondary:hover {
+  background: var(--bg-hover);
+}
+
+.awaiting-secondary:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 
 /* ── Slow mode & change highlight ──────────────────────────────────────── */
