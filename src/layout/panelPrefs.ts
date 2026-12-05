@@ -253,6 +253,38 @@ export function saveFloatRect(rect: FloatRect, storage: PrefsStorage | undefined
   return write(PANEL_FLOAT_KEY, JSON.stringify(clampFloatRect(rect)), storage);
 }
 
+// ── Two-column node details ──────────────────────────────────────────────
+
+/** Share of a wide panel's width given to the left (header) column of the node details. */
+export const DETAILS_SPLIT_KEY = 'verigraph.detailsSplit';
+export const DEFAULT_DETAILS_SPLIT = 0.4;
+/** Neither column of the two-column details gets narrower than this. */
+export const MIN_DETAILS_COLUMN = 300;
+
+/**
+ * Keeps the left column's share within (0, 1), and, given the grid's width, leaves both columns at
+ * least `MIN_DETAILS_COLUMN` px. The CSS applies the same bounds when the panel later narrows.
+ */
+export function clampDetailsSplit(split: number, gridWidth?: number): number {
+  if (!Number.isFinite(split)) return DEFAULT_DETAILS_SPLIT;
+  let lo = 0.1;
+  let hi = 0.9;
+  if (gridWidth !== undefined && gridWidth >= MIN_DETAILS_COLUMN * 2) {
+    lo = MIN_DETAILS_COLUMN / gridWidth;
+    hi = 1 - lo;
+  }
+  return Math.round(Math.min(hi, Math.max(lo, split)) * 1000) / 1000;
+}
+
+export function loadDetailsSplit(storage: PrefsStorage | undefined = getDefaultStorage()): number {
+  const parsed = Number(read(DETAILS_SPLIT_KEY, storage) || NaN);
+  return Number.isFinite(parsed) ? clampDetailsSplit(parsed) : DEFAULT_DETAILS_SPLIT;
+}
+
+export function saveDetailsSplit(split: number, storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
+  return write(DETAILS_SPLIT_KEY, String(clampDetailsSplit(split)), storage);
+}
+
 // ── Layout direction ─────────────────────────────────────────────────────
 
 /** Global (not per-project) DAG layout direction: `RIGHT` is LR, `DOWN` is TB. */

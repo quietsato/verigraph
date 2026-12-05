@@ -576,6 +576,9 @@ function Workbench() {
             onResetHeight={panels.resetPanelHeight}
             floatRect={panels.floatRect}
             onFloatRectChange={panels.setFloatRect}
+            detailsSplit={panels.detailsSplit}
+            onDetailsSplitChange={panels.setDetailsSplit}
+            onResetDetailsSplit={panels.resetDetailsSplit}
             {...(investigation
               ? {
                   investigationTitle: content(investigation.title),

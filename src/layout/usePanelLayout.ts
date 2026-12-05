@@ -9,6 +9,10 @@ import {
   clampPanelHeight,
   clampRightWidth,
   DEFAULT_PANEL_HEIGHT,
+  DEFAULT_DETAILS_SPLIT,
+  clampDetailsSplit,
+  loadDetailsSplit,
+  saveDetailsSplit,
   loadFloatRect,
   loadPanelDock,
   loadPanelHeight,
@@ -60,6 +64,10 @@ export interface PanelLayout {
   /** Position and size of the floating panel. */
   floatRect: FloatRect;
   setFloatRect: (rect: FloatRect, commit: boolean) => void;
+  /** Share of the width given to the left column when the node details split into two columns. */
+  detailsSplit: number;
+  setDetailsSplit: (split: number, commit: boolean) => void;
+  resetDetailsSplit: () => void;
 }
 
 const viewportHeight = () => (typeof window === 'undefined' ? undefined : window.innerHeight);
@@ -79,6 +87,7 @@ export function usePanelLayout(): PanelLayout {
   const [dock, setDockState] = useState(loadPanelDock);
   const [preferredPanelHeight, setPreferredPanelHeight] = useState(loadPanelHeight);
   const [storedFloatRect, setStoredFloatRect] = useState(loadFloatRect);
+  const [detailsSplit, setDetailsSplitState] = useState(loadDetailsSplit);
 
   // Only a docked sidebar remembers being open; an overlay starts closed on every load.
   useEffect(() => {
@@ -151,6 +160,17 @@ export function usePanelLayout(): PanelLayout {
     if (commit) saveFloatRect(next);
   }, []);
 
+  const setDetailsSplit = useCallback((split: number, commit: boolean) => {
+    const next = clampDetailsSplit(split);
+    setDetailsSplitState(next);
+    if (commit) saveDetailsSplit(next);
+  }, []);
+
+  const resetDetailsSplit = useCallback(() => {
+    setDetailsSplitState(DEFAULT_DETAILS_SPLIT);
+    saveDetailsSplit(DEFAULT_DETAILS_SPLIT);
+  }, []);
+
   const rightWidth = clampRightWidth(preferredRightWidth, viewport);
   // Until the user places it, the floating panel appears near the top-right corner at the docked width.
   const floatRect = clampFloatRect(
@@ -190,5 +210,8 @@ export function usePanelLayout(): PanelLayout {
     resetPanelHeight,
     floatRect,
     setFloatRect,
+    detailsSplit,
+    setDetailsSplit,
+    resetDetailsSplit,
   };
 }

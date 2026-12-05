@@ -77,7 +77,7 @@ import { isSubmitChord, ObjectiveDetails, Objectives } from './ObjectiveEditor.t
 import { AgentRequestBanner, AgentRequestComposer, AwaitingAgentPill, useActorName } from './AgentRequest.tsx';
 import { ReferenceList } from './ReferenceList.tsx';
 import { ArchivedMemos, listAllArchivedMemos, listArchivedMemos, listMemos, MemoArchive, MemoInbox } from './MemoInbox.tsx';
-import { PanelResizeHandle } from './PanelResizeHandle.tsx';
+import { DetailsSplitHandle, PanelResizeHandle } from './PanelResizeHandle.tsx';
 import {
   FLOAT_EDGES,
   PANEL_DOCKS,
@@ -143,6 +143,10 @@ interface InspectorPanelProps {
   onResetHeight: () => void;
   floatRect: FloatRect;
   onFloatRectChange: (rect: FloatRect, commit: boolean) => void;
+  /** Share of the width given to the left column when the node details split into two columns. */
+  detailsSplit: number;
+  onDetailsSplitChange: (split: number, commit: boolean) => void;
+  onResetDetailsSplit: () => void;
   /** Shown as the overview header when nothing is selected. */
   investigationTitle?: string;
   /** Eyebrow above `investigationTitle`. */
@@ -180,6 +184,9 @@ export function InspectorPanel({
   onResetHeight,
   floatRect,
   onFloatRectChange,
+  detailsSplit,
+  onDetailsSplitChange,
+  onResetDetailsSplit,
   investigationTitle,
   projectName,
 }: InspectorPanelProps) {
@@ -218,6 +225,7 @@ export function InspectorPanel({
         {
           '--right-panel-width': `${width}px`,
           '--panel-height': `${height}px`,
+          '--details-split': `${detailsSplit * 100}%`,
           ...(floating
             ? { left: floatRect.x, top: floatRect.y, width: floatRect.width, height: floatRect.height }
             : {}),
@@ -330,6 +338,7 @@ export function InspectorPanel({
               node={node}
               hidden={!visibleIds.has(node.id)}
               onSelect={onSelect}
+              splitHandle={<DetailsSplitHandle split={detailsSplit} onResize={onDetailsSplitChange} onReset={onResetDetailsSplit} />}
               {...(onRenameNode ? { onRename: onRenameNode } : {})}
               {...(onResolveHuman ? { onResolveHuman } : {})}
               {...(onRespondHuman ? { onRespondHuman } : {})}
@@ -888,6 +897,8 @@ interface NodeDetailsProps {
   node: GraphNode;
   hidden: boolean;
   onSelect: (id: string | null) => void;
+  /** Separator between the two columns of a wide panel. */
+  splitHandle?: ReactNode;
   onRename?: (nodeId: string, title: string) => Promise<boolean>;
   onResolveHuman?: (nodeId: string) => Promise<boolean>;
   onRespondHuman?: (nodeId: string, answer: HumanAnswer) => Promise<boolean>;
@@ -901,6 +912,7 @@ function NodeDetails({
   node,
   hidden,
   onSelect,
+  splitHandle,
   onRename,
   onResolveHuman,
   onRespondHuman,
@@ -1050,6 +1062,7 @@ function NodeDetails({
 
         {/* 4. Neighbours not already listed in the header, grouped by relation */}
         <RelatedNodes graph={graph} node={node} />
+        {splitHandle}
       </div>
     </div>
   );

@@ -96,6 +96,9 @@ function render(selectedId: string | null, extra: Record<string, unknown> = {}, 
     onResetHeight: () => {},
     floatRect: { x: 0, y: 0, width: 400, height: 500 },
     onFloatRectChange: () => {},
+    detailsSplit: 0.4,
+    onDetailsSplitChange: () => {},
+    onResetDetailsSplit: () => {},
     ...extra,
   });
   return renderToStaticMarkup(

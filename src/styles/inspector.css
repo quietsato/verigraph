@@ -503,7 +503,8 @@
 @container side-panel (min-width: 760px) {
   .inspector-details {
     display: grid;
-    grid-template-columns: minmax(300px, 2fr) minmax(0, 3fr);
+    /* `--details-split` is the left column's share, set from the separator; both columns keep 300px. */
+    grid-template-columns: clamp(300px, var(--details-split, 40%), calc(100% - 300px)) minmax(0, 1fr);
     align-items: start;
   }
 
@@ -512,8 +513,18 @@
   }
 
   .inspector-body {
+    position: relative;
     border-left: 1px solid var(--line);
   }
+
+  .inspector-body > .details-split-handle {
+    display: block;
+  }
+}
+
+/* The column separator only exists while the details are in two columns. */
+.details-split-handle {
+  display: none;
 }
 
 .inspector-header-row {

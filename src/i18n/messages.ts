@@ -107,6 +107,7 @@ export interface Messages {
     closeRightPanel: string;
     resizeLeftSidebar: string;
     resizeRightPanel: string;
+    resizeDetailsColumns: string;
     resizePanelHeight: string;
     panelDock: string;
     dock: Record<'right' | 'bottom' | 'top' | 'float', string>;
@@ -575,6 +576,7 @@ const en: Messages = {
     closeRightPanel: 'Close details panel',
     resizeLeftSidebar: 'Drag to resize the sidebar (double-click to reset)',
     resizeRightPanel: 'Drag to resize the panel (double-click to reset)',
+    resizeDetailsColumns: 'Drag to resize the columns (double-click to reset)',
     resizePanelHeight: 'Drag to adjust the panel height (double-click to reset)',
     panelDock: 'Panel position',
     dock: { right: 'Dock to right', bottom: 'Dock to bottom', top: 'Dock to top', float: 'Float panel' },
@@ -1043,6 +1045,7 @@ const ja: Messages = {
     closeRightPanel: '詳細パネルを閉じる',
     resizeLeftSidebar: 'サイドバー幅をドラッグで調整（ダブルクリックで初期幅）',
     resizeRightPanel: 'パネル幅をドラッグで調整（ダブルクリックで初期幅）',
+    resizeDetailsColumns: '列の幅をドラッグで調整（ダブルクリックで初期幅）',
     resizePanelHeight: 'パネルの高さをドラッグで調整（ダブルクリックで初期の高さ）',
     panelDock: 'パネルの位置',
     dock: { right: '右にドッキング', bottom: '下にドッキング', top: '上にドッキング', float: 'フローティング表示' },
