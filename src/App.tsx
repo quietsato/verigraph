@@ -447,12 +447,6 @@ function Workbench() {
           error={error}
           version={graph.version}
           lastSeq={stream.lastSeq}
-          followLatest={followLatest}
-          onFollowLatestChange={setFollowLatest}
-          slowMode={slowMode}
-          onSlowModeChange={setSlowMode}
-          backlog={backlog}
-          onFlushBacklog={flushBacklog}
         />
         {investigation && <SessionPresence sessions={investigation.activeSessions} />}
         <span className="header-sep" aria-hidden />
@@ -525,6 +519,10 @@ function Workbench() {
               canvasHoverPreview={canvasHoverPreview}
               followLatest={followLatest}
               onFollowLatestChange={setFollowLatest}
+              slowMode={slowMode}
+              onSlowModeChange={setSlowMode}
+              backlog={backlog}
+              onFlushBacklog={flushBacklog}
               changeMarks={changeMarks}
             />
             <FilterBar
