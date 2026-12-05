@@ -36,6 +36,13 @@
   gap: 8px;
 }
 
+/* Memo ids grow to three or more digits; keep the tag and time on one line. */
+.memo-row-head .node-ref-tag,
+.memo-row-head .inspector-time {
+  flex: none;
+  white-space: nowrap;
+}
+
 .memo-row .awaiting-secondary {
   padding: 2px 8px;
   font-size: 0.75rem;
