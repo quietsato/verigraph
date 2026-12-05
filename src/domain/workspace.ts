@@ -84,6 +84,22 @@ export interface SessionPresence {
   lastSeenAt: Timestamp;
   /** Number of graph events attributed to this session. */
   writes: number;
+  /** The client conversation behind the session, from its latest call that revealed one. */
+  resume?: ClientResume;
+}
+
+export type HerdrAgentStatus = 'idle' | 'working' | 'blocked' | 'done' | 'unknown';
+
+export const HERDR_AGENT_STATUSES: readonly HerdrAgentStatus[] = ['idle', 'working', 'blocked', 'done', 'unknown'];
+
+/** A coding agent running in a herdr pane, matched to a session by its conversation id. */
+export interface HerdrAgent {
+  paneId: string;
+  status: HerdrAgentStatus;
+  /** Name given with `herdr agent start` or `rename`; absent for unnamed agents. */
+  name?: string;
+  /** Terminal title the agent set, usually what it is working on. */
+  title?: string;
 }
 
 export type InvestigationSummary = InvestigationMeta & {
@@ -101,6 +117,8 @@ export type InvestigationSummary = InvestigationMeta & {
    */
   agentTurnSince?: Timestamp;
   activeSessions: readonly SessionPresence[];
+  /** herdr agents behind the active sessions; set only when herdr runs and at least one matches. */
+  agents?: readonly HerdrAgent[];
   /** True when the investigation is backed by the scripted demo scenario. */
   isDemo?: boolean;
 };
