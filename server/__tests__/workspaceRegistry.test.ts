@@ -1,7 +1,7 @@
 import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { INC_4127_STEPS } from '../../src/agent/scenarioRunner.ts';
 import { VersionConflictError } from '../../src/domain/dagValidator.ts';
 import { isValidWorkspaceId, slugifyId, type WorkspaceSnapshot } from '../../src/domain/workspace.ts';
@@ -120,6 +120,32 @@ describe('WorkspaceRegistry', () => {
       ['card-auth-timeouts-2', 0, 0],
     ]);
     expect(registry.listProjects().projects.map((p) => p.id)).toEqual(['demo', 'payments-platform', 'search']);
+  });
+
+  it('reports since when the turn fully passed to the agent, i.e. the last answer once none is left open', () => {
+    vi.useFakeTimers({ now: Date.UTC(2026, 10, 30, 10, 0, 0) });
+    cleanups.push(() => vi.useRealTimers());
+    const registry = createRegistry();
+    const inv = registry.createInvestigation(registry.createProject({ name: 'P' }).id, { title: 'T' });
+    const since = () => registry.listInvestigations(inv.meta.projectId)[0]!.agentTurnSince;
+    inv.agent.addSymptom({ title: 'a' });
+    inv.agent.addSymptom({ title: 'b' });
+    inv.agent.requestHuman('S1', 'check a');
+    inv.agent.requestHuman('S2', 'check b');
+    expect(since()).toBeUndefined();
+
+    vi.advanceTimersByTime(5 * 60_000);
+    inv.agent.respondHuman('S1', { outcome: 'respond' });
+    expect(since()).toBeUndefined();
+
+    vi.advanceTimersByTime(5 * 60_000);
+    inv.agent.respondHuman('S2', { outcome: 'decline' });
+    expect(since()).toBe('2026-11-30T10:10:00.000Z');
+
+    inv.agent.resolveHuman('S2');
+    expect(since()).toBe('2026-11-30T10:05:00.000Z');
+    inv.agent.resolveHuman('S1');
+    expect(since()).toBeUndefined();
   });
 
   it('shares one graph between sessions while attributing and tracking each session', () => {

@@ -600,9 +600,12 @@ export class WorkspaceRegistry {
       };
       const nodes = Object.values(graph.nodes);
       let awaitingHumanCount = 0;
+      let lastRespondedAt: Timestamp | undefined;
       for (const node of nodes) {
         if (node.kind === 'hypothesis') hypothesisStatuses[node.status]++;
-        if (node.awaitingHuman && !node.awaitingHuman.response) awaitingHumanCount++;
+        const respondedAt = node.awaitingHuman?.response?.respondedAt;
+        if (node.awaitingHuman && !respondedAt) awaitingHumanCount++;
+        if (respondedAt && (!lastRespondedAt || respondedAt > lastRespondedAt)) lastRespondedAt = respondedAt;
       }
       return {
         ...runtime.meta,
@@ -611,6 +614,8 @@ export class WorkspaceRegistry {
         graphVersion: graph.version,
         hypothesisStatuses,
         awaitingHumanCount,
+        // Only once every request is answered: while one is open, the agent is rightly still waiting.
+        ...(awaitingHumanCount === 0 && lastRespondedAt ? { agentTurnSince: lastRespondedAt } : {}),
         activeSessions: this.getActiveSessions(runtime),
         ...(runtime.scenarioController ? { isDemo: true } : {}),
       };

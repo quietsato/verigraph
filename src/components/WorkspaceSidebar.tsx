@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type CSSProperties, type FormEvent, type 
 import {
   Archive,
   ArchiveRestore,
+  MessageSquareReply,
   ArrowUpDown,
   ChevronRight,
   CircleCheck,
@@ -18,7 +19,7 @@ import {
 import { HYPOTHESIS_STATUSES } from '../domain/types.ts';
 import type { InvestigationStatus, InvestigationSummary, ProjectSummary } from '../domain/workspace.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
-import { formatRelativeTime } from '../i18n/relativeTime.ts';
+import { formatElapsed, formatRelativeTime } from '../i18n/relativeTime.ts';
 import {
   loadWorkspaceGroupByProject,
   loadWorkspaceSort,
@@ -359,6 +360,34 @@ function ArchivedSection({
   );
 }
 
+/** Earliest `agentTurnSince` among the project's non-archived investigations: the longest the agent has left answers unpicked. */
+function projectAgentTurnSince(project: ProjectSummary): string | undefined {
+  let oldest: string | undefined;
+  for (const inv of project.investigations) {
+    if (inv.status === 'archived' || !inv.agentTurnSince) continue;
+    if (!oldest || inv.agentTurnSince < oldest) oldest = inv.agentTurnSince;
+  }
+  return oldest;
+}
+
+/** "Agent's turn 12 min", re-rendered every minute so the time keeps growing while nobody picks the answers up. */
+function AgentTurnPill({ since, compact = false }: { since: string; compact?: boolean }) {
+  const { t, locale } = useI18n();
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(id);
+  }, []);
+  const elapsed = formatElapsed(since, locale, now);
+  const label = t.awaitingHuman.agentTurnFor(elapsed);
+  return (
+    <span className="ws-agent-turn-pill" title={`${label} · ${new Date(since).toLocaleString(locale)}`}>
+      <MessageSquareReply className="icon-xs" strokeWidth={2.5} aria-hidden />
+      {compact ? <span aria-label={label}>{elapsed}</span> : label}
+    </span>
+  );
+}
+
 function ProjectNode({
   project,
   expanded,
@@ -376,6 +405,7 @@ function ProjectNode({
   const [renaming, setRenaming] = useState(false);
   const listId = `ws-tree-project-${project.id}`;
   const updatedRelative = formatRelativeTime(projectDagUpdatedAt(project), locale);
+  const agentTurnSince = projectAgentTurnSince(project);
   const [live, archived] = splitArchived(project.investigations, (inv) => inv);
   const renderInvestigation = (inv: InvestigationSummary) => (
     <InvestigationNode
@@ -426,6 +456,7 @@ function ProjectNode({
           >
             <ChevronRight className={`ws-tree-chevron ${expanded ? 'is-open' : ''}`} aria-hidden />
             <span className="ws-tree-project-name">{project.name}</span>
+            {agentTurnSince && <AgentTurnPill since={agentTurnSince} compact />}
             <span className="ws-tree-count">{project.investigations.length}</span>
           </button>
           <button
@@ -585,6 +616,7 @@ function InvestigationNode({
             {(investigation.awaitingHumanCount ?? 0) > 0 && (
               <span className="ws-awaiting-pill">{t.awaitingHuman.count(investigation.awaitingHumanCount!)}</span>
             )}
+            {investigation.agentTurnSince && <AgentTurnPill since={investigation.agentTurnSince} />}
             {sessions > 0 && <span className="ws-session-pill">{t.sessions.count(sessions)}</span>}
           </span>
         </span>

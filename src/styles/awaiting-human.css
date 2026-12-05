@@ -121,6 +121,22 @@
   border-radius: var(--radius-pill);
 }
 
+/* Outline like the card's Agent's turn pill: answered, waiting on the agent rather than on you. */
+.ws-agent-turn-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  padding: 0 6px;
+  font-size: 0.78125rem;
+  font-weight: 650;
+  line-height: 1.35;
+  white-space: nowrap;
+  color: var(--sig-human-text);
+  border: 1px solid color-mix(in srgb, var(--sig-human) 45%, transparent);
+  border-radius: var(--radius-pill);
+}
+
 /* Keep the banner head and the resolve button on one line in a narrow inspector; the time gives way first. */
 .awaiting-banner .stale-banner-title,
 .awaiting-resolve {

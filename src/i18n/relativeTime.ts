@@ -18,3 +18,10 @@ export function formatRelativeTime(iso: string, locale: Locale, now: number = Da
   }
   return iso;
 }
+
+/** "12 min" / "12 分": time elapsed since an ISO timestamp, in its largest whole unit, never below one minute. */
+export function formatElapsed(iso: string, locale: Locale, now: number = Date.now()): string {
+  const elapsed = Math.max(now - new Date(iso).getTime(), 60_000);
+  const [unit, ms] = UNITS.find(([, ms]) => elapsed >= ms)!;
+  return new Intl.NumberFormat(locale, { style: 'unit', unit, unitDisplay: 'short' }).format(Math.floor(elapsed / ms));
+}
