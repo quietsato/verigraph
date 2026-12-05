@@ -1,5 +1,6 @@
 import type { InvestigationPhase } from '../agent/scenarioRunner.ts';
 import type { EdgeRelation, HumanResponseOutcome, HypothesisStatus, NextActionStatus, NodeKind, Severity, StaleReason } from '../domain/types.ts';
+import type { RequestTurn } from '../domain/requestHistory.ts';
 import type { HerdrAgentStatus, InvestigationStatus } from '../domain/workspace.ts';
 import type { StreamConnection } from '../sse/useGraphStream.ts';
 import type { LayoutDirection } from '../graph/direction.ts';
@@ -467,6 +468,14 @@ export interface Messages {
     respondedBy: (who: string) => string;
     answeredHint: string;
     clear: string;
+  };
+  requestHistory: {
+    /** Closed requests, on a node and in the overview. */
+    title: string;
+    turn: Record<RequestTurn, string>;
+    replaced: string;
+    unanswered: string;
+    ended: (time: string) => string;
   };
 }
 
@@ -965,6 +974,13 @@ const en: Messages = {
     answeredHint: 'The agent picks this up from the graph and clears it once handled.',
     clear: 'Clear request',
   },
+  requestHistory: {
+    title: 'Past requests',
+    turn: { human: 'Asked of you', agent: 'Asked of the agent' },
+    replaced: 'Replaced',
+    unanswered: 'No answer',
+    ended: (time) => `Closed ${time}`,
+  },
 };
 
 const ja: Messages = {
@@ -1447,6 +1463,13 @@ const ja: Messages = {
     respondedBy: (who) => `対応者: ${who}`,
     answeredHint: 'エージェントがグラフから読み取り、処理が済むと消えます。',
     clear: '依頼を解除',
+  },
+  requestHistory: {
+    title: '過去の依頼',
+    turn: { human: 'あなたへの依頼', agent: 'エージェントへの依頼' },
+    replaced: '置き換え',
+    unanswered: '回答なし',
+    ended: (time) => `${time} に完了`,
   },
 };
 

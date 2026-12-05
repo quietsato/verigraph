@@ -1,7 +1,7 @@
 import { InvestigationAgent } from '../src/agent/investigationAgent.ts';
 import { ScenarioController } from '../src/agent/scenarioRunner.ts';
 import { validateActor } from '../src/domain/dagValidator.ts';
-import { isStaleMarkEvent } from '../src/domain/events.ts';
+import { isStaleMarkEvent, type GraphEvent } from '../src/domain/events.ts';
 import { GraphStore } from '../src/domain/graphStore.ts';
 import type { Timestamp } from '../src/domain/types.ts';
 import {
@@ -26,6 +26,7 @@ import {
   type PersistedWorkspaceState,
   type WorkspacePersistence,
 } from './persistence.ts';
+import { MemoryEventLog, type EventLog } from './eventLog.ts';
 import { SseBroker, type SseBrokerOptions } from './sseBroker.ts';
 
 /**
@@ -74,6 +75,8 @@ export interface InvestigationRuntime {
 export interface WorkspaceRegistryOptions {
   /** Defaults to `MemoryWorkspacePersistence`, which never touches disk. */
   persistence?: WorkspacePersistence;
+  /** Defaults to `MemoryEventLog`, which never touches disk. */
+  eventLog?: EventLog;
   broker?: SseBrokerOptions;
   /** Clock for metadata and session presence. */
   now?: () => Timestamp;
@@ -159,6 +162,7 @@ export class WorkspaceRegistry {
   readonly #investigations = new Map<string, Map<string, RuntimeEntry>>();
   readonly #listeners = new Set<WorkspaceListener>();
   readonly #persistence: WorkspacePersistence;
+  readonly #eventLog: EventLog;
   readonly #brokerOptions: SseBrokerOptions | undefined;
   readonly #now: () => Timestamp;
   readonly #sessionWindowMs: number;
@@ -172,6 +176,7 @@ export class WorkspaceRegistry {
 
   constructor(options: WorkspaceRegistryOptions = {}) {
     this.#persistence = options.persistence ?? new MemoryWorkspacePersistence();
+    this.#eventLog = options.eventLog ?? new MemoryEventLog();
     this.#brokerOptions = options.broker;
     this.#now = options.now ?? defaultNow;
     this.#sessionWindowMs = options.sessionWindowMs ?? DEFAULT_SESSION_WINDOW_MS;
@@ -261,6 +266,7 @@ export class WorkspaceRegistry {
       throw new WorkspaceError('CONFLICT', `Cannot delete ${projectId}: it is the last remaining project`);
     }
     for (const entry of this.#investigations.get(projectId)?.values() ?? []) this.#disposeEntry(entry);
+    this.#eventLog.remove(projectId);
     this.#investigations.delete(projectId);
     this.#projects.delete(projectId);
     this.#changed();
@@ -380,10 +386,17 @@ export class WorkspaceRegistry {
     return runtime.meta;
   }
 
+  /** Every logged event of the investigation, oldest first. */
+  readHistory(projectId: string, investigationId: string): GraphEvent[] {
+    this.#requireEntry(projectId, investigationId);
+    return this.#eventLog.read(projectId, investigationId);
+  }
+
   /** Removes the investigation and disposes its broker (ending its SSE streams). */
   deleteInvestigation(projectId: string, investigationId: string): void {
     const entry = this.#requireEntry(projectId, investigationId);
     this.#disposeEntry(entry);
+    this.#eventLog.remove(projectId, investigationId);
     this.#investigations.get(projectId)!.delete(investigationId);
     this.#touchProject(projectId);
     this.#changed();
@@ -529,6 +542,9 @@ export class WorkspaceRegistry {
       store = new GraphStore(restore ? { restoredGraph: restore.graph, initialSeq: restore.seq } : {});
       agent = new InvestigationAgent(store);
     }
+    // A new investigation starts at seq 0, so a log left under its id (e.g. by
+    // a state file that was set aside) belongs to something else.
+    if (!restore) this.#eventLog.remove(meta.projectId, meta.id);
     const runtime: InvestigationRuntime = {
       meta,
       store,
@@ -538,6 +554,7 @@ export class WorkspaceRegistry {
       sessions: new Map(),
     };
     const unsubscribe = store.subscribe((event) => {
+      this.#eventLog.append(runtime.meta.projectId, runtime.meta.id, event);
       // Downstream stale marks are side effects of the write that caused them.
       if (event.actor) this.#touchSession(runtime, event.actor, isStaleMarkEvent(event) ? 0 : 1);
       // Every write from MCP, CLI, HTTP or the UI ends up here; an archived investigation stays archived but is flagged.

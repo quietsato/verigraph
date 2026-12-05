@@ -181,3 +181,90 @@
 .inspector-hero > .objective-add {
   margin-top: 10px;
 }
+
+/* ── Past requests: closed, kept from the event log ────────────────────────
+   Quieter still than "Waiting on agent": history, not something to act on. */
+.needs-review.past-requests {
+  background: transparent;
+  border-bottom-color: var(--line);
+}
+
+.needs-review.past-requests .panel-eyebrow,
+.needs-review.past-requests .needs-review-count {
+  color: var(--text-2);
+}
+
+.past-request-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.past-request {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.past-request.is-hidden {
+  opacity: 0.55;
+}
+
+.past-request-head,
+.past-request-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.past-request-head > *,
+.past-request-foot > :not(.dag-node-spacer) {
+  flex: none;
+}
+
+.past-request-foot {
+  flex-wrap: wrap;
+}
+
+.past-request-turn {
+  font-size: 0.78125rem;
+  font-weight: 650;
+  color: var(--text-2);
+}
+
+.past-request.turn-human .past-request-turn {
+  color: var(--sig-human-text);
+}
+
+.past-request-tag {
+  padding: 0 5px;
+  font-size: 0.71875rem;
+  color: var(--text-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+}
+
+.past-request-ask {
+  color: var(--text-1);
+}
+
+.past-request-answer {
+  padding: 4px 8px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--sig-emerald-text);
+  background: var(--bg-raised);
+  border-radius: var(--radius);
+}
+
+.past-request-answer.outcome-decline,
+.past-request-answer.is-unanswered {
+  color: var(--text-2);
+}
