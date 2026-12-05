@@ -154,7 +154,7 @@
 }
 
 .lang-toggle button {
-  min-height: 20px;
+  min-height: calc(var(--control-h-sm) - 6px);
   min-width: 30px;
   padding: 0 6px;
   font-size: 0.8125rem;

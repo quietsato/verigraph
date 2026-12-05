@@ -19,6 +19,24 @@
   height: var(--icon-md);
 }
 
+/* <IconButton>: a square sized by `--control-h-*`; the look comes from its own class. */
+.icon-button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  padding: 0;
+}
+
+.icon-button.size-sm {
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
+}
+
+.icon-button.size-xs {
+  width: var(--control-h-xs);
+  height: var(--control-h-xs);
+}
+
 html,
 body,
 #root {

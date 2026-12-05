@@ -36,9 +36,9 @@
 .brand-mark {
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
+  border-radius: var(--radius);
   color: var(--text-0);
   background: var(--bg-raised);
   border: 1px solid var(--line-strong);
@@ -128,7 +128,7 @@
 
 .source-select select {
   appearance: none;
-  min-height: 26px;
+  min-height: var(--control-h-sm);
   padding: 0 24px 0 9px;
   font-size: 0.875rem;
   font-weight: 500;
@@ -164,7 +164,7 @@
   align-items: center;
   gap: 5px;
   flex: none;
-  min-height: 24px;
+  min-height: var(--control-h-sm);
   padding: 0 9px 0 7px;
   font-size: 0.8125rem;
   font-weight: 500;

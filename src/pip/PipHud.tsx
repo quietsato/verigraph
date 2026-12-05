@@ -12,6 +12,7 @@ import { useTheme } from '../theme/ThemeContext.tsx';
 import { applyDocumentTheme } from '../theme/theme.ts';
 import { pickFocusNode } from './focusNode.ts';
 import { MarkdownSummary } from '../components/MarkdownSummary.tsx';
+import { IconButton } from '../components/IconButton.tsx';
 
 const TONE: Record<StreamConnection, string> = {
   connected: 'ok',
@@ -90,9 +91,9 @@ export function PipHud({ pipWindow, title, graph, stats, evidenceCounts, events,
         </span>
         {awaitingCount > 0 && <span className="ws-awaiting-pill">{t.awaitingHuman.count(awaitingCount)}</span>}
         {sessionCount > 0 && <span className="pip-sessions">{t.sessions.count(sessionCount)}</span>}
-        <button type="button" className="header-icon-btn" title={t.pip.backToTab} aria-label={t.pip.backToTab} onClick={() => window.focus()}>
-          <ArrowUpRight strokeWidth={2} />
-        </button>
+        <IconButton className="header-icon-btn" label={t.pip.backToTab} onClick={() => window.focus()}>
+          <ArrowUpRight />
+        </IconButton>
       </header>
 
       <section className="pip-progress">

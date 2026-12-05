@@ -4,6 +4,7 @@ import { useI18n } from '../i18n/I18nContext.tsx';
 import type { WorkspacesResult } from '../sse/useWorkspaces.ts';
 import { InvestigationStatusIcon } from './InvestigationStatusIcon.tsx';
 import { WORKSPACE_SIDEBAR_ID } from './WorkspaceSidebar.tsx';
+import { IconButton } from './IconButton.tsx';
 
 /**
  * Header breadcrumb `Project / Investigation`. Switching happens in the left
@@ -77,14 +78,14 @@ function CopyIdsButton({ projectId, investigationId }: { projectId: string; inve
   };
 
   return (
-    <button
-      type="button"
+    <IconButton
+      size="xs"
       className={`ws-copy-ids ${copied ? 'is-copied' : ''}`}
-      onClick={() => void copy()}
-      aria-label={t.workspace.copyIds}
+      label={t.workspace.copyIds}
       title={copied ? t.inspector.resumeCopied : text}
+      onClick={() => void copy()}
     >
       {copied ? <Check className="icon-xs" aria-hidden /> : <Copy className="icon-xs" aria-hidden />}
-    </button>
+    </IconButton>
   );
 }
