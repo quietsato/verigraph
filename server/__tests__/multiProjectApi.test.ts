@@ -498,7 +498,7 @@ describe('scripts with multiple projects', () => {
     expect(server.registry.getDefaultInvestigation().store.getGraph().nodes).toEqual({});
   });
 
-  it('verigraph-mcp.mjs starts a new session when the server restarts and forgets it', async () => {
+  it('verigraph-mcp.mjs starts a new session after a restart and refuses writes until an investigation is selected again', async () => {
     // One listener whose runtime can be swapped, like a restart on the same port.
     let runtime = createScenarioServer({ intervalMs: 100 });
     const http = await listen((req, res) => runtime.middleware(req, res, () => res.writeHead(404).end()));
@@ -522,7 +522,7 @@ describe('scripts with multiple projects', () => {
 
     send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'stdio-client', version: '1' } } });
     send({ jsonrpc: '2.0', method: 'notifications/initialized' });
-    send({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'verigraph_get_graph', arguments: {} } });
+    send({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'verigraph_open_investigation', arguments: { projectId: 'p', investigationId: 'inv-a' } } });
     await waitUntil(() => replies.length === 2);
 
     const previous = runtime;
@@ -533,8 +533,14 @@ describe('scripts with multiple projects', () => {
     send({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'verigraph_add_symptom', arguments: { title: 'after restart' } } });
     await waitUntil(() => replies.length === 3);
     expect(replies.map((r) => r.id)).toEqual([1, 2, 3]);
+    // The bridge reconnects without a protocol error, but the binding is gone: the write is refused rather than sent to the default investigation.
     expect(replies[2]!.error).toBeUndefined();
-    expect(replies[2]!.result.structuredContent.node).toMatchObject({ title: 'after restart', createdBy: { label: 'stdio-client' } });
+    expect(replies[2]!.result.isError).toBe(true);
+    const { error } = JSON.parse(replies[2]!.result.content[0].text);
+    expect(error.code).toBe('INVALID_INPUT');
+    expect(error.message).toContain('verigraph_open_investigation');
+    const { graph: defaultGraph } = (await (await fetch(`${http.baseUrl}/api/graph`)).json()) as { graph: HypothesisGraph };
+    expect(Object.values(defaultGraph.nodes).some((n) => n.title === 'after restart')).toBe(false);
   });
 
   it('verigraph-mcp.mjs targets VERIGRAPH_PROJECT / VERIGRAPH_INVESTIGATION from the environment', async () => {

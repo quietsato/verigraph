@@ -410,7 +410,7 @@ describe('scripts', () => {
       { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 't', version: '1' } } },
       { jsonrpc: '2.0', method: 'notifications/initialized' },
       { jsonrpc: '2.0', id: 2, method: 'tools/list' },
-      { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'verigraph_add_symptom', arguments: { title: 'from stdio' } } },
+      { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'verigraph_add_symptom', arguments: { title: 'from stdio', projectId: 'demo', investigationId: 'inc-4127' } } },
     ];
     const out = await runScript('verigraph-mcp.mjs', [], { VERIGRAPH_URL: baseUrl }, lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
     expect(out.code).toBe(0);
