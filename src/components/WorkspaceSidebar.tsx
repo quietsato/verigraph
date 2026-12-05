@@ -45,6 +45,7 @@ import {
   sortProjects,
   type WorkspaceSortOrder,
 } from '../layout/workspaceSort.ts';
+import { HerdrAgentBadge } from './HerdrAgentBadge.tsx';
 import { InlineRenameForm } from './InlineRenameForm.tsx';
 import { PanelResizeHandle } from './PanelResizeHandle.tsx';
 import type { WorkspacesResult } from '../sse/useWorkspaces.ts';
@@ -504,7 +505,10 @@ function Inbox({
         </span>
       ))}
       {section(t.awaitingHuman.answeredSectionTitle, agentTurn, (inv) => (
-        <AgentTurnPill since={inv.agentTurnSince!} compact />
+        <>
+          <HerdrAgentBadge investigation={inv} />
+          <AgentTurnPill since={inv.agentTurnSince!} compact />
+        </>
       ))}
       {section(t.workspace.pinnedSection, pinnedEntries, () => null)}
     </div>
@@ -778,6 +782,7 @@ function InvestigationNode({
             {awaiting}
           </span>
         )}
+        <HerdrAgentBadge investigation={investigation} />
         {investigation.agentTurnSince && <AgentTurnPill since={investigation.agentTurnSince} compact />}
       </button>
       <button

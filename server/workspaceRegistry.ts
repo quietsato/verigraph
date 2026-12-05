@@ -10,6 +10,7 @@ import {
   isHumanActor,
   slugifyId,
   type ActorMeta,
+  type HerdrAgent,
   type InvestigationMeta,
   type InvestigationStatus,
   type InvestigationSummary,
@@ -164,6 +165,8 @@ export class WorkspaceRegistry {
   readonly #log: (message: string) => void;
   /** Saved investigations that could not be rebuilt; written back untouched. */
   readonly #unrestorable: PersistedInvestigation[] = [];
+  /** herdr agents keyed by their conversation id (`agent_session`). */
+  #herdrAgents: ReadonlyMap<string, HerdrAgent> = new Map();
   #notifyQueued = false;
   #disposed = false;
 
@@ -397,6 +400,20 @@ export class WorkspaceRegistry {
 
   // ── Sessions ───────────────────────────────────────────────────────────
 
+  /**
+   * Replaces the herdr agents, keyed by conversation id. Summaries list the
+   * ones whose id matches an active session's `resume.sessionId`. Not
+   * persisted: the next poll rebuilds them.
+   */
+  setHerdrAgents(agents: ReadonlyMap<string, HerdrAgent>): void {
+    const same =
+      agents.size === this.#herdrAgents.size &&
+      [...agents].every(([id, agent]) => JSON.stringify(agent) === JSON.stringify(this.#herdrAgents.get(id)));
+    if (same) return;
+    this.#herdrAgents = agents;
+    this.#queueNotify();
+  }
+
   /** Marks `actor` as present on `runtime` without counting a write. */
   recordSessionActivity(runtime: InvestigationRuntime, actor?: ActorMeta): void {
     if (!actor) return;
@@ -615,6 +632,10 @@ export class WorkspaceRegistry {
         if (memo.resolution) continue;
         if (!agentTurnSince || memo.createdAt > agentTurnSince) agentTurnSince = memo.createdAt;
       }
+      const activeSessions = this.getActiveSessions(runtime);
+      const agents = [
+        ...new Set(activeSessions.flatMap((s) => (s.resume ? [this.#herdrAgents.get(s.resume.sessionId)] : []))),
+      ].filter((agent) => agent !== undefined);
       return {
         ...runtime.meta,
         nodeCount: nodes.length,
@@ -624,7 +645,8 @@ export class WorkspaceRegistry {
         awaitingHumanCount,
         // Only once every request is answered: while one is open, the agent is rightly still waiting.
         ...(awaitingHumanCount === 0 && agentTurnSince ? { agentTurnSince } : {}),
-        activeSessions: this.getActiveSessions(runtime),
+        activeSessions,
+        ...(agents.length > 0 ? { agents } : {}),
         ...(runtime.scenarioController ? { isDemo: true } : {}),
       };
     });
@@ -636,11 +658,13 @@ export class WorkspaceRegistry {
     const sessionId = actor.sessionId.trim();
     const previous = runtime.sessions.get(sessionId);
     const label = actor.label ?? previous?.label;
+    const resume = actor.resume ?? previous?.resume;
     runtime.sessions.set(sessionId, {
       sessionId,
       ...(label !== undefined ? { label } : {}),
       lastSeenAt: this.#now(),
       writes: (previous?.writes ?? 0) + writes,
+      ...(resume ? { resume } : {}),
     });
     this.#pruneSessions(runtime);
   }

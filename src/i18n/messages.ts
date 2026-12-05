@@ -1,6 +1,6 @@
 import type { InvestigationPhase } from '../agent/scenarioRunner.ts';
 import type { EdgeRelation, HumanResponseOutcome, HypothesisStatus, NextActionStatus, NodeKind, Severity, StaleReason } from '../domain/types.ts';
-import type { InvestigationStatus } from '../domain/workspace.ts';
+import type { HerdrAgentStatus, InvestigationStatus } from '../domain/workspace.ts';
 import type { StreamConnection } from '../sse/useGraphStream.ts';
 import type { LayoutDirection } from '../graph/direction.ts';
 import type { FontScalePresetId, SlowModeStepMs } from '../layout/panelPrefs.ts';
@@ -181,6 +181,15 @@ export interface Messages {
     title: string;
     writes: (n: number) => string;
     lastSeen: (relative: string) => string;
+  };
+  /** Agents in herdr panes working on an investigation. */
+  herdr: {
+    status: Record<HerdrAgentStatus, string>;
+    /** Badge label: the status shown, and how many agents there are when more than one. */
+    badge: (status: string, n: number) => string;
+    /** The agent sits idle while answers or requests wait for it. */
+    stalled: string;
+    unnamed: string;
   };
   stream: {
     toolbar: string;
@@ -634,6 +643,12 @@ const en: Messages = {
     title: 'Active sessions',
     writes: (n) => `${n} ${n === 1 ? 'write' : 'writes'}`,
     lastSeen: (relative) => `seen ${relative}`,
+  },
+  herdr: {
+    status: { working: 'Working', blocked: 'Needs approval', idle: 'Idle', done: 'Done', unknown: 'Unknown' },
+    badge: (status, n) => (n > 1 ? `Agent: ${status} (${n} agents)` : `Agent: ${status}`),
+    stalled: 'Not picked up: the agent is idle while it has answers to read',
+    unnamed: 'Unnamed agent',
   },
   stream: {
     toolbar: 'Stream and playback',
@@ -1096,6 +1111,12 @@ const ja: Messages = {
     title: 'アクティブなセッション',
     writes: (n) => `書き込み ${n} 件`,
     lastSeen: (relative) => `最終更新 ${relative}`,
+  },
+  herdr: {
+    status: { working: '作業中', blocked: '承認待ち', idle: '待機中', done: '完了', unknown: '不明' },
+    badge: (status, n) => (n > 1 ? `エージェント: ${status} (${n} 件)` : `エージェント: ${status}`),
+    stalled: '拾われていない: 読むべき回答があるのにエージェントが止まっている',
+    unnamed: '名前のないエージェント',
   },
   stream: {
     toolbar: 'ストリームと再生操作',

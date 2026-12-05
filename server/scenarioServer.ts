@@ -29,6 +29,7 @@ import { describeGraphError, objectSchema, validateInput, type GraphContext, typ
 import { HttpError, isLocalOrigin, readActor, readBodyBuffer, readJsonObject, sendJson } from './http.ts';
 import { CLAUDE_TOOL_USE_PATH, createClaudeToolUseHandler, createClaudeToolUses } from './clientResume.ts';
 import { MCP_PATH, createMcpHandler, type McpHandler } from './mcpHandler.ts';
+import type { AgentsListener, HerdrWatcher } from './herdrAgents.ts';
 import type { WorkspacePersistence } from './persistence.ts';
 import { SSE_HEADERS, type SseBroker, type SseBrokerOptions } from './sseBroker.ts';
 import { WorkspaceRegistry, type InvestigationRuntime } from './workspaceRegistry.ts';
@@ -67,6 +68,11 @@ export interface ScenarioServerOptions {
   assets?: AssetStore;
   /** Interval between workspace stream keep-alive comments. */
   workspaceHeartbeatMs?: number;
+  /**
+   * Creates the watcher that reads herdr's agents while a browser follows the
+   * workspace stream. Absent by default, so tests never run `herdr`.
+   */
+  watchHerdr?: (onAgents: AgentsListener) => HerdrWatcher;
   log?: (message: string) => void;
 }
 
@@ -337,6 +343,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   // ── Workspace meta stream ─────────────────────────────────────────────
 
   const workspaceClients = new Set<ServerResponse>();
+  const herdr = options.watchHerdr?.((agents) => registry.setHerdrAgents(agents));
   let workspaceHeartbeat: ReturnType<typeof setInterval> | null = null;
   let unsubscribeWorkspace: (() => void) | null = null;
   let disposed = false;
@@ -345,6 +352,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     `event: ${WORKSPACE_SSE_EVENT}\ndata: ${JSON.stringify(snapshot)}\n\n`;
 
   const stopWorkspaceFeed = (): void => {
+    herdr?.stop();
     if (workspaceHeartbeat) clearInterval(workspaceHeartbeat);
     workspaceHeartbeat = null;
     unsubscribeWorkspace?.();
@@ -375,6 +383,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     req.socket.setNoDelay?.(true);
     res.write(`retry: 1500\n\n${workspaceFrame(registry.listProjects())}`);
     workspaceClients.add(res);
+    herdr?.start();
     if (!unsubscribeWorkspace) {
       unsubscribeWorkspace = registry.subscribeWorkspaceChanges((snapshot) => {
         pruneTimers();

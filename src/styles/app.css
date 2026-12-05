@@ -35,6 +35,7 @@
 @import './stale.css';
 @import './settings.css';
 @import './awaiting-human.css';
+@import './herdr-agent.css';
 @import './font-family-picker.css';
 @import './answered.css';
 @import './slow-mode.css';
