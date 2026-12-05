@@ -280,8 +280,6 @@ export interface Messages {
   inspector: {
     panel: string;
     overview: string;
-    connections: string;
-    evidence: string;
     nodes: string;
     edges: string;
     distribution: string;
@@ -294,9 +292,7 @@ export interface Messages {
     selectHint: string;
     close: string;
     hidden: string;
-    status: string;
     evidenceCounts: string;
-    severity: string;
     source: string;
     updated: string;
     summary: string;
@@ -575,9 +571,9 @@ const en: Messages = {
     openRightPanel: 'Open details panel',
     closeRightPanel: 'Close details panel',
     resizeLeftSidebar: 'Drag to resize the sidebar (double-click to reset)',
-    resizeRightPanel: 'Drag to resize the panel (double-click to reset)',
+    resizeRightPanel: 'Drag to resize the panel width (double-click to reset)',
     resizeDetailsColumns: 'Drag to resize the columns (double-click to reset)',
-    resizePanelHeight: 'Drag to adjust the panel height (double-click to reset)',
+    resizePanelHeight: 'Drag to resize the panel height (double-click to reset)',
     panelDock: 'Panel position',
     dock: { right: 'Dock to right', bottom: 'Dock to bottom', top: 'Dock to top', float: 'Float panel' },
     moveFloatingPanel: 'Drag to move the panel',
@@ -740,16 +736,14 @@ const en: Messages = {
     tipsText: 'Click a node to open its details panel, click empty canvas to close it. Card hover previews can be turned on in Settings. Browser back and forward work too.',
   },
   panel: {
-    tabs: 'Side panel',
-    details: 'Details',
+    tabs: 'Details panel tabs',
+    details: 'Inspector',
     events: (n) => `Events (${n})`,
     memos: (n) => (n > 0 ? `Memos (${n})` : 'Memos'),
   },
   inspector: {
-    panel: 'Node inspector',
+    panel: 'Details panel',
     overview: 'Graph overview',
-    connections: 'Causal connections',
-    evidence: 'Technical evidence',
     nodes: 'Nodes',
     edges: 'Edges',
     distribution: 'Hypothesis status distribution',
@@ -759,17 +753,15 @@ const en: Messages = {
     concludedFrom: 'Concluded from',
     nextActions: 'Next actions',
     proposedFrom: 'Proposed from',
-    selectHint: 'Click any node to see its verification details and connections.',
-    close: 'Close inspector',
+    selectHint: 'Click any node to see its summary, verification details, and related nodes.',
+    close: 'Deselect node',
     hidden: 'Hidden by current filters',
-    status: 'Status',
     evidenceCounts: 'Recorded evidence',
-    severity: 'Severity',
     source: 'Source',
     updated: 'Updated',
     summary: 'Summary',
     references: 'References',
-    referencesEmpty: 'No source links yet. Attach primary docs, dashboards, or PR URLs to ground this node.',
+    referencesEmpty: 'No reference links yet. Attach primary docs, dashboards, or PR URLs to ground this node.',
     openReference: (title) => `Open “${title}” in a new tab`,
     detail: {
       title: 'Verification details',
@@ -1044,7 +1036,7 @@ const ja: Messages = {
     openRightPanel: '詳細パネルを開く',
     closeRightPanel: '詳細パネルを閉じる',
     resizeLeftSidebar: 'サイドバー幅をドラッグで調整（ダブルクリックで初期幅）',
-    resizeRightPanel: 'パネル幅をドラッグで調整（ダブルクリックで初期幅）',
+    resizeRightPanel: 'パネルの幅をドラッグで調整（ダブルクリックで初期幅）',
     resizeDetailsColumns: '列の幅をドラッグで調整（ダブルクリックで初期幅）',
     resizePanelHeight: 'パネルの高さをドラッグで調整（ダブルクリックで初期の高さ）',
     panelDock: 'パネルの位置',
@@ -1209,16 +1201,14 @@ const ja: Messages = {
     tipsText: 'カードをクリックすると詳細パネルが開き、余白をクリックすると閉じます。ホバープレビューは設定からオンにできます。ブラウザの戻る／進むにも対応しています。',
   },
   panel: {
-    tabs: 'サイドパネル',
-    details: '詳細',
+    tabs: '詳細パネルのタブ',
+    details: 'インスペクタ',
     events: (n) => `イベント (${n})`,
     memos: (n) => (n > 0 ? `メモ (${n})` : 'メモ'),
   },
   inspector: {
-    panel: 'ノード詳細インスペクタ',
+    panel: '詳細パネル',
     overview: 'グラフ概要',
-    connections: '因果関係',
-    evidence: '技術的根拠',
     nodes: 'ノード',
     edges: 'エッジ',
     distribution: '仮説ステータスの内訳',
@@ -1228,12 +1218,10 @@ const ja: Messages = {
     concludedFrom: '根拠となる仮説',
     nextActions: 'ネクストアクション',
     proposedFrom: '提案元',
-    selectHint: 'ノードをクリックすると、検証サマリーや検証詳細、接続を確認できます。',
-    close: 'インスペクタを閉じる',
+    selectHint: 'ノードをクリックすると、検証サマリーや検証詳細、関連ノードを確認できます。',
+    close: 'ノードの選択を解除',
     hidden: '現在のフィルタで非表示中',
-    status: 'ステータス',
     evidenceCounts: '記録された証拠',
-    severity: '重要度',
     source: '取得元',
     updated: '更新日時',
     summary: '検証サマリー',
