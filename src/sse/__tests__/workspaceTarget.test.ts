@@ -26,20 +26,20 @@ const snapshot: WorkspaceSnapshot = {
 
 describe('workspace target', () => {
   it('reads both params from the query string', () => {
-    expect(readTargetFromSearch('?mode=live&project=payments&investigation=db-lag')).toEqual({
+    expect(readTargetFromSearch('?node=H1&project=payments&investigation=db-lag')).toEqual({
       projectId: 'payments',
       investigationId: 'db-lag',
     });
     expect(readTargetFromSearch('?project=payments')).toBeNull();
   });
 
-  it('writes the target while preserving ?mode', () => {
-    const href = withTargetInUrl('http://localhost:5173/?mode=mock', { projectId: 'demo', investigationId: 'inc-4127' });
+  it('writes the target while preserving other query params', () => {
+    const href = withTargetInUrl('http://localhost:5173/?debug=1', { projectId: 'demo', investigationId: 'inc-4127' });
     const params = new URL(href).searchParams;
-    expect(params.get('mode')).toBe('mock');
+    expect(params.get('debug')).toBe('1');
     expect(params.get('project')).toBe('demo');
     expect(params.get('investigation')).toBe('inc-4127');
-    expect(new URL(withTargetInUrl(href, null)).search).toBe('?mode=mock');
+    expect(new URL(withTargetInUrl(href, null)).search).toBe('?debug=1');
   });
 
   it('keeps an existing target and falls back for missing ones', () => {

@@ -172,7 +172,7 @@ export interface ApiErrorBody {
 export interface ScenarioStatus {
   playing: boolean;
   intervalMs: number;
-  /** Connected SSE clients (always 0 in mock mode). */
+  /** Connected SSE clients. */
   clients: number;
   progress: ScenarioProgress;
   complete: boolean;
