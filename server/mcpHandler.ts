@@ -58,12 +58,17 @@ const DEFAULT_MAX_SESSIONS = 1000;
 const SESSION_ID_PATTERN = /^[\x21-\x7E]{1,128}$/;
 
 const INSTRUCTIONS =
-  'Verigraph records a root-cause investigation as a hypothesis DAG that a human watches live in the browser. ' +
-  'Pick the investigation first with verigraph_open_investigation (verigraph_list_projects shows what exists); later calls on this session go there. ' +
-  'Add symptoms, then hypotheses linked from them, then evidence that supports or refutes hypotheses, and move hypothesis status as you learn, with a Markdown summary and cited references. ' +
-  'Put queries, log excerpts, tables and screenshots in the Markdown detail field; upload images with verigraph_upload_image and embed the returned markdown. ' +
-  'Other sessions may share the investigation: omit ids on add_* tools, pass expectedVersion when updating shared nodes, and never reset with force: true without the user\'s consent. ' +
-  'Call verigraph_get_graph to see existing ids.';
+  'Verigraph records root-cause investigations as a live hypothesis DAG. ' +
+  'Select a target first with verigraph_open_investigation (use verigraph_list_projects to discover); ' +
+  'later calls on this session go there unless overridden for one call via projectId/investigationId. ' +
+  'Call verigraph_get_graph to inspect node/edge ids and staleNodes. ' +
+  'Build the DAG from symptoms -> hypotheses -> evidence -> conclusions -> next actions, updating hypothesis status as you learn. ' +
+  'Converge rather than duplicate: link multiple symptoms or parent hypotheses to one hypothesis, root-cause and mechanism hypotheses to a conclusion (multiple conclusions allowed), and multiple conclusions or hypotheses to one next action. ' +
+  'Markdown detail: put queries, log excerpts, tables, and images (![alt](url)) in detail; upload images with verigraph_upload_image and embed its returned markdown. ' +
+  'References: cite primary sources (docs, dashboards, PRs, commits, runbooks, tickets) with descriptive titles and specific deep links; only include URLs you actually opened and verified, never invent URLs (non-http(s) URLs are rejected). ' +
+  'Avoid legacy fields (query, snippet, confidence, faviconUrl). ' +
+  'Updates: in verigraph_update_node and verigraph_update_hypothesis_status, detail and references replace the entire existing value (omit to keep). ' +
+  'Collaboration: omit id on add_* tools to auto-generate and avoid collisions, pass expectedVersion from verigraph_get_graph for optimistic concurrency (re-read and retry on VERSION_CONFLICT), and never call verigraph_reset_graph with force: true without user consent.';
 
 export const JSON_RPC_ERRORS = {
   parseError: -32700,
@@ -101,8 +106,8 @@ class RpcError extends Error {
 const idText = (description: string): JsonSchema => ({ type: 'string', description, minLength: 1 });
 
 const TARGET_PROPERTIES: Record<string, JsonSchema> = {
-  projectId: idText('Optional project id. Overrides the investigation selected with verigraph_open_investigation for this call only.'),
-  investigationId: idText('Optional investigation id within projectId. Overrides the selected investigation for this call only.'),
+  projectId: idText('Target project.'),
+  investigationId: idText('Target investigation.'),
 };
 
 const withTarget = (schema: JsonSchema): JsonSchema => ({
@@ -120,30 +125,27 @@ const GRAPH_TOOLS = GRAPH_OPERATIONS.map((op) => ({
 const WORKSPACE_TOOLS = [
   {
     name: 'verigraph_list_projects',
-    description:
-      'List every project with its investigations (node/edge counts, graph version, active sessions) and the default target. Use it to find an investigation to join.',
+    description: 'List all projects, their investigations, and the default target.',
     inputSchema: objectSchema({}),
     annotations: { readOnlyHint: true, destructiveHint: false },
   },
   {
     name: 'verigraph_list_investigations',
-    description: 'List the investigations of one project, or of every project when projectId is omitted.',
-    inputSchema: objectSchema({ projectId: idText('Project id. Omit to list all projects.') }),
+    description: 'List investigations in one project, or all if projectId omitted.',
+    inputSchema: objectSchema({ projectId: idText('Project id; omit for all.') }),
     annotations: { readOnlyHint: true, destructiveHint: false },
   },
   {
     name: 'verigraph_open_investigation',
     description:
-      'Select the investigation this session works on, creating the project and/or investigation when missing. ' +
-      'Every later graph tool call on this MCP session targets it. Returns the investigation, its graph version and the sessions currently active on it. ' +
-      'Pass investigationId to join a specific one, or only title to find one by title (or create it).',
+      'Select or create the session target investigation (by investigationId or title). Returns investigation, graphVersion, activeSessions.',
     inputSchema: objectSchema(
       {
-        projectId: idText('Project id: lowercase letters, digits, "-" or "_" (max 64), e.g. "checkout".'),
-        investigationId: idText('Investigation id with the same character rules, e.g. "inc-4127". Omit to match or create by title.'),
-        title: idText('Investigation title, used when creating it or when investigationId is omitted.'),
-        projectName: idText('Display name for the project if it has to be created.'),
-        createIfMissing: { type: 'boolean', description: 'Create the project/investigation when missing. Defaults to true.' },
+        projectId: idText('Project id ([a-z0-9_-], max 64).'),
+        investigationId: idText('Investigation id; omit to match by title.'),
+        title: idText('Title to create or match.'),
+        projectName: idText('Project display name.'),
+        createIfMissing: { type: 'boolean', description: 'Create if missing (default true).' },
       },
       ['projectId'],
     ),
@@ -152,14 +154,12 @@ const WORKSPACE_TOOLS = [
   {
     name: 'verigraph_upload_image',
     description:
-      'Upload a raster image (screenshot, chart, diagram) and get back { url, markdown }. ' +
-      'Embed the markdown (e.g. "![p99 latency](/api/assets/<id>.png)") in the detail field of verigraph_add_* or verigraph_update_node so the human sees it in the node\'s verification details. ' +
-      `PNG, JPEG, WebP and GIF only (SVG is rejected); at most ${MAX_ASSET_BYTES / (1024 * 1024)} MB.`,
+      `Upload PNG/JPEG/WebP/GIF (max ${MAX_ASSET_BYTES / (1024 * 1024)} MB; no SVG). Returns { url, markdown } for detail.`,
     inputSchema: objectSchema(
       {
-        dataBase64: idText('Image bytes as base64. A "data:image/png;base64," prefix is accepted.'),
-        mimeType: { type: 'string', enum: ASSET_MIME_TYPE_LIST, description: 'Image MIME type.' },
-        alt: { type: 'string', description: 'Alt text / caption describing what the image shows.' },
+        dataBase64: idText('Base64 image (data: URI ok).'),
+        mimeType: { type: 'string', enum: ASSET_MIME_TYPE_LIST, description: 'MIME type.' },
+        alt: { type: 'string', description: 'Alt text.' },
       },
       ['dataBase64', 'mimeType'],
     ),

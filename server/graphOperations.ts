@@ -124,65 +124,52 @@ const str = (description: string, minLength?: number): JsonSchema => ({
 });
 
 const FIELDS = {
-  title: str('Short human-readable title shown on the node.', 1),
-  summary: str('One or two sentences explaining the node: what was observed, believed or concluded.'),
-  detail: str(
-    'Verification details as Markdown, shown in the node\'s "Verification details" section: the queries you ran and the output you saw in fenced code blocks ' +
-      '(```promql / ```sql / ```log), tables, and images as ![alt](url). Upload screenshots and charts with verigraph_upload_image and paste its markdown here. ' +
-      'Prefer this over the legacy query/snippet fields.',
-  ),
-  query: str('Legacy: query used to gather or verify this node. Prefer a fenced code block in detail.'),
-  snippet: str('Legacy: raw output excerpt backing the node. Prefer a fenced code block in detail.'),
-  severity: { type: 'string', enum: SEVERITIES, description: 'Impact of the symptom.' } satisfies JsonSchema,
-  source: str('Where this came from, e.g. "Grafana: api-latency", "PagerDuty", "kubectl logs".'),
+  title: str('Node title.', 1),
+  summary: str('Node summary.'),
+  detail: str('Markdown detail.'),
+  query: str('Legacy; use detail.'),
+  snippet: str('Legacy; use detail.'),
+  severity: { type: 'string', enum: SEVERITIES, description: 'Impact.' } satisfies JsonSchema,
+  source: str('Origin (e.g. Grafana).'),
   polarity: {
     type: 'string',
     enum: CONCLUSION_POLARITIES,
-    description:
-      "Optional tone of the conclusion: 'positive' (default, emerald — e.g. fix confirmed / LGTM) or 'negative' (rose/red — e.g. block merge / critical issue / rollback required).",
+    description: "Tone: 'positive' (default) or 'negative' (rose/red).",
   } satisfies JsonSchema,
   status: {
     type: 'string',
     enum: STATUSES,
-    description:
-      'Hypothesis lifecycle: pending (not yet examined) -> investigating -> validated | invalidated | inconclusive.',
+    description: 'pending -> investigating -> validated|invalidated|inconclusive.',
   } satisfies JsonSchema,
   nextActionStatus: {
     type: 'string',
     enum: NEXT_ACTION_STATUSES,
-    description:
-      'Next action execution status: pending (not yet started, default) -> in_progress -> finished (done, purple badge) | obsolete (no longer needed after a premise/conclusion change, grayed out).',
+    description: 'pending (default) -> in_progress -> finished|obsolete.',
   } satisfies JsonSchema,
   confidence: {
     type: 'number',
     minimum: 0,
     maximum: 100,
-    description:
-      'Optional legacy score 0..100. Leave it out: express the assessment through status, supporting/refuting evidence and the summary instead of inventing a percentage.',
+    description: 'Legacy 0-100; leave it out.',
   } satisfies JsonSchema,
   risk: {
     type: 'boolean',
-    description:
-      'When true, marks this hypothesis as an adverse risk concern (rendered as RISK and highlighted red when validated, e.g. for PR reviews or security audits).',
+    description: 'Flag as adverse risk (red if validated).',
   } satisfies JsonSchema,
   expectedVersion: {
     type: 'integer',
     minimum: 0,
-    description:
-      'Optional optimistic-concurrency guard: the graph version you based this change on (from verigraph_get_graph). If the graph has changed since, the write is rejected with VERSION_CONFLICT; re-read and retry. Recommended when other sessions edit the same investigation.',
+    description: 'Expected version.',
   } satisfies JsonSchema,
 };
 
 const REFERENCE_ITEM: JsonSchema = {
   type: 'object',
-  description: 'One primary source a human can open to verify this node.',
+  description: 'Source.',
   properties: {
-    title: str(
-      'Descriptive link title naming the source and what it shows, e.g. "PostgreSQL docs: pg_stat_activity", "PR #1234: retry payment capture", "Grafana: checkout p99 (09:00-09:30 UTC)".',
-      1,
-    ),
-    url: str('Absolute http(s) URL of the source. Other schemes (javascript:, data:, file:) are rejected.', 1),
-    faviconUrl: str('Optional http(s) favicon URL. Omit it; the UI derives one from the URL host.', 1),
+    title: str('Title.', 1),
+    url: str('Verified http(s) URL.', 1),
+    faviconUrl: str('Legacy; omit.', 1),
   },
   required: ['title', 'url'],
   additionalProperties: false,
@@ -190,19 +177,11 @@ const REFERENCE_ITEM: JsonSchema = {
 
 const referencesField = (extra = ''): JsonSchema => ({
   type: 'array',
-  description:
-    'Primary sources backing this node: official docs, dashboards, PRs, commits, runbooks, status pages, issue tracker tickets. ' +
-    'Attach every source you actually opened and verified, with a descriptive title, so a human can check the claim in one click. ' +
-    'Prefer specific deep links (a doc section, a dashboard panel with a time range, a commit hash) over home pages. Never invent URLs.' +
-    extra,
+  description: 'Primary sources.' + extra,
   items: REFERENCE_ITEM,
 });
 
-const idField = (prefix: string): JsonSchema =>
-  str(
-    `Optional explicit node id. Generated as ${prefix}1, ${prefix}2, ... when omitted. Omit it when other sessions share the investigation so ids never collide.`,
-    1,
-  );
+const idField = (prefix: string): JsonSchema => str(`Node id (auto: ${prefix}1...).`, 1);
 
 // ── Stale report ─────────────────────────────────────────────────────────
 
@@ -285,9 +264,7 @@ export const objectSchema = (properties: Record<string, JsonSchema>, required: s
 export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_get_graph',
-    description:
-      'Inspect the current hypothesis DAG. Returns { graph: { nodes, edges, version }, version, seq }. Call this first to see existing node ids before linking. ' +
-      'When nodes await re-verification after an upstream premise change, the result also lists them in staleNodes with guidance.',
+    description: 'Get DAG { graph, version, seq } and staleNodes if any. Call first for ids.',
     inputSchema: objectSchema({}),
     write: false,
     run: ({ store }) => ({
@@ -300,12 +277,11 @@ export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_reset_graph',
     description:
-      'Clear the whole graph of the current investigation. Open Verigraph browser tabs update live. ' +
-      'Refused with ACTIVE_OTHER_SESSIONS while other sessions are working on the same investigation; only pass force: true after the user agreed to wipe their work.',
+      'Clear the graph. Refused with ACTIVE_OTHER_SESSIONS if other sessions exist; pass force: true only with user consent.',
     inputSchema: objectSchema({
       force: {
         type: 'boolean',
-        description: 'Reset even though other sessions are active on this investigation. Requires the user\'s consent.',
+        description: 'Override ACTIVE_OTHER_SESSIONS (user consent only).',
       },
     }),
     write: true,
@@ -321,8 +297,7 @@ export const GRAPH_OPERATIONS = [
   },
   {
     name: 'verigraph_add_symptom',
-    description:
-      'Add a symptom node: an observed problem (alert, error spike, user report). Symptoms are roots of the DAG and point to hypotheses via "suggests". Cite the alert, dashboard or ticket in references.',
+    description: 'Add a root symptom node. Returns { node }.',
     inputSchema: objectSchema(
       {
         id: idField('S'),
@@ -342,14 +317,13 @@ export const GRAPH_OPERATIONS = [
   },
   {
     name: 'verigraph_add_hypothesis',
-    description:
-      'Add a hypothesis node (a candidate cause) together with its incoming links in one atomic step. Several links make causes converge: e.g. two symptoms that both "suggests" the same hypothesis, or a sub-hypothesis that "derives" from two parent hypotheses.',
+    description: 'Add a hypothesis with incoming suggests/derives links. Returns { node }.',
     inputSchema: objectSchema(
       {
         id: idField('H'),
         title: FIELDS.title,
-        status: { ...FIELDS.status, description: `${FIELDS.status.description} Defaults to pending.` },
-        confidence: { ...FIELDS.confidence, description: `${FIELDS.confidence.description} Stored as 50 when omitted.` },
+        status: { ...FIELDS.status, description: 'Initial status (default pending).' },
+        confidence: FIELDS.confidence,
         risk: FIELDS.risk,
         summary: FIELDS.summary,
         detail: FIELDS.detail,
@@ -358,12 +332,12 @@ export const GRAPH_OPERATIONS = [
         references: referencesField(),
         links: {
           type: 'array',
-          description: 'Upstream nodes this hypothesis comes from.',
+          description: 'Incoming links.',
           items: objectSchema(
             {
-              fromNodeId: str('Existing symptom id (relation "suggests") or parent hypothesis id (relation "derives").', 1),
-              relation: { type: 'string', enum: ['suggests', 'derives'], description: 'suggests: symptom -> hypothesis; derives: hypothesis -> hypothesis.' },
-              label: str('Optional edge label.'),
+              fromNodeId: str('Symptom or parent hypothesis id.', 1),
+              relation: { type: 'string', enum: ['suggests', 'derives'], description: 'suggests: S->H; derives: H->H.' },
+              label: str('Edge label.'),
             },
             ['fromNodeId', 'relation'],
           ),
@@ -377,7 +351,7 @@ export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_add_evidence',
     description:
-      'Add an evidence node (a query result, log excerpt, experiment, or execution proof of a next action) and its evaluations in one atomic step. One evidence can simultaneously support/refute hypotheses or document execution results of next actions. Cite the dashboard, doc, commit or PR you verified in references.',
+      'Add evidence with supports/refutes evaluations on hypotheses or actions. Returns { node }.',
     inputSchema: objectSchema(
       {
         id: idField('E'),
@@ -390,17 +364,17 @@ export const GRAPH_OPERATIONS = [
         references: referencesField(),
         evaluations: {
           type: 'array',
-          description: 'Hypotheses or next actions this evidence bears on. Provide targetId (or legacy hypothesisId) and relation.',
+          description: 'Evaluated targets (targetId or hypothesisId).',
           items: objectSchema(
             {
-              targetId: str('Existing hypothesis or next action id, e.g. "H1" or "A1".', 1),
-              hypothesisId: str('Alias for targetId (existing hypothesis or next action id).', 1),
+              targetId: str('Hypothesis or next action id.', 1),
+              hypothesisId: str('Alias for targetId.', 1),
               relation: {
                 type: 'string',
                 enum: ['supports', 'refutes'],
-                description: 'Whether the evidence supports (or confirms execution of) or refutes the target.',
+                description: 'Supports or refutes.',
               },
-              label: str('Optional edge label.'),
+              label: str('Edge label.'),
             },
             ['relation'],
           ),
@@ -424,24 +398,22 @@ export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_add_conclusion',
     description:
-      'Add a conclusion node (the confirmed root cause and the fix or remediation) together with its incoming "concludes" links from hypotheses in one atomic step. ' +
-      'Conclusions are the terminal end of the DAG: link the validated root-cause hypothesis and the failure-mechanism hypothesis so they converge on it. ' +
-      'An investigation may have several conclusions (C1, C2, ...). Returns { node, edges, version }.',
+      'Add a conclusion with incoming concludes links from hypotheses. Returns { node, edges, version }.',
     inputSchema: objectSchema(
       {
         id: idField('C'),
-        title: { ...FIELDS.title, description: 'Short, actionable conclusion: the root cause and what to do about it.' },
-        summary: str('One to three sentences synthesizing the causal chain (cite hypothesis ids such as H5, H1) and the remediation.'),
+        title: { ...FIELDS.title, description: 'Root cause and fix title.' },
+        summary: str('Causal chain and remediation.'),
         detail: FIELDS.detail,
-        references: referencesField(' Cite the sources that settled the root cause and back the remediation.'),
+        references: referencesField(),
         polarity: FIELDS.polarity,
         links: {
           type: 'array',
-          description: 'Hypotheses this conclusion is drawn from; each becomes a hypothesis --concludes--> conclusion edge.',
+          description: 'Concluded hypotheses.',
           items: objectSchema(
             {
-              fromNodeId: str('Existing hypothesis id, usually a validated one.', 1),
-              label: str('Optional edge label, e.g. "root cause" or "mechanism".'),
+              fromNodeId: str('Hypothesis id.', 1),
+              label: str('Edge label.'),
             },
             ['fromNodeId'],
           ),
@@ -460,23 +432,22 @@ export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_add_next_action',
     description:
-      'Add a next action node (a concrete remediation or follow-up task, such as a fix PR, a config change or a check to run) together with its incoming "proposes" links from conclusions or hypotheses in one atomic step. ' +
-      'Next actions sit downstream of what proposes them; several conclusions or hypotheses may propose the same action, and one may propose several actions (A1, A2, ...). Returns { node, edges, version }.',
+      'Add a next action with incoming proposes links from conclusions or hypotheses. Returns { node, edges, version }.',
     inputSchema: objectSchema(
       {
         id: idField('A'),
-        title: { ...FIELDS.title, description: 'Short, imperative task, e.g. "Ship fix PR: move capture retry outside the transaction".' },
-        summary: str('One to three sentences: what to do and why, citing the proposing node ids such as C1 or H3.'),
+        title: { ...FIELDS.title, description: 'Imperative task title.' },
+        summary: str('What to do and why.'),
         detail: FIELDS.detail,
-        references: referencesField(' Cite the docs or code the action relies on.'),
+        references: referencesField(),
         status: FIELDS.nextActionStatus,
         links: {
           type: 'array',
-          description: 'Conclusions or hypotheses proposing this action; each becomes a conclusion|hypothesis --proposes--> next_action edge.',
+          description: 'Proposing conclusions or hypotheses.',
           items: objectSchema(
             {
-              fromNodeId: str('Existing conclusion or hypothesis id, e.g. "C1" or "H3".', 1),
-              label: str('Optional edge label, e.g. "fix PR" or "follow-up check".'),
+              fromNodeId: str('Conclusion or hypothesis id.', 1),
+              label: str('Edge label.'),
             },
             ['fromNodeId'],
           ),
@@ -495,17 +466,15 @@ export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_update_hypothesis_status',
     description:
-      'Transition a hypothesis status (pending | investigating | validated | invalidated | inconclusive), optionally revising its summary, verification detail and references in the same event.',
+      'Set hypothesis status; optional detail/references replace existing (omit to keep). Returns { node }.',
     inputSchema: objectSchema(
       {
-        id: str('Hypothesis id, e.g. "H1".', 1),
+        id: str('Hypothesis id.', 1),
         status: FIELDS.status,
         confidence: FIELDS.confidence,
-        summary: str('Conclusion or current reasoning for this status. Omit to keep the current summary.'),
-        detail: { ...FIELDS.detail, description: `${FIELDS.detail.description} Replaces the current details; omit to keep them.` },
-        references: referencesField(
-          ' Replaces the existing list; omit to keep it. When validating or invalidating, cite the sources that settled the verdict.',
-        ),
+        summary: str('Reasoning; omit to keep.'),
+        detail: { ...FIELDS.detail, description: 'Markdown detail (replaces).' },
+        references: referencesField(' Replaces list.'),
         expectedVersion: FIELDS.expectedVersion,
       },
       ['id', 'status'],
@@ -528,25 +497,25 @@ export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_update_node',
     description:
-      'Edit content fields of an existing node without changing hypothesis status: title, summary, detail (Markdown verification details), references, legacy query/snippet (every kind, including conclusions and next actions); severity (symptoms only); source (symptoms and evidence); polarity (conclusions only); status (next actions only: pending | in_progress | finished | obsolete); risk and optional legacy confidence (hypotheses only).',
+      'Edit node fields (not hypothesis status). All: title, summary, detail (replaces), references (replaces; [] clears), legacy query/snippet. By kind: severity (symptom); source (symptom/evidence); polarity (conclusion); status (next_action); risk, confidence (hypothesis).',
     inputSchema: objectSchema(
       {
-        id: str('Node id, e.g. "H1", "S2", "E3", "C1", "A1".', 1),
+        id: str('Node id.', 1),
         title: FIELDS.title,
         summary: FIELDS.summary,
-        detail: FIELDS.detail,
+        detail: { ...FIELDS.detail, description: 'Markdown detail (replaces).' },
         query: FIELDS.query,
         snippet: FIELDS.snippet,
-        confidence: { ...FIELDS.confidence, description: `${FIELDS.confidence.description} Hypotheses only.` },
-        risk: { ...FIELDS.risk, description: `${FIELDS.risk.description} Hypotheses only; false clears the risk framing.` },
+        confidence: { ...FIELDS.confidence, description: 'Legacy (hypotheses); leave it out.' },
+        risk: { ...FIELDS.risk, description: 'Flag adverse risk (hypotheses; false clears).' },
         severity: { ...FIELDS.severity, description: 'Symptoms only.' },
-        source: { ...FIELDS.source, description: `${FIELDS.source.description} Symptoms and evidence only.` },
-        polarity: { ...FIELDS.polarity, description: `${FIELDS.polarity.description} Conclusions only.` },
+        source: { ...FIELDS.source, description: 'Symptoms/evidence only.' },
+        polarity: { ...FIELDS.polarity, description: "Conclusions only: 'positive'|'negative' (rose/red)." },
         status: {
           ...FIELDS.nextActionStatus,
-          description: `${FIELDS.nextActionStatus.description} Next actions only (use verigraph_update_hypothesis_status for hypotheses).`,
+          description: 'Next actions only (hypotheses: update_hypothesis_status).',
         },
-        references: referencesField(' Replaces the existing list (send the full list, including sources to keep); [] clears it.'),
+        references: referencesField(' Replaces; [] clears.'),
         expectedVersion: FIELDS.expectedVersion,
       },
       ['id'],
@@ -570,19 +539,18 @@ export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_link_nodes',
     description:
-      'Add one directed DAG edge between existing nodes. Allowed: symptom --suggests--> hypothesis, hypothesis --derives--> hypothesis, evidence --supports|refutes--> hypothesis | next_action, hypothesis --concludes--> conclusion, conclusion|hypothesis --proposes--> next_action. Edges that would create a cycle are rejected with the offending cyclePath.',
+      'Add a DAG edge (cycles rejected with cyclePath). Allowed: symptom --suggests--> hypothesis, hypothesis --derives--> hypothesis, evidence --supports|refutes--> hypothesis|next_action, hypothesis --concludes--> conclusion, conclusion|hypothesis --proposes--> next_action.',
     inputSchema: objectSchema(
       {
         source: str('Upstream node id.', 1),
-        target: str('Downstream node id: a hypothesis, a conclusion for "concludes", or a next action for "proposes" / "supports" / "refutes".', 1),
+        target: str('Downstream node id.', 1),
         relation: {
           type: 'string',
           enum: RELATIONS,
-          description:
-            'Edge relation; must match the endpoint kinds. concludes: hypothesis -> conclusion. proposes: conclusion | hypothesis -> next_action.',
+          description: 'Relation for endpoint kinds.',
         },
-        label: str('Optional edge label.'),
-        id: str('Optional explicit edge id. Generated as "<source>-<relation>-<target>" when omitted.', 1),
+        label: str('Edge label.'),
+        id: str('Edge id (default "<source>-<relation>-<target>").', 1),
         expectedVersion: FIELDS.expectedVersion,
       },
       ['source', 'target', 'relation'],
@@ -595,8 +563,8 @@ export const GRAPH_OPERATIONS = [
   },
   {
     name: 'verigraph_unlink_nodes',
-    description: 'Remove one edge by id (see verigraph_get_graph for edge ids).',
-    inputSchema: objectSchema({ edgeId: str('Edge id to remove.', 1), expectedVersion: FIELDS.expectedVersion }, ['edgeId']),
+    description: 'Remove an edge by id. Returns { edgeId }.',
+    inputSchema: objectSchema({ edgeId: str('Edge id.', 1), expectedVersion: FIELDS.expectedVersion }, ['edgeId']),
     write: true,
     run: (ctx, input) => {
       agentOf(ctx).unlinkNodes(input.edgeId as string, versionGuard(input));
@@ -606,10 +574,9 @@ export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_clear_stale',
     description:
-      'Acknowledge that a stale node has been reviewed after an upstream premise change and its content still holds unchanged. ' +
-      'Clears its stale flag without marking downstream nodes stale. Returns { node, version }.',
+      'Clear a stale flag after verifying the node still holds (no downstream stale). Returns { node, version }.',
     inputSchema: objectSchema(
-      { id: str('Id of the stale node you reviewed, e.g. "H5" or "C1".', 1), expectedVersion: FIELDS.expectedVersion },
+      { id: str('Stale node id.', 1), expectedVersion: FIELDS.expectedVersion },
       ['id'],
     ),
     write: true,
