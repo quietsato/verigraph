@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowUpRight } from 'lucide-react';
 import { isStaleMarkEvent, type GraphEvent } from '../domain/events';
-import { HYPOTHESIS_STATUSES, isNodeStale, nextActionStatus, type GraphNode, type HypothesisGraph } from '../domain/types';
+import { HYPOTHESIS_STATUSES, isAwaitingHuman, isNodeStale, nextActionStatus, type GraphNode, type HypothesisGraph } from '../domain/types';
 import type { EvidenceCounts, GraphStats } from '../graph/filter';
 import { summarizeEvent, formatEventTime } from '../components/eventSummary';
 import { useI18n } from '../i18n/I18nContext';
@@ -11,6 +11,7 @@ import type { StreamConnection } from '../sse/useGraphStream';
 import { useTheme } from '../theme/ThemeContext';
 import { applyDocumentTheme } from '../theme/theme';
 import { pickFocusNode } from './focusNode';
+import { MarkdownSummary } from '../components/MarkdownSummary';
 
 const TONE: Record<StreamConnection, string> = {
   connected: 'ok',
@@ -52,9 +53,11 @@ export function PipHud({ pipWindow, title, graph, stats, evidenceCounts, events,
   const { theme } = useTheme();
 
   useEffect(() => applyDocumentTheme(theme, pipWindow.document), [theme, pipWindow]);
+  // Same rule as the tab title: the count of requests waiting on the user comes first.
+  const awaitingCount = Object.values(graph.nodes).filter(isAwaitingHuman).length;
   useEffect(() => {
-    pipWindow.document.title = title;
-  }, [title, pipWindow]);
+    pipWindow.document.title = awaitingCount > 0 ? `(${awaitingCount}) ${title}` : title;
+  }, [title, awaitingCount, pipWindow]);
 
   // Timers of a background opener tab are throttled; the PiP window's are not.
   const [now, setNow] = useState(() => Date.now());
@@ -85,6 +88,7 @@ export function PipHud({ pipWindow, title, graph, stats, evidenceCounts, events,
         <span className="pip-title" title={title}>
           {title}
         </span>
+        {awaitingCount > 0 && <span className="ws-awaiting-pill">{t.awaitingHuman.count(awaitingCount)}</span>}
         {sessionCount > 0 && <span className="pip-sessions">{t.sessions.count(sessionCount)}</span>}
         <button type="button" className="header-icon-btn" title={t.pip.backToTab} aria-label={t.pip.backToTab} onClick={() => window.focus()}>
           <ArrowUpRight size={14} strokeWidth={2} />
@@ -119,6 +123,9 @@ export function PipHud({ pipWindow, title, graph, stats, evidenceCounts, events,
             {isNodeStale(focus.node) && ` · ${t.stale.badge}`}
           </span>
           <span className="pip-focus-title">{content(focus.node.title)}</span>
+          {focus.reason === 'human' && focus.node.awaitingHuman && (
+            <MarkdownSummary text={focus.node.awaitingHuman.ask} variant="compact" plainRefs className="pip-focus-ask" />
+          )}
           {focusEvidence && (
             <span className="pip-focus-evidence">
               +{focusEvidence.supports} / −{focusEvidence.refutes}

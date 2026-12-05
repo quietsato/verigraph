@@ -28,6 +28,15 @@ const conclusion = { id: 'C1', kind: 'conclusion', title: 'C1', createdAt: at(0)
 const stale = hyp('H2', 0, { stale: { fromNodeIds: ['H1'], reason: 'node_updated', markedAt: at(0) } });
 
 describe('pickFocusNode', () => {
+  it('features a request waiting on the user above every alert, oldest request first', () => {
+    const asked = (id: string, minute: number) =>
+      hyp(id, 0, { awaitingHuman: { ask: `answer ${id}`, requestedAt: at(minute) } } as Partial<GraphNode>);
+    expect(pickFocusNode(graphOf([risk, conclusion, stale, asked('H8', 5), asked('H9', 3)]), false)).toMatchObject({
+      node: { id: 'H9' },
+      reason: 'human',
+    });
+  });
+
   it('returns null for an empty graph', () => {
     expect(pickFocusNode(graphOf([]), false)).toBeNull();
   });
