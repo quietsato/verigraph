@@ -1,32 +1,40 @@
-/* ── Presets tab of the settings dialog ───────────────────────────────── */
+/* ── Presets tab of the side panel ─────────────────────────────────────── */
 
 .presets {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
+  /* Same inset as the memo tab next to it. */
+  padding: 16px 22px 18px;
+  container-type: inline-size;
+}
+
+/* Unsaved preset draft left behind in another tab. */
+.panel-tab-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 5px;
+  vertical-align: middle;
+  background: var(--sig-sky);
+  border-radius: 50%;
 }
 
 .presets-notice {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  padding: 10px 12px;
-  color: var(--text-2);
-  background: var(--bg-raised);
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  gap: 6px;
+  margin: 0 0 2px;
+  font-size: 0.71875rem;
+  line-height: 1.45;
+  color: var(--text-3);
 }
 
 .presets-notice svg {
   flex: none;
-  margin-top: 2px;
-  color: var(--text-3);
-}
-
-.presets-notice p {
-  margin: 0;
-  font-size: 0.8125rem;
-  line-height: 1.5;
+  width: 13px;
+  height: 13px;
+  margin-top: 1px;
 }
 
 .presets-status {
@@ -35,7 +43,7 @@
   justify-content: center;
   gap: 8px;
   margin: 0;
-  padding: 24px 0;
+  padding: 24px 22px;
   font-size: 0.875rem;
   color: var(--text-3);
 }
@@ -68,20 +76,54 @@
   color: var(--text-3);
 }
 
+.btn.presets-add {
+  flex-shrink: 0;
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: 0.75rem;
+}
+
+.presets-section {
+  margin: 8px 0 0;
+  /* The eyebrow carries a project name, which must read as written. */
+  text-transform: none;
+}
+
+.presets-hint {
+  margin: 0;
+  font-size: 0.78125rem;
+  color: var(--text-3);
+}
+
 .presets-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+/* Wide top or bottom dock: two columns of cards; a form spans both, kept readable. */
+@container (min-width: 640px) {
+  .presets-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    align-items: start;
+  }
+
+  .presets-span {
+    grid-column: 1 / -1;
+    max-width: 560px;
+  }
+}
+
 .presets-icon-btn {
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   color: var(--text-2);
   background: transparent;
@@ -123,7 +165,7 @@
 /* ── Card ── */
 
 .preset-card {
-  padding: 12px 14px;
+  padding: 10px 12px;
   background: var(--bg-raised);
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -152,35 +194,42 @@
 
 .preset-card-head {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
 }
 
 .preset-card-tags {
   display: flex;
+  flex: 1;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 4px 5px;
   min-width: 0;
+  padding-top: 3px;
 }
 
 .preset-id {
   font-family: var(--font-mono);
-  font-size: 0.78125rem;
+  font-size: 0.75rem;
   color: var(--text-3);
 }
 
 .preset-pill {
-  padding: 1px 8px;
-  font-size: 0.75rem;
+  max-width: 140px;
+  overflow: hidden;
+  padding: 1px 6px;
+  font-size: 0.6875rem;
   color: var(--text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
   background: var(--tint);
   border: 1px solid var(--line);
   border-radius: var(--radius-pill);
 }
 
-.preset-pill.is-project {
+/* Only the open project stands out; other projects read as neutral like "All projects". */
+.preset-pill.is-current {
   color: var(--sig-sky-text);
   background: color-mix(in srgb, var(--sig-sky) 10%, transparent);
   border-color: color-mix(in srgb, var(--sig-sky) 30%, transparent);
@@ -194,21 +243,15 @@
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 4px;
-}
-
-.preset-confirm {
-  margin-right: 4px;
-  font-size: 0.8125rem;
-  color: var(--text-1);
+  gap: 2px;
 }
 
 .preset-switch {
   position: relative;
   flex: none;
-  width: 32px;
-  height: 18px;
-  margin-left: 6px;
+  width: 30px;
+  height: 17px;
+  margin-left: 4px;
   padding: 0;
   background: var(--line-strong);
   border: 0;
@@ -225,15 +268,15 @@
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 14px;
-  height: 14px;
+  width: 13px;
+  height: 13px;
   background: #fff;
   border-radius: 50%;
   transition: transform 120ms;
 }
 
 .preset-switch[aria-checked='true'] .preset-switch-knob {
-  transform: translateX(14px);
+  transform: translateX(13px);
 }
 
 .preset-switch:disabled {
@@ -249,9 +292,9 @@
 }
 
 .preset-text {
-  margin: 8px 0 0;
-  font-size: 0.84375rem;
-  line-height: 1.55;
+  margin: 6px 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.5;
   color: var(--text-0);
   white-space: pre-wrap;
   word-break: break-word;
@@ -260,7 +303,7 @@
 .preset-when {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: 6px;
   margin-top: 8px;
   padding-top: 8px;
   border-top: 1px solid var(--line);
@@ -268,17 +311,45 @@
 
 .preset-when-label {
   flex-shrink: 0;
-  font-size: 0.71875rem;
+  font-size: 0.6875rem;
   font-weight: 600;
   color: var(--text-3);
 }
 
 .preset-when-value {
-  font-size: 0.78125rem;
+  font-size: 0.75rem;
   line-height: 1.45;
   color: var(--text-2);
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+.preset-confirm-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.preset-confirm {
+  font-size: 0.8125rem;
+  color: var(--text-1);
+}
+
+.preset-foot-actions {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.preset-confirm-bar .btn,
+.preset-form-foot .btn {
+  min-height: 26px;
+  font-size: 0.75rem;
 }
 
 /* ── Form ── */
@@ -286,8 +357,8 @@
 .preset-form {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 12px 14px;
+  gap: 5px;
+  padding: 10px 12px;
   background: var(--bg-raised);
   border: 1px solid var(--line-strong);
   border-radius: 10px;
@@ -295,8 +366,8 @@
 }
 
 .preset-form-title {
-  margin: 0 0 4px;
-  font-size: 0.875rem;
+  margin: 0 0 2px;
+  font-size: 0.84375rem;
   font-weight: 650;
   color: var(--text-0);
 }
@@ -306,49 +377,58 @@
   align-items: center;
   gap: 6px;
   margin-top: 6px;
-  font-size: 0.8125rem;
+  font-size: 0.78125rem;
   font-weight: 600;
   color: var(--text-2);
 }
 
 .preset-optional {
-  font-size: 0.71875rem;
+  font-size: 0.6875rem;
   font-weight: 500;
   color: var(--text-3);
 }
 
 .preset-textarea {
-  min-height: 76px;
+  min-height: 68px;
+  font-size: 0.8125rem;
   resize: vertical;
 }
 
 .preset-textarea.is-short {
-  min-height: 52px;
+  min-height: 46px;
+  font-size: 0.78125rem;
 }
 
 .preset-helper {
   margin: 0;
-  font-size: 0.71875rem;
+  font-size: 0.6875rem;
   color: var(--text-3);
 }
 
 .preset-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 5px;
 }
 
 .preset-chip {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 3px 10px;
-  font-size: 0.78125rem;
+  max-width: 100%;
+  padding: 3px 8px;
+  font-size: 0.75rem;
   color: var(--text-2);
   background: transparent;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-pill);
   cursor: pointer;
+}
+
+.preset-chip-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .preset-chip:hover:not(:disabled) {
@@ -368,8 +448,10 @@
 
 .preset-form-foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  justify-content: space-between;
+  gap: 6px 8px;
   margin-top: 8px;
 }
 
@@ -381,7 +463,7 @@
 }
 
 .preset-guard-text {
-  font-size: 0.8125rem;
+  font-size: 0.78125rem;
   color: var(--sig-amber-text);
 }
 
@@ -392,29 +474,28 @@
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  padding: 36px 24px;
+  padding: 24px 16px;
   text-align: center;
   border: 1px dashed var(--line-strong);
   border-radius: 12px;
 }
 
 .presets-empty-icon {
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
   color: var(--text-3);
 }
 
 .presets-empty-title {
   margin: 0;
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
   font-weight: 650;
   color: var(--text-0);
 }
 
 .presets-empty-text {
-  max-width: 400px;
-  margin: 0 0 8px;
-  font-size: 0.8125rem;
+  margin: 0 0 6px;
+  font-size: 0.78125rem;
   line-height: 1.55;
   color: var(--text-2);
 }

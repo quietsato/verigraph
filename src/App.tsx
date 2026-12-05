@@ -25,6 +25,7 @@ import { IconButton } from './components/IconButton.tsx';
 import { DagCanvas, type FocusRequest } from './components/DagCanvas.tsx';
 import { FilterBar } from './components/FilterBar.tsx';
 import { InspectorPanel, type SidePanelTab } from './components/InspectorPanel.tsx';
+import { usePresets } from './sse/usePresets.ts';
 import { NodeRefProvider } from './components/NodeRefContext.tsx';
 import { CodeHighlightContext } from './components/MarkdownSummary.tsx';
 import { PlaybackDock } from './components/PlaybackDock.tsx';
@@ -182,6 +183,11 @@ function Workbench() {
   const [selectedId, setSelectedId] = useState<string | null>(() => readNodeFromSearch(window.location.search));
   const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
   const [panelTab, setPanelTab] = useState<SidePanelTab>('details');
+  const presets = usePresets();
+  const presetProjects = useMemo(
+    () => workspaces.snapshot?.projects.map(({ id, name }) => ({ id, name })) ?? [],
+    [workspaces.snapshot],
+  );
   const panels = usePanelLayout();
   const { setRightOpen, setLeftOpen, toggleRight: togglePanel } = panels;
 
@@ -559,6 +565,7 @@ function Workbench() {
             onResolveAgent={resolveAgent}
             onAddMemo={addMemo}
             onWithdrawMemo={withdrawMemo}
+            presets={{ state: presets, projects: presetProjects, currentProjectId: targetProjectId ?? undefined }}
             tab={panelTab}
             onTabChange={setPanelTab}
             stream={{ events: stream.recentEvents, received, ignored, version: graph.version, lastSeq: stream.lastSeq }}
@@ -616,8 +623,6 @@ function Workbench() {
           onSlowModeStepMsChange={setSlowModeStepMs}
           codeHighlight={codeHighlight}
           onCodeHighlightChange={setCodeHighlight}
-          projects={workspaces.snapshot?.projects.map(({ id, name }) => ({ id, name })) ?? []}
-          currentProjectId={targetProjectId ?? undefined}
           onClose={closeSettings}
         />
       )}

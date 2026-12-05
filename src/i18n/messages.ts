@@ -398,12 +398,15 @@ export interface Messages {
     emptyHint: string;
   };
   presets: {
-    tabsLabel: string;
-    tabDisplay: string;
-    tabPresets: string;
-    displayScopeNote: string;
+    /** Side panel tab; `n` counts the enabled presets that apply to the open project. */
+    tab: (n: number) => string;
+    unsavedDraft: string;
     serverNotice: string;
     countSummary: (enabled: number, total: number) => string;
+    activeSummary: (active: number, total: number) => string;
+    thisProject: (name: string) => string;
+    noneForProject: string;
+    otherProjects: string;
     add: string;
     allProjects: string;
     always: string;
@@ -928,12 +931,14 @@ const en: Messages = {
     emptyHint: 'Write what this investigation is for. Agents read it before planning.',
   },
   presets: {
-    tabsLabel: 'Settings sections',
-    tabDisplay: 'Display',
-    tabPresets: 'Presets',
-    displayScopeNote: 'Saved in this browser only.',
-    serverNotice: 'Saved on the server (~/.verigraph) and shared with AI agents automatically. Changes apply to running agents on their next sync.',
+    tab: (n) => (n > 0 ? `Presets (${n})` : 'Presets'),
+    unsavedDraft: 'Unsaved draft',
+    serverNotice: 'Saved in ~/.verigraph. Edits apply to running agents on next sync.',
     countSummary: (enabled, total) => `${enabled} of ${total} enabled`,
+    activeSummary: (active, total) => `${active} active · ${total} total`,
+    thisProject: (name) => `This project · ${name}`,
+    noneForProject: 'No presets apply to this project.',
+    otherProjects: 'Other projects',
     add: 'Add',
     allProjects: 'All projects',
     always: 'Always',
@@ -942,17 +947,17 @@ const en: Messages = {
     edit: 'Edit',
     delete: 'Delete',
     toggleLabel: (id) => `Toggle ${id} enabled`,
-    confirmDelete: 'Delete?',
+    confirmDelete: 'Delete preset?',
     cancel: 'Cancel',
     deleting: 'Deleting…',
     newHeading: 'New preset',
     editHeading: (id) => `Edit ${id}`,
     textLabel: 'Instruction',
-    textPlaceholder: 'e.g. Review UI copy before opening a PR and apply feedback.',
+    textPlaceholder: 'e.g. Review UI copy before opening a PR.',
     whenFieldLabel: 'When to apply',
     optional: 'Optional',
-    whenPlaceholder: 'Leave blank to always apply (e.g. When writing a PR or commit)',
-    whenHelper: 'Written in plain language — the agent decides when it applies.',
+    whenPlaceholder: 'Blank = always apply (e.g. When writing a PR)',
+    whenHelper: 'Plain language — the agent decides when it applies.',
     projectsLabel: 'Projects',
     noProjectsHelper: 'Create a project to scope presets to specific projects.',
     shortcutMac: '⌘↵ to save',
@@ -961,11 +966,11 @@ const en: Messages = {
     submittingAdd: 'Adding…',
     submitEdit: 'Save',
     submittingEdit: 'Saving…',
-    unsaved: 'You have unsaved changes.',
+    unsaved: 'Unsaved changes',
     discard: 'Discard',
     keepEditing: 'Keep editing',
     emptyTitle: 'No presets yet',
-    emptyDescription: 'Add standing instructions or review viewpoints for AI agents to follow across investigations — e.g. "Don\'t include node IDs in PRs" or "Review UI copy before opening a PR."',
+    emptyDescription: 'Add standing rules for agents to follow across investigations — e.g. "Don\'t include node IDs in PRs."',
     emptyCta: 'Add your first preset',
     loading: 'Loading…',
     loadFailed: 'Failed to load presets.',
@@ -1443,12 +1448,14 @@ const ja: Messages = {
     emptyHint: 'この調査で達成したいことを書きます。エージェントは計画の前にこれを読みます。',
   },
   presets: {
-    tabsLabel: '設定の切り替え',
-    tabDisplay: '表示',
-    tabPresets: 'プリセット',
-    displayScopeNote: 'このブラウザのみに保存されます。',
-    serverNotice: 'サーバー（~/.verigraph）に保存され、AI エージェントに自動で共有されます。変更は実行中のエージェントにも次の同期で反映されます。',
+    tab: (n) => (n > 0 ? `プリセット (${n})` : 'プリセット'),
+    unsavedDraft: '未保存の下書きあり',
+    serverNotice: '~/.verigraph に保存され、変更は次の同期でエージェントに反映されます。',
     countSummary: (enabled, total) => `有効 ${enabled} / ${total} 件`,
+    activeSummary: (active, total) => `適用中 ${active} / 全 ${total} 件`,
+    thisProject: (name) => `このプロジェクト · ${name}`,
+    noneForProject: 'このプロジェクトに適用されるプリセットはありません。',
+    otherProjects: '他のプロジェクト',
     add: '追加',
     allProjects: '全プロジェクト',
     always: '常時適用',
@@ -1463,11 +1470,11 @@ const ja: Messages = {
     newHeading: '新しいプリセット',
     editHeading: (id) => `${id} を編集`,
     textLabel: '指示',
-    textPlaceholder: '例: UI の文言は、PR を作る前にレビューして指摘を反映する。',
+    textPlaceholder: '例: UI の文言は、PR 前にレビューして反映する。',
     whenFieldLabel: '適用条件',
     optional: '任意',
-    whenPlaceholder: '空欄にすると常に適用されます（例: PR やコミットを書くとき）',
-    whenHelper: '自然言語で書くと、エージェントが状況を見て適用を判断します。',
+    whenPlaceholder: '空欄なら常時適用（例: PR やコミットを書くとき）',
+    whenHelper: '自然言語で書くと、エージェントが状況を見て判断します。',
     projectsLabel: '対象プロジェクト',
     noProjectsHelper: 'プロジェクトを作成すると個別指定できます。',
     shortcutMac: '⌘↵ で保存',
@@ -1476,11 +1483,11 @@ const ja: Messages = {
     submittingAdd: '追加中…',
     submitEdit: '保存',
     submittingEdit: '保存中…',
-    unsaved: '未保存の変更があります。',
+    unsaved: '未保存の変更があります',
     discard: '破棄',
-    keepEditing: '編集を続ける',
+    keepEditing: '続ける',
     emptyTitle: 'プリセットはまだありません',
-    emptyDescription: 'AI エージェントに毎回守ってほしいルールやレビュー観点を登録できます。例：「PR やコミットにノード ID を書かない」「UI の文言はレビューしてから出す」',
+    emptyDescription: 'エージェントに毎回守ってほしいルールやレビュー観点を登録できます。例：「PR にノード ID を書かない」',
     emptyCta: '最初のプリセットを追加',
     loading: '読み込み中…',
     loadFailed: 'プリセットの読み込みに失敗しました。',
