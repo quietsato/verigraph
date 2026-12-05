@@ -31,24 +31,24 @@ describe('InvestigationAgent', () => {
       ],
     });
     const h2 = agent.addHypothesis({ title: 'Cache stampede', links: [{ fromNodeId: 'S1', relation: 'suggests' }] });
-    expect(h1).toMatchObject({ id: 'H1', status: 'pending', confidence: 50 });
+    expect(h1).toMatchObject({ id: 'H1', status: 'pending' });
     expect(h2.id).toBe('H2');
 
     const e1 = agent.addEvidence({
       title: 'Pool telemetry',
       evaluations: [
-        { hypothesisId: 'H1', relation: 'supports' },
-        { hypothesisId: 'H2', relation: 'refutes', label: 'cache flat' },
+        { targetId: 'H1', relation: 'supports' },
+        { targetId: 'H2', relation: 'refutes', label: 'cache flat' },
       ],
     });
     expect(e1.id).toBe('E1');
 
-    agent.updateHypothesisStatus('H1', 'investigating', { confidence: 70 });
-    const invalidated = agent.updateHypothesisStatus('H2', 'invalidated', { confidence: 5, summary: 'ruled out' });
-    expect(invalidated).toMatchObject({ status: 'invalidated', confidence: 5, summary: 'ruled out' });
+    agent.updateHypothesisStatus('H1', 'investigating');
+    const invalidated = agent.updateHypothesisStatus('H2', 'invalidated', { summary: 'ruled out' });
+    expect(invalidated).toMatchObject({ status: 'invalidated', summary: 'ruled out' });
 
-    const assessed = agent.updateHypothesisAssessment('H1', { confidence: 85, query: 'SELECT 1', snippet: 'ok' });
-    expect(assessed).toMatchObject({ status: 'investigating', confidence: 85, query: 'SELECT 1', snippet: 'ok' });
+    const updated = agent.updateNode('H1', { detail: '```sql\nSELECT 1\n```' });
+    expect(updated).toMatchObject({ status: 'investigating', detail: '```sql\nSELECT 1\n```' });
 
     const snapshot = agent.getSnapshot();
     expect(Object.values(snapshot.edges).map((e) => `${e.source}-${e.relation}-${e.target}`).sort()).toEqual(
@@ -66,8 +66,8 @@ describe('InvestigationAgent', () => {
     const { agent, store } = setup();
     agent.addHypothesis({ id: 'H1', title: 'x' });
     const snapshot = agent.getSnapshot();
-    (snapshot.nodes['H1'] as HypothesisNode).confidence = 1;
-    expect((store.getNode('H1') as HypothesisNode).confidence).toBe(50);
+    (snapshot.nodes['H1'] as HypothesisNode).title = 'mutated';
+    expect((store.getNode('H1') as HypothesisNode).title).toBe('x');
   });
 
   it('fails atomically when any link is invalid', () => {
@@ -90,7 +90,7 @@ describe('InvestigationAgent', () => {
     expect(events).toHaveLength(1);
 
     expect(() =>
-      agent.addEvidence({ id: 'E1', title: 'e', evaluations: [{ hypothesisId: 'S1', relation: 'supports' }] }),
+      agent.addEvidence({ id: 'E1', title: 'e', evaluations: [{ targetId: 'S1', relation: 'supports' }] }),
     ).toThrow(expect.objectContaining({ code: 'INVALID_EDGE_ENDPOINTS' }));
     expect(store.getNode('E1')).toBeUndefined();
 
@@ -122,9 +122,6 @@ describe('InvestigationAgent', () => {
     const { agent } = setup();
     agent.addSymptom({ id: 'S1', title: 's' });
     expect(() => agent.updateHypothesisStatus('S1', 'validated')).toThrow(
-      expect.objectContaining({ code: 'NOT_A_HYPOTHESIS' }),
-    );
-    expect(() => agent.updateHypothesisAssessment('S1', { summary: 'x' })).toThrow(
       expect.objectContaining({ code: 'NOT_A_HYPOTHESIS' }),
     );
   });
@@ -226,7 +223,7 @@ describe('InvestigationAgent conclusions', () => {
     ctx.agent.addSymptom({ title: 'P99 spike' });
     ctx.agent.addHypothesis({ title: 'Pool exhaustion', links: [{ fromNodeId: 'S1', relation: 'suggests' }] });
     ctx.agent.addHypothesis({ title: 'Retry leak', links: [{ fromNodeId: 'H1', relation: 'derives' }] });
-    ctx.agent.addEvidence({ title: 'Thread dump', evaluations: [{ hypothesisId: 'H2', relation: 'supports' }] });
+    ctx.agent.addEvidence({ title: 'Thread dump', evaluations: [{ targetId: 'H2', relation: 'supports' }] });
     ctx.events.length = 0;
     return ctx;
   }
@@ -310,7 +307,7 @@ describe('InvestigationAgent conclusions', () => {
 
     const updated = agent.updateNode('C1', { title: 'Move retry out', summary: 'Updated', references: [] });
     expect(updated).toMatchObject({ kind: 'conclusion', title: 'Move retry out', summary: 'Updated', references: [] });
-    expect(() => agent.updateNode('C1', { confidence: 80 })).toThrow(/Cannot patch confidence/);
+    expect(() => agent.updateNode('C1', { risk: true })).toThrow(/Cannot patch risk/);
     expect(() => agent.updateHypothesisStatus('C1', 'validated')).toThrow(/not a hypothesis/);
     expect(store.getNode('C1')?.title).toBe('Move retry out');
   });
@@ -322,7 +319,7 @@ describe('InvestigationAgent next actions', () => {
     ctx.agent.addSymptom({ title: 'P99 spike' });
     ctx.agent.addHypothesis({ title: 'Pool exhaustion', links: [{ fromNodeId: 'S1', relation: 'suggests' }] });
     ctx.agent.addHypothesis({ title: 'Retry leak', links: [{ fromNodeId: 'H1', relation: 'derives' }] });
-    ctx.agent.addEvidence({ title: 'Thread dump', evaluations: [{ hypothesisId: 'H2', relation: 'supports' }] });
+    ctx.agent.addEvidence({ title: 'Thread dump', evaluations: [{ targetId: 'H2', relation: 'supports' }] });
     ctx.agent.addConclusion({ title: 'Move retry out', links: [{ fromNodeId: 'H2' }] });
     ctx.events.length = 0;
     return ctx;
@@ -382,7 +379,7 @@ describe('InvestigationAgent next actions', () => {
 
     const updated = agent.updateNode('A1', { title: 'Ship fix PR #42', summary: 'Updated', references: [] });
     expect(updated).toMatchObject({ kind: 'next_action', title: 'Ship fix PR #42', summary: 'Updated', references: [] });
-    expect(() => agent.updateNode('A1', { confidence: 80 })).toThrow(/Cannot patch confidence/);
+    expect(() => agent.updateNode('A1', { risk: true })).toThrow(/Cannot patch risk/);
     expect(() => agent.updateHypothesisStatus('A1', 'validated')).toThrow(/not a hypothesis/);
     expect(store.getNode('A1')?.title).toBe('Ship fix PR #42');
   });

@@ -9,7 +9,7 @@ const T0 = '2026-11-30T09:00:00.000Z';
 
 const node = (id: string, kind: GraphNode['kind'], updatedAt = T0): GraphNode =>
   (kind === 'hypothesis'
-    ? { id, kind, title: id, status: 'pending', confidence: 50, createdAt: T0, updatedAt }
+    ? { id, kind, title: id, status: 'pending', createdAt: T0, updatedAt }
     : { id, kind, title: id, createdAt: T0, updatedAt }) as GraphNode;
 
 const edge = (source: string, target: string, relation: GraphEdge['relation']): GraphEdge => ({
@@ -121,9 +121,9 @@ describe('targetNodeIdFromEvents', () => {
 
   it('follows status_changed, not the stale marks it causes downstream', () => {
     const live = seeded();
-    live.store.changeHypothesisStatus('H1', { status: 'validated', confidence: 90 });
+    live.store.changeHypothesisStatus('H1', { status: 'validated' });
     const before = live.sync().lastSeq;
-    live.store.changeHypothesisStatus('H1', { status: 'invalidated', confidence: 10, summary: 'refuted after all' });
+    live.store.changeHypothesisStatus('H1', { status: 'invalidated', summary: 'refuted after all' });
     const state = live.sync();
     const fresh = state.recentEvents.filter((e) => e.seq > before).map((e) => e.type);
     // The stale marks on C1 / A1 come after the status change itself.

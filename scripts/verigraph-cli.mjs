@@ -129,17 +129,17 @@ const COMMANDS = {
   get: { flags: [], method: 'GET', path: () => '' },
   reset: { flags: ['force'], method: 'POST', path: () => '/reset' },
   'add-symptom': {
-    flags: ['id', 'title', 'severity', 'source', 'summary', 'detail', 'query', 'snippet', 'ref'],
+    flags: ['id', 'title', 'severity', 'source', 'summary', 'detail', 'ref'],
     method: 'POST',
     path: () => '/symptoms',
   },
   'add-hypothesis': {
-    flags: ['id', 'title', 'status', 'confidence', 'risk', 'summary', 'detail', 'query', 'snippet', 'from', 'ref'],
+    flags: ['id', 'title', 'status', 'risk', 'summary', 'detail', 'from', 'ref'],
     method: 'POST',
     path: () => '/hypotheses',
   },
   'add-evidence': {
-    flags: ['id', 'title', 'source', 'summary', 'detail', 'query', 'snippet', 'supports', 'refutes', 'ref'],
+    flags: ['id', 'title', 'source', 'summary', 'detail', 'supports', 'refutes', 'ref'],
     method: 'POST',
     path: () => '/evidence',
   },
@@ -154,12 +154,12 @@ const COMMANDS = {
     path: () => '/next-actions',
   },
   'set-status': {
-    flags: ['id', 'status', 'confidence', 'summary', 'detail', 'ref', 'expected-version'],
+    flags: ['id', 'status', 'summary', 'detail', 'ref', 'expected-version'],
     method: 'PATCH',
     path: (b) => `/hypotheses/${encodeURIComponent(take(b, 'id'))}/status`,
   },
   'update-node': {
-    flags: ['id', 'title', 'summary', 'detail', 'query', 'snippet', 'confidence', 'risk', 'no-risk', 'severity', 'source', 'polarity', 'status', 'ref', 'expected-version'],
+    flags: ['id', 'title', 'summary', 'detail', 'risk', 'no-risk', 'severity', 'source', 'polarity', 'status', 'ref', 'expected-version'],
     method: 'PATCH',
     path: (b) => `/nodes/${encodeURIComponent(take(b, 'id'))}`,
   },
@@ -305,8 +305,7 @@ function buildBody(command, flags) {
   for (const [name, value] of Object.entries(flags)) {
     if (GLOBAL.has(name)) continue;
     if (!spec.flags.includes(name)) throw new UsageError(`Unknown option --${name} for ${command}`);
-    if (name === 'confidence') body.confidence = toNumber(name, value);
-    else if (name === 'expected-version') {
+    if (name === 'expected-version') {
       const n = toNumber(name, value);
       if (!Number.isInteger(n) || n < 0) throw new UsageError('--expected-version must be a non-negative integer');
       body.expectedVersion = n;

@@ -80,7 +80,7 @@ export type SearchTextProvider = (node: GraphNode) => readonly string[];
 export function matchesSearch(node: GraphNode, search: string, extraText?: SearchTextProvider): boolean {
   const needle = search.trim().toLowerCase();
   if (!needle) return true;
-  const fields = [node.id, node.title, node.summary, node.query, ...(extraText?.(node) ?? [])];
+  const fields = [node.id, node.title, node.summary, node.detail, ...(extraText?.(node) ?? [])];
   return fields.some((field) => field !== undefined && field.toLowerCase().includes(needle));
 }
 

@@ -22,8 +22,8 @@ function investigate(agent: InvestigationAgent): void {
   agent.addHypothesis({ id: 'H1', title: 'Pool exhaustion', links: [{ fromNodeId: 'S1', relation: 'suggests' }] });
   agent.addHypothesis({ id: 'H2', title: 'Retry storm' });
   agent.linkNodes({ source: 'H1', target: 'H2', relation: 'derives' });
-  agent.updateHypothesisStatus('H1', 'investigating', { confidence: 65 });
-  agent.updateHypothesisAssessment('H2', { confidence: 70, summary: 'retries hold connections' });
+  agent.updateHypothesisStatus('H1', 'investigating');
+  agent.updateNode('H2', { summary: 'retries hold connections' });
   agent.unlinkNodes('H1-derives-H2');
 }
 
@@ -43,7 +43,7 @@ describe('formatSseFrame', () => {
     const store = new GraphStore({ now: () => T0 });
     const events: GraphEvent[] = [];
     store.subscribe((e) => events.push(e));
-    new InvestigationAgent(store).addSymptom({ id: 'S1', title: 'multi\nline', snippet: 'a\n\nb' });
+    new InvestigationAgent(store).addSymptom({ id: 'S1', title: 'multi\nline', detail: 'a\n\nb' });
 
     const frame = formatSseFrame(events[0]!);
     expect(frame.startsWith('id: evt-1\nevent: node_added\ndata: ')).toBe(true);

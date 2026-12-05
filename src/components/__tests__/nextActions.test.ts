@@ -71,7 +71,6 @@ describe('next actions in the UI', () => {
       kind: 'hypothesis',
       title: 'Upstream gateway slowdown',
       status,
-      confidence: 40,
       createdAt: TS,
       updatedAt: TS,
     });

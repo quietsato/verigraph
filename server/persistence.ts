@@ -138,6 +138,61 @@ export function isPersistedWorkspaceState(value: unknown): value is PersistedWor
   return describePersistedStateProblem(value) === null;
 }
 
+// ── Persisted node migration ─────────────────────────────────────────────
+
+const hasNonBlankText = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
+
+function fencedSection(heading: string, body: string): string {
+  const longest = Math.max(0, ...[...body.matchAll(/`+/g)].map((m) => m[0].length));
+  const fence = '`'.repeat(Math.max(3, longest + 1));
+  return `#### ${heading}\n${fence}\n${body.replace(/\s+$/, '')}\n${fence}`;
+}
+
+function migratePersistedNode(node: unknown): unknown {
+  if (!isRecord(node)) return node;
+  const { query, snippet, confidence: _confidence, ...rest } = node;
+  const baseDetail = hasNonBlankText(rest.detail) ? rest.detail.replace(/\s+$/, '') : '';
+  const appended: string[] = [];
+  for (const [value, heading] of [
+    [query, 'Query'],
+    [snippet, 'Output'],
+  ] as const) {
+    if (hasNonBlankText(value) && !baseDetail.includes(value.trim())) {
+      appended.push(fencedSection(heading, value));
+    }
+  }
+  if (appended.length > 0) {
+    rest.detail = [baseDetail, ...appended].filter(Boolean).join('\n\n');
+  }
+  if (Array.isArray(rest.references)) {
+    rest.references = rest.references.map((ref) => {
+      if (!isRecord(ref) || !Object.hasOwn(ref, 'faviconUrl')) return ref;
+      const { faviconUrl: _faviconUrl, ...clean } = ref;
+      return clean;
+    });
+  }
+  return rest;
+}
+
+/**
+ * Migrates loaded workspace state in one place: moves saved `query`/`snippet`
+ * into Markdown `detail` sections and drops `confidence` and `faviconUrl`.
+ */
+export function migratePersistedState(state: PersistedWorkspaceState): PersistedWorkspaceState {
+  return {
+    ...state,
+    investigations: state.investigations.map((inv) => ({
+      ...inv,
+      graph: {
+        ...inv.graph,
+        nodes: Object.fromEntries(
+          Object.entries(inv.graph.nodes).map(([id, node]) => [id, migratePersistedNode(node)]),
+        ) as HypothesisGraph['nodes'],
+      },
+    })),
+  };
+}
+
 // ── File persistence ─────────────────────────────────────────────────────
 
 export interface FileWorkspacePersistenceOptions {
@@ -188,7 +243,7 @@ export class FileWorkspacePersistence implements WorkspacePersistence {
       this.#log(`ignoring ${this.filePath}: ${problem}`);
       return null;
     }
-    return parsed as PersistedWorkspaceState;
+    return migratePersistedState(parsed as PersistedWorkspaceState);
   }
 
   /**
@@ -281,7 +336,7 @@ export class MemoryWorkspacePersistence implements WorkspacePersistence {
 
   load(): PersistedWorkspaceState | null {
     this.#materialise();
-    return this.#saved ? structuredClone(this.#saved) : null;
+    return this.#saved ? migratePersistedState(structuredClone(this.#saved)) : null;
   }
 
   scheduleSave(stateProvider: () => PersistedWorkspaceState): void {

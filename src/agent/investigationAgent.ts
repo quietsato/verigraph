@@ -41,10 +41,6 @@ interface NodeContentInput {
   summary?: string;
   /** Markdown verification details: fenced queries/logs, tables, `![alt](url)` images. */
   detail?: string;
-  /** Verification query. */
-  query?: string;
-  /** Raw output excerpt. */
-  snippet?: string;
   /** Primary sources (docs, dashboards, PRs, runbooks, ...) backing this node. */
   references?: readonly NodeReference[];
 }
@@ -64,8 +60,6 @@ export interface HypothesisLinkInput {
 export interface AddHypothesisInput extends NodeContentInput {
   /** Defaults to `pending`. */
   status?: HypothesisStatus;
-  /** Defaults to 50, a neutral prior. */
-  confidence?: number;
   /** Frames the hypothesis as an adverse risk (rendered as `RISK`, red once validated). */
   risk?: boolean;
   /** Upstream nodes this hypothesis comes from; several links make it converge. */
@@ -74,9 +68,7 @@ export interface AddHypothesisInput extends NodeContentInput {
 
 export interface EvidenceEvaluationInput {
   /** Target hypothesis or next action id. */
-  targetId?: string;
-  /** Target hypothesis or next action id. */
-  hypothesisId?: string;
+  targetId: string;
   relation: 'supports' | 'refutes';
   label?: string;
 }
@@ -124,21 +116,10 @@ export interface AddNextActionInput {
 }
 
 export interface HypothesisStatusOptions {
-  confidence?: number;
   summary?: string;
   /** Replaces the verification details in the same event; omit to keep them. */
   detail?: string;
   /** Replaces the references in the same event; omit to keep them. */
-  references?: readonly NodeReference[];
-}
-
-export interface HypothesisAssessmentInput {
-  confidence?: number;
-  summary?: string;
-  detail?: string;
-  query?: string;
-  snippet?: string;
-  /** Replaces the references; omit to keep them. */
   references?: readonly NodeReference[];
 }
 
@@ -149,8 +130,6 @@ export interface LinkNodesInput {
   relation: EdgeRelation;
   label?: string;
 }
-
-export const DEFAULT_HYPOTHESIS_CONFIDENCE = 50;
 
 const NODE_ID_PREFIX = { symptom: 'S', hypothesis: 'H', evidence: 'E', conclusion: 'C', next_action: 'A' } as const;
 
@@ -190,8 +169,6 @@ export class InvestigationAgent {
       ...defined({
         summary: input.summary,
         detail: input.detail,
-        query: input.query,
-        snippet: input.snippet,
         severity: input.severity,
         source: input.source,
         references: input.references,
@@ -211,12 +188,12 @@ export class InvestigationAgent {
       kind: 'hypothesis',
       title: input.title,
       status: input.status ?? 'pending',
-      confidence: input.confidence ?? DEFAULT_HYPOTHESIS_CONFIDENCE,
       ...(input.risk !== undefined ? { risk: input.risk } : {}),
       ...defined({
         summary: input.summary,
         detail: input.detail,
-        query: input.query, snippet: input.snippet, references: input.references }),
+        references: input.references,
+      }),
       createdAt: now,
       updatedAt: now,
     };
@@ -240,8 +217,6 @@ export class InvestigationAgent {
       ...defined({
         summary: input.summary,
         detail: input.detail,
-        query: input.query,
-        snippet: input.snippet,
         source: input.source,
         references: input.references,
       }),
@@ -253,14 +228,13 @@ export class InvestigationAgent {
     this.#commitWithEdges(
       { type: 'addNode', node },
       evaluations.map((e) => {
-        const target = e.targetId ?? e.hypothesisId;
-        if (!target) {
+        if (!e.targetId) {
           throw new DagValidationError('DANGLING_REFERENCE', 'Evidence evaluation requires targetId', {
             source: node.id,
             relation: e.relation,
           });
         }
-        return { source: node.id, target, relation: e.relation, label: e.label };
+        return { source: node.id, target: e.targetId, relation: e.relation, label: e.label };
       }),
       options,
     );
@@ -328,24 +302,6 @@ export class InvestigationAgent {
   ): HypothesisNode {
     this.#requireHypothesis(id);
     return this.#store.changeHypothesisStatus(id, { status, ...defined(options) }, this.#options(callOptions));
-  }
-
-  /** Revises confidence/summary/detail/query/snippet/references without changing status. */
-  updateHypothesisAssessment(
-    id: string,
-    options: HypothesisAssessmentInput,
-    callOptions?: AgentCallOptions,
-  ): HypothesisNode {
-    this.#requireHypothesis(id);
-    const patch: NodePatch = defined({
-      confidence: options.confidence,
-      summary: options.summary,
-      detail: options.detail,
-      query: options.query,
-      snippet: options.snippet,
-      references: options.references,
-    });
-    return this.#store.updateNode(id, patch, this.#options(callOptions)) as HypothesisNode;
   }
 
   /**

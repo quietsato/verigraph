@@ -16,14 +16,13 @@ const NODES: GraphNode[] = [
     kind: 'hypothesis',
     title: '接続プールの枯渇',
     status: 'validated',
-    confidence: 80,
     summary: 'プールが **枯渇** している',
     detail: '```sql\nSELECT count(*) FROM pg_stat_activity;\n```',
     references: [{ title: 'Runbook', url: 'https://example.com/runbook' }],
     createdAt: TS,
     updatedAt: TS,
   },
-  { id: 'H2', kind: 'hypothesis', title: '孤立した仮説', status: 'pending', confidence: 10, createdAt: TS, updatedAt: TS },
+  { id: 'H2', kind: 'hypothesis', title: '孤立した仮説', status: 'pending', createdAt: TS, updatedAt: TS },
   { id: 'E1', kind: 'evidence', title: '接続数が上限に張り付き', createdAt: TS, updatedAt: TS },
   {
     id: 'C1',
@@ -237,7 +236,7 @@ describe('investigation overview', () => {
 describe('attached evidence details', () => {
   const nodes: GraphNode[] = [
     { id: 'S1', kind: 'symptom', title: '検索結果の並びが崩れる', createdAt: TS, updatedAt: TS },
-    { id: 'H1', kind: 'hypothesis', title: 'created_at の同値で順序が不定', status: 'validated', confidence: 80, createdAt: TS, updatedAt: TS },
+    { id: 'H1', kind: 'hypothesis', title: 'created_at の同値で順序が不定', status: 'validated', createdAt: TS, updatedAt: TS },
     {
       id: 'E1',
       kind: 'evidence',

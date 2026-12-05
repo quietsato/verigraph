@@ -7,9 +7,9 @@ import type { Locale } from './locale';
  * The domain, agent and server stay locale-agnostic and always emit the
  * English originals. The UI swaps in a Japanese rendering by exact string
  * match, so text from any other agent passes through untouched and switching
- * locale never requires reconnecting the stream. Queries, snippets and source
- * names are technical identifiers and are deliberately left as-is. A demo
- * `detail` is translated as one whole Markdown string.
+ * locale never requires reconnecting the stream. Source names and raw
+ * code-block details are technical identifiers and are deliberately left
+ * as-is. A demo `detail` with prose is translated as one whole Markdown string.
  */
 const JA: Readonly<Record<string, string>> = {
   // ── Incident ───────────────────────────────────────────────────────────

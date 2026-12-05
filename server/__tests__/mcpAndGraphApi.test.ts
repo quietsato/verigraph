@@ -89,29 +89,27 @@ describe('/api/graph REST API', () => {
       ],
     });
     expect(h1.status).toBe(201);
-    expect(h1.body.node).toMatchObject({ id: 'H1', status: 'pending', confidence: 50 });
+    expect(h1.body.node).toMatchObject({ id: 'H1', status: 'pending' });
     const h2 = await api<{ node: HypothesisNode }>('POST', '/hypotheses', { title: 'Bad deploy', links: [{ fromNodeId: 'S2', relation: 'suggests' }] });
     expect(h2.body.node.id).toBe('H2');
 
     const e1 = await api<{ node: GraphNode }>('POST', '/evidence', {
       title: 'Pool wait time 3.8s',
-      query: 'SELECT *\nFROM pg_stat_activity',
+      detail: '```sql\nSELECT *\nFROM pg_stat_activity\n```',
       evaluations: [
-        { hypothesisId: 'H1', relation: 'supports' },
-        { hypothesisId: 'H2', relation: 'refutes' },
+        { targetId: 'H1', relation: 'supports' },
+        { targetId: 'H2', relation: 'refutes' },
       ],
     });
     expect(e1.status).toBe(201);
 
-    const status = await api<{ node: HypothesisNode }>('PATCH', '/hypotheses/H1/status', { status: 'validated', confidence: 92, summary: 'Confirmed' });
+    const status = await api<{ node: HypothesisNode }>('PATCH', '/hypotheses/H1/status', { status: 'validated', summary: 'Confirmed' });
     expect(status.status).toBe(200);
-    expect(status.body.node).toMatchObject({ status: 'validated', confidence: 92, summary: 'Confirmed' });
+    expect(status.body.node).toMatchObject({ status: 'validated', summary: 'Confirmed' });
 
-    const updated = await api<{ node: HypothesisNode }>('PATCH', '/nodes/H2', { query: 'kubectl rollout history', snippet: 'rev 41 -> 42' });
+    const updated = await api<{ node: HypothesisNode }>('PATCH', '/nodes/H2', { detail: 'kubectl rollout history: rev 41 -> 42' });
     expect(updated.status).toBe(200);
-    expect(updated.body.node).toMatchObject({ query: 'kubectl rollout history', snippet: 'rev 41 -> 42', status: 'pending' });
-    const assessed = await api<{ node: HypothesisNode }>('PATCH', '/nodes/H2', { confidence: 10 });
-    expect(assessed.body.node.confidence).toBe(10);
+    expect(updated.body.node).toMatchObject({ detail: 'kubectl rollout history: rev 41 -> 42', status: 'pending' });
 
     // H1 -> H3 -> H1 would close a cycle.
     await api('POST', '/hypotheses', { title: 'Slow query', links: [{ fromNodeId: 'H1', relation: 'derives' }] });
@@ -176,7 +174,7 @@ describe('/api/graph REST API', () => {
 
 describe('references', () => {
   const DOCS = { title: 'PostgreSQL docs: pg_stat_activity view', url: 'https://www.postgresql.org/docs/current/monitoring-stats.html#MONITORING-PG-STAT-ACTIVITY-VIEW' };
-  const PR = { title: 'PR #1234: retry payment capture', url: 'https://github.com/acme/checkout/pull/1234', faviconUrl: 'https://github.com/favicon.ico' };
+  const PR = { title: 'PR #1234: retry payment capture', url: 'https://github.com/acme/checkout/pull/1234' };
   const STATUS = { title: 'Stripe system status', url: 'https://status.stripe.com/' };
 
   it('accepts, persists and streams references over REST', async () => {
@@ -197,18 +195,18 @@ describe('references', () => {
     const e1 = await api<{ node: GraphNode }>('POST', '/evidence', {
       title: 'idle in transaction = 147',
       references: [DOCS, PR],
-      evaluations: [{ hypothesisId: 'H1', relation: 'supports' }],
+      evaluations: [{ targetId: 'H1', relation: 'supports' }],
     });
     expect(e1.body.node.references).toEqual([DOCS, PR]);
 
     const status = await api<{ node: GraphNode }>('PATCH', '/hypotheses/H1/status', { status: 'validated', references: [DOCS, PR] });
     expect(status.body.node.references).toEqual([DOCS, PR]);
-    const kept = await api<{ node: GraphNode }>('PATCH', '/hypotheses/H1/status', { status: 'validated', confidence: 95 });
+    const kept = await api<{ node: GraphNode }>('PATCH', '/hypotheses/H1/status', { status: 'validated', summary: 'Still confirmed' });
     expect(kept.body.node.references).toEqual([DOCS, PR]);
     const patched = await api<{ node: GraphNode }>('PATCH', '/nodes/E1', { references: [PR] });
     expect(patched.body.node.references).toEqual([PR]);
-    const assessed = await api<{ node: GraphNode }>('PATCH', '/nodes/H1', { confidence: 97, references: [DOCS] });
-    expect(assessed.body.node).toMatchObject({ confidence: 97, references: [DOCS] });
+    const updated = await api<{ node: GraphNode }>('PATCH', '/nodes/H1', { summary: 'Docs attached', references: [DOCS] });
+    expect(updated.body.node).toMatchObject({ summary: 'Docs attached', references: [DOCS] });
 
     const graph = await api<{ graph: HypothesisGraph }>('GET', '');
     expect(graph.body.graph.nodes.S1?.references).toEqual([STATUS]);
@@ -262,7 +260,7 @@ describe('references', () => {
     const evidence = await callTool('verigraph_add_evidence', {
       title: 'pg_stat_activity',
       references: [DOCS],
-      evaluations: [{ hypothesisId: 'H1', relation: 'supports' }],
+      evaluations: [{ targetId: 'H1', relation: 'supports' }],
     });
     expect(evidence.structuredContent.node.references).toEqual([DOCS]);
     const status = await callTool('verigraph_update_hypothesis_status', { id: 'H1', status: 'validated', references: [PR] });
@@ -342,16 +340,16 @@ describe('/mcp Streamable HTTP', () => {
     const evidence = await callTool('verigraph_add_evidence', {
       title: 'OOMKilled events',
       evaluations: [
-        { hypothesisId: 'H1', relation: 'supports' },
-        { hypothesisId: 'H2', relation: 'refutes' },
+        { targetId: 'H1', relation: 'supports' },
+        { targetId: 'H2', relation: 'refutes' },
       ],
     });
     expect(evidence.structuredContent.node.id).toBe('E1');
 
-    const status = await callTool('verigraph_update_hypothesis_status', { id: 'H1', status: 'validated', confidence: 95 });
-    expect(status.structuredContent.node).toMatchObject({ status: 'validated', confidence: 95 });
-    const update = await callTool('verigraph_update_node', { id: 'E1', snippet: 'Reason: OOMKilled' });
-    expect(update.structuredContent.node.snippet).toBe('Reason: OOMKilled');
+    const status = await callTool('verigraph_update_hypothesis_status', { id: 'H1', status: 'validated' });
+    expect(status.structuredContent.node).toMatchObject({ status: 'validated' });
+    const update = await callTool('verigraph_update_node', { id: 'E1', detail: 'Reason: OOMKilled' });
+    expect(update.structuredContent.node.detail).toBe('Reason: OOMKilled');
 
     await callTool('verigraph_link_nodes', { source: 'H1', target: 'H2', relation: 'derives' });
     const cycle = await callTool('verigraph_link_nodes', { source: 'H2', target: 'H1', relation: 'derives' });
@@ -438,9 +436,9 @@ describe('scripts', () => {
 
     expect((await cli('add-symptom', '--title', 'Disk full', '--severity', 'high')).node.id).toBe('S1');
     await cli('add-symptom', '--title', 'Writes failing');
-    const h = await cli('add-hypothesis', '--title', 'Log rotation broken', '--from', 'S1:suggests,S2', '--confidence', '60');
-    expect(h.node).toMatchObject({ id: 'H1', confidence: 60 });
-    await cli('add-hypothesis', '--json', JSON.stringify({ title: 'Backup job', query: 'du -sh /var/*\n| sort -h' }), '--from', 'S1');
+    const h = await cli('add-hypothesis', '--title', 'Log rotation broken', '--from', 'S1:suggests,S2');
+    expect(h.node).toMatchObject({ id: 'H1', status: 'pending' });
+    await cli('add-hypothesis', '--json', JSON.stringify({ title: 'Backup job', detail: '```bash\ndu -sh /var/*\n| sort -h\n```' }), '--from', 'S1');
     const e = await cli(
       'add-evidence',
       '--title',
@@ -458,8 +456,8 @@ describe('scripts', () => {
       { title: 'logrotate(8) man page', url: 'https://man7.org/linux/man-pages/man8/logrotate.8.html' },
       { title: 'Runbook: disk full', url: 'https://wiki.example.com/runbooks/disk?section=a=b' },
     ]);
-    const s = await cli('set-status', '--id', 'H1', '--status', 'validated', '--confidence', '90', '--ref', 'Ticket OPS-42=https://example.com/OPS-42');
-    expect(s.node).toMatchObject({ status: 'validated', confidence: 90, references: [{ title: 'Ticket OPS-42', url: 'https://example.com/OPS-42' }] });
+    const s = await cli('set-status', '--id', 'H1', '--status', 'validated', '--ref', 'Ticket OPS-42=https://example.com/OPS-42');
+    expect(s.node).toMatchObject({ status: 'validated', references: [{ title: 'Ticket OPS-42', url: 'https://example.com/OPS-42' }] });
     const u = await cli('update-node', '--id', 'S1', '--ref', 'Grafana: disk=https://grafana.example.com/d/disk');
     expect(u.node.references).toEqual([{ title: 'Grafana: disk', url: 'https://grafana.example.com/d/disk' }]);
     const badRef = await runScript('verigraph-cli.mjs', ['add-symptom', '--title', 'x', '--ref', 'no url here'], { VERIGRAPH_URL: baseUrl });
@@ -468,8 +466,20 @@ describe('scripts', () => {
 
     const got = await cli('get');
     expect(got.graph).toEqual(JSON.parse(JSON.stringify(runtime.controller.store.getGraph())));
-    expect(got.graph.nodes.H2.query).toBe('du -sh /var/*\n| sort -h');
+    expect(got.graph.nodes.H2.detail).toBe('```bash\ndu -sh /var/*\n| sort -h\n```');
     expect(Object.keys(got.graph.edges)).toHaveLength(5);
+
+    for (const removedArgs of [
+      ['add-symptom', '--title', 'x', '--query', 'SELECT 1'],
+      ['add-symptom', '--title', 'x', '--snippet', 'out'],
+      ['add-hypothesis', '--title', 'x', '--confidence', '50'],
+      ['set-status', '--id', 'H1', '--status', 'validated', '--confidence', '90'],
+      ['update-node', '--id', 'H1', '--query', 'SELECT 1'],
+    ]) {
+      const rejected = await runScript('verigraph-cli.mjs', removedArgs, { VERIGRAPH_URL: baseUrl });
+      expect(rejected.code, removedArgs.join(' ')).toBe(64);
+      expect(rejected.stderr).toContain('Unknown option');
+    }
 
     const bad = await runScript('verigraph-cli.mjs', ['link', '--source', 'H1', '--target', 'H1', '--relation', 'derives'], { VERIGRAPH_URL: baseUrl });
     expect(bad.code).toBe(1);
@@ -521,8 +531,8 @@ describe('conclusions over REST, MCP and CLI', () => {
 
     const patched = await api<{ node: GraphNode }>('PATCH', '/nodes/C2', { title: 'Cap HikariCP wait at 3s' });
     expect(patched.body.node).toMatchObject({ kind: 'conclusion', title: 'Cap HikariCP wait at 3s' });
-    const noStatus = await api<{ error: { code: string } }>('PATCH', '/nodes/C2', { confidence: 50 });
-    expect(noStatus.body.error.code).toBe('INVALID_PATCH');
+    const noRisk = await api<{ error: { code: string } }>('PATCH', '/nodes/C2', { risk: true });
+    expect(noRisk.body.error.code).toBe('INVALID_PATCH');
   });
 
   it('serves /conclusions on the scoped investigation graph API', async () => {
@@ -770,8 +780,8 @@ describe('next actions over REST, MCP and CLI', () => {
 
     const patched = await api<{ node: GraphNode }>('PATCH', '/nodes/A2', { title: 'Alert on pool pending > 0' });
     expect(patched.body.node).toMatchObject({ kind: 'next_action', title: 'Alert on pool pending > 0' });
-    const noStatus = await api<{ error: { code: string } }>('PATCH', '/nodes/A2', { confidence: 50 });
-    expect(noStatus.body.error.code).toBe('INVALID_PATCH');
+    const noRisk = await api<{ error: { code: string } }>('PATCH', '/nodes/A2', { risk: true });
+    expect(noRisk.body.error.code).toBe('INVALID_PATCH');
   });
 
   it('serves /next-actions on the scoped investigation graph API', async () => {
@@ -963,7 +973,7 @@ describe('stale propagation over REST, MCP and CLI', () => {
     const evidence = await callTool('verigraph_add_evidence', {
       id: 'E1',
       title: 'Retries do not hold connections',
-      evaluations: [{ hypothesisId: 'H2', relation: 'refutes' }],
+      evaluations: [{ targetId: 'H2', relation: 'refutes' }],
     });
     expect(ids(evidence.structuredContent.staleNodes)).toEqual(['H2', 'C1', 'A1']);
     expect(evidence.structuredContent.staleNodes[0].stale).toMatchObject({ fromNodeIds: ['E1'], reason: 'evidence_added' });
@@ -1031,7 +1041,7 @@ describe('stale propagation over REST, MCP and CLI', () => {
 });
 
 describe('graph outline and verigraph_get_nodes', () => {
-  it('returns outline by default, omits empty/legacy fields, and preserves full view and HTTP GET /api/graph', async () => {
+  it('returns outline by default, omits empty fields, and preserves full view and HTTP GET /api/graph', async () => {
     const { api, callTool } = await setup();
 
     // Populate every node kind with both minimal and populated variants.
@@ -1049,7 +1059,6 @@ describe('graph outline and verigraph_get_nodes', () => {
       id: 'H2',
       title: 'Auth bypass risk',
       status: 'investigating',
-      confidence: 80,
       risk: true,
       summary: 'Checking middleware',
       links: [{ fromNodeId: 'S2', relation: 'suggests', label: 'primary' }],
@@ -1058,7 +1067,7 @@ describe('graph outline and verigraph_get_nodes', () => {
       id: 'H10',
       title: 'Non-risk hypothesis',
       risk: false,
-      query: 'SELECT 1',
+      detail: '```sql\nSELECT 1\n```',
       links: [{ fromNodeId: 'S1', relation: 'suggests' }],
     });
     await callTool('verigraph_add_evidence', {
@@ -1159,7 +1168,7 @@ describe('graph outline and verigraph_get_nodes', () => {
       detail: '```promql\nup\n```',
       references: [{ title: 'Dashboard', url: 'https://grafana.example.com/d/1' }],
     });
-    expect(full.graph.nodes.H2.confidence).toBe(80);
+    expect(full.graph.nodes.H2).toMatchObject({ status: 'investigating', risk: true, summary: 'Updated premise' });
     expect(full.graph.edges['S2-suggests-H2']).toMatchObject({ id: 'S2-suggests-H2', label: 'primary' });
 
     // HTTP GET /api/graph keeps returning the full graph.
@@ -1167,7 +1176,7 @@ describe('graph outline and verigraph_get_nodes', () => {
     expect(httpGraph.status).toBe(200);
     expect(httpGraph.body).not.toHaveProperty('view');
     expect(httpGraph.body.graph.nodes.S2?.detail).toBe('```promql\nup\n```');
-    expect(httpGraph.body.graph.nodes.H2).toMatchObject({ confidence: 80, summary: 'Updated premise' });
+    expect(httpGraph.body.graph.nodes.H2).toMatchObject({ status: 'investigating', summary: 'Updated premise' });
   });
 
   it('verigraph_get_nodes preserves order, deduplicates ids and incident edges, and reports missingIds', async () => {
@@ -1280,21 +1289,19 @@ describe('graph outline and verigraph_get_nodes', () => {
     expect(updated.isError).toBeUndefined();
     expect(updated.structuredContent.version).toBe(store.version);
 
-    // Assessment-only branch of verigraph_update_node (hypothesis + confidence).
-    const assessed = await callTool('verigraph_update_node', {
+    const updatedH2 = await callTool('verigraph_update_node', {
       id: 'H2',
-      confidence: 70,
       summary: 'Assessing retry path',
       expectedVersion: updated.structuredContent.version,
     });
-    expect(assessed.isError).toBeUndefined();
-    expect(assessed.structuredContent.version).toBe(store.version);
+    expect(updatedH2.isError).toBeUndefined();
+    expect(updatedH2.structuredContent.version).toBe(store.version);
 
     const linked = await callTool('verigraph_link_nodes', {
       source: 'H1',
       target: 'H2',
       relation: 'derives',
-      expectedVersion: assessed.structuredContent.version,
+      expectedVersion: updatedH2.structuredContent.version,
     });
     expect(linked.isError).toBeUndefined();
     expect(linked.structuredContent.edge.id).toBe('H1-derives-H2');
@@ -1317,5 +1324,48 @@ describe('graph outline and verigraph_get_nodes', () => {
     expect(reset.isError).toBeUndefined();
     expect(reset.structuredContent.graph).toMatchObject({ nodes: {}, edges: {} });
     expect(reset.structuredContent.version).toBe(store.version);
+  });
+
+  it('rejects removed fields (query, snippet, confidence, faviconUrl, evaluations[].hypothesisId) with INVALID_REQUEST', async () => {
+    const { api, callTool } = await setup();
+    await callTool('verigraph_add_symptom', { id: 'S1', title: 'Latency spike' });
+    await callTool('verigraph_add_hypothesis', { id: 'H1', title: 'Pool exhausted', links: [{ fromNodeId: 'S1', relation: 'suggests' }] });
+
+    const invalidMcpCalls: Array<[string, Record<string, unknown>]> = [
+      ['verigraph_add_symptom', { title: 'x', query: 'up' }],
+      ['verigraph_add_symptom', { title: 'x', snippet: 'out' }],
+      ['verigraph_add_hypothesis', { title: 'x', confidence: 50 }],
+      ['verigraph_add_hypothesis', { title: 'x', query: 'up' }],
+      ['verigraph_add_hypothesis', { title: 'x', snippet: 'out' }],
+      ['verigraph_add_evidence', { title: 'x', query: 'up' }],
+      ['verigraph_add_evidence', { title: 'x', snippet: 'out' }],
+      ['verigraph_add_evidence', { title: 'x', evaluations: [{ hypothesisId: 'H1', relation: 'supports' }] }],
+      ['verigraph_add_evidence', { title: 'x', evaluations: [{ relation: 'supports' }] }],
+      ['verigraph_add_symptom', { title: 'x', references: [{ title: 'Docs', url: 'https://example.com', faviconUrl: 'https://example.com/favicon.ico' }] }],
+      ['verigraph_update_hypothesis_status', { id: 'H1', status: 'validated', confidence: 90 }],
+      ['verigraph_update_node', { id: 'H1', confidence: 70 }],
+      ['verigraph_update_node', { id: 'H1', query: 'up' }],
+      ['verigraph_update_node', { id: 'H1', snippet: 'out' }],
+    ];
+    for (const [tool, args] of invalidMcpCalls) {
+      const res = await callTool(tool, args);
+      expect(res.isError, `${tool} ${JSON.stringify(args)}`).toBe(true);
+      expect(JSON.parse(res.content[0].text).error.code, `${tool} ${JSON.stringify(args)}`).toBe('INVALID_REQUEST');
+    }
+
+    const httpChecks = await Promise.all([
+      api<{ error: { code: string } }>('POST', '/symptoms', { title: 'x', query: 'up' }),
+      api<{ error: { code: string } }>('POST', '/hypotheses', { title: 'x', confidence: 50 }),
+      api<{ error: { code: string } }>('POST', '/evidence', { title: 'x', evaluations: [{ hypothesisId: 'H1', relation: 'supports' }] }),
+      api<{ error: { code: string } }>('PATCH', '/nodes/H1', { snippet: 'out' }),
+      api<{ error: { code: string } }>('POST', '/symptoms', {
+        title: 'x',
+        references: [{ title: 'Docs', url: 'https://example.com', faviconUrl: 'https://example.com/favicon.ico' }],
+      }),
+    ]);
+    for (const res of httpChecks) {
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('INVALID_REQUEST');
+    }
   });
 });

@@ -251,10 +251,6 @@ export interface Messages {
     references: string;
     referencesEmpty: string;
     openReference: (title: string) => string;
-    query: string;
-    output: string;
-    copy: string;
-    copied: string;
     detail: {
       title: string;
       empty: string;
@@ -525,7 +521,7 @@ const en: Messages = {
     status: 'Status',
     showChip: (label) => `Show ${label}`,
     hideChip: (label) => `Hide ${label}`,
-    searchPlaceholder: 'Search ID, title, query…',
+    searchPlaceholder: 'Search ID, title, details…',
     searchLabel: 'Search nodes',
     clearSearch: 'Clear search',
     reset: 'Clear filters',
@@ -612,10 +608,6 @@ const en: Messages = {
     references: 'References',
     referencesEmpty: 'No source links yet. Attach primary docs, dashboards, or PR URLs to ground this node.',
     openReference: (title) => `Open “${title}” in a new tab`,
-    query: 'Query',
-    output: 'Output',
-    copy: 'Copy',
-    copied: 'Copied',
     detail: {
       title: 'Verification details',
       empty: 'No verification details yet.',
@@ -889,7 +881,7 @@ const ja: Messages = {
     status: 'ステータス',
     showChip: (label) => `${label}を表示する`,
     hideChip: (label) => `${label}を非表示にする`,
-    searchPlaceholder: 'ID・タイトル・クエリで検索…',
+    searchPlaceholder: 'ID・タイトル・検証詳細で検索…',
     searchLabel: 'ノードを検索',
     clearSearch: '検索をクリア',
     reset: 'フィルタ解除',
@@ -976,10 +968,6 @@ const ja: Messages = {
     references: '出典',
     referencesEmpty: '出典リンクは未登録です。根拠となるドキュメント・ダッシュボード・PR の URL を紐づけられます。',
     openReference: (title) => `「${title}」を新しいタブで開く`,
-    query: 'クエリ',
-    output: '出力ログ',
-    copy: 'コピー',
-    copied: 'コピー済み',
     detail: {
       title: '検証詳細',
       empty: '検証詳細（クエリ・ログ・画像等）は未登録です。',

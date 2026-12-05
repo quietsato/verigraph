@@ -26,7 +26,6 @@ const hypothesis = (status: HypothesisStatus, risk?: boolean): HypothesisNode =>
   kind: 'hypothesis',
   title: 'PR leaks the session token into logs',
   status,
-  confidence: 50,
   ...(risk !== undefined ? { risk } : {}),
   createdAt: TS,
   updatedAt: TS,

@@ -1,49 +1,22 @@
 import type { GraphNode } from '../domain/types';
 
 /**
- * Builds the Markdown shown in a node's unified "Verification details"
- * section. Pure: no React, no I/O.
- *
- * Combines `detail` with `query` and `snippet` (turned into headed fenced
- * code blocks) so they render inside the same Markdown view. Any `query` or
- * `snippet` already contained in `detail` is not repeated.
+ * Pure helpers for a node's "Verification details" Markdown (`detail`).
+ * No React, no I/O.
  */
 
-export interface VerificationDetailLabels {
-  inspector: { query: string; output: string };
-}
-
-type DetailSource = Pick<GraphNode, 'detail' | 'query' | 'snippet'>;
-
-/** A fence longer than any backtick run inside `text`, so the content cannot close it early. */
-function fenceFor(text: string): string {
-  const longest = Math.max(0, ...[...text.matchAll(/`+/g)].map((m) => m[0].length));
-  return '`'.repeat(Math.max(3, longest + 1));
-}
-
-export function fencedSection(heading: string, body: string, lang = ''): string {
-  const fence = fenceFor(body);
-  return `#### ${heading}\n${fence}${lang}\n${body.replace(/\s+$/, '')}\n${fence}`;
-}
+type DetailSource = Pick<GraphNode, 'detail'>;
 
 const hasText = (value: string | undefined): value is string => typeof value === 'string' && value.trim().length > 0;
 
 /** True when the node has anything to show in the verification details section. */
 export function hasVerificationDetail(node: DetailSource): boolean {
-  return hasText(node.detail) || hasText(node.query) || hasText(node.snippet);
+  return hasText(node.detail);
 }
 
-export function composeVerificationDetail(node: DetailSource, t: VerificationDetailLabels): string {
-  const detail = hasText(node.detail) ? node.detail.replace(/\s+$/, '') : '';
-  const legacy: string[] = [];
-  for (const [value, heading] of [
-    [node.query, t.inspector.query],
-    [node.snippet, t.inspector.output],
-  ] as const) {
-    if (hasText(value) && !detail.includes(value.trim())) legacy.push(fencedSection(heading, value));
-  }
-  if (legacy.length === 0) return detail;
-  return [detail, ...legacy].filter(Boolean).join('\n\n');
+/** Normalized Markdown text for the verification details section, or `''` when empty. */
+export function verificationDetailText(node: DetailSource): string {
+  return hasText(node.detail) ? node.detail.replace(/\s+$/, '') : '';
 }
 
 /** Appends a Markdown block (e.g. an image) to existing details with one blank line between them. */

@@ -30,7 +30,6 @@ export type DagValidationCode =
   | 'NOT_A_HYPOTHESIS'
   | 'INVALID_NODE_KIND'
   | 'INVALID_STATUS'
-  | 'CONFIDENCE_OUT_OF_RANGE'
   | 'INVALID_PATCH'
   | 'INVALID_REFERENCE'
   | 'INVALID_ACTOR'
@@ -274,15 +273,6 @@ export function validateStale(stale: unknown, nodeId?: string): DagValidationErr
   return null;
 }
 
-export function validateConfidence(value: unknown, nodeId?: string): DagValidationError | null {
-  if (typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100) return null;
-  return new DagValidationError(
-    'CONFIDENCE_OUT_OF_RANGE',
-    `Confidence must be a number in 0..100 (got ${String(value)})${nodeId ? ` on ${nodeId}` : ''}`,
-    { nodeId, value },
-  );
-}
-
 /** True for an absolute `http:` / `https:` URL with a host. */
 export function isHttpUrl(value: unknown): value is string {
   if (typeof value !== 'string') return false;
@@ -296,10 +286,9 @@ export function isHttpUrl(value: unknown): value is string {
 }
 
 /**
- * Checks a node's `references`: an array of `{ title, url, faviconUrl? }`
- * where `title` is non-blank and both URLs are `http:` / `https:`. Other
- * schemes such as `javascript:` or `data:` are rejected because the UI turns
- * them into links and images.
+ * Checks a node's `references`: an array of `{ title, url }` where `title` is
+ * non-blank and `url` is `http:` / `https:`. Other schemes such as
+ * `javascript:` or `data:` are rejected because the UI turns them into links.
  */
 export function validateReferences(references: unknown, nodeId?: string): DagValidationError[] {
   if (references === undefined) return [];
@@ -315,15 +304,12 @@ export function validateReferences(references: unknown, nodeId?: string): DagVal
       errors.push(fail(`${at} must be an object with title and url`, ref));
       return;
     }
-    const { title, url, faviconUrl } = ref as Partial<Record<keyof NodeReference, unknown>>;
+    const { title, url } = ref as Partial<Record<keyof NodeReference, unknown>>;
     if (typeof title !== 'string' || title.trim().length === 0) {
       errors.push(fail(`${at}.title must be a non-empty string`, title));
     }
     if (!isHttpUrl(url)) {
       errors.push(fail(`${at}.url must be an http(s) URL (got ${JSON.stringify(url)})`, url));
-    }
-    if (faviconUrl !== undefined && !isHttpUrl(faviconUrl)) {
-      errors.push(fail(`${at}.faviconUrl must be an http(s) URL (got ${JSON.stringify(faviconUrl)})`, faviconUrl));
     }
   });
   return errors;
@@ -392,7 +378,7 @@ export function validateNode(node: GraphNode): DagValidationError[] {
     );
     return errors;
   }
-  for (const field of ['summary', 'detail', 'query', 'snippet'] as const) {
+  for (const field of ['summary', 'detail'] as const) {
     const value: unknown = node[field];
     if (value !== undefined && typeof value !== 'string') {
       errors.push(
@@ -416,8 +402,6 @@ export function validateNode(node: GraphNode): DagValidationError[] {
         }),
       );
     }
-    const confidenceError = validateConfidence(node.confidence, node.id);
-    if (confidenceError) errors.push(confidenceError);
     const risk: unknown = node.risk;
     if (risk !== undefined && typeof risk !== 'boolean') {
       errors.push(

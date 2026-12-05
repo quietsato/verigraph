@@ -31,9 +31,9 @@ import type { EdgeRelation, GraphEdge, GraphNode, HypothesisGraph, NodeKind } fr
 
 const T = '2026-11-30T09:00:00.000Z';
 
-function node(id: string, kind: NodeKind, confidence = 50): GraphNode {
+function node(id: string, kind: NodeKind): GraphNode {
   const base = { id, title: id, createdAt: T, updatedAt: T };
-  if (kind === 'hypothesis') return { ...base, kind, status: 'pending', confidence };
+  if (kind === 'hypothesis') return { ...base, kind, status: 'pending' };
   return { ...base, kind };
 }
 
@@ -109,9 +109,9 @@ describe('validateGraph', () => {
     expect(cycle?.cyclePath).toEqual(['H1', 'H2', 'H3', 'H1']);
   });
 
-  it('reports dangling references, duplicate semantic edges, bad endpoints and bad confidence', () => {
+  it('reports dangling references, duplicate semantic edges and bad endpoints', () => {
     const g = graph(
-      [node('S1', 'symptom'), node('H1', 'hypothesis', 140), node('E1', 'evidence')],
+      [node('S1', 'symptom'), node('H1', 'hypothesis'), node('E1', 'evidence')],
       [
         edge('S1', 'H1', 'suggests', 'a'),
         edge('S1', 'H1', 'suggests', 'b'),
@@ -120,7 +120,7 @@ describe('validateGraph', () => {
       ],
     );
     expect(codes(validateGraph(g).errors).sort()).toEqual(
-      ['CONFIDENCE_OUT_OF_RANGE', 'DANGLING_REFERENCE', 'DUPLICATE_EDGE', 'INVALID_EDGE_ENDPOINTS'].sort(),
+      ['DANGLING_REFERENCE', 'DUPLICATE_EDGE', 'INVALID_EDGE_ENDPOINTS'].sort(),
     );
   });
 
@@ -215,24 +215,13 @@ describe('wouldCreateCycle / assertValidEdgeAddition', () => {
   });
 });
 
-describe('confidence bounds', () => {
-  it.each([-1, 100.5, Number.NaN, Number.POSITIVE_INFINITY])('rejects %s', (confidence) => {
-    const { errors } = validateGraph(graph([node('H1', 'hypothesis', confidence)]));
-    expect(codes(errors)).toEqual(['CONFIDENCE_OUT_OF_RANGE']);
-  });
-
-  it.each([0, 100, 42.5])('accepts %s', (confidence) => {
-    expect(validateGraph(graph([node('H1', 'hypothesis', confidence)])).valid).toBe(true);
-  });
-});
-
 describe('references', () => {
   const withRefs = (references: unknown): GraphNode => ({ ...node('E1', 'evidence'), references } as GraphNode);
 
-  it('accepts http and https references, with or without a favicon', () => {
+  it('accepts http and https references', () => {
     const refs = [
       { title: 'PostgreSQL docs: pg_stat_activity', url: 'https://www.postgresql.org/docs/current/monitoring-stats.html#MONITORING-PG-STAT-ACTIVITY-VIEW' },
-      { title: 'Internal runbook', url: 'http://wiki.internal:8080/runbooks/db-pool', faviconUrl: 'https://wiki.internal/favicon.ico' },
+      { title: 'Internal runbook', url: 'http://wiki.internal:8080/runbooks/db-pool' },
     ];
     expect(validateReferences(refs, 'E1')).toEqual([]);
     expect(validateNode(withRefs(refs))).toEqual([]);
@@ -250,8 +239,6 @@ describe('references', () => {
     ['empty title', { title: '', url: 'https://example.com' }],
     ['blank title', { title: '   ', url: 'https://example.com' }],
     ['non-string title', { title: 42, url: 'https://example.com' }],
-    ['javascript: favicon', { title: 'x', url: 'https://example.com', faviconUrl: 'javascript:alert(1)' }],
-    ['data: favicon', { title: 'x', url: 'https://example.com', faviconUrl: 'data:image/png;base64,AAAA' }],
   ])('rejects a %s', (_label, ref) => {
     const errors = validateReferences([ref], 'E1');
     expect(errors).toHaveLength(1);

@@ -143,8 +143,8 @@ describe('WorkspaceRegistry', () => {
     const app = runtime.agent.withActor(APP);
     db.addSymptom({ id: 'S1', title: 'Cart 500s' });
     db.addHypothesis({ id: 'H1', title: 'DB lock contention', links: [{ fromNodeId: 'S1', relation: 'suggests' }] });
-    app.addEvidence({ id: 'E1', title: 'Deploy at 09:58', evaluations: [{ hypothesisId: 'H1', relation: 'refutes' }] });
-    app.updateHypothesisStatus('H1', 'invalidated', { confidence: 10 });
+    app.addEvidence({ id: 'E1', title: 'Deploy at 09:58', evaluations: [{ targetId: 'H1', relation: 'refutes' }] });
+    app.updateHypothesisStatus('H1', 'invalidated');
     // Per-call options override the handle's default actor.
     app.updateNode('S1', { summary: 'started 09:59' }, { actor: DB });
 
@@ -337,7 +337,7 @@ describe('FileWorkspacePersistence', () => {
     const app = runtime.agent.withActor(APP);
     db.addSymptom({ id: 'S1', title: 'Auth p99 > 3s', references: [{ title: 'Dashboard', url: 'https://grafana.example/d/auth' }] });
     db.addHypothesis({ id: 'H1', title: 'Issuer slow', links: [{ fromNodeId: 'S1', relation: 'suggests' }] });
-    app.updateHypothesisStatus('H1', 'investigating', { confidence: 60 });
+    app.updateHypothesisStatus('H1', 'investigating');
     first.updateInvestigation('payments', 'inc-1', { status: 'resolved' });
     const expectedGraph = structuredClone(runtime.store.getGraph());
     const expectedSeq = runtime.store.seq;
@@ -367,7 +367,7 @@ describe('FileWorkspacePersistence', () => {
     // seq resumes monotonically after the restart.
     const events: number[] = [];
     restored.store.subscribe((e) => events.push(e.seq));
-    restored.agent.addEvidence({ title: 'Issuer status page green', evaluations: [{ hypothesisId: 'H1', relation: 'refutes' }] });
+    restored.agent.addEvidence({ title: 'Issuer status page green', evaluations: [{ targetId: 'H1', relation: 'refutes' }] });
     expect(events).toEqual([expectedSeq + 1, expectedSeq + 2]);
 
     // The demo keeps its scenario controller and playback position.
@@ -447,5 +447,99 @@ describe('FileWorkspacePersistence', () => {
     await registry.dispose();
 
     expect(persistence.load()?.investigations.map((i) => i.meta.id).sort()).toEqual(['broken', 'fresh']);
+  });
+
+  it('migrates persisted query/snippet into detail and drops confidence and faviconUrl on load', async () => {
+    const dir = tempDir();
+    const filePath = path.join(dir, 'state.json');
+    const now = '2026-11-30T10:00:00.000Z';
+    const rawState = {
+      schemaVersion: 1,
+      savedAt: now,
+      projects: [{ id: 'ops', name: 'Ops', createdAt: now, updatedAt: now }],
+      investigations: [
+        {
+          meta: { id: 'inc-legacy', projectId: 'ops', title: 'Saved incident', status: 'active', createdAt: now, updatedAt: now },
+          seq: 5,
+          graph: {
+            version: 5,
+            nodes: {
+              S1: {
+                id: 'S1',
+                kind: 'symptom',
+                title: 'P99 spike',
+                query: 'rate(http_requests[5m])',
+                snippet: 'p99=4.2s',
+                references: [
+                  { title: 'Grafana', url: 'https://grafana.example/d/1', faviconUrl: 'https://grafana.example/favicon.ico' },
+                ],
+                createdAt: now,
+                updatedAt: now,
+              },
+              H1: {
+                id: 'H1',
+                kind: 'hypothesis',
+                title: 'DB pool exhausted',
+                status: 'validated',
+                confidence: 92,
+                detail: 'Existing notes\n',
+                query: 'SELECT count(*) FROM pg_stat_activity;',
+                snippet: 'with ``` backticks',
+                createdAt: now,
+                updatedAt: now,
+              },
+              H2: {
+                id: 'H2',
+                kind: 'hypothesis',
+                title: 'Already embedded',
+                status: 'invalidated',
+                confidence: 5,
+                detail: '#### Query\n```\nup\n```',
+                query: 'up',
+                createdAt: now,
+                updatedAt: now,
+              },
+            },
+            edges: {
+              'S1-suggests-H1': { id: 'S1-suggests-H1', source: 'S1', target: 'H1', relation: 'suggests', createdAt: now },
+              'S1-suggests-H2': { id: 'S1-suggests-H2', source: 'S1', target: 'H2', relation: 'suggests', createdAt: now },
+            },
+          },
+        },
+      ],
+    };
+    writeFileSync(filePath, JSON.stringify(rawState));
+
+    const persistence = new FileWorkspacePersistence({ filePath, log: () => {} });
+    const registry = createRegistry({ persistence });
+    const inv = registry.getInvestigation('ops', 'inc-legacy')!;
+    expect(inv).toBeDefined();
+
+    const s1 = inv.store.getNode('S1')!;
+    expect(s1.detail).toBe('#### Query\n```\nrate(http_requests[5m])\n```\n\n#### Output\n```\np99=4.2s\n```');
+    expect(s1.references).toEqual([{ title: 'Grafana', url: 'https://grafana.example/d/1' }]);
+    expect(s1).not.toHaveProperty('query');
+    expect(s1).not.toHaveProperty('snippet');
+
+    const h1 = inv.store.getNode('H1')!;
+    expect(h1.detail).toBe(
+      'Existing notes\n\n#### Query\n```\nSELECT count(*) FROM pg_stat_activity;\n```\n\n#### Output\n````\nwith ``` backticks\n````',
+    );
+    expect(h1).not.toHaveProperty('confidence');
+    expect(h1).not.toHaveProperty('query');
+    expect(h1).not.toHaveProperty('snippet');
+
+    const h2 = inv.store.getNode('H2')!;
+    expect(h2.detail).toBe('#### Query\n```\nup\n```');
+    expect(h2).not.toHaveProperty('confidence');
+    expect(h2).not.toHaveProperty('query');
+
+    // Saving back persists the migrated clean shape.
+    await registry.dispose();
+    const savedOnDisk = JSON.parse(readFileSync(filePath, 'utf8'));
+    const savedNodes = savedOnDisk.investigations[0].graph.nodes;
+    expect(savedNodes.S1).not.toHaveProperty('query');
+    expect(savedNodes.S1.references[0]).not.toHaveProperty('faviconUrl');
+    expect(savedNodes.H1).not.toHaveProperty('confidence');
   });
 });

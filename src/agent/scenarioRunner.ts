@@ -29,6 +29,13 @@ export const SCENARIO_INCIDENT = {
 
 const at = (minute: number): Timestamp => new Date(Date.UTC(2026, 10, 30, 9, minute, 0)).toISOString();
 
+const detailBlocks = (query?: { lang: string; body: string }, output?: string): string => {
+  const sections: string[] = [];
+  if (query) sections.push(`#### Query\n\`\`\`${query.lang}\n${query.body}\n\`\`\``);
+  if (output) sections.push(`#### Output\n\`\`\`log\n${output}\n\`\`\``);
+  return sections.join('\n\n');
+};
+
 export const SCENARIO_START: Timestamp = at(0);
 
 export const INC_4127_STEPS: readonly InvestigationStep[] = [
@@ -46,9 +53,13 @@ export const INC_4127_STEPS: readonly InvestigationStep[] = [
         source: 'Prometheus · api-gateway',
         summary:
           'P99 on /api/v2/checkout and /api/v2/cart jumped from ~380ms to 4.2s+ at 09:02 UTC while P50 barely moved, pointing to a saturated shared resource.',
-        query:
-          'histogram_quantile(0.99, sum by (le, route) (rate(http_server_request_duration_seconds_bucket{service="api-gateway"}[5m])))',
-        snippet: 'route=/api/v2/checkout  08:55 0.381s  09:02 2.914s  09:05 4.217s  09:10 4.388s',
+        detail: detailBlocks(
+          {
+            lang: 'promql',
+            body: 'histogram_quantile(0.99, sum by (le, route) (rate(http_server_request_duration_seconds_bucket{service="api-gateway"}[5m])))',
+          },
+          'route=/api/v2/checkout  08:55 0.381s  09:02 2.914s  09:05 4.217s  09:10 4.388s',
+        ),
         references: [REF.prometheusHistogramQuantile],
       });
     },
@@ -65,8 +76,13 @@ export const INC_4127_STEPS: readonly InvestigationStep[] = [
         severity: 'high',
         source: 'ALB access logs · Loki',
         summary: 'checkout-service returns 503 on ~12% of POST /orders, starting within a minute of the latency spike.',
-        query: 'sum by (status) (count_over_time({app="checkout-service"} | json | status=~"5.." [1m]))',
-        snippet: '09:03:12 POST /orders 503 upstream_response_time=30.001 err="request timeout acquiring resource"',
+        detail: detailBlocks(
+          {
+            lang: 'logql',
+            body: 'sum by (status) (count_over_time({app="checkout-service"} | json | status=~"5.." [1m]))',
+          },
+          '09:03:12 POST /orders 503 upstream_response_time=30.001 err="request timeout acquiring resource"',
+        ),
       });
     },
   },
@@ -81,7 +97,6 @@ export const INC_4127_STEPS: readonly InvestigationStep[] = [
       agent.addHypothesis({
         id: 'H1',
         title: 'Postgres connection pool exhaustion',
-        confidence: 40,
         summary: 'A 30s "timeout acquiring resource" matches the HikariCP acquire timeout and would explain both the tail and the 503s.',
         references: [REF.hikariSettings],
         links: [
@@ -100,7 +115,6 @@ export const INC_4127_STEPS: readonly InvestigationStep[] = [
       agent.addHypothesis({
         id: 'H2',
         title: 'Redis cache stampede on product catalog',
-        confidence: 30,
         summary: 'A mass TTL expiry of catalog keys could push read load onto Postgres.',
         links: [{ fromNodeId: 'S1', relation: 'suggests' }],
       });
@@ -115,7 +129,6 @@ export const INC_4127_STEPS: readonly InvestigationStep[] = [
       agent.addHypothesis({
         id: 'H3',
         title: 'Payment gateway (Stripe) degradation',
-        confidence: 30,
         summary: 'POST /orders captures payment synchronously; a slow provider would stall order creation.',
         references: [REF.stripeStatus],
         links: [{ fromNodeId: 'S2', relation: 'suggests' }],
@@ -128,7 +141,7 @@ export const INC_4127_STEPS: readonly InvestigationStep[] = [
     title: 'Start investigating H1 and H2',
     at: at(9),
     run: (agent) => {
-      agent.updateHypothesisStatus('H1', 'investigating', { confidence: 55 });
+      agent.updateHypothesisStatus('H1', 'investigating');
       agent.updateHypothesisStatus('H2', 'investigating');
     },
   },
@@ -138,7 +151,7 @@ export const INC_4127_STEPS: readonly InvestigationStep[] = [
     title: 'Start investigating H3',
     at: at(10),
     run: (agent) => {
-      agent.updateHypothesisStatus('H3', 'investigating', { confidence: 35 });
+      agent.updateHypothesisStatus('H3', 'investigating');
     },
   },
 
@@ -155,12 +168,17 @@ export const INC_4127_STEPS: readonly InvestigationStep[] = [
         source: 'HikariCP metrics · Postgres',
         summary:
           'Pool pinned at 50/50 with ~200 pending acquires per pod and 147 `idle in transaction` sessions, while cache-driven read traffic stayed flat.',
-        query: "SELECT state, count(*) FROM pg_stat_activity WHERE datname = 'checkout' GROUP BY state;",
-        snippet: 'idle in transaction | 147\nactive              |  12\nhikaricp_connections_pending 203\nredis_hit_ratio 0.991',
+        detail: detailBlocks(
+          {
+            lang: 'sql',
+            body: "SELECT state, count(*) FROM pg_stat_activity WHERE datname = 'checkout' GROUP BY state;",
+          },
+          'idle in transaction | 147\nactive              |  12\nhikaricp_connections_pending 203\nredis_hit_ratio 0.991',
+        ),
         references: [REF.pgStatActivity, REF.hikariSettings],
         evaluations: [
-          { hypothesisId: 'H1', relation: 'supports' },
-          { hypothesisId: 'H2', relation: 'refutes', label: 'cache traffic flat' },
+          { targetId: 'H1', relation: 'supports' },
+          { targetId: 'H2', relation: 'refutes', label: 'cache traffic flat' },
         ],
       });
     },
@@ -172,22 +190,25 @@ export const INC_4127_STEPS: readonly InvestigationStep[] = [
     at: at(19),
     run: (agent) => {
       agent.updateHypothesisStatus('H2', 'invalidated', {
-        confidence: 6,
         summary: 'Ruled out: cache hit ratio stayed at 99.1% and no key-expiry burst was observed.',
       });
     },
   },
   {
-    id: 'raise-pool-confidence',
+    id: 'record-pool-saturation',
     phase: 'evidence',
     title: 'Record pool saturation on H1',
     at: at(19),
     run: (agent) => {
-      agent.updateHypothesisAssessment('H1', {
-        confidence: 78,
+      agent.updateNode('H1', {
         summary: 'All 50 HikariCP connections are checked out on every pod; requests queue until the 30s acquire timeout.',
-        query: 'max by (pod) (hikaricp_connections_active{pool="checkout-primary"}) / max by (pod) (hikaricp_connections_max{pool="checkout-primary"})',
-        snippet: 'pod=checkout-7d9f-2xkq  active/max=50/50  pending=187\npod=checkout-7d9f-8mvn  active/max=50/50  pending=203',
+        detail: detailBlocks(
+          {
+            lang: 'promql',
+            body: 'max by (pod) (hikaricp_connections_active{pool="checkout-primary"}) / max by (pod) (hikaricp_connections_max{pool="checkout-primary"})',
+          },
+          'pod=checkout-7d9f-2xkq  active/max=50/50  pending=187\npod=checkout-7d9f-8mvn  active/max=50/50  pending=203',
+        ),
         references: [REF.hikariSettings, REF.pgStatActivity],
       });
     },
@@ -203,9 +224,11 @@ export const INC_4127_STEPS: readonly InvestigationStep[] = [
       agent.addHypothesis({
         id: 'H5',
         title: 'Retry storm leaking connections in checkout v2.31',
-        confidence: 35,
         summary: 'v2.31 retries payment capture inside an open DB transaction; slow captures plus retries would pin connections.',
-        query: 'git log --oneline v2.30.4..v2.31.0 -- services/checkout/src/payment/',
+        detail: detailBlocks({
+          lang: 'bash',
+          body: 'git log --oneline v2.30.4..v2.31.0 -- services/checkout/src/payment/',
+        }),
         references: [REF.springTransactional],
         links: [
           { fromNodeId: 'H1', relation: 'derives', label: 'who holds connections?' },
@@ -223,7 +246,6 @@ export const INC_4127_STEPS: readonly InvestigationStep[] = [
       agent.addHypothesis({
         id: 'H4',
         title: 'Analytics job holding row locks on orders',
-        confidence: 20,
         summary: "Last week's cron change moved the revenue-rollup job to 09:00 UTC; a long transaction could pin pool connections.",
         links: [{ fromNodeId: 'H1', relation: 'derives' }],
       });
@@ -240,9 +262,9 @@ export const INC_4127_STEPS: readonly InvestigationStep[] = [
         title: 'Stripe P95 within weekly envelope',
         source: 'Grafana · external deps',
         summary: 'Provider P95 peaked at 1.12s vs 1.05s at the same hour last week; not enough for a 4s P99 alone.',
-        snippet: 'this_week_peak_p95=1.12s  last_week_peak_p95=1.05s  stddev=0.18s',
+        detail: detailBlocks(undefined, 'this_week_peak_p95=1.12s  last_week_peak_p95=1.05s  stddev=0.18s'),
         references: [REF.stripeStatus],
-        evaluations: [{ hypothesisId: 'H3', relation: 'refutes', label: 'within variance' }],
+        evaluations: [{ targetId: 'H3', relation: 'refutes', label: 'within variance' }],
       });
     },
   },
@@ -253,7 +275,6 @@ export const INC_4127_STEPS: readonly InvestigationStep[] = [
     at: at(22),
     run: (agent) => {
       agent.updateHypothesisStatus('H3', 'inconclusive', {
-        confidence: 41,
         summary: 'Provider latency is elevated but within normal variance; it may amplify retries but is not a root cause on its own.',
       });
     },
@@ -264,7 +285,7 @@ export const INC_4127_STEPS: readonly InvestigationStep[] = [
     title: 'Start investigating H5',
     at: at(23),
     run: (agent) => {
-      agent.updateHypothesisStatus('H5', 'investigating', { confidence: 55 });
+      agent.updateHypothesisStatus('H5', 'investigating');
     },
   },
   {
@@ -278,12 +299,14 @@ export const INC_4127_STEPS: readonly InvestigationStep[] = [
         title: 'Thread dump: capture retries inside OrderTransaction',
         source: 'jstack · checkout-7d9f-8mvn',
         summary: '46 of 50 pool-holding threads are sleeping in RetryPolicy.backoff() inside OrderTransaction.commit().',
-        snippet:
+        detail: detailBlocks(
+          undefined,
           '"http-nio-8080-exec-41" TIMED_WAITING\n  at RetryPolicy.backoff(RetryPolicy.java:88)\n  at PaymentCapture.captureWithRetry(PaymentCapture.java:57)\n  at OrderTransaction.commit(OrderTransaction.java:112)',
+        ),
         references: [REF.springTransactional],
         evaluations: [
-          { hypothesisId: 'H5', relation: 'supports', label: 'retries hold connections' },
-          { hypothesisId: 'H1', relation: 'supports' },
+          { targetId: 'H5', relation: 'supports', label: 'retries hold connections' },
+          { targetId: 'H1', relation: 'supports' },
         ],
       });
     },
@@ -307,7 +330,6 @@ export const INC_4127_STEPS: readonly InvestigationStep[] = [
     at: at(27),
     run: (agent) => {
       agent.updateHypothesisStatus('H5', 'validated', {
-        confidence: 88,
         summary: 'Root cause: v2.31 retries payment capture inside the order transaction, pinning pool connections during backoff.',
         references: [REF.springTransactional, REF.hikariSettings],
       });
@@ -320,7 +342,6 @@ export const INC_4127_STEPS: readonly InvestigationStep[] = [
     at: at(28),
     run: (agent) => {
       agent.updateHypothesisStatus('H1', 'validated', {
-        confidence: 92,
         summary: 'Pool exhaustion caused by connections held across payment retries (H5) explains both the P99 spike and the 503s.',
       });
       // Validating H1 marks its downstream stale. H5 was validated as the root

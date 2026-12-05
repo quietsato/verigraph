@@ -350,7 +350,7 @@ describe('multi-session collaboration over MCP', () => {
     expect(openedB).toMatchObject({ created: false, investigation: { nodeCount: 2 } });
     expect(openedB.activeSessions.map((s: Json) => s.sessionId).sort()).toEqual([a.sessionId, b.sessionId].sort());
 
-    const e1 = (await b.call('verigraph_add_evidence', { title: 'PSP p99 = 30s', evaluations: [{ hypothesisId: 'H1', relation: 'supports' }] })).structuredContent.node;
+    const e1 = (await b.call('verigraph_add_evidence', { title: 'PSP p99 = 30s', evaluations: [{ targetId: 'H1', relation: 'supports' }] })).structuredContent.node;
     expect(e1).toMatchObject({ id: 'E1', createdBy: { sessionId: b.sessionId, label: 'agent-b' } });
 
     const graph = (await b.call('verigraph_get_graph', { view: 'full' })).structuredContent.graph as HypothesisGraph;
@@ -432,7 +432,9 @@ describe('multi-session collaboration over MCP', () => {
     for (const name of [...byName.keys()].filter((n) => !/list_|open_|upload_image/.test(n))) {
       expect(byName.get(name)!.properties).toHaveProperty('projectId');
       expect(byName.get(name)!.properties).toHaveProperty('investigationId');
-      expect(byName.get(name)!.required ?? []).not.toContain('confidence');
+      expect(byName.get(name)!.properties).not.toHaveProperty('confidence');
+      expect(byName.get(name)!.properties).not.toHaveProperty('query');
+      expect(byName.get(name)!.properties).not.toHaveProperty('snippet');
     }
     for (const name of [
       'verigraph_add_conclusion',
@@ -447,7 +449,9 @@ describe('multi-session collaboration over MCP', () => {
     }
     expect(byName.get('verigraph_reset_graph')!.properties.force).toMatchObject({ type: 'boolean' });
     expect(byName.get('verigraph_open_investigation')!.required).toEqual(['projectId']);
-    expect(byName.get('verigraph_add_hypothesis')!.properties.confidence.description).toBe('Confidence score (0-100).');
+    expect(byName.get('verigraph_add_evidence')!.properties.evaluations.items.required).toEqual(['targetId', 'relation']);
+    expect(byName.get('verigraph_add_evidence')!.properties.evaluations.items.properties).not.toHaveProperty('hypothesisId');
+    expect(byName.get('verigraph_add_symptom')!.properties.references.items.properties).not.toHaveProperty('faviconUrl');
   });
 
   it('accepts a client-chosen Mcp-Session-Id and adopts unknown ones', async () => {

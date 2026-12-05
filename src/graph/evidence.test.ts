@@ -68,7 +68,6 @@ describe('session filter', () => {
         kind: 'hypothesis',
         title: 'h',
         status: 'pending',
-        confidence: 0,
         createdAt: TS,
         updatedAt: '2026-01-01T00:01:00Z',
         createdBy: { sessionId: 'a' },

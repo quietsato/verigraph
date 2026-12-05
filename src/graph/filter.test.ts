@@ -61,7 +61,7 @@ describe('applyFilter', () => {
     expect(nodes.some((n) => n.kind === 'hypothesis')).toBe(false);
   });
 
-  it('searches id, title, summary and query case-insensitively', () => {
+  it('searches id, title, summary and detail case-insensitively', () => {
     const filter = { ...createDefaultFilter(), search: 'pg_stat_activity' };
     const ids = applyFilter(sampleGraph, filter).nodes.map((n) => n.id).sort();
     expect(ids).toEqual(['E1', 'H4']);
@@ -179,7 +179,6 @@ describe('computeTransitiveLayoutEdges', () => {
     kind: 'hypothesis',
     title: id,
     status,
-    confidence: 50,
     createdAt: TS,
     updatedAt: TS,
   });
