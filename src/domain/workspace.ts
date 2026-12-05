@@ -95,8 +95,9 @@ export type InvestigationSummary = InvestigationMeta & {
   /** Nodes of any kind waiting on a human who has not answered yet. */
   awaitingHumanCount?: number;
   /**
-   * Latest answer time, set only when every request has been answered and at
-   * least one answer is still waiting for the agent to pick it up.
+   * Latest time the turn went to the agent, from answers to its requests and
+   * from requests a human made to it. Set only when nothing waits on a human
+   * and at least one of those is still waiting for the agent to pick it up.
    */
   agentTurnSince?: Timestamp;
   activeSessions: readonly SessionPresence[];
