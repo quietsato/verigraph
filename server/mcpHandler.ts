@@ -52,7 +52,9 @@ import { WorkspaceError, type InvestigationRuntime, type WorkspaceRegistry } fro
  * 2. `X-Verigraph-Project` / `X-Verigraph-Investigation` headers (or
  *    `?project=` / `?investigation=`),
  * 3. the investigation bound to the MCP session,
- * 4. the registry's default investigation.
+ * 4. the registry's default investigation, only for calls without a session.
+ *    A session with nothing selected is refused instead, since after a
+ *    restart its writes would otherwise land in the default unnoticed.
  */
 
 export const MCP_PATH = '/mcp';
@@ -290,6 +292,13 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
     const levels: TargetSelector[] = [explicit, scope.target, bound ?? {}];
     const level = levels.findIndex((l) => l.investigationId);
     if (level < 0) {
+      // A session without a binding most likely lost it to a server restart; the default would take its writes silently.
+      if (key) {
+        throw new WorkspaceError(
+          'INVALID_INPUT',
+          'No investigation selected on this session (the server may have restarted): call verigraph_open_investigation again or pass projectId and investigationId',
+        );
+      }
       const fallback = registry.getDefaultInvestigation();
       const projectId = levels.find((l) => l.projectId)?.projectId;
       if (projectId && projectId !== fallback.meta.projectId) {
