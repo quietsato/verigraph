@@ -86,4 +86,27 @@ describe('createScenarioServer', () => {
     expect((await fetch(`${baseUrl}/api/scenario/start`, { method: 'POST', body: '{bad' })).status).toBe(400);
     expect((await fetch(`${baseUrl}/index.html`)).status).toBe(404);
   });
+
+  it('rejects cross-origin requests on every API route, including the default investigation', async () => {
+    const { runtime, baseUrl } = await setup();
+    const evil = { Origin: 'https://evil.example' };
+
+    const reset = await fetch(`${baseUrl}/api/scenario/run-all`, { method: 'POST', headers: evil });
+    expect(reset.status).toBe(403);
+    expect(await reset.json()).toMatchObject({ error: { code: 'FORBIDDEN_ORIGIN' } });
+    expect(runtime.controller.store.seq).toBe(0);
+    expect((await fetch(`${baseUrl}/api/events`, { headers: evil })).status).toBe(403);
+
+    const mcp = await fetch(`${baseUrl}/mcp`, {
+      method: 'POST',
+      headers: { ...evil, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+    });
+    expect(mcp.status).toBe(403);
+    expect(await mcp.json()).toMatchObject({ jsonrpc: '2.0', id: null, error: { message: 'Forbidden origin' } });
+
+    // A local page and a client without an Origin header (CLI, MCP bridge) still get through.
+    expect((await fetch(`${baseUrl}/api/scenario/status`, { headers: { Origin: 'http://localhost:5173' } })).status).toBe(200);
+    expect((await fetch(`${baseUrl}/api/scenario/status`)).status).toBe(200);
+  });
 });

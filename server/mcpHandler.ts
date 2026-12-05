@@ -24,7 +24,7 @@ import {
   type GraphOperationName,
   type JsonSchema,
 } from './graphOperations.ts';
-import { HttpError, decodeHeaderText, isLocalOrigin, readBodyText, readHeader, readQuery, sendJson } from './http.ts';
+import { HttpError, decodeHeaderText, readBodyText, readHeader, readQuery, sendJson } from './http.ts';
 import { WorkspaceError, type InvestigationRuntime, type WorkspaceRegistry } from './workspaceRegistry.ts';
 
 /**
@@ -74,6 +74,11 @@ const INSTRUCTIONS =
   'References: cite primary sources (docs, dashboards, PRs, commits, runbooks, tickets) with descriptive titles and specific deep links; only include URLs you actually opened and verified, never invent URLs (non-http(s) URLs are rejected). ' +
   'Updates: on verigraph_update_node and verigraph_update_hypothesis_status, detail and references replace existing values (omit to keep; read via verigraph_get_nodes first). ' +
   'Collaboration: omit id on add_* tools to auto-generate and avoid collisions, pass expectedVersion from the latest read/write for optimistic concurrency (re-read and retry on VERSION_CONFLICT), and never call verigraph_reset_graph with force: true without user consent.';
+
+/** The 403 for a cross-origin request, as a JSON-RPC error. The server's entry point sends it. */
+export function sendMcpForbidden(res: ServerResponse): void {
+  sendJson(res, 403, { jsonrpc: '2.0', id: null, error: { code: JSON_RPC_ERRORS.invalidRequest, message: 'Forbidden origin' } });
+}
 
 export const JSON_RPC_ERRORS = {
   parseError: -32700,
@@ -445,10 +450,6 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
   };
 
   const handleMcp = async function handleMcp(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    if (!isLocalOrigin(req)) {
-      sendJson(res, 403, { jsonrpc: '2.0', id: null, error: { code: JSON_RPC_ERRORS.invalidRequest, message: 'Forbidden origin' } });
-      return;
-    }
     if (req.method === 'OPTIONS') {
       res.writeHead(204, { Allow: 'POST, DELETE, OPTIONS' }).end();
       return;
