@@ -6850,6 +6850,7 @@ body.is-resizing-panel .ws-sidebar {
 .settings-font-families .font-picker:nth-child(2) .font-picker-popup {
   right: 0;
   left: auto;
+}
 
 /* ── Answered: the user replied, the agent's turn ─────────────────────────
    Quiet on purpose: it no longer needs the user, so it must not compete with

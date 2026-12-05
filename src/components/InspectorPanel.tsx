@@ -1043,7 +1043,7 @@ function AwaitingHumanBanner({
     <div className={`awaiting-banner${response ? ' is-answered' : ''}`} role="status">
       <div className="stale-banner-head">
         {response ? <MessageSquareReply size={12} strokeWidth={2.5} aria-hidden /> : <Hand size={12} strokeWidth={2.5} aria-hidden />}
-        <span className="stale-banner-title">{response ? t.awaitingHuman.answeredBadge : t.awaitingHuman.bannerTitle}</span>
+        <span className="stale-banner-title">{response ? t.awaitingHuman.answeredBannerTitle : t.awaitingHuman.bannerTitle}</span>
         <span className="dag-node-spacer" />
         <time className="inspector-time" dateTime={awaiting.requestedAt}>
           {formatTime(awaiting.requestedAt)}
@@ -1121,7 +1121,7 @@ function AwaitingHumanBanner({
               <span className="dag-node-spacer" />
               <button type="submit" className="awaiting-resolve" disabled={busy}>
                 <Check size={12} aria-hidden />
-                {text.trim() || option !== null ? t.awaitingHuman.respond : t.awaitingHuman.resolve}
+                {t.awaitingHuman.respond}
               </button>
             </div>
           </form>

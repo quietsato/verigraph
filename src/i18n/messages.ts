@@ -364,10 +364,10 @@ export interface Messages {
     badge: string;
     sectionTitle: string;
     bannerTitle: string;
-    resolve: string;
     count: (n: number) => string;
     requestedBy: (who: string) => string;
     answeredBadge: string;
+    answeredBannerTitle: string;
     answeredSectionTitle: string;
     answerLabel: string;
     noOption: string;
@@ -781,20 +781,20 @@ const en: Messages = {
     badge: 'Your turn',
     sectionTitle: 'Waiting on you',
     bannerTitle: 'Waiting on you',
-    resolve: 'Mark as done',
-    count: (n) => `${n} waiting on you`,
+    count: (n) => `Your turn ${n}`,
     requestedBy: (who) => `Asked by ${who}`,
-    answeredBadge: 'Answered',
-    answeredSectionTitle: 'Answered · agent to act',
+    answeredBadge: "Agent's turn",
+    answeredBannerTitle: 'Waiting on agent',
+    answeredSectionTitle: 'Waiting on agent',
     answerLabel: 'Your answer',
-    noOption: 'None of these (answer in text only)',
-    answerPlaceholder: 'Answer or reason (Markdown, optional)',
+    noOption: 'Reply in text',
+    answerPlaceholder: 'Answer or note (Markdown, optional)',
     respond: 'Send answer',
     decline: 'Decline',
     outcome: { respond: 'Answered', decline: 'Declined' },
     respondedBy: (who) => `by ${who}`,
     answeredHint: 'The agent picks this up from the graph and clears it once handled.',
-    clear: 'Clear',
+    clear: 'Clear request',
   },
 };
 
@@ -1185,20 +1185,20 @@ const ja: Messages = {
     badge: '要対応',
     sectionTitle: 'あなたの対応待ち',
     bannerTitle: 'あなたの対応待ち',
-    resolve: '対応済みにする',
-    count: (n) => `対応待ち ${n}`,
+    count: (n) => `要対応 ${n}`,
     requestedBy: (who) => `依頼元: ${who}`,
-    answeredBadge: '回答済み',
-    answeredSectionTitle: '回答済み・エージェントの番',
+    answeredBadge: 'エージェント待ち',
+    answeredBannerTitle: 'エージェントの処理待ち',
+    answeredSectionTitle: 'エージェントの処理待ち',
     answerLabel: 'あなたの回答',
-    noOption: 'どれも選ばない (自由記述だけで答える)',
+    noOption: 'テキストで回答',
     answerPlaceholder: '回答や理由 (Markdown、省略可)',
     respond: '回答する',
-    decline: '断る',
-    outcome: { respond: '回答', decline: '辞退' },
-    respondedBy: (who) => `回答者: ${who}`,
+    decline: '見送る',
+    outcome: { respond: '回答', decline: '見送り' },
+    respondedBy: (who) => `対応者: ${who}`,
     answeredHint: 'エージェントがグラフから読み取り、処理が済むと消えます。',
-    clear: '外す',
+    clear: '依頼を解除',
   },
 };
 
