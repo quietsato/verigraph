@@ -1,14 +1,14 @@
 // Finds the running Verigraph server for the MCP bridge, the CLI and the
 // Claude Code hook.
 //
-// The server writes `$VERIGRAPH_DATA_DIR/server.json` (`~/.verigraph/server.json`
-// by default) once it listens, so clients follow it to whatever port it got.
-// The base URL is chosen in this order:
+// Once it listens, the server writes `$VERIGRAPH_DATA_DIR/server.json`, which
+// defaults to `~/.verigraph/server.json`, so clients follow it to whatever port
+// it got. The base URL is chosen in this order:
 //
 //   1. `--url` or `VERIGRAPH_URL`
 //   2. server.json, when its pid is alive and `GET /api/instance` returns the
-//      same instanceId (a leftover file, or another server that took the port,
-//      is ignored)
+//      same instanceId. A leftover file, or another server that took the port,
+//      is ignored.
 //   3. the default port
 //
 // Zero dependencies; Node 20+.
