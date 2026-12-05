@@ -31,6 +31,8 @@ interface Route {
   input: (params: string[], body: Record<string, unknown>) => Record<string, unknown>;
   /** Answer 404 instead of 400 when the node named in the path does not exist. */
   nodeInPath?: boolean;
+  /** Answer 404 instead of 400 when the memo named in the path does not exist. */
+  memoInPath?: boolean;
 }
 
 const bodyOnly = (_: string[], body: Record<string, unknown>) => body;
@@ -107,6 +109,23 @@ const ROUTES: Route[] = [
     input: ([id], body) => ({ ...body, id }),
     nodeInPath: true,
   },
+  { method: 'POST', pattern: /^\/memos$/, operation: 'verigraph_add_memo', status: 201, input: bodyOnly },
+  {
+    method: 'POST',
+    pattern: /^\/memos\/([^/]+)\/withdraw$/,
+    operation: 'verigraph_withdraw_memo',
+    status: 200,
+    input: ([id], body) => ({ ...body, id }),
+    memoInPath: true,
+  },
+  {
+    method: 'POST',
+    pattern: /^\/memos\/([^/]+)\/resolve$/,
+    operation: 'verigraph_resolve_memo',
+    status: 200,
+    input: ([id], body) => ({ ...body, id }),
+    memoInPath: true,
+  },
   { method: 'POST', pattern: /^\/edges$/, operation: 'verigraph_link_nodes', status: 201, input: bodyOnly },
   {
     method: 'DELETE',
@@ -166,7 +185,9 @@ export function createGraphApi(resolve: GraphContext | GraphContextResolver, log
     } catch (error) {
       const mapped = describeGraphError(error);
       if (mapped) {
-        const missingNode = hit.route.nodeInPath && mapped.body.error.code === 'NODE_NOT_FOUND';
+        const { code } = mapped.body.error;
+        const missingNode =
+          (hit.route.nodeInPath && code === 'NODE_NOT_FOUND') || (hit.route.memoInPath && code === 'MEMO_NOT_FOUND');
         sendJson(res, missingNode ? 404 : mapped.status, mapped.body);
       } else if (error instanceof URIError) {
         sendError(res, 400, 'INVALID_REQUEST', `Malformed path: ${pathname}`);

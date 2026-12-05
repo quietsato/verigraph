@@ -1,4 +1,5 @@
 import { migrateV1ToV2 } from './v1ToV2.ts';
+import { migrateV2ToV3 } from './v2ToV3.ts';
 
 export type Migration = (state: Record<string, unknown>) => Record<string, unknown>;
 
@@ -7,7 +8,10 @@ export type Migration = (state: Record<string, unknown>) => Record<string, unkno
  * version. Add an entry when `PERSISTED_SCHEMA_VERSION` goes up; remove an
  * entry with its file to stop reading that version.
  */
-const MIGRATIONS: ReadonlyMap<number, Migration> = new Map([[1, migrateV1ToV2]]);
+const MIGRATIONS: ReadonlyMap<number, Migration> = new Map([
+  [1, migrateV1ToV2],
+  [2, migrateV2ToV3],
+]);
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);

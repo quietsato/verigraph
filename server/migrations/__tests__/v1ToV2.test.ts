@@ -4,7 +4,11 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { FileWorkspacePersistence } from '../../persistence.ts';
 import { WorkspaceRegistry } from '../../workspaceRegistry.ts';
-import { upgradePersistedState } from '..';
+import { upgradePersistedState, type Migration } from '..';
+import { migrateV1ToV2 } from '../v1ToV2.ts';
+
+/** Only this step, so the assertions stay about v2 as later versions are added. */
+const ONLY_V1: ReadonlyMap<number, Migration> = new Map([[1, migrateV1ToV2]]);
 
 const cleanups: (() => unknown)[] = [];
 afterEach(async () => {
@@ -130,7 +134,8 @@ describe('schema v1 → v2 migration', () => {
     // Saving back writes the migrated shape as v2.
     await registry.dispose();
     const savedOnDisk = JSON.parse(readFileSync(filePath, 'utf8'));
-    expect(savedOnDisk.schemaVersion).toBe(2);
+    // Later migrations run too, so the file is saved as the current version.
+    expect(savedOnDisk.schemaVersion).toBe(3);
     const savedNodes = savedOnDisk.investigations[0].graph.nodes;
     expect(savedNodes.S1.detail).toBe('#### Query\n```\nrate(http_requests[5m])\n```\n\n#### Output\n```\np99=4.2s\n```');
     expect(savedNodes.S1).not.toHaveProperty('query');
@@ -160,9 +165,9 @@ describe('schema v1 → v2 migration', () => {
       ],
     };
 
-    const v2 = upgradePersistedState(state) as typeof state;
+    const v2 = upgradePersistedState(state, ONLY_V1) as typeof state;
     expect(v2.schemaVersion).toBe(2);
-    expect(upgradePersistedState(v2)).toBe(v2);
+    expect(upgradePersistedState(v2, ONLY_V1)).toBe(v2);
     expect(v2.investigations[0]!.graph.nodes.E1).toEqual(V2_SHAPED_EVIDENCE);
     expect(v2.investigations[0]!.graph.nodes.S1).toEqual({
       id: 'S1',
@@ -189,7 +194,7 @@ describe('schema v1 → v2 migration', () => {
   it('leaves a node with a non-string detail untouched, query and snippet included', () => {
     const corruptNode = { id: 'S1', kind: 'symptom', title: 'x', detail: 123, query: 'up', snippet: 'ok', confidence: 1 };
     const state = { schemaVersion: 1, investigations: [{ graph: { nodes: { S1: corruptNode }, edges: {} } }] };
-    const v2 = upgradePersistedState(state) as typeof state;
+    const v2 = upgradePersistedState(state, ONLY_V1) as typeof state;
     expect(v2.schemaVersion).toBe(2);
     expect(v2.investigations[0]!.graph.nodes.S1).toEqual(corruptNode);
   });

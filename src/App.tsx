@@ -121,6 +121,8 @@ function Workbench() {
     updateObjective,
     requestAgent,
     resolveAgent,
+    addMemo,
+    withdrawMemo,
   } = useGraphStream(streamTarget, slowMode, slowModeStepMs);
 
   // The tab title carries how many nodes wait on the user, so a background tab still shows it.
@@ -557,6 +559,8 @@ function Workbench() {
             onUpdateObjective={updateObjective}
             onRequestAgent={requestAgent}
             onResolveAgent={resolveAgent}
+            onAddMemo={addMemo}
+            onWithdrawMemo={withdrawMemo}
             tab={panelTab}
             onTabChange={setPanelTab}
             stream={{ events: stream.recentEvents, received, ignored, version: graph.version, lastSeq: stream.lastSeq }}
