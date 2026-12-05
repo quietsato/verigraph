@@ -61,6 +61,15 @@ import {
   saveWorkspaceGroupByProject,
   saveWorkspaceSort,
   type PrefsStorage,
+  PANEL_DOCK_KEY,
+  PANEL_FLOAT_KEY,
+  clampFloatRect,
+  clampPanelHeight,
+  loadFloatRect,
+  loadPanelDock,
+  savePanelDock,
+  saveFloatRect,
+  MIN_PANEL_HEIGHT,
 } from '../panelPrefs';
 
 function memoryStorage(initial: Record<string, string> = {}): PrefsStorage & { data: Record<string, string> } {
@@ -402,5 +411,40 @@ describe('font family', () => {
     expect(fontFamilyValue('sans', '')).toBeNull();
     expect(fontFamilyValue('sans', 'BIZ UDPGothic')).toBe('"BIZ UDPGothic", var(--font-sans-default)');
     expect(fontFamilyValue('mono', "'Fira Code', Menlo")).toBe("'Fira Code', Menlo, var(--font-mono-default)");
+  });
+});
+
+describe('details panel docking', () => {
+  it('defaults to the right and round-trips a valid dock', () => {
+    expect(loadPanelDock(memoryStorage())).toBe('right');
+    expect(loadPanelDock(memoryStorage({ [PANEL_DOCK_KEY]: 'left' }))).toBe('right');
+    expect(loadPanelDock(throwingStorage())).toBe('right');
+    const storage = memoryStorage();
+    expect(savePanelDock('bottom', storage)).toBe(true);
+    expect(loadPanelDock(storage)).toBe('bottom');
+  });
+
+  it('clamps the docked height between the minimum and the viewport', () => {
+    expect(clampPanelHeight(10)).toBe(MIN_PANEL_HEIGHT);
+    expect(clampPanelHeight(5000, 800)).toBe(800 - MIN_CANVAS_REMAINDER * 2);
+  });
+
+  it('keeps a floating panel grabbable inside its area', () => {
+    expect(clampFloatRect({ x: -5000, y: -20, width: 10, height: 10 }, 1000, 700)).toEqual({
+      x: 80 - MIN_RIGHT_WIDTH,
+      y: 0,
+      width: MIN_RIGHT_WIDTH,
+      height: MIN_PANEL_HEIGHT,
+    });
+    expect(clampFloatRect({ x: 5000, y: 5000, width: 400, height: 400 }, 1000, 700)).toMatchObject({ x: 920, y: 660 });
+  });
+
+  it('round-trips the floating rect and ignores garbage', () => {
+    const storage = memoryStorage();
+    expect(loadFloatRect(storage)).toBeNull();
+    saveFloatRect({ x: 10, y: 20, width: 400, height: 500 }, storage);
+    expect(loadFloatRect(storage)).toEqual({ x: 10, y: 20, width: 400, height: 500 });
+    expect(loadFloatRect(memoryStorage({ [PANEL_FLOAT_KEY]: '{"x":"a"}' }))).toBeNull();
+    expect(loadFloatRect(memoryStorage({ [PANEL_FLOAT_KEY]: 'not json' }))).toBeNull();
   });
 });

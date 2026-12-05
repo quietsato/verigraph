@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
 import {
   Check,
   ChevronDown,
@@ -7,7 +7,13 @@ import {
   Link2,
   MousePointerClick,
   Network,
+  AppWindow,
+  PanelBottom,
+  PanelBottomClose,
+  PanelRight,
   PanelRightClose,
+  PanelTop,
+  PanelTopClose,
   FlaskConical,
   Hand,
   MessageSquareReply,
@@ -68,6 +74,7 @@ import { MarkdownSummary } from './MarkdownSummary';
 import { ObjectiveDetails, Objectives } from './ObjectiveEditor';
 import { ReferenceList } from './ReferenceList';
 import { PanelResizeHandle } from './PanelResizeHandle';
+import { PANEL_DOCKS, clampFloatRect, type FloatRect, type PanelDock } from '../layout/panelPrefs';
 import { VerificationDetailSection } from './VerificationDetailSection';
 import { hasVerificationDetail, verificationDetailText } from './verificationDetail';
 
@@ -108,6 +115,14 @@ interface InspectorPanelProps {
   onResize: (width: number, commit: boolean) => void;
   onResetWidth: () => void;
   onCollapse: () => void;
+  dock: PanelDock;
+  onDockChange: (dock: PanelDock) => void;
+  /** Height when docked to the top or bottom. */
+  height: number;
+  onResizeHeight: (height: number, commit: boolean) => void;
+  onResetHeight: () => void;
+  floatRect: FloatRect;
+  onFloatRectChange: (rect: FloatRect, commit: boolean) => void;
   /** Shown as the overview header when nothing is selected. */
   investigationTitle?: string;
   /** Eyebrow above `investigationTitle`. */
@@ -134,6 +149,13 @@ export function InspectorPanel({
   onResize,
   onResetWidth,
   onCollapse,
+  dock,
+  onDockChange,
+  height,
+  onResizeHeight,
+  onResetHeight,
+  floatRect,
+  onFloatRectChange,
   investigationTitle,
   projectName,
 }: InspectorPanelProps) {
@@ -143,18 +165,33 @@ export function InspectorPanel({
   const activeTab: SidePanelTab = stream ? tab : 'details';
   const tabId = (which: SidePanelTab) => `side-panel-tab-${which}`;
   const panelId = (which: SidePanelTab) => `side-panel-${which}`;
+  const floating = dock === 'float';
+  const { asideRef, moveProps } = useFloatingPanel(floating && open, floatRect, onFloatRectChange);
+  const CollapseIcon = DOCK_CLOSE_ICON[dock];
 
   return (
     <aside
+      ref={asideRef}
       id="side-panel"
-      className="side-panel"
+      className={`side-panel dock-${dock}`}
       aria-label={t.inspector.panel}
       hidden={!open}
-      style={{ '--right-panel-width': `${width}px` } as CSSProperties}
+      style={
+        {
+          '--right-panel-width': `${width}px`,
+          '--panel-height': `${height}px`,
+          ...(floating
+            ? { left: floatRect.x, top: floatRect.y, width: floatRect.width, height: floatRect.height }
+            : {}),
+        } as CSSProperties
+      }
     >
-      <PanelResizeHandle width={width} onResize={onResize} onReset={onResetWidth} />
-      {stream && (
-        <div className="panel-tabs-row">
+      {dock === 'right' && <PanelResizeHandle width={width} onResize={onResize} onReset={onResetWidth} />}
+      {(dock === 'top' || dock === 'bottom') && (
+        <PanelResizeHandle side={dock} width={height} onResize={onResizeHeight} onReset={onResetHeight} />
+      )}
+      <div className={`panel-tabs-row ${floating ? 'is-draggable' : ''}`} {...(floating ? moveProps : {})}>
+        {stream ? (
           <div className="panel-tabs" role="tablist" aria-label={t.panel.tabs}>
             {(['details', 'events'] as const).map((which) => (
               <button
@@ -181,19 +218,39 @@ export function InspectorPanel({
               </button>
             ))}
           </div>
-          <button
-            type="button"
-            className="panel-collapse-btn"
-            aria-label={t.layout.closeRightPanel}
-            title={t.layout.closeRightPanel}
-            aria-controls="side-panel"
-            aria-expanded={open}
-            onClick={onCollapse}
-          >
-            <PanelRightClose size={14} strokeWidth={2} />
-          </button>
+        ) : (
+          <div className="panel-tabs-spacer" title={floating ? t.layout.moveFloatingPanel : undefined} />
+        )}
+        <div className="panel-dock-group" role="group" aria-label={t.layout.panelDock}>
+          {PANEL_DOCKS.map((which) => {
+            const Icon = DOCK_ICON[which];
+            return (
+              <button
+                key={which}
+                type="button"
+                className={`panel-dock-btn ${dock === which ? 'is-active' : ''}`}
+                aria-label={t.layout.dock[which]}
+                title={t.layout.dock[which]}
+                aria-pressed={dock === which}
+                onClick={() => onDockChange(which)}
+              >
+                <Icon size={13} strokeWidth={2} />
+              </button>
+            );
+          })}
         </div>
-      )}
+        <button
+          type="button"
+          className="panel-collapse-btn"
+          aria-label={t.layout.closeRightPanel}
+          title={t.layout.closeRightPanel}
+          aria-controls="side-panel"
+          aria-expanded={open}
+          onClick={onCollapse}
+        >
+          <CollapseIcon size={14} strokeWidth={2} />
+        </button>
+      </div>
 
       {activeTab === 'events' && stream ? (
         <div className="panel-body panel-body-events" role="tabpanel" id={panelId('events')} aria-labelledby={tabId('events')}>
@@ -248,6 +305,69 @@ export function InspectorPanel({
       )}
     </aside>
   );
+}
+
+const DOCK_ICON = { right: PanelRight, bottom: PanelBottom, top: PanelTop, float: AppWindow } as const;
+const DOCK_CLOSE_ICON = { right: PanelRightClose, bottom: PanelBottomClose, top: PanelTopClose, float: X } as const;
+
+/**
+ * Moving and resizing the floating panel. Dragging the header row (outside its buttons) moves it within
+ * the canvas area; the size comes from the native `resize: both` grip and is saved when it changes.
+ */
+function useFloatingPanel(active: boolean, rect: FloatRect, onChange: (rect: FloatRect, commit: boolean) => void) {
+  const asideRef = useRef<HTMLElement>(null);
+  const latest = useRef({ rect, onChange });
+  latest.current = { rect, onChange };
+  const drag = useRef<{ pointerId: number; dx: number; dy: number; last: FloatRect } | null>(null);
+
+  useEffect(() => {
+    const el = asideRef.current;
+    if (!active || !el) return;
+    const observer = new ResizeObserver(() => {
+      const { rect: current, onChange: change } = latest.current;
+      const width = el.offsetWidth;
+      const height = el.offsetHeight;
+      if (width === 0 || (width === current.width && height === current.height)) return;
+      change({ ...current, width, height }, true);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [active]);
+
+  const place = (e: PointerEvent<HTMLElement>, current: NonNullable<typeof drag.current>) => {
+    const area = asideRef.current?.parentElement;
+    const next = { ...latest.current.rect, x: e.clientX - current.dx, y: e.clientY - current.dy };
+    return clampFloatRect(next, area?.clientWidth, area?.clientHeight);
+  };
+
+  const end = (e: PointerEvent<HTMLElement>) => {
+    const current = drag.current;
+    if (!current || current.pointerId !== e.pointerId) return;
+    drag.current = null;
+    document.body.classList.remove('is-moving-panel');
+    latest.current.onChange(current.last, true);
+  };
+
+  const moveProps = {
+    onPointerDown: (e: PointerEvent<HTMLElement>) => {
+      if (e.button !== 0 || (e.target as Element).closest('button')) return;
+      e.preventDefault();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      const { x, y } = latest.current.rect;
+      drag.current = { pointerId: e.pointerId, dx: e.clientX - x, dy: e.clientY - y, last: latest.current.rect };
+      document.body.classList.add('is-moving-panel');
+    },
+    onPointerMove: (e: PointerEvent<HTMLElement>) => {
+      const current = drag.current;
+      if (!current || current.pointerId !== e.pointerId) return;
+      current.last = place(e, current);
+      latest.current.onChange(current.last, false);
+    },
+    onPointerUp: end,
+    onPointerCancel: end,
+  };
+
+  return { asideRef, moveProps };
 }
 
 const STATUS_PRIORITY: Record<HypothesisStatus, number> = {
@@ -809,26 +929,29 @@ function NodeDetails({
         {node.kind === 'next_action' && <ProposedFrom graph={graph} edges={incoming} />}
       </header>
 
-      {/*
-        2. How it was verified: queries, logs, tables and screenshots. Agents usually record them on
-        evidence nodes, which the canvas folds into this card, so the attached evidence is spelled out
-        here in full. The node's own section shows whenever it has content, and its empty note only
-        when there is no attached evidence either, so the inspector never lacks verification material.
-      */}
-      {(hasVerificationDetail(node) || attachedEvidence.length === 0) && <VerificationDetailSection node={node} />}
-      {attachedEvidence.length > 0 && <EvidenceDetailsSection items={attachedEvidence} />}
+      {/* A wide panel (docked above or below the canvas) puts these sections in a second column beside the header. */}
+      <div className="inspector-body">
+        {/*
+          2. How it was verified: queries, logs, tables and screenshots. Agents usually record them on
+          evidence nodes, which the canvas folds into this card, so the attached evidence is spelled out
+          here in full. The node's own section shows whenever it has content, and its empty note only
+          when there is no attached evidence either, so the inspector never lacks verification material.
+        */}
+        {(hasVerificationDetail(node) || attachedEvidence.length === 0) && <VerificationDetailSection node={node} />}
+        {attachedEvidence.length > 0 && <EvidenceDetailsSection items={attachedEvidence} />}
 
-      {/* 3. Sources a human can open to verify the summary above */}
-      <Section
-        icon={<Link2 size={12} />}
-        title={node.references?.length ? `${t.inspector.references} (${node.references.length})` : t.inspector.references}
-        className="inspector-references"
-      >
-        <ReferenceList references={node.references} />
-      </Section>
+        {/* 3. Sources a human can open to verify the summary above */}
+        <Section
+          icon={<Link2 size={12} />}
+          title={node.references?.length ? `${t.inspector.references} (${node.references.length})` : t.inspector.references}
+          className="inspector-references"
+        >
+          <ReferenceList references={node.references} />
+        </Section>
 
-      {/* 4. Neighbours not already listed in the header, grouped by relation */}
-      <RelatedNodes graph={graph} node={node} />
+        {/* 4. Neighbours not already listed in the header, grouped by relation */}
+        <RelatedNodes graph={graph} node={node} />
+      </div>
     </div>
   );
 }
