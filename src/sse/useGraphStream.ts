@@ -4,6 +4,7 @@ import { sampleGraph } from '../data/sampleGraph';
 import { GRAPH_EVENT_TYPES, type GraphEvent } from '../domain/events';
 import { applyGraphEvent, createInitialStreamState, type GraphStreamState } from '../domain/graphReducer';
 import type { GraphNode, HypothesisGraph } from '../domain/types';
+import type { HumanAnswer } from '../domain/graphStore';
 import {
   DEFAULT_PLAYBACK_INTERVAL_MS,
   workspacePaths,
@@ -87,6 +88,8 @@ export interface GraphStreamResult {
   backlog: number;
   /** Shows every held-back write at once. */
   flushBacklog: () => void;
+  /** Sends the user's answer to a node's request. Same per-mode routing as `clearNodeStale`. */
+  respondHuman: (nodeId: string, answer: HumanAnswer) => Promise<boolean>;
 }
 
 // ── Reducer wrapper ─────────────────────────────────────────────────────
@@ -103,7 +106,8 @@ type HookAction =
   /** Static mode only: there is no event source, so the local copy is edited in place. */
   | { type: 'renameLocalNode'; nodeId: string; title: string; updatedAt: string }
   | { type: 'clearLocalStale'; nodeId: string }
-  | { type: 'resolveLocalHuman'; nodeId: string };
+  | { type: 'resolveLocalHuman'; nodeId: string }
+  | { type: 'respondLocalHuman'; nodeId: string; answer: HumanAnswer; respondedAt: string };
 
 /** Static mode only: replaces one node of the local copy and bumps its version. */
 function replaceLocalNode(state: HookState, node: GraphNode): HookState {
@@ -135,6 +139,13 @@ function hookReducer(state: HookState, action: HookAction): HookState {
     if (!node?.awaitingHuman) return state;
     const { awaitingHuman: _resolved, ...rest } = node;
     return replaceLocalNode(state, rest as GraphNode);
+  }
+  if (action.type === 'respondLocalHuman') {
+    const node = state.stream.graph.nodes[action.nodeId];
+    if (!node?.awaitingHuman) return state;
+    const { outcome, text, option } = action.answer;
+    const response = { outcome, ...(text ? { text } : {}), ...(option ? { option } : {}), respondedAt: action.respondedAt };
+    return replaceLocalNode(state, { ...node, awaitingHuman: { ...node.awaitingHuman, response } } as GraphNode);
   }
   const stream = applyGraphEvent(state.stream, action.event);
   return {
@@ -601,6 +612,38 @@ export function useGraphStream(
     [mode, projectId, investigationId],
   );
 
+  const respondHuman = useCallback(
+    async (nodeId: string, answer: HumanAnswer): Promise<boolean> => {
+      if (mode === 'live') {
+        if (!projectId || !investigationId) return false;
+        const issuedFor = targetKeyRef.current;
+        try {
+          await postJson(workspacePaths.graphNodeRespondHuman(projectId, investigationId, nodeId), answer);
+          if (targetKeyRef.current === issuedFor) setError(null);
+          return true;
+        } catch (e) {
+          if (targetKeyRef.current === issuedFor) setError(errorMessage(e));
+          return false;
+        }
+      }
+      if (mode === 'mock') {
+        const mock = mockRef.current;
+        if (!mock) return false;
+        try {
+          mock.controller.agent.respondHuman(nodeId, answer);
+          setError(null);
+          return true;
+        } catch (e) {
+          setError(errorMessage(e));
+          return false;
+        }
+      }
+      dispatch({ type: 'respondLocalHuman', nodeId, answer, respondedAt: new Date().toISOString() });
+      return true;
+    },
+    [mode, projectId, investigationId],
+  );
+
   return {
     graph: state.stream.graph,
     stream: state.stream,
@@ -617,5 +660,6 @@ export function useGraphStream(
     resolveHuman,
     backlog,
     flushBacklog,
+    respondHuman,
   };
 }

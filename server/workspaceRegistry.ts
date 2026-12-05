@@ -601,7 +601,7 @@ export class WorkspaceRegistry {
       let awaitingHumanCount = 0;
       for (const node of nodes) {
         if (node.kind === 'hypothesis') hypothesisStatuses[node.status]++;
-        if (node.awaitingHuman) awaitingHumanCount++;
+        if (node.awaitingHuman && !node.awaitingHuman.response) awaitingHumanCount++;
       }
       return {
         ...runtime.meta,

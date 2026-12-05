@@ -76,6 +76,14 @@ const ROUTES: Route[] = [
   },
   {
     method: 'POST',
+    pattern: /^\/nodes\/([^/]+)\/respond-human$/,
+    operation: 'verigraph_respond_human',
+    status: 200,
+    input: ([id], body) => ({ ...body, id }),
+    nodeInPath: true,
+  },
+  {
+    method: 'POST',
     pattern: /^\/nodes\/([^/]+)\/resolve-human$/,
     operation: 'verigraph_resolve_human',
     status: 200,

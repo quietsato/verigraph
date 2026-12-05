@@ -94,6 +94,9 @@ export const workspacePaths = {
   /** `POST` target acknowledging that a stale node still holds after an upstream premise change. */
   graphNodeClearStale: (projectId: string, investigationId: string, nodeId: string): string =>
     `${workspacePaths.graphNode(projectId, investigationId, nodeId)}/clear-stale`,
+  /** `POST` target carrying the human's answer to the node's request. */
+  graphNodeRespondHuman: (projectId: string, investigationId: string, nodeId: string): string =>
+    `${workspacePaths.graphNode(projectId, investigationId, nodeId)}/respond-human`,
   /** `POST` target recording that the human did what the node was waiting for. */
   graphNodeResolveHuman: (projectId: string, investigationId: string, nodeId: string): string =>
     `${workspacePaths.graphNode(projectId, investigationId, nodeId)}/resolve-human`,

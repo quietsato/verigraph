@@ -1,5 +1,5 @@
 import { DagValidationError } from '../domain/dagValidator';
-import type { GraphMutation, GraphStore, MutationOptions, NodePatch } from '../domain/graphStore';
+import type { GraphMutation, GraphStore, HumanAnswer, MutationOptions, NodePatch } from '../domain/graphStore';
 import type {
   ConclusionNode,
   ConclusionPolarity,
@@ -330,8 +330,12 @@ export class InvestigationAgent {
     return this.#store.clearNodeStale(nodeId, this.#options(options)) ?? this.#store.getNode(nodeId)!;
   }
 
-  requestHuman(nodeId: string, ask: string, options?: AgentCallOptions): GraphNode {
-    return this.#store.requestHuman(nodeId, ask, this.#options(options));
+  requestHuman(nodeId: string, ask: string, choices?: readonly string[], options?: AgentCallOptions): GraphNode {
+    return this.#store.requestHuman(nodeId, ask, choices, this.#options(options));
+  }
+
+  respondHuman(nodeId: string, answer: HumanAnswer, options?: AgentCallOptions): GraphNode {
+    return this.#store.respondHuman(nodeId, answer, this.#options(options));
   }
 
   resolveHuman(nodeId: string, options?: AgentCallOptions): GraphNode {

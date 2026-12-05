@@ -83,7 +83,7 @@ export type InvestigationSummary = InvestigationMeta & {
   graphVersion: number;
   /** Hypothesis counts grouped by status, used for project-level status proportion bars. */
   hypothesisStatuses?: Readonly<Record<HypothesisStatus, number>>;
-  /** Nodes of any kind flagged `awaitingHuman`. */
+  /** Nodes of any kind waiting on a human who has not answered yet. */
   awaitingHumanCount?: number;
   activeSessions: readonly SessionPresence[];
   /** True when the investigation is backed by the scripted demo scenario. */

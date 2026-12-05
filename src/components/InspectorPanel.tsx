@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   Check,
   ChevronDown,
@@ -10,6 +10,7 @@ import {
   PanelRightClose,
   FlaskConical,
   Hand,
+  MessageSquareReply,
   Pencil,
   RefreshCw,
   Target,
@@ -19,6 +20,9 @@ import {
   HYPOTHESIS_STATUSES,
   NODE_KINDS,
   type AwaitingHumanInfo,
+  type HumanResponse,
+  isAwaitingHuman,
+  isHumanAnswered,
   isConclusion,
   isNegativeConclusion,
   isNextAction,
@@ -39,7 +43,9 @@ import {
 import type { GraphEvent } from '../domain/events';
 import { resumeCommand, type ActorMeta } from '../domain/workspace';
 import { actorLabel, computeEvidenceCounts, evidenceCountsOf, type EvidenceCounts, type GraphStats } from '../graph/filter';
-import { ActionStatusBadge, EvidenceCountPills, SeverityBadge, StatusBadge } from './DagNode';
+import { ActionStatusBadge, AwaitingHumanPill, EvidenceCountPills, SeverityBadge, StatusBadge } from './DagNode';
+import type { HumanAnswer } from '../domain/graphStore';
+import type { Messages } from '../i18n/messages';
 import { EventLog } from './EventLog';
 import { InlineRenameForm } from './InlineRenameForm';
 import { useI18n } from '../i18n/I18nContext';
@@ -85,6 +91,8 @@ interface InspectorPanelProps {
   onRenameNode?: (nodeId: string, title: string) => Promise<boolean>;
   /** Clears a node's `awaitingHuman` flag; omit to hide the button. */
   onResolveHuman?: (nodeId: string) => Promise<boolean>;
+  /** Sends the user's answer to a node's request; omit to make the banner read-only. */
+  onRespondHuman?: (nodeId: string, answer: HumanAnswer) => Promise<boolean>;
   tab: SidePanelTab;
   onTabChange: (tab: SidePanelTab) => void;
   stream: EventStreamInfo | null;
@@ -109,6 +117,7 @@ export function InspectorPanel({
   onSelect,
   onRenameNode,
   onResolveHuman,
+  onRespondHuman,
   tab,
   onTabChange,
   stream,
@@ -205,12 +214,14 @@ export function InspectorPanel({
               onSelect={onSelect}
               {...(onRenameNode ? { onRename: onRenameNode } : {})}
               {...(onResolveHuman ? { onResolveHuman } : {})}
+              {...(onRespondHuman ? { onRespondHuman } : {})}
             />
           ) : (
             <>
               {investigationTitle && <OverviewHeader title={investigationTitle} projectName={projectName} />}
               <StatsStrip stats={stats} />
               <AwaitingHumanList nodes={listAwaitingHumanNodes(graph)} visibleIds={visibleIds} />
+              <AwaitingHumanList nodes={listAnsweredNodes(graph)} visibleIds={visibleIds} answered />
               <NeedsReview nodes={listStaleNodes(graph)} visibleIds={visibleIds} />
               <KeyTakeaways kind="conclusion" nodes={listConclusions(graph)} visibleIds={visibleIds} />
               <KeyTakeaways kind="next_action" nodes={listNextActions(graph)} visibleIds={visibleIds} />
@@ -351,8 +362,23 @@ export function listStaleNodes(graph: HypothesisGraph): GraphNode[] {
 /** Nodes that cannot progress until the user acts, oldest request first. */
 export function listAwaitingHumanNodes(graph: HypothesisGraph): GraphNode[] {
   return Object.values(graph.nodes)
-    .filter((node) => node.awaitingHuman !== undefined)
+    .filter(isAwaitingHuman)
     .sort((a, b) => a.awaitingHuman!.requestedAt.localeCompare(b.awaitingHuman!.requestedAt) || byNumericId(a, b));
+}
+
+/** Nodes the user answered that the agent has yet to act on, oldest answer first. */
+export function listAnsweredNodes(graph: HypothesisGraph): GraphNode[] {
+  return Object.values(graph.nodes)
+    .filter(isHumanAnswered)
+    .sort(
+      (a, b) =>
+        a.awaitingHuman!.response!.respondedAt.localeCompare(b.awaitingHuman!.response!.respondedAt) || byNumericId(a, b),
+    );
+}
+
+/** One-line gist of an answer for lists: outcome, picked option, then the text. */
+function answerGist(response: HumanResponse, t: Messages): string {
+  return [t.awaitingHuman.outcome[response.outcome], response.option, response.text].filter(Boolean).join(' · ');
 }
 
 type TakeawayKind = 'conclusion' | 'next_action';
@@ -497,16 +523,29 @@ function StatsStrip({ stats }: { stats: GraphStats }) {
   );
 }
 
-/** Nodes waiting on the user, at the very top of the overview with what each one asks. */
-function AwaitingHumanList({ nodes, visibleIds }: { nodes: readonly GraphNode[]; visibleIds: ReadonlySet<string> }) {
+/**
+ * Nodes waiting on the user, at the very top of the overview with what each
+ * one asks; with `answered`, the ones the user already answered, with the
+ * answer, until the agent acts on them.
+ */
+function AwaitingHumanList({
+  nodes,
+  visibleIds,
+  answered = false,
+}: {
+  nodes: readonly GraphNode[];
+  visibleIds: ReadonlySet<string>;
+  answered?: boolean;
+}) {
   const { t } = useI18n();
   const { jumpTo } = useNodeRefs();
   if (nodes.length === 0) return null;
+  const title = answered ? t.awaitingHuman.answeredSectionTitle : t.awaitingHuman.sectionTitle;
   return (
-    <section className="needs-review awaiting-human" aria-label={t.awaitingHuman.sectionTitle}>
+    <section className={`needs-review ${answered ? 'answered-human' : 'awaiting-human'}`} aria-label={title}>
       <h3 className="panel-eyebrow">
-        <Hand size={11} />
-        {t.awaitingHuman.sectionTitle}
+        {answered ? <MessageSquareReply size={11} /> : <Hand size={11} />}
+        {title}
         <span className="needs-review-count">{nodes.length}</span>
       </h3>
       <ol className="needs-review-list">
@@ -516,7 +555,11 @@ function AwaitingHumanList({ nodes, visibleIds }: { nodes: readonly GraphNode[];
             <button type="button" className="needs-review-title" title={node.title} onClick={() => jumpTo(node.id)}>
               {node.title}
             </button>
-            <MarkdownSummary text={node.awaitingHuman!.ask} variant="compact" className="awaiting-ask" />
+            <MarkdownSummary
+              text={answered ? answerGist(node.awaitingHuman!.response!, t) : node.awaitingHuman!.ask}
+              variant="compact"
+              className="awaiting-ask"
+            />
           </li>
         ))}
       </ol>
@@ -624,9 +667,10 @@ interface NodeDetailsProps {
   onSelect: (id: string | null) => void;
   onRename?: (nodeId: string, title: string) => Promise<boolean>;
   onResolveHuman?: (nodeId: string) => Promise<boolean>;
+  onRespondHuman?: (nodeId: string, answer: HumanAnswer) => Promise<boolean>;
 }
 
-function NodeDetails({ graph, node, hidden, onSelect, onRename, onResolveHuman }: NodeDetailsProps) {
+function NodeDetails({ graph, node, hidden, onSelect, onRename, onResolveHuman, onRespondHuman }: NodeDetailsProps) {
   const { t } = useI18n();
   const Icon = nodeIcon(node);
   const allEdges = Object.values(graph.edges);
@@ -654,12 +698,7 @@ function NodeDetails({ graph, node, hidden, onSelect, onRename, onResolveHuman }
             {nodeKindLabel(node, t)}
           </span>
           <NodeRefTag id={node.id} variant="pill" placement="left" className="inspector-id" />
-          {node.awaitingHuman && (
-            <span className="awaiting-pill" title={node.awaitingHuman.ask}>
-              <Hand size={10} strokeWidth={2.5} aria-hidden />
-              {t.awaitingHuman.badge}
-            </span>
-          )}
+          {node.awaitingHuman && <AwaitingHumanPill awaiting={node.awaitingHuman} />}
           {node.stale && (
             <span className="stale-pill" title={t.stale.fromNodes(node.stale.fromNodeIds.join(', '))}>
               <RefreshCw size={10} strokeWidth={2.5} aria-hidden />
@@ -687,8 +726,10 @@ function NodeDetails({ graph, node, hidden, onSelect, onRename, onResolveHuman }
 
         {node.awaitingHuman && (
           <AwaitingHumanBanner
+            key={node.awaitingHuman.requestedAt}
             awaiting={node.awaitingHuman}
             {...(onResolveHuman ? { onResolve: () => onResolveHuman(node.id) } : {})}
+            {...(onRespondHuman ? { onRespond: (answer: HumanAnswer) => onRespondHuman(node.id, answer) } : {})}
           />
         )}
         {node.stale && <StaleBanner stale={node.stale} />}
@@ -968,41 +1009,124 @@ function Section({
   );
 }
 
-/** What the user is asked to do, who asked, and a button to record it as done. */
-function AwaitingHumanBanner({ awaiting, onResolve }: { awaiting: AwaitingHumanInfo; onResolve?: () => Promise<boolean> }) {
+/**
+ * The request on a node. On the user's turn: what is asked, the offered
+ * choices, a free-text answer and the answer / decline buttons. Once
+ * answered: the answer, until the agent acts on it and clears the flag.
+ */
+function AwaitingHumanBanner({
+  awaiting,
+  onResolve,
+  onRespond,
+}: {
+  awaiting: AwaitingHumanInfo;
+  onResolve?: () => Promise<boolean>;
+  onRespond?: (answer: HumanAnswer) => Promise<boolean>;
+}) {
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
+  const [option, setOption] = useState<string | null>(null);
+  const radioName = useId();
+  const [text, setText] = useState('');
+  const run = (action: () => Promise<boolean>) => {
+    setBusy(true);
+    void action().finally(() => setBusy(false));
+  };
+  const answer = (outcome: HumanAnswer['outcome']): HumanAnswer => ({
+    outcome,
+    ...(text.trim() ? { text: text.trim() } : {}),
+    ...(outcome === 'respond' && option !== null ? { option } : {}),
+  });
+  const { response } = awaiting;
+
   return (
-    <div className="awaiting-banner" role="status">
+    <div className={`awaiting-banner${response ? ' is-answered' : ''}`} role="status">
       <div className="stale-banner-head">
-        <Hand size={12} strokeWidth={2.5} aria-hidden />
-        <span className="stale-banner-title">{t.awaitingHuman.bannerTitle}</span>
+        {response ? <MessageSquareReply size={12} strokeWidth={2.5} aria-hidden /> : <Hand size={12} strokeWidth={2.5} aria-hidden />}
+        <span className="stale-banner-title">{response ? t.awaitingHuman.answeredBannerTitle : t.awaitingHuman.bannerTitle}</span>
         <span className="dag-node-spacer" />
         <time className="inspector-time" dateTime={awaiting.requestedAt}>
           {formatTime(awaiting.requestedAt)}
         </time>
       </div>
       <MarkdownSummary text={awaiting.ask} placement="left" className="awaiting-ask-text" />
-      <div className="awaiting-banner-foot">
-        {awaiting.requestedBy && (
-          <span className="awaiting-by">{t.awaitingHuman.requestedBy(actorLabel(awaiting.requestedBy))}</span>
-        )}
-        <span className="dag-node-spacer" />
-        {onResolve && (
-          <button
-            type="button"
-            className="awaiting-resolve"
-            disabled={busy}
-            onClick={() => {
-              setBusy(true);
-              void onResolve().finally(() => setBusy(false));
+      {awaiting.requestedBy && (
+        <span className="awaiting-by">{t.awaitingHuman.requestedBy(actorLabel(awaiting.requestedBy))}</span>
+      )}
+
+      {response ? (
+        <div className={`awaiting-answer outcome-${response.outcome}`}>
+          <div className="awaiting-answer-head">
+            <span className="awaiting-outcome">{t.awaitingHuman.outcome[response.outcome]}</span>
+            {response.option && <span className="awaiting-option is-picked">{response.option}</span>}
+            <span className="dag-node-spacer" />
+            {response.respondedBy && (
+              <span className="awaiting-by">{t.awaitingHuman.respondedBy(actorLabel(response.respondedBy))}</span>
+            )}
+          </div>
+          {response.text && <MarkdownSummary text={response.text} placement="left" className="awaiting-answer-text" />}
+          <div className="awaiting-banner-foot">
+            <span className="awaiting-by">{t.awaitingHuman.answeredHint}</span>
+            <span className="dag-node-spacer" />
+            {onResolve && (
+              <button type="button" className="awaiting-secondary" disabled={busy} onClick={() => run(onResolve)}>
+                {t.awaitingHuman.clear}
+              </button>
+            )}
+          </div>
+        </div>
+      ) : (
+        onRespond && (
+          <form
+            className="awaiting-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              run(() => onRespond(answer('respond')));
             }}
           >
-            <Check size={12} aria-hidden />
-            {t.awaitingHuman.resolve}
-          </button>
-        )}
-      </div>
+            {awaiting.options && (
+              // Native radios: arrow keys move between choices, and the last row lets the user answer in text only.
+              <fieldset className="awaiting-options">
+                <legend className="visually-hidden">{t.awaitingHuman.answerLabel}</legend>
+                {[...awaiting.options, null].map((choice) => (
+                  <label key={choice ?? ''} className={`awaiting-option-row${choice === null ? ' is-none' : ''}`}>
+                    <input
+                      type="radio"
+                      name={radioName}
+                      checked={option === choice}
+                      onChange={() => setOption(choice)}
+                    />
+                    <span>{choice ?? t.awaitingHuman.noOption}</span>
+                  </label>
+                ))}
+              </fieldset>
+            )}
+            <textarea
+              className="awaiting-text"
+              aria-label={t.awaitingHuman.answerLabel}
+              placeholder={t.awaitingHuman.answerPlaceholder}
+              rows={3}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+            />
+            <div className="awaiting-banner-foot">
+              <button
+                type="button"
+                className="awaiting-secondary"
+                disabled={busy}
+                onClick={() => run(() => onRespond(answer('decline')))}
+              >
+                {t.awaitingHuman.decline}
+              </button>
+              <span className="dag-node-spacer" />
+              <button type="submit" className="awaiting-resolve" disabled={busy}>
+                <Check size={12} aria-hidden />
+                {t.awaitingHuman.respond}
+              </button>
+            </div>
+          </form>
+        )
+      )}
     </div>
   );
 }

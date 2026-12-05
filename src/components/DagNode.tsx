@@ -1,11 +1,13 @@
 import { createContext, memo, useContext, type MouseEvent } from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
-import { Hand, RefreshCw } from 'lucide-react';
+import { Hand, MessageSquareReply, RefreshCw } from 'lucide-react';
 import type { NodeChangeKind } from '../graph/followLatest';
 import {
+  isAwaitingHuman,
   isNegativeConclusion,
   isRiskHypothesis,
   nextActionStatus,
+  type AwaitingHumanInfo,
   type GraphNode,
   type HypothesisNode,
   type NextActionStatus,
@@ -197,11 +199,23 @@ function OutdatedPill({ stale }: { stale: NodeStaleInfo }) {
   );
 }
 
-/** Compact top-right pill: the node cannot progress until a human acts. */
-function AwaitingHumanPill({ ask }: { ask: string }) {
+/**
+ * Compact pill for a node flagged `awaitingHuman`: solid orange while it is
+ * the human's turn, a quiet outline once they answered and the agent has yet
+ * to act on it.
+ */
+export function AwaitingHumanPill({ awaiting }: { awaiting: AwaitingHumanInfo }) {
   const { t } = useI18n();
+  if (awaiting.response) {
+    return (
+      <span className="answered-pill" title={awaiting.response.text ?? awaiting.response.option ?? awaiting.ask}>
+        <MessageSquareReply size={10} strokeWidth={2.5} aria-hidden />
+        {t.awaitingHuman.answeredBadge}
+      </span>
+    );
+  }
   return (
-    <span className="awaiting-pill" title={ask}>
+    <span className="awaiting-pill" title={awaiting.ask}>
       <Hand size={10} strokeWidth={2.5} aria-hidden />
       {t.awaitingHuman.badge}
     </span>
@@ -232,7 +246,7 @@ function DagNodeComponent({ data, selected }: NodeProps<DagFlowNode>) {
     hostsActive ? 'hosts-active-evidence' : '',
     attached && attached.length > 0 ? 'has-attached' : '',
     node.stale ? 'is-stale' : '',
-    node.awaitingHuman ? 'is-awaiting-human' : '',
+    isAwaitingHuman(node) ? 'is-awaiting-human' : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -265,7 +279,7 @@ function DagNodeComponent({ data, selected }: NodeProps<DagFlowNode>) {
         </span>
         <span className="dag-node-id">{node.id}</span>
         <span className="dag-node-spacer" />
-        {node.awaitingHuman && <AwaitingHumanPill ask={node.awaitingHuman.ask} />}
+        {node.awaitingHuman && <AwaitingHumanPill awaiting={node.awaitingHuman} />}
         {node.stale && <OutdatedPill stale={node.stale} />}
         {node.kind === 'symptom' && node.severity && <SeverityBadge severity={node.severity} />}
         {node.kind === 'hypothesis' && <StatusBadge status={node.status} risk={isRiskHypothesis(node)} />}

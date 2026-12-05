@@ -75,10 +75,33 @@ export interface BaseNode {
 export interface AwaitingHumanInfo {
   /** What the human should do, as Markdown. */
   ask: string;
+  /** Choices the asker offers; the human may still answer in free text. */
+  options?: readonly string[];
   /** ISO-8601 timestamp when the request was made. */
   requestedAt: Timestamp;
   /** Session that asked, when the write was attributed. */
   requestedBy?: ActorMeta;
+  /**
+   * The human's answer. Present once they answered or declined: the turn is
+   * then back with the agent, which records what it learned and clears the
+   * flag with `resolveHuman`.
+   */
+  response?: HumanResponse;
+}
+
+/** `respond`: the human did or answered what was asked. `decline`: they will not. */
+export type HumanResponseOutcome = 'respond' | 'decline';
+
+export const HUMAN_RESPONSE_OUTCOMES: readonly HumanResponseOutcome[] = ['respond', 'decline'];
+
+export interface HumanResponse {
+  outcome: HumanResponseOutcome;
+  /** Free-text answer or reason, as Markdown. */
+  text?: string;
+  /** One of the request's `options`, when the human picked one. */
+  option?: string;
+  respondedAt: Timestamp;
+  respondedBy?: ActorMeta;
 }
 
 /** Kind of upstream change that marked a node stale. */
@@ -244,9 +267,14 @@ export function isNodeStale(node: GraphNode | undefined): boolean {
   return node?.stale !== undefined;
 }
 
-/** True while the node waits for a human to act on its `awaitingHuman.ask`. */
+/** True while it is the human's turn: the node is flagged and nobody has answered yet. */
 export function isAwaitingHuman(node: GraphNode | undefined): boolean {
-  return node?.awaitingHuman !== undefined;
+  return node?.awaitingHuman !== undefined && node.awaitingHuman.response === undefined;
+}
+
+/** True once the human answered and the agent has yet to pick the answer up. */
+export function isHumanAnswered(node: GraphNode | undefined): boolean {
+  return node?.awaitingHuman?.response !== undefined;
 }
 
 /** A hypothesis whose verdict is settled, i.e. no longer pending or investigating. */
