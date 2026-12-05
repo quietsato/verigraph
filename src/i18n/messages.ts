@@ -370,6 +370,7 @@ export interface Messages {
     answeredBadge: string;
     answeredSectionTitle: string;
     answerLabel: string;
+    noOption: string;
     answerPlaceholder: string;
     respond: string;
     decline: string;
@@ -786,6 +787,7 @@ const en: Messages = {
     answeredBadge: 'Answered',
     answeredSectionTitle: 'Answered · agent to act',
     answerLabel: 'Your answer',
+    noOption: 'None of these (answer in text only)',
     answerPlaceholder: 'Answer or reason (Markdown, optional)',
     respond: 'Send answer',
     decline: 'Decline',
@@ -1189,6 +1191,7 @@ const ja: Messages = {
     answeredBadge: '回答済み',
     answeredSectionTitle: '回答済み・エージェントの番',
     answerLabel: 'あなたの回答',
+    noOption: 'どれも選ばない (自由記述だけで答える)',
     answerPlaceholder: '回答や理由 (Markdown、省略可)',
     respond: '回答する',
     decline: '断る',

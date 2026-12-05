@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   Check,
   ChevronDown,
@@ -1026,6 +1026,7 @@ function AwaitingHumanBanner({
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const [option, setOption] = useState<string | null>(null);
+  const radioName = useId();
   const [text, setText] = useState('');
   const run = (action: () => Promise<boolean>) => {
     setBusy(true);
@@ -1084,19 +1085,21 @@ function AwaitingHumanBanner({
             }}
           >
             {awaiting.options && (
-              <div className="awaiting-options" role="group" aria-label={t.awaitingHuman.answerLabel}>
-                {awaiting.options.map((choice) => (
-                  <button
-                    key={choice}
-                    type="button"
-                    className={`awaiting-option${option === choice ? ' is-picked' : ''}`}
-                    aria-pressed={option === choice}
-                    onClick={() => setOption(option === choice ? null : choice)}
-                  >
-                    {choice}
-                  </button>
+              // Native radios: arrow keys move between choices, and the last row lets the user answer in text only.
+              <fieldset className="awaiting-options">
+                <legend className="visually-hidden">{t.awaitingHuman.answerLabel}</legend>
+                {[...awaiting.options, null].map((choice) => (
+                  <label key={choice ?? ''} className={`awaiting-option-row${choice === null ? ' is-none' : ''}`}>
+                    <input
+                      type="radio"
+                      name={radioName}
+                      checked={option === choice}
+                      onChange={() => setOption(choice)}
+                    />
+                    <span>{choice ?? t.awaitingHuman.noOption}</span>
+                  </label>
                 ))}
-              </div>
+              </fieldset>
             )}
             <textarea
               className="awaiting-text"

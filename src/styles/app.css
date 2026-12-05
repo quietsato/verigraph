@@ -6920,31 +6920,65 @@ body.is-resizing-panel .ws-sidebar {
   gap: 8px;
 }
 
+/* Choices as a full-width list: long choices wrap inside their row instead of breaking the layout. */
 .awaiting-options {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
-.awaiting-option {
-  padding: 3px 10px;
-  font: inherit;
-  font-size: 0.8125rem;
+.awaiting-option-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 10px;
+  font-size: 0.875rem;
+  line-height: 1.45;
   color: var(--text-1);
   background: var(--bg-raised);
   border: 1px solid var(--line-control);
-  border-radius: 999px;
+  border-radius: var(--radius);
   cursor: pointer;
 }
 
-.awaiting-option:hover {
+.awaiting-option-row:hover {
   border-color: var(--sig-human);
 }
 
-.awaiting-option.is-picked {
+.awaiting-option-row:has(input:checked) {
+  color: var(--text-0);
+  background: color-mix(in srgb, var(--sig-human) 14%, var(--bg-raised));
+  border-color: var(--sig-human);
+}
+
+.awaiting-option-row:has(input:focus-visible) {
+  outline: 2px solid var(--line-focus);
+  outline-offset: 2px;
+}
+
+.awaiting-option-row input {
+  margin: 0;
+  accent-color: var(--sig-human);
+}
+
+.awaiting-option-row.is-none {
+  color: var(--text-2);
+  background: transparent;
+  border-style: dashed;
+}
+
+/* The picked choice shown in an answered banner. */
+.awaiting-option {
+  padding: 1px 8px;
+  font-size: 0.8125rem;
   color: var(--sig-human-ink);
   background: var(--sig-human);
-  border-color: var(--sig-human);
+  border-radius: 999px;
 }
 
 .awaiting-text {
@@ -6961,7 +6995,6 @@ body.is-resizing-panel .ws-sidebar {
 }
 
 .awaiting-text:focus-visible,
-.awaiting-option:focus-visible,
 .awaiting-secondary:focus-visible {
   outline: 2px solid var(--line-focus);
   outline-offset: 2px;
