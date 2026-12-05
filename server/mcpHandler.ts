@@ -1,17 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { ActorMeta, ClientResume } from '../src/domain/workspace.ts';
-import { Server } from '@modelcontextprotocol/sdk/server/index.js';
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import {
-  CallToolRequestSchema,
-  ErrorCode,
-  ListToolsRequestSchema,
-  McpError,
-  isInitializeRequest,
-  type CallToolResult,
-  type RequestInfo,
-} from '@modelcontextprotocol/sdk/types.js';
+import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
+import { ProtocolError, ProtocolErrorCode, Server, isInitializeRequest, type CallToolResult, type Tool } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { createClaudeToolUses, resumeFromMeta, type ClaudeToolUses } from './clientResume.ts';
 import {
@@ -179,7 +170,8 @@ type WorkspaceToolName = (typeof WORKSPACE_TOOLS)[number]['name'];
 export const MCP_TOOLS = [...GRAPH_TOOLS, ...WORKSPACE_TOOLS].map(({ name, description, schema, annotations }) => ({
   name,
   description,
-  inputSchema: toJsonSchema(schema),
+  // zod emits `type: 'object'` for these object schemas; its JSON Schema type just does not say so.
+  inputSchema: toJsonSchema(schema) as Tool['inputSchema'],
   annotations,
 }));
 
@@ -217,13 +209,10 @@ interface RequestScope {
   target: TargetSelector;
 }
 
-function readScope(info: RequestInfo | undefined, mcpSessionId: string | undefined): RequestScope {
-  const header = (name: string) => {
-    const raw = info?.headers[name];
-    const value = (Array.isArray(raw) ? raw[0] : raw)?.trim();
-    return value ? value : undefined;
-  };
-  const query = (name: string) => info?.url?.searchParams.get(name)?.trim() || undefined;
+function readScope(req: Request | undefined, mcpSessionId: string | undefined): RequestScope {
+  const header = (name: string) => req?.headers.get(name)?.trim() || undefined;
+  const url = req ? new URL(req.url) : undefined;
+  const query = (name: string) => url?.searchParams.get(name)?.trim() || undefined;
   const explicitSessionId = header('x-verigraph-session') ?? query('session');
   const actorHeader = header('x-verigraph-actor');
   const actorLabel = actorHeader !== undefined ? decodeHeaderText(actorHeader) : query('actor');
@@ -265,7 +254,7 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
   /** Insertion order doubles as LRU order. */
   const sessions = new Map<string, McpSession>();
   /** SDK transports of initialized MCP sessions, by `Mcp-Session-Id`. */
-  const transports = new Map<string, StreamableHTTPServerTransport>();
+  const transports = new Map<string, NodeStreamableHTTPServerTransport>();
 
   const forgetSession = (sessionId: string) => {
     sessions.delete(sessionId);
@@ -372,7 +361,7 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
     const found = typeof name === 'string' ? findOperation(name) : undefined;
     const graphOperation = found?.mcp === false ? undefined : found;
     if (!workspaceTool && !graphOperation) {
-      throw new McpError(ErrorCode.InvalidParams, `Unknown tool: ${String(name)}`);
+      throw new ProtocolError(ProtocolErrorCode.InvalidParams, `Unknown tool: ${String(name)}`);
     }
     const args = rawArgs ?? {};
     try {
@@ -399,20 +388,20 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
   /** An SDK server with the tools. The SDK binds each server to one transport, so every session gets its own. */
   const createServer = (): Server => {
     const server = new Server(SERVER_INFO, { capabilities: { tools: { listChanged: false } }, instructions: INSTRUCTIONS });
-    server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: MCP_TOOLS }));
-    server.setRequestHandler(CallToolRequestSchema, (request, extra) => {
+    server.setRequestHandler('tools/list', () => ({ tools: MCP_TOOLS }));
+    server.setRequestHandler('tools/call', (request, ctx) => {
       try {
-        return callTool(readScope(extra.requestInfo, extra.sessionId), request.params);
+        return callTool(readScope(ctx.http?.req, ctx.sessionId), request.params);
       } catch (error) {
-        if (!(error instanceof McpError)) log(`MCP tools/call ${request.params.name} failed: ${error instanceof Error ? error.message : String(error)}`);
+        if (!(error instanceof ProtocolError)) log(`MCP tools/call ${request.params.name} failed: ${error instanceof Error ? error.message : String(error)}`);
         throw error;
       }
     });
     return server;
   };
 
-  const openSession = async (clientName: string | undefined): Promise<StreamableHTTPServerTransport> => {
-    const transport: StreamableHTTPServerTransport = new StreamableHTTPServerTransport({
+  const openSession = async (clientName: string | undefined): Promise<NodeStreamableHTTPServerTransport> => {
+    const transport: NodeStreamableHTTPServerTransport = new NodeStreamableHTTPServerTransport({
       sessionIdGenerator: randomUUID,
       enableJsonResponse: true,
       onsessioninitialized: (sessionId) => {
@@ -477,7 +466,7 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
     }
     // No session (one-off scripts, hooks): a stateless transport serves just this request.
     const server = createServer();
-    const oneOff = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+    const oneOff = new NodeStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on('close', () => void server.close());
     await server.connect(oneOff);
     await oneOff.handleRequest(req, res, parsed);
