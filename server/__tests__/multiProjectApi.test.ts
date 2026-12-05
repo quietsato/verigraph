@@ -447,7 +447,7 @@ describe('multi-session collaboration over MCP', () => {
     }
     expect(byName.get('verigraph_reset_graph')!.properties.force).toMatchObject({ type: 'boolean' });
     expect(byName.get('verigraph_open_investigation')!.required).toEqual(['projectId']);
-    expect(byName.get('verigraph_add_hypothesis')!.properties.confidence.description).toMatch(/leave it out/i);
+    expect(byName.get('verigraph_add_hypothesis')!.properties.confidence.description).toBe('Confidence score (0-100).');
   });
 
   it('accepts a client-chosen Mcp-Session-Id and adopts unknown ones', async () => {

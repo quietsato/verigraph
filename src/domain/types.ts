@@ -50,12 +50,11 @@ export interface BaseNode {
   /**
    * Verification details as Markdown: queries and log excerpts in fenced
    * code blocks, tables, and `![alt](url)` screenshots or diagrams.
-   * Supersedes `query` / `snippet`, which remain for older nodes.
    */
   detail?: string;
-  /** Legacy: query used to gather/verify this node (PromQL, SQL, LogQL, ...). Prefer `detail`. */
+  /** Query used to gather/verify this node (PromQL, SQL, LogQL, ...). */
   query?: string;
-  /** Legacy: raw output excerpt (log lines, metric samples, ...). Prefer `detail`. */
+  /** Raw output excerpt (log lines, metric samples, ...). */
   snippet?: string;
   /** Primary sources a human can open to verify this node. */
   references?: readonly NodeReference[];
@@ -217,7 +216,7 @@ export function isNextAction(node: GraphNode): node is NextActionNode {
   return node.kind === 'next_action';
 }
 
-/** Effective status of a next action (`'pending'` when omitted on older nodes). */
+/** Effective status of a next action (`'pending'` when omitted). */
 export function nextActionStatus(node: NextActionNode): NextActionStatus {
   return node.status ?? 'pending';
 }

@@ -147,8 +147,8 @@ const FIELDS = {
   title: str('Node title.', 1),
   summary: str('Node summary.'),
   detail: str('Markdown detail.'),
-  query: str('Legacy; use detail.'),
-  snippet: str('Legacy; use detail.'),
+  query: str('Verification query.'),
+  snippet: str('Raw output excerpt.'),
   severity: { type: 'string', enum: SEVERITIES, description: 'Impact.' } satisfies JsonSchema,
   source: str('Origin (e.g. Grafana).'),
   polarity: {
@@ -170,7 +170,7 @@ const FIELDS = {
     type: 'number',
     minimum: 0,
     maximum: 100,
-    description: 'Legacy 0-100; leave it out.',
+    description: 'Confidence score (0-100).',
   } satisfies JsonSchema,
   risk: {
     type: 'boolean',
@@ -189,7 +189,7 @@ const REFERENCE_ITEM: JsonSchema = {
   properties: {
     title: str('Title.', 1),
     url: str('Verified http(s) URL.', 1),
-    faviconUrl: str('Legacy; omit.', 1),
+    faviconUrl: str('Custom favicon http(s) URL.', 1),
   },
   required: ['title', 'url'],
   additionalProperties: false,
@@ -517,11 +517,11 @@ export const GRAPH_OPERATIONS = [
         references: referencesField(),
         evaluations: {
           type: 'array',
-          description: 'Evaluated targets (targetId or hypothesisId).',
+          description: 'Evaluated targets.',
           items: objectSchema(
             {
               targetId: str('Hypothesis or next action id.', 1),
-              hypothesisId: str('Alias for targetId.', 1),
+              hypothesisId: str('Target hypothesis or next action id.', 1),
               relation: {
                 type: 'string',
                 enum: ['supports', 'refutes'],
@@ -541,7 +541,7 @@ export const GRAPH_OPERATIONS = [
       if (evals) {
         evals.forEach((e, i) => {
           if (!e.targetId && !e.hypothesisId) {
-            throw new InvalidRequestError(`input.evaluations[${i}] requires targetId or hypothesisId`);
+            throw new InvalidRequestError(`input.evaluations[${i}] requires targetId`);
           }
         });
       }
@@ -652,7 +652,7 @@ export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_update_node',
     description:
-      'Edit node fields (not hypothesis status). Read with verigraph_get_nodes before modifying existing detail/references (both replace; omit to keep; references: [] clears). All: title, summary, detail, references, legacy query/snippet. By kind: severity (symptom); source (symptom/evidence); polarity (conclusion); status (next_action); risk, confidence (hypothesis). Returns { node, version }.',
+      'Edit node fields (not hypothesis status). Read with verigraph_get_nodes before modifying existing detail/references (both replace; omit to keep; references: [] clears). All: title, summary, detail, references. By kind: severity (symptom); source (symptom/evidence); polarity (conclusion); status (next_action); risk (hypothesis). Returns { node, version }.',
     inputSchema: objectSchema(
       {
         id: str('Node id.', 1),
@@ -661,7 +661,7 @@ export const GRAPH_OPERATIONS = [
         detail: { ...FIELDS.detail, description: 'Markdown detail (replaces).' },
         query: FIELDS.query,
         snippet: FIELDS.snippet,
-        confidence: { ...FIELDS.confidence, description: 'Legacy (hypotheses); leave it out.' },
+        confidence: { ...FIELDS.confidence, description: 'Confidence score (0-100, hypotheses only).' },
         risk: { ...FIELDS.risk, description: 'Flag adverse risk (hypotheses; false clears).' },
         severity: { ...FIELDS.severity, description: 'Symptoms only.' },
         source: { ...FIELDS.source, description: 'Symptoms/evidence only.' },
