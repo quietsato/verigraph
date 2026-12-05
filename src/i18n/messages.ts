@@ -417,6 +417,61 @@ export interface Messages {
     save: string;
     emptyHint: string;
   };
+  presets: {
+    /** Side panel tab; `n` counts the enabled presets that apply to the open project. */
+    tab: (n: number) => string;
+    unsavedDraft: string;
+    serverNotice: string;
+    countSummary: (enabled: number, total: number) => string;
+    activeSummary: (active: number, total: number) => string;
+    thisProject: (name: string) => string;
+    noneForProject: string;
+    otherProjects: string;
+    expandGroup: (name: string) => string;
+    collapseGroup: (name: string) => string;
+    collapseRow: string;
+    add: string;
+    allProjects: string;
+    always: string;
+    whenLabel: string;
+    paused: string;
+    edit: string;
+    delete: string;
+    toggleLabel: (id: string) => string;
+    confirmDelete: string;
+    cancel: string;
+    deleting: string;
+    newHeading: string;
+    editHeading: (id: string) => string;
+    textLabel: string;
+    textPlaceholder: string;
+    whenFieldLabel: string;
+    optional: string;
+    whenPlaceholder: string;
+    whenHelper: string;
+    projectsLabel: string;
+    noProjectsHelper: string;
+    shortcutMac: string;
+    shortcutOther: string;
+    submitAdd: string;
+    submittingAdd: string;
+    submitEdit: string;
+    submittingEdit: string;
+    unsaved: string;
+    discard: string;
+    keepEditing: string;
+    emptyTitle: string;
+    emptyDescription: string;
+    emptyCta: string;
+    loading: string;
+    loadFailed: string;
+    retry: string;
+    textRequired: string;
+    saveFailed: string;
+    deleteFailed: string;
+    toggleFailed: string;
+    dismissError: string;
+  };
   memo: {
     sectionTitle: string;
     pendingTitle: string;
@@ -928,6 +983,60 @@ const en: Messages = {
     save: 'Save',
     emptyHint: 'Write what this investigation is for. Agents read it before planning.',
   },
+  presets: {
+    tab: (n) => (n > 0 ? `Presets (${n})` : 'Presets'),
+    unsavedDraft: 'Unsaved draft',
+    serverNotice: 'Saved in ~/.verigraph. Edits apply to running agents on next sync.',
+    countSummary: (enabled, total) => `${enabled} of ${total} enabled`,
+    activeSummary: (active, total) => `${active} active · ${total} total`,
+    thisProject: (name) => `This project · ${name}`,
+    noneForProject: 'No presets apply to this project.',
+    otherProjects: 'Other projects',
+    expandGroup: (name) => `Expand “${name}”`,
+    collapseGroup: (name) => `Collapse “${name}”`,
+    collapseRow: 'Collapse',
+    add: 'Add',
+    allProjects: 'All projects',
+    always: 'Always',
+    whenLabel: 'When',
+    paused: 'Paused',
+    edit: 'Edit',
+    delete: 'Delete',
+    toggleLabel: (id) => `Toggle ${id} enabled`,
+    confirmDelete: 'Delete preset?',
+    cancel: 'Cancel',
+    deleting: 'Deleting…',
+    newHeading: 'New preset',
+    editHeading: (id) => `Edit ${id}`,
+    textLabel: 'Instruction',
+    textPlaceholder: 'e.g. Review UI copy before opening a PR.',
+    whenFieldLabel: 'When to apply',
+    optional: 'Optional',
+    whenPlaceholder: 'Blank = always apply (e.g. When writing a PR)',
+    whenHelper: 'Plain language — the agent decides when it applies.',
+    projectsLabel: 'Projects',
+    noProjectsHelper: 'Create a project to scope presets to specific projects.',
+    shortcutMac: '⌘↵ to save',
+    shortcutOther: 'Ctrl+↵ to save',
+    submitAdd: 'Add',
+    submittingAdd: 'Adding…',
+    submitEdit: 'Save',
+    submittingEdit: 'Saving…',
+    unsaved: 'Unsaved changes',
+    discard: 'Discard',
+    keepEditing: 'Keep editing',
+    emptyTitle: 'No presets yet',
+    emptyDescription: 'Add standing rules for agents to follow across investigations — e.g. "Don\'t include node IDs in PRs."',
+    emptyCta: 'Add your first preset',
+    loading: 'Loading…',
+    loadFailed: 'Failed to load presets.',
+    retry: 'Retry',
+    textRequired: 'Please enter an instruction.',
+    saveFailed: 'Failed to save. Please try again.',
+    deleteFailed: 'Failed to delete. Please try again.',
+    toggleFailed: 'Failed to update status.',
+    dismissError: 'Dismiss error',
+  },
   memo: {
     sectionTitle: 'Memos',
     pendingTitle: 'Pending memos',
@@ -1419,6 +1528,60 @@ const ja: Messages = {
     create: '追加',
     save: '保存',
     emptyHint: 'この調査で達成したいことを書きます。エージェントは計画の前にこれを読みます。',
+  },
+  presets: {
+    tab: (n) => (n > 0 ? `プリセット (${n})` : 'プリセット'),
+    unsavedDraft: '未保存の下書きあり',
+    serverNotice: '~/.verigraph に保存され、変更は次の同期でエージェントに反映されます。',
+    countSummary: (enabled, total) => `有効 ${enabled} / ${total} 件`,
+    activeSummary: (active, total) => `適用中 ${active} / 全 ${total} 件`,
+    thisProject: (name) => `このプロジェクト · ${name}`,
+    noneForProject: 'このプロジェクトに適用されるプリセットはありません。',
+    otherProjects: '他のプロジェクト',
+    expandGroup: (name) => `「${name}」を展開`,
+    collapseGroup: (name) => `「${name}」を折りたたむ`,
+    collapseRow: '折りたたむ',
+    add: '追加',
+    allProjects: '全プロジェクト',
+    always: '常時適用',
+    whenLabel: '条件',
+    paused: '一時停止中',
+    edit: '編集',
+    delete: '削除',
+    toggleLabel: (id) => `${id} の有効・無効を切り替え`,
+    confirmDelete: '削除しますか？',
+    cancel: 'キャンセル',
+    deleting: '削除中…',
+    newHeading: '新しいプリセット',
+    editHeading: (id) => `${id} を編集`,
+    textLabel: '指示',
+    textPlaceholder: '例: UI の文言は、PR 前にレビューして反映する。',
+    whenFieldLabel: '適用条件',
+    optional: '任意',
+    whenPlaceholder: '空欄なら常時適用（例: PR やコミットを書くとき）',
+    whenHelper: '自然言語で書くと、エージェントが状況を見て判断します。',
+    projectsLabel: '対象プロジェクト',
+    noProjectsHelper: 'プロジェクトを作成すると個別指定できます。',
+    shortcutMac: '⌘↵ で保存',
+    shortcutOther: 'Ctrl+↵ で保存',
+    submitAdd: '追加',
+    submittingAdd: '追加中…',
+    submitEdit: '保存',
+    submittingEdit: '保存中…',
+    unsaved: '未保存の変更があります',
+    discard: '破棄',
+    keepEditing: '続ける',
+    emptyTitle: 'プリセットはまだありません',
+    emptyDescription: 'エージェントに毎回守ってほしいルールやレビュー観点を登録できます。例：「PR にノード ID を書かない」',
+    emptyCta: '最初のプリセットを追加',
+    loading: '読み込み中…',
+    loadFailed: 'プリセットの読み込みに失敗しました。',
+    retry: '再試行',
+    textRequired: '指示を入力してください。',
+    saveFailed: '保存に失敗しました。もう一度お試しください。',
+    deleteFailed: '削除に失敗しました。もう一度お試しください。',
+    toggleFailed: '状態の切り替えに失敗しました。',
+    dismissError: 'エラーを閉じる',
   },
   memo: {
     sectionTitle: 'メモ',

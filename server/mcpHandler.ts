@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { PRESETS_GUIDANCE } from '../src/domain/presets.ts';
 import type { ActorMeta, ClientResume } from '../src/domain/workspace.ts';
 import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
 import { ProtocolError, ProtocolErrorCode, Server, isInitializeRequest, type CallToolResult, type Tool } from '@modelcontextprotocol/server';
@@ -72,6 +73,7 @@ const INSTRUCTIONS =
   'When a node cannot move until another investigation (or a node in one) settles, e.g. the user answered "wait for X", call verigraph_wait_on instead of leaving it answered; the server turns the wait into an awaitingAgentNodes entry once the target settles. ' +
   'When memos lists a memo, the user wrote it without choosing a node: decide which nodes it concerns, update them or add and link new ones, then archive it on those nodes with verigraph_resolve_memo (nodeIds you touched, a short note; nodeIds: [] with the reason in note when it needs no node). ' +
   'Build the DAG from symptoms -> hypotheses -> evidence -> conclusions -> next actions, updating hypothesis status as you learn. ' +
+  'verigraph_open_investigation returns presets: the user\'s standing preferences for this project; follow each whenever its when applies, and expect an updated list from verigraph_get_graph after the user edits them. ' +
   'Objectives are roots like symptoms: they state the goal, doneWhen and constraints, often written by the user. Read every objective with verigraph_get_nodes before planning, keep its constraints, link hypotheses to it with suggests, and judge completion by doneWhen. ' +
   'Converge rather than duplicate: link multiple objectives, symptoms or parent hypotheses to one hypothesis, root-cause and mechanism hypotheses to a conclusion (multiple conclusions allowed), and multiple conclusions or hypotheses to one next action. ' +
   'Markdown detail: put queries, log excerpts, tables, and images (![alt](url)) in detail; upload images with verigraph_upload_image and embed its returned markdown. ' +
@@ -187,6 +189,8 @@ export interface McpSession {
   sessionId: string;
   /** `clientInfo.name` from `initialize`. */
   label?: string;
+  /** JSON of the presets last handed to this session, to resend them only after they change. */
+  presetsSent?: string;
 }
 
 interface TargetSelector {
@@ -277,6 +281,23 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
     };
   };
 
+  const sessionKey = (scope: RequestScope): string | undefined => scope.mcpSessionId ?? scope.explicitSessionId;
+
+  /**
+   * The user's presets for `projectId`, when this session has not yet been
+   * given that exact list: `always` on open_investigation, else only after a
+   * change, so a routine get_graph does not repeat them.
+   */
+  const presetsDelta = (key: string | undefined, projectId: string, always: boolean): Record<string, unknown> => {
+    const presets = registry.presetsFor(projectId);
+    const json = JSON.stringify(presets);
+    const sent = key ? (sessions.get(key)?.presetsSent ?? '[]') : undefined;
+    if (!always && (sent === undefined || sent === json)) return {};
+    if (key) upsertSession(key, { presetsSent: json });
+    if (presets.length === 0 && always) return {};
+    return { presets, presetsGuidance: PRESETS_GUIDANCE };
+  };
+
   const resolveTarget = ({ projectId, investigationId }: Required<TargetSelector>): InvestigationRuntime => {
     const runtime = registry.getInvestigation(projectId, investigationId);
     if (!runtime) {
@@ -316,6 +337,7 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
           investigation: registry.getInvestigationSummary(projectId, investigationId),
           graphVersion: runtime.store.version,
           activeSessions: registry.getActiveSessions(runtime),
+          ...presetsDelta(sessionKey(scope), projectId, true),
         };
       }
       case 'verigraph_upload_image': {
@@ -345,7 +367,9 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
       const { projectId, investigationId, ...input } = targeted as Record<string, unknown>;
       const runtime = resolveTarget({ projectId: projectId as string, investigationId: investigationId as string });
       const actor = resolveActor(scope, resumeFromMeta(meta, claudeToolUses));
-      return toolResult(runOperation(contextFor(runtime, actor), name as GraphOperationName, input));
+      const result = runOperation(contextFor(runtime, actor), name as GraphOperationName, input);
+      if (name === 'verigraph_get_graph') Object.assign(result, presetsDelta(sessionKey(scope), runtime.meta.projectId, false));
+      return toolResult(result);
     } catch (error) {
       if (error instanceof AssetError) return toolResult({ error: { code: error.code, message: error.message } }, true);
       const mapped = describeGraphError(error);

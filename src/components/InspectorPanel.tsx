@@ -82,6 +82,7 @@ import { isSubmitChord, ObjectiveDetails, Objectives } from './ObjectiveEditor.t
 import { AgentRequestBanner, AgentRequestComposer, AwaitingAgentPill, AwaitingNodePill, useActorName } from './AgentRequest.tsx';
 import { ReferenceList } from './ReferenceList.tsx';
 import { ArchivedMemos, listAllArchivedMemos, listArchivedMemos, listMemos, MemoArchive, MemoInbox } from './MemoInbox.tsx';
+import { activePresetCount, isDraftDirty, PresetsPanel, type PresetDraft, type PresetsTabProps } from './PresetsPanel.tsx';
 import { DetailsSplitHandle, PanelResizeHandle } from './PanelResizeHandle.tsx';
 import {
   DETAILS_LAYOUTS,
@@ -98,7 +99,7 @@ import {
 import { VerificationDetailSection } from './VerificationDetailSection.tsx';
 import { hasVerificationDetail, verificationDetailText } from '../domain/verificationDetail.ts';
 
-export type SidePanelTab = 'details' | 'events' | 'memos';
+export type SidePanelTab = 'details' | 'events' | 'memos' | 'presets';
 
 /** Event stream state shown in the events tab; absent hides the tab. */
 export interface EventStreamInfo {
@@ -134,6 +135,8 @@ interface InspectorPanelProps {
   onAddMemo?: (text: string) => Promise<boolean>;
   /** Takes back a memo no agent has handled yet; omit to hide the button. */
   onWithdrawMemo?: (memoId: string) => Promise<boolean>;
+  /** The user's presets; omit to hide the presets tab. */
+  presets?: PresetsTabProps;
   tab: SidePanelTab;
   onTabChange: (tab: SidePanelTab) => void;
   stream: EventStreamInfo | null;
@@ -183,14 +186,15 @@ export function InspectorPanel({
   onResolveAgent,
   onAddMemo,
   onWithdrawMemo,
+  presets,
   tab,
-  onTabChange,
+  onTabChange: changeTab,
   stream,
   open,
   width,
   onResize,
   onResetWidth,
-  onCollapse,
+  onCollapse: collapse,
   dock,
   onDockChange,
   height,
@@ -219,14 +223,32 @@ export function InspectorPanel({
     ...(stream ? (['events'] as const) : []),
     // The memo tab is where the user writes memos; read-only views show it only when there is something to read.
     ...(onAddMemo || pendingMemos.length > 0 || archivedMemos.length > 0 ? (['memos'] as const) : []),
+    ...(presets ? (['presets'] as const) : []),
   ];
+  // Kept here, above the tab, so a half-written preset survives switching tabs and collapsing the panel.
+  const [presetDraft, setPresetDraft] = useState<PresetDraft | null>(null);
+  const draftDirty = isDraftDirty(presetDraft, presets?.state.presets ?? null);
+  // An untouched form is dropped on the way out, so coming back does not find a stale empty form.
+  const dropCleanDraft = () => {
+    if (presetDraft && !draftDirty) setPresetDraft(null);
+  };
+  const onTabChange = (next: SidePanelTab) => {
+    if (next !== 'presets') dropCleanDraft();
+    changeTab(next);
+  };
+  const onCollapse = () => {
+    dropCleanDraft();
+    collapse();
+  };
   const activeTab: SidePanelTab = tabs.includes(tab) ? tab : 'details';
   const tabLabel = (which: SidePanelTab): string =>
     which === 'details'
       ? t.panel.details
       : which === 'events'
         ? t.panel.events(stream?.received ?? 0)
-        : t.panel.memos(pendingMemos.length);
+        : which === 'memos'
+          ? t.panel.memos(pendingMemos.length)
+          : t.presets.tab(activePresetCount(presets?.state.presets ?? null, presets?.currentProjectId));
   const tabId = (which: SidePanelTab) => `side-panel-tab-${which}`;
   const panelId = (which: SidePanelTab) => `side-panel-${which}`;
   const floating = dock === 'float';
@@ -286,6 +308,9 @@ export function InspectorPanel({
                 title={which === 'events' && stream && stream.ignored > 0 ? t.stream.ignoredTitle(stream.ignored) : undefined}
               >
                 {tabLabel(which)}
+                {which === 'presets' && activeTab !== 'presets' && draftDirty && (
+                  <span className="panel-tab-dot" role="img" aria-label={t.presets.unsavedDraft} title={t.presets.unsavedDraft} />
+                )}
               </button>
             ))}
           </div>
@@ -314,24 +339,7 @@ export function InspectorPanel({
             })}
           </div>
         )}
-        <div className="panel-dock-group" role="group" aria-label={t.layout.panelDock}>
-          {PANEL_DOCKS.map((which) => {
-            const Icon = DOCK_ICON[which];
-            return (
-              <button
-                key={which}
-                type="button"
-                className={`panel-dock-btn ${dock === which ? 'is-active' : ''}`}
-                aria-label={t.layout.dock[which]}
-                title={t.layout.dock[which]}
-                aria-pressed={dock === which}
-                onClick={() => onDockChange(which)}
-              >
-                <Icon strokeWidth={2} />
-              </button>
-            );
-          })}
-        </div>
+        <DockMenu dock={dock} onDockChange={onDockChange} />
         <button
           type="button"
           className="panel-collapse-btn"
@@ -345,7 +353,11 @@ export function InspectorPanel({
         </button>
       </div>
 
-      {activeTab === 'memos' ? (
+      {activeTab === 'presets' && presets ? (
+        <div className="panel-body panel-body-presets" role="tabpanel" id={panelId('presets')} aria-labelledby={tabId('presets')}>
+          <PresetsPanel {...presets} draft={presetDraft} onDraftChange={setPresetDraft} />
+        </div>
+      ) : activeTab === 'memos' ? (
         <div className="panel-body inspector" role="tabpanel" id={panelId('memos')} aria-labelledby={tabId('memos')}>
           <MemoInbox
             memos={pendingMemos}
@@ -436,6 +448,77 @@ function useIsWide(ref: { current: HTMLElement | null }): boolean {
 }
 
 const DOCK_ICON = { right: PanelRight, bottom: PanelBottom, top: PanelTop, float: AppWindow } as const;
+
+/**
+ * One button showing the current dock that opens the four positions, so the
+ * tab strip keeps the room for its tabs. Closes on choice, outside click or Esc.
+ */
+function DockMenu({ dock, onDockChange }: { dock: PanelDock; onDockChange: (dock: PanelDock) => void }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuId = useId();
+  useEffect(() => {
+    if (!open) return;
+    const onPointer = (e: globalThis.PointerEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      setOpen(false);
+      triggerRef.current?.focus();
+    };
+    document.addEventListener('pointerdown', onPointer);
+    document.addEventListener('keydown', onKey, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointer);
+      document.removeEventListener('keydown', onKey, true);
+    };
+  }, [open]);
+  const Current = DOCK_ICON[dock];
+  return (
+    <div ref={rootRef} className="panel-dock-menu">
+      <button
+        ref={triggerRef}
+        type="button"
+        className={`panel-dock-btn ${open ? 'is-active' : ''}`}
+        aria-label={t.layout.panelDock}
+        title={t.layout.panelDock}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={menuId}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <Current strokeWidth={2} />
+      </button>
+      {open && (
+        <div id={menuId} className="panel-dock-popover" role="menu" aria-label={t.layout.panelDock}>
+          {PANEL_DOCKS.map((which) => {
+            const Icon = DOCK_ICON[which];
+            return (
+              <button
+                key={which}
+                type="button"
+                role="menuitemradio"
+                aria-checked={dock === which}
+                className={`panel-dock-item ${dock === which ? 'is-active' : ''}`}
+                onClick={() => {
+                  setOpen(false);
+                  onDockChange(which);
+                }}
+              >
+                <Icon strokeWidth={2} />
+                {t.layout.dock[which]}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
 const DOCK_CLOSE_ICON = { right: PanelRightClose, bottom: PanelBottomClose, top: PanelTopClose, float: X } as const;
 
 /**

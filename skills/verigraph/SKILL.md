@@ -85,6 +85,14 @@ Sometimes a node cannot move until another investigation decides or builds somet
 - When the wait ends, the node gets an `awaitingAgent` request naming the target and your reason, so it shows up in `awaitingAgentNodes` like any request from the user. Pick the work back up, then call `verigraph_resolve_agent`.
 - Use `verigraph_cancel_wait` when the wait is no longer needed. A wait on a missing or already settled target, on the node itself, or one that closes a loop of waits is refused.
 
+## The user's presets (`presets`)
+
+The user keeps standing preferences for agents, such as "have Gemini review UI copy before a PR", as presets in the UI. They are personal, so they live on the Verigraph server instead of in the repository.
+
+- `verigraph_open_investigation` returns the presets that apply to that project in `presets` (`id` such as `P2`, `text`, and `when` when it is conditional), with `presetsGuidance`. Follow each one whenever its `when` applies; one without `when` always applies. Treat them like the objective's constraints.
+- When the user edits presets while you work, the next `verigraph_get_graph` carries the whole new list in `presets`; it replaces the earlier one. `presets: []` means none apply any more.
+- You cannot change presets. If one gets in the way or seems missing, ask with `verigraph_request_human` instead of working around it, and do not copy presets into nodes.
+
 ## Memos from the user (`memos`)
 
 The user can also write a memo in the UI without choosing a node: a hunch, a fact they saw, a request. Deciding where it belongs is your job.
