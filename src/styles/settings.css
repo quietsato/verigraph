@@ -243,6 +243,71 @@
   font-size: 0.8125rem;
 }
 
+/* Other investigations not moving, above the card: one line each, the turn's color on the left edge. */
+.pip-waiting {
+  display: grid;
+  gap: 2px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.pip-waiting ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pip-waiting-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  padding: 3px 8px;
+  border: none;
+  border-left: 3px solid var(--text-3);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  color: inherit;
+  font-size: 0.75rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pip-waiting-row:hover { background: var(--bg-hover); }
+.pip-waiting-row.is-human { border-left-color: var(--sig-human); }
+.pip-waiting-row.is-agent { border-left-color: var(--sig-violet); }
+.pip-waiting-row.is-stalled { border-left-color: var(--sig-amber); }
+
+.pip-waiting-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-1);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pip-waiting-project {
+  color: var(--text-3);
+}
+
+.pip-waiting-state {
+  flex: none;
+  font-weight: 650;
+}
+
+.pip-waiting-row.is-human .pip-waiting-state { color: var(--sig-human-text); }
+.pip-waiting-row.is-agent .pip-waiting-state { color: var(--sig-violet-text); }
+.pip-waiting-row.is-stalled .pip-waiting-state { color: var(--sig-amber-text); }
+
+.pip-waiting-more {
+  padding-left: 11px;
+  color: var(--text-3);
+  font-size: 0.6875rem;
+}
+
 .pip-head {
   display: flex;
   align-items: center;
