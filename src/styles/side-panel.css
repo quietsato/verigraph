@@ -228,7 +228,6 @@ body.is-moving-panel * {
   position: relative;
   display: inline-flex;
   align-items: center;
-  height: 100%;
   padding: 0 10px;
   font-size: 0.875rem;
   font-weight: 500;
