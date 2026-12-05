@@ -1,4 +1,4 @@
-import type { NodeReference } from '../domain/types';
+import type { NodeReference } from '../domain/types.ts';
 
 /**
  * Public primary sources cited by the INC-4127 demo (static sample and

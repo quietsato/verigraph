@@ -7,14 +7,14 @@ import {
   getDownstreamNodeIds,
   validateActor,
   validateNode,
-} from './dagValidator';
+} from './dagValidator.ts';
 import type {
   GraphEvent,
   GraphEventListener,
   GraphEventPayloadMap,
   GraphEventType,
   SnapshotEvent,
-} from './events';
+} from './events.ts';
 import {
   HYPOTHESIS_STATUSES,
   isEvidentialRelation,
@@ -32,8 +32,8 @@ import {
   type Severity,
   type StaleReason,
   type Timestamp,
-} from './types';
-import type { ActorMeta } from './workspace';
+} from './types.ts';
+import type { ActorMeta } from './workspace.ts';
 
 /**
  * In-memory owner of the Hypothesis DAG.

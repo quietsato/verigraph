@@ -1,0 +1,318 @@
+/* ── Canvas ─────────────────────────────────────────────────────────────── */
+
+.canvas-column {
+  position: relative;
+  container: canvas / inline-size;
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.canvas-wrap {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg-canvas);
+}
+
+.react-flow {
+  --xy-background-color: transparent;
+  --xy-controls-button-background-color: var(--bg-panel);
+  --xy-controls-button-background-color-hover: var(--bg-hover);
+  --xy-controls-button-color: var(--text-2);
+  --xy-controls-button-color-hover: var(--text-0);
+  --xy-controls-button-border-color: var(--line);
+  --xy-controls-box-shadow: none;
+  --xy-minimap-background-color: var(--minimap-bg);
+  --xy-edge-label-background-color: var(--bg-canvas);
+  --xy-node-boxshadow-selected: none;
+}
+
+/* Visible overflow lets the quick-fit flyout escape the control stack; the end buttons round the corners instead. */
+.react-flow__controls {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: visible;
+}
+
+.react-flow__controls > :first-child {
+  border-top-left-radius: calc(var(--radius) - 1px);
+  border-top-right-radius: calc(var(--radius) - 1px);
+}
+
+.react-flow__controls > :last-child {
+  border-bottom-left-radius: calc(var(--radius) - 1px);
+  border-bottom-right-radius: calc(var(--radius) - 1px);
+}
+
+/* Quick fit: the main button repeats the last pick, the other modes fly out to its right. */
+.fit-control-wrap {
+  position: relative;
+}
+
+.fit-control-flyout {
+  position: absolute;
+  left: calc(100% + 6px);
+  top: 50%;
+  z-index: 9;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background: var(--bg-raised);
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-pop);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate(-4px, -50%);
+  transition:
+    opacity 0.12s ease,
+    transform 0.12s ease,
+    visibility 0s linear 0.12s;
+}
+
+/* Invisible bridge across the gap so moving from the main button to the flyout keeps the hover. */
+.fit-control-flyout::before {
+  content: '';
+  position: absolute;
+  left: -8px;
+  width: 8px;
+  inset-block: 0;
+}
+
+.fit-control-wrap:hover:not(.is-dismissed) .fit-control-flyout,
+.fit-control-wrap:focus-within:not(.is-dismissed) .fit-control-flyout {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translate(0, -50%);
+  transition:
+    opacity 0.12s ease,
+    transform 0.12s ease,
+    visibility 0s;
+}
+
+.fit-control-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: calc(var(--radius) - 2px);
+  background: transparent;
+  color: var(--text-1);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.fit-control-option:hover,
+.fit-control-option:focus-visible {
+  color: var(--text-0);
+  background: var(--bg-hover);
+}
+
+.fit-control-option svg {
+  flex: none;
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+  fill: none;
+}
+
+.react-flow__controls-button {
+  width: 24px;
+  height: 24px;
+}
+
+.react-flow__controls-button.is-active {
+  color: var(--text-0);
+  background: var(--bg-active);
+}
+
+.react-flow__controls-button.follow-control-btn.is-active {
+  color: var(--sig-sky-text);
+  background: color-mix(in srgb, var(--sig-sky) 18%, var(--bg-raised));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sig-sky) 60%, transparent);
+}
+
+.react-flow__controls-button svg {
+  max-width: var(--icon-xs);
+  max-height: var(--icon-xs);
+}
+
+/* Layout direction toggle: a compact arrow plus the current LR / TB label. */
+.react-flow__controls-button.dir-toggle {
+  flex-direction: column;
+  gap: 0;
+  padding: 2px 0 1px;
+  min-height: 30px;
+}
+
+.dir-toggle-label {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+
+/* Lift the right-hand panels (minimap, attribution) above the playback dock. */
+.canvas-column.has-dock .react-flow__panel.bottom.right {
+  bottom: 52px;
+}
+
+/* lucide icons are stroked; React Flow fills control icons by default. */
+.react-flow__controls-button svg[class*='lucide'] {
+  fill: none;
+}
+
+/* Help & legend popover, floating beside the bottom-left controls. */
+.canvas-help {
+  position: absolute;
+  left: 52px;
+  bottom: 15px;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 320px;
+  max-width: calc(100% - 64px);
+  max-height: calc(100% - 30px);
+  overflow-y: auto;
+  padding: 12px 14px;
+  color: var(--text-1);
+  background: var(--bg-raised);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-pop);
+  animation: preview-in 120ms ease-out;
+}
+
+.canvas-help-section + .canvas-help-section {
+  padding-top: 11px;
+  border-top: 1px solid var(--line);
+}
+
+.canvas-help .panel-eyebrow {
+  margin: 0 0 8px;
+}
+
+.canvas-help-statuses {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  justify-content: start;
+  gap: 7px 22px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.84375rem;
+  color: var(--text-2);
+}
+
+.canvas-help-statuses li {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.canvas-help-statuses li.status-validated,
+.canvas-help-statuses li.status-investigating {
+  color: var(--status-text, var(--status-color));
+}
+
+.canvas-help-statuses li.status-investigating .status-dot {
+  animation: pulse-dot 1.6s ease-in-out infinite;
+}
+
+.canvas-help-statuses li.status-invalidated .status-dot {
+  background: transparent;
+  border: 1.5px dashed var(--st-invalidated);
+}
+
+.canvas-help-statuses li.status-invalidated .canvas-help-status-label {
+  color: var(--text-3);
+  text-decoration: line-through;
+}
+
+.canvas-help-tip {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin: 0;
+  font-size: 0.84375rem;
+  line-height: 1.6;
+  color: var(--text-2);
+}
+
+.canvas-help-tip svg {
+  flex: none;
+  margin-top: 3px;
+}
+
+.react-flow__minimap {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.react-flow__attribution {
+  background: transparent !important;
+  opacity: 0.3;
+}
+
+.react-flow__attribution a {
+  color: var(--text-3) !important;
+}
+
+/* Reset React Flow's default node chrome; DagNode draws its own. */
+.react-flow__node-dag {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  border-radius: var(--radius-lg);
+  transition: opacity 180ms ease;
+}
+
+.react-flow__node-dag.is-dimmed {
+  opacity: 0.3;
+}
+
+.react-flow__edge {
+  transition: opacity 180ms ease;
+}
+
+.react-flow__edge.is-dimmed {
+  opacity: 0.16;
+}
+
+.canvas-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  pointer-events: none;
+}
+
+.canvas-overlay-title {
+  margin: 0;
+  color: var(--text-1);
+  font-weight: 600;
+  font-size: 1rem;
+}
+
+.canvas-overlay-hint {
+  margin: 6px 0 0;
+  color: var(--text-3);
+}
+
+.canvas-overlay.is-error .canvas-overlay-title {
+  color: var(--sig-rose-text);
+}

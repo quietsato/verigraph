@@ -1,8 +1,8 @@
 import { ScrollText } from 'lucide-react';
-import type { GraphNode } from '../domain/types';
-import { useI18n } from '../i18n/I18nContext';
-import { MarkdownSummary } from './MarkdownSummary';
-import { verificationDetailText } from './verificationDetail';
+import type { GraphNode } from '../domain/types.ts';
+import { useI18n } from '../i18n/I18nContext.tsx';
+import { MarkdownSummary } from './MarkdownSummary.tsx';
+import { verificationDetailText } from './verificationDetail.ts';
 
 /**
  * The inspector's Verification details section, read-only.
@@ -20,7 +20,7 @@ export function VerificationDetailSection({ node }: { node: GraphNode }) {
     <section className="inspector-section detail-section" aria-label={m.title}>
       <div className="section-header">
         <span className="section-title">
-          <ScrollText size={12} />
+          <ScrollText className="icon-xs" />
           {m.title}
         </span>
       </div>

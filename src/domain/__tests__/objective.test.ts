@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { InvestigationAgent } from '../../agent/investigationAgent';
-import { DagValidationError } from '../dagValidator';
-import { GraphStore } from '../graphStore';
+import { InvestigationAgent } from '../../agent/investigationAgent.ts';
+import { DagValidationError } from '../dagValidator.ts';
+import { GraphStore } from '../graphStore.ts';
 
 function setup() {
   const store = new GraphStore({ now: () => '2026-12-05T09:00:00.000Z' });

@@ -4,13 +4,13 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { InvestigationAgent } from '../../src/agent/investigationAgent';
-import { GraphStore } from '../../src/domain/graphStore';
-import { applyGraphEvents, createInitialStreamState } from '../../src/domain/graphReducer';
-import { workspacePaths } from '../../src/sse/protocol';
-import { AssetError, FileAssetStore, MAX_ASSET_BYTES, MemoryAssetStore, decodeBase64Image } from '../assetStore';
-import { createScenarioServer } from '../scenarioServer';
-import { connectSse, listen } from './sseTestClient';
+import { InvestigationAgent } from '../../src/agent/investigationAgent.ts';
+import { GraphStore } from '../../src/domain/graphStore.ts';
+import { applyGraphEvents, createInitialStreamState } from '../../src/domain/graphReducer.ts';
+import { workspacePaths } from '../../src/sse/protocol.ts';
+import { AssetError, FileAssetStore, MAX_ASSET_BYTES, MemoryAssetStore, decodeBase64Image } from '../assetStore.ts';
+import { createScenarioServer } from '../scenarioServer.ts';
+import { connectSse, listen } from './sseTestClient.ts';
 
 const SCRIPTS = fileURLToPath(new URL('../../scripts/', import.meta.url));
 

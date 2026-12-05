@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { InvestigationAgent } from '../../src/agent/investigationAgent';
-import type { GraphEvent } from '../../src/domain/events';
-import { applyGraphEvents, createInitialStreamState } from '../../src/domain/graphReducer';
-import { GraphStore } from '../../src/domain/graphStore';
-import { SseBroker, formatSseFrame } from '../sseBroker';
-import { connectSse, listen, parseSseFrames, waitUntil, type SseConnection } from './sseTestClient';
+import { InvestigationAgent } from '../../src/agent/investigationAgent.ts';
+import type { GraphEvent } from '../../src/domain/events.ts';
+import { applyGraphEvents, createInitialStreamState } from '../../src/domain/graphReducer.ts';
+import { GraphStore } from '../../src/domain/graphStore.ts';
+import { SseBroker, formatSseFrame } from '../sseBroker.ts';
+import { connectSse, listen, parseSseFrames, waitUntil, type SseConnection } from './sseTestClient.ts';
 
 const T0 = '2026-11-30T09:00:00.000Z';
 

@@ -1,0 +1,106 @@
+/* ── Evidence attached to hypothesis cards ──────────────────────────────── */
+
+/* Recessed drawer at the bottom of the card. Its height must match
+   `hypothesisHeight()` in elkLayout.ts: 1px border + 5px + 6px padding + 24px per row. */
+.attached-evidence {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  /* Bleeds through the card's 14px 16px padding to sit flush with its edges. */
+  margin: 0 -16px -14px;
+  padding: 5px 6px 6px;
+  list-style: none;
+  background: var(--bg-recessed);
+  border-top: 1px solid var(--line);
+}
+
+.attached-evidence-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 14px auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 6px;
+  width: 100%;
+  min-height: 26px;
+  padding: 5px 6px;
+  font-size: 0.84375rem;
+  line-height: 1.45;
+  text-align: left;
+  color: var(--text-1);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background 120ms, box-shadow 120ms;
+}
+
+.attached-evidence-row:hover,
+.attached-evidence-row.is-active {
+  background: var(--bg-hover);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rel) 45%, transparent);
+}
+
+.attached-evidence-row.is-selected {
+  background: color-mix(in srgb, var(--rel) 12%, var(--bg-recessed));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rel) 70%, transparent);
+}
+
+.attached-evidence-mark {
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  margin-top: 1px;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--rel-text, var(--rel));
+  background: color-mix(in srgb, var(--rel) 14%, transparent);
+  border-radius: 4px;
+}
+
+.attached-evidence-id {
+  margin-top: 1px;
+  font-family: var(--font-mono);
+  font-size: 0.78125rem;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.attached-evidence-title {
+  min-width: 0;
+  line-height: 1.45;
+  white-space: normal;
+  word-break: auto-phrase;
+  overflow-wrap: anywhere;
+}
+
+.attached-evidence-shared {
+  flex: none;
+  margin-top: 1px;
+  padding: 0 5px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--text-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+}
+
+/* Every card that hosts the hovered or selected evidence gets a quiet outer ring. */
+.dag-node.hosts-active-evidence {
+  outline: 2px solid color-mix(in srgb, var(--text-1) 30%, transparent);
+  outline-offset: 2px;
+}
+
+.dag-node.kind-hypothesis.status-invalidated.hosts-active-evidence {
+  opacity: 0.8;
+}
+
+.dag-marker-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}

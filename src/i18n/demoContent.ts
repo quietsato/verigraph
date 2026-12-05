@@ -1,5 +1,5 @@
-import type { GraphEdge, GraphNode, HypothesisGraph, NodeReference } from '../domain/types';
-import type { Locale } from './locale';
+import type { GraphEdge, GraphNode, HypothesisGraph, NodeReference } from '../domain/types.ts';
+import type { Locale } from './locale.ts';
 
 /**
  * Presentation-only translations for the built-in INC-4127 demo.

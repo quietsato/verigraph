@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resumeCommand } from '../workspace';
+import { resumeCommand } from '../workspace.ts';
 
 describe('resumeCommand', () => {
   it('builds per-client commands and quotes the directory for the shell', () => {

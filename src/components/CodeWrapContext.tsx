@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
-import { DEFAULT_CODE_WRAP, loadCodeWrap, saveCodeWrap } from './codeWrap';
+import { DEFAULT_CODE_WRAP, loadCodeWrap, saveCodeWrap } from './codeWrap.ts';
 
 export interface CodeWrapValue {
   codeWrap: boolean;

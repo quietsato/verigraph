@@ -1,14 +1,14 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { HUMAN_ACTOR, type ActorMeta } from '../src/domain/workspace';
+import { HUMAN_ACTOR, type ActorMeta } from '../src/domain/workspace.ts';
 
 /** Small HTTP helpers shared by the scenario, graph and MCP endpoints. */
 
 export class HttpError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-  ) {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
     super(message);
+    this.status = status;
   }
 }
 
@@ -101,6 +101,24 @@ export function readActor(req: IncomingMessage): ActorMeta | undefined {
 
 const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]']);
 
+/** Whether a URL hostname (IPv6 in brackets) names this machine. */
+export function isLocalHostname(hostname: string): boolean {
+  return LOCAL_HOSTNAMES.has(hostname);
+}
+
+/**
+ * Rejects requests whose `Host` is not a local name. A page on another site can
+ * point its own hostname at 127.0.0.1 (DNS rebinding) and then read the API as
+ * same-origin, which the `Origin` check alone does not stop.
+ */
+export function hasLocalHost(req: IncomingMessage): boolean {
+  try {
+    return isLocalHostname(new URL(`http://${req.headers.host ?? ''}`).hostname);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Rejects browser requests from non-local origins (DNS rebinding / CSRF
  * against the localhost API). Requests without an `Origin` header, such as
@@ -110,7 +128,7 @@ export function isLocalOrigin(req: IncomingMessage): boolean {
   const origin = req.headers.origin;
   if (!origin || origin === 'null') return !origin;
   try {
-    return LOCAL_HOSTNAMES.has(new URL(origin).hostname);
+    return isLocalHostname(new URL(origin).hostname);
   } catch {
     return false;
   }

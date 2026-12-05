@@ -1,5 +1,5 @@
-import type { GraphEvent } from '../domain/events';
-import type { Messages } from '../i18n/messages';
+import type { GraphEvent } from '../domain/events.ts';
+import type { Messages } from '../i18n/messages.ts';
 
 export interface EventSummary {
   /** Short human-readable description of what the event touched. */

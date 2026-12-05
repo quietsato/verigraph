@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// Verigraph dev & MCP server supervisor with hourly `gh` auto-update and
-// interactive `r` key check-and-update on the startup screen.
+// Verigraph server supervisor (`npm start`): builds the UI, runs server/main.ts, and
+// rebuilds and restarts it after an hourly `gh` auto-update or the `r` key on the startup screen.
 //
-// Forwards all CLI arguments straight to Vite (e.g. `--port 5173 --strictPort`).
-// Environment variables:
+// The server reads VERIGRAPH_DATA_DIR, VERIGRAPH_HOST and VERIGRAPH_PORT (see server/main.ts).
+// Environment variables of the supervisor itself:
 //   VERIGRAPH_AUTO_UPDATE=0             Disable scheduled hourly checks (r key still works)
 //   VERIGRAPH_UPDATE_INTERVAL_MS=<ms>   Override check interval (default: 3600000 = 1h, min 10s)
 
@@ -15,7 +15,6 @@ import { checkAndUpdate, resolveUpdateConfig, shortSha } from './autoUpdate.mjs'
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const VITE_BIN = path.join(REPO_ROOT, 'node_modules', '.bin', process.platform === 'win32' ? 'vite.cmd' : 'vite');
-const VITE_ARGS = process.argv.slice(2);
 
 const log = (msg) => process.stdout.write(`[verigraph] ${msg}\n`);
 const logErr = (msg) => process.stderr.write(`[verigraph] ${msg}\n`);
@@ -26,11 +25,21 @@ let restarting = false;
 let updating = false;
 let timer = null;
 
-function spawnVite() {
+/** Builds the UI into dist/; resolves to whether the build succeeded. */
+function build() {
+  log('building the UI...');
   const cmd = existsSync(VITE_BIN) ? VITE_BIN : 'npx';
-  const args = existsSync(VITE_BIN) ? VITE_ARGS : ['vite', ...VITE_ARGS];
-  // Keep stdin ignored on Vite so this supervisor exclusively owns the `r` / `q` keys.
-  const proc = spawn(cmd, args, {
+  const args = existsSync(VITE_BIN) ? ['build', '--logLevel', 'warn'] : ['vite', 'build', '--logLevel', 'warn'];
+  return new Promise((resolve) => {
+    const proc = spawn(cmd, args, { cwd: REPO_ROOT, stdio: ['ignore', 'inherit', 'inherit'], env: process.env });
+    proc.on('error', () => resolve(false));
+    proc.on('exit', (code) => resolve(code === 0));
+  });
+}
+
+function spawnServer() {
+  // Keep stdin ignored on the server so this supervisor exclusively owns the `r` / `q` keys.
+  const proc = spawn(process.execPath, ['server/main.ts'], {
     cwd: REPO_ROOT,
     stdio: ['ignore', 'inherit', 'inherit'],
     env: process.env,
@@ -40,7 +49,7 @@ function spawnVite() {
   proc.on('exit', (code, signal) => {
     if (child === proc) child = null;
     if (restarting || shuttingDown) return;
-    // Unexpected exit (e.g. port already in use under --strictPort): exit with the same status.
+    // Unexpected exit (e.g. another server already uses the data dir): exit with the same status.
     cleanupInput();
     if (timer) clearInterval(timer);
     if (signal) process.kill(process.pid, signal);
@@ -48,7 +57,7 @@ function spawnVite() {
   });
 }
 
-function stopVite() {
+function stopServer() {
   return new Promise((resolve) => {
     const proc = child;
     if (!proc || proc.exitCode !== null || proc.killed) {
@@ -75,11 +84,16 @@ function stopVite() {
   });
 }
 
-async function restartVite() {
+async function restartServer() {
   restarting = true;
   try {
-    await stopVite();
-    if (!shuttingDown) spawnVite();
+    // Build before stopping, so a failed build leaves the running server untouched.
+    if (!(await build())) {
+      logErr('build failed; keeping the running server.');
+      return;
+    }
+    await stopServer();
+    if (!shuttingDown) spawnServer();
   } finally {
     restarting = false;
   }
@@ -103,7 +117,7 @@ async function runUpdateCheck(trigger) {
             (res.installedDeps ? ' (+ npm install)' : '') +
             '; restarting server...',
         );
-        await restartVite();
+        await restartServer();
         break;
       case 'dirty':
         log(
@@ -139,7 +153,7 @@ async function shutdown(code = 0) {
   shuttingDown = true;
   if (timer) clearInterval(timer);
   cleanupInput();
-  await stopVite();
+  await stopServer();
   process.exit(code);
 }
 
@@ -189,4 +203,8 @@ process.on('SIGINT', () => void shutdown(0));
 process.on('SIGTERM', () => void shutdown(0));
 
 setupKeyboard();
-spawnVite();
+if (!(await build())) {
+  logErr('build failed.');
+  await shutdown(1);
+}
+spawnServer();

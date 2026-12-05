@@ -1,0 +1,155 @@
+/* ── Inline rename (node titles, project names, investigation titles) ───── */
+
+/* The pencil stays out of sight until the title is hovered or focused. */
+.inline-rename-trigger {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  padding: 0;
+  color: var(--text-4);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 120ms, color 120ms, background 120ms;
+}
+
+.inspector-title-row:hover .inline-rename-trigger,
+.inline-rename-trigger:focus-visible {
+  opacity: 1;
+}
+
+.inline-rename-trigger:hover {
+  color: var(--text-0);
+  background: var(--bg-hover);
+}
+
+@media (hover: none) {
+  .inline-rename-trigger {
+    opacity: 1;
+  }
+}
+
+.inline-rename-form {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+}
+
+.inline-rename-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.inline-rename-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 26px;
+  padding: 0 7px;
+  font: inherit;
+  font-size: 0.875rem;
+  color: var(--text-0);
+  background: var(--bg-canvas);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  outline: 0;
+  transition: border-color 120ms, box-shadow 120ms;
+}
+
+.inline-rename-input:focus {
+  border-color: var(--line-focus);
+  box-shadow: 0 0 0 3px var(--tint);
+}
+
+.inline-rename-input[aria-invalid='true'] {
+  border-color: color-mix(in srgb, var(--sig-rose) 60%, transparent);
+}
+
+.inline-rename-input:disabled {
+  opacity: 0.6;
+}
+
+.inline-rename-form.size-title .inline-rename-input {
+  min-height: 32px;
+  padding: 0 9px;
+  font-size: 1.0625rem;
+  font-weight: 620;
+  letter-spacing: -0.01em;
+}
+
+.inline-rename-btn {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: var(--text-3);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.inline-rename-form.size-title .inline-rename-btn {
+  width: 28px;
+  height: 28px;
+}
+
+.inline-rename-btn:hover:not(:disabled) {
+  color: var(--text-0);
+  background: var(--bg-active);
+}
+
+.inline-rename-btn.is-save:not(:disabled) {
+  color: var(--sig-emerald-text);
+}
+
+.inline-rename-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.inline-rename-error {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--sig-rose-text);
+}
+
+.ws-tree-project-row.is-renaming {
+  padding: 2px 2px 2px 4px;
+}
+
+.ws-tree-project-row.is-renaming:hover {
+  background: transparent;
+}
+
+.ws-tree-inv.is-renaming {
+  padding: 3px 4px;
+}
+
+[data-theme='light'] .inline-rename-input {
+  background: var(--bg-raised);
+  border-color: var(--line-strong);
+}
+
+[data-theme='light'] .inline-rename-input:focus {
+  border-color: var(--line-focus);
+  box-shadow: 0 0 0 3px var(--tint-strong);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inline-rename-trigger,
+  .inline-rename-input {
+    transition: none;
+  }
+}

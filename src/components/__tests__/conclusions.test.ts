@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { sampleGraph } from '../../data/sampleGraph';
-import type { EdgeAddedEvent } from '../../domain/events';
-import { isNegativeConclusion, type ConclusionNode, type HypothesisGraph, type HypothesisNode } from '../../domain/types';
-import { MESSAGES } from '../../i18n/messages';
-import { summarizeEvent } from '../eventSummary';
-import { listConclusions } from '../InspectorPanel';
+import { sampleGraph } from '../../data/sampleGraph.ts';
+import type { EdgeAddedEvent } from '../../domain/events.ts';
+import { isNegativeConclusion, type ConclusionNode, type HypothesisGraph, type HypothesisNode } from '../../domain/types.ts';
+import { MESSAGES } from '../../i18n/messages.ts';
+import { summarizeEvent } from '../eventSummary.ts';
+import { listConclusions } from '../InspectorPanel.tsx';
 import {
   CANVAS_PALETTE,
   KIND_META,
@@ -17,7 +17,7 @@ import {
   minimapColor,
   nodeIcon,
   nodeSource,
-} from '../presentation';
+} from '../presentation.ts';
 
 const TS = '2026-11-30T09:29:00.000Z';
 const conclusion = (id: string): ConclusionNode => ({ id, kind: 'conclusion', title: id, createdAt: TS, updatedAt: TS });

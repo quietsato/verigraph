@@ -1,13 +1,13 @@
-import type { InvestigationPhase } from '../agent/scenarioRunner';
-import type { EdgeRelation, HumanResponseOutcome, HypothesisStatus, NextActionStatus, NodeKind, Severity, StaleReason } from '../domain/types';
-import type { InvestigationStatus } from '../domain/workspace';
-import type { StreamConnection } from '../sse/useGraphStream';
-import type { StreamMode } from '../sse/streamMode';
-import type { LayoutDirection } from '../graph/direction';
-import type { FontScalePresetId, SlowModeStepMs } from '../layout/panelPrefs';
-import type { Theme } from '../theme/theme';
-import type { Locale } from './locale';
-import type { FocusReason } from '../pip/focusNode';
+import type { InvestigationPhase } from '../agent/scenarioRunner.ts';
+import type { EdgeRelation, HumanResponseOutcome, HypothesisStatus, NextActionStatus, NodeKind, Severity, StaleReason } from '../domain/types.ts';
+import type { InvestigationStatus } from '../domain/workspace.ts';
+import type { StreamConnection } from '../sse/useGraphStream.ts';
+import type { StreamMode } from '../sse/streamMode.ts';
+import type { LayoutDirection } from '../graph/direction.ts';
+import type { FontScalePresetId, SlowModeStepMs } from '../layout/panelPrefs.ts';
+import type { Theme } from '../theme/theme.ts';
+import type { Locale } from './locale.ts';
+import type { FocusReason } from '../pip/focusNode.ts';
 
 /** Every user-facing UI string. Demo graph content lives in `demoContent.ts`. */
 export interface Messages {
@@ -70,6 +70,9 @@ export interface Messages {
     noInvestigations: string;
     status: Record<InvestigationStatus, string>;
     changeStatus: (next: string) => string;
+    archive: string;
+    unarchive: string;
+    archivedInvestigations: (count: number) => string;
     demo: string;
     newInvestigationIn: (project: string) => string;
     expandProject: (name: string) => string;
@@ -332,7 +335,6 @@ export interface Messages {
     runFull: string;
     switchToStatic: string;
     waitingBefore: string;
-    waitingOr: string;
     waitingAfter: string;
     agentEyebrow: string;
     agentTitle: string;
@@ -505,6 +507,9 @@ const en: Messages = {
     noInvestigations: 'No investigations yet.',
     status: { active: 'Active', resolved: 'Resolved', archived: 'Archived' },
     changeStatus: (next) => `Mark as ${next}`,
+    archive: 'Archive',
+    unarchive: 'Unarchive',
+    archivedInvestigations: (count) => `Archived (${count})`,
     demo: 'Demo',
     newInvestigationIn: (project) => `New investigation in “${project}”`,
     expandProject: (name) => `Expand project “${name}”`,
@@ -784,7 +789,6 @@ const en: Messages = {
     runFull: 'Run Full Scenario',
     switchToStatic: 'Switch to Static Sample',
     waitingBefore: 'Waiting for the SSE endpoint… run ',
-    waitingOr: ' or ',
     waitingAfter: '.',
     agentEyebrow: 'Agent-driven investigation',
     agentTitle: 'Waiting for the first finding',
@@ -947,6 +951,9 @@ const ja: Messages = {
     noInvestigations: '調査はまだありません。',
     status: { active: '進行中', resolved: '解決済み', archived: 'アーカイブ' },
     changeStatus: (next) => `「${next}」に変更`,
+    archive: 'アーカイブ',
+    unarchive: 'アーカイブを解除',
+    archivedInvestigations: (count) => `アーカイブ済み (${count})`,
     demo: 'デモ',
     newInvestigationIn: (project) => `「${project}」に調査を追加`,
     expandProject: (name) => `プロジェクト「${name}」を展開`,
@@ -1226,7 +1233,6 @@ const ja: Messages = {
     runFull: '最後まで実行',
     switchToStatic: '静的サンプルを表示',
     waitingBefore: 'SSE サーバーへの接続を待機しています。',
-    waitingOr: ' または ',
     waitingAfter: ' を起動してください。',
     agentEyebrow: 'エージェント駆動の調査',
     agentTitle: '最初の調査結果を待っています',

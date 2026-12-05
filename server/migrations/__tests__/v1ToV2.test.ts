@@ -2,8 +2,8 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { FileWorkspacePersistence } from '../../persistence';
-import { WorkspaceRegistry } from '../../workspaceRegistry';
+import { FileWorkspacePersistence } from '../../persistence.ts';
+import { WorkspaceRegistry } from '../../workspaceRegistry.ts';
 import { upgradePersistedState } from '..';
 
 const cleanups: (() => unknown)[] = [];

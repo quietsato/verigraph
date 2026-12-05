@@ -1,0 +1,52 @@
+/* ── Japanese typography ────────────────────────────────────────────────── */
+
+/* Wide tracking reads as broken spacing in kana and kanji. */
+:lang(ja) .dag-node-kind,
+:lang(ja) .kind-label,
+:lang(ja) .panel-eyebrow,
+:lang(ja) .conclusion-label,
+:lang(ja) .overview-project,
+:lang(ja) .severity-badge,
+:lang(ja) .section-title,
+:lang(ja) .stream-empty-eyebrow,
+:lang(ja) .event-log-title,
+:lang(ja) .ws-sidebar-title,
+:lang(ja) .presence-title {
+  letter-spacing: 0.02em;
+}
+
+:lang(ja) body,
+:lang(ja) .dag-node-title,
+:lang(ja) .inspector-title,
+:lang(ja) .summary-text,
+:lang(ja) .md-summary,
+:lang(ja) .node-preview-title,
+:lang(ja) .node-preview-summary {
+  line-break: strict;
+  overflow-wrap: anywhere;
+}
+
+/* Break headings at phrase boundaries (overflow-wrap: anywhere above still splits
+   unbreakable strings) and even out line lengths so no line is left with one character. */
+:lang(ja) .dag-node-title,
+:lang(ja) .inspector-title,
+:lang(ja) .node-preview-title {
+  word-break: auto-phrase;
+  text-wrap: balance;
+}
+
+/* The negative tracking on .inspector-title is tuned for Inter; it crowds kana and kanji. */
+:lang(ja) .inspector-title {
+  letter-spacing: 0;
+}
+
+:lang(ja) .dag-node-title {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.45;
+  letter-spacing: 0;
+}
+
+:lang(ja) .dag-node.kind-evidence .dag-node-title {
+  font-weight: 500;
+}

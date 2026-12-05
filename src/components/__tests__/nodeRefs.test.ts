@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { splitInlineCode, tokenizeNodeRefs, type NodeRefToken } from '../nodeRefs';
-import { computePopoverPosition } from '../popoverPosition';
+import { splitInlineCode, tokenizeNodeRefs, type NodeRefToken } from '../nodeRefs.ts';
+import { computePopoverPosition } from '../popoverPosition.ts';
 
 const IDS = ['S1', 'H1', 'H2', 'H3', 'H5', 'H10', 'E1', 'E3'];
 

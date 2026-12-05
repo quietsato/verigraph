@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { ScenarioController } from '../agent/scenarioRunner';
-import { sampleGraph } from '../data/sampleGraph';
-import { GRAPH_EVENT_TYPES, type GraphEvent } from '../domain/events';
-import { applyGraphEvent, createInitialStreamState, type GraphStreamState } from '../domain/graphReducer';
-import type { GraphNode, HypothesisGraph } from '../domain/types';
-import type { HumanAnswer, ObjectiveDraft } from '../domain/graphStore';
-import type { InvestigationAgent } from '../agent/investigationAgent';
-import { HUMAN_ACTOR } from '../domain/workspace';
+import { ScenarioController } from '../agent/scenarioRunner.ts';
+import { sampleGraph } from '../data/sampleGraph.ts';
+import { GRAPH_EVENT_TYPES, type GraphEvent } from '../domain/events.ts';
+import { applyGraphEvent, createInitialStreamState, type GraphStreamState } from '../domain/graphReducer.ts';
+import type { GraphNode, HypothesisGraph } from '../domain/types.ts';
+import type { HumanAnswer, ObjectiveDraft } from '../domain/graphStore.ts';
+import type { InvestigationAgent } from '../agent/investigationAgent.ts';
+import { HUMAN_ACTOR } from '../domain/workspace.ts';
 
 type MockAgent = InvestigationAgent;
 import {
@@ -15,9 +15,9 @@ import {
   type ScenarioAction,
   type ScenarioStatus,
   type StartRequest,
-} from './protocol';
-import type { StreamMode } from './streamMode';
-import { postJson, requestJson, sendJson } from './http';
+} from './protocol.ts';
+import type { StreamMode } from './streamMode.ts';
+import { postJson, requestJson, sendJson } from './http.ts';
 
 /**
  * Feeds the graph UI from one of three sources, always through the same

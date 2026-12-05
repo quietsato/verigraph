@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { Check, MessageSquareReply, Send } from 'lucide-react';
-import type { AwaitingAgentInfo } from '../domain/types';
-import { isHumanActor, type ActorMeta } from '../domain/workspace';
-import { actorLabel } from '../graph/filter';
-import { useI18n } from '../i18n/I18nContext';
-import { MarkdownSummary } from './MarkdownSummary';
-import { isSubmitChord } from './ObjectiveEditor';
+import type { AwaitingAgentInfo } from '../domain/types.ts';
+import { isHumanActor, type ActorMeta } from '../domain/workspace.ts';
+import { actorLabel } from '../graph/filter.ts';
+import { useI18n } from '../i18n/I18nContext.tsx';
+import { MarkdownSummary } from './MarkdownSummary.tsx';
+import { isSubmitChord } from './ObjectiveEditor.tsx';
 
 /** Name to show for an actor: "you" for the user's own writes. */
 export function useActorName(): (actor: ActorMeta) => string {

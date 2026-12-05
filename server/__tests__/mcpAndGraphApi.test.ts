@@ -1,10 +1,10 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { GraphEvent } from '../../src/domain/events';
-import type { GraphEdge, GraphNode, HypothesisGraph, HypothesisNode } from '../../src/domain/types';
-import { createScenarioServer } from '../scenarioServer';
-import { connectSse, listen } from './sseTestClient';
+import type { GraphEvent } from '../../src/domain/events.ts';
+import type { GraphEdge, GraphNode, HypothesisGraph, HypothesisNode } from '../../src/domain/types.ts';
+import { createScenarioServer } from '../scenarioServer.ts';
+import { connectSse, listen } from './sseTestClient.ts';
 
 const SCRIPTS = fileURLToPath(new URL('../../scripts/', import.meta.url));
 
@@ -424,9 +424,9 @@ describe('scripts', () => {
     ];
     const out = await runScript('verigraph-mcp.mjs', [], { VERIGRAPH_URL: 'http://127.0.0.1:9' }, input.map((l) => JSON.stringify(l)).join('\n') + '\n');
     const [init, call] = out.stdout.trim().split('\n').map((l) => JSON.parse(l));
-    expect(init.error.message).toContain('npm run dev');
+    expect(init.error.message).toContain('npm start');
     expect(call.result.isError).toBe(true);
-    expect(call.result.content[0].text).toContain('npm run dev');
+    expect(call.result.content[0].text).toContain('npm start');
   });
 
   it('verigraph-cli.mjs drives /api/graph', async () => {

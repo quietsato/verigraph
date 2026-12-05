@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sampleGraph } from '../../data/sampleGraph';
+import { sampleGraph } from '../../data/sampleGraph.ts';
 import {
   CycleDetectedError,
   DagValidationError,
@@ -15,7 +15,7 @@ import {
   validateReferences,
   validateStale,
   wouldCreateCycle,
-} from '../dagValidator';
+} from '../dagValidator.ts';
 import {
   CONCLUSION_POLARITIES,
   EDGE_RELATIONS,
@@ -26,8 +26,8 @@ import {
   isNextAction,
   isRiskHypothesis,
   isValidatedRisk,
-} from '../types';
-import type { EdgeRelation, GraphEdge, GraphNode, HypothesisGraph, NodeKind } from '../types';
+} from '../types.ts';
+import type { EdgeRelation, GraphEdge, GraphNode, HypothesisGraph, NodeKind } from '../types.ts';
 
 const T = '2026-11-30T09:00:00.000Z';
 

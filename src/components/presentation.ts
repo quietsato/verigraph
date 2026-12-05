@@ -1,6 +1,6 @@
 import { CircleCheck, CircleX, Lightbulb, ListTodo, ShieldAlert, Siren, Target, Terminal, type LucideIcon } from 'lucide-react';
-import type { InvestigationPhase } from '../agent/scenarioRunner';
-import type { GraphEventType } from '../domain/events';
+import type { InvestigationPhase } from '../agent/scenarioRunner.ts';
+import type { GraphEventType } from '../domain/events.ts';
 import {
   isNegativeConclusion,
   isObsoleteNextAction,
@@ -13,9 +13,9 @@ import {
   type NextActionStatus,
   type NodeKind,
   type Severity,
-} from '../domain/types';
-import type { Messages } from '../i18n/messages';
-import type { Theme } from '../theme/theme';
+} from '../domain/types.ts';
+import type { Messages } from '../i18n/messages.ts';
+import type { Theme } from '../theme/theme.ts';
 
 // Visual tokens only. Display labels live in `src/i18n/messages.ts`.
 //
@@ -25,7 +25,7 @@ import type { Theme } from '../theme/theme';
 // Conclusions borrow emerald: they are where validated reasoning lands.
 // Next actions are violet: the forward-looking work a conclusion proposes.
 
-/** Signal palette. Mirrors the `--sig-*` custom properties in `app.css`. */
+/** Signal palette. Mirrors the `--sig-*` custom properties in `styles/tokens.css`. */
 export const SIGNAL = {
   emerald: '#34d399',
   sky: '#38bdf8',

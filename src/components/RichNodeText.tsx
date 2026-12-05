@@ -1,8 +1,8 @@
 import { Fragment, useMemo } from 'react';
-import { useNodeRefs } from './NodeRefContext';
-import { NodeRefTag } from './NodeRefTag';
-import type { PreviewPlacement } from './NodePreviewPopover';
-import { splitInlineCode, tokenizeNodeRefs } from './nodeRefs';
+import { useNodeRefs } from './NodeRefContext.tsx';
+import { NodeRefTag } from './NodeRefTag.tsx';
+import type { PreviewPlacement } from './NodePreviewPopover.tsx';
+import { splitInlineCode, tokenizeNodeRefs } from './nodeRefs.ts';
 
 /** Renders plain text with every mention of an existing node ID as a `NodeRefTag`. No other syntax. */
 export function NodeRefText({

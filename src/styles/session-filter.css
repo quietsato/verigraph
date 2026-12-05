@@ -1,0 +1,47 @@
+/* ── Filter bar: session filter ─────────────────────────────────────────── */
+
+.session-select {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  color: var(--text-3);
+}
+
+.session-select > svg:first-child {
+  position: absolute;
+  left: 8px;
+  pointer-events: none;
+}
+
+.session-select > svg:last-child {
+  position: absolute;
+  right: 7px;
+  pointer-events: none;
+}
+
+.session-select select {
+  appearance: none;
+  max-width: 168px;
+  min-height: 24px;
+  padding: 0 22px 0 26px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--text-1);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+}
+
+.session-select select:hover {
+  border-color: var(--line-strong);
+}
+
+.session-select.is-filtered select {
+  color: var(--text-0);
+  background: var(--bg-raised);
+  border-color: var(--line-strong);
+}

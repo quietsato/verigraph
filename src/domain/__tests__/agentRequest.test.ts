@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { InvestigationAgent } from '../../agent/investigationAgent';
-import { DagValidationError } from '../dagValidator';
-import { GraphStore } from '../graphStore';
-import { HUMAN_ACTOR } from '../workspace';
+import { InvestigationAgent } from '../../agent/investigationAgent.ts';
+import { DagValidationError } from '../dagValidator.ts';
+import { GraphStore } from '../graphStore.ts';
+import { HUMAN_ACTOR } from '../workspace.ts';
 
 describe('agent requests', () => {
   it('records the human request next to the content and clears it on resolve', () => {

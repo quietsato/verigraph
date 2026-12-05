@@ -1,12 +1,12 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { GraphEvent } from '../../src/domain/events';
-import type { GraphNode, HypothesisGraph } from '../../src/domain/types';
-import type { WorkspaceSnapshot } from '../../src/domain/workspace';
-import { WORKSPACE_API_PATHS, WORKSPACE_SSE_EVENT, workspacePaths } from '../../src/sse/protocol';
-import { createScenarioServer } from '../scenarioServer';
-import { connectSse, listen, waitUntil, type SseConnection } from './sseTestClient';
+import type { GraphEvent } from '../../src/domain/events.ts';
+import type { GraphNode, HypothesisGraph } from '../../src/domain/types.ts';
+import type { WorkspaceSnapshot } from '../../src/domain/workspace.ts';
+import { WORKSPACE_API_PATHS, WORKSPACE_SSE_EVENT, workspacePaths } from '../../src/sse/protocol.ts';
+import { createScenarioServer } from '../scenarioServer.ts';
+import { connectSse, listen, waitUntil, type SseConnection } from './sseTestClient.ts';
 
 const SCRIPTS = fileURLToPath(new URL('../../scripts/', import.meta.url));
 

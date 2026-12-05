@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { InvestigationStatus, InvestigationSummary, ProjectSummary, WorkspaceSnapshot } from '../domain/workspace';
-import { requestJson, sendJson } from './http';
+import type { InvestigationSummary, ProjectSummary, WorkspaceSnapshot } from '../domain/workspace.ts';
+import { requestJson, sendJson } from './http.ts';
 import {
   WORKSPACE_API_PATHS,
   WORKSPACE_SSE_EVENT,
@@ -11,7 +11,7 @@ import {
   type InvestigationResponse,
   type UpdateInvestigationRequest,
   type UpdateProjectRequest,
-} from './protocol';
+} from './protocol.ts';
 import {
   findInvestigation,
   readTargetFromSearch,
@@ -20,7 +20,7 @@ import {
   withNodeInUrl,
   withTargetInUrl,
   type WorkspaceTarget,
-} from './workspaceTarget';
+} from './workspaceTarget.ts';
 
 /**
  * Projects and investigations on the local server, kept live through the
@@ -217,9 +217,3 @@ export function useWorkspaces(enabled: boolean): WorkspacesResult {
     actions,
   };
 }
-
-export const NEXT_INVESTIGATION_STATUS: Record<InvestigationStatus, InvestigationStatus> = {
-  active: 'resolved',
-  resolved: 'archived',
-  archived: 'active',
-};

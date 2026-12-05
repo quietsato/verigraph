@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { GraphEvent } from '../src/domain/events';
-import type { GraphStore } from '../src/domain/graphStore';
+import type { GraphEvent } from '../src/domain/events.ts';
+import type { GraphStore } from '../src/domain/graphStore.ts';
 
 /**
  * Fans `GraphStore` events out to Server-Sent Events clients.

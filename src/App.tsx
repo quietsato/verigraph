@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
 import { GitFork, PanelLeftClose, PictureInPicture2, PanelLeftOpen, PanelRightClose, PanelRightOpen, Settings } from 'lucide-react';
-import { SCENARIO_INCIDENT } from './agent/scenarioRunner';
-import { SAMPLE_INCIDENT } from './data/sampleGraph';
-import type { GraphEvent } from './domain/events';
-import { isAwaitingHuman } from './domain/types';
-import type { LayoutDirection } from './graph/direction';
+import { SCENARIO_INCIDENT } from './agent/scenarioRunner.ts';
+import { SAMPLE_INCIDENT } from './data/sampleGraph.ts';
+import type { GraphEvent } from './domain/events.ts';
+import { isAwaitingHuman } from './domain/types.ts';
+import type { LayoutDirection } from './graph/direction.ts';
 import {
   applyFilter,
   collectSessionActors,
@@ -14,36 +14,37 @@ import {
   computeTransitiveLayoutEdges,
   createDefaultFilter,
   type GraphFilter,
-} from './graph/filter';
+} from './graph/filter.ts';
 import {
   changedNodesFromEvents,
   findLatestUpdatedNodeId,
   resolveFocusTarget,
   targetNodeIdFromEvents,
   type NodeChangeKind,
-} from './graph/followLatest';
-import { DagCanvas, type FocusRequest } from './components/DagCanvas';
-import { FilterBar } from './components/FilterBar';
-import { InspectorPanel, type SidePanelTab } from './components/InspectorPanel';
-import { NodeRefProvider } from './components/NodeRefContext';
-import { CodeHighlightContext } from './components/MarkdownSummary';
-import { PlaybackDock } from './components/PlaybackDock';
-import { SessionPresence } from './components/SessionPresence';
-import { SettingsModal } from './components/SettingsModal';
-import { SourceControl } from './components/StreamBar';
-import { StreamEmptyState } from './components/StreamEmptyState';
-import { WorkspaceBreadcrumb } from './components/WorkspaceBreadcrumb';
-import { WorkspaceSidebar, WORKSPACE_SIDEBAR_ID, focusCurrentInvestigation } from './components/WorkspaceSidebar';
-import { localizeEdge, localizeGraph, localizeNode, localizedSearchText } from './i18n/demoContent';
-import { LanguageToggle, useI18n } from './i18n/I18nContext';
-import { readModeFromUrl, writeModeToUrl, type StreamMode } from './sse/streamMode';
-import { useGraphStream, type StreamTarget } from './sse/useGraphStream';
-import { useWorkspaces } from './sse/useWorkspaces';
-import { readNodeFromSearch, withNodeInUrl } from './sse/workspaceTarget';
-import { ThemeToggle } from './theme/ThemeContext';
-import { usePanelLayout } from './layout/usePanelLayout';
-import { PipHud } from './pip/PipHud';
-import { usePipWindow } from './pip/usePipWindow';
+} from './graph/followLatest.ts';
+import { IconButton } from './components/IconButton.tsx';
+import { DagCanvas, type FocusRequest } from './components/DagCanvas.tsx';
+import { FilterBar } from './components/FilterBar.tsx';
+import { InspectorPanel, type SidePanelTab } from './components/InspectorPanel.tsx';
+import { NodeRefProvider } from './components/NodeRefContext.tsx';
+import { CodeHighlightContext } from './components/MarkdownSummary.tsx';
+import { PlaybackDock } from './components/PlaybackDock.tsx';
+import { SessionPresence } from './components/SessionPresence.tsx';
+import { SettingsModal } from './components/SettingsModal.tsx';
+import { SourceControl } from './components/StreamBar.tsx';
+import { StreamEmptyState } from './components/StreamEmptyState.tsx';
+import { WorkspaceBreadcrumb } from './components/WorkspaceBreadcrumb.tsx';
+import { WorkspaceSidebar, WORKSPACE_SIDEBAR_ID, focusCurrentInvestigation } from './components/WorkspaceSidebar.tsx';
+import { localizeEdge, localizeGraph, localizeNode, localizedSearchText } from './i18n/demoContent.ts';
+import { LanguageToggle, useI18n } from './i18n/I18nContext.tsx';
+import { readModeFromUrl, writeModeToUrl, type StreamMode } from './sse/streamMode.ts';
+import { useGraphStream, type StreamTarget } from './sse/useGraphStream.ts';
+import { useWorkspaces } from './sse/useWorkspaces.ts';
+import { readNodeFromSearch, withNodeInUrl } from './sse/workspaceTarget.ts';
+import { ThemeToggle } from './theme/ThemeContext.tsx';
+import { usePanelLayout } from './layout/usePanelLayout.ts';
+import { PipHud } from './pip/PipHud.tsx';
+import { usePipWindow } from './pip/usePipWindow.ts';
 import {
   applyFontFamily,
   applyFontScale,
@@ -66,7 +67,7 @@ import {
   saveSlowMode,
   saveSlowModeStepMs,
   type SlowModeStepMs,
-} from './layout/panelPrefs';
+} from './layout/panelPrefs.ts';
 
 export function App() {
   return (
@@ -436,22 +437,20 @@ function Workbench() {
         <div className="header-lead">
           <div className="brand" title={t.header.brandSub}>
             <span className="brand-mark">
-              <GitFork size={14} strokeWidth={2.4} />
+              <GitFork strokeWidth={2.4} />
             </span>
             <span className="brand-name">Verigraph</span>
           </div>
           {live && (
-            <button
-              type="button"
+            <IconButton
               className="header-icon-btn"
-              aria-label={panels.leftOpen ? t.layout.closeLeftSidebar : t.layout.openLeftSidebar}
-              title={panels.leftOpen ? t.layout.closeLeftSidebar : t.layout.openLeftSidebar}
+              label={panels.leftOpen ? t.layout.closeLeftSidebar : t.layout.openLeftSidebar}
               aria-controls={WORKSPACE_SIDEBAR_ID}
               aria-expanded={panels.leftOpen}
               onClick={panels.toggleLeft}
             >
-              {panels.leftOpen ? <PanelLeftClose size={14} strokeWidth={2} /> : <PanelLeftOpen size={14} strokeWidth={2} />}
-            </button>
+              {panels.leftOpen ? <PanelLeftClose /> : <PanelLeftOpen />}
+            </IconButton>
           )}
           <span className="header-sep" aria-hidden />
           {live ? (
@@ -484,41 +483,35 @@ function Workbench() {
         {live && investigation && <SessionPresence sessions={investigation.activeSessions} />}
         <span className="header-sep" aria-hidden />
         {'documentPictureInPicture' in window && (
-          <button
-            type="button"
+          <IconButton
             className={`header-icon-btn ${pip.pipWindow ? 'is-active' : ''}`}
-            aria-label={pip.pipWindow ? t.pip.close : t.pip.open}
-            title={pip.pipWindow ? t.pip.close : t.pip.open}
+            label={pip.pipWindow ? t.pip.close : t.pip.open}
             aria-pressed={pip.pipWindow !== null}
             onClick={pip.toggle}
           >
-            <PictureInPicture2 size={14} strokeWidth={2} />
-          </button>
+            <PictureInPicture2 />
+          </IconButton>
         )}
         <LanguageToggle />
         <ThemeToggle />
-        <button
-          type="button"
+        <IconButton
           className="header-icon-btn"
-          aria-label={t.settings.open}
-          title={t.settings.open}
+          label={t.settings.open}
           aria-haspopup="dialog"
           aria-expanded={settingsOpen}
           onClick={() => setSettingsOpen(true)}
         >
-          <Settings size={14} strokeWidth={2} />
-        </button>
-        <button
-          type="button"
+          <Settings />
+        </IconButton>
+        <IconButton
           className="header-icon-btn"
-          aria-label={panels.rightOpen ? t.layout.closeRightPanel : t.layout.openRightPanel}
-          title={panels.rightOpen ? t.layout.closeRightPanel : t.layout.openRightPanel}
+          label={panels.rightOpen ? t.layout.closeRightPanel : t.layout.openRightPanel}
           aria-controls="side-panel"
           aria-expanded={panels.rightOpen}
           onClick={toggleRight}
         >
-          {panels.rightOpen ? <PanelRightClose size={14} strokeWidth={2} /> : <PanelRightOpen size={14} strokeWidth={2} />}
-        </button>
+          {panels.rightOpen ? <PanelRightClose /> : <PanelRightOpen />}
+        </IconButton>
       </header>
 
       <CodeHighlightContext value={codeHighlight}>

@@ -1,8 +1,10 @@
 import { Check, Copy } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { useI18n } from '../i18n/I18nContext';
-import type { WorkspacesResult } from '../sse/useWorkspaces';
-import { WORKSPACE_SIDEBAR_ID } from './WorkspaceSidebar';
+import { useI18n } from '../i18n/I18nContext.tsx';
+import type { WorkspacesResult } from '../sse/useWorkspaces.ts';
+import { InvestigationStatusIcon } from './InvestigationStatusIcon.tsx';
+import { WORKSPACE_SIDEBAR_ID } from './WorkspaceSidebar.tsx';
+import { IconButton } from './IconButton.tsx';
 
 /**
  * Header breadcrumb `Project / Investigation`. Switching happens in the left
@@ -38,7 +40,7 @@ export function WorkspaceBreadcrumb({
         aria-expanded={sidebarOpen}
         onClick={onActivate}
       >
-        {investigation && <span className={`inv-status-dot inv-status-${investigation.status}`} aria-hidden />}
+        {investigation && <InvestigationStatusIcon status={investigation.status} />}
         <span className="ws-project-name">{projectName}</span>
         {investigation && (
           <>
@@ -76,14 +78,14 @@ function CopyIdsButton({ projectId, investigationId }: { projectId: string; inve
   };
 
   return (
-    <button
-      type="button"
+    <IconButton
+      size="xs"
       className={`ws-copy-ids ${copied ? 'is-copied' : ''}`}
-      onClick={() => void copy()}
-      aria-label={t.workspace.copyIds}
+      label={t.workspace.copyIds}
       title={copied ? t.inspector.resumeCopied : text}
+      onClick={() => void copy()}
     >
-      {copied ? <Check size={12} aria-hidden /> : <Copy size={12} aria-hidden />}
-    </button>
+      {copied ? <Check className="icon-xs" aria-hidden /> : <Copy className="icon-xs" aria-hidden />}
+    </IconButton>
   );
 }

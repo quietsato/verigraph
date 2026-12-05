@@ -2,14 +2,14 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import type { HypothesisGraph, Timestamp } from '../src/domain/types';
+import type { HypothesisGraph, Timestamp } from '../src/domain/types.ts';
 import {
   INVESTIGATION_STATUSES,
   isValidWorkspaceId,
   type InvestigationMeta,
   type ProjectMeta,
-} from '../src/domain/workspace';
-import { upgradePersistedState } from './migrations';
+} from '../src/domain/workspace.ts';
+import { upgradePersistedState } from './migrations/index.ts';
 
 /**
  * Disk persistence for the whole workspace: every project, investigation and

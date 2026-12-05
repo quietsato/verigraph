@@ -1,0 +1,300 @@
+/* ── Floating canvas toolbar (search & filters) ─────────────────────────── */
+
+/* Spans the top of the canvas but lets clicks through everywhere except the toolbar itself. */
+.canvas-toolbar-layer {
+  position: absolute;
+  top: 14px;
+  left: 16px;
+  right: 16px;
+  z-index: 7;
+  display: flex;
+  pointer-events: none;
+}
+
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 42px;
+  padding: 6px 12px 6px 8px;
+  background: color-mix(in srgb, var(--bg-panel) 92%, transparent);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+  backdrop-filter: blur(8px);
+  white-space: nowrap;
+  pointer-events: auto;
+}
+
+.filter-popover-anchor {
+  position: relative;
+  flex: none;
+}
+
+.filter-toggle {
+  gap: 6px;
+}
+
+.filter-count-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-0);
+  background: var(--bg-active);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+}
+
+.filter-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 9;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: max-content;
+  max-width: min(440px, calc(100vw - 48px));
+  padding: 14px 16px 16px;
+  color: var(--text-1);
+  white-space: normal;
+  background: var(--bg-raised);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-pop);
+  animation: preview-in 120ms ease-out;
+}
+
+.filter-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 26px;
+}
+
+.filter-popover-title {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-0);
+}
+
+.filter-popover-section + .filter-popover-section {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.filter-popover .panel-eyebrow {
+  margin: 0 0 10px;
+}
+
+.filter-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.filter-popover .chip {
+  min-height: 28px;
+  padding: 0 10px;
+}
+
+.filter-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.filter-summary-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 24px;
+  max-width: 220px;
+  padding: 0 7px 0 10px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--text-1);
+  background: var(--bg-active);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  transition: border-color 120ms, color 120ms;
+}
+
+.filter-summary-chip:hover,
+.filter-summary-chip:focus-visible {
+  color: var(--text-0);
+  border-color: var(--line-strong);
+}
+
+.filter-summary-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.filter-summary-chip svg {
+  flex: none;
+  color: var(--text-3);
+}
+
+.quick-toggle {
+  min-height: 28px;
+  padding: 0 10px;
+  border-color: var(--line);
+}
+
+.quick-toggle.is-on {
+  color: var(--text-0);
+  background: var(--bg-active);
+  border-color: var(--line-strong);
+}
+
+.quick-toggle svg {
+  color: var(--status-text, var(--status-color));
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  min-height: 24px;
+  padding: 0 6px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--text-1);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 120ms, border-color 120ms, color 120ms, opacity 120ms;
+}
+
+.chip svg {
+  flex: none;
+  color: var(--text-2);
+}
+
+.chip.is-on {
+  background: var(--bg-raised);
+  border-color: var(--line);
+}
+
+.chip.is-off {
+  color: var(--text-3);
+}
+
+.chip.is-off svg,
+.chip.is-off .status-dot {
+  opacity: 0.45;
+}
+
+.chip:hover:not(:disabled) {
+  color: var(--text-0);
+  border-color: var(--line-strong);
+}
+
+.chip:disabled {
+  cursor: not-allowed;
+  opacity: 0.35;
+}
+
+/* A switched-off chip reads as excluded at a glance: dimmed and struck through. */
+.chip.is-off .chip-label {
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--text-3) 70%, transparent);
+}
+
+.chip.is-off .chip-count {
+  opacity: 0.6;
+}
+
+.chip .status-dot {
+  width: 6px;
+  height: 6px;
+}
+
+.chip-count {
+  font-family: var(--font-mono);
+  font-size: 0.78125rem;
+  color: var(--text-3);
+}
+
+.search-box {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 0 0 auto;
+  width: min(240px, 42vw);
+  min-width: 160px;
+  min-height: 30px;
+  padding: 0 10px;
+  color: var(--text-3);
+  background: var(--bg-panel);
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius);
+  transition: border-color 120ms;
+}
+
+.search-box:focus-within {
+  border-color: var(--text-3);
+}
+
+.search-box svg {
+  flex: none;
+}
+
+.search-box input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  outline: 0;
+  color: var(--text-0);
+  font-size: 0.875rem;
+}
+
+.search-box input::placeholder {
+  color: var(--text-3);
+}
+
+.search-box input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.search-clear {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--bg-hover);
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.visible-count {
+  flex: none;
+  padding-left: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: var(--text-3);
+}

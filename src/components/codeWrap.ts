@@ -1,4 +1,4 @@
-import { loadBoolean, saveBoolean, type PrefsStorage } from '../layout/panelPrefs';
+import { loadBoolean, saveBoolean, type PrefsStorage } from '../layout/panelPrefs.ts';
 
 /**
  * Global default for wrapping long lines in markdown code blocks. Each block

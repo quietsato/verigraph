@@ -1,5 +1,5 @@
-import { DagValidationError } from '../domain/dagValidator';
-import type { GraphMutation, GraphStore, HumanAnswer, MutationOptions, NodePatch } from '../domain/graphStore';
+import { DagValidationError } from '../domain/dagValidator.ts';
+import type { GraphMutation, GraphStore, HumanAnswer, MutationOptions, NodePatch } from '../domain/graphStore.ts';
 import type {
   ConclusionNode,
   ConclusionPolarity,
@@ -16,8 +16,8 @@ import type {
   Severity,
   ObjectiveNode,
   SymptomNode,
-} from '../domain/types';
-import type { ActorMeta } from '../domain/workspace';
+} from '../domain/types.ts';
+import type { ActorMeta } from '../domain/workspace.ts';
 
 /**
  * Investigation-facing API over `GraphStore`.

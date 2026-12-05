@@ -45,7 +45,7 @@ const write = (message) => process.stdout.write(`${JSON.stringify(message)}\n`);
 
 const unreachableMessage = () =>
   `Verigraph is not reachable at ${candidates.join(' or ')}. ` +
-  'Start it with `npm run dev` in the verigraph repository (or set VERIGRAPH_URL), then retry.';
+  'Start it with `npm start` in the verigraph repository (or set VERIGRAPH_URL), then retry.';
 
 async function post(base, body) {
   const headers = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...fixedHeaders };

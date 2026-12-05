@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { EdgeRelation, GraphEdge, GraphNode, HypothesisGraph } from '../domain/types';
-import { pickFocusNode } from './focusNode';
+import type { EdgeRelation, GraphEdge, GraphNode, HypothesisGraph } from '../domain/types.ts';
+import { pickFocusNode } from './focusNode.ts';
 
 const at = (minute: number) => `2026-12-05T10:${String(minute).padStart(2, '0')}:00.000Z`;
 

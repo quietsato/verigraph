@@ -26,7 +26,7 @@ import {
   saveLeftPinned,
   saveLeftWidth,
   saveRightWidth,
-} from './panelPrefs';
+} from './panelPrefs.ts';
 
 export interface PanelLayout {
   leftOpen: boolean;

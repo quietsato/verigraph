@@ -1,8 +1,8 @@
 import { useId } from 'react';
 import { Users } from 'lucide-react';
-import type { SessionPresence as Presence } from '../domain/workspace';
-import { useI18n } from '../i18n/I18nContext';
-import { formatRelativeTime } from '../i18n/relativeTime';
+import type { SessionPresence as Presence } from '../domain/workspace.ts';
+import { useI18n } from '../i18n/I18nContext.tsx';
+import { formatRelativeTime } from '../i18n/relativeTime.ts';
 
 /**
  * Quiet header pill counting the agent sessions writing to the shown
@@ -16,7 +16,7 @@ export function SessionPresence({ sessions }: { sessions: readonly Presence[] })
   return (
     <div className="presence">
       <button type="button" className="presence-pill" aria-describedby={listId}>
-        <Users size={12} aria-hidden />
+        <Users className="icon-xs" aria-hidden />
         {t.sessions.count(sessions.length)}
       </button>
       <div className="presence-popover" role="tooltip" id={listId}>

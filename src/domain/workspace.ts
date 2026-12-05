@@ -1,4 +1,4 @@
-import type { HypothesisStatus, Timestamp } from './types';
+import type { HypothesisStatus, Timestamp } from './types.ts';
 
 /**
  * Workspace model: projects group investigations, and each investigation

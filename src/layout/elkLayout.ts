@@ -1,6 +1,6 @@
 import type { ElkNode } from 'elkjs/lib/elk.bundled.js';
-import type { GraphEdge, GraphNode, NodeKind } from '../domain/types';
-import { flowEndpoints, type LayoutDirection } from '../graph/direction';
+import type { GraphEdge, GraphNode, NodeKind } from '../domain/types.ts';
+import { flowEndpoints, type LayoutDirection } from '../graph/direction.ts';
 
 export type { LayoutDirection };
 

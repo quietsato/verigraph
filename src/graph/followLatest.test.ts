@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { GraphEvent } from '../domain/events';
-import { applyGraphEvents, createInitialStreamState, type GraphStreamState } from '../domain/graphReducer';
-import { GraphStore } from '../domain/graphStore';
-import type { GraphEdge, GraphNode, HypothesisGraph } from '../domain/types';
-import { changedNodesFromEvents, findLatestUpdatedNodeId, resolveFocusTarget, targetNodeIdFromEvents } from './followLatest';
+import type { GraphEvent } from '../domain/events.ts';
+import { applyGraphEvents, createInitialStreamState, type GraphStreamState } from '../domain/graphReducer.ts';
+import { GraphStore } from '../domain/graphStore.ts';
+import type { GraphEdge, GraphNode, HypothesisGraph } from '../domain/types.ts';
+import { changedNodesFromEvents, findLatestUpdatedNodeId, resolveFocusTarget, targetNodeIdFromEvents } from './followLatest.ts';
 
 const T0 = '2026-11-30T09:00:00.000Z';
 

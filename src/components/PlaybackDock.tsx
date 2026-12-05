@@ -1,8 +1,8 @@
 import { FastForward, Pause, Play, RotateCcw, StepForward } from 'lucide-react';
-import type { ScenarioStatus } from '../sse/protocol';
-import type { PlaybackControls } from '../sse/useGraphStream';
-import { useI18n } from '../i18n/I18nContext';
-import { phaseLabel } from './presentation';
+import type { ScenarioStatus } from '../sse/protocol.ts';
+import type { PlaybackControls } from '../sse/useGraphStream.ts';
+import { useI18n } from '../i18n/I18nContext.tsx';
+import { phaseLabel } from './presentation.ts';
 
 interface PlaybackDockProps {
   status: ScenarioStatus | null;
@@ -34,7 +34,7 @@ export function PlaybackDock({ status, controls, ready }: PlaybackDockProps) {
       {playing ? (
         <button type="button" className="dock-btn dock-primary" onClick={controls.pause} disabled={!ready}>
           <span className="dock-live-dot" aria-hidden />
-          <Pause size={12} />
+          <Pause className="icon-xs" />
           <span className="dock-label">{t.stream.pause}</span>
         </button>
       ) : (
@@ -45,7 +45,7 @@ export function PlaybackDock({ status, controls, ready }: PlaybackDockProps) {
           disabled={!ready}
           title={complete ? t.stream.replayTitle : t.stream.playTitle}
         >
-          <Play size={12} />
+          <Play className="icon-xs" />
           <span className="dock-label">{complete ? t.stream.replay : t.stream.play}</span>
         </button>
       )}
@@ -56,7 +56,7 @@ export function PlaybackDock({ status, controls, ready }: PlaybackDockProps) {
         disabled={!ready || playing || complete}
         title={t.stream.step}
       >
-        <StepForward size={12} />
+        <StepForward className="icon-xs" />
         <span className="dock-label">{t.stream.step}</span>
       </button>
       <button
@@ -66,7 +66,7 @@ export function PlaybackDock({ status, controls, ready }: PlaybackDockProps) {
         disabled={!ready || complete}
         title={t.stream.runAll}
       >
-        <FastForward size={12} />
+        <FastForward className="icon-xs" />
         <span className="dock-label">{t.stream.runAll}</span>
       </button>
       <button
@@ -77,7 +77,7 @@ export function PlaybackDock({ status, controls, ready }: PlaybackDockProps) {
         title={t.stream.resetTitle}
         aria-label={t.stream.resetTitle}
       >
-        <RotateCcw size={12} />
+        <RotateCcw className="icon-xs" />
       </button>
       {progress && (
         <>

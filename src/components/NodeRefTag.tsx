@@ -1,7 +1,7 @@
 import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
-import { isNegativeConclusion, isRiskHypothesis, nextActionStatus } from '../domain/types';
-import { useNodeRefs } from './NodeRefContext';
-import { useNodePreview, type PreviewPlacement } from './NodePreviewPopover';
+import { isNegativeConclusion, isRiskHypothesis, nextActionStatus } from '../domain/types.ts';
+import { useNodeRefs } from './NodeRefContext.tsx';
+import { useNodePreview, type PreviewPlacement } from './NodePreviewPopover.tsx';
 
 interface NodeRefTagProps {
   id: string;
