@@ -87,7 +87,8 @@ function isInvestigationMeta(value: unknown): value is InvestigationMeta {
     isString(value.title) &&
     (INVESTIGATION_STATUSES as readonly unknown[]).includes(value.status) &&
     isString(value.createdAt) &&
-    isString(value.updatedAt)
+    isString(value.updatedAt) &&
+    (value.updatedWhileArchivedAt === undefined || isString(value.updatedWhileArchivedAt))
   );
 }
 

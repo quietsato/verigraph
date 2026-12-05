@@ -23,6 +23,7 @@ import {
   Pin,
   PinOff,
   Plus,
+  RefreshCw,
   RotateCcw,
   Trash2,
   X,
@@ -333,6 +334,7 @@ export function WorkspaceSidebar({
               <ul className="ws-tree-investigations ws-tree-flat">{flatLive.map(renderFlat)}</ul>
               <ArchivedSection
                 count={flatArchived.length}
+                updated={flatArchived.filter((e) => e.investigation.updatedWhileArchivedAt).length}
                 open={flatArchived.some(
                   (e) => e.project.id === project?.id && e.investigation.id === investigation?.id,
                 )}
@@ -375,11 +377,14 @@ function splitArchived<T>(items: readonly T[], investigationOf: (item: T) => Inv
 
 function ArchivedSection({
   count,
+  updated,
   open,
   flat = false,
   children,
 }: {
   count: number;
+  /** Archived investigations written to since they were archived. */
+  updated: number;
   open: boolean;
   flat?: boolean;
   children: ReactNode;
@@ -391,6 +396,13 @@ function ArchivedSection({
       <summary className="ws-archived-summary">
         <ChevronRight className="ws-tree-chevron icon-xs" aria-hidden />
         {t.workspace.archivedInvestigations(count)}
+        {updated > 0 && (
+          <span className="ws-archived-updated" title={t.workspace.archivedUpdatedCount(updated)}>
+            <RefreshCw className="icon-xs" strokeWidth={2.5} aria-hidden />
+            {updated}
+            <span className="visually-hidden">{t.workspace.archivedUpdatedCount(updated)}</span>
+          </span>
+        )}
       </summary>
       <ul className={`ws-tree-investigations${flat ? ' ws-tree-flat' : ''}`}>{children}</ul>
     </details>
@@ -641,7 +653,10 @@ function ProjectNode({
           ) : (
             <>
               <ul className="ws-tree-investigations">{live.map(renderInvestigation)}</ul>
-              <ArchivedSection count={archived.length} open={archived.some((inv) => inv.id === currentInvestigationId)}>
+              <ArchivedSection
+                count={archived.length}
+                updated={archived.filter((inv) => inv.updatedWhileArchivedAt).length}
+                open={archived.some((inv) => inv.id === currentInvestigationId)}>
                 {archived.map(renderInvestigation)}
               </ArchivedSection>
             </>
@@ -703,6 +718,10 @@ function InvestigationNode({
   const toggleLabel = t.workspace.changeStatus(t.workspace.status[resolved ? 'active' : 'resolved']);
   const archiveLabel = archived ? t.workspace.unarchive : t.workspace.archive;
   const updatedRelative = formatRelativeTime(investigation.updatedAt, locale);
+  const updatedWhileArchived =
+    archived && investigation.updatedWhileArchivedAt
+      ? t.workspace.updatedWhileArchived(formatRelativeTime(investigation.updatedWhileArchivedAt, locale))
+      : null;
   // Node count, update time and the rest live in the tooltip so each row stays one line; only the waiting badges stay visible.
   const tooltip = [
     `${projectName ? `${projectName} / ` : ''}${title}`,
@@ -710,6 +729,7 @@ function InvestigationNode({
     investigation.isDemo ? t.workspace.demo : null,
     t.workspace.nodeCount(investigation.nodeCount),
     t.workspace.lastDagUpdate(updatedRelative),
+    updatedWhileArchived,
     sessions > 0 ? t.sessions.count(sessions) : null,
   ]
     .filter(Boolean)
@@ -773,6 +793,11 @@ function InvestigationNode({
           <span className="ws-tree-inv-title">{title}</span>
         </span>
         <span className="visually-hidden">{statusLabel}</span>
+        {updatedWhileArchived && (
+          <span className="ws-archived-updated" aria-label={updatedWhileArchived}>
+            <RefreshCw className="icon-xs" strokeWidth={2.5} aria-hidden />
+          </span>
+        )}
         {awaiting > 0 && (
           <span className="ws-awaiting-pill" aria-label={t.awaitingHuman.count(awaiting)}>
             {awaiting}

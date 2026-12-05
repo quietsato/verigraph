@@ -76,6 +76,8 @@ export interface InvestigationMeta {
   status: InvestigationStatus;
   createdAt: Timestamp;
   updatedAt: Timestamp;
+  /** Latest graph write made while archived; cleared on the next status change. */
+  updatedWhileArchivedAt?: Timestamp;
 }
 
 export interface SessionPresence {
