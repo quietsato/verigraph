@@ -21,7 +21,7 @@ export const NODE_SIZE: Record<NodeKind, { width: number; height: number }> = {
   next_action: { width: 384, height: 118 },
 };
 
-/** Two-line summary excerpt (13.5px, line-height 1.5) under a conclusion or next action title (`.dag-node-summary`). */
+/** Two-line summary excerpt (`--text-sm`, line-height 1.5) under a conclusion or next action title (`.dag-node-summary`). */
 export const SUMMARY_PREVIEW_HEIGHT = 44;
 
 /** Strip under the header of a card awaiting re-verification (`.dag-node-stale-bar`, plus its gap). */
@@ -51,20 +51,24 @@ export interface NodeSize {
 
 /** One attached evidence row inside a hypothesis card (single-line baseline). */
 export const EVIDENCE_ROW_HEIGHT = 30;
-/** Line height of a wrapped attached evidence title (13.5px, line-height 1.45) inside `.attached-evidence-row`. */
+/** Line height of a wrapped attached evidence title (`--text-sm`, line-height 1.45) inside `.attached-evidence-row`, rounded up. */
 export const EVIDENCE_LINE_HEIGHT = 20;
 /** Vertical padding per `.attached-evidence-row`. */
 export const EVIDENCE_ROW_VERTICAL_PADDING = 10;
 /** Drawer chrome around the rows: border plus vertical padding, minus the card padding it absorbs. */
 export const EVIDENCE_SECTION_PADDING = 14;
 
-/** Card title font size at 100% (`.dag-node-title`); evidence cards use a slightly smaller title. */
-const TITLE_FONT_SIZE = 15;
-const EVIDENCE_TITLE_FONT_SIZE = 14.5;
-/** Card title line height at 100% (15px × 1.45). */
-const TITLE_LINE_HEIGHT = 22;
-/** Attached evidence title font size at 100% (`.attached-evidence-title`). */
-const EVIDENCE_ROW_FONT_SIZE = 13.5;
+/*
+ * Text sizes at 100%, in px. Each one is a `--text-*` token in tokens.css; elkLayout.tokens.test.ts
+ * fails if the card CSS and these numbers drift apart.
+ */
+/** Card title (`.dag-node-title`, `--text-base`); evidence cards use `--text-md`. */
+export const TITLE_FONT_SIZE = 15;
+export const EVIDENCE_TITLE_FONT_SIZE = 14;
+/** Card title line height at 100% (15px × 1.45, rounded up). */
+export const TITLE_LINE_HEIGHT = 22;
+/** Attached evidence title (`.attached-evidence-row`, `--text-sm`). */
+export const EVIDENCE_ROW_FONT_SIZE = 13;
 
 /** A usable font scale: anything non-finite or non-positive means the default. */
 function normalizeScale(fontScale: number): number {

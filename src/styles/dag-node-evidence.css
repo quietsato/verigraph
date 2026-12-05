@@ -23,7 +23,7 @@
   width: 100%;
   min-height: 26px;
   padding: 5px 6px;
-  font-size: 0.84375rem;
+  font-size: var(--text-sm);
   line-height: 1.45;
   text-align: left;
   color: var(--text-1);
@@ -52,7 +52,7 @@
   height: 14px;
   margin-top: 1px;
   font-family: var(--font-mono);
-  font-size: 0.8125rem;
+  font-size: var(--text-sm);
   font-weight: 700;
   line-height: 1;
   color: var(--rel-text, var(--rel));
@@ -63,7 +63,7 @@
 .attached-evidence-id {
   margin-top: 1px;
   font-family: var(--font-mono);
-  font-size: 0.78125rem;
+  font-size: var(--text-xs);
   font-weight: 600;
   color: var(--text-2);
 }
@@ -80,7 +80,7 @@
   flex: none;
   margin-top: 1px;
   padding: 0 5px;
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
   font-weight: 600;
   line-height: 1.25;
   color: var(--text-3);
