@@ -616,6 +616,8 @@ function Workbench() {
           onSlowModeStepMsChange={setSlowModeStepMs}
           codeHighlight={codeHighlight}
           onCodeHighlightChange={setCodeHighlight}
+          projects={workspaces.snapshot?.projects.map(({ id, name }) => ({ id, name })) ?? []}
+          currentProjectId={targetProjectId ?? undefined}
           onClose={closeSettings}
         />
       )}

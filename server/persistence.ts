@@ -9,6 +9,7 @@ import {
   type InvestigationMeta,
   type ProjectMeta,
 } from '../src/domain/workspace.ts';
+import type { Preset } from '../src/domain/presets.ts';
 import { upgradePersistedState } from './migrations/index.ts';
 import { z } from 'zod';
 
@@ -39,6 +40,14 @@ export interface PersistedWorkspaceState {
   savedAt: Timestamp;
   projects: ProjectMeta[];
   investigations: PersistedInvestigation[];
+  /** The user's presets; absent in files saved before presets existed. */
+  presets?: PersistedPresets;
+}
+
+export interface PersistedPresets {
+  items: Preset[];
+  /** Highest `P<n>` ever handed out, so a deleted preset's id is never reused. */
+  lastNumber: number;
 }
 
 export interface WorkspacePersistence {
@@ -96,10 +105,21 @@ const PersistedInvestigationSchema = z.object({
   scenario: z.object({ completedSteps: z.int() }).optional(),
 });
 
+const PresetSchema = z.object({
+  id: z.string().regex(/^P\d+$/),
+  text: z.string(),
+  when: z.string(),
+  projects: z.array(z.string()),
+  enabled: z.boolean(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
 const PersistedStateSchema = z.object({
   savedAt: z.string(),
   projects: z.array(ProjectMetaSchema),
   investigations: z.array(PersistedInvestigationSchema),
+  presets: z.object({ items: z.array(PresetSchema), lastNumber: count }).optional(),
 });
 
 /**

@@ -3,6 +3,7 @@ import { ScenarioController } from '../src/agent/scenarioRunner.ts';
 import { validateActor } from '../src/domain/dagValidator.ts';
 import { isStaleMarkEvent } from '../src/domain/events.ts';
 import { GraphStore } from '../src/domain/graphStore.ts';
+import { nextPresetId, presetsForProject, type DeliveredPreset, type Preset, type PresetInput } from '../src/domain/presets.ts';
 import type { Timestamp } from '../src/domain/types.ts';
 import {
   INVESTIGATION_STATUSES,
@@ -127,6 +128,20 @@ interface RuntimeEntry {
 
 const defaultNow = (): Timestamp => new Date().toISOString();
 
+const readWhen = (value: unknown): string => {
+  if (value === undefined) return '';
+  if (typeof value !== 'string') throw new WorkspaceError('INVALID_INPUT', 'when must be a string');
+  return value.trim();
+};
+
+function readProjects(value: unknown): string[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || !value.every((id) => isValidWorkspaceId(id))) {
+    throw new WorkspaceError('INVALID_INPUT', 'projects must be an array of project ids');
+  }
+  return [...new Set(value as string[])];
+}
+
 function requireText(value: unknown, field: string): string {
   if (typeof value !== 'string' || value.trim().length === 0) {
     throw new WorkspaceError('INVALID_INPUT', `${field} must be a non-empty string`);
@@ -167,6 +182,8 @@ export class WorkspaceRegistry {
   readonly #unrestorable: PersistedInvestigation[] = [];
   /** herdr agents keyed by their conversation id (`agent_session`). */
   #herdrAgents: ReadonlyMap<string, HerdrAgent> = new Map();
+  #presets: Preset[] = [];
+  #lastPresetNumber = 0;
   #notifyQueued = false;
   #disposed = false;
 
@@ -178,6 +195,10 @@ export class WorkspaceRegistry {
     this.#log = options.log ?? ((message) => console.warn(`[verigraph] ${message}`));
 
     const saved = this.#persistence.load();
+    if (saved?.presets) {
+      this.#presets = saved.presets.items.map((p) => ({ ...p, projects: [...p.projects] }));
+      this.#lastPresetNumber = saved.presets.lastNumber;
+    }
     if (saved && saved.projects.length > 0) {
       this.#restore(saved);
     } else {
@@ -440,6 +461,59 @@ export class WorkspaceRegistry {
     return this.getActiveSessions(runtime).filter((s) => s.sessionId !== current);
   }
 
+  // ── Presets ────────────────────────────────────────────────────────────
+
+  listPresets(): Preset[] {
+    return this.#presets.map((p) => ({ ...p, projects: [...p.projects] }));
+  }
+
+  /** What an agent working in `projectId` should follow. */
+  presetsFor(projectId: string): DeliveredPreset[] {
+    return presetsForProject(this.#presets, projectId);
+  }
+
+  createPreset(input: PresetInput): Preset {
+    const text = requireText(input.text, 'text');
+    const { id, number } = nextPresetId(this.#lastPresetNumber);
+    const now = this.#now();
+    const preset: Preset = {
+      id,
+      text,
+      when: readWhen(input.when),
+      projects: readProjects(input.projects),
+      enabled: input.enabled ?? true,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.#lastPresetNumber = number;
+    this.#presets.push(preset);
+    this.#changed();
+    return { ...preset, projects: [...preset.projects] };
+  }
+
+  updatePreset(presetId: string, patch: PresetInput): Preset {
+    const index = this.#presets.findIndex((p) => p.id === presetId);
+    if (index < 0) throw new WorkspaceError('NOT_FOUND', `Preset ${presetId} does not exist`);
+    const next: Preset = {
+      ...this.#presets[index]!,
+      ...(patch.text !== undefined ? { text: requireText(patch.text, 'text') } : {}),
+      ...(patch.when !== undefined ? { when: readWhen(patch.when) } : {}),
+      ...(patch.projects !== undefined ? { projects: readProjects(patch.projects) } : {}),
+      ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
+      updatedAt: this.#now(),
+    };
+    this.#presets[index] = next;
+    this.#changed();
+    return { ...next, projects: [...next.projects] };
+  }
+
+  deletePreset(presetId: string): void {
+    const index = this.#presets.findIndex((p) => p.id === presetId);
+    if (index < 0) throw new WorkspaceError('NOT_FOUND', `Preset ${presetId} does not exist`);
+    this.#presets.splice(index, 1);
+    this.#changed();
+  }
+
   // ── Change notifications & lifecycle ───────────────────────────────────
 
   /**
@@ -478,6 +552,7 @@ export class WorkspaceRegistry {
       savedAt: this.#now(),
       projects: [...this.#projects.values()],
       investigations,
+      presets: { items: this.listPresets(), lastNumber: this.#lastPresetNumber },
     };
   }
 

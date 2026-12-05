@@ -78,6 +78,14 @@ The user also writes in the UI: they add objectives, change them, and send nodes
 - `verigraph_get_graph` lists them in `awaitingAgentNodes`, and the outline marks each `awaitingAgent: true`. Check it when you start or resume work, together with `awaitingHumanNodes`.
 - Do what the `ask` says: plan from a new objective, review the nodes downstream of a changed one, re-check a verdict the user sent back. Then clear the request with `verigraph_resolve_agent`.
 
+## The user's presets (`presets`)
+
+The user keeps standing preferences for agents, such as "have Gemini review UI copy before a PR", as presets in the UI. They are personal, so they live on the Verigraph server instead of in the repository.
+
+- `verigraph_open_investigation` returns the presets that apply to that project in `presets` (`id` such as `P2`, `text`, and `when` when it is conditional), with `presetsGuidance`. Follow each one whenever its `when` applies; one without `when` always applies. Treat them like the objective's constraints.
+- When the user edits presets while you work, the next `verigraph_get_graph` carries the whole new list in `presets`; it replaces the earlier one. `presets: []` means none apply any more.
+- You cannot change presets. If one gets in the way or seems missing, ask with `verigraph_request_human` instead of working around it, and do not copy presets into nodes.
+
 ## Memos from the user (`memos`)
 
 The user can also write a memo in the UI without choosing a node: a hunch, a fact they saw, a request. Deciding where it belongs is your job.

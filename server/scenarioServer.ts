@@ -6,6 +6,7 @@ import type { ActorMeta, WorkspaceSnapshot } from '../src/domain/workspace.ts';
 import {
   API_PATHS,
   DEFAULT_PLAYBACK_INTERVAL_MS,
+  PRESETS_API_PATH,
   WORKSPACE_API_PATHS,
   WORKSPACE_SSE_EVENT,
   type RunAllResponse,
@@ -157,6 +158,16 @@ const CREATE_INVESTIGATION_SCHEMA = objectSchema(
   },
   ['title'],
 );
+const PRESET_FIELDS = {
+  text: text('The instruction'),
+  when: z.string().describe('When it applies; empty means always'),
+  projects: z.array(z.string()).describe('Project ids; empty means every project'),
+  enabled: z.boolean(),
+};
+const CREATE_PRESET_SCHEMA = objectSchema(PRESET_FIELDS, ['text']);
+const UPDATE_PRESET_SCHEMA = objectSchema(PRESET_FIELDS, [], { minProperties: 1 });
+const PRESET_PATH = new RegExp(`^${PRESETS_API_PATH}/([^/]+)$`);
+
 const UPDATE_INVESTIGATION_SCHEMA = objectSchema(
   { title: text('Investigation title'), status: z.enum(['active', 'resolved', 'archived']) },
   [],
@@ -509,6 +520,40 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     }
   };
 
+  // ── Presets ───────────────────────────────────────────────────────────
+
+  /** Only the UI writes presets: there is no MCP tool for it, so agents can only read them. */
+  const handlePresets = async (req: IncomingMessage, res: ServerResponse, rawId: string | undefined): Promise<void> => {
+    if (!isLocalOrigin(req)) return sendApiError(res, 403, 'FORBIDDEN_ORIGIN', 'Cross-origin requests are not allowed');
+    const method = req.method ?? 'GET';
+    try {
+      if (rawId === undefined) {
+        if (method === 'GET') return sendJson(res, 200, { presets: registry.listPresets() });
+        if (method !== 'POST') return methodNotAllowed(res, req, ['GET', 'POST']);
+        const body = await readJsonBody(req);
+        validateInput(CREATE_PRESET_SCHEMA, body, 'body');
+        return sendJson(res, 201, { preset: registry.createPreset(body) });
+      }
+      const id = decodeURIComponent(rawId);
+      if (method === 'PATCH') {
+        const body = await readJsonBody(req);
+        validateInput(UPDATE_PRESET_SCHEMA, body, 'body');
+        return sendJson(res, 200, { preset: registry.updatePreset(id, body) });
+      }
+      if (method !== 'DELETE') return methodNotAllowed(res, req, ['PATCH', 'DELETE']);
+      registry.deletePreset(id);
+      return sendJson(res, 200, { presetId: id });
+    } catch (error) {
+      const mapped = describeGraphError(error);
+      if (mapped) return sendJson(res, mapped.status, mapped.body);
+      if (error instanceof URIError) return sendApiError(res, 400, 'INVALID_REQUEST', 'Malformed preset id');
+      if (error instanceof HttpError) {
+        return sendApiError(res, error.status, error.status === 413 ? 'PAYLOAD_TOO_LARGE' : 'INVALID_REQUEST', error.message);
+      }
+      throw error;
+    }
+  };
+
   // ── Assets ────────────────────────────────────────────────────────────
 
   const handleAssetUpload = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
@@ -609,6 +654,9 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   const route = (pathname: string): ((req: IncomingMessage, res: ServerResponse) => Promise<void> | void) | null => {
     if (pathname === MCP_PATH) return mcp;
     if (pathname === CLAUDE_TOOL_USE_PATH) return handleClaudeToolUse;
+    if (pathname === PRESETS_API_PATH) return (req, res) => handlePresets(req, res, undefined);
+    const preset = PRESET_PATH.exec(pathname);
+    if (preset) return (req, res) => handlePresets(req, res, preset[1]!);
     if (pathname === ASSET_URL_PREFIX || pathname === `${ASSET_URL_PREFIX}/`) return handleAssetUpload;
     const asset = ASSET_FILE_PATH.exec(pathname);
     if (asset) return (req, res) => handleAssetDownload(req, res, asset[1]!);

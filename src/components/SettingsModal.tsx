@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { RotateCcw, X } from 'lucide-react';
 import type { LayoutDirection } from '../graph/direction.ts';
@@ -15,11 +15,13 @@ import {
   type FontFamilyKind,
   type SlowModeStepMs,
 } from '../layout/panelPrefs.ts';
+import { usePresets } from '../sse/usePresets.ts';
 import { useTheme } from '../theme/ThemeContext.tsx';
 import type { Theme } from '../theme/theme.ts';
 import { useCodeWrap } from './CodeWrapContext.tsx';
 import { StatusBadge } from './DagNode.tsx';
 import { FontFamilyPicker } from './FontFamilyPicker.tsx';
+import { PresetsSettings, type PresetsGuard, type ProjectChoice } from './PresetsSettings.tsx';
 
 const THEMES: readonly Theme[] = ['dark', 'light'];
 const DIRECTIONS: readonly LayoutDirection[] = ['RIGHT', 'DOWN'];
@@ -40,8 +42,13 @@ interface SettingsModalProps {
   onSlowModeStepMsChange: (ms: SlowModeStepMs) => void;
   codeHighlight: boolean;
   onCodeHighlightChange: (enabled: boolean) => void;
+  /** Projects a preset can be limited to. */
+  projects: readonly ProjectChoice[];
+  currentProjectId: string | undefined;
   onClose: () => void;
 }
+
+type SettingsTab = 'display' | 'presets';
 
 /** Application settings: font size with a live preview, plus theme, language, graph direction, canvas hover preview, auto-follow, and code highlighting. */
 export function SettingsModal({
@@ -59,6 +66,8 @@ export function SettingsModal({
   onSlowModeStepMsChange,
   codeHighlight,
   onCodeHighlightChange,
+  projects,
+  currentProjectId,
   onClose,
 }: SettingsModalProps) {
   const { t, locale, setLocale } = useI18n();
@@ -67,6 +76,17 @@ export function SettingsModal({
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const s = t.settings;
+  const p = t.presets;
+  const [tab, setTab] = useState<SettingsTab>('display');
+  const presets = usePresets();
+  // An open preset form or delete confirmation gets the first say on Esc and on closing.
+  const presetsGuard = useRef<PresetsGuard | null>(null);
+  const requestClose = () => {
+    if (tab === 'presets' && presetsGuard.current?.close()) return;
+    onClose();
+  };
+  const requestCloseRef = useRef(requestClose);
+  requestCloseRef.current = requestClose;
 
   // Focus the dialog on open, close on Escape, and hand focus back on close.
   useEffect(() => {
@@ -76,7 +96,8 @@ export function SettingsModal({
       if (e.key === 'Escape' && !(e.target instanceof Element && e.target.closest('[aria-expanded="true"]'))) {
         e.preventDefault();
         e.stopPropagation();
-        onClose();
+        if (presetsGuard.current?.escape()) return;
+        requestCloseRef.current();
       }
     };
     window.addEventListener('keydown', onKey, true);
@@ -89,7 +110,7 @@ export function SettingsModal({
   // Keep Tab focus inside the dialog while it is open.
   const trapFocus = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     if (e.key !== 'Tab' || !dialogRef.current) return;
-    const focusable = dialogRef.current.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled)');
+    const focusable = dialogRef.current.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea:not(:disabled)');
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
     if (!first || !last) return;
@@ -105,7 +126,7 @@ export function SettingsModal({
   const percent = Math.round(fontScale * 100);
 
   return createPortal(
-    <div className="settings-backdrop" onClick={onClose}>
+    <div className="settings-backdrop" onClick={requestClose}>
       <div
         ref={dialogRef}
         className="settings-modal"
@@ -115,14 +136,31 @@ export function SettingsModal({
         onClick={(e) => e.stopPropagation()}
         onKeyDown={trapFocus}
       >
-        <header className="settings-header">
-          <h2 id={titleId} className="settings-title">
-            {s.title}
-          </h2>
-          <button ref={closeRef} type="button" className="settings-close" aria-label={s.close} title={s.close} onClick={onClose}>
-            <X className="icon-md" strokeWidth={2} />
-          </button>
-        </header>
+        <div className="settings-sticky">
+          <header className="settings-header">
+            <h2 id={titleId} className="settings-title">
+              {s.title}
+            </h2>
+            <button ref={closeRef} type="button" className="settings-close" aria-label={s.close} title={s.close} onClick={requestClose}>
+              <X className="icon-md" strokeWidth={2} />
+            </button>
+          </header>
+          <div className="settings-segmented" role="group" aria-label={p.tabsLabel}>
+            <SegmentButton on={tab === 'display'} onClick={() => setTab('display')}>
+              {p.tabDisplay}
+            </SegmentButton>
+            <SegmentButton on={tab === 'presets'} onClick={() => setTab('presets')}>
+              {p.tabPresets}
+              {presets.presets && presets.presets.length > 0 && <span className="settings-tab-count">{presets.presets.length}</span>}
+            </SegmentButton>
+          </div>
+        </div>
+
+        {tab === 'presets' ? (
+          <PresetsSettings state={presets} projects={projects} currentProjectId={currentProjectId} guardRef={presetsGuard} />
+        ) : (
+        <>
+        <p className="settings-scope-note">{p.displayScopeNote}</p>
 
         <section className="settings-section" aria-label={s.fontSection}>
           <div className="settings-section-head">
@@ -247,6 +285,8 @@ export function SettingsModal({
             </SegmentButton>
           </SettingRow>
         </section>
+        </>
+        )}
       </div>
     </div>,
     document.body,

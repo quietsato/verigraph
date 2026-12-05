@@ -28,6 +28,11 @@ export const WORKSPACE_API_PATHS = {
   projects: '/api/projects',
 } as const;
 
+// ── Presets ──────────────────────────────────────────────────────────────
+
+/** `GET` lists and `POST` adds presets; `PATCH`/`DELETE` on `/api/presets/<id>` change one. Human only. */
+export const PRESETS_API_PATH = '/api/presets';
+
 // ── Image assets ─────────────────────────────────────────────────────────
 
 /** `POST` uploads an image; `GET /api/assets/<filename>` serves it. */

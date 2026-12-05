@@ -17,8 +17,8 @@
   display: flex;
   flex-direction: column;
   gap: 18px;
-  width: min(480px, 100%);
-  max-height: calc(100vh - 48px);
+  width: min(560px, 100%);
+  max-height: min(780px, 85vh);
   overflow-y: auto;
   padding: 18px 20px 20px;
   color: var(--text-1);
@@ -26,6 +26,36 @@
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-modal);
+}
+
+/* Title and tabs stay put while the active tab scrolls. */
+.settings-sticky {
+  position: sticky;
+  top: -18px;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: -18px -20px 0;
+  padding: 18px 20px 14px;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--line);
+}
+
+.settings-tab-count {
+  margin-left: 6px;
+  padding: 0 6px;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
+  background: var(--tint);
+  border-radius: var(--radius-pill);
+}
+
+.settings-scope-note {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--text-3);
 }
 
 .settings-header {
