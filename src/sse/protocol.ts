@@ -114,7 +114,6 @@ export interface CreateProjectResponse {
 export interface UpdateProjectRequest {
   name?: string;
   description?: string;
-  archived?: boolean;
 }
 
 export interface ProjectResponse {

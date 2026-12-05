@@ -62,33 +62,43 @@ describe('WorkspaceSidebar overlay and pinning', () => {
   });
 });
 
-describe('WorkspaceSidebar archived projects', () => {
-  const project = (id: string, archivedAt?: string) => ({
+describe('WorkspaceSidebar archived investigations', () => {
+  const inv = (id: string, status: string) => ({
     id,
-    name: id,
+    projectId: 'p',
+    title: id,
+    status,
     createdAt: '2026-12-01T00:00:00.000Z',
     updatedAt: '2026-12-01T00:00:00.000Z',
-    ...(archivedAt ? { archivedAt } : {}),
-    investigations: [],
+    nodeCount: 0,
+    edgeCount: 0,
+    graphVersion: 0,
+    activeSessions: [],
   });
-  const withProjects = {
-    ...workspaces,
-    snapshot: {
-      projects: [project('live'), project('old', '2026-12-02T00:00:00.000Z')],
-      defaultTarget: { projectId: 'live', investigationId: 'x' },
-    },
-  } as unknown as WorkspacesResult;
+  const withInvestigations = (...investigations: ReturnType<typeof inv>[]) =>
+    ({
+      ...workspaces,
+      snapshot: {
+        projects: [{ id: 'p', name: 'p', createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z', investigations }],
+        defaultTarget: { projectId: 'p', investigationId: 'live' },
+      },
+    }) as unknown as WorkspacesResult;
 
-  it('moves archived projects into a collapsed section at the bottom', () => {
-    const html = render({ workspaces: withProjects });
+  it('moves archived investigations into a collapsed section after the others', () => {
+    const html = render({ workspaces: withInvestigations(inv('live', 'active'), inv('old', 'archived')) });
     const [main, archived] = html.split('<details class="ws-archived">');
-    expect(main).toContain('プロジェクト「live」をアーカイブ');
-    expect(main).not.toContain('プロジェクト「old」');
+    expect(main).toContain('title="live');
+    expect(main).not.toContain('title="old');
     expect(archived).toContain('アーカイブ済み (1)');
-    expect(archived).toContain('プロジェクト「old」のアーカイブを解除');
+    expect(archived).toContain('title="old');
+    expect(archived).toContain('aria-label="アーカイブを解除"');
   });
 
-  it('omits the section when nothing is archived', () => {
-    expect(render({})).not.toContain('ws-archived');
+  it('offers resolve or reopen, and archive, for unarchived investigations', () => {
+    const html = render({ workspaces: withInvestigations(inv('a', 'active'), inv('r', 'resolved')) });
+    expect(html).not.toContain('ws-archived');
+    expect(html).toContain('aria-label="「解決済み」に変更"');
+    expect(html).toContain('aria-label="「進行中」に変更"');
+    expect(html.match(/aria-label="アーカイブ"/g)).toHaveLength(2);
   });
 });

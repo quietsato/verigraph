@@ -59,9 +59,6 @@ export interface Messages {
     create: string;
     cancel: string;
     deleteProject: (name: string) => string;
-    archiveProject: (name: string) => string;
-    unarchiveProject: (name: string) => string;
-    archivedProjects: (count: number) => string;
     deleteInvestigation: (title: string) => string;
     confirmDeleteProject: (name: string) => string;
     confirmDeleteInvestigation: (title: string) => string;
@@ -70,6 +67,9 @@ export interface Messages {
     noInvestigations: string;
     status: Record<InvestigationStatus, string>;
     changeStatus: (next: string) => string;
+    archive: string;
+    unarchive: string;
+    archivedInvestigations: (count: number) => string;
     demo: string;
     newInvestigationIn: (project: string) => string;
     expandProject: (name: string) => string;
@@ -412,9 +412,6 @@ const en: Messages = {
     create: 'Create',
     cancel: 'Cancel',
     deleteProject: (name) => `Delete project “${name}”`,
-    archiveProject: (name) => `Archive project “${name}”`,
-    unarchiveProject: (name) => `Unarchive project “${name}”`,
-    archivedProjects: (count) => `Archived (${count})`,
     deleteInvestigation: (title) => `Delete investigation “${title}”`,
     confirmDeleteProject: (name) => `Delete project “${name}” and all of its investigations?`,
     confirmDeleteInvestigation: (title) => `Delete investigation “${title}” and its graph?`,
@@ -423,6 +420,9 @@ const en: Messages = {
     noInvestigations: 'No investigations yet.',
     status: { active: 'Active', resolved: 'Resolved', archived: 'Archived' },
     changeStatus: (next) => `Mark as ${next}`,
+    archive: 'Archive',
+    unarchive: 'Unarchive',
+    archivedInvestigations: (count) => `Archived (${count})`,
     demo: 'Demo',
     newInvestigationIn: (project) => `New investigation in “${project}”`,
     expandProject: (name) => `Expand project “${name}”`,
@@ -776,9 +776,6 @@ const ja: Messages = {
     create: '作成',
     cancel: 'キャンセル',
     deleteProject: (name) => `プロジェクト「${name}」を削除`,
-    archiveProject: (name) => `プロジェクト「${name}」をアーカイブ`,
-    unarchiveProject: (name) => `プロジェクト「${name}」のアーカイブを解除`,
-    archivedProjects: (count) => `アーカイブ済み (${count})`,
     deleteInvestigation: (title) => `調査「${title}」を削除`,
     confirmDeleteProject: (name) => `プロジェクト「${name}」とその調査をすべて削除しますか？`,
     confirmDeleteInvestigation: (title) => `調査「${title}」とそのグラフを削除しますか？`,
@@ -787,6 +784,9 @@ const ja: Messages = {
     noInvestigations: '調査はまだありません。',
     status: { active: '進行中', resolved: '解決済み', archived: 'アーカイブ' },
     changeStatus: (next) => `「${next}」に変更`,
+    archive: 'アーカイブ',
+    unarchive: 'アーカイブを解除',
+    archivedInvestigations: (count) => `アーカイブ済み (${count})`,
     demo: 'デモ',
     newInvestigationIn: (project) => `「${project}」に調査を追加`,
     expandProject: (name) => `プロジェクト「${name}」を展開`,

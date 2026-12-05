@@ -74,7 +74,6 @@ function isProjectMeta(value: unknown): value is ProjectMeta {
     isValidWorkspaceId(value.id) &&
     isString(value.name) &&
     (value.description === undefined || isString(value.description)) &&
-    (value.archivedAt === undefined || isString(value.archivedAt)) &&
     isString(value.createdAt) &&
     isString(value.updatedAt)
   );

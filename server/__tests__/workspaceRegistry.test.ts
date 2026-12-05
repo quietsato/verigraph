@@ -294,28 +294,6 @@ describe('WorkspaceRegistry', () => {
     expect(registry.getProject('payments')?.name).toBe('Billing');
   });
 
-  it('archives and unarchives a project, keeping the first archivedAt and surviving a reload', async () => {
-    const clock = manualClock();
-    const persistence = new MemoryWorkspacePersistence();
-    const first = createRegistry({ now: clock.now, persistence });
-    first.createProject({ id: 'payments', name: 'Payments' });
-    clock.advance(5);
-
-    const archived = first.updateProject('payments', { archived: true });
-    expect(archived.archivedAt).toBe(archived.updatedAt);
-    clock.advance(5);
-    expect(first.updateProject('payments', { archived: true, name: 'Billing' }).archivedAt).toBe(archived.archivedAt);
-    expect(() => first.updateProject('payments', { archived: 'yes' as unknown as boolean })).toThrow(
-      expect.objectContaining({ code: 'INVALID_INPUT' }) as unknown as Error,
-    );
-    await first.dispose();
-
-    const second = createRegistry({ persistence });
-    expect(second.getProject('payments')).toMatchObject({ name: 'Billing', archivedAt: archived.archivedAt });
-    const restored = second.updateProject('payments', { archived: false });
-    expect('archivedAt' in restored).toBe(false);
-  });
-
   it('keeps a renamed project across a reload', async () => {
     const persistence = new MemoryWorkspacePersistence();
     const first = new WorkspaceRegistry({ persistence, log: () => {} });

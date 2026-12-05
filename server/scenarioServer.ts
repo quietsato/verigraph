@@ -136,11 +136,7 @@ const CREATE_PROJECT_SCHEMA = objectSchema(
   ['name'],
 );
 const UPDATE_PROJECT_SCHEMA = objectSchema(
-  {
-    name: text('Project name'),
-    description: { type: 'string', description: 'Description' },
-    archived: { type: 'boolean', description: 'Archive or unarchive the project' },
-  },
+  { name: text('Project name'), description: { type: 'string', description: 'Description' } },
   [],
   { minProperties: 1 },
 );
@@ -439,7 +435,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
           if (method === 'PATCH') {
             const body = await readJsonBody(req);
             validateInput(UPDATE_PROJECT_SCHEMA, body, 'body');
-            const project = registry.updateProject(projectId, body as { name?: string; description?: string; archived?: boolean });
+            const project = registry.updateProject(projectId, body as { name?: string; description?: string });
             return sendJson(res, 200, { project });
           }
           if (method !== 'DELETE') return methodNotAllowed(res, req, ['GET', 'PATCH', 'DELETE']);

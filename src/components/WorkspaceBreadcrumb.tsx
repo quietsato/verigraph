@@ -2,6 +2,7 @@ import { Check, Copy } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useI18n } from '../i18n/I18nContext';
 import type { WorkspacesResult } from '../sse/useWorkspaces';
+import { InvestigationStatusIcon } from './InvestigationStatusIcon';
 import { WORKSPACE_SIDEBAR_ID } from './WorkspaceSidebar';
 
 /**
@@ -38,7 +39,7 @@ export function WorkspaceBreadcrumb({
         aria-expanded={sidebarOpen}
         onClick={onActivate}
       >
-        {investigation && <span className={`inv-status-dot inv-status-${investigation.status}`} aria-hidden />}
+        {investigation && <InvestigationStatusIcon status={investigation.status} />}
         <span className="ws-project-name">{projectName}</span>
         {investigation && (
           <>
