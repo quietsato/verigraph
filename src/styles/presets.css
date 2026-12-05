@@ -1,12 +1,26 @@
 /* ── Presets tab of the side panel ─────────────────────────────────────── */
+/*
+ * Same grammar as the left sidebar: flat one-line rows, collapsible groups
+ * with a count and a guide rule, actions on hover, and a full-bleed sky band
+ * for the row that is open.
+ */
 
-.presets {
+.panel-body-presets {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  /* Same inset as the memo tab next to it. */
-  padding: 16px 22px 18px;
-  container-type: inline-size;
+  overflow: hidden;
+}
+
+.presets {
+  --presets-expanded-tint: 14%;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+[data-theme='light'] .presets {
+  --presets-expanded-tint: 11%;
 }
 
 /* Unsaved preset draft left behind in another tab. */
@@ -20,23 +34,6 @@
   border-radius: 50%;
 }
 
-.presets-notice {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  margin: 0 0 2px;
-  font-size: 0.71875rem;
-  line-height: 1.45;
-  color: var(--text-3);
-}
-
-.presets-notice svg {
-  flex: none;
-  width: 13px;
-  height: 13px;
-  margin-top: 1px;
-}
-
 .presets-status {
   display: flex;
   align-items: center;
@@ -48,49 +45,151 @@
   color: var(--text-3);
 }
 
+/* ── Pinned toolbar and error strip ── */
+
+.presets-toolbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 36px;
+  padding: 6px 10px 6px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.presets-count {
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
+}
+
+.btn.presets-add {
+  flex-shrink: 0;
+  min-height: 24px;
+  padding: 0 9px;
+  font-size: 0.75rem;
+}
+
 .presets-error {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 8px;
-  padding: 6px 8px 6px 10px;
+  padding: 7px 10px 7px 14px;
   font-size: 0.8125rem;
   color: var(--sig-rose-text);
-  background: color-mix(in srgb, var(--sig-rose) 10%, transparent);
-  border: 1px solid color-mix(in srgb, var(--sig-rose) 35%, transparent);
-  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--sig-rose) 8%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--sig-rose) 22%, transparent);
 }
 
 .presets-error span {
   flex: 1 1 auto;
 }
 
-.presets-toolbar {
+/* Inside the form the error keeps its own frame. */
+.preset-form .presets-error {
+  padding: 6px 8px 6px 10px;
+  border: 1px solid color-mix(in srgb, var(--sig-rose) 35%, transparent);
+  border-radius: var(--radius);
+}
+
+/* ── Scrolling tree ── */
+
+.presets-tree {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 8px 10px 16px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar) transparent;
+}
+
+.presets-create {
+  margin: -8px -10px 8px;
+  padding: 8px 10px 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.presets-group + .presets-group {
+  margin-top: 4px;
+}
+
+.presets-group-btn {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.presets-count {
-  font-size: 0.78125rem;
-  color: var(--text-3);
-}
-
-.btn.presets-add {
-  flex-shrink: 0;
+  gap: 5px;
+  width: 100%;
+  min-width: 0;
   min-height: 28px;
-  padding: 0 10px;
-  font-size: 0.75rem;
+  padding: 0 4px 0 2px;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: background 120ms;
 }
 
-.presets-section {
-  margin: 8px 0 0;
-  /* The eyebrow carries a project name, which must read as written. */
-  text-transform: none;
+.presets-group-btn:hover {
+  background: var(--bg-hover);
+}
+
+.presets-group-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.presets-group-chevron {
+  flex: none;
+  color: var(--text-3);
+  transition: transform 120ms ease;
+}
+
+.presets-group-chevron.is-open {
+  transform: rotate(90deg);
+}
+
+.presets-group-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text-0);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.presets-group.is-other .presets-group-name {
+  color: var(--text-2);
+}
+
+.presets-group-count {
+  flex: none;
+  min-width: 18px;
+  padding: 0 5px;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
+  background: var(--tint);
+  border-radius: var(--radius-pill);
+}
+
+.presets-group-children {
+  margin: 2px 0 6px 9px;
+  padding-left: 7px;
+  border-left: 1px solid var(--line);
 }
 
 .presets-hint {
   margin: 0;
+  padding: 4px 8px;
   font-size: 0.78125rem;
   color: var(--text-3);
 }
@@ -98,121 +197,231 @@
 .presets-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 1px;
   margin: 0;
-  padding: 0;
+  padding: 2px 0;
   list-style: none;
 }
 
-/* Wide top or bottom dock: two columns of cards; a form spans both, kept readable. */
-@container (min-width: 640px) {
-  .presets-list {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-    align-items: start;
-  }
-
-  .presets-span {
-    grid-column: 1 / -1;
-    max-width: 560px;
-  }
+.preset-form-row {
+  margin: 4px 0;
 }
 
-.presets-icon-btn {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  color: var(--text-2);
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  opacity: 0.65;
-  cursor: pointer;
+.presets-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 12px 0 0;
+  padding: 10px 4px 0;
+  font-size: 0.71875rem;
+  line-height: 1.45;
+  color: var(--text-3);
+  border-top: 1px solid var(--line);
 }
 
-.presets-icon-btn:hover:not(:disabled),
-.presets-icon-btn:focus-visible {
-  opacity: 1;
-  color: var(--text-0);
+.presets-notice svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  margin-top: 1px;
+}
+
+/* ── Row ── */
+
+.preset-row {
+  border-radius: var(--radius);
+  transition: background 120ms;
+}
+
+.preset-row:hover:not(.is-expanded, :has(.preset-confirm-bar)) {
   background: var(--bg-hover);
 }
 
-.presets-icon-btn.is-danger:hover:not(:disabled),
-.presets-icon-btn.is-danger:focus-visible {
-  color: var(--sig-rose-text);
+.preset-row-main {
+  display: flex;
+  align-items: center;
+  min-height: 28px;
+  padding-right: 4px;
 }
 
-.presets-icon-btn:disabled {
-  opacity: 0.3;
-  cursor: default;
+.preset-row-btn {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 28px;
+  padding: 0 4px;
+  text-align: left;
+  color: var(--text-1);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius);
+  cursor: pointer;
 }
 
-.btn.presets-danger {
-  color: #fff;
-  background: var(--sig-rose);
-  border-color: transparent;
-  font-weight: 600;
+.preset-row-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
 }
 
-.btn.presets-danger:hover:not(:disabled) {
-  color: #fff;
-  background: color-mix(in srgb, var(--sig-rose) 85%, black);
+.preset-id {
+  flex: none;
+  min-width: 24px;
+  font-family: var(--font-mono);
+  font-size: 0.71875rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
 }
 
-/* ── Card ── */
-
-.preset-card {
-  padding: 10px 12px;
-  background: var(--bg-raised);
-  border: 1px solid var(--line);
-  border-radius: 10px;
+.preset-row-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--text-1);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.preset-card.is-paused {
-  background: var(--bg-recessed);
-  border-style: dashed;
+.preset-row.is-muted .preset-row-text {
+  color: var(--text-2);
 }
 
-.preset-card.is-paused .preset-text,
-.preset-card.is-paused .preset-when {
-  opacity: 0.55;
+.preset-row-meta {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-3);
 }
 
-.preset-card.is-new {
+.preset-row-scope {
+  max-width: 72px;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  color: var(--text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preset-row-scope.is-current {
+  color: var(--sig-sky-text);
+}
+
+.preset-row-tags {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 5px;
+  min-width: 0;
+  padding: 4px 0;
+}
+
+.preset-row-controls {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 1px;
+}
+
+/* Actions show on hover or focus and take the markers' place, so the switch never moves. */
+.preset-row .preset-row-action {
+  display: none;
+}
+
+.preset-row:is(:hover, :focus-within) .preset-row-action,
+.preset-row.is-expanded .preset-row-action {
+  display: grid;
+}
+
+.preset-row:is(:hover, :focus-within) .preset-row-meta {
+  display: none;
+}
+
+/* Paused: dimmed, not struck through; the switch and, when open, a pill say why. */
+.preset-row.is-paused :is(.preset-id, .preset-row-text, .preset-row-meta) {
+  color: var(--text-3);
+  opacity: 0.58;
+}
+
+.preset-row.is-paused:is(:hover, :focus-within) :is(.preset-id, .preset-row-text, .preset-row-meta) {
+  opacity: 0.85;
+}
+
+.preset-row.is-paused .preset-detail {
+  opacity: 0.78;
+}
+
+/* Open row: a full-bleed sky band like the left sidebar's current investigation. */
+.preset-row:is(.is-expanded, .is-new) {
+  margin-left: -27px;
+  margin-right: -10px;
+  padding-left: 27px;
+  padding-right: 10px;
+  border-radius: 0;
+}
+
+.presets-tree.is-flat .preset-row:is(.is-expanded, .is-new) {
+  margin-inline: -10px;
+  padding-inline: 10px;
+}
+
+.preset-row.is-expanded {
+  background: color-mix(in srgb, var(--sig-sky) var(--presets-expanded-tint), transparent);
+  box-shadow: inset 2px 0 0 var(--sig-sky);
+}
+
+.preset-row.is-new {
   animation: preset-new 1.5s ease-out;
 }
 
 @keyframes preset-new {
   from {
-    border-color: var(--sig-sky);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--sig-sky) 30%, transparent);
+    background: color-mix(in srgb, var(--sig-sky) 22%, transparent);
   }
 }
 
-.preset-card-head {
+.preset-detail {
+  padding: 2px 8px 8px 34px;
+}
+
+.preset-text {
+  max-width: 68ch;
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  color: var(--text-0);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.preset-when {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
+  align-items: baseline;
   gap: 6px;
+  max-width: 68ch;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
 }
 
-.preset-card-tags {
-  display: flex;
-  flex: 1;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 5px;
-  min-width: 0;
-  padding-top: 3px;
-}
-
-.preset-id {
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
+.preset-when-label {
+  flex-shrink: 0;
+  font-size: 0.6875rem;
+  font-weight: 600;
   color: var(--text-3);
+}
+
+.preset-when-value {
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: var(--text-2);
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 .preset-pill {
@@ -239,44 +448,121 @@
   color: var(--text-3);
 }
 
-.preset-card-actions {
+/* Delete confirmation: a full-bleed rose strip under the row. */
+.preset-confirm-bar {
   display: flex;
-  flex-shrink: 0;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 2px;
+  justify-content: space-between;
+  gap: 6px;
+  margin-left: -27px;
+  margin-right: -10px;
+  padding: 6px 10px 6px 34px;
+  background: color-mix(in srgb, var(--sig-rose) 9%, transparent);
+  box-shadow: inset 2px 0 0 var(--sig-rose);
+}
+
+.presets-tree.is-flat .preset-confirm-bar {
+  margin-inline: -10px;
+}
+
+.preset-confirm {
+  font-size: 0.78125rem;
+  color: var(--text-1);
+}
+
+.preset-foot-actions {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.preset-confirm-bar .btn,
+.preset-form-foot .btn {
+  min-height: 24px;
+  font-size: 0.75rem;
+}
+
+/* ── Controls ── */
+
+.presets-icon-btn {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  color: var(--text-2);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  opacity: 0.65;
+  cursor: pointer;
+}
+
+.presets-icon-btn:hover:not(:disabled),
+.presets-icon-btn:focus-visible {
+  opacity: 1;
+  color: var(--text-0);
+  background: var(--bg-active);
+}
+
+.presets-icon-btn.is-danger:hover:not(:disabled),
+.presets-icon-btn.is-danger:focus-visible {
+  color: var(--sig-rose-text);
+}
+
+.presets-icon-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.btn.presets-danger {
+  color: #fff;
+  background: var(--sig-rose);
+  border-color: transparent;
+  font-weight: 600;
+}
+
+.btn.presets-danger:hover:not(:disabled) {
+  color: #fff;
+  background: color-mix(in srgb, var(--sig-rose) 85%, black);
 }
 
 .preset-switch {
   position: relative;
   flex: none;
-  width: 30px;
-  height: 17px;
+  width: 26px;
+  height: 15px;
   margin-left: 4px;
   padding: 0;
   background: var(--line-strong);
   border: 0;
   border-radius: var(--radius-pill);
   cursor: pointer;
-  transition: background 120ms;
+  transition: background 120ms, opacity 120ms;
 }
 
 .preset-switch[aria-checked='true'] {
   background: var(--sig-sky);
 }
 
+.preset-row.is-muted:not(:hover, :focus-within, .is-expanded) .preset-switch[aria-checked='true'] {
+  opacity: 0.72;
+}
+
 .preset-switch-knob {
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 13px;
-  height: 13px;
+  width: 11px;
+  height: 11px;
   background: #fff;
   border-radius: 50%;
   transition: transform 120ms;
 }
 
 .preset-switch[aria-checked='true'] .preset-switch-knob {
-  transform: translateX(13px);
+  transform: translateX(11px);
 }
 
 .preset-switch:disabled {
@@ -291,77 +577,17 @@
   outline-offset: 2px;
 }
 
-.preset-text {
-  margin: 6px 0 0;
-  font-size: 0.8125rem;
-  line-height: 1.5;
-  color: var(--text-0);
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
-.preset-when {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--line);
-}
-
-.preset-when-label {
-  flex-shrink: 0;
-  font-size: 0.6875rem;
-  font-weight: 600;
-  color: var(--text-3);
-}
-
-.preset-when-value {
-  font-size: 0.75rem;
-  line-height: 1.45;
-  color: var(--text-2);
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
-.preset-confirm-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--line);
-}
-
-.preset-confirm {
-  font-size: 0.8125rem;
-  color: var(--text-1);
-}
-
-.preset-foot-actions {
-  display: flex;
-  gap: 6px;
-  margin-left: auto;
-}
-
-.preset-confirm-bar .btn,
-.preset-form-foot .btn {
-  min-height: 26px;
-  font-size: 0.75rem;
-}
-
 /* ── Form ── */
 
 .preset-form {
   display: flex;
   flex-direction: column;
   gap: 5px;
+  max-width: 560px;
   padding: 10px 12px;
   background: var(--bg-raised);
   border: 1px solid var(--line-strong);
-  border-radius: 10px;
+  border-radius: var(--radius);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--sig-sky) 18%, transparent);
 }
 
@@ -501,7 +727,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .preset-card.is-new {
+  .preset-row.is-new {
     animation: none;
+  }
+
+  .presets-group-chevron {
+    transition: none;
   }
 }

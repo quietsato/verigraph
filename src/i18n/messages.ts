@@ -407,6 +407,9 @@ export interface Messages {
     thisProject: (name: string) => string;
     noneForProject: string;
     otherProjects: string;
+    expandGroup: (name: string) => string;
+    collapseGroup: (name: string) => string;
+    collapseRow: string;
     add: string;
     allProjects: string;
     always: string;
@@ -939,6 +942,9 @@ const en: Messages = {
     thisProject: (name) => `This project · ${name}`,
     noneForProject: 'No presets apply to this project.',
     otherProjects: 'Other projects',
+    expandGroup: (name) => `Expand “${name}”`,
+    collapseGroup: (name) => `Collapse “${name}”`,
+    collapseRow: 'Collapse',
     add: 'Add',
     allProjects: 'All projects',
     always: 'Always',
@@ -1456,6 +1462,9 @@ const ja: Messages = {
     thisProject: (name) => `このプロジェクト · ${name}`,
     noneForProject: 'このプロジェクトに適用されるプリセットはありません。',
     otherProjects: '他のプロジェクト',
+    expandGroup: (name) => `「${name}」を展開`,
+    collapseGroup: (name) => `「${name}」を折りたたむ`,
+    collapseRow: '折りたたむ',
     add: '追加',
     allProjects: '全プロジェクト',
     always: '常時適用',

@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { AlertCircle, Bot, Check, Pencil, Plus, ScrollText, Trash2, X } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { AlertCircle, Bot, Check, ChevronRight, Clock, Pencil, Plus, ScrollText, Trash2, X } from 'lucide-react';
 import type { Preset, PresetInput } from '../domain/presets.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import type { PresetsState } from '../sse/usePresets.ts';
@@ -25,6 +25,8 @@ export interface PresetsTabProps {
   currentProjectId: string | undefined;
 }
 
+type GroupKey = 'current' | 'other';
+
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
 const sameSet = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x) => b.includes(x));
@@ -46,7 +48,8 @@ export function activePresetCount(presets: readonly Preset[] | null, projectId: 
 
 /**
  * The side panel's presets tab: the user's standing instructions to agents,
- * saved on the server. Presets that reach the open project come first.
+ * saved on the server. Like the left sidebar, each preset is one line that
+ * opens in place; presets that reach the open project come first.
  */
 export function PresetsPanel({
   state,
@@ -58,6 +61,8 @@ export function PresetsPanel({
   const { t } = useI18n();
   const p = t.presets;
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [collapsed, setCollapsed] = useState<ReadonlySet<GroupKey>>(new Set());
   const [banner, setBanner] = useState<string | null>(null);
   const [highlight, setHighlight] = useState<string | null>(null);
 
@@ -82,6 +87,7 @@ export function PresetsPanel({
     );
   }
 
+  const projectName = (id: string) => projects.find((project) => project.id === id)?.name ?? id;
   const currentProject = projects.find((project) => project.id === currentProjectId);
   const matching = presets.filter((preset) => appliesTo(preset, currentProject?.id));
   const other = presets.filter((preset) => !appliesTo(preset, currentProject?.id));
@@ -90,85 +96,126 @@ export function PresetsPanel({
   const closeForm = () => onDraftChange(null);
   const startAdd = () => onDraftChange({ mode: 'add', text: '', when: '', projects: [] });
 
-  const renderPreset = (preset: Preset) =>
-    draft?.mode === 'edit' && draft.id === preset.id ? (
-      <li key={preset.id} className="presets-span">
-        <PresetForm
-          draft={draft}
-          dirty={dirty}
-          projects={projects}
-          currentProjectId={currentProjectId}
-          onChange={onDraftChange}
-          onCancel={closeForm}
-          onSubmit={async (input) => {
-            if (!(await state.update(preset.id, input))) return false;
-            closeForm();
-            return true;
-          }}
-        />
-      </li>
-    ) : (
-      <li key={preset.id}>
-        <PresetCard
-          preset={preset}
-          projects={projects}
-          currentProjectId={currentProjectId}
-          highlighted={highlight === preset.id}
-          editDisabled={draft !== null}
-          confirming={confirmingDelete === preset.id}
-          onEdit={() => {
-            setConfirmingDelete(null);
-            onDraftChange({ mode: 'edit', id: preset.id, text: preset.text, when: preset.when, projects: [...preset.projects] });
-          }}
-          onAskDelete={() => setConfirmingDelete(preset.id)}
-          onCancelDelete={() => setConfirmingDelete(null)}
-          onDelete={async () => {
-            if (await state.remove(preset.id)) setConfirmingDelete(null);
-            else setBanner(p.deleteFailed);
-          }}
-          onToggle={async () => {
-            if (!(await state.setEnabled(preset.id, !preset.enabled))) setBanner(p.toggleFailed);
-          }}
-        />
-      </li>
-    );
-
-  const addForm = draft?.mode === 'add' && (
-    <li className="presets-span">
-      <PresetForm
-        draft={draft}
-        dirty={dirty}
-        projects={projects}
-        currentProjectId={currentProjectId}
-        onChange={onDraftChange}
-        onCancel={closeForm}
-        onSubmit={async (input) => {
-          const created = await state.create(input);
-          if (!created) return false;
+  const formFor = (target: PresetDraft) => (
+    <PresetForm
+      draft={target}
+      dirty={dirty}
+      projects={projects}
+      currentProjectId={currentProjectId}
+      onChange={onDraftChange}
+      onCancel={closeForm}
+      onSubmit={async (input) => {
+        if (target.mode === 'edit') {
+          if (!(await state.update(target.id, input))) return false;
           closeForm();
-          setHighlight(created.id);
+          setHighlight(target.id);
           return true;
-        }}
-      />
-    </li>
+        }
+        const created = await state.create(input);
+        if (!created) return false;
+        closeForm();
+        setHighlight(created.id);
+        return true;
+      }}
+    />
   );
 
+  const renderPreset = (preset: Preset, muted: boolean) =>
+    draft?.mode === 'edit' && draft.id === preset.id ? (
+      <li key={preset.id} className="preset-form-row">
+        {formFor(draft)}
+      </li>
+    ) : (
+      <PresetRow
+        key={preset.id}
+        preset={preset}
+        projectName={projectName}
+        currentProjectId={currentProjectId}
+        muted={muted}
+        expanded={expandedId === preset.id}
+        highlighted={highlight === preset.id}
+        editDisabled={draft !== null}
+        confirming={confirmingDelete === preset.id}
+        onToggleExpand={() => setExpandedId(expandedId === preset.id ? null : preset.id)}
+        onEdit={() => {
+          setConfirmingDelete(null);
+          onDraftChange({ mode: 'edit', id: preset.id, text: preset.text, when: preset.when, projects: [...preset.projects] });
+        }}
+        onAskDelete={() => setConfirmingDelete(preset.id)}
+        onCancelDelete={() => setConfirmingDelete(null)}
+        onDelete={async () => {
+          if (await state.remove(preset.id)) setConfirmingDelete(null);
+          else setBanner(p.deleteFailed);
+        }}
+        onToggle={async () => {
+          if (!(await state.setEnabled(preset.id, !preset.enabled))) setBanner(p.toggleFailed);
+        }}
+      />
+    );
+
+  const group = (key: GroupKey, label: string, items: Preset[], hint?: ReactNode) => {
+    // A group holding the preset being edited stays open, so the form is never hidden.
+    const editing = draft?.mode === 'edit' && items.some((preset) => preset.id === draft.id);
+    const open = editing || !collapsed.has(key);
+    const toggle = () =>
+      setCollapsed((prev) => {
+        const next = new Set(prev);
+        if (next.has(key)) next.delete(key);
+        else next.add(key);
+        return next;
+      });
+    const listId = `presets-group-${key}`;
+    return (
+      <section className={`presets-group is-${key}`}>
+        <button
+          type="button"
+          className="presets-group-btn"
+          aria-expanded={open}
+          aria-controls={listId}
+          title={open ? p.collapseGroup(label) : p.expandGroup(label)}
+          onClick={toggle}
+        >
+          <ChevronRight className={`presets-group-chevron icon-xs ${open ? 'is-open' : ''}`} aria-hidden />
+          <span className="presets-group-name">{label}</span>
+          <span className="presets-group-count">{items.length}</span>
+        </button>
+        {open && (
+          <div id={listId} className="presets-group-children">
+            {hint}
+            <ol className="presets-list">{items.map((preset) => renderPreset(preset, key === 'other'))}</ol>
+          </div>
+        )}
+      </section>
+    );
+  };
+
   const enabledCount = presets.filter((preset) => preset.enabled).length;
+  const empty = presets.length === 0 && draft === null;
   return (
     <div
       className="presets"
       onKeyDown={(e) => {
-        if (e.key === 'Escape' && confirmingDelete) {
-          e.preventDefault();
-          e.stopPropagation();
-          setConfirmingDelete(null);
-        }
+        if (e.key !== 'Escape') return;
+        if (confirmingDelete) setConfirmingDelete(null);
+        else if (expandedId) setExpandedId(null);
+        else return;
+        e.preventDefault();
+        e.stopPropagation();
       }}
     >
-      <p className="presets-notice">
-        <Bot className="icon-xs" aria-hidden />
-        <span>{p.serverNotice}</span>
-      </p>
+      {!empty && (
+        <div className="presets-toolbar">
+          <span className="presets-count">
+            {split
+              ? p.activeSummary(matching.filter((preset) => preset.enabled).length, presets.length)
+              : p.countSummary(enabledCount, presets.length)}
+          </span>
+          <button type="button" className="btn btn-primary presets-add" disabled={draft !== null} onClick={startAdd}>
+            <Plus size={12} aria-hidden />
+            {p.add}
+          </button>
+        </div>
+      )}
 
       {banner && (
         <div className="presets-error" role="alert">
@@ -180,59 +227,50 @@ export function PresetsPanel({
         </div>
       )}
 
-      {presets.length === 0 && draft === null ? (
-        <div className="presets-empty">
-          <ScrollText className="presets-empty-icon" aria-hidden />
-          <p className="presets-empty-title">{p.emptyTitle}</p>
-          <p className="presets-empty-text">{p.emptyDescription}</p>
-          <button type="button" className="btn btn-primary presets-add" onClick={startAdd}>
-            <Plus size={13} aria-hidden />
-            {p.emptyCta}
-          </button>
-        </div>
-      ) : (
-        <>
-          <div className="presets-toolbar">
-            <span className="presets-count">
-              {split
-                ? p.activeSummary(matching.filter((preset) => preset.enabled).length, presets.length)
-                : p.countSummary(enabledCount, presets.length)}
-            </span>
-            <button type="button" className="btn btn-primary presets-add" disabled={draft !== null} onClick={startAdd}>
-              <Plus size={13} aria-hidden />
-              {p.add}
+      <div className={`presets-tree ${split ? '' : 'is-flat'}`}>
+        {draft?.mode === 'add' && <div className="presets-create">{formFor(draft)}</div>}
+        {empty ? (
+          <div className="presets-empty">
+            <ScrollText className="presets-empty-icon" aria-hidden />
+            <p className="presets-empty-title">{p.emptyTitle}</p>
+            <p className="presets-empty-text">{p.emptyDescription}</p>
+            <button type="button" className="btn btn-primary presets-add" onClick={startAdd}>
+              <Plus size={12} aria-hidden />
+              {p.emptyCta}
             </button>
           </div>
-          {split ? (
-            <>
-              <h4 className="panel-eyebrow presets-section">{p.thisProject(currentProject.name)}</h4>
-              <ol className="presets-list">
-                {addForm}
-                {matching.map(renderPreset)}
-              </ol>
-              {matching.length === 0 && !addForm && <p className="presets-hint">{p.noneForProject}</p>}
-              <h4 className="panel-eyebrow presets-section">{p.otherProjects}</h4>
-              <ol className="presets-list">{other.map(renderPreset)}</ol>
-            </>
-          ) : (
-            <ol className="presets-list">
-              {addForm}
-              {presets.map(renderPreset)}
-            </ol>
-          )}
-        </>
-      )}
+        ) : split ? (
+          <>
+            {group(
+              'current',
+              p.thisProject(currentProject.name),
+              matching,
+              matching.length === 0 && <p className="presets-hint">{p.noneForProject}</p>,
+            )}
+            {group('other', p.otherProjects, other)}
+          </>
+        ) : (
+          <ol className="presets-list">{presets.map((preset) => renderPreset(preset, false))}</ol>
+        )}
+        <p className="presets-notice">
+          <Bot className="icon-xs" aria-hidden />
+          <span>{p.serverNotice}</span>
+        </p>
+      </div>
     </div>
   );
 }
 
-function PresetCard({
+function PresetRow({
   preset,
-  projects,
+  projectName,
   currentProjectId,
+  muted,
+  expanded,
   highlighted,
   editDisabled,
   confirming,
+  onToggleExpand,
   onEdit,
   onAskDelete,
   onCancelDelete,
@@ -240,11 +278,15 @@ function PresetCard({
   onToggle,
 }: {
   preset: Preset;
-  projects: readonly ProjectChoice[];
+  projectName: (id: string) => string;
   currentProjectId: string | undefined;
+  /** In "other projects": the text steps back so the open project's rules lead. */
+  muted: boolean;
+  expanded: boolean;
   highlighted: boolean;
   editDisabled: boolean;
   confirming: boolean;
+  onToggleExpand: () => void;
   onEdit: () => void;
   onAskDelete: () => void;
   onCancelDelete: () => void;
@@ -259,34 +301,83 @@ function PresetCard({
   useEffect(() => {
     if (confirming) cancelRef.current?.focus();
   }, [confirming]);
-  const classes = ['preset-card', preset.enabled ? '' : 'is-paused', highlighted ? 'is-new' : ''].filter(Boolean).join(' ');
+
+  const names = preset.projects.map(projectName);
+  const scope = names.length === 0 ? p.allProjects : names.join(', ');
+  const tooltip = [preset.text, preset.when && `${p.whenLabel}: ${preset.when}`, scope].filter(Boolean).join('\n');
+  const detailId = `preset-detail-${preset.id}`;
+  const classes = [
+    'preset-row',
+    preset.enabled ? '' : 'is-paused',
+    muted ? 'is-muted' : '',
+    expanded ? 'is-expanded' : '',
+    highlighted ? 'is-new' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   return (
-    <article className={classes} aria-label={preset.id}>
-      <div className="preset-card-head">
-        <div className="preset-card-tags">
+    <li className={classes} aria-label={preset.id}>
+      <div className="preset-row-main">
+        <button
+          type="button"
+          className="preset-row-btn"
+          aria-expanded={expanded}
+          aria-controls={detailId}
+          title={expanded ? p.collapseRow : tooltip}
+          onClick={onToggleExpand}
+        >
           <span className="preset-id">{preset.id}</span>
-          {preset.projects.length === 0 ? (
-            <span className="preset-pill">{p.allProjects}</span>
+          {expanded ? (
+            <span className="preset-row-tags">
+              {names.length === 0 ? (
+                <span className="preset-pill">{p.allProjects}</span>
+              ) : (
+                preset.projects.map((id) => (
+                  <span key={id} className={`preset-pill ${id === currentProjectId ? 'is-current' : ''}`} title={projectName(id)}>
+                    {projectName(id)}
+                  </span>
+                ))
+              )}
+              {!preset.when && <span className="preset-pill">{p.always}</span>}
+              {!preset.enabled && <span className="preset-pill is-muted">{p.paused}</span>}
+            </span>
           ) : (
-            preset.projects.map((id) => {
-              const name = projects.find((project) => project.id === id)?.name ?? id;
-              return (
-                <span key={id} className={`preset-pill is-project ${id === currentProjectId ? 'is-current' : ''}`} title={name}>
-                  {name}
+            <>
+              <span className="preset-row-text">{preset.text}</span>
+              {(names.length > 0 || preset.when) && (
+                <span className="preset-row-meta">
+                  {names.length > 0 && (
+                    <span className={`preset-row-scope ${currentProjectId && preset.projects.includes(currentProjectId) ? 'is-current' : ''}`}>
+                      {names.length > 1 ? `${names[0]} +${names.length - 1}` : names[0]}
+                    </span>
+                  )}
+                  {preset.when && <Clock className="icon-xs" strokeWidth={1.75} aria-hidden />}
                 </span>
-              );
-            })
+              )}
+            </>
           )}
-          {!preset.when && <span className="preset-pill">{p.always}</span>}
-          {!preset.enabled && <span className="preset-pill is-muted">{p.paused}</span>}
-        </div>
-        <div className="preset-card-actions">
-          <button type="button" className="presets-icon-btn" aria-label={p.edit} title={p.edit} disabled={editDisabled || confirming} onClick={onEdit}>
-            <Pencil size={13} />
+        </button>
+        <div className="preset-row-controls">
+          <button
+            type="button"
+            className="presets-icon-btn preset-row-action"
+            aria-label={p.edit}
+            title={p.edit}
+            disabled={editDisabled || confirming}
+            onClick={onEdit}
+          >
+            <Pencil size={12} />
           </button>
-          <button type="button" className="presets-icon-btn is-danger" aria-label={p.delete} title={p.delete} disabled={confirming} onClick={onAskDelete}>
-            <Trash2 size={13} />
+          <button
+            type="button"
+            className="presets-icon-btn preset-row-action is-danger"
+            aria-label={p.delete}
+            title={p.delete}
+            disabled={confirming}
+            onClick={onAskDelete}
+          >
+            <Trash2 size={12} />
           </button>
           <button
             type="button"
@@ -305,11 +396,15 @@ function PresetCard({
           </button>
         </div>
       </div>
-      <p className="preset-text">{preset.text}</p>
-      {preset.when && (
-        <div className="preset-when">
-          <span className="preset-when-label">{p.whenLabel}</span>
-          <span className="preset-when-value">{preset.when}</span>
+      {expanded && (
+        <div id={detailId} className="preset-detail">
+          <p className="preset-text">{preset.text}</p>
+          {preset.when && (
+            <div className="preset-when">
+              <span className="preset-when-label">{p.whenLabel}</span>
+              <span className="preset-when-value">{preset.when}</span>
+            </div>
+          )}
         </div>
       )}
       {confirming && (
@@ -333,7 +428,7 @@ function PresetCard({
           </span>
         </div>
       )}
-    </article>
+    </li>
   );
 }
 

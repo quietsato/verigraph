@@ -304,7 +304,7 @@ export function InspectorPanel({
       </div>
 
       {activeTab === 'presets' && presets ? (
-        <div className="panel-body inspector" role="tabpanel" id={panelId('presets')} aria-labelledby={tabId('presets')}>
+        <div className="panel-body panel-body-presets" role="tabpanel" id={panelId('presets')} aria-labelledby={tabId('presets')}>
           <PresetsPanel {...presets} draft={presetDraft} onDraftChange={setPresetDraft} />
         </div>
       ) : activeTab === 'memos' ? (
