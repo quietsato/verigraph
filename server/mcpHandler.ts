@@ -34,7 +34,7 @@ import { WorkspaceError, type InvestigationRuntime, type WorkspaceRegistry } fro
  * MCP Streamable HTTP endpoint (`POST /mcp`), JSON-only.
  *
  * Exposes the domain operations in `GRAPH_OPERATIONS`, three workspace
- * tools for discovering and joining investigations, and
+ * tools for discovering, finding, and creating investigations, and
  * `verigraph_upload_image` for attaching images to verification details. Streaming, SSE clients
  * and playback are deliberately not reachable here.
  *
@@ -64,8 +64,8 @@ const DEFAULT_MAX_SESSIONS = 1000;
 
 const INSTRUCTIONS =
   'Verigraph records root-cause investigations as a live hypothesis DAG. ' +
-  'Find or create the investigation with verigraph_open_investigation (use verigraph_list_projects to discover), ' +
-  'then pass its projectId and investigationId on every graph tool call: the server does not remember a selection. ' +
+  'Every graph tool (read or write) requires projectId and investigationId — the server remembers no selection and has no default. ' +
+  'Discover ids with verigraph_list_projects or find/create with verigraph_open_investigation, then pass both on every graph call. ' +
   'Call verigraph_get_graph for the outline (ids, edges, staleNodes, awaitingHumanNodes, awaitingAgentNodes, memos); use verigraph_get_nodes for details. ' +
   'When work cannot continue without the user (an on-device check, a decision, an approval), call verigraph_request_human with an ask (and options for choices); keep the status as is. When awaitingHumanNodes carries a response, act on the answer, then clear it with verigraph_resolve_human. ' +
   'The user also writes in the UI: nodes marked byHuman are theirs, so do not rewrite or delete them without asking. When awaitingAgentNodes lists a node, the user asked you to act on it (a new or changed objective, a node they added, a verdict they sent back): do what its ask says, then clear it with verigraph_resolve_agent. ' +
@@ -99,8 +99,8 @@ export const JSON_RPC_ERRORS = {
 const idText = (description: string) => str(description, 1);
 
 const TARGET_PROPERTIES = {
-  projectId: idText('Target project.'),
-  investigationId: idText('Target investigation.'),
+  projectId: idText('Required project id (no default).'),
+  investigationId: idText('Required investigation id (no default).'),
 };
 
 /** Adds the required per-call target to a graph operation's schema; `extend` drops metadata, so it is copied over. */
@@ -120,7 +120,7 @@ const GRAPH_TOOLS = GRAPH_OPERATIONS.filter((op: GraphOperation) => op.mcp !== f
 const WORKSPACE_TOOLS = [
   {
     name: 'verigraph_list_projects',
-    description: 'List all projects, their investigations, and the default target.',
+    description: 'List all projects and investigations (use their projectId and investigationId on graph tools).',
     schema: objectSchema({}),
     annotations: { readOnlyHint: true, destructiveHint: false },
   },
@@ -133,7 +133,7 @@ const WORKSPACE_TOOLS = [
   {
     name: 'verigraph_open_investigation',
     description:
-      'Find or create an investigation (by investigationId or title). Returns its projectId and investigationId, to pass on every graph tool call, with investigation, graphVersion, activeSessions.',
+      'Find or create an investigation (by investigationId or title). Does not select a default: pass the returned projectId and investigationId on every graph tool call. Returns { projectId, investigationId, created, investigation, graphVersion, activeSessions }.',
     schema: objectSchema(
       {
         projectId: idText('Project id ([a-z0-9_-], max 64).'),
@@ -281,7 +281,7 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
     if (!runtime) {
       throw new WorkspaceError(
         'NOT_FOUND',
-        `Investigation ${projectId}/${investigationId} does not exist (use verigraph_list_projects or verigraph_open_investigation)`,
+        `Investigation ${projectId}/${investigationId} does not exist (list ids with verigraph_list_projects or create it with verigraph_open_investigation, then retry with both ids)`,
       );
     }
     return runtime;
