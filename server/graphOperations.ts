@@ -26,7 +26,7 @@ import type {
   NodeStaleInfo,
   Severity,
 } from '../src/domain/types.ts';
-import { HUMAN_RESPONSE_OUTCOMES } from '../src/domain/types.ts';
+import { HUMAN_RESPONSE_OUTCOMES, isPendingMemo } from '../src/domain/types.ts';
 import { isHumanActor, type ActorMeta, type SessionPresence } from '../src/domain/workspace.ts';
 import { WorkspaceError } from './workspaceRegistry.ts';
 
@@ -329,11 +329,12 @@ export interface MemoSummary {
 export const MEMO_GUIDANCE =
   'The user wrote these memos without choosing where they belong (memos[].text). For each one, decide which nodes it concerns: update existing nodes or add new ones and link them, ' +
   'without rewriting byHuman nodes unasked. Then call verigraph_resolve_memo with the memo id, the nodeIds you added or updated and a short note. ' +
-  'If it calls for no node, resolve it with empty nodeIds and say why in note. The memo then disappears from the graph.';
+  'If it calls for no node, resolve it with empty nodeIds and say why in note. The memo then leaves the inbox and is archived next to those nodes; verigraph_get_nodes returns it as archivedMemos.';
 
-/** Pending memos, oldest first; null when there are none. */
+/** Pending memos, oldest first; null when there are none. Archived memos are left out. */
 export function buildMemoReport(graph: HypothesisGraph): { memos: MemoSummary[]; memoGuidance: string } | null {
   const memos = Object.values(graph.memos ?? {})
+    .filter(isPendingMemo)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || compareById(a, b))
     .map(({ id, text, createdAt }) => ({ id, text, createdAt }));
   return memos.length > 0 ? { memos, memoGuidance: MEMO_GUIDANCE } : null;
@@ -499,7 +500,7 @@ export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_get_nodes',
     description:
-      'Get full node fields and incident edges for given ids. Pass all needed ids together in one call. Returns { version, nodes, edges, missingIds? }.',
+      'Get full node fields and incident edges for given ids. Pass all needed ids together in one call. Returns { version, nodes, edges, archivedMemos?, missingIds? }.',
     inputSchema: objectSchema(
       {
         ids: {
@@ -531,10 +532,15 @@ export const GRAPH_OPERATIONS = [
         .filter((e) => foundIds.has(e.source) || foundIds.has(e.target))
         .sort(compareById)
         .map(toEdgeView);
+      // The user's memos archived on these nodes, like closed comments; not part of the DAG.
+      const archivedMemos = Object.values(graph.memos ?? {})
+        .filter((m) => m.resolution?.nodeIds.some((id) => foundIds.has(id)))
+        .sort(compareById);
       return {
         version: store.version,
         nodes,
         edges,
+        ...(archivedMemos.length > 0 ? { archivedMemos } : {}),
         ...(missingIds.length > 0 ? { missingIds } : {}),
       };
     },
@@ -973,7 +979,7 @@ export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_resolve_memo',
     description:
-      "Remove a user's memo (memos in verigraph_get_graph) once you have turned it into nodes: add or update the nodes first, then pass their ids. With no nodes, explain why in note. Returns { memo, version }.",
+      "Archive a user's memo (memos in verigraph_get_graph) once you have turned it into nodes: add or update the nodes first, then pass their ids; the memo leaves the inbox and stays attached to them. With no nodes, explain why in note. Returns { memo, version }.",
     inputSchema: objectSchema(
       {
         id: str('Memo id (M...).', 1),

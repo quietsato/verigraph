@@ -612,6 +612,7 @@ export class WorkspaceRegistry {
       }
       // A memo the user wrote is a request too: the agent has yet to place it.
       for (const memo of Object.values(graph.memos ?? {})) {
+        if (memo.resolution) continue;
         if (!agentTurnSince || memo.createdAt > agentTurnSince) agentTurnSince = memo.createdAt;
       }
       return {

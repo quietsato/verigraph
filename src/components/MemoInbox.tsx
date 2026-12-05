@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { NotebookPen, Send } from 'lucide-react';
-import type { HypothesisGraph, Memo } from '../domain/types.ts';
+import { isPendingMemo, type HypothesisGraph, type Memo } from '../domain/types.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { MarkdownSummary } from './MarkdownSummary.tsx';
 import { isSubmitChord } from './ObjectiveEditor.tsx';
 
 /** Memos still waiting for an agent, newest first. */
 export function listMemos(graph: HypothesisGraph): Memo[] {
-  return Object.values(graph.memos ?? {}).sort(
+  return Object.values(graph.memos ?? {}).filter(isPendingMemo).sort(
     (a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id, 'en', { numeric: true }),
   );
 }
@@ -131,5 +131,42 @@ function MemoRow({
       </div>
       <MarkdownSummary text={memo.text} placement="left" className="memo-text" />
     </li>
+  );
+}
+
+/** Archived memos an agent attached to `nodeId`, oldest first. */
+export function listArchivedMemos(graph: HypothesisGraph, nodeId: string): Memo[] {
+  return Object.values(graph.memos ?? {})
+    .filter((m) => m.resolution?.nodeIds.includes(nodeId))
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+/** The user's memos archived on a node, shown like closed comments: what was written and what the agent did with it. */
+export function ArchivedMemos({ memos, formatTime }: { memos: readonly Memo[]; formatTime: (iso: string) => string }) {
+  const { t } = useI18n();
+  if (memos.length === 0) return null;
+  return (
+    <section className="inspector-section memo-archive" aria-label={t.memo.archiveTitle}>
+      <div className="section-header">
+        <span className="section-title">
+          <NotebookPen className="icon-xs" />
+          {`${t.memo.archiveTitle} (${memos.length})`}
+        </span>
+      </div>
+      <ol className="memo-list">
+        {memos.map((memo) => (
+          <li key={memo.id} className="memo-row is-archived">
+            <div className="memo-row-head">
+              <span className="node-ref-tag variant-inline">{memo.id}</span>
+              <time className="inspector-time" dateTime={memo.createdAt}>
+                {formatTime(memo.createdAt)}
+              </time>
+            </div>
+            <MarkdownSummary text={memo.text} placement="left" className="memo-text" />
+            {memo.resolution?.note && <p className="memo-note">{t.memo.archivedNote(memo.resolution.note)}</p>}
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }

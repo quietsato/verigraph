@@ -61,10 +61,12 @@ function reduceGraphContent(
     }
 
     case 'memo_resolved': {
-      const { memoId } = event.payload;
+      const { memoId, memo, withdrawn } = event.payload;
       if (!Object.hasOwn(unchanged.memos, memoId)) return unchanged;
       const memos = { ...unchanged.memos };
-      delete memos[memoId];
+      // An agent's resolution archives the memo; a withdrawal deletes it.
+      if (withdrawn) delete memos[memoId];
+      else memos[memoId] = memo;
       return { ...unchanged, memos };
     }
 

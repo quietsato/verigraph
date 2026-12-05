@@ -1100,7 +1100,11 @@ describe('stale propagation over REST, MCP and CLI', () => {
     expect(dangling.isError).toBe(true);
     const resolved = await callTool('verigraph_resolve_memo', { id: first.body.memo.id, nodeIds: ['H1'], note: 'Recorded on H1' });
     expect(resolved.isError).toBeUndefined();
-    expect(resolved.structuredContent.memo.id).toBe(first.body.memo.id);
+    expect(resolved.structuredContent.memo.resolution).toMatchObject({ nodeIds: ['H1'], note: 'Recorded on H1' });
+    expect((await callTool('verigraph_resolve_memo', { id: first.body.memo.id, nodeIds: ['H1'] })).isError).toBe(true);
+    const onH1 = await callTool('verigraph_get_nodes', { ids: ['H1'] });
+    expect(onH1.structuredContent.archivedMemos).toEqual([expect.objectContaining({ id: first.body.memo.id })]);
+    expect((await callTool('verigraph_get_nodes', { ids: ['H2'] })).structuredContent).not.toHaveProperty('archivedMemos');
 
     const out = await runScript('verigraph-cli.mjs', ['resolve-memo', '--id', third.id, '--note', 'Not about this investigation'], {
       VERIGRAPH_URL: baseUrl,

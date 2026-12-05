@@ -395,6 +395,8 @@ export interface Messages {
     submit: string;
     withdraw: string;
     hint: string;
+    archiveTitle: string;
+    archivedNote: (note: string) => string;
   };
   agentRequest: {
     bannerTitle: string;
@@ -862,10 +864,12 @@ const en: Messages = {
   memo: {
     sectionTitle: 'Memos',
     label: 'Memo to the agent',
-    placeholder: 'Anything: a hunch, a fact you saw, a request. The agent decides where it belongs.',
-    submit: 'Add memo',
+    placeholder: 'Anything: a hunch, something you noticed, a request. The agent decides where it belongs.',
+    submit: 'Send memo',
     withdraw: 'Withdraw',
-    hint: 'The agent turns each memo into nodes, then it disappears. See the events tab for where it went.',
+    hint: 'The agent updates or adds nodes from each memo and archives it on them. See the Events tab for where it went.',
+    archiveTitle: 'Archived memos',
+    archivedNote: (note) => `Agent: ${note}`,
   },
   agentRequest: {
     bannerTitle: 'Request to the agent',
@@ -1318,10 +1322,12 @@ const ja: Messages = {
   memo: {
     sectionTitle: 'メモ',
     label: 'エージェントへのメモ',
-    placeholder: '思いつき、見かけた事実、頼みたいことなど何でも。どこに紐づけるかはエージェントが決めます。',
+    placeholder: '思いつき、気づいたこと、頼みたいことなど何でも。どこに反映するかはエージェントが決めます。',
     submit: 'メモを送る',
     withdraw: '取り下げる',
-    hint: 'エージェントがメモをノードに直すと、一覧から消えます。行き先はイベントタブで確かめられます。',
+    hint: 'エージェントがメモをノードに反映すると、一覧から消えて、反映先のノードの詳細に残ります。どこに反映したかはイベントタブでも確認できます。',
+    archiveTitle: '反映済みメモ',
+    archivedNote: (note) => `エージェント: ${note}`,
   },
   agentRequest: {
     bannerTitle: 'エージェントへの依頼',

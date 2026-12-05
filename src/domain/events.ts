@@ -71,13 +71,16 @@ export interface MemoAddedPayload {
 
 export interface MemoResolvedPayload {
   memoId: string;
-  /** The memo as it was, so the event log still shows what it said. */
+  /**
+   * The memo after the change: archived with its `resolution`, or as it was
+   * when withdrawn, so the event log still shows what it said.
+   */
   memo: Memo;
   /** Nodes the agent added or updated from the memo; empty when it made none or the memo was withdrawn. */
   nodeIds: readonly string[];
   /** What the agent did with the memo, or why it made no node. */
   note?: string;
-  /** True when the user took the memo back before an agent handled it. */
+  /** True when the user took the memo back before an agent handled it; the memo is then deleted, not archived. */
   withdrawn?: true;
 }
 

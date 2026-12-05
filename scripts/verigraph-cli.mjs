@@ -68,8 +68,9 @@ or the default investigation when neither is set):
                  Clear a request the user made in the UI (awaitingAgentNodes in "get")
                  once you have acted on it.
   resolve-memo   --id <memoId> [--nodes H5,E7] [--note ..] [--expected-version N]
-                 Remove a memo the user wrote in the UI (memos in "get") once you have
-                 turned it into nodes: --nodes lists the nodes you added or updated from it.
+                 Archive a memo the user wrote in the UI (memos in "get") once you have
+                 turned it into nodes: --nodes lists the nodes you added or updated from it,
+                 and the memo stays attached to them.
                  Without --nodes, --note must say why it needs no node.
 
   Premise changes: update-node, set-status, add-evidence on a settled hypothesis, link and

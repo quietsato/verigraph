@@ -52,3 +52,15 @@
   font-size: 0.75rem;
   color: var(--text-3);
 }
+
+/* Archived on a node: settled, so a solid neutral frame instead of the inbox's dashed accent. */
+.memo-row.is-archived {
+  border-style: solid;
+  box-shadow: none;
+}
+
+.memo-note {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--text-2);
+}

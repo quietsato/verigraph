@@ -84,7 +84,7 @@ The user can also write a memo in the UI without choosing a node: a hunch, a fac
 
 - `verigraph_get_graph` lists pending memos in `memos` (`id` such as `M12`, `text`, `createdAt`), oldest first, with `memoGuidance`. Check it with `awaitingHumanNodes` and `awaitingAgentNodes` when you start or resume work.
 - For each memo, read the nodes it concerns, then update them or add new nodes and link them. Leave `byHuman` nodes alone unless the memo asks for the change.
-- Then remove the memo with `verigraph_resolve_memo` (`id`, `nodeIds` you added or updated, a short `note`). The UI drops it from the inbox and the events tab shows where it went. If it calls for no node, pass `nodeIds: []` and say why in `note`.
+- Then archive the memo with `verigraph_resolve_memo` (`id`, `nodeIds` you added or updated, a short `note`). It leaves the inbox and stays attached to those nodes like a closed comment: the node details show it, and `verigraph_get_nodes` returns it as `archivedMemos`. The events tab shows where it went. If it calls for no node, pass `nodeIds: []` and say why in `note`. An archived memo cannot be resolved again.
 - Memos are not nodes: they have no edges and do not appear on the canvas. Do not copy a memo into a node verbatim when it belongs as evidence, a hypothesis or an update to an existing node.
 
 ## Modeling rules

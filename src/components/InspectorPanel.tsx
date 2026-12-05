@@ -76,7 +76,7 @@ import { MarkdownSummary } from './MarkdownSummary.tsx';
 import { isSubmitChord, ObjectiveDetails, Objectives } from './ObjectiveEditor.tsx';
 import { AgentRequestBanner, AgentRequestComposer, AwaitingAgentPill, useActorName } from './AgentRequest.tsx';
 import { ReferenceList } from './ReferenceList.tsx';
-import { listMemos, MemoInbox } from './MemoInbox.tsx';
+import { ArchivedMemos, listArchivedMemos, listMemos, MemoInbox } from './MemoInbox.tsx';
 import { PanelResizeHandle } from './PanelResizeHandle.tsx';
 import { PANEL_DOCKS, clampFloatRect, type FloatRect, type PanelDock } from '../layout/panelPrefs.ts';
 import { VerificationDetailSection } from './VerificationDetailSection.tsx';
@@ -1000,6 +1000,7 @@ function NodeDetails({
         */}
         {(hasVerificationDetail(node) || attachedEvidence.length === 0) && <VerificationDetailSection node={node} />}
         {attachedEvidence.length > 0 && <EvidenceDetailsSection items={attachedEvidence} />}
+        <ArchivedMemos memos={listArchivedMemos(graph, node.id)} formatTime={formatTime} />
 
         {/* 3. Sources a human can open to verify the summary above */}
         <Section

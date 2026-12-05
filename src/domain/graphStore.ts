@@ -411,13 +411,15 @@ export class GraphStore {
   }
 
   /**
-   * Removes a memo once an agent turned it into nodes (`nodeIds`, `note`) or
-   * the user withdrew it. Fails with `MEMO_NOT_FOUND` when it is already gone.
+   * Archives a memo once an agent turned it into nodes (`nodeIds`, `note`), or
+   * deletes it when the user withdrew it. Fails with `MEMO_NOT_FOUND` when it
+   * does not exist and `MEMO_ALREADY_RESOLVED` when it is already archived.
+   * Returns the memo after the change.
    */
   resolveMemo(memoId: string, resolution: MemoResolution, options: MutationOptions = {}): Memo {
-    const memo = this.getMemo(memoId);
+    const before = this.getMemo(memoId);
     this.commit([{ type: 'resolveMemo', memoId, resolution }], options);
-    return memo!;
+    return this.getMemo(memoId) ?? before!;
   }
 
   /**
@@ -823,12 +825,30 @@ function applyMutation(
 
     case 'resolveMemo': {
       const { memoId, resolution } = mutation;
-      const memo = Object.hasOwn(draft.memos, memoId) ? draft.memos[memoId]! : undefined;
-      if (!memo) throw new DagValidationError('MEMO_NOT_FOUND', `Memo ${memoId} does not exist`, { value: memoId });
+      const current = Object.hasOwn(draft.memos, memoId) ? draft.memos[memoId]! : undefined;
+      if (!current) throw new DagValidationError('MEMO_NOT_FOUND', `Memo ${memoId} does not exist`, { value: memoId });
+      if (current.resolution) {
+        throw new DagValidationError('MEMO_ALREADY_RESOLVED', `Memo ${memoId} is already archived`, { value: memoId });
+      }
       const nodeIds = [...new Set(resolution.nodeIds ?? [])];
       for (const nodeId of nodeIds) requireNode(draft, nodeId);
       const note = resolution.note?.trim();
-      delete draft.memos[memoId];
+      let memo = current;
+      if (resolution.withdrawn) {
+        // The user took it back: nothing was done with it, so there is nothing to archive.
+        delete draft.memos[memoId];
+      } else {
+        memo = Object.freeze({
+          ...current,
+          resolution: Object.freeze({
+            nodeIds: Object.freeze(nodeIds),
+            ...(note ? { note } : {}),
+            resolvedAt: timestamp,
+            ...(actor ? { resolvedBy: actor } : {}),
+          }),
+        });
+        draft.memos[memoId] = memo;
+      }
       draft.version += 1;
       return [
         {
