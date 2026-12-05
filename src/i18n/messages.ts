@@ -407,6 +407,8 @@ export interface Messages {
     count: (n: number) => string;
     requestedBy: (who: string) => string;
     answeredBadge: string;
+    /** Pill for an investigation whose answers the agent has yet to pick up, with the time since the last one. */
+    agentTurnFor: (elapsed: string) => string;
     answeredBannerTitle: string;
     answeredSectionTitle: string;
     answerLabel: string;
@@ -865,6 +867,7 @@ const en: Messages = {
     count: (n) => `Your turn ${n}`,
     requestedBy: (who) => `Asked by ${who}`,
     answeredBadge: "Agent's turn",
+    agentTurnFor: (elapsed) => `Agent's turn ${elapsed}`,
     answeredBannerTitle: 'Waiting on agent',
     answeredSectionTitle: 'Waiting on agent',
     answerLabel: 'Your answer',
@@ -1309,6 +1312,7 @@ const ja: Messages = {
     count: (n) => `要対応 ${n}`,
     requestedBy: (who) => `依頼元: ${who}`,
     answeredBadge: 'エージェント待ち',
+    agentTurnFor: (elapsed) => `エージェント待ち ${elapsed}`,
     answeredBannerTitle: 'エージェントの処理待ち',
     answeredSectionTitle: 'エージェントの処理待ち',
     answerLabel: 'あなたの回答',

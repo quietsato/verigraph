@@ -94,6 +94,11 @@ export type InvestigationSummary = InvestigationMeta & {
   hypothesisStatuses?: Readonly<Record<HypothesisStatus, number>>;
   /** Nodes of any kind waiting on a human who has not answered yet. */
   awaitingHumanCount?: number;
+  /**
+   * Latest answer time, set only when every request has been answered and at
+   * least one answer is still waiting for the agent to pick it up.
+   */
+  agentTurnSince?: Timestamp;
   activeSessions: readonly SessionPresence[];
   /** True when the investigation is backed by the scripted demo scenario. */
   isDemo?: boolean;
