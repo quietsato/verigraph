@@ -10,6 +10,7 @@ import {
   createDefaultFilter,
   isDefaultFilter,
   listActiveFilters,
+  selectFilterOption,
 } from './filter';
 
 describe('applyFilter', () => {
@@ -257,5 +258,27 @@ describe('computeTransitiveLayoutEdges', () => {
       { from: 'H2', to: 'C1' },
       { from: 'H2', to: 'E1' },
     ]);
+  });
+});
+
+describe('selectFilterOption', () => {
+  const all = { a: true, b: true, c: true };
+
+  it('shows only the clicked option', () => {
+    expect(selectFilterOption(all, 'b', false)).toEqual({ a: false, b: true, c: false });
+    expect(selectFilterOption({ a: true, b: false, c: true }, 'b', false)).toEqual({ a: false, b: true, c: false });
+  });
+
+  it('shows everything again when the option already shown alone is clicked', () => {
+    expect(selectFilterOption({ a: false, b: true, c: false }, 'b', false)).toEqual(all);
+  });
+
+  it('toggles a single option on an additive click', () => {
+    expect(selectFilterOption({ a: false, b: true, c: false }, 'c', true)).toEqual({ a: false, b: true, c: true });
+    expect(selectFilterOption(all, 'a', true)).toEqual({ a: false, b: true, c: true });
+  });
+
+  it('never leaves every option off', () => {
+    expect(selectFilterOption({ a: false, b: true, c: false }, 'b', true)).toEqual(all);
   });
 });

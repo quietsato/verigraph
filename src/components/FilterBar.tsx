@@ -12,6 +12,7 @@ import {
   clearActiveFilter,
   isDefaultFilter,
   listActiveFilters,
+  selectFilterOption,
   type ActiveFilter,
   type GraphFilter,
   type GraphStats,
@@ -186,6 +187,9 @@ interface FilterPopoverProps {
   onClose: () => void;
 }
 
+type ClickModifiers = Pick<MouseEvent, 'metaKey' | 'ctrlKey' | 'shiftKey'>;
+const additive = (e: ClickModifiers) => e.metaKey || e.ctrlKey || e.shiftKey;
+
 /** Kind, hypothesis status and session filters, anchored below the filters button. */
 function FilterPopover({ id, filter, stats, sessions, filtered, onFilterChange, onReset, onClose }: FilterPopoverProps) {
   const { t } = useI18n();
@@ -210,10 +214,10 @@ function FilterPopover({ id, filter, stats, sessions, filtered, onFilterChange, 
     };
   }, [onClose]);
 
-  const toggleKind = (kind: NodeKind) =>
-    onFilterChange({ ...filter, kinds: { ...filter.kinds, [kind]: !filter.kinds[kind] } });
-  const toggleStatus = (status: HypothesisStatus) =>
-    onFilterChange({ ...filter, statuses: { ...filter.statuses, [status]: !filter.statuses[status] } });
+  const selectKind = (kind: NodeKind, e: ClickModifiers) =>
+    onFilterChange({ ...filter, kinds: selectFilterOption(filter.kinds, kind, additive(e)) });
+  const selectStatus = (status: HypothesisStatus, e: ClickModifiers) =>
+    onFilterChange({ ...filter, statuses: selectFilterOption(filter.statuses, status, additive(e)) });
 
   return (
     <div ref={ref} id={id} className="filter-popover" role="dialog" aria-modal="false" aria-label={t.filter.filtersTitle}>
@@ -239,8 +243,8 @@ function FilterPopover({ id, filter, stats, sessions, filtered, onFilterChange, 
                 type="button"
                 className={`chip kind-${kind} ${on ? 'is-on' : 'is-off'}`}
                 aria-pressed={on}
-                onClick={() => toggleKind(kind)}
-                title={on ? t.filter.hideChip(t.kind[kind]) : t.filter.showChip(t.kind[kind])}
+                onClick={(e) => selectKind(kind, e)}
+                title={t.filter.onlyChip(t.kind[kind])}
               >
                 <Icon size={12} strokeWidth={2} aria-hidden />
                 <span className="chip-label">{t.kind[kind]}</span>
@@ -262,9 +266,9 @@ function FilterPopover({ id, filter, stats, sessions, filtered, onFilterChange, 
                 type="button"
                 className={`chip status-${status} ${on ? 'is-on' : 'is-off'}`}
                 aria-pressed={on}
-                onClick={() => toggleStatus(status)}
+                onClick={(e) => selectStatus(status, e)}
                 disabled={!filter.kinds.hypothesis}
-                title={on ? t.filter.hideChip(t.status[status]) : t.filter.showChip(t.status[status])}
+                title={t.filter.onlyChip(t.status[status])}
               >
                 <span className="status-dot" />
                 <span className="chip-label">{t.status[status]}</span>
