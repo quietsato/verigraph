@@ -1,30 +1,25 @@
-import { ChevronDown, LocateFixed, Turtle } from 'lucide-react';
+import { LocateFixed, Turtle } from 'lucide-react';
 import type { ScenarioStatus } from '../sse/protocol.ts';
-import { STREAM_MODES, type StreamMode } from '../sse/streamMode.ts';
 import type { StreamConnection } from '../sse/useGraphStream.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 
-const CONNECTION_TONE: Record<StreamConnection, 'ok' | 'warn' | 'off' | 'error'> = {
+const CONNECTION_TONE: Record<StreamConnection, 'ok' | 'warn' | 'error'> = {
   connected: 'ok',
   connecting: 'warn',
   reconnecting: 'warn',
   disconnected: 'error',
-  local: 'ok',
-  static: 'off',
 };
 
 interface SourceControlProps {
-  mode: StreamMode;
   connection: StreamConnection;
   status: ScenarioStatus | null;
   error: string | null;
   version: number;
   lastSeq: number;
-  onModeChange: (mode: StreamMode) => void;
-  /** Auto-follow of the latest updated node; the toggle shows only while streaming. */
+  /** Auto-follow of the latest updated node. */
   followLatest?: boolean;
   onFollowLatestChange?: (enabled: boolean) => void;
-  /** Slow mode; the toggle shows only while streaming. */
+  /** Slow mode. */
   slowMode?: boolean;
   onSlowModeChange?: (enabled: boolean) => void;
   /** Writes slow mode is holding back. */
@@ -33,17 +28,15 @@ interface SourceControlProps {
 }
 
 /**
- * The app-level part of the header: data source and connection state.
+ * The app-level part of the header: connection state and how updates are shown.
  * Playback lives in the canvas dock, events in the side panel.
  */
 export function SourceControl({
-  mode,
   connection,
   status,
   error,
   version,
   lastSeq,
-  onModeChange,
   followLatest = false,
   onFollowLatestChange,
   slowMode = false,
@@ -53,15 +46,9 @@ export function SourceControl({
 }: SourceControlProps) {
   const { t } = useI18n();
   const tone = CONNECTION_TONE[connection];
-  const streaming = mode !== 'static';
   const playing = status?.playing ?? false;
 
-  const sourceTitle = [
-    t.header.modeMeta[mode],
-    `v${version}`,
-    streaming ? `seq ${lastSeq}` : null,
-    streaming && status ? t.stream.clients(status.clients) : null,
-  ]
+  const sourceTitle = [`v${version}`, `seq ${lastSeq}`, status ? t.stream.clients(status.clients) : null]
     .filter(Boolean)
     .join(' · ');
 
@@ -69,25 +56,12 @@ export function SourceControl({
     <div className="header-controls">
       <div className="source-control" title={sourceTitle}>
         <span className={`conn-dot tone-${tone} ${playing ? 'is-pulsing' : ''}`} aria-hidden />
-        <label className="source-select">
-          <span className="visually-hidden">{t.stream.dataSource}</span>
-          <select value={mode} onChange={(e) => onModeChange(e.target.value as StreamMode)}>
-            {STREAM_MODES.map((m) => (
-              <option key={m} value={m}>
-                {t.stream.mode[m]}
-              </option>
-            ))}
-          </select>
-          <ChevronDown className="icon-xs" aria-hidden />
-        </label>
-        {streaming && (
-          <span className={`conn-label tone-${tone}`} role="status">
-            {t.stream.connection[connection]}
-          </span>
-        )}
+        <span className={`conn-label tone-${tone}`} role="status">
+          {t.stream.connection[connection]}
+        </span>
       </div>
 
-      {streaming && onFollowLatestChange && (
+      {onFollowLatestChange && (
         <button
           type="button"
           className={`follow-toggle ${followLatest ? 'is-active' : ''}`}
@@ -101,7 +75,7 @@ export function SourceControl({
         </button>
       )}
 
-      {streaming && onSlowModeChange && (
+      {onSlowModeChange && (
         <span className="slow-mode-group">
           <button
             type="button"

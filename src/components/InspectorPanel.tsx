@@ -78,13 +78,21 @@ import { AgentRequestBanner, AgentRequestComposer, AwaitingAgentPill, useActorNa
 import { ReferenceList } from './ReferenceList.tsx';
 import { ArchivedMemos, listAllArchivedMemos, listArchivedMemos, listMemos, MemoArchive, MemoInbox } from './MemoInbox.tsx';
 import { PanelResizeHandle } from './PanelResizeHandle.tsx';
-import { PANEL_DOCKS, clampFloatRect, type FloatRect, type PanelDock } from '../layout/panelPrefs.ts';
+import {
+  FLOAT_EDGES,
+  PANEL_DOCKS,
+  clampFloatRect,
+  resizeFloatRect,
+  type FloatEdge,
+  type FloatRect,
+  type PanelDock,
+} from '../layout/panelPrefs.ts';
 import { VerificationDetailSection } from './VerificationDetailSection.tsx';
 import { hasVerificationDetail, verificationDetailText } from './verificationDetail.ts';
 
 export type SidePanelTab = 'details' | 'events' | 'memos';
 
-/** Event stream state shown in the events tab; absent for the static sample. */
+/** Event stream state shown in the events tab; absent hides the tab. */
 export interface EventStreamInfo {
   /** Newest first. */
   events: readonly GraphEvent[];
@@ -141,7 +149,7 @@ interface InspectorPanelProps {
   projectName?: string;
 }
 
-/** The right side panel: node details, plus the event stream as a second tab while streaming. */
+/** The right side panel: node details, plus the event stream as a second tab. */
 export function InspectorPanel({
   graph,
   stats,
@@ -196,7 +204,7 @@ export function InspectorPanel({
   const tabId = (which: SidePanelTab) => `side-panel-tab-${which}`;
   const panelId = (which: SidePanelTab) => `side-panel-${which}`;
   const floating = dock === 'float';
-  const { asideRef, moveProps } = useFloatingPanel(floating && open, floatRect, onFloatRectChange);
+  const { asideRef, moveProps, resizeProps } = useFloatingPanel(floatRect, onFloatRectChange);
   const CollapseIcon = DOCK_CLOSE_ICON[dock];
 
   return (
@@ -220,6 +228,10 @@ export function InspectorPanel({
       {(dock === 'top' || dock === 'bottom') && (
         <PanelResizeHandle side={dock} width={height} onResize={onResizeHeight} onReset={onResetHeight} />
       )}
+      {floating &&
+        FLOAT_EDGES.map((edge) => (
+          <div key={edge} className={`float-resize-handle edge-${edge}`} aria-hidden="true" {...resizeProps(edge)} />
+        ))}
       <div className={`panel-tabs-row ${floating ? 'is-draggable' : ''}`} {...(floating ? moveProps : {})}>
         {tabs.length > 1 ? (
           <div className="panel-tabs" role="tablist" aria-label={t.panel.tabs}>
@@ -357,32 +369,36 @@ const DOCK_CLOSE_ICON = { right: PanelRightClose, bottom: PanelBottomClose, top:
 
 /**
  * Moving and resizing the floating panel. Dragging the header row (outside its buttons) moves it within
- * the canvas area; the size comes from the native `resize: both` grip and is saved when it changes.
+ * the canvas area; dragging a handle on any edge or corner resizes it. The rect is saved on release.
  */
-function useFloatingPanel(active: boolean, rect: FloatRect, onChange: (rect: FloatRect, commit: boolean) => void) {
+function useFloatingPanel(rect: FloatRect, onChange: (rect: FloatRect, commit: boolean) => void) {
   const asideRef = useRef<HTMLElement>(null);
   const latest = useRef({ rect, onChange });
   latest.current = { rect, onChange };
-  const drag = useRef<{ pointerId: number; dx: number; dy: number; last: FloatRect } | null>(null);
+  // `edge` is null while moving.
+  const drag = useRef<{ pointerId: number; edge: FloatEdge | null; sx: number; sy: number; start: FloatRect; last: FloatRect } | null>(
+    null,
+  );
 
-  useEffect(() => {
-    const el = asideRef.current;
-    if (!active || !el) return;
-    const observer = new ResizeObserver(() => {
-      const { rect: current, onChange: change } = latest.current;
-      const width = el.offsetWidth;
-      const height = el.offsetHeight;
-      if (width === 0 || (width === current.width && height === current.height)) return;
-      change({ ...current, width, height }, true);
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [active]);
+  const begin = (e: PointerEvent<HTMLElement>, edge: FloatEdge | null) => {
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const start = latest.current.rect;
+    drag.current = { pointerId: e.pointerId, edge, sx: e.clientX, sy: e.clientY, start, last: start };
+    if (edge) document.body.dataset.floatResize = edge;
+    else document.body.classList.add('is-moving-panel');
+  };
 
-  const place = (e: PointerEvent<HTMLElement>, current: NonNullable<typeof drag.current>) => {
+  const move = (e: PointerEvent<HTMLElement>) => {
+    const current = drag.current;
+    if (!current || current.pointerId !== e.pointerId) return;
+    const dx = e.clientX - current.sx;
+    const dy = e.clientY - current.sy;
+    const { start, edge } = current;
+    const next = edge ? resizeFloatRect(start, edge, dx, dy) : { ...start, x: start.x + dx, y: start.y + dy };
     const area = asideRef.current?.parentElement;
-    const next = { ...latest.current.rect, x: e.clientX - current.dx, y: e.clientY - current.dy };
-    return clampFloatRect(next, area?.clientWidth, area?.clientHeight);
+    current.last = clampFloatRect(next, area?.clientWidth, area?.clientHeight);
+    latest.current.onChange(current.last, false);
   };
 
   const end = (e: PointerEvent<HTMLElement>) => {
@@ -390,29 +406,31 @@ function useFloatingPanel(active: boolean, rect: FloatRect, onChange: (rect: Flo
     if (!current || current.pointerId !== e.pointerId) return;
     drag.current = null;
     document.body.classList.remove('is-moving-panel');
+    delete document.body.dataset.floatResize;
     latest.current.onChange(current.last, true);
   };
 
   const moveProps = {
     onPointerDown: (e: PointerEvent<HTMLElement>) => {
       if (e.button !== 0 || (e.target as Element).closest('button')) return;
-      e.preventDefault();
-      e.currentTarget.setPointerCapture(e.pointerId);
-      const { x, y } = latest.current.rect;
-      drag.current = { pointerId: e.pointerId, dx: e.clientX - x, dy: e.clientY - y, last: latest.current.rect };
-      document.body.classList.add('is-moving-panel');
+      begin(e, null);
     },
-    onPointerMove: (e: PointerEvent<HTMLElement>) => {
-      const current = drag.current;
-      if (!current || current.pointerId !== e.pointerId) return;
-      current.last = place(e, current);
-      latest.current.onChange(current.last, false);
-    },
+    onPointerMove: move,
     onPointerUp: end,
     onPointerCancel: end,
   };
 
-  return { asideRef, moveProps };
+  const resizeProps = (edge: FloatEdge) => ({
+    onPointerDown: (e: PointerEvent<HTMLElement>) => {
+      if (e.button !== 0) return;
+      begin(e, edge);
+    },
+    onPointerMove: move,
+    onPointerUp: end,
+    onPointerCancel: end,
+  });
+
+  return { asideRef, moveProps, resizeProps };
 }
 
 const STATUS_PRIORITY: Record<HypothesisStatus, number> = {

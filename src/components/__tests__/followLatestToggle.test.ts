@@ -12,16 +12,14 @@ const render = (element: ReactElement, locale: 'ja' | 'en' = 'ja') =>
 
 const noop = () => {};
 
-const header = (followLatest: boolean, mode: 'live' | 'mock' | 'static' = 'live', locale: 'ja' | 'en' = 'ja') =>
+const header = (followLatest: boolean, locale: 'ja' | 'en' = 'ja') =>
   render(
     createElement(SourceControl, {
-      mode,
-      connection: mode === 'static' ? 'static' : 'connected',
+      connection: 'connected',
       status: null,
       error: null,
       version: 1,
       lastSeq: 1,
-      onModeChange: noop,
       followLatest,
       onFollowLatestChange: noop,
     }),
@@ -42,15 +40,11 @@ describe('follow latest toggle in the header', () => {
   });
 
   it('is unpressed when off and uses English in the English locale', () => {
-    const tag = buttonTag(header(false, 'mock', 'en'), 'follow-toggle');
+    const tag = buttonTag(header(false, 'en'), 'follow-toggle');
     expect(tag).not.toContain('is-active');
     expect(tag).toContain('aria-pressed="false"');
     expect(tag).toContain('aria-label="Auto-follow the latest updated node"');
-    expect(header(false, 'mock', 'en')).toContain('>Follow</span>');
-  });
-
-  it('is hidden in static mode', () => {
-    expect(header(true, 'static')).not.toContain('follow-toggle');
+    expect(header(false, 'en')).toContain('>Follow</span>');
   });
 });
 

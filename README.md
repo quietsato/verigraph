@@ -6,4 +6,4 @@
 
 ![Live SSE による可視化・出典リンク・ノード参照ポップアップ](docs/images/02-live-sse-validated-hypothesis.png)
 
-![全ノード種別・全ステータスの仮説 DAG と注目の仮説](docs/images/03-static-sample-all-statuses.png)
+![デモの調査シナリオを最後まで再生した仮説 DAG](docs/images/03-demo-scenario-run-all.png)

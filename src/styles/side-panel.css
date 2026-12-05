@@ -49,15 +49,80 @@
   border-bottom: 1px solid var(--line);
 }
 
-/* Size comes from inline styles; the native grip in the bottom-right corner resizes it. */
+/* Size comes from inline styles; the invisible handles along every edge and corner resize it. */
 .side-panel.dock-float {
   position: absolute;
   z-index: 25;
   overflow: hidden;
-  resize: both;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-pop);
+}
+
+.float-resize-handle {
+  position: absolute;
+  z-index: 3;
+  touch-action: none;
+}
+
+.float-resize-handle.edge-n,
+.float-resize-handle.edge-s {
+  left: 12px;
+  right: 12px;
+  height: 6px;
+  cursor: ns-resize;
+}
+
+.float-resize-handle.edge-e,
+.float-resize-handle.edge-w {
+  top: 12px;
+  bottom: 12px;
+  width: 6px;
+  cursor: ew-resize;
+}
+
+.float-resize-handle.edge-n { top: 0; }
+.float-resize-handle.edge-s { bottom: 0; }
+.float-resize-handle.edge-e { right: 0; }
+.float-resize-handle.edge-w { left: 0; }
+
+.float-resize-handle.edge-ne,
+.float-resize-handle.edge-nw,
+.float-resize-handle.edge-se,
+.float-resize-handle.edge-sw {
+  width: 12px;
+  height: 12px;
+}
+
+.float-resize-handle.edge-ne { top: 0; right: 0; cursor: nesw-resize; }
+.float-resize-handle.edge-sw { bottom: 0; left: 0; cursor: nesw-resize; }
+.float-resize-handle.edge-nw { top: 0; left: 0; cursor: nwse-resize; }
+.float-resize-handle.edge-se { bottom: 0; right: 0; cursor: nwse-resize; }
+
+/* While a floating edge is dragged, the whole page keeps that edge's cursor and no text gets selected. */
+body[data-float-resize] * {
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
+body[data-float-resize='n'] *,
+body[data-float-resize='s'] * {
+  cursor: ns-resize !important;
+}
+
+body[data-float-resize='e'] *,
+body[data-float-resize='w'] * {
+  cursor: ew-resize !important;
+}
+
+body[data-float-resize='ne'] *,
+body[data-float-resize='sw'] * {
+  cursor: nesw-resize !important;
+}
+
+body[data-float-resize='nw'] *,
+body[data-float-resize='se'] * {
+  cursor: nwse-resize !important;
 }
 
 .panel-tabs-row.is-draggable {
@@ -231,7 +296,6 @@ body.is-moving-panel * {
   position: relative;
   display: inline-flex;
   align-items: center;
-  height: 100%;
   padding: 0 10px;
   font-size: 0.875rem;
   font-weight: 500;

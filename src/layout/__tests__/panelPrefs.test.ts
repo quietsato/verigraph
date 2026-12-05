@@ -65,6 +65,7 @@ import {
   PANEL_FLOAT_KEY,
   clampFloatRect,
   clampPanelHeight,
+  resizeFloatRect,
   loadFloatRect,
   loadPanelDock,
   savePanelDock,
@@ -437,6 +438,23 @@ describe('details panel docking', () => {
       height: MIN_PANEL_HEIGHT,
     });
     expect(clampFloatRect({ x: 5000, y: 5000, width: 400, height: 400 }, 1000, 700)).toMatchObject({ x: 920, y: 660 });
+  });
+
+  it('resizes a floating panel from any edge, keeping the opposite edges in place', () => {
+    const start = { x: 100, y: 100, width: 400, height: 500 };
+    expect(resizeFloatRect(start, 'e', 50, 999)).toEqual({ x: 100, y: 100, width: 450, height: 500 });
+    expect(resizeFloatRect(start, 's', 999, 40)).toEqual({ x: 100, y: 100, width: 400, height: 540 });
+    expect(resizeFloatRect(start, 'w', -30, 0)).toEqual({ x: 70, y: 100, width: 430, height: 500 });
+    expect(resizeFloatRect(start, 'n', 0, 20)).toEqual({ x: 100, y: 120, width: 400, height: 480 });
+    expect(resizeFloatRect(start, 'nw', 10, -10)).toEqual({ x: 110, y: 90, width: 390, height: 510 });
+    expect(resizeFloatRect(start, 'se', 10, 10)).toEqual({ x: 100, y: 100, width: 410, height: 510 });
+  });
+
+  it('stops a floating resize at the minimum size and at the top of the area', () => {
+    const start = { x: 100, y: 100, width: 400, height: 500 };
+    expect(resizeFloatRect(start, 'w', 1000, 0)).toEqual({ x: 500 - MIN_RIGHT_WIDTH, y: 100, width: MIN_RIGHT_WIDTH, height: 500 });
+    expect(resizeFloatRect(start, 'n', 0, 1000)).toEqual({ x: 100, y: 600 - MIN_PANEL_HEIGHT, width: 400, height: MIN_PANEL_HEIGHT });
+    expect(resizeFloatRect(start, 'ne', -1000, -1000)).toEqual({ x: 100, y: 0, width: MIN_RIGHT_WIDTH, height: 600 });
   });
 
   it('round-trips the floating rect and ignores garbage', () => {

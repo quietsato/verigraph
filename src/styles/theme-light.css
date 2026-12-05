@@ -78,7 +78,6 @@
 
 /* Controls sit on the white header and panels; a faint secondary surface keeps them legible. */
 [data-theme='light'] .btn,
-[data-theme='light'] .source-select select,
 [data-theme='light'] .chip.is-on,
 [data-theme='light'] .search-box {
   background: var(--bg-secondary);

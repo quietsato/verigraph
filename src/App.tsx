@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
 import { GitFork, PanelLeftClose, PictureInPicture2, PanelLeftOpen, PanelRightClose, PanelRightOpen, Settings } from 'lucide-react';
 import { SCENARIO_INCIDENT } from './agent/scenarioRunner.ts';
-import { SAMPLE_INCIDENT } from './data/sampleGraph.ts';
 import type { GraphEvent } from './domain/events.ts';
 import { isAwaitingHuman } from './domain/types.ts';
 import type { LayoutDirection } from './graph/direction.ts';
@@ -37,7 +36,6 @@ import { WorkspaceBreadcrumb } from './components/WorkspaceBreadcrumb.tsx';
 import { WorkspaceSidebar, WORKSPACE_SIDEBAR_ID, focusCurrentInvestigation } from './components/WorkspaceSidebar.tsx';
 import { localizeEdge, localizeGraph, localizeNode, localizedSearchText } from './i18n/demoContent.ts';
 import { LanguageToggle, useI18n } from './i18n/I18nContext.tsx';
-import { readModeFromUrl, writeModeToUrl, type StreamMode } from './sse/streamMode.ts';
 import { useGraphStream, type StreamTarget } from './sse/useGraphStream.ts';
 import { useWorkspaces } from './sse/useWorkspaces.ts';
 import { readNodeFromSearch, withNodeInUrl } from './sse/workspaceTarget.ts';
@@ -79,21 +77,17 @@ export function App() {
 
 function Workbench() {
   const { locale, t, content } = useI18n();
-  const [mode, setMode] = useState<StreamMode>(() => readModeFromUrl());
-  const live = mode === 'live';
-
-  // Live mode shows one investigation of the local workspace; the others use built-in data.
-  const workspaces = useWorkspaces(live);
+  const workspaces = useWorkspaces();
   const { investigation } = workspaces;
   const targetProjectId = workspaces.target?.projectId ?? null;
   const targetInvestigationId = workspaces.target?.investigationId ?? null;
   const hasScenario = investigation?.isDemo === true;
   const streamTarget = useMemo<StreamTarget | null>(
     () =>
-      live && targetProjectId && targetInvestigationId
+      targetProjectId && targetInvestigationId
         ? { projectId: targetProjectId, investigationId: targetInvestigationId, hasScenario }
         : null,
-    [live, targetProjectId, targetInvestigationId, hasScenario],
+    [targetProjectId, targetInvestigationId, hasScenario],
   );
   const targetKey = streamTarget ? `${streamTarget.projectId}/${streamTarget.investigationId}` : null;
   const [slowMode, setSlowModeState] = useState<boolean>(() => loadSlowMode());
@@ -129,7 +123,7 @@ function Workbench() {
     resolveAgent,
     addMemo,
     withdrawMemo,
-  } = useGraphStream(mode, streamTarget, slowMode, slowModeStepMs);
+  } = useGraphStream(streamTarget, slowMode, slowModeStepMs);
 
   // The tab title carries how many nodes wait on the user, so a background tab still shows it.
   const awaitingHumanCount = useMemo(
@@ -302,7 +296,7 @@ function Workbench() {
   useEffect(() => {
     setChangeMarks(new Map());
     markedEventRef.current = null;
-  }, [targetKey, mode]);
+  }, [targetKey]);
 
   // Newest event already looked at. Tracking the event object rather than its
   // seq also copes with resets and snapshots that reuse or lower the seq.
@@ -331,16 +325,16 @@ function Workbench() {
   // (or an explicit reset snapshot) confirms the node is gone.
   useEffect(() => {
     if (!selectedId) return;
-    if (nodeCount === 0 && live && connection !== 'connected') return;
+    if (nodeCount === 0 && connection !== 'connected') return;
     if (!Object.hasOwn(graph.nodes, selectedId)) {
-      if (nodeCount > 0 || !live) {
+      if (nodeCount > 0) {
         setSelectedId(null);
         if (readNodeFromSearch(window.location.search) === selectedId) {
           window.history.replaceState(window.history.state, '', withNodeInUrl(window.location.href, null));
         }
       }
     }
-  }, [graph, selectedId, nodeCount, live, connection]);
+  }, [graph, selectedId, nodeCount, connection]);
 
   // Another investigation is another graph: align selection with URL (supports Back/Forward) and clear session filter.
   useEffect(() => {
@@ -354,10 +348,9 @@ function Workbench() {
     setFilter((f) => (f.sessionId === null ? f : { ...f, sessionId: null }));
   }, [targetKey, revealDetails]);
 
-  // Restore mode and selected node on browser Back / Forward navigation.
+  // Restore the selected node on browser Back / Forward navigation.
   useEffect(() => {
     const onPopState = () => {
-      setMode(readModeFromUrl());
       const nextNode = readNodeFromSearch(window.location.search);
       setSelectedId(nextNode);
       if (nextNode !== null) {
@@ -375,12 +368,6 @@ function Workbench() {
       setFilter((f) => ({ ...f, sessionId: null }));
     }
   }, [filter.sessionId, sessions]);
-
-  const handleModeChange = useCallback((next: StreamMode) => {
-    setMode(next);
-    setSelectedId(null);
-    writeModeToUrl(next, { push: true });
-  }, []);
 
   /**
    * Selecting a node brings its details forward (expanding a collapsed panel)
@@ -421,17 +408,15 @@ function Workbench() {
     [selectNode],
   );
 
-  const incident = mode === 'static' ? SAMPLE_INCIDENT : SCENARIO_INCIDENT;
-  const streaming = mode !== 'static';
-  const ready = status !== null && !busy && (mode === 'mock' || connection === 'connected');
+  const ready = status !== null && !busy && connection === 'connected';
   // Before the first node the empty state carries the playback actions itself.
-  const showDock = streaming && scenarioAvailable && nodeCount > 0;
+  const showDock = scenarioAvailable && nodeCount > 0;
   const agentDriven =
-    live && investigation && streamTarget && !scenarioAvailable
+    investigation && streamTarget && !scenarioAvailable
       ? { title: content(investigation.title), projectId: streamTarget.projectId, investigationId: streamTarget.investigationId }
       : null;
   // Wait for the workspace before offering playback for a target that is not known yet.
-  const showEmptyState = streaming && nodeCount === 0 && (!live || investigation !== null);
+  const showEmptyState = nodeCount === 0 && investigation !== null;
 
   return (
     <div className="app">
@@ -443,38 +428,25 @@ function Workbench() {
             </span>
             <span className="brand-name">Verigraph</span>
           </div>
-          {live && (
-            <IconButton
-              className="header-icon-btn"
-              label={panels.leftOpen ? t.layout.closeLeftSidebar : t.layout.openLeftSidebar}
-              aria-controls={WORKSPACE_SIDEBAR_ID}
-              aria-expanded={panels.leftOpen}
-              onClick={panels.toggleLeft}
-            >
-              {panels.leftOpen ? <PanelLeftClose /> : <PanelLeftOpen />}
-            </IconButton>
-          )}
+          <IconButton
+            className="header-icon-btn"
+            label={panels.leftOpen ? t.layout.closeLeftSidebar : t.layout.openLeftSidebar}
+            aria-controls={WORKSPACE_SIDEBAR_ID}
+            aria-expanded={panels.leftOpen}
+            onClick={panels.toggleLeft}
+          >
+            {panels.leftOpen ? <PanelLeftClose /> : <PanelLeftOpen />}
+          </IconButton>
           <span className="header-sep" aria-hidden />
-          {live ? (
-            <WorkspaceBreadcrumb workspaces={workspaces} sidebarOpen={panels.leftOpen} onActivate={activateBreadcrumb} />
-          ) : (
-            <div className="incident">
-              <span className="incident-id">{incident.id}</span>
-              <span className="incident-title" title={content(incident.title)}>
-                {content(incident.title)}
-              </span>
-            </div>
-          )}
+          <WorkspaceBreadcrumb workspaces={workspaces} sidebarOpen={panels.leftOpen} onActivate={activateBreadcrumb} />
         </div>
 
         <SourceControl
-          mode={mode}
           connection={connection}
           status={status}
           error={error}
           version={graph.version}
           lastSeq={stream.lastSeq}
-          onModeChange={handleModeChange}
           followLatest={followLatest}
           onFollowLatestChange={setFollowLatest}
           slowMode={slowMode}
@@ -482,7 +454,7 @@ function Workbench() {
           backlog={backlog}
           onFlushBacklog={flushBacklog}
         />
-        {live && investigation && <SessionPresence sessions={investigation.activeSessions} />}
+        {investigation && <SessionPresence sessions={investigation.activeSessions} />}
         <span className="header-sep" aria-hidden />
         {'documentPictureInPicture' in window && (
           <IconButton
@@ -519,20 +491,18 @@ function Workbench() {
       <CodeHighlightContext value={codeHighlight}>
       <NodeRefProvider graph={displayGraph} visibleIds={visibleIds} jumpTo={jumpToNode}>
         <main className="app-main">
-          {live && (
-            <WorkspaceSidebar
-              workspaces={workspaces}
-              open={panels.leftOpen}
-              width={panels.leftWidth}
-              onResize={panels.setLeftWidth}
-              onResetWidth={panels.resetLeftWidth}
-              onCollapse={collapseLeft}
-              pinned={panels.leftPinned}
-              onTogglePin={panels.toggleLeftPinned}
-            />
-          )}
+          <WorkspaceSidebar
+            workspaces={workspaces}
+            open={panels.leftOpen}
+            width={panels.leftWidth}
+            onResize={panels.setLeftWidth}
+            onResetWidth={panels.resetLeftWidth}
+            onCollapse={collapseLeft}
+            pinned={panels.leftPinned}
+            onTogglePin={panels.toggleLeftPinned}
+          />
           {/* An overlay sidebar floats over the canvas; a click anywhere outside it dismisses it. */}
-          {live && panels.leftOpen && !panels.leftPinned && (
+          {panels.leftOpen && !panels.leftPinned && (
             <div className="ws-sidebar-backdrop" aria-hidden="true" onClick={collapseLeft} />
           )}
           <div className={`work-area dock-${panels.dock}`}>
@@ -549,12 +519,12 @@ function Workbench() {
               selectedId={selectedId}
               focusRequest={focusRequest}
               onSelect={selectNode}
-              hideEmptyHint={streaming && nodeCount === 0}
+              hideEmptyHint={nodeCount === 0}
               fontScale={fontScale}
               fontFamily={fontFamily.sans}
               canvasHoverPreview={canvasHoverPreview}
               followLatest={followLatest}
-              {...(streaming ? { onFollowLatestChange: setFollowLatest } : {})}
+              onFollowLatestChange={setFollowLatest}
               changeMarks={changeMarks}
             />
             <FilterBar
@@ -565,15 +535,13 @@ function Workbench() {
               onFilterChange={setFilter}
               onReset={() => setFilter(createDefaultFilter())}
             />
-            {showEmptyState && streaming && (
+            {showEmptyState && (
               <StreamEmptyState
-                mode={mode}
                 ready={ready}
                 total={status?.progress.total ?? 0}
-                incidentId={incident.id}
+                incidentId={SCENARIO_INCIDENT.id}
                 controls={controls}
                 agentDriven={agentDriven}
-                onSwitchToStatic={() => handleModeChange('static')}
               />
             )}
             {showDock && <PlaybackDock status={status} controls={controls} ready={ready} />}
@@ -587,21 +555,15 @@ function Workbench() {
             onRenameNode={updateNodeTitle}
             onResolveHuman={resolveHuman}
             onRespondHuman={respondHuman}
-            {...(mode === 'static' ? {} : {
-                  onAddObjective: addObjective,
-                  onUpdateObjective: updateObjective,
-                  onRequestAgent: requestAgent,
-                  onResolveAgent: resolveAgent,
-                  onAddMemo: addMemo,
-                  onWithdrawMemo: withdrawMemo,
-                })}
+            onAddObjective={addObjective}
+            onUpdateObjective={updateObjective}
+            onRequestAgent={requestAgent}
+            onResolveAgent={resolveAgent}
+            onAddMemo={addMemo}
+            onWithdrawMemo={withdrawMemo}
             tab={panelTab}
             onTabChange={setPanelTab}
-            stream={
-              streaming
-                ? { events: stream.recentEvents, received, ignored, version: graph.version, lastSeq: stream.lastSeq }
-                : null
-            }
+            stream={{ events: stream.recentEvents, received, ignored, version: graph.version, lastSeq: stream.lastSeq }}
             open={panels.rightOpen}
             width={panels.rightWidth}
             onResize={panels.setRightWidth}
@@ -614,14 +576,12 @@ function Workbench() {
             onResetHeight={panels.resetPanelHeight}
             floatRect={panels.floatRect}
             onFloatRectChange={panels.setFloatRect}
-            {...(live
-              ? investigation
-                ? {
-                    investigationTitle: content(investigation.title),
-                    ...(workspaces.project ? { projectName: workspaces.project.name } : {}),
-                  }
-                : {}
-              : { investigationTitle: content(incident.title), projectName: incident.id })}
+            {...(investigation
+              ? {
+                  investigationTitle: content(investigation.title),
+                  ...(workspaces.project ? { projectName: workspaces.project.name } : {}),
+                }
+              : {})}
           />
           </div>
         </main>
@@ -631,13 +591,13 @@ function Workbench() {
       {pip.pipWindow && (
         <PipHud
           pipWindow={pip.pipWindow}
-          title={live ? (investigation ? content(investigation.title) : '') : content(incident.title)}
+          title={investigation ? content(investigation.title) : ''}
           graph={displayGraph}
           stats={stats}
           evidenceCounts={evidenceCounts}
           events={stream.recentEvents}
           connection={connection}
-          sessionCount={live && investigation ? investigation.activeSessions.length : 0}
+          sessionCount={investigation ? investigation.activeSessions.length : 0}
           onJump={jumpToNode}
         />
       )}

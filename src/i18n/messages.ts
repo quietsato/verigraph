@@ -2,7 +2,6 @@ import type { InvestigationPhase } from '../agent/scenarioRunner.ts';
 import type { EdgeRelation, HumanResponseOutcome, HypothesisStatus, NextActionStatus, NodeKind, Severity, StaleReason } from '../domain/types.ts';
 import type { InvestigationStatus } from '../domain/workspace.ts';
 import type { StreamConnection } from '../sse/useGraphStream.ts';
-import type { StreamMode } from '../sse/streamMode.ts';
 import type { LayoutDirection } from '../graph/direction.ts';
 import type { FontScalePresetId, SlowModeStepMs } from '../layout/panelPrefs.ts';
 import type { Theme } from '../theme/theme.ts';
@@ -14,7 +13,6 @@ export interface Messages {
   documentTitle: string;
   header: {
     brandSub: string;
-    modeMeta: Record<StreamMode, string>;
     languageGroup: string;
     switchToLight: string;
     switchToDark: string;
@@ -181,8 +179,6 @@ export interface Messages {
   };
   stream: {
     toolbar: string;
-    dataSource: string;
-    mode: Record<StreamMode, string>;
     connection: Record<StreamConnection, string>;
     clients: (n: number) => string;
     playback: string;
@@ -329,13 +325,12 @@ export interface Messages {
     imageBlocked: (alt: string) => string;
   };
   emptyState: {
-    eyebrow: Record<'live' | 'mock', string>;
+    eyebrow: string;
     title: string;
     hint: (incidentId: string, total: number) => string;
-    start: Record<'live' | 'mock', string>;
+    start: string;
     stepOnce: string;
     runFull: string;
-    switchToStatic: string;
     waitingBefore: string;
     waitingAfter: string;
     agentEyebrow: string;
@@ -444,7 +439,6 @@ const en: Messages = {
   documentTitle: 'Verigraph · Hypothesis DAG',
   header: {
     brandSub: 'Hypothesis DAG',
-    modeMeta: { live: 'live sse', mock: 'local mock', static: 'static sample' },
     languageGroup: 'Language',
     switchToLight: 'Switch to light theme',
     switchToDark: 'Switch to dark theme',
@@ -631,15 +625,11 @@ const en: Messages = {
   },
   stream: {
     toolbar: 'Stream and playback',
-    dataSource: 'Data source',
-    mode: { live: 'Live SSE', mock: 'Local Mock', static: 'Static Sample' },
     connection: {
       connected: 'SSE Connected',
       connecting: 'Connecting',
       reconnecting: 'Reconnecting',
       disconnected: 'Disconnected',
-      local: 'In-browser',
-      static: 'Static',
     },
     clients: (n) => `${n} SSE client(s)`,
     playback: 'Playback',
@@ -800,14 +790,13 @@ const en: Messages = {
     imageBlocked: (alt) => (alt ? `Image not shown (unsupported URL): ${alt}` : 'Image not shown (unsupported URL)'),
   },
   emptyState: {
-    eyebrow: { live: 'Live SSE · localhost', mock: 'Local mock stream' },
+    eyebrow: 'Live SSE · localhost',
     title: 'The investigation hasn’t started yet',
     hint: (id, total) =>
       `Drive the ${id} agent through its ${total || ''} steps and watch the hypothesis DAG grow event by event.`,
-    start: { live: 'Start Live Stream', mock: 'Start Mock Stream' },
+    start: 'Start Live Stream',
     stepOnce: 'Step Once',
     runFull: 'Run Full Scenario',
-    switchToStatic: 'Switch to Static Sample',
     waitingBefore: 'Waiting for the SSE endpoint… run ',
     waitingAfter: '.',
     agentEyebrow: 'Agent-driven investigation',
@@ -919,7 +908,6 @@ const ja: Messages = {
   documentTitle: 'Verigraph · 仮説 DAG',
   header: {
     brandSub: '仮説 DAG',
-    modeMeta: { live: 'ライブ SSE', mock: 'ローカルモック', static: '静的サンプル' },
     languageGroup: '表示言語',
     switchToLight: 'ライトテーマに切り替え',
     switchToDark: 'ダークテーマに切り替え',
@@ -1092,15 +1080,11 @@ const ja: Messages = {
   },
   stream: {
     toolbar: 'ストリームと再生操作',
-    dataSource: 'データソース',
-    mode: { live: 'ライブ SSE', mock: 'ローカルモック', static: '静的サンプル' },
     connection: {
       connected: 'SSE 接続中',
       connecting: '接続中',
       reconnecting: '再接続中',
       disconnected: '未接続',
-      local: 'ローカル動作',
-      static: '静的データ',
     },
     clients: (n) => `接続中クライアント: ${n} 件`,
     playback: '再生操作',
@@ -1261,14 +1245,13 @@ const ja: Messages = {
     imageBlocked: (alt) => (alt ? `表示できない画像 URL です: ${alt}` : '表示できない画像 URL です'),
   },
   emptyState: {
-    eyebrow: { live: 'ライブ SSE · localhost', mock: 'ローカルモック配信' },
+    eyebrow: 'ライブ SSE · localhost',
     title: '調査シナリオは待機中です',
     hint: (id, total) =>
       `${id} の調査シナリオ${total ? `（全 ${total} ステップ）` : ''}を実行すると、仮説 DAG がイベント単位でリアルタイムに構築されます。`,
-    start: { live: 'ライブ配信を開始', mock: 'モック配信を開始' },
+    start: 'ライブ配信を開始',
     stepOnce: '1ステップ進める',
     runFull: '最後まで実行',
-    switchToStatic: '静的サンプルを表示',
     waitingBefore: 'SSE サーバーへの接続を待機しています。',
     waitingAfter: ' を起動してください。',
     agentEyebrow: 'エージェント駆動の調査',

@@ -19,8 +19,6 @@ const TONE: Record<StreamConnection, string> = {
   connecting: 'warn',
   reconnecting: 'warn',
   disconnected: 'error',
-  local: 'ok',
-  static: 'off',
 };
 
 const RECENT_ROWS = 3;
