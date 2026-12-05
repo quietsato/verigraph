@@ -1,12 +1,6 @@
 /* ── Header: theme toggle ───────────────────────────────────────────────── */
 
 .theme-toggle {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 26px;
-  height: 26px;
-  padding: 0;
   color: var(--text-2);
   background: var(--bg-recessed);
   border: 1px solid var(--line);

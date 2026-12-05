@@ -22,6 +22,7 @@ import {
   targetNodeIdFromEvents,
   type NodeChangeKind,
 } from './graph/followLatest.ts';
+import { IconButton } from './components/IconButton.tsx';
 import { DagCanvas, type FocusRequest } from './components/DagCanvas.tsx';
 import { FilterBar } from './components/FilterBar.tsx';
 import { InspectorPanel, type SidePanelTab } from './components/InspectorPanel.tsx';
@@ -439,17 +440,15 @@ function Workbench() {
             <span className="brand-name">Verigraph</span>
           </div>
           {live && (
-            <button
-              type="button"
+            <IconButton
               className="header-icon-btn"
-              aria-label={panels.leftOpen ? t.layout.closeLeftSidebar : t.layout.openLeftSidebar}
-              title={panels.leftOpen ? t.layout.closeLeftSidebar : t.layout.openLeftSidebar}
+              label={panels.leftOpen ? t.layout.closeLeftSidebar : t.layout.openLeftSidebar}
               aria-controls={WORKSPACE_SIDEBAR_ID}
               aria-expanded={panels.leftOpen}
               onClick={panels.toggleLeft}
             >
-              {panels.leftOpen ? <PanelLeftClose strokeWidth={2} /> : <PanelLeftOpen strokeWidth={2} />}
-            </button>
+              {panels.leftOpen ? <PanelLeftClose /> : <PanelLeftOpen />}
+            </IconButton>
           )}
           <span className="header-sep" aria-hidden />
           {live ? (
@@ -482,41 +481,35 @@ function Workbench() {
         {live && investigation && <SessionPresence sessions={investigation.activeSessions} />}
         <span className="header-sep" aria-hidden />
         {'documentPictureInPicture' in window && (
-          <button
-            type="button"
+          <IconButton
             className={`header-icon-btn ${pip.pipWindow ? 'is-active' : ''}`}
-            aria-label={pip.pipWindow ? t.pip.close : t.pip.open}
-            title={pip.pipWindow ? t.pip.close : t.pip.open}
+            label={pip.pipWindow ? t.pip.close : t.pip.open}
             aria-pressed={pip.pipWindow !== null}
             onClick={pip.toggle}
           >
-            <PictureInPicture2 strokeWidth={2} />
-          </button>
+            <PictureInPicture2 />
+          </IconButton>
         )}
         <LanguageToggle />
         <ThemeToggle />
-        <button
-          type="button"
+        <IconButton
           className="header-icon-btn"
-          aria-label={t.settings.open}
-          title={t.settings.open}
+          label={t.settings.open}
           aria-haspopup="dialog"
           aria-expanded={settingsOpen}
           onClick={() => setSettingsOpen(true)}
         >
-          <Settings strokeWidth={2} />
-        </button>
-        <button
-          type="button"
+          <Settings />
+        </IconButton>
+        <IconButton
           className="header-icon-btn"
-          aria-label={panels.rightOpen ? t.layout.closeRightPanel : t.layout.openRightPanel}
-          title={panels.rightOpen ? t.layout.closeRightPanel : t.layout.openRightPanel}
+          label={panels.rightOpen ? t.layout.closeRightPanel : t.layout.openRightPanel}
           aria-controls="side-panel"
           aria-expanded={panels.rightOpen}
           onClick={toggleRight}
         >
-          {panels.rightOpen ? <PanelRightClose strokeWidth={2} /> : <PanelRightOpen strokeWidth={2} />}
-        </button>
+          {panels.rightOpen ? <PanelRightClose /> : <PanelRightOpen />}
+        </IconButton>
       </header>
 
       <CodeHighlightContext value={codeHighlight}>
