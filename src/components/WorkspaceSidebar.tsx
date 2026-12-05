@@ -1,14 +1,17 @@
-import { useEffect, useMemo, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import {
+  Archive,
+  ArchiveRestore,
   ArrowUpDown,
   ChevronRight,
+  CircleCheck,
   FolderTree,
   PanelLeftClose,
   Pencil,
   Pin,
   PinOff,
   Plus,
-  RefreshCw,
+  RotateCcw,
   Trash2,
   X,
 } from 'lucide-react';
@@ -31,7 +34,8 @@ import {
 } from '../layout/workspaceSort.ts';
 import { InlineRenameForm } from './InlineRenameForm.tsx';
 import { PanelResizeHandle } from './PanelResizeHandle.tsx';
-import { NEXT_INVESTIGATION_STATUS, type WorkspacesResult } from '../sse/useWorkspaces.ts';
+import type { WorkspacesResult } from '../sse/useWorkspaces.ts';
+import { InvestigationStatusIcon } from './InvestigationStatusIcon.tsx';
 
 export const WORKSPACE_SIDEBAR_ID = 'workspace-sidebar';
 
@@ -96,6 +100,28 @@ export function WorkspaceSidebar({
     () => (groupByProject ? [] : flattenInvestigations(rawProjects, sortOrder, locale)),
     [groupByProject, rawProjects, sortOrder, locale],
   );
+  const [flatLive, flatArchived] = splitArchived(flatInvestigations, (e) => e.investigation);
+  const renderFlat = ({ project: p, investigation: inv }: (typeof flatInvestigations)[number]) => (
+    <InvestigationNode
+      key={`${p.id}/${inv.id}`}
+      investigation={inv}
+      title={content(inv.title)}
+      projectName={p.name}
+      current={p.id === project?.id && inv.id === investigation?.id}
+      onSelect={() => {
+        actions.select({ projectId: p.id, investigationId: inv.id });
+        afterNavigate();
+      }}
+      onStatus={(status) => void actions.updateInvestigation(p.id, inv.id, { status })}
+      onRename={(title) => actions.updateInvestigation(p.id, inv.id, { title })}
+      onDelete={() => {
+        if (window.confirm(t.workspace.confirmDeleteInvestigation(content(inv.title)))) {
+          void actions.deleteInvestigation(p.id, inv.id);
+        }
+      }}
+    />
+  );
+
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
   const [creatingProject, setCreatingProject] = useState(false);
   const [addingTo, setAddingTo] = useState<string | null>(null);
@@ -267,28 +293,18 @@ export function WorkspaceSidebar({
           ) : flatInvestigations.length === 0 ? (
             <p className="ws-empty">{t.workspace.noInvestigations}</p>
           ) : (
-            <ul className="ws-tree-investigations ws-tree-flat">
-              {flatInvestigations.map(({ project: p, investigation: inv }) => (
-                <InvestigationNode
-                  key={`${p.id}/${inv.id}`}
-                  investigation={inv}
-                  title={content(inv.title)}
-                  projectName={p.name}
-                  current={p.id === project?.id && inv.id === investigation?.id}
-                  onSelect={() => {
-                    actions.select({ projectId: p.id, investigationId: inv.id });
-                    afterNavigate();
-                  }}
-                  onStatus={(status) => void actions.updateInvestigation(p.id, inv.id, { status })}
-                  onRename={(title) => actions.updateInvestigation(p.id, inv.id, { title })}
-                  onDelete={() => {
-                    if (window.confirm(t.workspace.confirmDeleteInvestigation(content(inv.title)))) {
-                      void actions.deleteInvestigation(p.id, inv.id);
-                    }
-                  }}
-                />
-              ))}
-            </ul>
+            <>
+              <ul className="ws-tree-investigations ws-tree-flat">{flatLive.map(renderFlat)}</ul>
+              <ArchivedSection
+                count={flatArchived.length}
+                open={flatArchived.some(
+                  (e) => e.project.id === project?.id && e.investigation.id === investigation?.id,
+                )}
+                flat
+              >
+                {flatArchived.map(renderFlat)}
+              </ArchivedSection>
+            </>
           )}
         </div>
       </div>
@@ -311,6 +327,38 @@ interface ProjectNodeProps {
   onNavigate: () => void;
 }
 
+/** Archived investigations leave the list for a collapsed section at its end. */
+function splitArchived<T>(items: readonly T[], investigationOf: (item: T) => InvestigationSummary) {
+  const live: T[] = [];
+  const archived: T[] = [];
+  for (const item of items) (investigationOf(item).status === 'archived' ? archived : live).push(item);
+  return [live, archived] as const;
+}
+
+function ArchivedSection({
+  count,
+  open,
+  flat = false,
+  children,
+}: {
+  count: number;
+  open: boolean;
+  flat?: boolean;
+  children: ReactNode;
+}) {
+  const { t } = useI18n();
+  if (count === 0) return null;
+  return (
+    <details className="ws-archived" open={open || undefined}>
+      <summary className="ws-archived-summary">
+        <ChevronRight className="ws-tree-chevron icon-xs" aria-hidden />
+        {t.workspace.archivedInvestigations(count)}
+      </summary>
+      <ul className={`ws-tree-investigations${flat ? ' ws-tree-flat' : ''}`}>{children}</ul>
+    </details>
+  );
+}
+
 function ProjectNode({
   project,
   expanded,
@@ -328,6 +376,26 @@ function ProjectNode({
   const [renaming, setRenaming] = useState(false);
   const listId = `ws-tree-project-${project.id}`;
   const updatedRelative = formatRelativeTime(projectDagUpdatedAt(project), locale);
+  const [live, archived] = splitArchived(project.investigations, (inv) => inv);
+  const renderInvestigation = (inv: InvestigationSummary) => (
+    <InvestigationNode
+      key={inv.id}
+      investigation={inv}
+      title={content(inv.title)}
+      current={inv.id === currentInvestigationId}
+      onSelect={() => {
+        actions.select({ projectId: project.id, investigationId: inv.id });
+        onNavigate();
+      }}
+      onStatus={(status) => void actions.updateInvestigation(project.id, inv.id, { status })}
+      onRename={(title) => actions.updateInvestigation(project.id, inv.id, { title })}
+      onDelete={() => {
+        if (window.confirm(t.workspace.confirmDeleteInvestigation(content(inv.title)))) {
+          void actions.deleteInvestigation(project.id, inv.id);
+        }
+      }}
+    />
+  );
   return (
     <li className={`ws-tree-project ${isCurrentProject ? 'is-current' : ''}`}>
       {renaming ? (
@@ -400,27 +468,12 @@ function ProjectNode({
           {project.investigations.length === 0 && !adding ? (
             <p className="ws-empty ws-tree-empty">{t.workspace.noInvestigations}</p>
           ) : (
-            <ul className="ws-tree-investigations">
-              {project.investigations.map((inv) => (
-                <InvestigationNode
-                  key={inv.id}
-                  investigation={inv}
-                  title={content(inv.title)}
-                  current={inv.id === currentInvestigationId}
-                  onSelect={() => {
-                    actions.select({ projectId: project.id, investigationId: inv.id });
-                    onNavigate();
-                  }}
-                  onStatus={(status) => void actions.updateInvestigation(project.id, inv.id, { status })}
-                  onRename={(title) => actions.updateInvestigation(project.id, inv.id, { title })}
-                  onDelete={() => {
-                    if (window.confirm(t.workspace.confirmDeleteInvestigation(content(inv.title)))) {
-                      void actions.deleteInvestigation(project.id, inv.id);
-                    }
-                  }}
-                />
-              ))}
-            </ul>
+            <>
+              <ul className="ws-tree-investigations">{live.map(renderInvestigation)}</ul>
+              <ArchivedSection count={archived.length} open={archived.some((inv) => inv.id === currentInvestigationId)}>
+                {archived.map(renderInvestigation)}
+              </ArchivedSection>
+            </>
           )}
           {adding && (
             <div className="ws-tree-create">
@@ -465,10 +518,12 @@ function InvestigationNode({
 }) {
   const { t, locale } = useI18n();
   const [renaming, setRenaming] = useState(false);
-  const next = NEXT_INVESTIGATION_STATUS[investigation.status];
   const sessions = investigation.activeSessions.length;
   const statusLabel = t.workspace.status[investigation.status];
-  const changeLabel = t.workspace.changeStatus(t.workspace.status[next]);
+  const archived = investigation.status === 'archived';
+  const resolved = investigation.status === 'resolved';
+  const toggleLabel = t.workspace.changeStatus(t.workspace.status[resolved ? 'active' : 'resolved']);
+  const archiveLabel = archived ? t.workspace.unarchive : t.workspace.archive;
   const updatedRelative = formatRelativeTime(investigation.updatedAt, locale);
   const statuses = investigation.hypothesisStatuses;
   const totalHypotheses = statuses
@@ -518,7 +573,7 @@ function InvestigationNode({
         onClick={onSelect}
         onDoubleClick={() => setRenaming(true)}
       >
-        <span className={`inv-status-dot inv-status-${investigation.status}`} aria-hidden />
+        <InvestigationStatusIcon status={investigation.status} />
         <span className="ws-tree-inv-body">
           {projectName && <span className="ws-inv-project">{projectName}</span>}
           <span className="ws-tree-inv-title">{title}</span>
@@ -544,14 +599,25 @@ function InvestigationNode({
         >
           <Pencil className="icon-xs" />
         </button>
+        {!archived && (
+          <button
+            type="button"
+            className="ws-icon-btn"
+            aria-label={toggleLabel}
+            title={toggleLabel}
+            onClick={() => onStatus(resolved ? 'active' : 'resolved')}
+          >
+            {resolved ? <RotateCcw className="icon-xs" /> : <CircleCheck className="icon-xs" />}
+          </button>
+        )}
         <button
           type="button"
           className="ws-icon-btn"
-          aria-label={`${statusLabel} · ${changeLabel}`}
-          title={changeLabel}
-          onClick={() => onStatus(next)}
+          aria-label={archiveLabel}
+          title={archiveLabel}
+          onClick={() => onStatus(archived ? 'active' : 'archived')}
         >
-          <RefreshCw className="icon-xs" />
+          {archived ? <ArchiveRestore className="icon-xs" /> : <Archive className="icon-xs" />}
         </button>
         <button
           type="button"

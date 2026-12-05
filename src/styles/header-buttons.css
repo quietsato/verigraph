@@ -73,14 +73,12 @@
   font-weight: 600;
 }
 
-.inv-status-active { --inv: var(--sig-sky); }
-.inv-status-resolved { --inv: var(--sig-emerald); }
-.inv-status-archived { --inv: var(--text-4); }
-
-.inv-status-dot {
+/* Investigation status uses shape and gray, leaving color to hypothesis statuses. */
+.inv-status-icon {
   flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--inv, var(--text-3));
+  color: var(--text-3);
+}
+
+.inv-status-archived {
+  color: var(--text-4);
 }

@@ -70,6 +70,9 @@ export interface Messages {
     noInvestigations: string;
     status: Record<InvestigationStatus, string>;
     changeStatus: (next: string) => string;
+    archive: string;
+    unarchive: string;
+    archivedInvestigations: (count: number) => string;
     demo: string;
     newInvestigationIn: (project: string) => string;
     expandProject: (name: string) => string;
@@ -490,6 +493,9 @@ const en: Messages = {
     noInvestigations: 'No investigations yet.',
     status: { active: 'Active', resolved: 'Resolved', archived: 'Archived' },
     changeStatus: (next) => `Mark as ${next}`,
+    archive: 'Archive',
+    unarchive: 'Unarchive',
+    archivedInvestigations: (count) => `Archived (${count})`,
     demo: 'Demo',
     newInvestigationIn: (project) => `New investigation in “${project}”`,
     expandProject: (name) => `Expand project “${name}”`,
@@ -917,6 +923,9 @@ const ja: Messages = {
     noInvestigations: '調査はまだありません。',
     status: { active: '進行中', resolved: '解決済み', archived: 'アーカイブ' },
     changeStatus: (next) => `「${next}」に変更`,
+    archive: 'アーカイブ',
+    unarchive: 'アーカイブを解除',
+    archivedInvestigations: (count) => `アーカイブ済み (${count})`,
     demo: 'デモ',
     newInvestigationIn: (project) => `「${project}」に調査を追加`,
     expandProject: (name) => `プロジェクト「${name}」を展開`,

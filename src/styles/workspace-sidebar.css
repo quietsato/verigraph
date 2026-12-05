@@ -427,8 +427,36 @@ body.is-resizing-panel .ws-sidebar {
   padding: 11px 12px;
 }
 
-.ws-tree-inv-btn .inv-status-dot {
-  margin-top: 5px;
+.ws-tree-inv-btn .inv-status-icon {
+  margin-top: 3px;
+}
+
+.ws-tree-inv-btn:has(.inv-status-resolved) .ws-tree-inv-title {
+  color: var(--text-2);
+}
+
+.ws-archived {
+  margin-top: 4px;
+}
+
+.ws-archived-summary {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+  padding: 0 4px;
+  list-style: none;
+  font-size: 0.75rem;
+  color: var(--text-3);
+  cursor: pointer;
+}
+
+.ws-archived-summary::-webkit-details-marker {
+  display: none;
+}
+
+.ws-archived[open] > .ws-archived-summary .ws-tree-chevron {
+  transform: rotate(90deg);
 }
 
 .ws-tree-inv-body {

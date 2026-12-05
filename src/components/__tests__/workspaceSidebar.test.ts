@@ -15,9 +15,12 @@ const workspaces = {
   actions: {},
 } as unknown as WorkspacesResult;
 
-function render(props: { pinned?: boolean; open?: boolean; onTogglePin?: () => void }, locale: 'ja' | 'en' = 'ja'): string {
+function render(
+  props: { pinned?: boolean; open?: boolean; onTogglePin?: () => void; workspaces?: WorkspacesResult },
+  locale: 'ja' | 'en' = 'ja',
+): string {
   const sidebar = createElement(WorkspaceSidebar, {
-    workspaces,
+    workspaces: props.workspaces ?? workspaces,
     open: props.open ?? true,
     width: 276,
     onResize: () => {},
@@ -56,5 +59,46 @@ describe('WorkspaceSidebar overlay and pinning', () => {
     const button = SidebarPinToggle({ pinned: false, label: 'pin', onToggle }) as ReactElement<{ onClick: () => void }>;
     button.props.onClick();
     expect(onToggle).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('WorkspaceSidebar archived investigations', () => {
+  const inv = (id: string, status: string) => ({
+    id,
+    projectId: 'p',
+    title: id,
+    status,
+    createdAt: '2026-12-01T00:00:00.000Z',
+    updatedAt: '2026-12-01T00:00:00.000Z',
+    nodeCount: 0,
+    edgeCount: 0,
+    graphVersion: 0,
+    activeSessions: [],
+  });
+  const withInvestigations = (...investigations: ReturnType<typeof inv>[]) =>
+    ({
+      ...workspaces,
+      snapshot: {
+        projects: [{ id: 'p', name: 'p', createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z', investigations }],
+        defaultTarget: { projectId: 'p', investigationId: 'live' },
+      },
+    }) as unknown as WorkspacesResult;
+
+  it('moves archived investigations into a collapsed section after the others', () => {
+    const html = render({ workspaces: withInvestigations(inv('live', 'active'), inv('old', 'archived')) });
+    const [main, archived] = html.split('<details class="ws-archived">');
+    expect(main).toContain('title="live');
+    expect(main).not.toContain('title="old');
+    expect(archived).toContain('アーカイブ済み (1)');
+    expect(archived).toContain('title="old');
+    expect(archived).toContain('aria-label="アーカイブを解除"');
+  });
+
+  it('offers resolve or reopen, and archive, for unarchived investigations', () => {
+    const html = render({ workspaces: withInvestigations(inv('a', 'active'), inv('r', 'resolved')) });
+    expect(html).not.toContain('ws-archived');
+    expect(html).toContain('aria-label="「解決済み」に変更"');
+    expect(html).toContain('aria-label="「進行中」に変更"');
+    expect(html.match(/aria-label="アーカイブ"/g)).toHaveLength(2);
   });
 });

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { InvestigationStatus, InvestigationSummary, ProjectSummary, WorkspaceSnapshot } from '../domain/workspace.ts';
+import type { InvestigationSummary, ProjectSummary, WorkspaceSnapshot } from '../domain/workspace.ts';
 import { requestJson, sendJson } from './http.ts';
 import {
   WORKSPACE_API_PATHS,
@@ -217,9 +217,3 @@ export function useWorkspaces(enabled: boolean): WorkspacesResult {
     actions,
   };
 }
-
-export const NEXT_INVESTIGATION_STATUS: Record<InvestigationStatus, InvestigationStatus> = {
-  active: 'resolved',
-  resolved: 'archived',
-  archived: 'active',
-};
