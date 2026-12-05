@@ -71,3 +71,10 @@
   font-size: 0.75rem;
   color: var(--text-2);
 }
+
+.memo-targets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}

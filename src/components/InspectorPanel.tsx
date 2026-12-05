@@ -76,13 +76,13 @@ import { MarkdownSummary } from './MarkdownSummary.tsx';
 import { isSubmitChord, ObjectiveDetails, Objectives } from './ObjectiveEditor.tsx';
 import { AgentRequestBanner, AgentRequestComposer, AwaitingAgentPill, useActorName } from './AgentRequest.tsx';
 import { ReferenceList } from './ReferenceList.tsx';
-import { ArchivedMemos, listArchivedMemos, listMemos, MemoInbox } from './MemoInbox.tsx';
+import { ArchivedMemos, listAllArchivedMemos, listArchivedMemos, listMemos, MemoArchive, MemoInbox } from './MemoInbox.tsx';
 import { PanelResizeHandle } from './PanelResizeHandle.tsx';
 import { PANEL_DOCKS, clampFloatRect, type FloatRect, type PanelDock } from '../layout/panelPrefs.ts';
 import { VerificationDetailSection } from './VerificationDetailSection.tsx';
 import { hasVerificationDetail, verificationDetailText } from './verificationDetail.ts';
 
-export type SidePanelTab = 'details' | 'events';
+export type SidePanelTab = 'details' | 'events' | 'memos';
 
 /** Event stream state shown in the events tab; absent for the static sample. */
 export interface EventStreamInfo {
@@ -178,7 +178,21 @@ export function InspectorPanel({
   const { t } = useI18n();
   const { jumpTo } = useNodeRefs();
   const node = selectedId ? graph.nodes[selectedId] : undefined;
-  const activeTab: SidePanelTab = stream ? tab : 'details';
+  const pendingMemos = listMemos(graph);
+  const archivedMemos = listAllArchivedMemos(graph);
+  const tabs: SidePanelTab[] = [
+    'details',
+    ...(stream ? (['events'] as const) : []),
+    // The memo tab is where the user writes memos; read-only views show it only when there is something to read.
+    ...(onAddMemo || pendingMemos.length > 0 || archivedMemos.length > 0 ? (['memos'] as const) : []),
+  ];
+  const activeTab: SidePanelTab = tabs.includes(tab) ? tab : 'details';
+  const tabLabel = (which: SidePanelTab): string =>
+    which === 'details'
+      ? t.panel.details
+      : which === 'events'
+        ? t.panel.events(stream?.received ?? 0)
+        : t.panel.memos(pendingMemos.length);
   const tabId = (which: SidePanelTab) => `side-panel-tab-${which}`;
   const panelId = (which: SidePanelTab) => `side-panel-${which}`;
   const floating = dock === 'float';
@@ -207,9 +221,9 @@ export function InspectorPanel({
         <PanelResizeHandle side={dock} width={height} onResize={onResizeHeight} onReset={onResetHeight} />
       )}
       <div className={`panel-tabs-row ${floating ? 'is-draggable' : ''}`} {...(floating ? moveProps : {})}>
-        {stream ? (
+        {tabs.length > 1 ? (
           <div className="panel-tabs" role="tablist" aria-label={t.panel.tabs}>
-            {(['details', 'events'] as const).map((which) => (
+            {tabs.map((which, index) => (
               <button
                 key={which}
                 type="button"
@@ -223,14 +237,15 @@ export function InspectorPanel({
                 onKeyDown={(e) => {
                   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
                     e.preventDefault();
-                    const next = which === 'details' ? 'events' : 'details';
+                    const step = e.key === 'ArrowRight' ? 1 : -1;
+                    const next = tabs[(index + step + tabs.length) % tabs.length]!;
                     onTabChange(next);
                     document.getElementById(tabId(next))?.focus();
                   }
                 }}
-                title={which === 'events' && stream.ignored > 0 ? t.stream.ignoredTitle(stream.ignored) : undefined}
+                title={which === 'events' && stream && stream.ignored > 0 ? t.stream.ignoredTitle(stream.ignored) : undefined}
               >
-                {which === 'details' ? t.panel.details : t.panel.events(stream.received)}
+                {tabLabel(which)}
               </button>
             ))}
           </div>
@@ -268,7 +283,17 @@ export function InspectorPanel({
         </button>
       </div>
 
-      {activeTab === 'events' && stream ? (
+      {activeTab === 'memos' ? (
+        <div className="panel-body inspector" role="tabpanel" id={panelId('memos')} aria-labelledby={tabId('memos')}>
+          <MemoInbox
+            memos={pendingMemos}
+            formatTime={formatTime}
+            {...(onAddMemo ? { onAdd: onAddMemo } : {})}
+            {...(onWithdrawMemo ? { onWithdraw: onWithdrawMemo } : {})}
+          />
+          <MemoArchive memos={archivedMemos} formatTime={formatTime} />
+        </div>
+      ) : activeTab === 'events' && stream ? (
         <div className="panel-body panel-body-events" role="tabpanel" id={panelId('events')} aria-labelledby={tabId('events')}>
           <EventLog
             events={stream.events}
@@ -283,7 +308,7 @@ export function InspectorPanel({
       ) : (
         <div
           className="panel-body inspector"
-          {...(stream ? { role: 'tabpanel', id: panelId('details'), 'aria-labelledby': tabId('details') } : {})}
+          {...(tabs.length > 1 ? { role: 'tabpanel', id: panelId('details'), 'aria-labelledby': tabId('details') } : {})}
         >
           {/* With a selection the node owns the panel; the overview only appears when there is nothing more specific. */}
           {node ? (
@@ -310,15 +335,9 @@ export function InspectorPanel({
                 visibleIds={visibleIds}
                 {...(onAddObjective ? { onAdd: (draft: ObjectiveDraft) => onAddObjective(draft, t.agentRequest.objectiveAddedAsk) } : {})}
               />
-              <MemoInbox
-                memos={listMemos(graph)}
-                formatTime={formatTime}
-                {...(onAddMemo ? { onAdd: onAddMemo } : {})}
-                {...(onWithdrawMemo ? { onWithdraw: onWithdrawMemo } : {})}
-              />
               <StatsStrip stats={stats} />
               <AwaitingHumanList nodes={listAwaitingHumanNodes(graph)} visibleIds={visibleIds} />
-              <AwaitingHumanList nodes={listAnsweredNodes(graph)} memos={listMemos(graph)} visibleIds={visibleIds} answered />
+              <AwaitingHumanList nodes={listAnsweredNodes(graph)} memos={pendingMemos} visibleIds={visibleIds} answered />
               <NeedsReview nodes={listStaleNodes(graph)} visibleIds={visibleIds} />
               <KeyTakeaways kind="conclusion" nodes={listConclusions(graph)} visibleIds={visibleIds} />
               <KeyTakeaways kind="next_action" nodes={listNextActions(graph)} visibleIds={visibleIds} />

@@ -263,6 +263,8 @@ export interface Messages {
     tabs: string;
     details: string;
     events: (n: number) => string;
+    /** `n` is the number of memos waiting for an agent. */
+    memos: (n: number) => string;
   };
   inspector: {
     panel: string;
@@ -397,6 +399,8 @@ export interface Messages {
     hint: string;
     archiveTitle: string;
     archivedNote: (note: string) => string;
+    archiveEmpty: string;
+    appliedTo: string;
   };
   agentRequest: {
     bannerTitle: string;
@@ -720,6 +724,7 @@ const en: Messages = {
     tabs: 'Side panel',
     details: 'Details',
     events: (n) => `Events (${n})`,
+    memos: (n) => (n > 0 ? `Memos (${n})` : 'Memos'),
   },
   inspector: {
     panel: 'Node inspector',
@@ -867,9 +872,11 @@ const en: Messages = {
     placeholder: 'Anything: a hunch, something you noticed, a request. The agent decides where it belongs.',
     submit: 'Send memo',
     withdraw: 'Withdraw',
-    hint: 'The agent updates or adds nodes from each memo and archives it on them. See the Events tab for where it went.',
+    hint: 'The agent updates or adds nodes from each memo, then moves it to Archived memos below. It also stays on those nodes.',
     archiveTitle: 'Archived memos',
     archivedNote: (note) => `Agent: ${note}`,
+    archiveEmpty: 'No memos have been applied yet.',
+    appliedTo: 'Applied to',
   },
   agentRequest: {
     bannerTitle: 'Request to the agent',
@@ -1178,6 +1185,7 @@ const ja: Messages = {
     tabs: 'サイドパネル',
     details: '詳細',
     events: (n) => `イベント (${n})`,
+    memos: (n) => (n > 0 ? `メモ (${n})` : 'メモ'),
   },
   inspector: {
     panel: 'ノード詳細インスペクタ',
@@ -1325,9 +1333,11 @@ const ja: Messages = {
     placeholder: '思いつき、気づいたこと、頼みたいことなど何でも。どこに反映するかはエージェントが決めます。',
     submit: 'メモを送る',
     withdraw: '取り下げる',
-    hint: 'エージェントがメモをノードに反映すると、一覧から消えて、反映先のノードの詳細に残ります。どこに反映したかはイベントタブでも確認できます。',
+    hint: 'エージェントがメモをノードに反映すると、下の反映済みメモに移ります。反映先のノードの詳細にも残ります。',
     archiveTitle: '反映済みメモ',
     archivedNote: (note) => `エージェント: ${note}`,
+    archiveEmpty: 'まだ反映されたメモはありません。',
+    appliedTo: '反映先',
   },
   agentRequest: {
     bannerTitle: 'エージェントへの依頼',
