@@ -38,18 +38,22 @@ import { usePanelLayout } from './layout/usePanelLayout';
 import { PipHud } from './pip/PipHud';
 import { usePipWindow } from './pip/usePipWindow';
 import {
+  applyFontFamily,
   applyFontScale,
   clampFontScale,
   loadCanvasHoverPreview,
   loadCodeHighlight,
   loadFollowLatest,
+  loadFontFamily,
   loadFontScale,
   loadLayoutDirection,
   saveCanvasHoverPreview,
   saveCodeHighlight,
   saveFollowLatest,
+  saveFontFamily,
   saveFontScale,
   saveLayoutDirection,
+  type FontFamilyKind,
 } from './layout/panelPrefs';
 
 export function App() {
@@ -121,6 +125,19 @@ function Workbench() {
   useEffect(() => {
     applyFontScale(fontScale);
   }, [fontScale]);
+  // Text and code typefaces, remembered across reloads (index.html applies them before first paint).
+  const [fontFamily, setFontFamilyState] = useState<Record<FontFamilyKind, string>>(() => ({
+    sans: loadFontFamily('sans'),
+    mono: loadFontFamily('mono'),
+  }));
+  const setFontFamily = useCallback((kind: FontFamilyKind, family: string) => {
+    setFontFamilyState((prev) => ({ ...prev, [kind]: family.trim() }));
+    saveFontFamily(kind, family);
+  }, []);
+  useEffect(() => {
+    applyFontFamily('sans', fontFamily.sans);
+    applyFontFamily('mono', fontFamily.mono);
+  }, [fontFamily]);
   // Canvas hover popups are off by default so dense graphs stay unobstructed while reading/panning.
   const [canvasHoverPreview, setCanvasHoverPreviewState] = useState<boolean>(() => loadCanvasHoverPreview());
   const setCanvasHoverPreview = useCallback((next: boolean) => {
@@ -477,6 +494,7 @@ function Workbench() {
               onSelect={selectNode}
               hideEmptyHint={streaming && nodeCount === 0}
               fontScale={fontScale}
+              fontFamily={fontFamily.sans}
               canvasHoverPreview={canvasHoverPreview}
               followLatest={followLatest}
               {...(streaming ? { onFollowLatestChange: setFollowLatest } : {})}
@@ -553,6 +571,8 @@ function Workbench() {
         <SettingsModal
           fontScale={fontScale}
           onFontScaleChange={setFontScale}
+          fontFamily={fontFamily}
+          onFontFamilyChange={setFontFamily}
           direction={direction}
           onDirectionChange={setDirection}
           canvasHoverPreview={canvasHoverPreview}

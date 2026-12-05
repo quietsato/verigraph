@@ -103,6 +103,8 @@ interface DagCanvasProps {
   hideEmptyHint?: boolean;
   /** Application font scale: card sizes and edge labels grow with it. */
   fontScale?: number;
+  /** Text typeface; card sizes are estimated, so a change only needs a fresh layout. */
+  fontFamily?: string;
   /** Whether hovering a canvas card opens a floating summary popover (off by default). */
   canvasHoverPreview?: boolean;
   /**
@@ -141,6 +143,7 @@ export function DagCanvas({
   onSelect,
   hideEmptyHint = false,
   fontScale = 1,
+  fontFamily = '',
   canvasHoverPreview = false,
   followLatest = false,
   onFollowLatestChange,
@@ -226,7 +229,7 @@ export function DagCanvas({
     return () => {
       cancelled = true;
     };
-  }, [view, layoutLinks, direction, fontScale]);
+  }, [view, layoutLinks, direction, fontScale, fontFamily]);
 
   // Quick fit: the main button repeats the last picked mode, and automatic re-fits follow it too.
   const wrapRef = useRef<HTMLDivElement>(null);
