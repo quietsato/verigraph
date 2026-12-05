@@ -2,6 +2,7 @@ import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import {
   MIN_LEFT_WIDTH,
+  clampDetailsSplit,
   MIN_PANEL_HEIGHT,
   MIN_RIGHT_WIDTH,
   RIGHT_WIDTH_STEP,
@@ -94,6 +95,93 @@ export function PanelResizeHandle({ side = 'right', width, onResize, onReset }: 
       aria-valuenow={width}
       aria-valuemin={minWidth}
       aria-valuemax={Number.isFinite(resolvedMax) ? resolvedMax : undefined}
+      tabIndex={0}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={endDrag}
+      onPointerCancel={endDrag}
+      onLostPointerCapture={(e) => {
+        if (drag.current) endDrag(e);
+      }}
+      onDoubleClick={onReset}
+      onKeyDown={onKeyDown}
+    />
+  );
+}
+
+interface DetailsSplitHandleProps {
+  /** Share of the grid's width given to the left column. */
+  split: number;
+  onResize: (split: number, commit: boolean) => void;
+  onReset: () => void;
+}
+
+/**
+ * Separator between the two columns of the node details in a wide panel. It sits on the left edge of
+ * the right column and looks and behaves like the docked panel's separator; the CSS shows it only
+ * while the details are in two columns.
+ */
+export function DetailsSplitHandle({ split, onResize, onReset }: DetailsSplitHandleProps) {
+  const { t } = useI18n();
+  const drag = useRef<{ pointerId: number; last: number } | null>(null);
+  const [dragging, setDragging] = useState(false);
+
+  const gridRect = (el: Element) => el.closest('.inspector-details')?.getBoundingClientRect();
+  const splitAt = (e: PointerEvent<HTMLDivElement>) => {
+    const rect = gridRect(e.currentTarget);
+    return rect && rect.width > 0 ? clampDetailsSplit((e.clientX - rect.left) / rect.width, rect.width) : split;
+  };
+
+  const endDrag = (e: PointerEvent<HTMLDivElement>) => {
+    const current = drag.current;
+    if (!current || current.pointerId !== e.pointerId) return;
+    drag.current = null;
+    setDragging(false);
+    document.body.classList.remove(DRAGGING_CLASS);
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+    onResize(current.last, true);
+  };
+
+  const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    drag.current = { pointerId: e.pointerId, last: split };
+    setDragging(true);
+    document.body.classList.add(DRAGGING_CLASS);
+  };
+
+  const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    const current = drag.current;
+    if (!current || current.pointerId !== e.pointerId) return;
+    current.last = splitAt(e);
+    onResize(current.last, false);
+  };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const width = gridRect(e.currentTarget)?.width;
+    if (!width) return;
+    const step = RIGHT_WIDTH_STEP / width;
+    let next: number | null = null;
+    if (e.key === 'ArrowRight') next = split + step;
+    else if (e.key === 'ArrowLeft') next = split - step;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = 1;
+    if (next === null) return;
+    e.preventDefault();
+    onResize(clampDetailsSplit(next, width), true);
+  };
+
+  return (
+    <div
+      className={`panel-resize-handle details-split-handle ${dragging ? 'is-dragging' : ''}`}
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={t.layout.resizeDetailsColumns}
+      title={t.layout.resizeDetailsColumns}
+      aria-valuenow={Math.round(split * 100)}
+      aria-valuemin={0}
+      aria-valuemax={100}
       tabIndex={0}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}

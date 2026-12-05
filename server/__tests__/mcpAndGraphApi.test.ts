@@ -7,6 +7,8 @@ import { createScenarioServer } from '../scenarioServer.ts';
 import { connectSse, listen } from './sseTestClient.ts';
 
 const SCRIPTS = fileURLToPath(new URL('../../scripts/', import.meta.url));
+const DEFAULT_TARGET = { projectId: 'demo', investigationId: 'inc-4127' };
+const WORKSPACE_TOOL_NAMES = new Set(['verigraph_list_projects', 'verigraph_list_investigations', 'verigraph_open_investigation', 'verigraph_upload_image']);
 
 const cleanups: (() => unknown)[] = [];
 afterEach(async () => {
@@ -43,7 +45,9 @@ async function setup() {
     expect(res.status).toBe(200);
     return (await res.json()) as { id: number; result?: any; error?: { code: number; message: string } };
   };
-  const callTool = async (name: string, args: Record<string, unknown> = {}) => (await rpc('tools/call', { name, arguments: args })).result;
+  // Graph tools name their investigation on every call; these tests work on the default one.
+  const callTool = async (name: string, args: Record<string, unknown> = {}) =>
+    (await rpc('tools/call', { name, arguments: WORKSPACE_TOOL_NAMES.has(name) ? args : { ...DEFAULT_TARGET, ...args } })).result;
 
   return { runtime, ...http, api, rpc, rpcRaw, callTool };
 }
@@ -317,6 +321,7 @@ describe('/mcp Streamable HTTP', () => {
         'verigraph_request_human',
         'verigraph_resolve_agent',
         'verigraph_resolve_human',
+        'verigraph_resolve_memo',
         'verigraph_reset_graph',
         'verigraph_unlink_nodes',
         'verigraph_update_hypothesis_status',
@@ -390,9 +395,12 @@ describe('/mcp Streamable HTTP', () => {
 
     const batch = await rpcRaw([
       { jsonrpc: '2.0', id: 'a', method: 'ping' },
-      { jsonrpc: '2.0', method: 'notifications/initialized' },
+      { jsonrpc: '2.0', id: 'b', method: 'ping' },
     ]);
-    expect(await batch.json()).toEqual([{ jsonrpc: '2.0', id: 'a', result: {} }]);
+    expect(await batch.json()).toEqual([
+      { jsonrpc: '2.0', id: 'a', result: {} },
+      { jsonrpc: '2.0', id: 'b', result: {} },
+    ]);
 
     expect((await fetch(`${baseUrl}/mcp`)).status).toBe(405);
     expect((await fetch(`${baseUrl}/mcp`, { method: 'OPTIONS' })).status).toBe(204);
@@ -406,14 +414,14 @@ describe('scripts', () => {
       { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 't', version: '1' } } },
       { jsonrpc: '2.0', method: 'notifications/initialized' },
       { jsonrpc: '2.0', id: 2, method: 'tools/list' },
-      { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'verigraph_add_symptom', arguments: { title: 'from stdio' } } },
+      { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'verigraph_add_symptom', arguments: { title: 'from stdio', projectId: 'demo', investigationId: 'inc-4127' } } },
     ];
     const out = await runScript('verigraph-mcp.mjs', [], { VERIGRAPH_URL: baseUrl }, lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
     expect(out.code).toBe(0);
     const replies = out.stdout.trim().split('\n').map((l) => JSON.parse(l));
     expect(replies.map((r) => r.id)).toEqual([1, 2, 3]);
     expect(replies[0].result.protocolVersion).toBe('2024-11-05');
-    expect(replies[1].result.tools).toHaveLength(21);
+    expect(replies[1].result.tools).toHaveLength(22);
     expect(replies[2].result.structuredContent.node).toMatchObject({ id: 'S1', title: 'from stdio' });
   });
 
@@ -569,7 +577,7 @@ describe('conclusions over REST, MCP and CLI', () => {
       tools: Array<{ name: string; description: string; inputSchema: { properties: Record<string, any>; required?: string[] } }>;
     };
     const add = tools.find((t) => t.name === 'verigraph_add_conclusion')!;
-    expect(add.inputSchema.required).toEqual(['title']);
+    expect(add.inputSchema.required).toEqual(['title', 'projectId', 'investigationId']);
     expect(Object.keys(add.inputSchema.properties)).toEqual(
       expect.arrayContaining(['id', 'title', 'summary', 'detail', 'references', 'links', 'expectedVersion']),
     );
@@ -842,7 +850,7 @@ describe('next actions over REST, MCP and CLI', () => {
       tools: Array<{ name: string; description: string; inputSchema: { properties: Record<string, any>; required?: string[] } }>;
     };
     const add = tools.find((t) => t.name === 'verigraph_add_next_action')!;
-    expect(add.inputSchema.required).toEqual(['title']);
+    expect(add.inputSchema.required).toEqual(['title', 'projectId', 'investigationId']);
     expect(Object.keys(add.inputSchema.properties)).toEqual(
       expect.arrayContaining(['id', 'title', 'summary', 'detail', 'references', 'links', 'expectedVersion', 'projectId']),
     );
@@ -1059,6 +1067,58 @@ describe('stale propagation over REST, MCP and CLI', () => {
     const resolved = await callTool('verigraph_resolve_agent', { id: 'H2' });
     expect(resolved.structuredContent.node).not.toHaveProperty('awaitingAgent');
     expect((await callTool('verigraph_get_graph')).structuredContent).not.toHaveProperty('awaitingAgentNodes');
+  });
+
+  it('takes memos from the UI over HTTP only and lets the agent resolve them over MCP and the CLI', async () => {
+    const { api, callTool, rpc, baseUrl } = await setup();
+    await seedChain(api);
+    const { tools } = (await rpc('tools/list')).result as { tools: Array<{ name: string }> };
+    expect(tools.map((t) => t.name)).not.toContain('verigraph_add_memo');
+    expect(tools.map((t) => t.name)).not.toContain('verigraph_withdraw_memo');
+
+    const human = (path: string, body: unknown = {}) =>
+      fetch(`${baseUrl}/api/graph${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Verigraph-Human': '1' },
+        body: JSON.stringify(body),
+      }).then(async (res) => ({ status: res.status, body: (await res.json()) as any }));
+
+    expect((await human('/memos', { text: '  ' })).status).toBe(400);
+    const first = await human('/memos', { text: 'The pool was resized last week' });
+    expect(first.status).toBe(201);
+    expect(first.body.memo).toMatchObject({ text: 'The pool was resized last week', createdBy: { sessionId: 'human', kind: 'human' } });
+    const second = (await human('/memos', { text: 'Never mind' })).body.memo;
+    const third = (await human('/memos', { text: 'Nothing to do' })).body.memo;
+    expect(new Set([first.body.memo.id, second.id, third.id]).size).toBe(3);
+
+    expect((await human(`/memos/${second.id}/withdraw`)).status).toBe(200);
+    expect((await human(`/memos/${second.id}/withdraw`)).status).toBe(404);
+
+    const got = await callTool('verigraph_get_graph');
+    expect(got.structuredContent.memos).toEqual([
+      expect.objectContaining({ id: first.body.memo.id, text: 'The pool was resized last week' }),
+      expect.objectContaining({ id: third.id }),
+    ]);
+    expect(got.structuredContent.memoGuidance).toContain('verigraph_resolve_memo');
+
+    const unexplained = await callTool('verigraph_resolve_memo', { id: third.id, nodeIds: [] });
+    expect(unexplained.isError).toBe(true);
+    const dangling = await callTool('verigraph_resolve_memo', { id: first.body.memo.id, nodeIds: ['H9'] });
+    expect(dangling.isError).toBe(true);
+    const resolved = await callTool('verigraph_resolve_memo', { id: first.body.memo.id, nodeIds: ['H1'], note: 'Recorded on H1' });
+    expect(resolved.isError).toBeUndefined();
+    expect(resolved.structuredContent.memo.resolution).toMatchObject({ nodeIds: ['H1'], note: 'Recorded on H1' });
+    expect((await callTool('verigraph_resolve_memo', { id: first.body.memo.id, nodeIds: ['H1'] })).isError).toBe(true);
+    const onH1 = await callTool('verigraph_get_nodes', { ids: ['H1'] });
+    expect(onH1.structuredContent.archivedMemos).toEqual([expect.objectContaining({ id: first.body.memo.id })]);
+    expect((await callTool('verigraph_get_nodes', { ids: ['H2'] })).structuredContent).not.toHaveProperty('archivedMemos');
+
+    const out = await runScript('verigraph-cli.mjs', ['resolve-memo', '--id', third.id, '--note', 'Not about this investigation'], {
+      VERIGRAPH_URL: baseUrl,
+    });
+    expect(out.stderr).toBe('');
+    expect(out.code).toBe(0);
+    expect((await callTool('verigraph_get_graph')).structuredContent).not.toHaveProperty('memos');
   });
 
   it('carries a human answer back to the agent until the agent clears it', async () => {

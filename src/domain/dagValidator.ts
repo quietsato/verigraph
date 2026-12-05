@@ -37,6 +37,9 @@ export type DagValidationCode =
   | 'INVALID_STALE'
   | 'INVALID_AWAITING_HUMAN'
   | 'NOT_AWAITING_HUMAN'
+  | 'INVALID_MEMO'
+  | 'MEMO_NOT_FOUND'
+  | 'MEMO_ALREADY_RESOLVED'
   | 'INVALID_AWAITING_AGENT'
   | 'DUPLICATE_EDGE_ID'
   | 'EDGE_ID_MISMATCH'
@@ -691,7 +694,43 @@ export function validateGraph(graph: HypothesisGraph): GraphValidationResult {
   const cycle = findCycle(graph, 'semantic') ?? findCycle(graph, 'flow');
   if (cycle) errors.push(new CycleDetectedError(cycle));
 
+  if (graph.memos !== undefined) {
+    if (typeof graph.memos !== 'object' || graph.memos === null || Array.isArray(graph.memos)) {
+      errors.push(new DagValidationError('INVALID_MEMO', 'memos must be an object keyed by memo id', { value: graph.memos }));
+    } else {
+      for (const [key, memo] of Object.entries(graph.memos)) {
+        const error = validateMemo(memo, key);
+        if (error) errors.push(error);
+      }
+    }
+  }
+
   return { valid: errors.length === 0, errors };
+}
+
+/** Checks one stored memo; returns null when it is well-formed and stored under its own id. */
+export function validateMemo(memo: unknown, key?: string): DagValidationError | null {
+  const fail = (message: string, value: unknown) => new DagValidationError('INVALID_MEMO', message, { value });
+  if (typeof memo !== 'object' || memo === null || Array.isArray(memo)) return fail(`memo ${key ?? ''} must be an object`, memo);
+  const { id, text, createdAt, createdBy, resolution } = memo as Record<string, unknown>;
+  if (typeof id !== 'string' || id.trim().length === 0) return fail('memo.id must be a non-empty string', id);
+  if (key !== undefined && key !== id) return fail(`Memo stored under "${key}" has id "${id}"`, key);
+  if (typeof text !== 'string' || text.trim().length === 0) return fail(`memo.text must be a non-blank string on ${id}`, text);
+  if (typeof createdAt !== 'string') return fail(`memo.createdAt must be a timestamp string on ${id}`, createdAt);
+  if (resolution !== undefined) {
+    if (typeof resolution !== 'object' || resolution === null || Array.isArray(resolution)) {
+      return fail(`memo.resolution must be an object on ${id}`, resolution);
+    }
+    const { nodeIds, note, resolvedAt, resolvedBy } = resolution as Record<string, unknown>;
+    if (!Array.isArray(nodeIds) || nodeIds.some((n) => typeof n !== 'string')) {
+      return fail(`memo.resolution.nodeIds must be an array of node ids on ${id}`, nodeIds);
+    }
+    if (note !== undefined && typeof note !== 'string') return fail(`memo.resolution.note must be a string on ${id}`, note);
+    if (typeof resolvedAt !== 'string') return fail(`memo.resolution.resolvedAt must be a timestamp string on ${id}`, resolvedAt);
+    const resolvedByError = validateActor(resolvedBy, 'memo.resolution.resolvedBy');
+    if (resolvedByError) return resolvedByError;
+  }
+  return validateActor(createdBy, 'memo.createdBy');
 }
 
 export function assertValidGraph(graph: HypothesisGraph): void {

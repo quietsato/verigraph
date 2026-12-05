@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type {
   AddConclusionInput,
   AddEvidenceInput,
@@ -8,7 +9,7 @@ import type {
   InvestigationAgent,
   LinkNodesInput,
 } from '../src/agent/investigationAgent.ts';
-import { hasVerificationDetail } from '../src/components/verificationDetail.ts';
+import { hasVerificationDetail } from '../src/domain/verificationDetail.ts';
 import { CycleDetectedError, DagValidationError, VersionConflictError } from '../src/domain/dagValidator.ts';
 import { isStaleMarkEvent } from '../src/domain/events.ts';
 import type { GraphStore, MutationOptions, NodePatch } from '../src/domain/graphStore.ts';
@@ -26,7 +27,7 @@ import type {
   NodeStaleInfo,
   Severity,
 } from '../src/domain/types.ts';
-import { HUMAN_RESPONSE_OUTCOMES } from '../src/domain/types.ts';
+import { HUMAN_RESPONSE_OUTCOMES, isPendingMemo } from '../src/domain/types.ts';
 import { isHumanActor, type ActorMeta, type SessionPresence } from '../src/domain/workspace.ts';
 import { WorkspaceError } from './workspaceRegistry.ts';
 
@@ -39,22 +40,10 @@ import { WorkspaceError } from './workspaceRegistry.ts';
  * here can touch SSE connections, playback or broadcasting.
  */
 
-// ── Minimal JSON Schema subset ───────────────────────────────────────────
+// ── Input schemas ────────────────────────────────────────────────────────
 
-export interface JsonSchema {
-  type?: 'object' | 'array' | 'string' | 'number' | 'integer' | 'boolean';
-  description?: string;
-  properties?: Record<string, JsonSchema>;
-  required?: string[];
-  additionalProperties?: boolean;
-  items?: JsonSchema;
-  enum?: readonly string[];
-  minimum?: number;
-  maximum?: number;
-  minLength?: number;
-  minItems?: number;
-  minProperties?: number;
-}
+/** Tool and API input schemas are zod objects; `toJsonSchema` turns them into the JSON Schema MCP clients see. */
+export type InputSchema = z.ZodType;
 
 export class InvalidRequestError extends Error {
   readonly code = 'INVALID_REQUEST';
@@ -82,53 +71,84 @@ export class ActiveSessionsError extends Error {
 const typeOf = (value: unknown): string =>
   value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value === 'number' && Number.isInteger(value) ? 'integer' : typeof value;
 
-/** Validates `value` against the subset of JSON Schema used by the tool definitions. */
-export function validateInput(schema: JsonSchema, value: unknown, path = 'input'): void {
-  const actual = typeOf(value);
-  if (schema.type) {
-    const ok = schema.type === 'number' ? actual === 'number' || actual === 'integer' : actual === schema.type;
-    if (!ok || (typeof value === 'number' && !Number.isFinite(value))) {
-      throw new InvalidRequestError(`${path} must be ${schema.type === 'array' || schema.type === 'object' ? 'an' : 'a'} ${schema.type} (got ${actual})`);
-    }
+const valueAt = (root: unknown, path: readonly PropertyKey[]): unknown =>
+  path.reduce<unknown>((value, key) => (value !== null && typeof value === 'object' ? (value as Record<PropertyKey, unknown>)[key] : undefined), root);
+
+const pathText = (base: string, path: readonly PropertyKey[]): string =>
+  base + path.map((key) => (typeof key === 'number' ? `[${key}]` : `.${String(key)}`)).join('');
+
+/** The field schema at `path`, unwrapped from `.optional()`. */
+function schemaAt(schema: z.ZodType, path: readonly PropertyKey[]): z.ZodType | undefined {
+  const unwrap = (s: z.ZodType | undefined) => (s instanceof z.ZodOptional ? (s.unwrap() as z.ZodType) : s);
+  let current = unwrap(schema);
+  for (const key of path) {
+    if (current instanceof z.ZodObject) current = unwrap(current.shape[key as string] as z.ZodType | undefined);
+    else if (current instanceof z.ZodArray) current = unwrap(current.element as z.ZodType);
+    else return undefined;
   }
-  if (schema.enum && !schema.enum.includes(value as string)) {
-    throw new InvalidRequestError(`${path} must be one of ${schema.enum.join(', ')} (got ${JSON.stringify(value)})`);
-  }
-  if (typeof value === 'number') {
-    if (schema.minimum !== undefined && value < schema.minimum) throw new InvalidRequestError(`${path} must be >= ${schema.minimum}`);
-    if (schema.maximum !== undefined && value > schema.maximum) throw new InvalidRequestError(`${path} must be <= ${schema.maximum}`);
-  }
-  if (typeof value === 'string' && schema.minLength !== undefined && value.trim().length < schema.minLength) {
-    throw new InvalidRequestError(`${path} must not be empty`);
-  }
-  if (Array.isArray(value)) {
-    if (schema.minItems !== undefined && value.length < schema.minItems) {
-      throw new InvalidRequestError(`${path} needs at least ${schema.minItems} item(s)`);
-    }
-    if (schema.items) {
-      value.forEach((item, i) => validateInput(schema.items!, item, `${path}[${i}]`));
-    }
-  }
-  if (actual === 'object') {
-    const record = value as Record<string, unknown>;
-    const props = schema.properties ?? {};
-    for (const key of schema.required ?? []) {
-      if (record[key] === undefined) throw new InvalidRequestError(`${path}.${key} is required`);
-    }
-    for (const [key, v] of Object.entries(record)) {
-      const prop = Object.hasOwn(props, key) ? props[key] : undefined;
-      if (!prop) {
-        if (schema.additionalProperties === false) {
-          throw new InvalidRequestError(`${path}.${key} is not allowed (allowed: ${Object.keys(props).join(', ')})`);
-        }
-        continue;
+  return current;
+}
+
+/** The JSON Schema type name a field expects, as the messages have always worded it. */
+function expectedType(field: z.ZodType | undefined, fallback: string): string {
+  if (field instanceof z.ZodEnum || field instanceof z.ZodString) return 'string';
+  if (field instanceof z.ZodNumber) return field.format?.includes('int') ? 'integer' : 'number';
+  return fallback === 'int' ? 'integer' : fallback;
+}
+
+/** One line per problem, worded the same as before zod so agents keep seeing familiar errors. */
+function describeIssue(issue: z.core.$ZodIssue, schema: z.ZodType, root: unknown, base: string): string {
+  const path = pathText(base, issue.path);
+  const value = valueAt(root, issue.path);
+  switch (issue.code) {
+    case 'invalid_type':
+    case 'invalid_value': {
+      if (value === undefined) return `${path} is required`;
+      // An enum handed a non-string is a type error first, as with a plain string field.
+      if (issue.code === 'invalid_value' && typeof value === 'string') {
+        return `${path} must be one of ${issue.values.join(', ')} (got ${JSON.stringify(value)})`;
       }
-      if (v !== undefined) validateInput(prop, v, `${path}.${key}`);
+      const expected = expectedType(schemaAt(schema, issue.path), issue.code === 'invalid_type' ? issue.expected : 'string');
+      return `${path} must be ${expected === 'array' || expected === 'object' ? 'an' : 'a'} ${expected} (got ${typeOf(value)})`;
     }
-    if (schema.minProperties !== undefined && Object.keys(record).length < schema.minProperties) {
-      throw new InvalidRequestError(`${path} needs at least ${schema.minProperties} field(s)`);
+    case 'too_small':
+      if (issue.origin === 'array') return `${path} needs at least ${String(issue.minimum)} item(s)`;
+      if (issue.origin === 'string') return `${path} must not be empty`;
+      return `${path} must be >= ${String(issue.minimum)}`;
+    case 'too_big':
+      return `${path} must be <= ${String(issue.maximum)}`;
+    case 'unrecognized_keys': {
+      const target = schemaAt(schema, issue.path);
+      const allowed = target instanceof z.ZodObject ? Object.keys(target.shape) : [];
+      return `${path}.${issue.keys[0]} is not allowed (allowed: ${allowed.join(', ')})`;
     }
+    default:
+      return `${path} ${issue.message}`;
   }
+}
+
+/** Checks `value` against `schema` and throws `InvalidRequestError` describing the first problem. */
+export function validateInput(schema: InputSchema, value: unknown, path = 'input'): void {
+  const result = schema.safeParse(value);
+  if (!result.success) throw new InvalidRequestError(describeIssue(result.error.issues[0]!, schema, value, path));
+  // zod has no minProperties; it travels as metadata so the JSON Schema shows it too.
+  const minProperties = schema.meta()?.minProperties;
+  if (typeof minProperties === 'number' && Object.keys(value as object).length < minProperties) {
+    throw new InvalidRequestError(`${path} needs at least ${minProperties} field(s)`);
+  }
+}
+
+/** The JSON Schema MCP clients see for an input schema. */
+export function toJsonSchema(schema: InputSchema): Record<string, unknown> {
+  const { $schema: _dialect, ...json } = z.toJSONSchema(schema, {
+    io: 'input',
+    // z.int() adds the safe-integer bounds; they only cost tokens in tools/list.
+    override: ({ jsonSchema }) => {
+      if (jsonSchema.maximum === Number.MAX_SAFE_INTEGER) delete jsonSchema.maximum;
+      if (jsonSchema.minimum === Number.MIN_SAFE_INTEGER) delete jsonSchema.minimum;
+    },
+  });
+  return json;
 }
 
 // ── Shared schema fragments ──────────────────────────────────────────────
@@ -140,68 +160,37 @@ const CONCLUSION_POLARITIES = ['positive', 'negative'] as const;
 const RELATIONS = ['suggests', 'derives', 'supports', 'refutes', 'concludes', 'proposes'] as const;
 const GRAPH_VIEWS = ['outline', 'full'] as const;
 
-const str = (description: string, minLength?: number): JsonSchema => ({
-  type: 'string',
-  description,
-  ...(minLength ? { minLength } : {}),
-});
+const notBlank = (value: string) => value.trim().length > 0;
+
+/** A string field; `minLength` 1 also rejects whitespace-only values. */
+export const str = (description: string, minLength?: number): z.ZodString =>
+  (minLength ? z.string().min(minLength).refine(notBlank, 'must not be empty') : z.string()).describe(description);
 
 const FIELDS = {
   title: str('Node title.', 1),
   summary: str('Node summary.'),
   detail: str('Markdown detail.'),
-  severity: { type: 'string', enum: SEVERITIES, description: 'Impact.' } satisfies JsonSchema,
+  severity: z.enum(SEVERITIES).describe('Impact.'),
   source: str('Origin (e.g. Grafana).'),
   doneWhen: str('When the objective is met (Markdown).'),
-  constraints: {
-    type: 'array',
-    description: 'Conditions every proposal must keep.',
-    items: str('Constraint.', 1),
-  } satisfies JsonSchema,
-  polarity: {
-    type: 'string',
-    enum: CONCLUSION_POLARITIES,
-    description: "Tone: 'positive' (default) or 'negative' (rose/red).",
-  } satisfies JsonSchema,
-  status: {
-    type: 'string',
-    enum: STATUSES,
-    description: 'pending -> investigating -> validated|invalidated|inconclusive.',
-  } satisfies JsonSchema,
-  nextActionStatus: {
-    type: 'string',
-    enum: NEXT_ACTION_STATUSES,
-    description: 'pending (default) -> in_progress -> finished|obsolete.',
-  } satisfies JsonSchema,
-  risk: {
-    type: 'boolean',
-    description: 'Flag as adverse risk (red if validated).',
-  } satisfies JsonSchema,
-  expectedVersion: {
-    type: 'integer',
-    minimum: 0,
-    description: 'Expected version.',
-  } satisfies JsonSchema,
+  constraints: z.array(str('Constraint.', 1)).describe('Conditions every proposal must keep.'),
+  polarity: z.enum(CONCLUSION_POLARITIES).describe("Tone: 'positive' (default) or 'negative' (rose/red)."),
+  status: z.enum(STATUSES).describe('pending -> investigating -> validated|invalidated|inconclusive.'),
+  nextActionStatus: z.enum(NEXT_ACTION_STATUSES).describe('pending (default) -> in_progress -> finished|obsolete.'),
+  risk: z.boolean().describe('Flag as adverse risk (red if validated).'),
+  expectedVersion: z.int().min(0).describe('Expected version.'),
 };
 
-const REFERENCE_ITEM: JsonSchema = {
-  type: 'object',
-  description: 'Source.',
-  properties: {
+const REFERENCE_ITEM = z
+  .strictObject({
     title: str('Title.', 1),
     url: str('Verified http(s) URL.', 1),
-  },
-  required: ['title', 'url'],
-  additionalProperties: false,
-};
+  })
+  .describe('Source.');
 
-const referencesField = (extra = ''): JsonSchema => ({
-  type: 'array',
-  description: 'Primary sources.' + extra,
-  items: REFERENCE_ITEM,
-});
+const referencesField = (extra = '') => z.array(REFERENCE_ITEM).describe('Primary sources.' + extra);
 
-const idField = (prefix: string): JsonSchema => str(`Node id (auto: ${prefix}1...).`, 1);
+const idField = (prefix: string) => str(`Node id (auto: ${prefix}1...).`, 1);
 
 // ── Stale report ─────────────────────────────────────────────────────────
 
@@ -317,6 +306,29 @@ export function buildAwaitingAgentReport(
   return awaitingAgentNodes.length > 0 ? { awaitingAgentNodes, awaitingAgentGuidance: AWAITING_AGENT_GUIDANCE } : null;
 }
 
+// ── Memo report ──────────────────────────────────────────────────────────
+
+/** A memo the user wrote without choosing a node for it. */
+export interface MemoSummary {
+  id: string;
+  text: string;
+  createdAt: string;
+}
+
+export const MEMO_GUIDANCE =
+  'The user wrote these memos without choosing where they belong (memos[].text). For each one, decide which nodes it concerns: update existing nodes or add new ones and link them, ' +
+  'without rewriting byHuman nodes unasked. Then call verigraph_resolve_memo with the memo id, the nodeIds you added or updated and a short note. ' +
+  'If it calls for no node, resolve it with empty nodeIds and say why in note. The memo then leaves the inbox and is archived next to those nodes; verigraph_get_nodes returns it as archivedMemos.';
+
+/** Pending memos, oldest first; null when there are none. Archived memos are left out. */
+export function buildMemoReport(graph: HypothesisGraph): { memos: MemoSummary[]; memoGuidance: string } | null {
+  const memos = Object.values(graph.memos ?? {})
+    .filter(isPendingMemo)
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || compareById(a, b))
+    .map(({ id, text, createdAt }) => ({ id, text, createdAt }));
+  return memos.length > 0 ? { memos, memoGuidance: MEMO_GUIDANCE } : null;
+}
+
 // ── Outline & edge views ─────────────────────────────────────────────────
 
 export interface OutlineNode {
@@ -408,7 +420,7 @@ export interface GraphOperation {
   /** MCP tool name. */
   name: string;
   description: string;
-  inputSchema: JsonSchema;
+  inputSchema: z.ZodObject;
   write: boolean;
   /** False keeps the operation off the MCP tool list (HTTP only). Defaults to true. */
   mcp?: boolean;
@@ -423,25 +435,24 @@ const agentOf = (ctx: GraphContext): InvestigationAgent => (ctx.actor ? ctx.agen
 const versionGuard = (input: Record<string, unknown>): MutationOptions =>
   typeof input.expectedVersion === 'number' ? { expectedVersion: input.expectedVersion } : {};
 
-export const objectSchema = (properties: Record<string, JsonSchema>, required: string[] = [], extra: Partial<JsonSchema> = {}): JsonSchema => ({
-  type: 'object',
-  properties,
-  required,
-  additionalProperties: false,
-  ...extra,
-});
+/** A closed object: keys outside `properties` are rejected, and only `required` ones must be present. */
+export const objectSchema = (
+  properties: Record<string, z.ZodType>,
+  required: readonly string[] = [],
+  extra: { minProperties?: number } = {},
+): z.ZodObject => {
+  const shape = Object.fromEntries(Object.entries(properties).map(([key, field]) => [key, required.includes(key) ? field : field.optional()]));
+  const schema = z.strictObject(shape);
+  return extra.minProperties ? schema.meta({ minProperties: extra.minProperties }) : schema;
+};
 
 export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_get_graph',
     description:
-      'Get DAG outline by default ({ view, version, seq, nodes, edges } + staleNodes, awaitingHumanNodes, awaitingAgentNodes) or full graph (view: "full"). Call first for ids; use verigraph_get_nodes for details or before updating.',
+      'Get DAG outline by default ({ view, version, seq, nodes, edges } + staleNodes, awaitingHumanNodes, awaitingAgentNodes, memos) or full graph (view: "full"). Call first for ids; use verigraph_get_nodes for details or before updating.',
     inputSchema: objectSchema({
-      view: {
-        type: 'string',
-        enum: GRAPH_VIEWS,
-        description: '"outline" (default: ids, titles, status, clues, edges) or "full".',
-      },
+      view: z.enum(GRAPH_VIEWS).describe('"outline" (default: ids, titles, status, clues, edges) or "full".'),
     }),
     write: false,
     run: ({ store }, input) => {
@@ -449,6 +460,7 @@ export const GRAPH_OPERATIONS = [
       const stale = buildStaleReport(graph);
       const awaiting = buildAwaitingHumanReport(graph);
       const awaitingAgent = buildAwaitingAgentReport(graph);
+      const memos = buildMemoReport(graph);
       if (input.view === 'full') {
         return {
           graph,
@@ -457,6 +469,7 @@ export const GRAPH_OPERATIONS = [
           ...stale,
           ...awaiting,
           ...awaitingAgent,
+          ...memos,
         };
       }
       return {
@@ -468,21 +481,17 @@ export const GRAPH_OPERATIONS = [
         ...stale,
         ...awaiting,
         ...awaitingAgent,
+        ...memos,
       };
     },
   },
   {
     name: 'verigraph_get_nodes',
     description:
-      'Get full node fields and incident edges for given ids. Pass all needed ids together in one call. Returns { version, nodes, edges, missingIds? }.',
+      'Get full node fields and incident edges for given ids. Pass all needed ids together in one call. Returns { version, nodes, edges, archivedMemos?, missingIds? }.',
     inputSchema: objectSchema(
       {
-        ids: {
-          type: 'array',
-          description: 'Node ids to read together.',
-          items: str('Node id.', 1),
-          minItems: 1,
-        },
+        ids: z.array(str('Node id.', 1)).min(1).describe('Node ids to read together.'),
       },
       ['ids'],
     ),
@@ -506,10 +515,15 @@ export const GRAPH_OPERATIONS = [
         .filter((e) => foundIds.has(e.source) || foundIds.has(e.target))
         .sort(compareById)
         .map(toEdgeView);
+      // The user's memos archived on these nodes, like closed comments; not part of the DAG.
+      const archivedMemos = Object.values(graph.memos ?? {})
+        .filter((m) => m.resolution?.nodeIds.some((id) => foundIds.has(id)))
+        .sort(compareById);
       return {
         version: store.version,
         nodes,
         edges,
+        ...(archivedMemos.length > 0 ? { archivedMemos } : {}),
         ...(missingIds.length > 0 ? { missingIds } : {}),
       };
     },
@@ -519,10 +533,7 @@ export const GRAPH_OPERATIONS = [
     description:
       'Clear the graph. Refused with ACTIVE_OTHER_SESSIONS if other sessions exist; pass force: true only with user consent. Returns { graph, version }.',
     inputSchema: objectSchema({
-      force: {
-        type: 'boolean',
-        description: 'Override ACTIVE_OTHER_SESSIONS (user consent only).',
-      },
+      force: z.boolean().describe('Override ACTIVE_OTHER_SESSIONS (user consent only).'),
     }),
     write: true,
     precheck: (ctx, input) => {
@@ -542,10 +553,10 @@ export const GRAPH_OPERATIONS = [
     inputSchema: objectSchema(
       {
         id: idField('O'),
-        title: { ...FIELDS.title, description: 'The goal.' },
+        title: FIELDS.title.describe('The goal.'),
         doneWhen: FIELDS.doneWhen,
         constraints: FIELDS.constraints,
-        summary: { ...FIELDS.summary, description: 'Background.' },
+        summary: FIELDS.summary.describe('Background.'),
         detail: FIELDS.detail,
         references: referencesField(),
       },
@@ -585,23 +596,23 @@ export const GRAPH_OPERATIONS = [
       {
         id: idField('H'),
         title: FIELDS.title,
-        status: { ...FIELDS.status, description: 'Initial status (default pending).' },
+        status: FIELDS.status.describe('Initial status (default pending).'),
         risk: FIELDS.risk,
         summary: FIELDS.summary,
         detail: FIELDS.detail,
         references: referencesField(),
-        links: {
-          type: 'array',
-          description: 'Incoming links.',
-          items: objectSchema(
-            {
-              fromNodeId: str('Objective, symptom or parent hypothesis id.', 1),
-              relation: { type: 'string', enum: ['suggests', 'derives'], description: 'suggests: O|S->H; derives: H->H.' },
-              label: str('Edge label.'),
-            },
-            ['fromNodeId', 'relation'],
-          ),
-        },
+        links: z
+          .array(
+            objectSchema(
+              {
+                fromNodeId: str('Objective, symptom or parent hypothesis id.', 1),
+                relation: z.enum(['suggests', 'derives']).describe('suggests: O|S->H; derives: H->H.'),
+                label: str('Edge label.'),
+              },
+              ['fromNodeId', 'relation'],
+            ),
+          )
+          .describe('Incoming links.'),
       },
       ['title'],
     ),
@@ -623,22 +634,18 @@ export const GRAPH_OPERATIONS = [
         summary: FIELDS.summary,
         detail: FIELDS.detail,
         references: referencesField(),
-        evaluations: {
-          type: 'array',
-          description: 'Evaluated targets.',
-          items: objectSchema(
-            {
-              targetId: str('Hypothesis or next action id.', 1),
-              relation: {
-                type: 'string',
-                enum: ['supports', 'refutes'],
-                description: 'Supports or refutes.',
+        evaluations: z
+          .array(
+            objectSchema(
+              {
+                targetId: str('Hypothesis or next action id.', 1),
+                relation: z.enum(['supports', 'refutes']).describe('Supports or refutes.'),
+                label: str('Edge label.'),
               },
-              label: str('Edge label.'),
-            },
-            ['targetId', 'relation'],
-          ),
-        },
+              ['targetId', 'relation'],
+            ),
+          )
+          .describe('Evaluated targets.'),
       },
       ['title'],
     ),
@@ -655,22 +662,14 @@ export const GRAPH_OPERATIONS = [
     inputSchema: objectSchema(
       {
         id: idField('C'),
-        title: { ...FIELDS.title, description: 'Root cause and fix title.' },
+        title: FIELDS.title.describe('Root cause and fix title.'),
         summary: str('Causal chain and remediation.'),
         detail: FIELDS.detail,
         references: referencesField(),
         polarity: FIELDS.polarity,
-        links: {
-          type: 'array',
-          description: 'Concluded hypotheses.',
-          items: objectSchema(
-            {
-              fromNodeId: str('Hypothesis id.', 1),
-              label: str('Edge label.'),
-            },
-            ['fromNodeId'],
-          ),
-        },
+        links: z
+          .array(objectSchema({ fromNodeId: str('Hypothesis id.', 1), label: str('Edge label.') }, ['fromNodeId']))
+          .describe('Concluded hypotheses.'),
         expectedVersion: FIELDS.expectedVersion,
       },
       ['title'],
@@ -689,22 +688,14 @@ export const GRAPH_OPERATIONS = [
     inputSchema: objectSchema(
       {
         id: idField('A'),
-        title: { ...FIELDS.title, description: 'Imperative task title.' },
+        title: FIELDS.title.describe('Imperative task title.'),
         summary: str('What to do and why.'),
         detail: FIELDS.detail,
         references: referencesField(),
         status: FIELDS.nextActionStatus,
-        links: {
-          type: 'array',
-          description: 'Proposing conclusions or hypotheses.',
-          items: objectSchema(
-            {
-              fromNodeId: str('Conclusion or hypothesis id.', 1),
-              label: str('Edge label.'),
-            },
-            ['fromNodeId'],
-          ),
-        },
+        links: z
+          .array(objectSchema({ fromNodeId: str('Conclusion or hypothesis id.', 1), label: str('Edge label.') }, ['fromNodeId']))
+          .describe('Proposing conclusions or hypotheses.'),
         expectedVersion: FIELDS.expectedVersion,
       },
       ['title'],
@@ -725,7 +716,7 @@ export const GRAPH_OPERATIONS = [
         id: str('Hypothesis id.', 1),
         status: FIELDS.status,
         summary: str('Reasoning; omit to keep.'),
-        detail: { ...FIELDS.detail, description: 'Markdown detail (replaces).' },
+        detail: FIELDS.detail.describe('Markdown detail (replaces).'),
         references: referencesField(' Replaces list.'),
         expectedVersion: FIELDS.expectedVersion,
       },
@@ -755,17 +746,14 @@ export const GRAPH_OPERATIONS = [
         id: str('Node id.', 1),
         title: FIELDS.title,
         summary: FIELDS.summary,
-        detail: { ...FIELDS.detail, description: 'Markdown detail (replaces).' },
-        risk: { ...FIELDS.risk, description: 'Flag adverse risk (hypotheses; false clears).' },
-        doneWhen: { ...FIELDS.doneWhen, description: 'Objectives only.' },
-        constraints: { ...FIELDS.constraints, description: 'Objectives only. Replaces; [] clears.' },
-        severity: { ...FIELDS.severity, description: 'Symptoms only.' },
-        source: { ...FIELDS.source, description: 'Symptoms/evidence only.' },
-        polarity: { ...FIELDS.polarity, description: "Conclusions only: 'positive'|'negative' (rose/red)." },
-        status: {
-          ...FIELDS.nextActionStatus,
-          description: 'Next actions only (hypotheses: update_hypothesis_status).',
-        },
+        detail: FIELDS.detail.describe('Markdown detail (replaces).'),
+        risk: FIELDS.risk.describe('Flag adverse risk (hypotheses; false clears).'),
+        doneWhen: FIELDS.doneWhen.describe('Objectives only.'),
+        constraints: FIELDS.constraints.describe('Objectives only. Replaces; [] clears.'),
+        severity: FIELDS.severity.describe('Symptoms only.'),
+        source: FIELDS.source.describe('Symptoms/evidence only.'),
+        polarity: FIELDS.polarity.describe("Conclusions only: 'positive'|'negative' (rose/red)."),
+        status: FIELDS.nextActionStatus.describe('Next actions only (hypotheses: update_hypothesis_status).'),
         references: referencesField(' Replaces; [] clears.'),
         expectedVersion: FIELDS.expectedVersion,
       },
@@ -787,11 +775,7 @@ export const GRAPH_OPERATIONS = [
       {
         source: str('Upstream node id.', 1),
         target: str('Downstream node id.', 1),
-        relation: {
-          type: 'string',
-          enum: RELATIONS,
-          description: 'Relation for endpoint kinds.',
-        },
+        relation: z.enum(RELATIONS).describe('Relation for endpoint kinds.'),
         label: str('Edge label.'),
         id: str('Edge id (default "<source>-<relation>-<target>").', 1),
         expectedVersion: FIELDS.expectedVersion,
@@ -841,7 +825,7 @@ export const GRAPH_OPERATIONS = [
       {
         id: str('Node id.', 1),
         ask: str('What the human should do (Markdown).', 1),
-        options: { type: 'array', description: 'Choices shown as buttons.', items: str('Choice.', 1), minItems: 1 },
+        options: z.array(str('Choice.', 1)).min(1).describe('Choices shown as buttons.'),
         expectedVersion: FIELDS.expectedVersion,
       },
       ['id', 'ask'],
@@ -864,8 +848,8 @@ export const GRAPH_OPERATIONS = [
     inputSchema: objectSchema(
       {
         id: str('Node id.', 1),
-        outcome: { type: 'string', enum: HUMAN_RESPONSE_OUTCOMES, description: 'respond or decline.' },
-        text: { type: 'string', description: 'Answer or reason (Markdown).' },
+        outcome: z.enum(HUMAN_RESPONSE_OUTCOMES).describe('respond or decline.'),
+        text: z.string().describe('Answer or reason (Markdown).'),
         option: str('One of the request options.', 1),
         expectedVersion: FIELDS.expectedVersion,
       },
@@ -918,6 +902,59 @@ export const GRAPH_OPERATIONS = [
     write: true,
     run: (ctx, input) => ({
       node: agentOf(ctx).resolveAgent(input.id as string, versionGuard(input)),
+      version: ctx.store.version,
+    }),
+  },
+  {
+    // The human's side: the UI drops a memo in the inbox. Never offered to agents.
+    name: 'verigraph_add_memo',
+    description: 'Add a memo for an agent to turn into nodes. Returns { memo, version }.',
+    inputSchema: objectSchema({ text: str('The memo (Markdown).', 1), expectedVersion: FIELDS.expectedVersion }, ['text']),
+    write: true,
+    mcp: false,
+    run: (ctx, input) => ({
+      memo: agentOf(ctx).addMemo(input.text as string, versionGuard(input)),
+      version: ctx.store.version,
+    }),
+  },
+  {
+    // The human's side: takes back a memo no agent has handled yet. Never offered to agents.
+    name: 'verigraph_withdraw_memo',
+    description: 'Withdraw a pending memo. Returns { memo, version }.',
+    inputSchema: objectSchema({ id: str('Memo id.', 1), expectedVersion: FIELDS.expectedVersion }, ['id']),
+    write: true,
+    mcp: false,
+    run: (ctx, input) => ({
+      memo: agentOf(ctx).resolveMemo(input.id as string, { withdrawn: true }, versionGuard(input)),
+      version: ctx.store.version,
+    }),
+  },
+  {
+    name: 'verigraph_resolve_memo',
+    description:
+      "Archive a user's memo (memos in verigraph_get_graph) once you have turned it into nodes: add or update the nodes first, then pass their ids; the memo leaves the inbox and stays attached to them. With no nodes, explain why in note. Returns { memo, version }.",
+    inputSchema: objectSchema(
+      {
+        id: str('Memo id (M...).', 1),
+        nodeIds: z.array(str('Node id.', 1)).describe('Nodes you added or updated from the memo; [] if none.'),
+        note: str('What you did with it, or why no node.'),
+        expectedVersion: FIELDS.expectedVersion,
+      },
+      ['id', 'nodeIds'],
+    ),
+    write: true,
+    precheck: (_ctx, input) => {
+      const note = typeof input.note === 'string' ? input.note.trim() : '';
+      if ((input.nodeIds as string[]).length === 0 && note.length === 0) {
+        throw new InvalidRequestError('input.note is required when nodeIds is empty: say why the memo needs no node');
+      }
+    },
+    run: (ctx, input) => ({
+      memo: agentOf(ctx).resolveMemo(
+        input.id as string,
+        { nodeIds: input.nodeIds as string[], ...(typeof input.note === 'string' ? { note: input.note } : {}) },
+        versionGuard(input),
+      ),
       version: ctx.store.version,
     }),
   },

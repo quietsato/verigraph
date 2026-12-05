@@ -8,6 +8,9 @@ import {
   MousePointerClick,
   Network,
   AppWindow,
+  Columns2,
+  PanelsTopLeft,
+  RectangleVertical,
   PanelBottom,
   PanelBottomClose,
   PanelRight,
@@ -44,6 +47,7 @@ import {
   type HypothesisGraph,
   type HypothesisNode,
   type HypothesisStatus,
+  type Memo,
   type NextActionNode,
   type NodeStaleInfo,
   type ObjectiveNode,
@@ -77,20 +81,24 @@ import { MarkdownSummary } from './MarkdownSummary.tsx';
 import { isSubmitChord, ObjectiveDetails, Objectives } from './ObjectiveEditor.tsx';
 import { AgentRequestBanner, AgentRequestComposer, AwaitingAgentPill, useActorName } from './AgentRequest.tsx';
 import { ReferenceList } from './ReferenceList.tsx';
-import { PanelResizeHandle } from './PanelResizeHandle.tsx';
+import { ArchivedMemos, listAllArchivedMemos, listArchivedMemos, listMemos, MemoArchive, MemoInbox } from './MemoInbox.tsx';
+import { DetailsSplitHandle, PanelResizeHandle } from './PanelResizeHandle.tsx';
 import {
+  DETAILS_LAYOUTS,
   FLOAT_EDGES,
   PANEL_DOCKS,
   clampFloatRect,
   resizeFloatRect,
+  type DetailsLayout,
+  type DetailsTab,
   type FloatEdge,
   type FloatRect,
   type PanelDock,
 } from '../layout/panelPrefs.ts';
 import { VerificationDetailSection } from './VerificationDetailSection.tsx';
-import { hasVerificationDetail, verificationDetailText } from './verificationDetail.ts';
+import { hasVerificationDetail, verificationDetailText } from '../domain/verificationDetail.ts';
 
-export type SidePanelTab = 'details' | 'events';
+export type SidePanelTab = 'details' | 'events' | 'memos';
 
 /** Event stream state shown in the events tab; absent hides the tab. */
 export interface EventStreamInfo {
@@ -122,6 +130,10 @@ interface InspectorPanelProps {
   onRequestAgent?: (nodeId: string, ask: string) => Promise<boolean>;
   /** Withdraws the user's request on a node; omit to hide the button. */
   onResolveAgent?: (nodeId: string) => Promise<boolean>;
+  /** Drops a memo in the inbox for an agent to place; omit to hide the memo form. */
+  onAddMemo?: (text: string) => Promise<boolean>;
+  /** Takes back a memo no agent has handled yet; omit to hide the button. */
+  onWithdrawMemo?: (memoId: string) => Promise<boolean>;
   tab: SidePanelTab;
   onTabChange: (tab: SidePanelTab) => void;
   stream: EventStreamInfo | null;
@@ -139,6 +151,14 @@ interface InspectorPanelProps {
   onResetHeight: () => void;
   floatRect: FloatRect;
   onFloatRectChange: (rect: FloatRect, commit: boolean) => void;
+  /** Share of the width given to the left column when the node details split into two columns. */
+  detailsSplit: number;
+  onDetailsSplitChange: (split: number, commit: boolean) => void;
+  onResetDetailsSplit: () => void;
+  detailsLayout: DetailsLayout;
+  onDetailsLayoutChange: (layout: DetailsLayout) => void;
+  detailsTab: DetailsTab;
+  onDetailsTabChange: (tab: DetailsTab) => void;
   /** Shown as the overview header when nothing is selected. */
   investigationTitle?: string;
   /** Eyebrow above `investigationTitle`. */
@@ -161,6 +181,8 @@ export function InspectorPanel({
   onUpdateObjective,
   onRequestAgent,
   onResolveAgent,
+  onAddMemo,
+  onWithdrawMemo,
   tab,
   onTabChange,
   stream,
@@ -176,6 +198,13 @@ export function InspectorPanel({
   onResetHeight,
   floatRect,
   onFloatRectChange,
+  detailsSplit,
+  onDetailsSplitChange,
+  onResetDetailsSplit,
+  detailsLayout,
+  onDetailsLayoutChange,
+  detailsTab,
+  onDetailsTabChange,
   investigationTitle,
   projectName,
   requests = null,
@@ -183,12 +212,27 @@ export function InspectorPanel({
   const { t } = useI18n();
   const { jumpTo } = useNodeRefs();
   const node = selectedId ? graph.nodes[selectedId] : undefined;
-  const activeTab: SidePanelTab = stream ? tab : 'details';
+  const pendingMemos = listMemos(graph);
+  const archivedMemos = listAllArchivedMemos(graph);
+  const tabs: SidePanelTab[] = [
+    'details',
+    ...(stream ? (['events'] as const) : []),
+    // The memo tab is where the user writes memos; read-only views show it only when there is something to read.
+    ...(onAddMemo || pendingMemos.length > 0 || archivedMemos.length > 0 ? (['memos'] as const) : []),
+  ];
+  const activeTab: SidePanelTab = tabs.includes(tab) ? tab : 'details';
+  const tabLabel = (which: SidePanelTab): string =>
+    which === 'details'
+      ? t.panel.details
+      : which === 'events'
+        ? t.panel.events(stream?.received ?? 0)
+        : t.panel.memos(pendingMemos.length);
   const tabId = (which: SidePanelTab) => `side-panel-tab-${which}`;
   const panelId = (which: SidePanelTab) => `side-panel-${which}`;
   const floating = dock === 'float';
   const { asideRef, moveProps, resizeProps } = useFloatingPanel(floatRect, onFloatRectChange);
   const CollapseIcon = DOCK_CLOSE_ICON[dock];
+  const wide = useIsWide(asideRef);
 
   return (
     <aside
@@ -201,6 +245,7 @@ export function InspectorPanel({
         {
           '--right-panel-width': `${width}px`,
           '--panel-height': `${height}px`,
+          '--details-split': `${detailsSplit * 100}%`,
           ...(floating
             ? { left: floatRect.x, top: floatRect.y, width: floatRect.width, height: floatRect.height }
             : {}),
@@ -216,9 +261,9 @@ export function InspectorPanel({
           <div key={edge} className={`float-resize-handle edge-${edge}`} aria-hidden="true" {...resizeProps(edge)} />
         ))}
       <div className={`panel-tabs-row ${floating ? 'is-draggable' : ''}`} {...(floating ? moveProps : {})}>
-        {stream ? (
+        {tabs.length > 1 ? (
           <div className="panel-tabs" role="tablist" aria-label={t.panel.tabs}>
-            {(['details', 'events'] as const).map((which) => (
+            {tabs.map((which, index) => (
               <button
                 key={which}
                 type="button"
@@ -232,19 +277,42 @@ export function InspectorPanel({
                 onKeyDown={(e) => {
                   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
                     e.preventDefault();
-                    const next = which === 'details' ? 'events' : 'details';
+                    const step = e.key === 'ArrowRight' ? 1 : -1;
+                    const next = tabs[(index + step + tabs.length) % tabs.length]!;
                     onTabChange(next);
                     document.getElementById(tabId(next))?.focus();
                   }
                 }}
-                title={which === 'events' && stream.ignored > 0 ? t.stream.ignoredTitle(stream.ignored) : undefined}
+                title={which === 'events' && stream && stream.ignored > 0 ? t.stream.ignoredTitle(stream.ignored) : undefined}
               >
-                {which === 'details' ? t.panel.details : t.panel.events(stream.received)}
+                {tabLabel(which)}
               </button>
             ))}
           </div>
         ) : (
           <div className="panel-tabs-spacer" title={floating ? t.layout.moveFloatingPanel : undefined} />
+        )}
+        {activeTab === 'details' && node && (
+          <div className="panel-dock-group" role="group" aria-label={t.layout.detailsLayout}>
+            {DETAILS_LAYOUTS.map((which) => {
+              const Icon = DETAILS_LAYOUT_ICON[which];
+              const label = which === 'split' && !wide ? t.layout.detailsLayoutTooNarrow : t.layout.detailsLayouts[which];
+              return (
+                <button
+                  key={which}
+                  type="button"
+                  className={`panel-dock-btn ${detailsLayout === which ? 'is-active' : ''}`}
+                  aria-label={label}
+                  title={label}
+                  aria-pressed={detailsLayout === which}
+                  disabled={which === 'split' && !wide}
+                  onClick={() => onDetailsLayoutChange(which)}
+                >
+                  <Icon strokeWidth={2} />
+                </button>
+              );
+            })}
+          </div>
         )}
         <div className="panel-dock-group" role="group" aria-label={t.layout.panelDock}>
           {PANEL_DOCKS.map((which) => {
@@ -277,7 +345,17 @@ export function InspectorPanel({
         </button>
       </div>
 
-      {activeTab === 'events' && stream ? (
+      {activeTab === 'memos' ? (
+        <div className="panel-body inspector" role="tabpanel" id={panelId('memos')} aria-labelledby={tabId('memos')}>
+          <MemoInbox
+            memos={pendingMemos}
+            formatTime={formatTime}
+            {...(onAddMemo ? { onAdd: onAddMemo } : {})}
+            {...(onWithdrawMemo ? { onWithdraw: onWithdrawMemo } : {})}
+          />
+          <MemoArchive memos={archivedMemos} formatTime={formatTime} />
+        </div>
+      ) : activeTab === 'events' && stream ? (
         <div className="panel-body panel-body-events" role="tabpanel" id={panelId('events')} aria-labelledby={tabId('events')}>
           <EventLog
             events={stream.events}
@@ -292,7 +370,7 @@ export function InspectorPanel({
       ) : (
         <div
           className="panel-body inspector"
-          {...(stream ? { role: 'tabpanel', id: panelId('details'), 'aria-labelledby': tabId('details') } : {})}
+          {...(tabs.length > 1 ? { role: 'tabpanel', id: panelId('details'), 'aria-labelledby': tabId('details') } : {})}
         >
           {/* With a selection the node owns the panel; the overview only appears when there is nothing more specific. */}
           {node ? (
@@ -302,6 +380,10 @@ export function InspectorPanel({
               node={node}
               hidden={!visibleIds.has(node.id)}
               onSelect={onSelect}
+              layout={detailsLayout}
+              tab={detailsTab}
+              onTabChange={onDetailsTabChange}
+              splitHandle={<DetailsSplitHandle split={detailsSplit} onResize={onDetailsSplitChange} onReset={onResetDetailsSplit} />}
               {...(onRenameNode ? { onRename: onRenameNode } : {})}
               {...(onResolveHuman ? { onResolveHuman } : {})}
               {...(onRespondHuman ? { onRespondHuman } : {})}
@@ -322,7 +404,7 @@ export function InspectorPanel({
               />
               <StatsStrip stats={stats} />
               <AwaitingHumanList nodes={listAwaitingHumanNodes(graph)} visibleIds={visibleIds} />
-              <AwaitingHumanList nodes={listAnsweredNodes(graph)} visibleIds={visibleIds} answered />
+              <AwaitingHumanList nodes={listAnsweredNodes(graph)} memos={pendingMemos} visibleIds={visibleIds} answered />
               <PastRequestList records={pastRequests(requests)} visibleIds={visibleIds} />
               <NeedsReview nodes={listStaleNodes(graph)} visibleIds={visibleIds} />
               <KeyTakeaways kind="conclusion" nodes={listConclusions(graph)} visibleIds={visibleIds} />
@@ -336,6 +418,21 @@ export function InspectorPanel({
       )}
     </aside>
   );
+}
+
+const DETAILS_LAYOUT_ICON = { single: RectangleVertical, split: Columns2, tabs: PanelsTopLeft } as const;
+
+/** Whether the panel is wide enough for two columns; matches the `side-panel` container query in inspector.css. */
+function useIsWide(ref: { current: HTMLElement | null }): boolean {
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(([entry]) => setWide((entry?.contentRect.width ?? 0) >= 760));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [ref]);
+  return wide;
 }
 
 const DOCK_ICON = { right: PanelRight, bottom: PanelBottom, top: PanelTop, float: AppWindow } as const;
@@ -702,29 +799,38 @@ function StatsStrip({ stats }: { stats: GraphStats }) {
 /**
  * Nodes waiting on the user, at the very top of the overview with what each
  * one asks; with `answered`, the ones the user already answered, with the
- * answer, until the agent acts on them.
+ * answer, until the agent acts on them, followed by the user's pending `memos`.
  */
 function AwaitingHumanList({
   nodes,
+  memos = [],
   visibleIds,
   answered = false,
 }: {
   nodes: readonly GraphNode[];
+  memos?: readonly Memo[];
   visibleIds: ReadonlySet<string>;
   answered?: boolean;
 }) {
   const { t } = useI18n();
   const { jumpTo } = useNodeRefs();
-  if (nodes.length === 0) return null;
+  if (nodes.length === 0 && memos.length === 0) return null;
   const title = answered ? t.awaitingHuman.answeredSectionTitle : t.awaitingHuman.sectionTitle;
   return (
     <section className={`needs-review ${answered ? 'answered-human' : 'awaiting-human'}`} aria-label={title}>
       <h3 className="panel-eyebrow">
         {answered ? <MessageSquareReply className="icon-xs" /> : <Hand className="icon-xs" />}
         {title}
-        <span className="needs-review-count">{nodes.length}</span>
+        <span className="needs-review-count">{nodes.length + memos.length}</span>
       </h3>
       <ol className="needs-review-list">
+        {memos.map((memo) => (
+          <li key={memo.id} className="needs-review-row">
+            <span className="node-ref-tag variant-inline">{memo.id}</span>
+            <span className="needs-review-title">{t.memo.sectionTitle}</span>
+            <MarkdownSummary text={memo.text} variant="compact" className="awaiting-ask" />
+          </li>
+        ))}
         {nodes.map((node) => (
           <li key={node.id} className={`needs-review-row${visibleIds.has(node.id) ? '' : ' is-hidden'}`}>
             <NodeRefTag id={node.id} placement="left" />
@@ -908,6 +1014,12 @@ interface NodeDetailsProps {
   node: GraphNode;
   hidden: boolean;
   onSelect: (id: string | null) => void;
+  layout: DetailsLayout;
+  /** The half shown when `layout` is `tabs`. */
+  tab: DetailsTab;
+  onTabChange: (tab: DetailsTab) => void;
+  /** Separator between the two columns of a wide panel. */
+  splitHandle?: ReactNode;
   onRename?: (nodeId: string, title: string) => Promise<boolean>;
   onResolveHuman?: (nodeId: string) => Promise<boolean>;
   onRespondHuman?: (nodeId: string, answer: HumanAnswer) => Promise<boolean>;
@@ -922,6 +1034,10 @@ function NodeDetails({
   node,
   hidden,
   onSelect,
+  layout,
+  tab,
+  onTabChange,
+  splitHandle,
   onRename,
   onResolveHuman,
   onRespondHuman,
@@ -944,13 +1060,45 @@ function NodeDetails({
   const severity = node.kind === 'symptom' ? node.severity : undefined;
   const risk = isRiskHypothesis(node);
   const attachedEvidence = listAttachedEvidence(graph, node);
+  const tabsId = useId();
+  const tabbed = layout === 'tabs';
+  const tabId = (which: DetailsTab) => `${tabsId}-tab-${which}`;
+  const halfProps = (which: DetailsTab) =>
+    tabbed ? { role: 'tabpanel', id: `${tabsId}-${which}`, 'aria-labelledby': tabId(which), hidden: tab !== which } : {};
 
   return (
     <div
-      className={`inspector-details kind-${node.kind} ${statusClass}${isNegativeConclusion(node) ? ' polarity-negative' : ''}${risk ? ' is-risk' : ''}`}
+      className={`inspector-details layout-${layout} kind-${node.kind} ${statusClass}${isNegativeConclusion(node) ? ' polarity-negative' : ''}${risk ? ' is-risk' : ''}`}
     >
+      {tabbed && (
+        <div className="inspector-tabs" role="tablist" aria-label={t.layout.detailsTabs}>
+          {(['overview', 'verification'] as const).map((which) => (
+            <button
+              key={which}
+              type="button"
+              role="tab"
+              id={tabId(which)}
+              aria-selected={tab === which}
+              aria-controls={`${tabsId}-${which}`}
+              tabIndex={tab === which ? 0 : -1}
+              className={`inspector-tab ${tab === which ? 'is-active' : ''}`}
+              onClick={() => onTabChange(which)}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                  e.preventDefault();
+                  const next = which === 'overview' ? 'verification' : 'overview';
+                  onTabChange(next);
+                  document.getElementById(tabId(next))?.focus();
+                }
+              }}
+            >
+              {t.layout.detailsTab[which]}
+            </button>
+          ))}
+        </div>
+      )}
       {/* 1. Header and conclusion */}
-      <header className="inspector-hero">
+      <header className="inspector-hero" {...halfProps('overview')}>
         <div className="inspector-header-row">
           <span className="kind-label">
             <Icon className="icon-xs" strokeWidth={2} />
@@ -1050,7 +1198,7 @@ function NodeDetails({
       </header>
 
       {/* A wide panel (docked above or below the canvas) puts these sections in a second column beside the header. */}
-      <div className="inspector-body">
+      <div className="inspector-body" {...halfProps('verification')}>
         {/*
           2. How it was verified: queries, logs, tables and screenshots. Agents usually record them on
           evidence nodes, which the canvas folds into this card, so the attached evidence is spelled out
@@ -1059,6 +1207,7 @@ function NodeDetails({
         */}
         {(hasVerificationDetail(node) || attachedEvidence.length === 0) && <VerificationDetailSection node={node} />}
         {attachedEvidence.length > 0 && <EvidenceDetailsSection items={attachedEvidence} />}
+        <ArchivedMemos memos={listArchivedMemos(graph, node.id)} formatTime={formatTime} />
 
         {/* 3. Sources a human can open to verify the summary above */}
         <Section
@@ -1071,7 +1220,6 @@ function NodeDetails({
 
         {/* 4. Neighbours not already listed in the header, grouped by relation */}
         <RelatedNodes graph={graph} node={node} />
-
         {/* 5. Requests already closed: the banners above only show the open one */}
         {past.length > 0 && (
           <Section icon={<History className="icon-xs" />} title={`${t.requestHistory.title} (${past.length})`} className="inspector-past-requests">
@@ -1082,6 +1230,7 @@ function NodeDetails({
             </ol>
           </Section>
         )}
+        {splitHandle}
       </div>
     </div>
   );

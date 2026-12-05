@@ -100,6 +100,14 @@
   --radius-lg: 9px;
   --radius-pill: 999px;
 
+  /* Text sizes in rem, so they follow the font scale. No half-pixel steps; elkLayout.ts reads the card sizes from here (see its test). */
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-md: 0.875rem;
+  --text-base: 0.9375rem;
+  --text-lg: 1rem;
+  --text-xl: 1.125rem;
+
   /* Icon sizes in rem, so icons grow with the font scale like the text next to them. */
   --icon-xs: 0.75rem;
   --icon-sm: 0.875rem;

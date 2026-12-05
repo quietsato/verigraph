@@ -1,7 +1,7 @@
 import type { InvestigationPhase } from '../agent/scenarioRunner.ts';
 import type { EdgeRelation, HumanResponseOutcome, HypothesisStatus, NextActionStatus, NodeKind, Severity, StaleReason } from '../domain/types.ts';
 import type { RequestTurn } from '../domain/requestHistory.ts';
-import type { InvestigationStatus } from '../domain/workspace.ts';
+import type { HerdrAgentStatus, InvestigationStatus } from '../domain/workspace.ts';
 import type { StreamConnection } from '../sse/useGraphStream.ts';
 import type { LayoutDirection } from '../graph/direction.ts';
 import type { FontScalePresetId, SlowModeStepMs } from '../layout/panelPrefs.ts';
@@ -62,6 +62,11 @@ export interface Messages {
     cancel: string;
     deleteProject: (name: string) => string;
     deleteInvestigation: (title: string) => string;
+    deleteInvestigationShort: string;
+    moreActions: (title: string) => string;
+    pinnedSection: string;
+    pinInvestigation: string;
+    unpinInvestigation: string;
     confirmDeleteProject: (name: string) => string;
     confirmDeleteInvestigation: (title: string) => string;
     investigationCount: (n: number) => string;
@@ -72,6 +77,8 @@ export interface Messages {
     archive: string;
     unarchive: string;
     archivedInvestigations: (count: number) => string;
+    updatedWhileArchived: (relative: string) => string;
+    archivedUpdatedCount: (count: number) => string;
     demo: string;
     newInvestigationIn: (project: string) => string;
     expandProject: (name: string) => string;
@@ -79,7 +86,18 @@ export interface Messages {
     breadcrumbOpenSidebar: (project: string, investigation: string) => string;
     breadcrumbShowInSidebar: (project: string, investigation: string) => string;
     copyIds: string;
+    copyAllIds: string;
+    copyInvestigationId: string;
+    copyProjectId: string;
+    copyNodeId: string;
+    copiedAllIds: string;
+    copiedInvestigationId: (id: string) => string;
+    copiedProjectId: (id: string) => string;
+    copiedNodeId: (id: string) => string;
+    nodeMenu: (id: string) => string;
     sortLabel: string;
+    /** The "…" button and menu in the sidebar header that hold sort order, grouping and docking. */
+    viewOptions: string;
     sortOrder: Record<'updated' | 'name' | 'created', string>;
     groupByProject: string;
     lastDagUpdate: (relative: string) => string;
@@ -103,12 +121,19 @@ export interface Messages {
     closeRightPanel: string;
     resizeLeftSidebar: string;
     resizeRightPanel: string;
+    resizeDetailsColumns: string;
     resizePanelHeight: string;
     panelDock: string;
     dock: Record<'right' | 'bottom' | 'top' | 'float', string>;
+    detailsLayout: string;
+    detailsLayouts: Record<'single' | 'split' | 'tabs', string>;
+    /** Why the two-column button is disabled. */
+    detailsLayoutTooNarrow: string;
+    /** Tabs inside the node details in the tabbed layout. */
+    detailsTabs: string;
+    detailsTab: Record<'overview' | 'verification', string>;
     moveFloatingPanel: string;
     pinLeftSidebar: string;
-    unpinLeftSidebar: string;
   };
   settings: {
     open: string;
@@ -143,10 +168,8 @@ export interface Messages {
     codeHighlightLabel: string;
     toggle: Record<'on' | 'off', string>;
   };
-  /** Auto-follow of the most recently updated node, shared by the header and canvas toggles. */
+  /** Auto-follow of the most recently updated node, shared by the canvas toggle and the settings. */
   follow: {
-    /** Short pill label in the header. */
-    label: string;
     /** Stable accessible name; `aria-pressed` carries the on/off state. */
     ariaLabel: string;
     enableTitle: string;
@@ -154,7 +177,6 @@ export interface Messages {
   };
   /** Slow mode: streamed writes are shown one at a time instead of as they arrive. */
   slowMode: {
-    label: string;
     ariaLabel: string;
     enableTitle: string;
     disableTitle: string;
@@ -171,12 +193,24 @@ export interface Messages {
     empty: string;
     recent: string;
     reason: Record<FocusReason, string>;
+    /** Heading of the other investigations waiting on someone, shown above the card. */
+    waiting: string;
+    moreWaiting: (n: number) => string;
   };
   sessions: {
     count: (n: number) => string;
     title: string;
     writes: (n: number) => string;
     lastSeen: (relative: string) => string;
+  };
+  /** Agents in herdr panes working on an investigation. */
+  herdr: {
+    status: Record<HerdrAgentStatus, string>;
+    /** Badge label: the status shown, and how many agents there are when more than one. */
+    badge: (status: string, n: number) => string;
+    /** The agent sits idle while answers or requests wait for it. */
+    stalled: string;
+    unnamed: string;
   };
   stream: {
     toolbar: string;
@@ -260,12 +294,12 @@ export interface Messages {
     tabs: string;
     details: string;
     events: (n: number) => string;
+    /** `n` is the number of memos waiting for an agent. */
+    memos: (n: number) => string;
   };
   inspector: {
     panel: string;
     overview: string;
-    connections: string;
-    evidence: string;
     nodes: string;
     edges: string;
     distribution: string;
@@ -278,9 +312,7 @@ export interface Messages {
     selectHint: string;
     close: string;
     hidden: string;
-    status: string;
     evidenceCounts: string;
-    severity: string;
     source: string;
     updated: string;
     summary: string;
@@ -347,6 +379,10 @@ export interface Messages {
   events: {
     snapshot: (nodes: number, edges: number, version: number) => string;
     updated: string;
+    memoAdded: (memoId: string, firstLine: string) => string;
+    memoResolved: (memoId: string, nodeIds: readonly string[]) => string;
+    memoWithdrawn: (memoId: string) => string;
+    memoDropped: (memoId: string, note: string) => string;
   };
   nodeRef: {
     jumpHint: string;
@@ -381,6 +417,19 @@ export interface Messages {
     save: string;
     emptyHint: string;
   };
+  memo: {
+    sectionTitle: string;
+    pendingTitle: string;
+    label: string;
+    placeholder: string;
+    submit: string;
+    withdraw: string;
+    hint: string;
+    archiveTitle: string;
+    archivedNote: (note: string) => string;
+    archiveEmpty: string;
+    appliedTo: string;
+  };
   agentRequest: {
     bannerTitle: string;
     open: string;
@@ -405,6 +454,9 @@ export interface Messages {
     answeredBadge: string;
     /** Pill for an investigation whose answers the agent has yet to pick up, with the time since the last one. */
     agentTurnFor: (elapsed: string) => string;
+    /** Pill for an open investigation nobody has written to for a while, with no agent at work and nothing asked. */
+    stalledFor: (elapsed: string) => string;
+    stalledSectionTitle: string;
     answeredBannerTitle: string;
     answeredSectionTitle: string;
     answerLabel: string;
@@ -505,6 +557,11 @@ const en: Messages = {
     cancel: 'Cancel',
     deleteProject: (name) => `Delete project “${name}”`,
     deleteInvestigation: (title) => `Delete investigation “${title}”`,
+    deleteInvestigationShort: 'Delete',
+    moreActions: (title) => `Actions for “${title}”`,
+    pinnedSection: 'Pinned',
+    pinInvestigation: 'Pin',
+    unpinInvestigation: 'Unpin',
     confirmDeleteProject: (name) => `Delete project “${name}” and all of its investigations?`,
     confirmDeleteInvestigation: (title) => `Delete investigation “${title}” and its graph?`,
     investigationCount: (n) => `${n}`,
@@ -515,14 +572,26 @@ const en: Messages = {
     archive: 'Archive',
     unarchive: 'Unarchive',
     archivedInvestigations: (count) => `Archived (${count})`,
+    updatedWhileArchived: (relative) => `Updated while archived ${relative}`,
+    archivedUpdatedCount: (count) => `${count} updated while archived`,
     demo: 'Demo',
     newInvestigationIn: (project) => `New investigation in “${project}”`,
     expandProject: (name) => `Expand project “${name}”`,
     collapseProject: (name) => `Collapse project “${name}”`,
     breadcrumbOpenSidebar: (project, investigation) => `${project} / ${investigation} · click to open the project sidebar`,
     breadcrumbShowInSidebar: (project, investigation) => `${project} / ${investigation} · click to show it in the sidebar`,
-    copyIds: 'Copy the project and investigation ids',
+    copyIds: 'Copy project and investigation IDs',
+    copyAllIds: 'Copy IDs',
+    copyInvestigationId: 'Copy investigation ID',
+    copyProjectId: 'Copy project ID',
+    copyNodeId: 'Copy node ID',
+    copiedAllIds: 'Copied IDs',
+    copiedInvestigationId: (id) => `Copied investigation ID (${id})`,
+    copiedProjectId: (id) => `Copied project ID (${id})`,
+    copiedNodeId: (id) => `Copied node ID (${id})`,
+    nodeMenu: (id) => `Actions for ${id}`,
     sortLabel: 'Sort',
+    viewOptions: 'View options',
     sortOrder: { updated: 'Updated', name: 'Name', created: 'Created' },
     groupByProject: 'Group by project',
     lastDagUpdate: (relative) => `Last DAG update ${relative}`,
@@ -530,7 +599,7 @@ const en: Messages = {
   rename: {
     node: 'Rename node',
     project: 'Rename project',
-    investigation: 'Rename investigation',
+    investigation: 'Rename',
     nodeInput: 'Node title',
     projectInput: 'Project name',
     investigationInput: 'Investigation title',
@@ -545,13 +614,18 @@ const en: Messages = {
     openRightPanel: 'Open details panel',
     closeRightPanel: 'Close details panel',
     resizeLeftSidebar: 'Drag to resize the sidebar (double-click to reset)',
-    resizeRightPanel: 'Drag to resize the panel (double-click to reset)',
-    resizePanelHeight: 'Drag to adjust the panel height (double-click to reset)',
+    resizeRightPanel: 'Drag to resize the panel width (double-click to reset)',
+    resizeDetailsColumns: 'Drag to resize the columns (double-click to reset)',
+    resizePanelHeight: 'Drag to resize the panel height (double-click to reset)',
     panelDock: 'Panel position',
     dock: { right: 'Dock to right', bottom: 'Dock to bottom', top: 'Dock to top', float: 'Float panel' },
+    detailsLayout: 'Display layout',
+    detailsLayouts: { single: 'Single-column view', split: 'Two-column view', tabs: 'Tabbed view' },
+    detailsLayoutTooNarrow: 'Two-column view (widen the panel to use it)',
+    detailsTabs: 'Node details tabs',
+    detailsTab: { overview: 'Overview', verification: 'Verification' },
     moveFloatingPanel: 'Drag to move the panel',
     pinLeftSidebar: 'Keep sidebar open',
-    unpinLeftSidebar: 'Unpin sidebar',
   },
   settings: {
     open: 'Settings',
@@ -587,13 +661,11 @@ const en: Messages = {
     toggle: { off: 'Off', on: 'On' },
   },
   follow: {
-    label: 'Follow',
     ariaLabel: 'Auto-follow the latest updated node',
     enableTitle: 'Auto-follow off · click to focus each newly updated node',
     disableTitle: 'Auto-follow on · click to stop following updates',
   },
   slowMode: {
-    label: 'Slow',
     ariaLabel: 'Show streamed writes one at a time',
     enableTitle: 'Slow mode off · click to show incoming writes one at a time',
     disableTitle: 'Slow mode on · click to show every write as it arrives',
@@ -608,12 +680,20 @@ const en: Messages = {
     empty: 'No nodes yet',
     recent: 'Recent events',
     reason: { human: 'Waiting on you', alert: 'Needs a look', milestone: 'Milestone', latest: 'Latest' },
+    waiting: 'Other investigations not moving',
+    moreWaiting: (n) => `${n} more`,
   },
   sessions: {
     count: (n) => `${n} ${n === 1 ? 'session' : 'sessions'}`,
     title: 'Active sessions',
     writes: (n) => `${n} ${n === 1 ? 'write' : 'writes'}`,
     lastSeen: (relative) => `seen ${relative}`,
+  },
+  herdr: {
+    status: { working: 'Working', blocked: 'Needs approval', idle: 'Idle', done: 'Done', unknown: 'Unknown' },
+    badge: (status, n) => (n > 1 ? `Agent: ${status} (${n} agents)` : `Agent: ${status}`),
+    stalled: 'Not picked up: the agent is idle while it has answers to read',
+    unnamed: 'Unnamed agent',
   },
   stream: {
     toolbar: 'Stream and playback',
@@ -703,15 +783,14 @@ const en: Messages = {
     tipsText: 'Click a node to open its details panel, click empty canvas to close it. Card hover previews can be turned on in Settings. Browser back and forward work too.',
   },
   panel: {
-    tabs: 'Side panel',
-    details: 'Details',
+    tabs: 'Details panel tabs',
+    details: 'Inspector',
     events: (n) => `Events (${n})`,
+    memos: (n) => (n > 0 ? `Memos (${n})` : 'Memos'),
   },
   inspector: {
-    panel: 'Node inspector',
+    panel: 'Details panel',
     overview: 'Graph overview',
-    connections: 'Causal connections',
-    evidence: 'Technical evidence',
     nodes: 'Nodes',
     edges: 'Edges',
     distribution: 'Hypothesis status distribution',
@@ -721,17 +800,15 @@ const en: Messages = {
     concludedFrom: 'Concluded from',
     nextActions: 'Next actions',
     proposedFrom: 'Proposed from',
-    selectHint: 'Click any node to see its verification details and connections.',
-    close: 'Close inspector',
+    selectHint: 'Click any node to see its summary, verification details, and related nodes.',
+    close: 'Deselect node',
     hidden: 'Hidden by current filters',
-    status: 'Status',
     evidenceCounts: 'Recorded evidence',
-    severity: 'Severity',
     source: 'Source',
     updated: 'Updated',
     summary: 'Summary',
     references: 'References',
-    referencesEmpty: 'No source links yet. Attach primary docs, dashboards, or PR URLs to ground this node.',
+    referencesEmpty: 'No reference links yet. Attach primary docs, dashboards, or PR URLs to ground this node.',
     openReference: (title) => `Open “${title}” in a new tab`,
     detail: {
       title: 'Verification details',
@@ -806,6 +883,10 @@ const en: Messages = {
   events: {
     snapshot: (nodes, edges, version) => `${nodes} nodes · ${edges} edges · v${version}`,
     updated: 'updated',
+    memoAdded: (memoId, firstLine) => `${memoId} sent · ${firstLine}`,
+    memoResolved: (memoId, nodeIds) => `${memoId} applied to ${nodeIds.join(', ')}`,
+    memoWithdrawn: (memoId) => `${memoId} withdrawn`,
+    memoDropped: (memoId, note) => `${memoId} handled · ${note}`,
   },
   nodeRef: {
     jumpHint: 'Click to jump in graph',
@@ -843,6 +924,19 @@ const en: Messages = {
     save: 'Save',
     emptyHint: 'Write what this investigation is for. Agents read it before planning.',
   },
+  memo: {
+    sectionTitle: 'Memos',
+    pendingTitle: 'Pending memos',
+    label: 'Memo to the agent',
+    placeholder: 'Anything: a hunch, something you noticed, a request. The agent decides where it belongs.',
+    submit: 'Send memo',
+    withdraw: 'Withdraw',
+    hint: 'The agent applies each memo by updating or adding nodes, then moves it to Applied memos below. It also appears in the details of those nodes.',
+    archiveTitle: 'Applied memos',
+    archivedNote: (note) => `Agent: ${note}`,
+    archiveEmpty: 'No applied memos yet.',
+    appliedTo: 'Applied to',
+  },
   agentRequest: {
     bannerTitle: 'Request to the agent',
     open: 'Ask the agent',
@@ -862,10 +956,12 @@ const en: Messages = {
     badge: 'Your turn',
     sectionTitle: 'Waiting on you',
     bannerTitle: 'Waiting on you',
-    count: (n) => `Your turn ${n}`,
+    count: (n) => `Unanswered questions: ${n}`,
     requestedBy: (who) => `Asked by ${who}`,
     answeredBadge: "Agent's turn",
-    agentTurnFor: (elapsed) => `Agent's turn ${elapsed}`,
+    agentTurnFor: (elapsed) => `Waiting on agent (${elapsed})`,
+    stalledFor: (elapsed) => `Stopped (${elapsed})`,
+    stalledSectionTitle: 'Stopped',
     answeredBannerTitle: 'Waiting on agent',
     answeredSectionTitle: 'Waiting on agent',
     answerLabel: 'Your answer',
@@ -951,16 +1047,23 @@ const ja: Messages = {
     cancel: 'キャンセル',
     deleteProject: (name) => `プロジェクト「${name}」を削除`,
     deleteInvestigation: (title) => `調査「${title}」を削除`,
+    deleteInvestigationShort: '削除',
+    moreActions: (title) => `「${title}」の操作`,
+    pinnedSection: 'ピン留め',
+    pinInvestigation: 'ピン留め',
+    unpinInvestigation: 'ピン留めを外す',
     confirmDeleteProject: (name) => `プロジェクト「${name}」とその調査をすべて削除しますか？`,
     confirmDeleteInvestigation: (title) => `調査「${title}」とそのグラフを削除しますか？`,
     investigationCount: (n) => `${n}`,
     nodeCount: (n) => `${n} ノード`,
     noInvestigations: '調査はまだありません。',
     status: { active: '進行中', resolved: '解決済み', archived: 'アーカイブ' },
-    changeStatus: (next) => `「${next}」に変更`,
+    changeStatus: (next) => `${next}にする`,
     archive: 'アーカイブ',
     unarchive: 'アーカイブを解除',
     archivedInvestigations: (count) => `アーカイブ済み (${count})`,
+    updatedWhileArchived: (relative) => `アーカイブ後に更新 ${relative}`,
+    archivedUpdatedCount: (count) => `アーカイブ後に更新された調査 ${count} 件`,
     demo: 'デモ',
     newInvestigationIn: (project) => `「${project}」に調査を追加`,
     expandProject: (name) => `プロジェクト「${name}」を展開`,
@@ -968,7 +1071,17 @@ const ja: Messages = {
     breadcrumbOpenSidebar: (project, investigation) => `${project} / ${investigation} · クリックでサイドバーを開く`,
     breadcrumbShowInSidebar: (project, investigation) => `${project} / ${investigation} · クリックでサイドバー内の位置を表示`,
     copyIds: 'プロジェクトと調査の ID をコピー',
+    copyAllIds: 'ID をコピー',
+    copyInvestigationId: '調査 ID をコピー',
+    copyProjectId: 'プロジェクト ID をコピー',
+    copyNodeId: 'ノード ID をコピー',
+    copiedAllIds: 'ID をコピーしました',
+    copiedInvestigationId: (id) => `調査 ID をコピーしました（${id}）`,
+    copiedProjectId: (id) => `プロジェクト ID をコピーしました（${id}）`,
+    copiedNodeId: (id) => `ノード ID をコピーしました（${id}）`,
+    nodeMenu: (id) => `${id} の操作`,
     sortLabel: '並び替え',
+    viewOptions: '表示の設定',
     sortOrder: { updated: '更新順', name: '名前順', created: '作成順' },
     groupByProject: 'プロジェクトごとにまとめる',
     lastDagUpdate: (relative) => `DAG 最終更新 ${relative}`,
@@ -976,7 +1089,7 @@ const ja: Messages = {
   rename: {
     node: 'タイトルを編集',
     project: 'プロジェクト名を変更',
-    investigation: '調査名を変更',
+    investigation: '名前を変更',
     nodeInput: 'ノードのタイトル',
     projectInput: 'プロジェクト名',
     investigationInput: '調査名',
@@ -991,13 +1104,18 @@ const ja: Messages = {
     openRightPanel: '詳細パネルを開く',
     closeRightPanel: '詳細パネルを閉じる',
     resizeLeftSidebar: 'サイドバー幅をドラッグで調整（ダブルクリックで初期幅）',
-    resizeRightPanel: 'パネル幅をドラッグで調整（ダブルクリックで初期幅）',
+    resizeRightPanel: 'パネルの幅をドラッグで調整（ダブルクリックで初期幅）',
+    resizeDetailsColumns: '列の幅をドラッグで調整（ダブルクリックで初期幅）',
     resizePanelHeight: 'パネルの高さをドラッグで調整（ダブルクリックで初期の高さ）',
     panelDock: 'パネルの位置',
     dock: { right: '右にドッキング', bottom: '下にドッキング', top: '上にドッキング', float: 'フローティング表示' },
+    detailsLayout: '表示レイアウト',
+    detailsLayouts: { single: '1 列表示', split: '2 列表示', tabs: 'タブ表示' },
+    detailsLayoutTooNarrow: '2 列表示はパネルの幅を広げると使えます',
+    detailsTabs: 'ノードの内容のタブ',
+    detailsTab: { overview: '概要', verification: '検証' },
     moveFloatingPanel: 'パネルをドラッグで移動',
     pinLeftSidebar: 'サイドバーを常に表示',
-    unpinLeftSidebar: 'サイドバーの固定表示を解除',
   },
   settings: {
     open: '設定',
@@ -1033,13 +1151,11 @@ const ja: Messages = {
     toggle: { off: 'オフ', on: 'オン' },
   },
   follow: {
-    label: '自動追従',
     ariaLabel: '直近更新ノードを自動追従',
     enableTitle: '自動追従: オフ · クリックすると更新されたノードへ自動でフォーカスします',
     disableTitle: '自動追従: オン · クリックで追従を止めます',
   },
   slowMode: {
-    label: 'スロー',
     ariaLabel: '受信した書き込みを 1 件ずつ反映',
     enableTitle: 'スロー: オフ · クリックすると受信した書き込みを 1 件ずつ反映します',
     disableTitle: 'スロー: オン · クリックで受信と同時に反映します',
@@ -1054,12 +1170,20 @@ const ja: Messages = {
     empty: 'ノードはまだありません',
     recent: '直近のイベント',
     reason: { human: 'あなたの対応待ち', alert: '要確認', milestone: '進展', latest: '最新' },
+    waiting: '進んでいないほかの調査',
+    moreWaiting: (n) => `ほか ${n} 件`,
   },
   sessions: {
     count: (n) => `${n} セッション`,
     title: 'アクティブなセッション',
     writes: (n) => `書き込み ${n} 件`,
     lastSeen: (relative) => `最終更新 ${relative}`,
+  },
+  herdr: {
+    status: { working: '作業中', blocked: '承認待ち', idle: '待機中', done: '完了', unknown: '不明' },
+    badge: (status, n) => (n > 1 ? `エージェント: ${status} (${n} 件)` : `エージェント: ${status}`),
+    stalled: '拾われていない: 読むべき回答があるのにエージェントが止まっている',
+    unnamed: '名前のないエージェント',
   },
   stream: {
     toolbar: 'ストリームと再生操作',
@@ -1149,15 +1273,14 @@ const ja: Messages = {
     tipsText: 'カードをクリックすると詳細パネルが開き、余白をクリックすると閉じます。ホバープレビューは設定からオンにできます。ブラウザの戻る／進むにも対応しています。',
   },
   panel: {
-    tabs: 'サイドパネル',
-    details: '詳細',
+    tabs: '詳細パネルのタブ',
+    details: 'インスペクタ',
     events: (n) => `イベント (${n})`,
+    memos: (n) => (n > 0 ? `メモ (${n})` : 'メモ'),
   },
   inspector: {
-    panel: 'ノード詳細インスペクタ',
+    panel: '詳細パネル',
     overview: 'グラフ概要',
-    connections: '因果関係',
-    evidence: '技術的根拠',
     nodes: 'ノード',
     edges: 'エッジ',
     distribution: '仮説ステータスの内訳',
@@ -1167,12 +1290,10 @@ const ja: Messages = {
     concludedFrom: '根拠となる仮説',
     nextActions: 'ネクストアクション',
     proposedFrom: '提案元',
-    selectHint: 'ノードをクリックすると、検証サマリーや検証詳細、接続を確認できます。',
-    close: 'インスペクタを閉じる',
+    selectHint: 'ノードをクリックすると、検証サマリーや検証詳細、関連ノードを確認できます。',
+    close: 'ノードの選択を解除',
     hidden: '現在のフィルタで非表示中',
-    status: 'ステータス',
     evidenceCounts: '記録された証拠',
-    severity: '重要度',
     source: '取得元',
     updated: '更新日時',
     summary: '検証サマリー',
@@ -1252,6 +1373,10 @@ const ja: Messages = {
   events: {
     snapshot: (nodes, edges, version) => `${nodes} ノード · ${edges} エッジ · v${version}`,
     updated: '更新',
+    memoAdded: (memoId, firstLine) => `${memoId} を送信 · ${firstLine}`,
+    memoResolved: (memoId, nodeIds) => `${memoId} を ${nodeIds.join('、')} に反映`,
+    memoWithdrawn: (memoId) => `${memoId} を取り下げ`,
+    memoDropped: (memoId, note) => `${memoId} を処理 · ${note}`,
   },
   nodeRef: {
     jumpHint: 'クリックでグラフへ移動',
@@ -1289,6 +1414,19 @@ const ja: Messages = {
     save: '保存',
     emptyHint: 'この調査で達成したいことを書きます。エージェントは計画の前にこれを読みます。',
   },
+  memo: {
+    sectionTitle: 'メモ',
+    pendingTitle: '処理待ちのメモ',
+    label: 'エージェントへのメモ',
+    placeholder: '思いつき、気づいたこと、頼みたいことなど何でも。どこに反映するかはエージェントが決めます。',
+    submit: 'メモを送る',
+    withdraw: '取り下げる',
+    hint: 'エージェントがメモをもとにノードを更新・追加すると、下の「反映済みメモ」に移ります。反映先のノードの詳細にも残ります。',
+    archiveTitle: '反映済みメモ',
+    archivedNote: (note) => `エージェント: ${note}`,
+    archiveEmpty: 'まだ反映されたメモはありません。',
+    appliedTo: '反映先',
+  },
   agentRequest: {
     bannerTitle: 'エージェントへの依頼',
     open: 'エージェントに依頼',
@@ -1306,14 +1444,16 @@ const ja: Messages = {
   },
   awaitingHuman: {
     badge: '要対応',
-    sectionTitle: 'あなたの対応待ち',
+    sectionTitle: '要対応',
     bannerTitle: 'あなたの対応待ち',
-    count: (n) => `要対応 ${n}`,
+    count: (n) => `未回答の質問: ${n}件`,
     requestedBy: (who) => `依頼元: ${who}`,
     answeredBadge: 'エージェント待ち',
-    agentTurnFor: (elapsed) => `エージェント待ち ${elapsed}`,
+    agentTurnFor: (elapsed) => `エージェント待ち (${elapsed})`,
+    stalledFor: (elapsed) => `停止 (${elapsed})`,
+    stalledSectionTitle: '止まっている調査',
     answeredBannerTitle: 'エージェントの処理待ち',
-    answeredSectionTitle: 'エージェントの処理待ち',
+    answeredSectionTitle: 'エージェント待ち',
     answerLabel: 'あなたの回答',
     noOption: 'テキストで回答',
     answerPlaceholder: '回答や理由 (Markdown、省略可)',

@@ -43,6 +43,7 @@ import { readNodeFromSearch, withNodeInUrl } from './sse/workspaceTarget.ts';
 import { ThemeToggle } from './theme/ThemeContext.tsx';
 import { usePanelLayout } from './layout/usePanelLayout.ts';
 import { PipHud } from './pip/PipHud.tsx';
+import { ToastHost } from './components/CopyIdsMenu.tsx';
 import { usePipWindow } from './pip/usePipWindow.ts';
 import {
   applyFontFamily,
@@ -122,6 +123,8 @@ function Workbench() {
     updateObjective,
     requestAgent,
     resolveAgent,
+    addMemo,
+    withdrawMemo,
   } = useGraphStream(streamTarget, slowMode, slowModeStepMs);
   const requests = useRequestHistory(streamTarget, stream.lastSeq);
 
@@ -447,12 +450,6 @@ function Workbench() {
           error={error}
           version={graph.version}
           lastSeq={stream.lastSeq}
-          followLatest={followLatest}
-          onFollowLatestChange={setFollowLatest}
-          slowMode={slowMode}
-          onSlowModeChange={setSlowMode}
-          backlog={backlog}
-          onFlushBacklog={flushBacklog}
         />
         {investigation && <SessionPresence sessions={investigation.activeSessions} />}
         <span className="header-sep" aria-hidden />
@@ -525,7 +522,12 @@ function Workbench() {
               canvasHoverPreview={canvasHoverPreview}
               followLatest={followLatest}
               onFollowLatestChange={setFollowLatest}
+              slowMode={slowMode}
+              onSlowModeChange={setSlowMode}
+              backlog={backlog}
+              onFlushBacklog={flushBacklog}
               changeMarks={changeMarks}
+              copyScope={streamTarget}
             />
             <FilterBar
               filter={filter}
@@ -559,6 +561,8 @@ function Workbench() {
             onUpdateObjective={updateObjective}
             onRequestAgent={requestAgent}
             onResolveAgent={resolveAgent}
+            onAddMemo={addMemo}
+            onWithdrawMemo={withdrawMemo}
             tab={panelTab}
             onTabChange={setPanelTab}
             stream={{ events: stream.recentEvents, received, ignored, version: graph.version, lastSeq: stream.lastSeq }}
@@ -575,6 +579,13 @@ function Workbench() {
             floatRect={panels.floatRect}
             onFloatRectChange={panels.setFloatRect}
             requests={requests}
+            detailsSplit={panels.detailsSplit}
+            onDetailsSplitChange={panels.setDetailsSplit}
+            onResetDetailsSplit={panels.resetDetailsSplit}
+            detailsLayout={panels.detailsLayout}
+            onDetailsLayoutChange={panels.setDetailsLayout}
+            detailsTab={panels.detailsTab}
+            onDetailsTabChange={panels.setDetailsTab}
             {...(investigation
               ? {
                   investigationTitle: content(investigation.title),
@@ -598,6 +609,9 @@ function Workbench() {
           connection={connection}
           sessionCount={investigation ? investigation.activeSessions.length : 0}
           onJump={jumpToNode}
+          projects={workspaces.snapshot?.projects ?? []}
+          target={workspaces.target}
+          onSelect={workspaces.actions.select}
         />
       )}
 
@@ -620,6 +634,7 @@ function Workbench() {
           onClose={closeSettings}
         />
       )}
+      <ToastHost />
     </div>
   );
 }

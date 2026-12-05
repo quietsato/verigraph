@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { ScenarioController } from '../src/agent/scenarioRunner.ts';
 import type { MutationOptions } from '../src/domain/graphStore.ts';
@@ -25,11 +26,12 @@ import {
   type AssetStore,
 } from './assetStore.ts';
 import { GRAPH_API_PREFIX, createGraphApi, isGraphApiPath } from './graphApi.ts';
-import { describeGraphError, objectSchema, validateInput, type GraphContext, type JsonSchema } from './graphOperations.ts';
+import { describeGraphError, objectSchema, str, validateInput, type GraphContext } from './graphOperations.ts';
 import { HttpError, isLocalOrigin, readActor, readBodyBuffer, readJsonObject, sendJson } from './http.ts';
 import { CLAUDE_TOOL_USE_PATH, createClaudeToolUseHandler, createClaudeToolUses } from './clientResume.ts';
-import { MCP_PATH, createMcpHandler, type McpHandler } from './mcpHandler.ts';
+import { MCP_PATH, createMcpHandler, sendMcpForbidden, type McpHandler } from './mcpHandler.ts';
 import type { EventLog } from './eventLog.ts';
+import type { AgentsListener, HerdrWatcher } from './herdrAgents.ts';
 import type { WorkspacePersistence } from './persistence.ts';
 import { SSE_HEADERS, type SseBroker, type SseBrokerOptions } from './sseBroker.ts';
 import { WorkspaceRegistry, type InvestigationRuntime } from './workspaceRegistry.ts';
@@ -70,6 +72,11 @@ export interface ScenarioServerOptions {
   assets?: AssetStore;
   /** Interval between workspace stream keep-alive comments. */
   workspaceHeartbeatMs?: number;
+  /**
+   * Creates the watcher that reads herdr's agents while a browser follows the
+   * workspace stream. Absent by default, so tests never run `herdr`.
+   */
+  watchHerdr?: (onAgents: AgentsListener) => HerdrWatcher;
   log?: (message: string) => void;
 }
 
@@ -132,14 +139,14 @@ const DEFAULT_SCENARIO_ROUTES: Record<string, ScenarioAction> = {
   [API_PATHS.reset]: 'reset',
 };
 
-const text = (description: string): JsonSchema => ({ type: 'string', description, minLength: 1 });
+const text = (description: string) => str(description, 1);
 
 const CREATE_PROJECT_SCHEMA = objectSchema(
-  { id: text('Project id'), name: text('Project name'), description: { type: 'string', description: 'Description' } },
+  { id: text('Project id'), name: text('Project name'), description: z.string().describe('Description') },
   ['name'],
 );
 const UPDATE_PROJECT_SCHEMA = objectSchema(
-  { name: text('Project name'), description: { type: 'string', description: 'Description' } },
+  { name: text('Project name'), description: z.string().describe('Description') },
   [],
   { minProperties: 1 },
 );
@@ -147,14 +154,14 @@ const CREATE_INVESTIGATION_SCHEMA = objectSchema(
   {
     id: text('Investigation id'),
     title: text('Investigation title'),
-    seedDemo: { type: 'boolean' },
-    createProjectIfMissing: { type: 'boolean' },
+    seedDemo: z.boolean(),
+    createProjectIfMissing: z.boolean(),
     projectName: text('Name for a project created on the fly'),
   },
   ['title'],
 );
 const UPDATE_INVESTIGATION_SCHEMA = objectSchema(
-  { title: text('Investigation title'), status: { type: 'string', enum: ['active', 'resolved', 'archived'] } },
+  { title: text('Investigation title'), status: z.enum(['active', 'resolved', 'archived']) },
   [],
   { minProperties: 1 },
 );
@@ -342,6 +349,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   // ── Workspace meta stream ─────────────────────────────────────────────
 
   const workspaceClients = new Set<ServerResponse>();
+  const herdr = options.watchHerdr?.((agents) => registry.setHerdrAgents(agents));
   let workspaceHeartbeat: ReturnType<typeof setInterval> | null = null;
   let unsubscribeWorkspace: (() => void) | null = null;
   let disposed = false;
@@ -350,6 +358,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     `event: ${WORKSPACE_SSE_EVENT}\ndata: ${JSON.stringify(snapshot)}\n\n`;
 
   const stopWorkspaceFeed = (): void => {
+    herdr?.stop();
     if (workspaceHeartbeat) clearInterval(workspaceHeartbeat);
     workspaceHeartbeat = null;
     unsubscribeWorkspace?.();
@@ -380,6 +389,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     req.socket.setNoDelay?.(true);
     res.write(`retry: 1500\n\n${workspaceFrame(registry.listProjects())}`);
     workspaceClients.add(res);
+    herdr?.start();
     if (!unsubscribeWorkspace) {
       unsubscribeWorkspace = registry.subscribeWorkspaceChanges((snapshot) => {
         pruneTimers();
@@ -409,10 +419,6 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     sendApiError(res, 405, 'METHOD_NOT_ALLOWED', `Method ${req.method ?? '?'} not allowed`, { Allow: allowed.join(', ') });
 
   const handleWorkspaceRequest = async (req: IncomingMessage, res: ServerResponse, pathname: string): Promise<void> => {
-    if (!isLocalOrigin(req)) {
-      sendApiError(res, 403, 'FORBIDDEN_ORIGIN', 'Cross-origin requests are not allowed');
-      return;
-    }
     const hit = WORKSPACE_ROUTES.map((route) => ({ route, match: route.pattern.exec(pathname) })).find((m) => m.match);
     if (!hit) {
       sendApiError(res, 404, 'NOT_FOUND', `No workspace API route for ${pathname}`);
@@ -515,7 +521,6 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   // ── Assets ────────────────────────────────────────────────────────────
 
   const handleAssetUpload = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
-    if (!isLocalOrigin(req)) return sendApiError(res, 403, 'FORBIDDEN_ORIGIN', 'Cross-origin requests are not allowed');
     if (req.method !== 'POST') return methodNotAllowed(res, req, ['POST']);
     try {
       const contentType = req.headers['content-type'] ?? '';
@@ -603,10 +608,6 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   };
 
   const handleWorkspaceEvents = (req: IncomingMessage, res: ServerResponse): void => {
-    if (!isLocalOrigin(req)) {
-      sendApiError(res, 403, 'FORBIDDEN_ORIGIN', 'Cross-origin requests are not allowed');
-      return;
-    }
     if (req.method !== 'GET') {
       methodNotAllowed(res, req, ['GET']);
       return;
@@ -634,6 +635,12 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     const handler = route(pathname);
     if (!handler) {
       next();
+      return;
+    }
+    // One check for every API route, so a new route cannot forget it. MCP clients expect a JSON-RPC error body.
+    if (!isLocalOrigin(req)) {
+      if (pathname === MCP_PATH) sendMcpForbidden(res);
+      else sendApiError(res, 403, 'FORBIDDEN_ORIGIN', 'Cross-origin requests are not allowed');
       return;
     }
     Promise.resolve()

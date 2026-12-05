@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { FileAssetStore } from './assetStore.ts';
 import { FileEventLog } from './eventLog.ts';
 import { FileWorkspacePersistence, resolveDataDir } from './persistence.ts';
+import { createHerdrWatcher } from './herdrAgents.ts';
 import { hasLocalHost, isLocalHostname } from './http.ts';
 import { createScenarioServer } from './scenarioServer.ts';
 
@@ -34,7 +35,6 @@ const readServerFile = (): { url?: string } => {
 // One server per data dir, or the two would overwrite each other's state.json.
 // SQLite's exclusive lock is an OS file lock: the kernel releases it when this
 // process dies, however it dies, so there is no stale lock to clean up.
-// Kept in a module-level binding so the connection, and with it the lock, is never collected.
 const lock = new DatabaseSync(path.join(dataDir, 'server.lock'), { timeout: 0 });
 try {
   lock.exec('PRAGMA locking_mode = EXCLUSIVE; BEGIN EXCLUSIVE;');
@@ -42,11 +42,21 @@ try {
   log(`another Verigraph server already uses ${dataDir}: ${readServerFile().url ?? 'URL unknown'}`);
   process.exit(1);
 }
+// A module-level binding alone does not keep the connection alive: once nothing reads it, the
+// garbage collector closes it and releases the lock. This listener holds it until the process exits.
+process.on('exit', () => lock.close());
 
 const persistence = new FileWorkspacePersistence({ log });
 const assets = new FileAssetStore({ dir: path.join(dataDir, 'assets') });
 const eventLog = new FileEventLog({ dir: path.join(dataDir, 'events'), log });
-const runtime = createScenarioServer({ persistence, eventLog, assets, log });
+const runtime = createScenarioServer({
+  persistence,
+  eventLog,
+  assets,
+  log,
+  // Without herdr installed the watcher stops after its first try.
+  watchHerdr: (onAgents) => createHerdrWatcher({ onAgents, log }),
+});
 
 const distDir = fileURLToPath(new URL('../dist/', import.meta.url));
 const CONTENT_TYPES: Record<string, string> = {

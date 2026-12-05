@@ -88,7 +88,7 @@ describe('GraphStore', () => {
     });
 
     const snapshot = events[7];
-    expect(snapshot?.type === 'snapshot' && snapshot.payload.graph).toEqual({ nodes: {}, edges: {}, version: 8 });
+    expect(snapshot?.type === 'snapshot' && snapshot.payload.graph).toEqual({ nodes: {}, edges: {}, memos: {}, version: 8 });
   });
 
   it('rejects a cyclic edge without changing state or emitting events', () => {
