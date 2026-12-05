@@ -88,7 +88,7 @@ import {
   type PanelDock,
 } from '../layout/panelPrefs.ts';
 import { VerificationDetailSection } from './VerificationDetailSection.tsx';
-import { hasVerificationDetail, verificationDetailText } from './verificationDetail.ts';
+import { hasVerificationDetail, verificationDetailText } from '../domain/verificationDetail.ts';
 
 export type SidePanelTab = 'details' | 'events' | 'memos';
 
