@@ -3776,7 +3776,7 @@ a.ref-card:focus-visible .ref-card-external {
   cursor: default;
 }
 
-.objective-hint {
+.submit-hint {
   font-size: 0.75rem;
   color: var(--text-3);
 }

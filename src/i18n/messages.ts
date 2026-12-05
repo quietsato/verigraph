@@ -22,6 +22,8 @@ export interface Messages {
   kind: Record<NodeKind, string>;
   /** Kind label for a hypothesis framed as an adverse risk (`risk: true`). */
   riskLabel: string;
+  /** Keyboard chord that submits a form. */
+  submitHint: string;
   kindPlural: Record<NodeKind, string>;
   status: Record<HypothesisStatus, string>;
   actionStatus: Record<NextActionStatus, string>;
@@ -379,7 +381,6 @@ export interface Messages {
     cancel: string;
     create: string;
     save: string;
-    submitHint: string;
     emptyHint: string;
   };
   awaitingHuman: {
@@ -414,6 +415,7 @@ const en: Messages = {
   },
   kind: { objective: 'Objective', symptom: 'Symptom', hypothesis: 'Hypothesis', evidence: 'Evidence', conclusion: 'Conclusion', next_action: 'Next action' },
   riskLabel: 'RISK',
+  submitHint: '⌘/Ctrl + Enter',
   kindPlural: {
     objective: 'Objectives',
     symptom: 'Symptoms',
@@ -820,7 +822,6 @@ const en: Messages = {
     cancel: 'Cancel',
     create: 'Add',
     save: 'Save',
-    submitHint: '⌘/Ctrl + Enter',
     emptyHint: 'Write what this investigation is for. Agents read it before planning.',
   },
   awaitingHuman: {
@@ -855,6 +856,7 @@ const ja: Messages = {
   },
   kind: { objective: '目的', symptom: '事象', hypothesis: '仮説', evidence: '証拠', conclusion: '結論', next_action: 'ネクストアクション' },
   riskLabel: 'RISK',
+  submitHint: '⌘/Ctrl + Enter',
   kindPlural: { objective: '目的', symptom: '事象', hypothesis: '仮説', evidence: '証拠', conclusion: '結論', next_action: 'ネクストアクション' },
   status: {
     pending: '未検証',
@@ -1247,7 +1249,6 @@ const ja: Messages = {
     cancel: '取り消し',
     create: '追加',
     save: '保存',
-    submitHint: '⌘/Ctrl + Enter',
     emptyHint: 'この調査で達成したいことを書きます。エージェントは計画の前にこれを読みます。',
   },
   awaitingHuman: {
