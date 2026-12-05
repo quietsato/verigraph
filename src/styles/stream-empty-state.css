@@ -1,0 +1,65 @@
+/* ── Stream empty state ─────────────────────────────────────────────────── */
+
+.stream-empty {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  pointer-events: none;
+}
+
+.stream-empty-card {
+  max-width: 520px;
+  padding: 22px 24px 20px;
+  text-align: center;
+  background: color-mix(in srgb, var(--bg-panel) 92%, transparent);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-modal);
+  backdrop-filter: blur(6px);
+  pointer-events: auto;
+}
+
+.stream-empty-eyebrow {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.78125rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--text-3);
+}
+
+.stream-empty-title {
+  margin: 8px 0 0;
+  font-size: 1.125rem;
+  font-weight: 650;
+  color: var(--text-0);
+  letter-spacing: -0.01em;
+}
+
+.stream-empty-hint {
+  margin: 6px 0 0;
+  color: var(--text-2);
+}
+
+.stream-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 16px;
+}
+
+.stream-empty-note {
+  margin: 12px 0 0;
+  font-size: 0.84375rem;
+  color: var(--text-3);
+}
+
+.stream-empty-note code {
+  font-size: 0.8125rem;
+  color: var(--text-1);
+}

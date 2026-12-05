@@ -1,0 +1,177 @@
+/* ── Node preview popover ───────────────────────────────────────────────── */
+
+.node-preview {
+  --sev-color: var(--line-strong);
+  position: fixed;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 340px;
+  max-width: calc(100vw - 16px);
+  /* Normal summaries show in full; only an unusually long one scrolls. */
+  max-height: min(65vh, 520px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 11px 13px;
+  font-size: 0.875rem;
+  color: var(--text-1);
+  background: var(--bg-raised);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-pop);
+  /* The cursor can move onto the preview to select and copy its text. */
+  pointer-events: auto;
+  user-select: text;
+  cursor: auto;
+  animation: preview-in 120ms ease-out;
+}
+
+.node-preview > * {
+  flex: none;
+}
+
+.node-preview.kind-symptom {
+  border-left: 3px solid var(--sev-color);
+}
+
+.node-preview.kind-symptom.severity-low,
+.node-preview.kind-symptom.severity-medium {
+  --sev-color: var(--rail-quiet);
+}
+
+.node-preview.kind-evidence {
+  background: var(--bg-recessed);
+}
+
+.node-preview.kind-conclusion {
+  border-color: color-mix(in srgb, var(--sig-emerald) 50%, transparent);
+  border-left: 3px solid var(--sig-emerald);
+}
+
+.node-preview.kind-conclusion .kind-label,
+.inspector-details.kind-conclusion .kind-label {
+  color: var(--sig-emerald-text);
+}
+
+.node-preview.kind-conclusion.polarity-negative {
+  border-color: color-mix(in srgb, var(--sig-rose) 50%, transparent);
+  border-left: 3px solid var(--sig-rose);
+}
+
+.node-preview.kind-conclusion.polarity-negative .kind-label,
+.inspector-details.kind-conclusion.polarity-negative .kind-label {
+  color: var(--sig-rose-text);
+}
+
+.node-preview.kind-next_action {
+  border-color: color-mix(in srgb, var(--sig-violet) 50%, transparent);
+  border-left: 3px solid var(--sig-violet);
+}
+
+.node-preview.kind-next_action .kind-label,
+.inspector-details.kind-next_action .kind-label {
+  color: var(--sig-violet-text);
+}
+
+.node-preview.kind-hypothesis.status-validated {
+  border-color: color-mix(in srgb, var(--sig-emerald) 55%, transparent);
+}
+
+.node-preview.kind-hypothesis.is-risk .kind-label,
+.inspector-details.kind-hypothesis.is-risk .kind-label {
+  color: color-mix(in srgb, var(--sig-rose-text) 72%, var(--text-2));
+}
+
+.node-preview.kind-hypothesis.is-risk.status-validated {
+  border-color: color-mix(in srgb, var(--sig-rose) 55%, transparent);
+  border-left: 3px solid var(--sig-rose);
+}
+
+.node-preview.kind-hypothesis.is-risk.status-validated .kind-label,
+.inspector-details.kind-hypothesis.is-risk.status-validated .kind-label {
+  color: var(--sig-rose-text);
+}
+
+.node-preview.kind-hypothesis.status-investigating {
+  border-color: color-mix(in srgb, var(--sig-sky) 50%, transparent);
+}
+
+@keyframes preview-in {
+  from { opacity: 0; transform: translateY(2px); }
+}
+
+.node-preview-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.node-preview-id {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.node-preview-title {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--text-0);
+}
+
+.node-preview.status-invalidated .node-preview-title,
+.node-preview.action-status-obsolete .node-preview-title {
+  color: var(--text-2);
+  text-decoration: line-through;
+}
+
+.node-preview-source {
+  align-self: flex-start;
+  max-width: 100%;
+}
+
+.node-preview-summary {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  color: var(--text-1);
+}
+
+.node-preview-hidden {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--text-2);
+}
+
+.node-preview-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 7px;
+  font-family: var(--font-mono);
+  font-size: 0.78125rem;
+  color: var(--text-3);
+  border-top: 1px solid var(--line);
+}
+
+.node-preview-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-sans);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

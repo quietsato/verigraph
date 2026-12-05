@@ -1,10 +1,10 @@
 import type { CSSProperties } from 'react';
-import type { GraphEvent } from '../domain/events';
-import { useI18n } from '../i18n/I18nContext';
-import { actorLabel } from '../graph/filter';
-import { formatEventTime, summarizeEvent } from './eventSummary';
-import { EVENT_TYPE_META } from './presentation';
-import { RichNodeText } from './RichNodeText';
+import type { GraphEvent } from '../domain/events.ts';
+import { useI18n } from '../i18n/I18nContext.tsx';
+import { actorLabel } from '../graph/filter.ts';
+import { formatEventTime, summarizeEvent } from './eventSummary.ts';
+import { EVENT_TYPE_META } from './presentation.ts';
+import { RichNodeText } from './RichNodeText.tsx';
 
 interface EventLogProps {
   /** Newest first. */

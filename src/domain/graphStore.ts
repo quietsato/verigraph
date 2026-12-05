@@ -7,14 +7,14 @@ import {
   getDownstreamNodeIds,
   validateActor,
   validateNode,
-} from './dagValidator';
+} from './dagValidator.ts';
 import type {
   GraphEvent,
   GraphEventListener,
   GraphEventPayloadMap,
   GraphEventType,
   SnapshotEvent,
-} from './events';
+} from './events.ts';
 import {
   HYPOTHESIS_STATUSES,
   isEvidentialRelation,
@@ -24,6 +24,7 @@ import {
   type GraphNode,
   type HypothesisGraph,
   type HypothesisNode,
+  type HumanResponseOutcome,
   type HypothesisStatus,
   type NextActionStatus,
   type NodeKind,
@@ -31,8 +32,8 @@ import {
   type Severity,
   type StaleReason,
   type Timestamp,
-} from './types';
-import type { ActorMeta } from './workspace';
+} from './types.ts';
+import type { ActorMeta } from './workspace.ts';
 
 /**
  * In-memory owner of the Hypothesis DAG.
@@ -76,12 +77,17 @@ export interface NodePatch {
   polarity?: ConclusionPolarity;
   /** Next action only (hypotheses change status via `changeHypothesisStatus`). */
   status?: NextActionStatus;
+  /** Objective only: when the objective counts as met. */
+  doneWhen?: string;
+  /** Objective only: replaces the whole list; `[]` clears it. */
+  constraints?: readonly string[];
   /** Replaces the whole reference list; `[]` clears it. */
   references?: readonly NodeReference[];
 }
 
 const COMMON_PATCH_KEYS = ['title', 'summary', 'detail', 'references'] as const;
 const PATCH_KEYS_BY_KIND: Record<NodeKind, ReadonlySet<string>> = {
+  objective: new Set([...COMMON_PATCH_KEYS, 'doneWhen', 'constraints']),
   symptom: new Set([...COMMON_PATCH_KEYS, 'severity', 'source']),
   hypothesis: new Set([...COMMON_PATCH_KEYS, 'risk']),
   evidence: new Set([...COMMON_PATCH_KEYS, 'source']),
@@ -105,7 +111,25 @@ export type GraphMutation =
   | ({ type: 'changeHypothesisStatus'; hypothesisId: string } & HypothesisStatusChange)
   | { type: 'addEdge'; edge: GraphEdge }
   | { type: 'removeEdge'; edgeId: string }
-  | { type: 'clearStale'; nodeId: string };
+  | { type: 'clearStale'; nodeId: string }
+  | { type: 'requestHuman'; nodeId: string; ask: string; options?: readonly string[] }
+  | { type: 'respondHuman'; nodeId: string; answer: HumanAnswer }
+  | { type: 'resolveHuman'; nodeId: string };
+
+/** What the human sends back; the store stamps `respondedAt` / `respondedBy`. */
+export interface HumanAnswer {
+  outcome: HumanResponseOutcome;
+  text?: string;
+  option?: string;
+}
+
+/** An objective as the user writes it in the UI. Empty strings and `[]` clear a field on edit. */
+export interface ObjectiveDraft {
+  title: string;
+  summary: string;
+  doneWhen: string;
+  constraints: string[];
+}
 
 export interface GraphStoreOptions {
   /** Graph restored by `reset()` without arguments. Defaults to an empty graph. */
@@ -296,6 +320,37 @@ export class GraphStore {
    */
   clearNodeStale(nodeId: string, options: MutationOptions = {}): GraphNode | null {
     const events = this.commit([{ type: 'clearStale', nodeId }], options);
+    return events.length > 0 ? this.#graph.nodes[nodeId]! : null;
+  }
+
+  /**
+   * Marks `nodeId` as waiting for a human to do `ask`, replacing any earlier
+   * request. Like `stale`, this is a flag next to the content: it leaves
+   * `status`, `updatedAt` / `updatedBy` and everything downstream alone.
+   */
+  requestHuman(nodeId: string, ask: string, choices?: readonly string[], options: MutationOptions = {}): GraphNode {
+    this.commit([{ type: 'requestHuman', nodeId, ask, ...(choices !== undefined ? { options: choices } : {}) }], options);
+    return this.#graph.nodes[nodeId]!;
+  }
+
+  /**
+   * Records the human's answer to the open request on `nodeId`, handing the
+   * turn back to the agent. The flag stays until the agent resolves it, so
+   * any later session can still read the answer. Answering again replaces
+   * the earlier answer. Fails with `NOT_AWAITING_HUMAN` when nothing was asked.
+   */
+  respondHuman(nodeId: string, answer: HumanAnswer, options: MutationOptions = {}): GraphNode {
+    this.commit([{ type: 'respondHuman', nodeId, answer }], options);
+    return this.#graph.nodes[nodeId]!;
+  }
+
+  /**
+   * Records that the human did what `nodeId` was waiting for: removes its
+   * `awaitingHuman` flag. Returns the updated node, or null (emitting
+   * nothing) when the node was not waiting.
+   */
+  resolveHuman(nodeId: string, options: MutationOptions = {}): GraphNode | null {
+    const events = this.commit([{ type: 'resolveHuman', nodeId }], options);
     return events.length > 0 ? this.#graph.nodes[nodeId]! : null;
   }
 
@@ -610,6 +665,53 @@ function applyMutation(
       const current = requireNode(draft, mutation.nodeId);
       if (current.stale === undefined) return [];
       const node = Object.freeze(withoutStale(current));
+      draft.nodes[node.id] = node;
+      draft.version += 1;
+      return [{ type: 'node_updated', payload: { nodeId: node.id, patch: {}, node }, version: draft.version }];
+    }
+
+    case 'requestHuman': {
+      const current = requireNode(draft, mutation.nodeId);
+      // A new request starts over: any earlier answer belonged to the previous ask.
+      const awaitingHuman = Object.freeze({
+        ask: mutation.ask,
+        ...(mutation.options !== undefined ? { options: Object.freeze([...mutation.options]) } : {}),
+        requestedAt: timestamp,
+        ...(actor ? { requestedBy: actor } : {}),
+      });
+      const node = Object.freeze({ ...current, awaitingHuman });
+      assertNodeFields(node);
+      draft.nodes[node.id] = node;
+      draft.version += 1;
+      return [{ type: 'node_updated', payload: { nodeId: node.id, patch: { awaitingHuman }, node }, version: draft.version }];
+    }
+
+    case 'respondHuman': {
+      const current = requireNode(draft, mutation.nodeId);
+      if (current.awaitingHuman === undefined) {
+        throw new DagValidationError('NOT_AWAITING_HUMAN', `${current.id} is not waiting on a human`, { nodeId: current.id });
+      }
+      const { outcome, text, option } = mutation.answer;
+      const response = Object.freeze({
+        outcome,
+        ...(text !== undefined && text.trim().length > 0 ? { text } : {}),
+        ...(option !== undefined ? { option } : {}),
+        respondedAt: timestamp,
+        ...(actor ? { respondedBy: actor } : {}),
+      });
+      const awaitingHuman = Object.freeze({ ...current.awaitingHuman, response });
+      const node = Object.freeze({ ...current, awaitingHuman });
+      assertNodeFields(node);
+      draft.nodes[node.id] = node;
+      draft.version += 1;
+      return [{ type: 'node_updated', payload: { nodeId: node.id, patch: { awaitingHuman }, node }, version: draft.version }];
+    }
+
+    case 'resolveHuman': {
+      const current = requireNode(draft, mutation.nodeId);
+      if (current.awaitingHuman === undefined) return [];
+      const { awaitingHuman: _resolved, ...rest } = current;
+      const node = Object.freeze(rest as GraphNode);
       draft.nodes[node.id] = node;
       draft.version += 1;
       return [{ type: 'node_updated', payload: { nodeId: node.id, patch: {}, node }, version: draft.version }];

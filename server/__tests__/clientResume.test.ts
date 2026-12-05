@@ -1,9 +1,9 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { GraphNode } from '../../src/domain/types';
-import { createScenarioServer } from '../scenarioServer';
-import { listen } from './sseTestClient';
+import type { GraphNode } from '../../src/domain/types.ts';
+import { createScenarioServer } from '../scenarioServer.ts';
+import { listen } from './sseTestClient.ts';
 
 const HOOK = fileURLToPath(new URL('../../scripts/verigraph-claude-hook.mjs', import.meta.url));
 

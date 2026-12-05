@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
 import {
   Check,
   ChevronDown,
@@ -7,8 +7,16 @@ import {
   Link2,
   MousePointerClick,
   Network,
+  AppWindow,
+  PanelBottom,
+  PanelBottomClose,
+  PanelRight,
   PanelRightClose,
+  PanelTop,
+  PanelTopClose,
   FlaskConical,
+  Hand,
+  MessageSquareReply,
   Pencil,
   RefreshCw,
   Target,
@@ -17,6 +25,10 @@ import {
 import {
   HYPOTHESIS_STATUSES,
   NODE_KINDS,
+  type AwaitingHumanInfo,
+  type HumanResponse,
+  isAwaitingHuman,
+  isHumanAnswered,
   isConclusion,
   isNegativeConclusion,
   isNextAction,
@@ -32,18 +44,21 @@ import {
   type HypothesisStatus,
   type NextActionNode,
   type NodeStaleInfo,
+  type ObjectiveNode,
   type SymptomNode,
-} from '../domain/types';
-import type { GraphEvent } from '../domain/events';
-import { resumeCommand, type ActorMeta } from '../domain/workspace';
-import { actorLabel, computeEvidenceCounts, evidenceCountsOf, type EvidenceCounts, type GraphStats } from '../graph/filter';
-import { ActionStatusBadge, EvidenceCountPills, SeverityBadge, StatusBadge } from './DagNode';
-import { EventLog } from './EventLog';
-import { InlineRenameForm } from './InlineRenameForm';
-import { useI18n } from '../i18n/I18nContext';
-import { useNodeRefs } from './NodeRefContext';
-import { useNodePreview } from './NodePreviewPopover';
-import { NodeRefTag } from './NodeRefTag';
+} from '../domain/types.ts';
+import type { GraphEvent } from '../domain/events.ts';
+import { resumeCommand, type ActorMeta } from '../domain/workspace.ts';
+import { actorLabel, computeEvidenceCounts, evidenceCountsOf, type EvidenceCounts, type GraphStats } from '../graph/filter.ts';
+import { ActionStatusBadge, AwaitingHumanPill, EvidenceCountPills, SeverityBadge, StatusBadge } from './DagNode.tsx';
+import type { HumanAnswer, ObjectiveDraft } from '../domain/graphStore.ts';
+import type { Messages } from '../i18n/messages.ts';
+import { EventLog } from './EventLog.tsx';
+import { InlineRenameForm } from './InlineRenameForm.tsx';
+import { useI18n } from '../i18n/I18nContext.tsx';
+import { useNodeRefs } from './NodeRefContext.tsx';
+import { useNodePreview } from './NodePreviewPopover.tsx';
+import { NodeRefTag } from './NodeRefTag.tsx';
 import {
   KIND_META,
   isInconclusiveConclusionEdge,
@@ -54,12 +69,14 @@ import {
   nodeIcon,
   nodeKindLabel,
   nodeSource,
-} from './presentation';
-import { MarkdownSummary } from './MarkdownSummary';
-import { ReferenceList } from './ReferenceList';
-import { PanelResizeHandle } from './PanelResizeHandle';
-import { VerificationDetailSection } from './VerificationDetailSection';
-import { hasVerificationDetail, verificationDetailText } from './verificationDetail';
+} from './presentation.ts';
+import { MarkdownSummary } from './MarkdownSummary.tsx';
+import { isSubmitChord, ObjectiveDetails, Objectives } from './ObjectiveEditor.tsx';
+import { ReferenceList } from './ReferenceList.tsx';
+import { PanelResizeHandle } from './PanelResizeHandle.tsx';
+import { PANEL_DOCKS, clampFloatRect, type FloatRect, type PanelDock } from '../layout/panelPrefs.ts';
+import { VerificationDetailSection } from './VerificationDetailSection.tsx';
+import { hasVerificationDetail, verificationDetailText } from './verificationDetail.ts';
 
 export type SidePanelTab = 'details' | 'events';
 
@@ -81,6 +98,14 @@ interface InspectorPanelProps {
   onSelect: (id: string | null) => void;
   /** Renames a node; resolves to false on failure. Omit to make titles read-only. */
   onRenameNode?: (nodeId: string, title: string) => Promise<boolean>;
+  /** Clears a node's `awaitingHuman` flag; omit to hide the button. */
+  onResolveHuman?: (nodeId: string) => Promise<boolean>;
+  /** Sends the user's answer to a node's request; omit to make the banner read-only. */
+  onRespondHuman?: (nodeId: string, answer: HumanAnswer) => Promise<boolean>;
+  /** Adds an objective written by the user; omit to hide the add button. */
+  onAddObjective?: (draft: ObjectiveDraft) => Promise<boolean>;
+  /** Saves the user's edit of an objective; omit to make objectives read-only. */
+  onUpdateObjective?: (nodeId: string, draft: ObjectiveDraft) => Promise<boolean>;
   tab: SidePanelTab;
   onTabChange: (tab: SidePanelTab) => void;
   stream: EventStreamInfo | null;
@@ -90,6 +115,14 @@ interface InspectorPanelProps {
   onResize: (width: number, commit: boolean) => void;
   onResetWidth: () => void;
   onCollapse: () => void;
+  dock: PanelDock;
+  onDockChange: (dock: PanelDock) => void;
+  /** Height when docked to the top or bottom. */
+  height: number;
+  onResizeHeight: (height: number, commit: boolean) => void;
+  onResetHeight: () => void;
+  floatRect: FloatRect;
+  onFloatRectChange: (rect: FloatRect, commit: boolean) => void;
   /** Shown as the overview header when nothing is selected. */
   investigationTitle?: string;
   /** Eyebrow above `investigationTitle`. */
@@ -104,6 +137,10 @@ export function InspectorPanel({
   visibleIds,
   onSelect,
   onRenameNode,
+  onResolveHuman,
+  onRespondHuman,
+  onAddObjective,
+  onUpdateObjective,
   tab,
   onTabChange,
   stream,
@@ -112,6 +149,13 @@ export function InspectorPanel({
   onResize,
   onResetWidth,
   onCollapse,
+  dock,
+  onDockChange,
+  height,
+  onResizeHeight,
+  onResetHeight,
+  floatRect,
+  onFloatRectChange,
   investigationTitle,
   projectName,
 }: InspectorPanelProps) {
@@ -121,18 +165,33 @@ export function InspectorPanel({
   const activeTab: SidePanelTab = stream ? tab : 'details';
   const tabId = (which: SidePanelTab) => `side-panel-tab-${which}`;
   const panelId = (which: SidePanelTab) => `side-panel-${which}`;
+  const floating = dock === 'float';
+  const { asideRef, moveProps } = useFloatingPanel(floating && open, floatRect, onFloatRectChange);
+  const CollapseIcon = DOCK_CLOSE_ICON[dock];
 
   return (
     <aside
+      ref={asideRef}
       id="side-panel"
-      className="side-panel"
+      className={`side-panel dock-${dock}`}
       aria-label={t.inspector.panel}
       hidden={!open}
-      style={{ '--right-panel-width': `${width}px` } as CSSProperties}
+      style={
+        {
+          '--right-panel-width': `${width}px`,
+          '--panel-height': `${height}px`,
+          ...(floating
+            ? { left: floatRect.x, top: floatRect.y, width: floatRect.width, height: floatRect.height }
+            : {}),
+        } as CSSProperties
+      }
     >
-      <PanelResizeHandle width={width} onResize={onResize} onReset={onResetWidth} />
-      {stream && (
-        <div className="panel-tabs-row">
+      {dock === 'right' && <PanelResizeHandle width={width} onResize={onResize} onReset={onResetWidth} />}
+      {(dock === 'top' || dock === 'bottom') && (
+        <PanelResizeHandle side={dock} width={height} onResize={onResizeHeight} onReset={onResetHeight} />
+      )}
+      <div className={`panel-tabs-row ${floating ? 'is-draggable' : ''}`} {...(floating ? moveProps : {})}>
+        {stream ? (
           <div className="panel-tabs" role="tablist" aria-label={t.panel.tabs}>
             {(['details', 'events'] as const).map((which) => (
               <button
@@ -159,19 +218,39 @@ export function InspectorPanel({
               </button>
             ))}
           </div>
-          <button
-            type="button"
-            className="panel-collapse-btn"
-            aria-label={t.layout.closeRightPanel}
-            title={t.layout.closeRightPanel}
-            aria-controls="side-panel"
-            aria-expanded={open}
-            onClick={onCollapse}
-          >
-            <PanelRightClose size={14} strokeWidth={2} />
-          </button>
+        ) : (
+          <div className="panel-tabs-spacer" title={floating ? t.layout.moveFloatingPanel : undefined} />
+        )}
+        <div className="panel-dock-group" role="group" aria-label={t.layout.panelDock}>
+          {PANEL_DOCKS.map((which) => {
+            const Icon = DOCK_ICON[which];
+            return (
+              <button
+                key={which}
+                type="button"
+                className={`panel-dock-btn ${dock === which ? 'is-active' : ''}`}
+                aria-label={t.layout.dock[which]}
+                title={t.layout.dock[which]}
+                aria-pressed={dock === which}
+                onClick={() => onDockChange(which)}
+              >
+                <Icon strokeWidth={2} />
+              </button>
+            );
+          })}
         </div>
-      )}
+        <button
+          type="button"
+          className="panel-collapse-btn"
+          aria-label={t.layout.closeRightPanel}
+          title={t.layout.closeRightPanel}
+          aria-controls="side-panel"
+          aria-expanded={open}
+          onClick={onCollapse}
+        >
+          <CollapseIcon strokeWidth={2} />
+        </button>
+      </div>
 
       {activeTab === 'events' && stream ? (
         <div className="panel-body panel-body-events" role="tabpanel" id={panelId('events')} aria-labelledby={tabId('events')}>
@@ -199,11 +278,21 @@ export function InspectorPanel({
               hidden={!visibleIds.has(node.id)}
               onSelect={onSelect}
               {...(onRenameNode ? { onRename: onRenameNode } : {})}
+              {...(onResolveHuman ? { onResolveHuman } : {})}
+              {...(onRespondHuman ? { onRespondHuman } : {})}
+              {...(onUpdateObjective ? { onUpdateObjective } : {})}
             />
           ) : (
             <>
               {investigationTitle && <OverviewHeader title={investigationTitle} projectName={projectName} />}
+              <Objectives
+                nodes={listObjectives(graph)}
+                visibleIds={visibleIds}
+                {...(onAddObjective ? { onAdd: onAddObjective } : {})}
+              />
               <StatsStrip stats={stats} />
+              <AwaitingHumanList nodes={listAwaitingHumanNodes(graph)} visibleIds={visibleIds} />
+              <AwaitingHumanList nodes={listAnsweredNodes(graph)} visibleIds={visibleIds} answered />
               <NeedsReview nodes={listStaleNodes(graph)} visibleIds={visibleIds} />
               <KeyTakeaways kind="conclusion" nodes={listConclusions(graph)} visibleIds={visibleIds} />
               <KeyTakeaways kind="next_action" nodes={listNextActions(graph)} visibleIds={visibleIds} />
@@ -216,6 +305,69 @@ export function InspectorPanel({
       )}
     </aside>
   );
+}
+
+const DOCK_ICON = { right: PanelRight, bottom: PanelBottom, top: PanelTop, float: AppWindow } as const;
+const DOCK_CLOSE_ICON = { right: PanelRightClose, bottom: PanelBottomClose, top: PanelTopClose, float: X } as const;
+
+/**
+ * Moving and resizing the floating panel. Dragging the header row (outside its buttons) moves it within
+ * the canvas area; the size comes from the native `resize: both` grip and is saved when it changes.
+ */
+function useFloatingPanel(active: boolean, rect: FloatRect, onChange: (rect: FloatRect, commit: boolean) => void) {
+  const asideRef = useRef<HTMLElement>(null);
+  const latest = useRef({ rect, onChange });
+  latest.current = { rect, onChange };
+  const drag = useRef<{ pointerId: number; dx: number; dy: number; last: FloatRect } | null>(null);
+
+  useEffect(() => {
+    const el = asideRef.current;
+    if (!active || !el) return;
+    const observer = new ResizeObserver(() => {
+      const { rect: current, onChange: change } = latest.current;
+      const width = el.offsetWidth;
+      const height = el.offsetHeight;
+      if (width === 0 || (width === current.width && height === current.height)) return;
+      change({ ...current, width, height }, true);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [active]);
+
+  const place = (e: PointerEvent<HTMLElement>, current: NonNullable<typeof drag.current>) => {
+    const area = asideRef.current?.parentElement;
+    const next = { ...latest.current.rect, x: e.clientX - current.dx, y: e.clientY - current.dy };
+    return clampFloatRect(next, area?.clientWidth, area?.clientHeight);
+  };
+
+  const end = (e: PointerEvent<HTMLElement>) => {
+    const current = drag.current;
+    if (!current || current.pointerId !== e.pointerId) return;
+    drag.current = null;
+    document.body.classList.remove('is-moving-panel');
+    latest.current.onChange(current.last, true);
+  };
+
+  const moveProps = {
+    onPointerDown: (e: PointerEvent<HTMLElement>) => {
+      if (e.button !== 0 || (e.target as Element).closest('button')) return;
+      e.preventDefault();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      const { x, y } = latest.current.rect;
+      drag.current = { pointerId: e.pointerId, dx: e.clientX - x, dy: e.clientY - y, last: latest.current.rect };
+      document.body.classList.add('is-moving-panel');
+    },
+    onPointerMove: (e: PointerEvent<HTMLElement>) => {
+      const current = drag.current;
+      if (!current || current.pointerId !== e.pointerId) return;
+      current.last = place(e, current);
+      latest.current.onChange(current.last, false);
+    },
+    onPointerUp: end,
+    onPointerCancel: end,
+  };
+
+  return { asideRef, moveProps };
 }
 
 const STATUS_PRIORITY: Record<HypothesisStatus, number> = {
@@ -262,7 +414,7 @@ function KeyHypotheses({ graph, visibleIds }: { graph: HypothesisGraph; visibleI
   return (
     <section className="key-hypotheses" aria-label={t.inspector.keyHypotheses}>
       <h3 className="panel-eyebrow">
-        <Target size={11} />
+        <Target className="icon-xs" />
         {t.inspector.keyHypotheses}
       </h3>
       {ranked.length === 0 ? (
@@ -341,6 +493,28 @@ export function listStaleNodes(graph: HypothesisGraph): GraphNode[] {
     .sort(byNumericId);
 }
 
+/** Nodes that cannot progress until the user acts, oldest request first. */
+export function listAwaitingHumanNodes(graph: HypothesisGraph): GraphNode[] {
+  return Object.values(graph.nodes)
+    .filter(isAwaitingHuman)
+    .sort((a, b) => a.awaitingHuman!.requestedAt.localeCompare(b.awaitingHuman!.requestedAt) || byNumericId(a, b));
+}
+
+/** Nodes the user answered that the agent has yet to act on, oldest answer first. */
+export function listAnsweredNodes(graph: HypothesisGraph): GraphNode[] {
+  return Object.values(graph.nodes)
+    .filter(isHumanAnswered)
+    .sort(
+      (a, b) =>
+        a.awaitingHuman!.response!.respondedAt.localeCompare(b.awaitingHuman!.response!.respondedAt) || byNumericId(a, b),
+    );
+}
+
+/** One-line gist of an answer for lists: outcome, picked option, then the text. */
+function answerGist(response: HumanResponse, t: Messages): string {
+  return [t.awaitingHuman.outcome[response.outcome], response.option, response.text].filter(Boolean).join(' · ');
+}
+
 type TakeawayKind = 'conclusion' | 'next_action';
 
 /** Class prefix per takeaway kind: `key-conclusion*` in emerald, `key-next-action*` in violet. */
@@ -367,7 +541,7 @@ function KeyTakeaways({
   return (
     <section className={`${cls}s`} aria-label={title}>
       <h3 className="panel-eyebrow">
-        <Icon size={11} />
+        <Icon className="icon-xs" />
         {title}
       </h3>
       <ol className={`${cls}-list`}>
@@ -456,7 +630,7 @@ function StatsStrip({ stats }: { stats: GraphStats }) {
           </span>
           <span className="stats-strip-toggle">
             {t.inspector.breakdown}
-            <ChevronDown size={12} aria-hidden />
+            <ChevronDown className="icon-xs" aria-hidden />
           </span>
         </summary>
         <div className="stats-breakdown">
@@ -483,6 +657,50 @@ function StatsStrip({ stats }: { stats: GraphStats }) {
   );
 }
 
+/**
+ * Nodes waiting on the user, at the very top of the overview with what each
+ * one asks; with `answered`, the ones the user already answered, with the
+ * answer, until the agent acts on them.
+ */
+function AwaitingHumanList({
+  nodes,
+  visibleIds,
+  answered = false,
+}: {
+  nodes: readonly GraphNode[];
+  visibleIds: ReadonlySet<string>;
+  answered?: boolean;
+}) {
+  const { t } = useI18n();
+  const { jumpTo } = useNodeRefs();
+  if (nodes.length === 0) return null;
+  const title = answered ? t.awaitingHuman.answeredSectionTitle : t.awaitingHuman.sectionTitle;
+  return (
+    <section className={`needs-review ${answered ? 'answered-human' : 'awaiting-human'}`} aria-label={title}>
+      <h3 className="panel-eyebrow">
+        {answered ? <MessageSquareReply className="icon-xs" /> : <Hand className="icon-xs" />}
+        {title}
+        <span className="needs-review-count">{nodes.length}</span>
+      </h3>
+      <ol className="needs-review-list">
+        {nodes.map((node) => (
+          <li key={node.id} className={`needs-review-row${visibleIds.has(node.id) ? '' : ' is-hidden'}`}>
+            <NodeRefTag id={node.id} placement="left" />
+            <button type="button" className="needs-review-title" title={node.title} onClick={() => jumpTo(node.id)}>
+              {node.title}
+            </button>
+            <MarkdownSummary
+              text={answered ? answerGist(node.awaitingHuman!.response!, t) : node.awaitingHuman!.ask}
+              variant="compact"
+              className="awaiting-ask"
+            />
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 /** Nodes awaiting re-verification after an upstream premise change, above the takeaways. */
 function NeedsReview({ nodes, visibleIds }: { nodes: readonly GraphNode[]; visibleIds: ReadonlySet<string> }) {
   const { t } = useI18n();
@@ -491,7 +709,7 @@ function NeedsReview({ nodes, visibleIds }: { nodes: readonly GraphNode[]; visib
   return (
     <section className="needs-review" aria-label={t.stale.sectionTitle}>
       <h3 className="panel-eyebrow">
-        <RefreshCw size={11} />
+        <RefreshCw className="icon-xs" />
         {t.stale.sectionTitle}
         <span className="needs-review-count">{nodes.length}</span>
       </h3>
@@ -513,6 +731,12 @@ function NeedsReview({ nodes, visibleIds }: { nodes: readonly GraphNode[]; visib
 }
 
 /** Symptom nodes in id order (`S1`, `S2`, ...). */
+export function listObjectives(graph: HypothesisGraph): ObjectiveNode[] {
+  return Object.values(graph.nodes)
+    .filter((n): n is ObjectiveNode => n.kind === 'objective')
+    .sort(byNumericId);
+}
+
 export function listSymptoms(graph: HypothesisGraph): SymptomNode[] {
   return Object.values(graph.nodes)
     .filter((n): n is SymptomNode => n.kind === 'symptom')
@@ -527,7 +751,7 @@ function Symptoms({ nodes, visibleIds }: { nodes: readonly SymptomNode[]; visibl
   return (
     <section className="key-symptoms" aria-label={t.inspector.symptoms}>
       <h3 className="panel-eyebrow">
-        <Icon size={11} />
+        <Icon className="icon-xs" />
         {t.inspector.symptoms}
       </h3>
       <ol className="key-symptom-list">
@@ -569,7 +793,7 @@ function EmptyState() {
   return (
     <div className="inspector-empty">
       <p className="inspector-empty-hint">
-        <MousePointerClick size={12} aria-hidden />
+        <MousePointerClick className="icon-xs" aria-hidden />
         {t.inspector.selectHint}
       </p>
     </div>
@@ -582,9 +806,21 @@ interface NodeDetailsProps {
   hidden: boolean;
   onSelect: (id: string | null) => void;
   onRename?: (nodeId: string, title: string) => Promise<boolean>;
+  onResolveHuman?: (nodeId: string) => Promise<boolean>;
+  onRespondHuman?: (nodeId: string, answer: HumanAnswer) => Promise<boolean>;
+  onUpdateObjective?: (nodeId: string, draft: ObjectiveDraft) => Promise<boolean>;
 }
 
-function NodeDetails({ graph, node, hidden, onSelect, onRename }: NodeDetailsProps) {
+function NodeDetails({
+  graph,
+  node,
+  hidden,
+  onSelect,
+  onRename,
+  onResolveHuman,
+  onRespondHuman,
+  onUpdateObjective,
+}: NodeDetailsProps) {
   const { t } = useI18n();
   const Icon = nodeIcon(node);
   const allEdges = Object.values(graph.edges);
@@ -608,13 +844,14 @@ function NodeDetails({ graph, node, hidden, onSelect, onRename }: NodeDetailsPro
       <header className="inspector-hero">
         <div className="inspector-header-row">
           <span className="kind-label">
-            <Icon size={12} strokeWidth={2} />
+            <Icon className="icon-xs" strokeWidth={2} />
             {nodeKindLabel(node, t)}
           </span>
           <NodeRefTag id={node.id} variant="pill" placement="left" className="inspector-id" />
+          {node.awaitingHuman && <AwaitingHumanPill awaiting={node.awaitingHuman} />}
           {node.stale && (
             <span className="stale-pill" title={t.stale.fromNodes(node.stale.fromNodeIds.join(', '))}>
-              <RefreshCw size={10} strokeWidth={2.5} aria-hidden />
+              <RefreshCw className="icon-xs" strokeWidth={2.5} aria-hidden />
               {t.stale.badge}
             </span>
           )}
@@ -623,7 +860,7 @@ function NodeDetails({ graph, node, hidden, onSelect, onRename }: NodeDetailsPro
             {formatTime(node.updatedAt)}
           </time>
           <button type="button" className="icon-btn" aria-label={t.inspector.close} onClick={() => onSelect(null)}>
-            <X size={14} />
+            <X />
           </button>
         </div>
 
@@ -633,13 +870,25 @@ function NodeDetails({ graph, node, hidden, onSelect, onRename }: NodeDetailsPro
 
         {hidden && (
           <p className="hidden-note">
-            <EyeOff size={12} /> {t.inspector.hidden}
+            <EyeOff className="icon-xs" /> {t.inspector.hidden}
           </p>
         )}
 
+        {node.awaitingHuman && (
+          <AwaitingHumanBanner
+            key={node.awaitingHuman.requestedAt}
+            awaiting={node.awaitingHuman}
+            {...(onResolveHuman ? { onResolve: () => onResolveHuman(node.id) } : {})}
+            {...(onRespondHuman ? { onRespond: (answer: HumanAnswer) => onRespondHuman(node.id, answer) } : {})}
+          />
+        )}
         {node.stale && <StaleBanner stale={node.stale} />}
 
-        {node.kind === 'conclusion' ? null : node.kind === 'next_action' ? (
+        {node.kind === 'objective' && (
+          <ObjectiveDetails node={node} {...(onUpdateObjective ? { onUpdate: onUpdateObjective } : {})} />
+        )}
+
+        {node.kind === 'conclusion' || node.kind === 'objective' ? null : node.kind === 'next_action' ? (
           <div className={`conclusion-card action-status-${nextActionStatus(node)}`}>
             <div className="conclusion-row">
               <ActionStatusBadge status={nextActionStatus(node)} />
@@ -670,7 +919,7 @@ function NodeDetails({ graph, node, hidden, onSelect, onRename }: NodeDetailsPro
 
         {node.summary && (
           <div className="summary-block">
-            <h3 className="panel-eyebrow">{t.inspector.summary}</h3>
+            <h3 className="panel-eyebrow">{node.kind === 'objective' ? t.objective.background : t.inspector.summary}</h3>
             <MarkdownSummary text={node.summary} placement="left" className="summary-text" />
           </div>
         )}
@@ -680,26 +929,29 @@ function NodeDetails({ graph, node, hidden, onSelect, onRename }: NodeDetailsPro
         {node.kind === 'next_action' && <ProposedFrom graph={graph} edges={incoming} />}
       </header>
 
-      {/*
-        2. How it was verified: queries, logs, tables and screenshots. Agents usually record them on
-        evidence nodes, which the canvas folds into this card, so the attached evidence is spelled out
-        here in full. The node's own section shows whenever it has content, and its empty note only
-        when there is no attached evidence either, so the inspector never lacks verification material.
-      */}
-      {(hasVerificationDetail(node) || attachedEvidence.length === 0) && <VerificationDetailSection node={node} />}
-      {attachedEvidence.length > 0 && <EvidenceDetailsSection items={attachedEvidence} />}
+      {/* A wide panel (docked above or below the canvas) puts these sections in a second column beside the header. */}
+      <div className="inspector-body">
+        {/*
+          2. How it was verified: queries, logs, tables and screenshots. Agents usually record them on
+          evidence nodes, which the canvas folds into this card, so the attached evidence is spelled out
+          here in full. The node's own section shows whenever it has content, and its empty note only
+          when there is no attached evidence either, so the inspector never lacks verification material.
+        */}
+        {(hasVerificationDetail(node) || attachedEvidence.length === 0) && <VerificationDetailSection node={node} />}
+        {attachedEvidence.length > 0 && <EvidenceDetailsSection items={attachedEvidence} />}
 
-      {/* 3. Sources a human can open to verify the summary above */}
-      <Section
-        icon={<Link2 size={12} />}
-        title={node.references?.length ? `${t.inspector.references} (${node.references.length})` : t.inspector.references}
-        className="inspector-references"
-      >
-        <ReferenceList references={node.references} />
-      </Section>
+        {/* 3. Sources a human can open to verify the summary above */}
+        <Section
+          icon={<Link2 className="icon-xs" />}
+          title={node.references?.length ? `${t.inspector.references} (${node.references.length})` : t.inspector.references}
+          className="inspector-references"
+        >
+          <ReferenceList references={node.references} />
+        </Section>
 
-      {/* 4. Neighbours not already listed in the header, grouped by relation */}
-      <RelatedNodes graph={graph} node={node} />
+        {/* 4. Neighbours not already listed in the header, grouped by relation */}
+        <RelatedNodes graph={graph} node={node} />
+      </div>
     </div>
   );
 }
@@ -824,7 +1076,7 @@ function NodeTitle({
           title={t.rename.node}
           onClick={() => setEditing(true)}
         >
-          <Pencil size={12} strokeWidth={2} />
+          <Pencil className="icon-xs" strokeWidth={2} />
         </button>
       )}
     </div>
@@ -880,7 +1132,7 @@ function ActorChip({ actor, text }: { actor: ActorMeta; text: string }) {
           aria-label={t.inspector.copyResume(actorLabel(actor))}
           title={copied ? t.inspector.resumeCopied : command}
         >
-          {copied ? <Check size={11} aria-hidden /> : <Copy size={11} aria-hidden />}
+          {copied ? <Check className="icon-xs" aria-hidden /> : <Copy className="icon-xs" aria-hidden />}
         </button>
       )}
     </span>
@@ -914,13 +1166,143 @@ function Section({
   );
 }
 
+/**
+ * The request on a node. On the user's turn: what is asked, the offered
+ * choices, a free-text answer and the answer / decline buttons. Once
+ * answered: the answer, until the agent acts on it and clears the flag.
+ */
+function AwaitingHumanBanner({
+  awaiting,
+  onResolve,
+  onRespond,
+}: {
+  awaiting: AwaitingHumanInfo;
+  onResolve?: () => Promise<boolean>;
+  onRespond?: (answer: HumanAnswer) => Promise<boolean>;
+}) {
+  const { t } = useI18n();
+  const [busy, setBusy] = useState(false);
+  const [option, setOption] = useState<string | null>(null);
+  const radioName = useId();
+  const [text, setText] = useState('');
+  const run = (action: () => Promise<boolean>) => {
+    setBusy(true);
+    void action().finally(() => setBusy(false));
+  };
+  const answer = (outcome: HumanAnswer['outcome']): HumanAnswer => ({
+    outcome,
+    ...(text.trim() ? { text: text.trim() } : {}),
+    ...(outcome === 'respond' && option !== null ? { option } : {}),
+  });
+  const { response } = awaiting;
+
+  return (
+    <div className={`awaiting-banner${response ? ' is-answered' : ''}`} role="status">
+      <div className="stale-banner-head">
+        {response ? <MessageSquareReply className="icon-xs" strokeWidth={2.5} aria-hidden /> : <Hand className="icon-xs" strokeWidth={2.5} aria-hidden />}
+        <span className="stale-banner-title">{response ? t.awaitingHuman.answeredBannerTitle : t.awaitingHuman.bannerTitle}</span>
+        <span className="dag-node-spacer" />
+        <time className="inspector-time" dateTime={awaiting.requestedAt}>
+          {formatTime(awaiting.requestedAt)}
+        </time>
+      </div>
+      <MarkdownSummary text={awaiting.ask} placement="left" className="awaiting-ask-text" />
+      {awaiting.requestedBy && (
+        <span className="awaiting-by">{t.awaitingHuman.requestedBy(actorLabel(awaiting.requestedBy))}</span>
+      )}
+
+      {response ? (
+        <div className={`awaiting-answer outcome-${response.outcome}`}>
+          <div className="awaiting-answer-head">
+            <span className="awaiting-outcome">{t.awaitingHuman.outcome[response.outcome]}</span>
+            {response.option && <span className="awaiting-option is-picked">{response.option}</span>}
+            <span className="dag-node-spacer" />
+            {response.respondedBy && (
+              <span className="awaiting-by">{t.awaitingHuman.respondedBy(actorLabel(response.respondedBy))}</span>
+            )}
+          </div>
+          {response.text && <MarkdownSummary text={response.text} placement="left" className="awaiting-answer-text" />}
+          <div className="awaiting-banner-foot">
+            <span className="awaiting-by">{t.awaitingHuman.answeredHint}</span>
+            <span className="dag-node-spacer" />
+            {onResolve && (
+              <button type="button" className="awaiting-secondary" disabled={busy} onClick={() => run(onResolve)}>
+                {t.awaitingHuman.clear}
+              </button>
+            )}
+          </div>
+        </div>
+      ) : (
+        onRespond && (
+          <form
+            className="awaiting-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!busy) run(() => onRespond(answer('respond')));
+            }}
+            onKeyDown={(e) => {
+              // Cmd/Ctrl+Enter answers from the text box or a focused choice, like the submit button.
+              if (isSubmitChord(e)) {
+                e.preventDefault();
+                e.currentTarget.requestSubmit();
+              }
+            }}
+          >
+            {awaiting.options && (
+              // Native radios: arrow keys move between choices, and the last row lets the user answer in text only.
+              <fieldset className="awaiting-options">
+                <legend className="visually-hidden">{t.awaitingHuman.answerLabel}</legend>
+                {[...awaiting.options, null].map((choice) => (
+                  <label key={choice ?? ''} className={`awaiting-option-row${choice === null ? ' is-none' : ''}`}>
+                    <input
+                      type="radio"
+                      name={radioName}
+                      checked={option === choice}
+                      onChange={() => setOption(choice)}
+                    />
+                    <span>{choice ?? t.awaitingHuman.noOption}</span>
+                  </label>
+                ))}
+              </fieldset>
+            )}
+            <textarea
+              className="awaiting-text"
+              aria-label={t.awaitingHuman.answerLabel}
+              placeholder={t.awaitingHuman.answerPlaceholder}
+              rows={3}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+            />
+            <div className="awaiting-banner-foot">
+              <button
+                type="button"
+                className="awaiting-secondary"
+                disabled={busy}
+                onClick={() => run(() => onRespond(answer('decline')))}
+              >
+                {t.awaitingHuman.decline}
+              </button>
+              <span className="dag-node-spacer" />
+              <span className="submit-hint">{t.submitHint}</span>
+              <button type="submit" className="awaiting-resolve" disabled={busy}>
+                <Check className="icon-xs" aria-hidden />
+                {t.awaitingHuman.respond}
+              </button>
+            </div>
+          </form>
+        )
+      )}
+    </div>
+  );
+}
+
 /** Why the node is outdated: the reason and the upstream nodes whose change triggered it. */
 function StaleBanner({ stale }: { stale: NodeStaleInfo }) {
   const { t } = useI18n();
   return (
     <div className="stale-banner" role="status">
       <div className="stale-banner-head">
-        <RefreshCw size={12} strokeWidth={2.5} aria-hidden />
+        <RefreshCw className="icon-xs" strokeWidth={2.5} aria-hidden />
         <span className="stale-banner-title">{t.stale.bannerTitle}</span>
       </div>
       <p className="stale-banner-reason">{t.stale.reason[stale.reason]}</p>
@@ -982,7 +1364,7 @@ function EvidenceDetailsSection({ items }: { items: readonly AttachedEvidenceIte
     <section className="inspector-section inspector-evidence-section" aria-label={t.inspector.evidenceDetails}>
       <div className="section-header">
         <span className="section-title">
-          <FlaskConical size={12} />
+          <FlaskConical className="icon-xs" />
           {title}
         </span>
       </div>
@@ -1009,7 +1391,7 @@ function EvidenceDetailCard({ item }: { item: AttachedEvidenceItem }) {
         <NodeRefTag id={evidence.id} placement="left" />
         {evidence.stale && (
           <span className="stale-pill" title={t.stale.fromNodes(evidence.stale.fromNodeIds.join(', '))}>
-            <RefreshCw size={10} strokeWidth={2.5} aria-hidden />
+            <RefreshCw className="icon-xs" strokeWidth={2.5} aria-hidden />
             {t.stale.badge}
           </span>
         )}
@@ -1031,7 +1413,7 @@ function EvidenceDetailCard({ item }: { item: AttachedEvidenceItem }) {
       {detail && (
         <details className="inspector-evidence-detail-block" open>
           <summary className="inspector-evidence-detail-summary">
-            <ChevronDown size={12} aria-hidden />
+            <ChevronDown className="icon-xs" aria-hidden />
             {t.inspector.detail.title}
           </summary>
           <MarkdownSummary text={detail} placement="left" className="detail-text inspector-evidence-detail" />
@@ -1092,11 +1474,11 @@ function RelatedNodes({ graph, node }: { graph: HypothesisGraph; node: GraphNode
     <details className="inspector-section related-nodes-section" open>
       <summary className="related-nodes-summary">
         <span className="section-title">
-          <Network size={12} />
+          <Network className="icon-xs" />
           {t.inspector.relatedNodes}
         </span>
         <span className="related-nodes-count">{total}</span>
-        <ChevronDown size={12} className="related-nodes-chevron" aria-hidden />
+        <ChevronDown className="related-nodes-chevron icon-xs" aria-hidden />
       </summary>
       <dl className="related-groups">
         {groups.map((group) => (

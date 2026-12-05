@@ -1,12 +1,13 @@
-import type { InvestigationPhase } from '../agent/scenarioRunner';
-import type { EdgeRelation, HypothesisStatus, NextActionStatus, NodeKind, Severity, StaleReason } from '../domain/types';
-import type { InvestigationStatus } from '../domain/workspace';
-import type { StreamConnection } from '../sse/useGraphStream';
-import type { StreamMode } from '../sse/streamMode';
-import type { LayoutDirection } from '../graph/direction';
-import type { FontScalePresetId } from '../layout/panelPrefs';
-import type { Theme } from '../theme/theme';
-import type { Locale } from './locale';
+import type { InvestigationPhase } from '../agent/scenarioRunner.ts';
+import type { EdgeRelation, HumanResponseOutcome, HypothesisStatus, NextActionStatus, NodeKind, Severity, StaleReason } from '../domain/types.ts';
+import type { InvestigationStatus } from '../domain/workspace.ts';
+import type { StreamConnection } from '../sse/useGraphStream.ts';
+import type { StreamMode } from '../sse/streamMode.ts';
+import type { LayoutDirection } from '../graph/direction.ts';
+import type { FontScalePresetId, SlowModeStepMs } from '../layout/panelPrefs.ts';
+import type { Theme } from '../theme/theme.ts';
+import type { Locale } from './locale.ts';
+import type { FocusReason } from '../pip/focusNode.ts';
 
 /** Every user-facing UI string. Demo graph content lives in `demoContent.ts`. */
 export interface Messages {
@@ -21,6 +22,8 @@ export interface Messages {
   kind: Record<NodeKind, string>;
   /** Kind label for a hypothesis framed as an adverse risk (`risk: true`). */
   riskLabel: string;
+  /** Keyboard chord that submits a form. */
+  submitHint: string;
   kindPlural: Record<NodeKind, string>;
   status: Record<HypothesisStatus, string>;
   actionStatus: Record<NextActionStatus, string>;
@@ -101,6 +104,10 @@ export interface Messages {
     closeRightPanel: string;
     resizeLeftSidebar: string;
     resizeRightPanel: string;
+    resizePanelHeight: string;
+    panelDock: string;
+    dock: Record<'right' | 'bottom' | 'top' | 'float', string>;
+    moveFloatingPanel: string;
     pinLeftSidebar: string;
     unpinLeftSidebar: string;
   };
@@ -113,6 +120,12 @@ export interface Messages {
     fontPresetsLabel: string;
     fontPreset: Record<FontScalePresetId, string>;
     fontSliderLabel: string;
+    fontFamilySection: string;
+    fontFamilySans: string;
+    fontFamilyMono: string;
+    fontFamilyDefault: string;
+    fontFamilyNoMatch: string;
+    fontFamilyLoadAll: string;
     reset: string;
     previewLabel: string;
     previewTitle: string;
@@ -125,6 +138,8 @@ export interface Messages {
     direction: Record<LayoutDirection, string>;
     canvasHoverPreviewLabel: string;
     followLatestLabel: string;
+    slowModeStepLabel: string;
+    slowModeStep: Record<SlowModeStepMs, string>;
     codeWrapLabel: string;
     codeHighlightLabel: string;
     toggle: Record<'on' | 'off', string>;
@@ -137,6 +152,26 @@ export interface Messages {
     ariaLabel: string;
     enableTitle: string;
     disableTitle: string;
+  };
+  /** Slow mode: streamed writes are shown one at a time instead of as they arrive. */
+  slowMode: {
+    label: string;
+    ariaLabel: string;
+    enableTitle: string;
+    disableTitle: string;
+    /** Held-back writes; the button shows them all at once. */
+    backlog: (count: number) => string;
+    flushTitle: string;
+  };
+  /** Always-on-top status card in a Document Picture-in-Picture window. */
+  pip: {
+    open: string;
+    close: string;
+    backToTab: string;
+    lastWrite: (relative: string) => string;
+    empty: string;
+    recent: string;
+    reason: Record<FocusReason, string>;
   };
   sessions: {
     count: (n: number) => string;
@@ -170,8 +205,8 @@ export interface Messages {
     toolbar: string;
     kind: string;
     status: string;
-    showChip: (label: string) => string;
-    hideChip: (label: string) => string;
+    /** Chip tooltip: a click shows only this option, a modifier click adds or removes it. */
+    onlyChip: (label: string) => string;
     searchPlaceholder: string;
     searchLabel: string;
     clearSearch: string;
@@ -334,6 +369,42 @@ export interface Messages {
     reason: Record<StaleReason, string>;
     markReviewed: string;
   };
+  objective: {
+    sectionTitle: string;
+    add: string;
+    edit: string;
+    title: string;
+    titlePlaceholder: string;
+    doneWhen: string;
+    doneWhenPlaceholder: string;
+    constraints: string;
+    constraintsPlaceholder: string;
+    background: string;
+    backgroundPlaceholder: string;
+    cancel: string;
+    create: string;
+    save: string;
+    emptyHint: string;
+  };
+  awaitingHuman: {
+    badge: string;
+    sectionTitle: string;
+    bannerTitle: string;
+    count: (n: number) => string;
+    requestedBy: (who: string) => string;
+    answeredBadge: string;
+    answeredBannerTitle: string;
+    answeredSectionTitle: string;
+    answerLabel: string;
+    noOption: string;
+    answerPlaceholder: string;
+    respond: string;
+    decline: string;
+    outcome: Record<HumanResponseOutcome, string>;
+    respondedBy: (who: string) => string;
+    answeredHint: string;
+    clear: string;
+  };
 }
 
 const en: Messages = {
@@ -345,9 +416,11 @@ const en: Messages = {
     switchToLight: 'Switch to light theme',
     switchToDark: 'Switch to dark theme',
   },
-  kind: { symptom: 'Symptom', hypothesis: 'Hypothesis', evidence: 'Evidence', conclusion: 'Conclusion', next_action: 'Next action' },
+  kind: { objective: 'Objective', symptom: 'Symptom', hypothesis: 'Hypothesis', evidence: 'Evidence', conclusion: 'Conclusion', next_action: 'Next action' },
   riskLabel: 'RISK',
+  submitHint: '⌘/Ctrl + Enter',
   kindPlural: {
+    objective: 'Objectives',
     symptom: 'Symptoms',
     hypothesis: 'Hypotheses',
     evidence: 'Evidence',
@@ -454,6 +527,10 @@ const en: Messages = {
     closeRightPanel: 'Close details panel',
     resizeLeftSidebar: 'Drag to resize the sidebar (double-click to reset)',
     resizeRightPanel: 'Drag to resize the panel (double-click to reset)',
+    resizePanelHeight: 'Drag to adjust the panel height (double-click to reset)',
+    panelDock: 'Panel position',
+    dock: { right: 'Dock to right', bottom: 'Dock to bottom', top: 'Dock to top', float: 'Float panel' },
+    moveFloatingPanel: 'Drag to move the panel',
     pinLeftSidebar: 'Keep sidebar open',
     unpinLeftSidebar: 'Unpin sidebar',
   },
@@ -461,11 +538,17 @@ const en: Messages = {
     open: 'Settings',
     title: 'Settings',
     close: 'Close settings',
-    fontSection: 'Font size',
+    fontSection: 'Font',
     fontSizeLabel: 'Application font size',
     fontPresetsLabel: 'Font size presets',
     fontPreset: { sm: 'Small', md: 'Default', lg: 'Large', xl: 'Extra large' },
     fontSliderLabel: 'Font size',
+    fontFamilySection: 'Typeface',
+    fontFamilySans: 'Text',
+    fontFamilyMono: 'Code',
+    fontFamilyDefault: 'Default',
+    fontFamilyNoMatch: 'No installed face matches. Press Enter to use it as typed.',
+    fontFamilyLoadAll: 'Load every installed font…',
     reset: 'Reset',
     previewLabel: 'Preview',
     previewTitle: 'Connection pool exhausted on the checkout API',
@@ -478,6 +561,8 @@ const en: Messages = {
     direction: { RIGHT: 'Left → Right (LR)', DOWN: 'Top → Bottom (TB)' },
     canvasHoverPreviewLabel: 'Card hover preview',
     followLatestLabel: 'Auto-focus latest updated node',
+    slowModeStepLabel: 'Slow mode interval',
+    slowModeStep: { 600: 'Fast 0.6s', 1200: 'Normal 1.2s', 2400: 'Slow 2.4s' },
     codeWrapLabel: 'Wrap code blocks',
     codeHighlightLabel: 'Code syntax highlighting',
     toggle: { off: 'Off', on: 'On' },
@@ -487,6 +572,23 @@ const en: Messages = {
     ariaLabel: 'Auto-follow the latest updated node',
     enableTitle: 'Auto-follow off · click to focus each newly updated node',
     disableTitle: 'Auto-follow on · click to stop following updates',
+  },
+  slowMode: {
+    label: 'Slow',
+    ariaLabel: 'Show streamed writes one at a time',
+    enableTitle: 'Slow mode off · click to show incoming writes one at a time',
+    disableTitle: 'Slow mode on · click to show every write as it arrives',
+    backlog: (count) => `+${count}`,
+    flushTitle: 'Show all held-back writes now',
+  },
+  pip: {
+    open: 'Open status in picture-in-picture',
+    close: 'Close picture-in-picture',
+    backToTab: 'Back to tab',
+    lastWrite: (relative) => `Last write ${relative}`,
+    empty: 'No nodes yet',
+    recent: 'Recent events',
+    reason: { human: 'Waiting on you', alert: 'Needs a look', milestone: 'Milestone', latest: 'Latest' },
   },
   sessions: {
     count: (n) => `${n} ${n === 1 ? 'session' : 'sessions'}`,
@@ -527,8 +629,7 @@ const en: Messages = {
     toolbar: 'Graph filters',
     kind: 'Kind',
     status: 'Status',
-    showChip: (label) => `Show ${label}`,
-    hideChip: (label) => `Hide ${label}`,
+    onlyChip: (label) => `Show only ${label}. Shift- or ⌘-click to add or remove it`,
     searchPlaceholder: 'Search ID, title, details…',
     searchLabel: 'Search nodes',
     clearSearch: 'Clear search',
@@ -564,6 +665,7 @@ const en: Messages = {
     help: 'Help & legend',
     kinds: 'Node kinds',
     kindHint: {
+      objective: 'What the investigation is for: the goal, when it is done, and the constraints to keep',
       symptom: 'An observed problem: alert, error or metric',
       hypothesis: 'A candidate cause under investigation',
       evidence: 'Data that supports or refutes a hypothesis',
@@ -574,7 +676,7 @@ const en: Messages = {
     relationHint: {
       supports: 'Evidence backs the hypothesis',
       refutes: 'Evidence contradicts the hypothesis',
-      suggests: 'A symptom raises the hypothesis',
+      suggests: 'A symptom or objective raises the hypothesis',
       derives: 'A hypothesis branches into a narrower one',
       concludes: 'A hypothesis leads to the conclusion',
       proposes: 'A conclusion or hypothesis proposes a concrete next action',
@@ -711,6 +813,42 @@ const en: Messages = {
     },
     markReviewed: 'Mark as reviewed',
   },
+  objective: {
+    sectionTitle: 'Objectives',
+    add: 'Add objective',
+    edit: 'Edit',
+    title: 'Objective',
+    titlePlaceholder: 'What do you want to achieve or decide?',
+    doneWhen: 'Done when',
+    doneWhenPlaceholder: 'What has to be true to call it done?',
+    constraints: 'Constraints',
+    constraintsPlaceholder: 'One per line, e.g. Do not touch production',
+    background: 'Background',
+    backgroundPlaceholder: 'Why this matters, what is known so far',
+    cancel: 'Cancel',
+    create: 'Add',
+    save: 'Save',
+    emptyHint: 'Write what this investigation is for. Agents read it before planning.',
+  },
+  awaitingHuman: {
+    badge: 'Your turn',
+    sectionTitle: 'Waiting on you',
+    bannerTitle: 'Waiting on you',
+    count: (n) => `Your turn ${n}`,
+    requestedBy: (who) => `Asked by ${who}`,
+    answeredBadge: "Agent's turn",
+    answeredBannerTitle: 'Waiting on agent',
+    answeredSectionTitle: 'Waiting on agent',
+    answerLabel: 'Your answer',
+    noOption: 'Reply in text',
+    answerPlaceholder: 'Answer or note (Markdown, optional)',
+    respond: 'Send answer',
+    decline: 'Decline',
+    outcome: { respond: 'Answered', decline: 'Declined' },
+    respondedBy: (who) => `by ${who}`,
+    answeredHint: 'The agent picks this up from the graph and clears it once handled.',
+    clear: 'Clear request',
+  },
 };
 
 const ja: Messages = {
@@ -722,9 +860,10 @@ const ja: Messages = {
     switchToLight: 'ライトテーマに切り替え',
     switchToDark: 'ダークテーマに切り替え',
   },
-  kind: { symptom: '事象', hypothesis: '仮説', evidence: '証拠', conclusion: '結論', next_action: 'ネクストアクション' },
+  kind: { objective: '目的', symptom: '事象', hypothesis: '仮説', evidence: '証拠', conclusion: '結論', next_action: 'ネクストアクション' },
   riskLabel: 'RISK',
-  kindPlural: { symptom: '事象', hypothesis: '仮説', evidence: '証拠', conclusion: '結論', next_action: 'ネクストアクション' },
+  submitHint: '⌘/Ctrl + Enter',
+  kindPlural: { objective: '目的', symptom: '事象', hypothesis: '仮説', evidence: '証拠', conclusion: '結論', next_action: 'ネクストアクション' },
   status: {
     pending: '未検証',
     investigating: '検証中',
@@ -818,6 +957,10 @@ const ja: Messages = {
     closeRightPanel: '詳細パネルを閉じる',
     resizeLeftSidebar: 'サイドバー幅をドラッグで調整（ダブルクリックで初期幅）',
     resizeRightPanel: 'パネル幅をドラッグで調整（ダブルクリックで初期幅）',
+    resizePanelHeight: 'パネルの高さをドラッグで調整（ダブルクリックで初期の高さ）',
+    panelDock: 'パネルの位置',
+    dock: { right: '右にドッキング', bottom: '下にドッキング', top: '上にドッキング', float: 'フローティング表示' },
+    moveFloatingPanel: 'パネルをドラッグで移動',
     pinLeftSidebar: 'サイドバーを常に表示',
     unpinLeftSidebar: 'サイドバーの固定表示を解除',
   },
@@ -825,11 +968,17 @@ const ja: Messages = {
     open: '設定',
     title: '設定',
     close: '設定を閉じる',
-    fontSection: '文字サイズ',
+    fontSection: '文字',
     fontSizeLabel: 'アプリ全体の文字サイズ',
     fontPresetsLabel: '文字サイズのプリセット',
     fontPreset: { sm: '小', md: '標準', lg: '大', xl: '特大' },
     fontSliderLabel: '文字サイズ',
+    fontFamilySection: '書体',
+    fontFamilySans: '本文',
+    fontFamilyMono: 'コード',
+    fontFamilyDefault: '既定',
+    fontFamilyNoMatch: '一致する書体がありません。Enter で入力したまま使います。',
+    fontFamilyLoadAll: 'インストール済みの書体をすべて読み込む…',
     reset: 'リセット',
     previewLabel: 'プレビュー',
     previewTitle: '決済 API のコネクションプールが枯渇している',
@@ -842,6 +991,8 @@ const ja: Messages = {
     direction: { RIGHT: '横方向 (LR)', DOWN: '縦方向 (TB)' },
     canvasHoverPreviewLabel: 'カードのホバープレビュー',
     followLatestLabel: '直近更新ノードへの自動フォーカス',
+    slowModeStepLabel: 'スロー反映の間隔',
+    slowModeStep: { 600: '速い 0.6 秒', 1200: '標準 1.2 秒', 2400: '遅い 2.4 秒' },
     codeWrapLabel: 'コードブロックの折り返し',
     codeHighlightLabel: 'コードのシンタックスハイライト',
     toggle: { off: 'オフ', on: 'オン' },
@@ -851,6 +1002,23 @@ const ja: Messages = {
     ariaLabel: '直近更新ノードを自動追従',
     enableTitle: '自動追従: オフ · クリックすると更新されたノードへ自動でフォーカスします',
     disableTitle: '自動追従: オン · クリックで追従を止めます',
+  },
+  slowMode: {
+    label: 'スロー',
+    ariaLabel: '受信した書き込みを 1 件ずつ反映',
+    enableTitle: 'スロー: オフ · クリックすると受信した書き込みを 1 件ずつ反映します',
+    disableTitle: 'スロー: オン · クリックで受信と同時に反映します',
+    backlog: (count) => `+${count}`,
+    flushTitle: '待機中の書き込みをすべて反映',
+  },
+  pip: {
+    open: 'ピクチャー イン ピクチャーで状態を表示',
+    close: 'ピクチャー イン ピクチャーを閉じる',
+    backToTab: 'タブに戻る',
+    lastWrite: (relative) => `最終更新 ${relative}`,
+    empty: 'ノードはまだありません',
+    recent: '直近のイベント',
+    reason: { human: 'あなたの対応待ち', alert: '要確認', milestone: '進展', latest: '最新' },
   },
   sessions: {
     count: (n) => `${n} セッション`,
@@ -891,8 +1059,7 @@ const ja: Messages = {
     toolbar: 'グラフフィルタ',
     kind: '種別',
     status: 'ステータス',
-    showChip: (label) => `${label}を表示する`,
-    hideChip: (label) => `${label}を非表示にする`,
+    onlyChip: (label) => `${label}だけを表示する。Shift か ⌘ を押しながらクリックすると追加・解除できる`,
     searchPlaceholder: 'ID・タイトル・検証詳細で検索…',
     searchLabel: 'ノードを検索',
     clearSearch: '検索をクリア',
@@ -928,6 +1095,7 @@ const ja: Messages = {
     help: 'ヘルプ・凡例',
     kinds: 'ノードの種類',
     kindHint: {
+      objective: '調査で達成したいこと。完了条件と守るべき制約を持つ',
       symptom: 'アラートやエラー、メトリクスなど観測された問題',
       hypothesis: '検証中の原因候補',
       evidence: '仮説を支持または反証するデータ',
@@ -938,7 +1106,7 @@ const ja: Messages = {
     relationHint: {
       supports: '証拠が仮説を裏付ける',
       refutes: '証拠が仮説と矛盾する',
-      suggests: '事象が仮説を示唆する',
+      suggests: '事象や目的が仮説を示唆する',
       derives: '仮説からより具体的な仮説を派生する',
       concludes: '仮説が結論を導く',
       proposes: '結論や仮説から次のアクションを提案する',
@@ -1074,6 +1242,42 @@ const ja: Messages = {
       edge_removed: '上流との接続が削除されました',
     },
     markReviewed: '確認済みにする',
+  },
+  objective: {
+    sectionTitle: '目的',
+    add: '目的を追加',
+    edit: '編集',
+    title: '目的',
+    titlePlaceholder: '何を達成したいか、何を決めたいか',
+    doneWhen: '完了条件',
+    doneWhenPlaceholder: '何が分かれば、何ができれば終わりか',
+    constraints: '制約',
+    constraintsPlaceholder: '1 行に 1 つ。例: 本番環境には触らない',
+    background: '背景',
+    backgroundPlaceholder: 'なぜ必要か、分かっていること',
+    cancel: '取り消し',
+    create: '追加',
+    save: '保存',
+    emptyHint: 'この調査で達成したいことを書きます。エージェントは計画の前にこれを読みます。',
+  },
+  awaitingHuman: {
+    badge: '要対応',
+    sectionTitle: 'あなたの対応待ち',
+    bannerTitle: 'あなたの対応待ち',
+    count: (n) => `要対応 ${n}`,
+    requestedBy: (who) => `依頼元: ${who}`,
+    answeredBadge: 'エージェント待ち',
+    answeredBannerTitle: 'エージェントの処理待ち',
+    answeredSectionTitle: 'エージェントの処理待ち',
+    answerLabel: 'あなたの回答',
+    noOption: 'テキストで回答',
+    answerPlaceholder: '回答や理由 (Markdown、省略可)',
+    respond: '回答する',
+    decline: '見送る',
+    outcome: { respond: '回答', decline: '見送り' },
+    respondedBy: (who) => `対応者: ${who}`,
+    answeredHint: 'エージェントがグラフから読み取り、処理が済むと消えます。',
+    clear: '依頼を解除',
   },
 };
 

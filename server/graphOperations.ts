@@ -3,14 +3,15 @@ import type {
   AddEvidenceInput,
   AddHypothesisInput,
   AddNextActionInput,
+  AddObjectiveInput,
   AddSymptomInput,
   InvestigationAgent,
   LinkNodesInput,
-} from '../src/agent/investigationAgent';
-import { hasVerificationDetail } from '../src/components/verificationDetail';
-import { CycleDetectedError, DagValidationError, VersionConflictError } from '../src/domain/dagValidator';
-import { isStaleMarkEvent } from '../src/domain/events';
-import type { GraphStore, MutationOptions, NodePatch } from '../src/domain/graphStore';
+} from '../src/agent/investigationAgent.ts';
+import { hasVerificationDetail } from '../src/components/verificationDetail.ts';
+import { CycleDetectedError, DagValidationError, VersionConflictError } from '../src/domain/dagValidator.ts';
+import { isStaleMarkEvent } from '../src/domain/events.ts';
+import type { GraphStore, MutationOptions, NodePatch } from '../src/domain/graphStore.ts';
 import type {
   ConclusionPolarity,
   EdgeRelation,
@@ -21,11 +22,13 @@ import type {
   NextActionStatus,
   NodeKind,
   NodeReference,
+  HumanResponse,
   NodeStaleInfo,
   Severity,
-} from '../src/domain/types';
-import type { ActorMeta, SessionPresence } from '../src/domain/workspace';
-import { WorkspaceError } from './workspaceRegistry';
+} from '../src/domain/types.ts';
+import { HUMAN_RESPONSE_OUTCOMES } from '../src/domain/types.ts';
+import type { ActorMeta, SessionPresence } from '../src/domain/workspace.ts';
+import { WorkspaceError } from './workspaceRegistry.ts';
 
 /**
  * Domain-only operations exposed to external investigation agents through
@@ -149,6 +152,12 @@ const FIELDS = {
   detail: str('Markdown detail.'),
   severity: { type: 'string', enum: SEVERITIES, description: 'Impact.' } satisfies JsonSchema,
   source: str('Origin (e.g. Grafana).'),
+  doneWhen: str('When the objective is met (Markdown).'),
+  constraints: {
+    type: 'array',
+    description: 'Conditions every proposal must keep.',
+    items: str('Constraint.', 1),
+  } satisfies JsonSchema,
   polarity: {
     type: 'string',
     enum: CONCLUSION_POLARITIES,
@@ -232,6 +241,54 @@ export function buildStaleReport(graph: HypothesisGraph, affectedIds?: readonly 
   return staleNodes.length > 0 ? { staleNodes, guidance: STALE_GUIDANCE } : null;
 }
 
+// ── Awaiting-human report ────────────────────────────────────────────────
+
+/** A node that cannot progress until a human does what `ask` says. */
+export interface AwaitingHumanNodeSummary {
+  id: string;
+  kind: NodeKind;
+  title: string;
+  ask: string;
+  options?: readonly string[];
+  requestedAt: string;
+  /** The human's answer; present when it is the agent's turn to act on it. */
+  response?: HumanResponse;
+}
+
+export const ANSWERED_GUIDANCE =
+  'A human answered (awaitingHumanNodes[].response). Act on each answer, e.g. record it as evidence or update the node, then call verigraph_resolve_human to clear the flag.';
+
+/**
+ * Every flagged node, sorted by id, with the human's answer when there is
+ * one; null when there are none. Adds `guidance` when an answer is waiting
+ * for the agent.
+ */
+export function buildAwaitingHumanReport(
+  graph: HypothesisGraph,
+): { awaitingHumanNodes: AwaitingHumanNodeSummary[]; answeredGuidance?: string } | null {
+  const awaitingHumanNodes = Object.values(graph.nodes)
+    .sort(compareById)
+    .flatMap((node): AwaitingHumanNodeSummary[] => {
+      const awaiting = node.awaitingHuman;
+      if (!awaiting) return [];
+      return [
+        {
+          id: node.id,
+          kind: node.kind,
+          title: node.title,
+          ask: awaiting.ask,
+          ...(awaiting.options ? { options: awaiting.options } : {}),
+          requestedAt: awaiting.requestedAt,
+          ...(awaiting.response ? { response: awaiting.response } : {}),
+        },
+      ];
+    });
+  if (awaitingHumanNodes.length === 0) return null;
+  return awaitingHumanNodes.some((n) => n.response)
+    ? { awaitingHumanNodes, answeredGuidance: ANSWERED_GUIDANCE }
+    : { awaitingHumanNodes };
+}
+
 // ── Outline & edge views ─────────────────────────────────────────────────
 
 export interface OutlineNode {
@@ -246,6 +303,8 @@ export interface OutlineNode {
   hasDetail?: true;
   refCount?: number;
   stale?: true;
+  /** `asked`: the human's turn. `answered`: the agent's turn to act on the answer. */
+  awaitingHuman?: 'asked' | 'answered';
 }
 
 export interface EdgeView {
@@ -280,6 +339,7 @@ function toOutlineNode(node: GraphNode): OutlineNode {
   if (hasVerificationDetail(node)) out.hasDetail = true;
   if (node.references && node.references.length > 0) out.refCount = node.references.length;
   if (node.stale !== undefined) out.stale = true;
+  if (node.awaitingHuman !== undefined) out.awaitingHuman = node.awaitingHuman.response ? 'answered' : 'asked';
   return out;
 }
 
@@ -316,6 +376,8 @@ export interface GraphOperation {
   description: string;
   inputSchema: JsonSchema;
   write: boolean;
+  /** False keeps the operation off the MCP tool list (HTTP only). Defaults to true. */
+  mcp?: boolean;
   /** Runs before `beforeWrite`, so a refused operation has no side effects. */
   precheck?: (ctx: GraphContext, input: Record<string, unknown>) => void;
   run: (ctx: GraphContext, input: Record<string, unknown>) => Record<string, unknown>;
@@ -339,7 +401,7 @@ export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_get_graph',
     description:
-      'Get DAG outline by default ({ view, version, seq, nodes, edges } + staleNodes) or full graph (view: "full"). Call first for ids; use verigraph_get_nodes for details or before updating.',
+      'Get DAG outline by default ({ view, version, seq, nodes, edges } + staleNodes, awaitingHumanNodes) or full graph (view: "full"). Call first for ids; use verigraph_get_nodes for details or before updating.',
     inputSchema: objectSchema({
       view: {
         type: 'string',
@@ -351,12 +413,14 @@ export const GRAPH_OPERATIONS = [
     run: ({ store }, input) => {
       const graph = store.getGraph();
       const stale = buildStaleReport(graph);
+      const awaiting = buildAwaitingHumanReport(graph);
       if (input.view === 'full') {
         return {
           graph,
           version: store.version,
           seq: store.seq,
           ...stale,
+          ...awaiting,
         };
       }
       return {
@@ -366,6 +430,7 @@ export const GRAPH_OPERATIONS = [
         nodes: Object.values(graph.nodes).sort(compareById).map(toOutlineNode),
         edges: Object.values(graph.edges).sort(compareById).map(toEdgeView),
         ...stale,
+        ...awaiting,
       };
     },
   },
@@ -434,6 +499,28 @@ export const GRAPH_OPERATIONS = [
     },
   },
   {
+    name: 'verigraph_add_objective',
+    description:
+      'Add a root objective: the goal of the investigation, with when it is done and the constraints to keep. Returns { node, version }.',
+    inputSchema: objectSchema(
+      {
+        id: idField('O'),
+        title: { ...FIELDS.title, description: 'The goal.' },
+        doneWhen: FIELDS.doneWhen,
+        constraints: FIELDS.constraints,
+        summary: { ...FIELDS.summary, description: 'Background.' },
+        detail: FIELDS.detail,
+        references: referencesField(),
+      },
+      ['title'],
+    ),
+    write: true,
+    run: (ctx, input) => {
+      const node = agentOf(ctx).addObjective(input as unknown as AddObjectiveInput);
+      return { node, version: ctx.store.version };
+    },
+  },
+  {
     name: 'verigraph_add_symptom',
     description: 'Add a root symptom node. Returns { node, version }.',
     inputSchema: objectSchema(
@@ -471,8 +558,8 @@ export const GRAPH_OPERATIONS = [
           description: 'Incoming links.',
           items: objectSchema(
             {
-              fromNodeId: str('Symptom or parent hypothesis id.', 1),
-              relation: { type: 'string', enum: ['suggests', 'derives'], description: 'suggests: S->H; derives: H->H.' },
+              fromNodeId: str('Objective, symptom or parent hypothesis id.', 1),
+              relation: { type: 'string', enum: ['suggests', 'derives'], description: 'suggests: O|S->H; derives: H->H.' },
               label: str('Edge label.'),
             },
             ['fromNodeId', 'relation'],
@@ -625,7 +712,7 @@ export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_update_node',
     description:
-      'Edit node fields (not hypothesis status). Read with verigraph_get_nodes before modifying existing detail/references (both replace; omit to keep; references: [] clears). All: title, summary, detail, references. By kind: severity (symptom); source (symptom/evidence); polarity (conclusion); status (next_action); risk (hypothesis). Returns { node, version }.',
+      'Edit node fields (not hypothesis status). Read with verigraph_get_nodes before modifying existing detail/references (both replace; omit to keep; references: [] clears). All: title, summary, detail, references. By kind: doneWhen, constraints (objective); severity (symptom); source (symptom/evidence); polarity (conclusion); status (next_action); risk (hypothesis). Returns { node, version }.',
     inputSchema: objectSchema(
       {
         id: str('Node id.', 1),
@@ -633,6 +720,8 @@ export const GRAPH_OPERATIONS = [
         summary: FIELDS.summary,
         detail: { ...FIELDS.detail, description: 'Markdown detail (replaces).' },
         risk: { ...FIELDS.risk, description: 'Flag adverse risk (hypotheses; false clears).' },
+        doneWhen: { ...FIELDS.doneWhen, description: 'Objectives only.' },
+        constraints: { ...FIELDS.constraints, description: 'Objectives only. Replaces; [] clears.' },
         severity: { ...FIELDS.severity, description: 'Symptoms only.' },
         source: { ...FIELDS.source, description: 'Symptoms/evidence only.' },
         polarity: { ...FIELDS.polarity, description: "Conclusions only: 'positive'|'negative' (rose/red)." },
@@ -656,7 +745,7 @@ export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_link_nodes',
     description:
-      'Add a DAG edge (cycles rejected with cyclePath). Allowed: symptom --suggests--> hypothesis, hypothesis --derives--> hypothesis, evidence --supports|refutes--> hypothesis|next_action, hypothesis --concludes--> conclusion, conclusion|hypothesis --proposes--> next_action. Returns { edge, version }.',
+      'Add a DAG edge (cycles rejected with cyclePath). Allowed: objective|symptom --suggests--> hypothesis, hypothesis --derives--> hypothesis, evidence --supports|refutes--> hypothesis|next_action, hypothesis --concludes--> conclusion, conclusion|hypothesis --proposes--> next_action. Returns { edge, version }.',
     inputSchema: objectSchema(
       {
         source: str('Upstream node id.', 1),
@@ -704,6 +793,69 @@ export const GRAPH_OPERATIONS = [
     write: true,
     run: (ctx, input) => ({
       node: agentOf(ctx).clearNodeStale(input.id as string, versionGuard(input)),
+      version: ctx.store.version,
+    }),
+  },
+  {
+    name: 'verigraph_request_human',
+    description:
+      'Flag a node as blocked on a human (on-device check, decision, approval) without changing its status. ask says what the human should do; options offers choices (free text still allowed). Replaces any earlier request and answer. Returns { node, version }.',
+    inputSchema: objectSchema(
+      {
+        id: str('Node id.', 1),
+        ask: str('What the human should do (Markdown).', 1),
+        options: { type: 'array', description: 'Choices shown as buttons.', items: str('Choice.', 1), minItems: 1 },
+        expectedVersion: FIELDS.expectedVersion,
+      },
+      ['id', 'ask'],
+    ),
+    write: true,
+    run: (ctx, input) => ({
+      node: agentOf(ctx).requestHuman(
+        input.id as string,
+        input.ask as string,
+        input.options as string[] | undefined,
+        versionGuard(input),
+      ),
+      version: ctx.store.version,
+    }),
+  },
+  {
+    // The human's side of the exchange: reachable over HTTP from the UI, never offered to agents.
+    name: 'verigraph_respond_human',
+    description: 'Answer or decline an open request on a node. Returns { node, version }.',
+    inputSchema: objectSchema(
+      {
+        id: str('Node id.', 1),
+        outcome: { type: 'string', enum: HUMAN_RESPONSE_OUTCOMES, description: 'respond or decline.' },
+        text: { type: 'string', description: 'Answer or reason (Markdown).' },
+        option: str('One of the request options.', 1),
+        expectedVersion: FIELDS.expectedVersion,
+      },
+      ['id', 'outcome'],
+    ),
+    write: true,
+    mcp: false,
+    run: (ctx, input) => ({
+      node: agentOf(ctx).respondHuman(
+        input.id as string,
+        {
+          outcome: input.outcome as HumanResponse['outcome'],
+          ...(typeof input.text === 'string' ? { text: input.text } : {}),
+          ...(typeof input.option === 'string' ? { option: input.option } : {}),
+        },
+        versionGuard(input),
+      ),
+      version: ctx.store.version,
+    }),
+  },
+  {
+    name: 'verigraph_resolve_human',
+    description: 'Clear the awaitingHuman flag once the human has acted. Returns { node, version }.',
+    inputSchema: objectSchema({ id: str('Node id.', 1), expectedVersion: FIELDS.expectedVersion }, ['id']),
+    write: true,
+    run: (ctx, input) => ({
+      node: agentOf(ctx).resolveHuman(input.id as string, versionGuard(input)),
       version: ctx.store.version,
     }),
   },

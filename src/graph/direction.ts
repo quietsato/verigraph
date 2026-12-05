@@ -1,4 +1,4 @@
-import { isEvidentialRelation, type EdgeRelation, type GraphEdge } from '../domain/types';
+import { isEvidentialRelation, type EdgeRelation, type GraphEdge } from '../domain/types.ts';
 
 export type LayoutDirection = 'RIGHT' | 'DOWN';
 

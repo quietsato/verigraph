@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sampleGraph } from '../../data/sampleGraph';
+import { sampleGraph } from '../../data/sampleGraph.ts';
 import {
   CycleDetectedError,
   DagValidationError,
@@ -15,7 +15,7 @@ import {
   validateReferences,
   validateStale,
   wouldCreateCycle,
-} from '../dagValidator';
+} from '../dagValidator.ts';
 import {
   CONCLUSION_POLARITIES,
   EDGE_RELATIONS,
@@ -26,8 +26,8 @@ import {
   isNextAction,
   isRiskHypothesis,
   isValidatedRisk,
-} from '../types';
-import type { EdgeRelation, GraphEdge, GraphNode, HypothesisGraph, NodeKind } from '../types';
+} from '../types.ts';
+import type { EdgeRelation, GraphEdge, GraphNode, HypothesisGraph, NodeKind } from '../types.ts';
 
 const T = '2026-11-30T09:00:00.000Z';
 
@@ -287,7 +287,7 @@ describe('conclusion nodes and concludes edges', () => {
   }
 
   it('registers the kind and relation, and keeps concludes non-evidential', () => {
-    expect(NODE_KINDS).toEqual(['symptom', 'hypothesis', 'evidence', 'conclusion', 'next_action']);
+    expect(NODE_KINDS).toEqual(['objective', 'symptom', 'hypothesis', 'evidence', 'conclusion', 'next_action']);
     expect(EDGE_RELATIONS).toEqual(['suggests', 'derives', 'supports', 'refutes', 'concludes', 'proposes']);
     expect(isEvidentialRelation('concludes')).toBe(false);
     expect(isConclusion(node('C1', 'conclusion'))).toBe(true);

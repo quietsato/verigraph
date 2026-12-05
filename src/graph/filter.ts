@@ -6,9 +6,9 @@ import {
   type HypothesisGraph,
   type HypothesisStatus,
   type NodeKind,
-} from '../domain/types';
-import type { ActorMeta } from '../domain/workspace';
-import { flowEndpoints } from './direction';
+} from '../domain/types.ts';
+import type { ActorMeta } from '../domain/workspace.ts';
+import { flowEndpoints } from './direction.ts';
 
 export interface GraphFilter {
   statuses: Record<HypothesisStatus, boolean>;
@@ -37,6 +37,29 @@ export function isDefaultFilter(filter: GraphFilter): boolean {
     HYPOTHESIS_STATUSES.every((s) => filter.statuses[s]) &&
     NODE_KINDS.every((k) => filter.kinds[k])
   );
+}
+
+/**
+ * Next on/off state of a filter chip group after clicking `key`.
+ *
+ * A plain click shows only `key`, and clicking the chip that is already shown
+ * alone shows everything again. An additive click (a modifier key) toggles
+ * `key` alone, so several options can be combined. A group never ends up with
+ * every option off, because that would show nothing.
+ */
+export function selectFilterOption<K extends string>(
+  current: Record<K, boolean>,
+  key: NoInfer<K>,
+  additive: boolean,
+): Record<K, boolean> {
+  const keys = Object.keys(current) as K[];
+  const all = (on: boolean) => Object.fromEntries(keys.map((k) => [k, on])) as Record<K, boolean>;
+  if (additive) {
+    const next = { ...current, [key]: !current[key] };
+    return keys.some((k) => next[k]) ? next : all(true);
+  }
+  const shownAlone = keys.every((k) => current[k] === (k === key));
+  return shownAlone ? all(true) : { ...all(false), [key]: true };
 }
 
 /** One restriction set in the filter popover (search is shown in its own box). */

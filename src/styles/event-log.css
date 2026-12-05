@@ -1,0 +1,142 @@
+/* ── Event log ──────────────────────────────────────────────────────────── */
+
+.event-log {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.event-log-header {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 14px 9px;
+  border-bottom: 1px solid var(--line);
+}
+
+.event-log-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.event-log-title {
+  font-size: 0.78125rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-1);
+  white-space: nowrap;
+}
+
+.event-log-meta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 0.78125rem;
+  color: var(--text-3);
+}
+
+.event-log-cursor {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 0.78125rem;
+  color: var(--text-2);
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+}
+
+.event-log-empty {
+  margin: 0;
+  padding: 16px 12px;
+  color: var(--text-3);
+}
+
+.event-log-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 4px 6px;
+  list-style: none;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar) transparent;
+}
+
+/* Two lines in the narrow panel: seq, type and time on top, the summary below. */
+.event-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'seq pill time'
+    'target target target';
+  align-items: center;
+  gap: 2px 8px;
+  width: 100%;
+  padding: 5px 8px;
+  font-size: 0.875rem;
+  text-align: left;
+  color: var(--text-1);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+
+.event-row.is-clickable {
+  cursor: pointer;
+}
+
+.event-row.is-clickable:hover {
+  background: var(--bg-raised);
+}
+
+.event-row.is-selected {
+  background: var(--bg-active);
+}
+
+.event-seq { grid-area: seq; }
+.event-pill { grid-area: pill; }
+.event-meta {
+  grid-area: time;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.event-target { grid-area: target; }
+
+.event-seq,
+.event-time {
+  font-family: var(--font-mono);
+  font-size: 0.78125rem;
+  color: var(--text-3);
+}
+
+.event-pill {
+  --pill-color: var(--text-2);
+  justify-self: start;
+  font-family: var(--font-mono);
+  font-size: 0.78125rem;
+  font-weight: 500;
+  color: var(--pill-color);
+}
+
+.event-target {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+li:first-child > .event-row {
+  animation: event-in 420ms ease-out;
+}
+
+@keyframes event-in {
+  from { background: var(--flash); }
+}

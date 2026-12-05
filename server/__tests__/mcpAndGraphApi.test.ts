@@ -1,10 +1,10 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { GraphEvent } from '../../src/domain/events';
-import type { GraphEdge, GraphNode, HypothesisGraph, HypothesisNode } from '../../src/domain/types';
-import { createScenarioServer } from '../scenarioServer';
-import { connectSse, listen } from './sseTestClient';
+import type { GraphEvent } from '../../src/domain/events.ts';
+import type { GraphEdge, GraphNode, HypothesisGraph, HypothesisNode } from '../../src/domain/types.ts';
+import { createScenarioServer } from '../scenarioServer.ts';
+import { connectSse, listen } from './sseTestClient.ts';
 
 const SCRIPTS = fileURLToPath(new URL('../../scripts/', import.meta.url));
 
@@ -305,6 +305,7 @@ describe('/mcp Streamable HTTP', () => {
         'verigraph_add_evidence',
         'verigraph_add_hypothesis',
         'verigraph_add_next_action',
+        'verigraph_add_objective',
         'verigraph_add_symptom',
         'verigraph_clear_stale',
         'verigraph_get_graph',
@@ -313,6 +314,8 @@ describe('/mcp Streamable HTTP', () => {
         'verigraph_list_investigations',
         'verigraph_list_projects',
         'verigraph_open_investigation',
+        'verigraph_request_human',
+        'verigraph_resolve_human',
         'verigraph_reset_graph',
         'verigraph_unlink_nodes',
         'verigraph_update_hypothesis_status',
@@ -409,7 +412,7 @@ describe('scripts', () => {
     const replies = out.stdout.trim().split('\n').map((l) => JSON.parse(l));
     expect(replies.map((r) => r.id)).toEqual([1, 2, 3]);
     expect(replies[0].result.protocolVersion).toBe('2024-11-05');
-    expect(replies[1].result.tools).toHaveLength(17);
+    expect(replies[1].result.tools).toHaveLength(20);
     expect(replies[2].result.structuredContent.node).toMatchObject({ id: 'S1', title: 'from stdio' });
   });
 
@@ -584,6 +587,30 @@ describe('conclusions over REST, MCP and CLI', () => {
     const wrong = await callTool('verigraph_link_nodes', { source: 'S1', target: 'C1', relation: 'concludes' });
     expect(wrong.isError).toBe(true);
     expect(JSON.parse(wrong.content[0].text).error.code).toBe('INVALID_EDGE_ENDPOINTS');
+  });
+
+  it('adds objectives over MCP, HTTP and the CLI and links them to hypotheses', async () => {
+    const { baseUrl, api, callTool } = await setup();
+    const added = await callTool('verigraph_add_objective', { title: 'Pick a scanner', doneWhen: 'One model chosen', constraints: ['Mac'] });
+    expect(added.isError).toBeFalsy();
+    expect(added.structuredContent.node).toMatchObject({ id: 'O1', kind: 'objective', constraints: ['Mac'] });
+
+    const posted = await api<{ node: { id: string } }>('POST', '/objectives', { title: 'Also scores' });
+    expect(posted.status).toBe(201);
+    expect(posted.body.node.id).toBe('O2');
+
+    const out = await runScript(
+      'verigraph-cli.mjs',
+      ['add-objective', '--title', 'Third', '--done-when', 'Decided', '--constraint', 'A', '--constraint', 'B'],
+      { VERIGRAPH_URL: baseUrl },
+    );
+    expect(out.code).toBe(0);
+    expect(JSON.parse(out.stdout).node).toMatchObject({ id: 'O3', doneWhen: 'Decided', constraints: ['A', 'B'] });
+
+    await callTool('verigraph_add_hypothesis', { title: 'Overhead scanner', links: [{ fromNodeId: 'O1', relation: 'suggests' }] });
+    const linked = await runScript('verigraph-cli.mjs', ['link', '--source', 'O2', '--target', 'H1'], { VERIGRAPH_URL: baseUrl });
+    expect(linked.code).toBe(0);
+    expect(JSON.parse(linked.stdout).edge).toMatchObject({ source: 'O2', target: 'H1', relation: 'suggests' });
   });
 
   it('verigraph-cli.mjs adds conclusions and infers concludes on link', async () => {
@@ -961,6 +988,95 @@ describe('stale propagation over REST, MCP and CLI', () => {
     const conflict = await callTool('verigraph_clear_stale', { id: 'A1', expectedVersion: 0 });
     expect(conflict.isError).toBe(true);
     expect(JSON.stringify(conflict.structuredContent ?? conflict.content)).toContain('VERSION_CONFLICT');
+  });
+
+  it('flags a node as waiting on a human without touching its status or downstream', async () => {
+    const { api, callTool } = await setup();
+    await seedChain(api);
+    await callTool('verigraph_update_hypothesis_status', { id: 'H2', status: 'investigating' });
+
+    const requested = await callTool('verigraph_request_human', { id: 'H2', ask: 'Check the pool size on the device' });
+    expect(requested.isError).toBeFalsy();
+    expect(requested.structuredContent.node).toMatchObject({
+      id: 'H2',
+      status: 'investigating',
+      awaitingHuman: { ask: 'Check the pool size on the device', requestedAt: expect.any(String) },
+    });
+    expect(requested.structuredContent).not.toHaveProperty('staleNodes');
+
+    const got = await callTool('verigraph_get_graph');
+    expect(got.structuredContent.awaitingHumanNodes).toEqual([
+      expect.objectContaining({ id: 'H2', kind: 'hypothesis', ask: 'Check the pool size on the device' }),
+    ]);
+    expect(got.structuredContent.nodes.find((n: { id: string }) => n.id === 'H2')).toMatchObject({ awaitingHuman: 'asked' });
+
+    const blank = await callTool('verigraph_request_human', { id: 'H2', ask: '   ' });
+    expect(blank.isError).toBe(true);
+
+    const resolved = await callTool('verigraph_resolve_human', { id: 'H2' });
+    expect(resolved.structuredContent.node).not.toHaveProperty('awaitingHuman');
+    expect(resolved.structuredContent.node.status).toBe('investigating');
+    expect((await callTool('verigraph_get_graph')).structuredContent).not.toHaveProperty('awaitingHumanNodes');
+
+    const again = await callTool('verigraph_resolve_human', { id: 'H2' });
+    expect(again.structuredContent.version).toBe(resolved.structuredContent.version);
+  });
+
+  it('carries a human answer back to the agent until the agent clears it', async () => {
+    const { api, callTool, rpc } = await setup();
+    await seedChain(api);
+
+    const { tools } = (await rpc('tools/list')).result as { tools: Array<{ name: string }> };
+    expect(tools.map((t) => t.name)).not.toContain('verigraph_respond_human');
+    const viaMcp = await rpc('tools/call', { name: 'verigraph_respond_human', arguments: { id: 'H2', outcome: 'respond' } });
+    expect(viaMcp.error?.message).toContain('Unknown tool');
+
+    const notAsked = await api('POST', '/nodes/H2/respond-human', { outcome: 'respond' });
+    expect(notAsked.status).toBe(400);
+    expect(JSON.stringify(notAsked.body)).toContain('NOT_AWAITING_HUMAN');
+
+    const asked = await callTool('verigraph_request_human', { id: 'H2', ask: 'Which port?', options: ['7070', '8374'] });
+    expect(asked.structuredContent.node.awaitingHuman).toMatchObject({ ask: 'Which port?', options: ['7070', '8374'] });
+
+    const wrongOption = await api('POST', '/nodes/H2/respond-human', { outcome: 'respond', option: '9999' });
+    expect(wrongOption.status).toBe(400);
+    expect(JSON.stringify(wrongOption.body)).toContain('INVALID_AWAITING_HUMAN');
+
+    const answered = await api<{ node: { awaitingHuman: Record<string, unknown> } }>('POST', '/nodes/H2/respond-human', {
+      outcome: 'respond',
+      option: '7070',
+      text: 'Easy to remember',
+    });
+    expect(answered.status).toBe(200);
+    expect(answered.body.node.awaitingHuman.response).toMatchObject({
+      outcome: 'respond',
+      option: '7070',
+      text: 'Easy to remember',
+      respondedAt: expect.any(String),
+    });
+
+    const got = await callTool('verigraph_get_graph');
+    expect(got.structuredContent.awaitingHumanNodes).toEqual([
+      expect.objectContaining({ id: 'H2', options: ['7070', '8374'], response: expect.objectContaining({ option: '7070' }) }),
+    ]);
+    expect(got.structuredContent.answeredGuidance).toContain('verigraph_resolve_human');
+    expect(got.structuredContent.nodes.find((n: { id: string }) => n.id === 'H2').awaitingHuman).toBe('answered');
+
+    // Asking again starts over: the earlier answer belonged to the previous question.
+    const again = await callTool('verigraph_request_human', { id: 'H2', ask: 'Which host?' });
+    expect(again.structuredContent.node.awaitingHuman).not.toHaveProperty('response');
+    expect((await callTool('verigraph_get_graph')).structuredContent.nodes.find((n: { id: string }) => n.id === 'H2').awaitingHuman).toBe(
+      'asked',
+    );
+
+    const declined = await api<{ node: { awaitingHuman: Record<string, unknown> } }>('POST', '/nodes/H2/respond-human', {
+      outcome: 'decline',
+      text: 'Not now',
+    });
+    expect(declined.body.node.awaitingHuman.response).toMatchObject({ outcome: 'decline', text: 'Not now' });
+
+    await callTool('verigraph_resolve_human', { id: 'H2' });
+    expect((await callTool('verigraph_get_graph')).structuredContent).not.toHaveProperty('awaitingHumanNodes');
   });
 
   it('reports evidence on a settled hypothesis and unlinked edges', async () => {

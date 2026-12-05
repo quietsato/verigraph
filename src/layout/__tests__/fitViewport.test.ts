@@ -8,7 +8,7 @@ import {
   computeFitViewport,
   type FitBounds,
   type FitViewport,
-} from '../fitViewport';
+} from '../fitViewport.ts';
 
 const container = { width: 1200, height: 800 };
 const availW = container.width - FIT_INSETS.left - FIT_INSETS.right;

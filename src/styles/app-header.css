@@ -1,0 +1,213 @@
+/* ── Row 1 · App header ─────────────────────────────────────────────────── */
+
+.app-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 6px 16px;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.header-lead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.header-sep {
+  flex: none;
+  width: 1px;
+  height: 18px;
+  background: var(--line-strong);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.brand-mark {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: var(--text-0);
+  background: var(--bg-raised);
+  border: 1px solid var(--line-strong);
+}
+
+.brand-name {
+  font-weight: 650;
+  font-size: 1rem;
+  color: var(--text-0);
+  letter-spacing: -0.01em;
+}
+
+.incident {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.incident-id {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text-1);
+  background: var(--bg-raised);
+  border: 1px solid var(--line-strong);
+  padding: 1px 7px;
+  border-radius: var(--radius-sm);
+}
+
+.incident-title {
+  min-width: 0;
+  color: var(--text-1);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.header-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+/* Data source selector with its connection status */
+.source-control {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.conn-dot {
+  --conn: var(--text-3);
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--conn);
+}
+
+.conn-dot.tone-ok { --conn: var(--sig-emerald); }
+.conn-dot.tone-warn { --conn: var(--sig-amber); animation: conn-blink 1s ease-in-out infinite; }
+.conn-dot.tone-error { --conn: var(--sig-rose); }
+.conn-dot.tone-off { --conn: var(--text-3); }
+
+.conn-dot.is-pulsing {
+  animation: stream-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes conn-blink {
+  50% { opacity: 0.25; }
+}
+
+@keyframes stream-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.45); }
+  50% { box-shadow: 0 0 0 4px rgba(52, 211, 153, 0); }
+}
+
+.source-select {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-3);
+}
+
+.source-select select {
+  appearance: none;
+  min-height: 26px;
+  padding: 0 24px 0 9px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--text-0);
+  background: var(--bg-raised);
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.source-select select:hover {
+  border-color: var(--text-4);
+}
+
+.source-select svg {
+  position: absolute;
+  right: 7px;
+  pointer-events: none;
+}
+
+.conn-label {
+  font-size: 0.84375rem;
+  color: var(--text-2);
+}
+
+.conn-label.tone-error {
+  color: var(--sig-rose-text);
+}
+
+/* Auto-follow of the latest updated node: a pill next to the connection state. */
+.follow-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  min-height: 24px;
+  padding: 0 9px 0 7px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--text-2);
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  transition: color 120ms, background 120ms, border-color 120ms;
+}
+
+.follow-toggle:hover {
+  color: var(--text-0);
+  background: var(--bg-hover);
+  border-color: var(--text-4);
+}
+
+.follow-toggle.is-active {
+  color: var(--sig-sky-text);
+  background: color-mix(in srgb, var(--sig-sky) 14%, transparent);
+  border-color: color-mix(in srgb, var(--sig-sky) 65%, transparent);
+}
+
+.follow-toggle.is-active:hover {
+  background: color-mix(in srgb, var(--sig-sky) 22%, transparent);
+}
+
+.follow-toggle.is-active svg {
+  animation: follow-radar 2.4s ease-in-out infinite;
+}
+
+@keyframes follow-radar {
+  50% { opacity: 0.55; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .follow-toggle.is-active svg { animation: none; }
+}
+
+.stream-error {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.84375rem;
+  color: var(--sig-rose-text);
+}

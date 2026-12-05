@@ -1,18 +1,22 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { ScenarioController } from '../agent/scenarioRunner';
-import { sampleGraph } from '../data/sampleGraph';
-import { GRAPH_EVENT_TYPES, type GraphEvent } from '../domain/events';
-import { applyGraphEvent, createInitialStreamState, type GraphStreamState } from '../domain/graphReducer';
-import type { GraphNode, HypothesisGraph } from '../domain/types';
+import { ScenarioController } from '../agent/scenarioRunner.ts';
+import { sampleGraph } from '../data/sampleGraph.ts';
+import { GRAPH_EVENT_TYPES, type GraphEvent } from '../domain/events.ts';
+import { applyGraphEvent, createInitialStreamState, type GraphStreamState } from '../domain/graphReducer.ts';
+import type { GraphNode, HypothesisGraph } from '../domain/types.ts';
+import type { HumanAnswer, ObjectiveDraft } from '../domain/graphStore.ts';
+import type { InvestigationAgent } from '../agent/investigationAgent.ts';
+
+type MockAgent = InvestigationAgent;
 import {
   DEFAULT_PLAYBACK_INTERVAL_MS,
   workspacePaths,
   type ScenarioAction,
   type ScenarioStatus,
   type StartRequest,
-} from './protocol';
-import type { StreamMode } from './streamMode';
-import { postJson, requestJson, sendJson } from './http';
+} from './protocol.ts';
+import type { StreamMode } from './streamMode.ts';
+import { postJson, requestJson, sendJson } from './http.ts';
 
 /**
  * Feeds the graph UI from one of three sources, always through the same
@@ -78,6 +82,21 @@ export interface GraphStreamResult {
    * false and sets `error` when it fails.
    */
   clearNodeStale: (nodeId: string) => Promise<boolean>;
+  /**
+   * Records that the human did what the node was waiting for: clears its
+   * `awaitingHuman` flag. Same per-mode routing as `clearNodeStale`.
+   */
+  resolveHuman: (nodeId: string) => Promise<boolean>;
+  /** Writes received but not shown yet; always 0 unless slow mode is on. */
+  backlog: number;
+  /** Shows every held-back write at once. */
+  flushBacklog: () => void;
+  /** Sends the user's answer to a node's request. Same per-mode routing as `clearNodeStale`. */
+  respondHuman: (nodeId: string, answer: HumanAnswer) => Promise<boolean>;
+  /** Adds an objective the user wrote. Live and mock modes only; the static sample is read-only here. */
+  addObjective: (draft: ObjectiveDraft) => Promise<boolean>;
+  /** Saves the user's edit of an objective. Live and mock modes only. */
+  updateObjective: (nodeId: string, draft: ObjectiveDraft) => Promise<boolean>;
 }
 
 // ── Reducer wrapper ─────────────────────────────────────────────────────
@@ -93,7 +112,9 @@ type HookAction =
   | { type: 'reset'; graph?: HypothesisGraph }
   /** Static mode only: there is no event source, so the local copy is edited in place. */
   | { type: 'renameLocalNode'; nodeId: string; title: string; updatedAt: string }
-  | { type: 'clearLocalStale'; nodeId: string };
+  | { type: 'clearLocalStale'; nodeId: string }
+  | { type: 'resolveLocalHuman'; nodeId: string }
+  | { type: 'respondLocalHuman'; nodeId: string; answer: HumanAnswer; respondedAt: string };
 
 /** Static mode only: replaces one node of the local copy and bumps its version. */
 function replaceLocalNode(state: HookState, node: GraphNode): HookState {
@@ -120,11 +141,34 @@ function hookReducer(state: HookState, action: HookAction): HookState {
     const { stale: _cleared, ...rest } = node;
     return replaceLocalNode(state, rest as GraphNode);
   }
+  if (action.type === 'resolveLocalHuman') {
+    const node = state.stream.graph.nodes[action.nodeId];
+    if (!node?.awaitingHuman) return state;
+    const { awaitingHuman: _resolved, ...rest } = node;
+    return replaceLocalNode(state, rest as GraphNode);
+  }
+  if (action.type === 'respondLocalHuman') {
+    const node = state.stream.graph.nodes[action.nodeId];
+    if (!node?.awaitingHuman) return state;
+    const { outcome, text, option } = action.answer;
+    const response = { outcome, ...(text ? { text } : {}), ...(option ? { option } : {}), respondedAt: action.respondedAt };
+    return replaceLocalNode(state, { ...node, awaitingHuman: { ...node.awaitingHuman, response } } as GraphNode);
+  }
   const stream = applyGraphEvent(state.stream, action.event);
   return {
     stream,
     received: state.received + 1,
     ignored: state.ignored + (stream === state.stream ? 1 : 0),
+  };
+}
+
+/** Fields of a new objective; blank ones are left out. */
+function objectiveFields(draft: ObjectiveDraft) {
+  return {
+    title: draft.title,
+    ...(draft.summary ? { summary: draft.summary } : {}),
+    ...(draft.doneWhen ? { doneWhen: draft.doneWhen } : {}),
+    ...(draft.constraints.length > 0 ? { constraints: draft.constraints } : {}),
   };
 }
 
@@ -167,10 +211,40 @@ const errorMessage = (error: unknown): string => (error instanceof Error ? error
 const STATUS_DEBOUNCE_MS = 150;
 const STATUS_POLL_MS = 4000;
 const MAX_RECONNECT_DELAY_MS = 10_000;
+/**
+ * Events slow mode may hold back. Past this the backlog is shown at once:
+ * a live status view may skip to the latest state rather than lag minutes behind.
+ */
+export const SLOW_MODE_MAX_BACKLOG = 60;
+
+/**
+ * Length of the leading run of `queue` that one write produced: a store
+ * transaction emits its events with one timestamp and one actor, so a node
+ * and the edges it was created with appear together.
+ */
+export function firstWriteLength(queue: readonly GraphEvent[]): number {
+  const head = queue[0];
+  if (!head) return 0;
+  let n = 1;
+  while (
+    n < queue.length &&
+    queue[n]!.type !== 'snapshot' &&
+    queue[n]!.timestamp === head.timestamp &&
+    queue[n]!.actor?.sessionId === head.actor?.sessionId
+  ) {
+    n += 1;
+  }
+  return n;
+}
 
 // ── Hook ────────────────────────────────────────────────────────────────
 
-export function useGraphStream(mode: StreamMode, target: StreamTarget | null = null): GraphStreamResult {
+export function useGraphStream(
+  mode: StreamMode,
+  target: StreamTarget | null = null,
+  slowMode = false,
+  slowModeStepMs = 1200,
+): GraphStreamResult {
   const projectId = target?.projectId ?? null;
   const investigationId = target?.investigationId ?? null;
   const hasScenario = target?.hasScenario ?? false;
@@ -184,6 +258,45 @@ export function useGraphStream(mode: StreamMode, target: StreamTarget | null = n
   const [status, setStatus] = useState<ScenarioStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // Slow mode: incoming events wait here and are released one write per step.
+  const queueRef = useRef<GraphEvent[]>([]);
+  const [backlog, setBacklog] = useState(0);
+  const slowModeRef = useRef(slowMode);
+  slowModeRef.current = slowMode;
+  const flushBacklog = useCallback(() => {
+    for (const event of queueRef.current.splice(0)) dispatch({ type: 'event', event });
+    setBacklog(0);
+  }, []);
+  /** Every incoming event goes through here, from live and mock alike. */
+  const deliver = useCallback((event: GraphEvent) => {
+    // A snapshot is a (re)load that replaces the whole graph: shown at once, and
+    // anything still waiting is superseded by it.
+    if (event.type === 'snapshot') queueRef.current = [];
+    if (!slowModeRef.current || event.type === 'snapshot') {
+      dispatch({ type: 'event', event });
+      setBacklog(0);
+      return;
+    }
+    queueRef.current.push(event);
+    if (queueRef.current.length > SLOW_MODE_MAX_BACKLOG) {
+      flushBacklog();
+      return;
+    }
+    setBacklog(queueRef.current.length);
+  }, [flushBacklog]);
+  useEffect(() => {
+    if (!slowMode) {
+      flushBacklog();
+      return;
+    }
+    const timer = setInterval(() => {
+      const queue = queueRef.current;
+      for (const event of queue.splice(0, firstWriteLength(queue))) dispatch({ type: 'event', event });
+      setBacklog(queue.length);
+    }, slowModeStepMs);
+    return () => clearInterval(timer);
+  }, [slowMode, slowModeStepMs, flushBacklog]);
 
   // Live mode
   const lastEventIdRef = useRef<string | null>(null);
@@ -200,6 +313,8 @@ export function useGraphStream(mode: StreamMode, target: StreamTarget | null = n
     setBusy(false);
     setConnection(mode === 'live' ? 'connecting' : mode === 'mock' ? 'local' : 'static');
     lastEventIdRef.current = null;
+    queueRef.current = [];
+    setBacklog(0);
   }, [mode, targetKey]);
 
   // ── Live: EventSource + status polling ──────────────────────────────
@@ -234,7 +349,7 @@ export function useGraphStream(mode: StreamMode, target: StreamTarget | null = n
       const event = parseGraphEvent(message.data);
       if (!event) return;
       lastEventIdRef.current = event.id;
-      dispatch({ type: 'event', event });
+      deliver(event);
       scheduleStatus();
     };
 
@@ -282,7 +397,7 @@ export function useGraphStream(mode: StreamMode, target: StreamTarget | null = n
       if (poll) clearInterval(poll);
       refreshStatusRef.current = () => {};
     };
-  }, [mode, projectId, investigationId, hasScenario]);
+  }, [mode, projectId, investigationId, hasScenario, deliver]);
 
   // ── Mock: in-browser ScenarioController ─────────────────────────────
   const mockStatus = useCallback((): ScenarioStatus | null => {
@@ -306,7 +421,7 @@ export function useGraphStream(mode: StreamMode, target: StreamTarget | null = n
     const mock = { controller, timer: null as ReturnType<typeof setInterval> | null };
     mockRef.current = mock;
     // Same path as live: store events -> reducer.
-    const unsubscribe = controller.subscribe((event) => dispatch({ type: 'event', event }));
+    const unsubscribe = controller.subscribe(deliver);
     dispatch({ type: 'event', event: controller.store.createSnapshotEvent() });
     setStatus(mockStatus());
     return () => {
@@ -314,7 +429,7 @@ export function useGraphStream(mode: StreamMode, target: StreamTarget | null = n
       if (mock.timer) clearInterval(mock.timer);
       if (mockRef.current === mock) mockRef.current = null;
     };
-  }, [mode, mockStatus]);
+  }, [mode, mockStatus, deliver]);
 
   const mockAction = useCallback(
     (action: (mock: NonNullable<typeof mockRef.current>) => void) => {
@@ -482,6 +597,125 @@ export function useGraphStream(mode: StreamMode, target: StreamTarget | null = n
     [mode, projectId, investigationId],
   );
 
+  const resolveHuman = useCallback(
+    async (nodeId: string): Promise<boolean> => {
+      if (mode === 'live') {
+        if (!projectId || !investigationId) return false;
+        const issuedFor = targetKeyRef.current;
+        try {
+          await postJson(workspacePaths.graphNodeResolveHuman(projectId, investigationId, nodeId));
+          if (targetKeyRef.current === issuedFor) setError(null);
+          return true;
+        } catch (e) {
+          if (targetKeyRef.current === issuedFor) setError(errorMessage(e));
+          return false;
+        }
+      }
+      if (mode === 'mock') {
+        const mock = mockRef.current;
+        if (!mock) return false;
+        try {
+          mock.controller.agent.resolveHuman(nodeId);
+          setError(null);
+          return true;
+        } catch (e) {
+          setError(errorMessage(e));
+          return false;
+        }
+      }
+      dispatch({ type: 'resolveLocalHuman', nodeId });
+      return true;
+    },
+    [mode, projectId, investigationId],
+  );
+
+  /** Runs one user write against the server (live) or the in-browser agent (mock). */
+  const writeGraph = useCallback(
+    async (live: (projectId: string, investigationId: string) => Promise<unknown>, mock: (m: MockAgent) => unknown) => {
+      if (mode === 'live') {
+        if (!projectId || !investigationId) return false;
+        const issuedFor = targetKeyRef.current;
+        try {
+          await live(projectId, investigationId);
+          if (targetKeyRef.current === issuedFor) setError(null);
+          return true;
+        } catch (e) {
+          if (targetKeyRef.current === issuedFor) setError(errorMessage(e));
+          return false;
+        }
+      }
+      if (mode === 'mock') {
+        const agent = mockRef.current?.controller.agent;
+        if (!agent) return false;
+        try {
+          mock(agent);
+          setError(null);
+          return true;
+        } catch (e) {
+          setError(errorMessage(e));
+          return false;
+        }
+      }
+      return false;
+    },
+    [mode, projectId, investigationId],
+  );
+
+  const addObjective = useCallback(
+    (draft: ObjectiveDraft) => {
+      const body = objectiveFields(draft);
+      return writeGraph(
+        (pid, iid) => postJson(workspacePaths.graph(pid, iid, '/objectives'), body),
+        (agent) => agent.addObjective(body),
+      );
+    },
+    [writeGraph],
+  );
+
+  const updateObjective = useCallback(
+    (nodeId: string, draft: ObjectiveDraft) => {
+      // Edits send every field so a cleared field is cleared on the server too.
+      const patch = { title: draft.title, summary: draft.summary, doneWhen: draft.doneWhen, constraints: draft.constraints };
+      return writeGraph(
+        (pid, iid) => sendJson('PATCH', workspacePaths.graphNode(pid, iid, nodeId), patch),
+        (agent) => agent.updateNode(nodeId, patch),
+      );
+    },
+    [writeGraph],
+  );
+
+  const respondHuman = useCallback(
+    async (nodeId: string, answer: HumanAnswer): Promise<boolean> => {
+      if (mode === 'live') {
+        if (!projectId || !investigationId) return false;
+        const issuedFor = targetKeyRef.current;
+        try {
+          await postJson(workspacePaths.graphNodeRespondHuman(projectId, investigationId, nodeId), answer);
+          if (targetKeyRef.current === issuedFor) setError(null);
+          return true;
+        } catch (e) {
+          if (targetKeyRef.current === issuedFor) setError(errorMessage(e));
+          return false;
+        }
+      }
+      if (mode === 'mock') {
+        const mock = mockRef.current;
+        if (!mock) return false;
+        try {
+          mock.controller.agent.respondHuman(nodeId, answer);
+          setError(null);
+          return true;
+        } catch (e) {
+          setError(errorMessage(e));
+          return false;
+        }
+      }
+      dispatch({ type: 'respondLocalHuman', nodeId, answer, respondedAt: new Date().toISOString() });
+      return true;
+    },
+    [mode, projectId, investigationId],
+  );
+
   return {
     graph: state.stream.graph,
     stream: state.stream,
@@ -495,5 +729,11 @@ export function useGraphStream(mode: StreamMode, target: StreamTarget | null = n
     scenarioAvailable: mode === 'mock' || (mode === 'live' && hasScenario),
     updateNodeTitle,
     clearNodeStale,
+    resolveHuman,
+    backlog,
+    flushBacklog,
+    respondHuman,
+    addObjective,
+    updateObjective,
   };
 }

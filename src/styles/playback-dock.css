@@ -1,0 +1,179 @@
+/* ── Canvas playback dock ───────────────────────────────────────────────── */
+
+.playback-dock {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 36px;
+  /* Leave room for the canvas controls on the left and the minimap on the right. */
+  max-width: calc(100% - 128px);
+  padding: 0 5px;
+  background: color-mix(in srgb, var(--bg-panel) 82%, transparent);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-dock);
+  backdrop-filter: blur(10px);
+  white-space: nowrap;
+}
+
+.dock-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  min-height: 26px;
+  padding: 0 10px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--text-1);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  transition: background 120ms, color 120ms;
+}
+
+.dock-btn svg {
+  flex: none;
+  color: var(--text-2);
+}
+
+.dock-btn:hover:not(:disabled) {
+  color: var(--text-0);
+  background: var(--bg-hover);
+}
+
+.dock-btn:hover:not(:disabled) svg {
+  color: var(--text-0);
+}
+
+.dock-btn:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+/* The single primary action: neutral light on dark, no glow. */
+.dock-primary {
+  color: var(--primary-fg);
+  background: var(--primary-bg);
+  font-weight: 600;
+}
+
+.dock-primary svg,
+.dock-primary:hover:not(:disabled) svg {
+  color: inherit;
+}
+
+.dock-primary:hover:not(:disabled) {
+  color: var(--primary-fg);
+  background: var(--primary-bg-hover);
+}
+
+.dock-icon {
+  width: 26px;
+  padding: 0;
+  justify-content: center;
+}
+
+.dock-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--sig-emerald);
+  animation: stream-pulse 1.4s ease-in-out infinite;
+}
+
+.dock-sep {
+  flex: none;
+  width: 1px;
+  height: 16px;
+  margin: 0 3px;
+  background: var(--line-strong);
+}
+
+.playback-dock .step-pill {
+  margin: 0 3px 0 0;
+}
+
+/* On a narrow canvas the dock keeps its icons and drops the labels. */
+@container canvas (max-width: 560px) {
+  .dock-label {
+    display: none;
+  }
+  .dock-btn {
+    width: 28px;
+    padding: 0;
+    justify-content: center;
+  }
+}
+
+.step-pill {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: 22px;
+  padding: 0 7px 1px;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text-1);
+  background: var(--bg-recessed);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+}
+
+.step-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+}
+
+.step-track > span {
+  display: block;
+  height: 100%;
+  background: var(--text-2);
+  transition: width 240ms ease;
+}
+
+.lang-toggle {
+  display: inline-flex;
+  flex: none;
+  padding: 2px;
+  background: var(--bg-recessed);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.lang-toggle button {
+  min-height: 20px;
+  min-width: 30px;
+  padding: 0 6px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--text-3);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 120ms, background 120ms;
+}
+
+.lang-toggle button:hover {
+  color: var(--text-1);
+}
+
+.lang-toggle button.is-on {
+  color: var(--text-0);
+  background: var(--bg-active);
+}

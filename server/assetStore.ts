@@ -7,7 +7,7 @@ import {
   MAX_ASSET_BYTES,
   type AssetMimeType,
   type AssetUploadResponse,
-} from '../src/sse/protocol';
+} from '../src/sse/protocol.ts';
 
 /**
  * Local storage for images attached to verification details.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { sampleGraph } from '../data/sampleGraph';
-import type { EdgeRelation, GraphEdge, GraphNode, HypothesisGraph, HypothesisStatus } from '../domain/types';
+import { sampleGraph } from '../data/sampleGraph.ts';
+import type { EdgeRelation, GraphEdge, GraphNode, HypothesisGraph, HypothesisStatus } from '../domain/types.ts';
 import {
   applyFilter,
   clearActiveFilter,
@@ -10,7 +10,8 @@ import {
   createDefaultFilter,
   isDefaultFilter,
   listActiveFilters,
-} from './filter';
+  selectFilterOption,
+} from './filter.ts';
 
 describe('applyFilter', () => {
   it('shows everything with the default filter', () => {
@@ -72,7 +73,7 @@ describe('applyFilter', () => {
 describe('computeStats', () => {
   it('counts kinds and statuses', () => {
     const stats = computeStats(sampleGraph);
-    expect(stats.kinds).toEqual({ symptom: 3, hypothesis: 6, evidence: 4, conclusion: 1, next_action: 1 });
+    expect(stats.kinds).toEqual({ objective: 0, symptom: 3, hypothesis: 6, evidence: 4, conclusion: 1, next_action: 1 });
     expect(stats.statuses.pending).toBe(2);
     expect(stats.edges).toBe(Object.keys(sampleGraph.edges).length);
   });
@@ -257,5 +258,27 @@ describe('computeTransitiveLayoutEdges', () => {
       { from: 'H2', to: 'C1' },
       { from: 'H2', to: 'E1' },
     ]);
+  });
+});
+
+describe('selectFilterOption', () => {
+  const all = { a: true, b: true, c: true };
+
+  it('shows only the clicked option', () => {
+    expect(selectFilterOption(all, 'b', false)).toEqual({ a: false, b: true, c: false });
+    expect(selectFilterOption({ a: true, b: false, c: true }, 'b', false)).toEqual({ a: false, b: true, c: false });
+  });
+
+  it('shows everything again when the option already shown alone is clicked', () => {
+    expect(selectFilterOption({ a: false, b: true, c: false }, 'b', false)).toEqual(all);
+  });
+
+  it('toggles a single option on an additive click', () => {
+    expect(selectFilterOption({ a: false, b: true, c: false }, 'c', true)).toEqual({ a: false, b: true, c: true });
+    expect(selectFilterOption(all, 'a', true)).toEqual({ a: false, b: true, c: true });
+  });
+
+  it('never leaves every option off', () => {
+    expect(selectFilterOption({ a: false, b: true, c: false }, 'b', true)).toEqual(all);
   });
 });

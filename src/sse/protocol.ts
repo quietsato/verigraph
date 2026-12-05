@@ -1,5 +1,5 @@
-import type { InvestigationPhase, ScenarioProgress } from '../agent/scenarioRunner';
-import type { InvestigationStatus, InvestigationSummary, ProjectMeta } from '../domain/workspace';
+import type { InvestigationPhase, ScenarioProgress } from '../agent/scenarioRunner.ts';
+import type { InvestigationStatus, InvestigationSummary, ProjectMeta } from '../domain/workspace.ts';
 
 /**
  * Wire contract between the localhost SSE server (`server/`) and the browser
@@ -94,11 +94,17 @@ export const workspacePaths = {
   /** `POST` target acknowledging that a stale node still holds after an upstream premise change. */
   graphNodeClearStale: (projectId: string, investigationId: string, nodeId: string): string =>
     `${workspacePaths.graphNode(projectId, investigationId, nodeId)}/clear-stale`,
+  /** `POST` target carrying the human's answer to the node's request. */
+  graphNodeRespondHuman: (projectId: string, investigationId: string, nodeId: string): string =>
+    `${workspacePaths.graphNode(projectId, investigationId, nodeId)}/respond-human`,
+  /** `POST` target recording that the human did what the node was waiting for. */
+  graphNodeResolveHuman: (projectId: string, investigationId: string, nodeId: string): string =>
+    `${workspacePaths.graphNode(projectId, investigationId, nodeId)}/resolve-human`,
   scenario: (projectId: string, investigationId: string, action: ScenarioAction): string =>
     `${workspacePaths.investigation(projectId, investigationId)}/scenario/${action}`,
 } as const;
 
-export type { InvestigationSummary, ProjectMeta, ProjectSummary, SessionPresence, WorkspaceSnapshot } from '../domain/workspace';
+export type { InvestigationSummary, ProjectMeta, ProjectSummary, SessionPresence, WorkspaceSnapshot } from '../domain/workspace.ts';
 
 export interface CreateProjectRequest {
   id?: string;

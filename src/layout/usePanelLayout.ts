@@ -5,7 +5,18 @@ import {
   LEFT_SIDEBAR_OPEN_KEY,
   RIGHT_SIDEBAR_OPEN_KEY,
   clampLeftWidth,
+  clampFloatRect,
+  clampPanelHeight,
   clampRightWidth,
+  DEFAULT_PANEL_HEIGHT,
+  loadFloatRect,
+  loadPanelDock,
+  loadPanelHeight,
+  saveFloatRect,
+  savePanelDock,
+  savePanelHeight,
+  type FloatRect,
+  type PanelDock,
   loadBoolean,
   loadInitialLeftOpen,
   loadLeftPinned,
@@ -15,7 +26,7 @@ import {
   saveLeftPinned,
   saveLeftWidth,
   saveRightWidth,
-} from './panelPrefs';
+} from './panelPrefs.ts';
 
 export interface PanelLayout {
   leftOpen: boolean;
@@ -39,7 +50,19 @@ export interface PanelLayout {
   /** Updates the width; `commit` also persists it (end of a drag, keyboard step). */
   setRightWidth: (width: number, commit: boolean) => void;
   resetRightWidth: () => void;
+  /** Where the details panel sits. */
+  dock: PanelDock;
+  setDock: (dock: PanelDock) => void;
+  /** Height of the panel docked to the top or bottom, after the viewport bound. */
+  panelHeight: number;
+  setPanelHeight: (height: number, commit: boolean) => void;
+  resetPanelHeight: () => void;
+  /** Position and size of the floating panel. */
+  floatRect: FloatRect;
+  setFloatRect: (rect: FloatRect, commit: boolean) => void;
 }
+
+const viewportHeight = () => (typeof window === 'undefined' ? undefined : window.innerHeight);
 
 const viewportWidth = () => (typeof window === 'undefined' ? undefined : window.innerWidth);
 
@@ -52,6 +75,10 @@ export function usePanelLayout(): PanelLayout {
   const [preferredLeftWidth, setPreferredLeftWidth] = useState(loadLeftWidth);
   const [preferredRightWidth, setPreferredRightWidth] = useState(loadRightWidth);
   const [viewport, setViewport] = useState(viewportWidth);
+  const [viewportH, setViewportH] = useState(viewportHeight);
+  const [dock, setDockState] = useState(loadPanelDock);
+  const [preferredPanelHeight, setPreferredPanelHeight] = useState(loadPanelHeight);
+  const [storedFloatRect, setStoredFloatRect] = useState(loadFloatRect);
 
   // Only a docked sidebar remembers being open; an overlay starts closed on every load.
   useEffect(() => {
@@ -72,7 +99,10 @@ export function usePanelLayout(): PanelLayout {
 
   // A narrower window shrinks panels without forgetting the preferred widths.
   useEffect(() => {
-    const onResize = () => setViewport(viewportWidth());
+    const onResize = () => {
+      setViewport(viewportWidth());
+      setViewportH(viewportHeight());
+    };
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
@@ -99,6 +129,41 @@ export function usePanelLayout(): PanelLayout {
     saveRightWidth(DEFAULT_RIGHT_WIDTH);
   }, []);
 
+  const setDock = useCallback((next: PanelDock) => {
+    setDockState(next);
+    savePanelDock(next);
+  }, []);
+
+  const setPanelHeight = useCallback((height: number, commit: boolean) => {
+    const next = clampPanelHeight(height, viewportHeight());
+    setPreferredPanelHeight(next);
+    if (commit) savePanelHeight(next);
+  }, []);
+
+  const resetPanelHeight = useCallback(() => {
+    setPreferredPanelHeight(DEFAULT_PANEL_HEIGHT);
+    savePanelHeight(DEFAULT_PANEL_HEIGHT);
+  }, []);
+
+  const setFloatRect = useCallback((rect: FloatRect, commit: boolean) => {
+    const next = clampFloatRect(rect);
+    setStoredFloatRect(next);
+    if (commit) saveFloatRect(next);
+  }, []);
+
+  const rightWidth = clampRightWidth(preferredRightWidth, viewport);
+  // Until the user places it, the floating panel appears near the top-right corner at the docked width.
+  const floatRect = clampFloatRect(
+    storedFloatRect ?? {
+      x: (viewport ?? 1280) - rightWidth - 24,
+      y: 16,
+      width: rightWidth,
+      height: Math.min(560, (viewportH ?? 800) - 160),
+    },
+    viewport,
+    viewportH === undefined ? undefined : viewportH - 48,
+  );
+
   const toggleLeft = useCallback(() => setLeftOpen((v) => !v), []);
   const toggleRight = useCallback(() => setRightOpen((v) => !v), []);
 
@@ -115,8 +180,15 @@ export function usePanelLayout(): PanelLayout {
     rightOpen,
     setRightOpen,
     toggleRight,
-    rightWidth: clampRightWidth(preferredRightWidth, viewport),
+    rightWidth,
     setRightWidth,
     resetRightWidth,
+    dock,
+    setDock,
+    panelHeight: clampPanelHeight(preferredPanelHeight, viewportH),
+    setPanelHeight,
+    resetPanelHeight,
+    floatRect,
+    setFloatRect,
   };
 }

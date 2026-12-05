@@ -1,9 +1,9 @@
-import { InvestigationAgent } from '../src/agent/investigationAgent';
-import { ScenarioController } from '../src/agent/scenarioRunner';
-import { validateActor } from '../src/domain/dagValidator';
-import { isStaleMarkEvent } from '../src/domain/events';
-import { GraphStore } from '../src/domain/graphStore';
-import type { Timestamp } from '../src/domain/types';
+import { InvestigationAgent } from '../src/agent/investigationAgent.ts';
+import { ScenarioController } from '../src/agent/scenarioRunner.ts';
+import { validateActor } from '../src/domain/dagValidator.ts';
+import { isStaleMarkEvent } from '../src/domain/events.ts';
+import { GraphStore } from '../src/domain/graphStore.ts';
+import type { Timestamp } from '../src/domain/types.ts';
 import {
   INVESTIGATION_STATUSES,
   isValidWorkspaceId,
@@ -16,15 +16,15 @@ import {
   type ProjectSummary,
   type SessionPresence,
   type WorkspaceSnapshot,
-} from '../src/domain/workspace';
+} from '../src/domain/workspace.ts';
 import {
   MemoryWorkspacePersistence,
   PERSISTED_SCHEMA_VERSION,
   type PersistedInvestigation,
   type PersistedWorkspaceState,
   type WorkspacePersistence,
-} from './persistence';
-import { SseBroker, type SseBrokerOptions } from './sseBroker';
+} from './persistence.ts';
+import { SseBroker, type SseBrokerOptions } from './sseBroker.ts';
 
 /**
  * Server-side owner of every project and investigation behind one endpoint.
@@ -598,8 +598,10 @@ export class WorkspaceRegistry {
         inconclusive: 0,
       };
       const nodes = Object.values(graph.nodes);
+      let awaitingHumanCount = 0;
       for (const node of nodes) {
         if (node.kind === 'hypothesis') hypothesisStatuses[node.status]++;
+        if (node.awaitingHuman && !node.awaitingHuman.response) awaitingHumanCount++;
       }
       return {
         ...runtime.meta,
@@ -607,6 +609,7 @@ export class WorkspaceRegistry {
         edgeCount: Object.keys(graph.edges).length,
         graphVersion: graph.version,
         hypothesisStatuses,
+        awaitingHumanCount,
         activeSessions: this.getActiveSessions(runtime),
         ...(runtime.scenarioController ? { isDemo: true } : {}),
       };

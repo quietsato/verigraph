@@ -1,21 +1,25 @@
 import { useEffect, useId, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { RotateCcw, X } from 'lucide-react';
-import type { LayoutDirection } from '../graph/direction';
-import { useI18n } from '../i18n/I18nContext';
-import { LOCALES, type Locale } from '../i18n/locale';
+import type { LayoutDirection } from '../graph/direction.ts';
+import { useI18n } from '../i18n/I18nContext.tsx';
+import { LOCALES, type Locale } from '../i18n/locale.ts';
 import {
   DEFAULT_FONT_SCALE,
   FONT_SCALE_PRESETS,
   FONT_SCALE_STEP,
   MAX_FONT_SCALE,
   MIN_FONT_SCALE,
+  SLOW_MODE_STEP_PRESETS,
   clampFontScale,
-} from '../layout/panelPrefs';
-import { useTheme } from '../theme/ThemeContext';
-import type { Theme } from '../theme/theme';
-import { useCodeWrap } from './CodeWrapContext';
-import { StatusBadge } from './DagNode';
+  type FontFamilyKind,
+  type SlowModeStepMs,
+} from '../layout/panelPrefs.ts';
+import { useTheme } from '../theme/ThemeContext.tsx';
+import type { Theme } from '../theme/theme.ts';
+import { useCodeWrap } from './CodeWrapContext.tsx';
+import { StatusBadge } from './DagNode.tsx';
+import { FontFamilyPicker } from './FontFamilyPicker.tsx';
 
 const THEMES: readonly Theme[] = ['dark', 'light'];
 const DIRECTIONS: readonly LayoutDirection[] = ['RIGHT', 'DOWN'];
@@ -24,12 +28,16 @@ const LOCALE_NAME: Record<Locale, string> = { ja: '日本語', en: 'English' };
 interface SettingsModalProps {
   fontScale: number;
   onFontScaleChange: (scale: number) => void;
+  fontFamily: Record<FontFamilyKind, string>;
+  onFontFamilyChange: (kind: FontFamilyKind, family: string) => void;
   direction: LayoutDirection;
   onDirectionChange: (direction: LayoutDirection) => void;
   canvasHoverPreview: boolean;
   onCanvasHoverPreviewChange: (enabled: boolean) => void;
   followLatest: boolean;
   onFollowLatestChange: (enabled: boolean) => void;
+  slowModeStepMs: SlowModeStepMs;
+  onSlowModeStepMsChange: (ms: SlowModeStepMs) => void;
   codeHighlight: boolean;
   onCodeHighlightChange: (enabled: boolean) => void;
   onClose: () => void;
@@ -39,12 +47,16 @@ interface SettingsModalProps {
 export function SettingsModal({
   fontScale,
   onFontScaleChange,
+  fontFamily,
+  onFontFamilyChange,
   direction,
   onDirectionChange,
   canvasHoverPreview,
   onCanvasHoverPreviewChange,
   followLatest,
   onFollowLatestChange,
+  slowModeStepMs,
+  onSlowModeStepMsChange,
   codeHighlight,
   onCodeHighlightChange,
   onClose,
@@ -61,7 +73,7 @@ export function SettingsModal({
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     closeRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !(e.target instanceof Element && e.target.closest('[aria-expanded="true"]'))) {
         e.preventDefault();
         e.stopPropagation();
         onClose();
@@ -108,7 +120,7 @@ export function SettingsModal({
             {s.title}
           </h2>
           <button ref={closeRef} type="button" className="settings-close" aria-label={s.close} title={s.close} onClick={onClose}>
-            <X size={16} strokeWidth={2} />
+            <X className="icon-md" strokeWidth={2} />
           </button>
         </header>
 
@@ -152,9 +164,24 @@ export function SettingsModal({
               disabled={fontScale === DEFAULT_FONT_SCALE}
               onClick={() => onFontScaleChange(DEFAULT_FONT_SCALE)}
             >
-              <RotateCcw size={13} strokeWidth={2} />
+              <RotateCcw strokeWidth={2} />
               {s.reset}
             </button>
+          </div>
+
+          <div className="settings-font-families">
+            <FontFamilyPicker
+              kind="sans"
+              label={s.fontFamilySans}
+              value={fontFamily.sans}
+              onChange={(family) => onFontFamilyChange('sans', family)}
+            />
+            <FontFamilyPicker
+              kind="mono"
+              label={s.fontFamilyMono}
+              value={fontFamily.mono}
+              onChange={(family) => onFontFamilyChange('mono', family)}
+            />
           </div>
 
           <div className="settings-preview" aria-label={s.previewLabel}>
@@ -203,6 +230,13 @@ export function SettingsModal({
             </SegmentButton>
           </SettingRow>
           <FollowLatestSettingRow enabled={followLatest} onChange={onFollowLatestChange} />
+          <SettingRow label={s.slowModeStepLabel}>
+            {SLOW_MODE_STEP_PRESETS.map((ms) => (
+              <SegmentButton key={ms} on={slowModeStepMs === ms} onClick={() => onSlowModeStepMsChange(ms)}>
+                {s.slowModeStep[ms]}
+              </SegmentButton>
+            ))}
+          </SettingRow>
           <CodeWrapSettingRow />
           <SettingRow label={s.codeHighlightLabel}>
             <SegmentButton on={!codeHighlight} onClick={() => onCodeHighlightChange(false)}>

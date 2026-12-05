@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { ScenarioController } from '../../agent/scenarioRunner';
-import type { GraphEvent } from '../events';
+import { ScenarioController } from '../../agent/scenarioRunner.ts';
+import type { GraphEvent } from '../events.ts';
 import {
   RECENT_EVENT_LIMIT,
   applyGraphEvent,
   applyGraphEvents,
   createInitialStreamState,
   type GraphStreamState,
-} from '../graphReducer';
-import { GraphStore } from '../graphStore';
-import type { GraphEdge, GraphNode, HypothesisNode } from '../types';
+} from '../graphReducer.ts';
+import { GraphStore } from '../graphStore.ts';
+import type { GraphEdge, GraphNode, HypothesisNode } from '../types.ts';
 
 const T0 = '2026-11-30T09:00:00.000Z';
 const T1 = '2026-11-30T09:05:00.000Z';

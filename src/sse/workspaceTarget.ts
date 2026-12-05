@@ -1,4 +1,4 @@
-import type { InvestigationSummary, ProjectSummary, WorkspaceSnapshot } from '../domain/workspace';
+import type { InvestigationSummary, ProjectSummary, WorkspaceSnapshot } from '../domain/workspace.ts';
 
 /** A `{ projectId, investigationId }` pair naming one investigation. */
 export interface WorkspaceTarget {

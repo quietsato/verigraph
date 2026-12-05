@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { validateGraph } from '../domain/dagValidator';
-import { HYPOTHESIS_STATUSES } from '../domain/types';
-import { sampleGraph } from './sampleGraph';
+import { validateGraph } from '../domain/dagValidator.ts';
+import { HYPOTHESIS_STATUSES } from '../domain/types.ts';
+import { sampleGraph } from './sampleGraph.ts';
 
 const nodes = Object.values(sampleGraph.nodes);
 const edges = Object.values(sampleGraph.edges);

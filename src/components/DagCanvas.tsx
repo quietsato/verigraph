@@ -16,32 +16,33 @@ import {
   type OnNodesChange,
 } from '@xyflow/react';
 import { ArrowDown, ArrowRight, CircleHelp, Layers, LocateFixed, Map as MapIcon } from 'lucide-react';
-import type { GraphEdge, GraphNode } from '../domain/types';
-import { useI18n } from '../i18n/I18nContext';
-import { useTheme } from '../theme/ThemeContext';
-import { HANDLE_IDS, flowEndpoints, isEvidential, type LayoutDirection } from '../graph/direction';
-import { partitionEvidence, type AttachedEvidence } from '../graph/evidence';
-import { evidenceCountsOf, type EvidenceCounts, type LayoutLink } from '../graph/filter';
+import type { GraphEdge, GraphNode } from '../domain/types.ts';
+import { useI18n } from '../i18n/I18nContext.tsx';
+import { useTheme } from '../theme/ThemeContext.tsx';
+import { HANDLE_IDS, flowEndpoints, isEvidential, type LayoutDirection } from '../graph/direction.ts';
+import { partitionEvidence, type AttachedEvidence } from '../graph/evidence.ts';
+import { evidenceCountsOf, type EvidenceCounts, type LayoutLink } from '../graph/filter.ts';
 import {
   computeElkLayout,
   estimateNodeSize,
   nodeSize,
   type NodeSize,
   type Point,
-} from '../layout/elkLayout';
-import { boundsOfLayout, computeFitViewport } from '../layout/fitViewport';
-import { loadCanvasFitMode, saveCanvasFitMode, type CanvasFitMode } from '../layout/panelPrefs';
-import { CanvasHelpPopover, HELP_TOGGLE_CLASS } from './CanvasHelpPopover';
+} from '../layout/elkLayout.ts';
+import { boundsOfLayout, computeFitViewport } from '../layout/fitViewport.ts';
+import { loadCanvasFitMode, saveCanvasFitMode, type CanvasFitMode } from '../layout/panelPrefs.ts';
+import { CanvasHelpPopover, HELP_TOGGLE_CLASS } from './CanvasHelpPopover.tsx';
 import {
   CanvasHoverContext,
   DagNode,
   EvidenceInteractionContext,
   type CanvasHover,
   type DagFlowNode,
+  type DagNodeData,
   type EvidenceInteraction,
-} from './DagNode';
-import { FitModeControl } from './FitModeControl';
-import { CANVAS_HOVER_DELAY_MS, NodePreviewPopover, usePreviewController } from './NodePreviewPopover';
+} from './DagNode.tsx';
+import { FitModeControl } from './FitModeControl.tsx';
+import { CANVAS_HOVER_DELAY_MS, NodePreviewPopover, usePreviewController } from './NodePreviewPopover.tsx';
 import {
   CANVAS_PALETTE,
   RELATION_META,
@@ -53,7 +54,7 @@ import {
   isRuledOutConclusionEdge,
   isValidatedRiskConclusionEdge,
   minimapColor,
-} from './presentation';
+} from './presentation.ts';
 
 const nodeTypes: NodeTypes = { dag: DagNode };
 
@@ -103,6 +104,8 @@ interface DagCanvasProps {
   hideEmptyHint?: boolean;
   /** Application font scale: card sizes and edge labels grow with it. */
   fontScale?: number;
+  /** Text typeface; card sizes are estimated, so a change only needs a fresh layout. */
+  fontFamily?: string;
   /** Whether hovering a canvas card opens a floating summary popover (off by default). */
   canvasHoverPreview?: boolean;
   /**
@@ -113,6 +116,8 @@ interface DagCanvasProps {
   followLatest?: boolean;
   /** Shows the follow toggle in the canvas controls when given. */
   onFollowLatestChange?: (enabled: boolean) => void;
+  /** Cards a streamed write added or changed, keyed by node id. */
+  changeMarks?: ReadonlyMap<string, NonNullable<DagNodeData['change']>>;
 }
 
 /** A layout result paired with the exact inputs it was computed for. */
@@ -141,9 +146,11 @@ export function DagCanvas({
   onSelect,
   hideEmptyHint = false,
   fontScale = 1,
+  fontFamily = '',
   canvasHoverPreview = false,
   followLatest = false,
   onFollowLatestChange,
+  changeMarks,
 }: DagCanvasProps) {
   const { fitView, setCenter, getZoom, setViewport } = useReactFlow();
   const updateNodeInternals = useUpdateNodeInternals();
@@ -226,7 +233,7 @@ export function DagCanvas({
     return () => {
       cancelled = true;
     };
-  }, [view, layoutLinks, direction, fontScale]);
+  }, [view, layoutLinks, direction, fontScale, fontFamily]);
 
   // Quick fit: the main button repeats the last picked mode, and automatic re-fits follow it too.
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -380,6 +387,12 @@ export function DagCanvas({
     return () => cancelAnimationFrame(frame);
   }, [layout, updateNodeInternals]);
 
+  // The newest batch keeps a static mark under reduced motion, where the glow does not play.
+  const latestChangeNonce = useMemo(
+    () => Math.max(0, ...[...(changeMarks?.values() ?? [])].map((m) => m.nonce)),
+    [changeMarks],
+  );
+
   const flowNodes = useMemo<DagFlowNode[]>(() => {
     if (!layout) return [];
     const selectedIsAttached = selectedId !== null && layout.hostsByEvidence[selectedId] !== undefined;
@@ -402,6 +415,7 @@ export function DagCanvas({
           direction: layout.direction,
           related: neighbourIds.has(node.id) && !selectedIsAttached,
           pulse: pulse?.id === node.id ? pulse.nonce : undefined,
+          change: changeOf(changeMarks?.get(node.id), latestChangeNonce),
           ...(node.kind === 'hypothesis'
             ? { evidence: evidenceCountsOf(evidenceCounts, node.id), attached: layout.attachments[node.id] }
             : node.kind === 'next_action' && layout.attachments[node.id]
@@ -410,7 +424,7 @@ export function DagCanvas({
         },
       };
     });
-  }, [layout, selectedId, neighbourIds, pulse, evidenceCounts]);
+  }, [layout, selectedId, neighbourIds, pulse, evidenceCounts, changeMarks, latestChangeNonce]);
 
   const flowEdges = useMemo<Edge[]>(() => {
     if (!layout) return [];
@@ -575,7 +589,7 @@ export function DagCanvas({
             title={t.canvas.directionTitle(t.canvas.direction[direction])}
             aria-label={t.canvas.directionTitle(t.canvas.direction[direction])}
           >
-            {direction === 'RIGHT' ? <ArrowRight size={10} /> : <ArrowDown size={10} />}
+            {direction === 'RIGHT' ? <ArrowRight className="icon-xs" /> : <ArrowDown className="icon-xs" />}
             <span className="dir-toggle-label">{direction === 'RIGHT' ? 'LR' : 'TB'}</span>
           </ControlButton>
           <ControlButton
@@ -585,7 +599,7 @@ export function DagCanvas({
             aria-label={t.canvas.expandEvidence}
             aria-pressed={expandEvidence}
           >
-            <Layers size={12} />
+            <Layers className="icon-xs" />
           </ControlButton>
           <ControlButton
             onClick={() => setShowMiniMap((on) => !on)}
@@ -594,7 +608,7 @@ export function DagCanvas({
             aria-label={showMiniMap ? t.canvas.hideMiniMap : t.canvas.showMiniMap}
             aria-pressed={showMiniMap}
           >
-            <MapIcon size={12} />
+            <MapIcon className="icon-xs" />
           </ControlButton>
           <ControlButton
             onClick={() => setHelpOpen((on) => !on)}
@@ -605,7 +619,7 @@ export function DagCanvas({
             aria-controls={helpOpen ? helpId : undefined}
             aria-haspopup="dialog"
           >
-            <CircleHelp size={12} />
+            <CircleHelp className="icon-xs" />
           </ControlButton>
         </Controls>
         {showMiniMap && (
@@ -655,6 +669,9 @@ export function DagCanvas({
   );
 }
 
+const changeOf = (mark: DagNodeData['change'], latestNonce: number): DagNodeData['change'] =>
+  mark && { ...mark, latest: mark.nonce === latestNonce };
+
 /** Canvas-controls toggle for auto-following the latest updated node. */
 export function FollowLatestControlButton({
   active,
@@ -673,7 +690,7 @@ export function FollowLatestControlButton({
       aria-label={t.follow.ariaLabel}
       aria-pressed={active}
     >
-      <LocateFixed size={12} />
+      <LocateFixed className="icon-xs" />
     </ControlButton>
   );
 }

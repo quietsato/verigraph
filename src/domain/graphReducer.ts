@@ -1,6 +1,6 @@
-import { validateEdgeAddition } from './dagValidator';
-import type { GraphEvent } from './events';
-import type { GraphEdge, GraphNode, HypothesisGraph } from './types';
+import { validateEdgeAddition } from './dagValidator.ts';
+import type { GraphEvent } from './events.ts';
+import type { GraphEdge, GraphNode, HypothesisGraph } from './types.ts';
 
 /**
  * Client-side projection of a `GraphEvent` stream.

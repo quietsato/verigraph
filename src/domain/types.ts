@@ -1,4 +1,4 @@
-import type { ActorMeta } from './workspace';
+import type { ActorMeta } from './workspace.ts';
 
 /**
  * Core domain model for the Hypothesis DAG.
@@ -8,7 +8,7 @@ import type { ActorMeta } from './workspace';
  * (validators, agent layer, SSE streaming) can operate on the same model.
  */
 
-export type NodeKind = 'symptom' | 'hypothesis' | 'evidence' | 'conclusion' | 'next_action';
+export type NodeKind = 'objective' | 'symptom' | 'hypothesis' | 'evidence' | 'conclusion' | 'next_action';
 
 export type HypothesisStatus =
   | 'pending'
@@ -63,6 +63,45 @@ export interface BaseNode {
    * node needs re-verification. Absent while the node is fresh or reviewed.
    */
   stale?: NodeStaleInfo;
+  /**
+   * Set while the node cannot progress without a human (an on-device check,
+   * a decision, an approval). Independent of `status`: a hypothesis stays
+   * `investigating` while it waits. Absent when nobody is being waited on.
+   */
+  awaitingHuman?: AwaitingHumanInfo;
+}
+
+/** What a node is waiting for a human to do. */
+export interface AwaitingHumanInfo {
+  /** What the human should do, as Markdown. */
+  ask: string;
+  /** Choices the asker offers; the human may still answer in free text. */
+  options?: readonly string[];
+  /** ISO-8601 timestamp when the request was made. */
+  requestedAt: Timestamp;
+  /** Session that asked, when the write was attributed. */
+  requestedBy?: ActorMeta;
+  /**
+   * The human's answer. Present once they answered or declined: the turn is
+   * then back with the agent, which records what it learned and clears the
+   * flag with `resolveHuman`.
+   */
+  response?: HumanResponse;
+}
+
+/** `respond`: the human did or answered what was asked. `decline`: they will not. */
+export type HumanResponseOutcome = 'respond' | 'decline';
+
+export const HUMAN_RESPONSE_OUTCOMES: readonly HumanResponseOutcome[] = ['respond', 'decline'];
+
+export interface HumanResponse {
+  outcome: HumanResponseOutcome;
+  /** Free-text answer or reason, as Markdown. */
+  text?: string;
+  /** One of the request's `options`, when the human picked one. */
+  option?: string;
+  respondedAt: Timestamp;
+  respondedBy?: ActorMeta;
 }
 
 /** Kind of upstream change that marked a node stale. */
@@ -77,6 +116,20 @@ export interface NodeStaleInfo {
   reason: StaleReason;
   /** ISO-8601 timestamp when the node was marked stale. */
   markedAt: Timestamp;
+}
+
+/**
+ * What the investigation is for: the goal a human wants met, with the
+ * conditions that mark it done and the constraints every proposal must keep.
+ * A root of the DAG like a symptom; design and selection investigations start
+ * here instead of from a symptom. Leads to hypotheses via `suggests` edges.
+ */
+export interface ObjectiveNode extends BaseNode {
+  kind: 'objective';
+  /** When the objective counts as met, as Markdown. */
+  doneWhen?: string;
+  /** Conditions every proposal must keep, one per item. */
+  constraints?: readonly string[];
 }
 
 export interface SymptomNode extends BaseNode {
@@ -118,7 +171,7 @@ export interface NextActionNode extends BaseNode {
   status?: NextActionStatus;
 }
 
-export type GraphNode = SymptomNode | HypothesisNode | EvidenceNode | ConclusionNode | NextActionNode;
+export type GraphNode = ObjectiveNode | SymptomNode | HypothesisNode | EvidenceNode | ConclusionNode | NextActionNode;
 
 export interface GraphEdge {
   id: string;
@@ -140,7 +193,7 @@ export interface HypothesisGraph {
   version: number;
 }
 
-export const NODE_KINDS: readonly NodeKind[] = ['symptom', 'hypothesis', 'evidence', 'conclusion', 'next_action'];
+export const NODE_KINDS: readonly NodeKind[] = ['objective', 'symptom', 'hypothesis', 'evidence', 'conclusion', 'next_action'];
 
 export const CONCLUSION_POLARITIES: readonly ConclusionPolarity[] = ['positive', 'negative'];
 
@@ -175,6 +228,10 @@ export function isEvidentialRelation(relation: EdgeRelation): boolean {
 
 export function isHypothesis(node: GraphNode): node is HypothesisNode {
   return node.kind === 'hypothesis';
+}
+
+export function isObjective(node: GraphNode): node is ObjectiveNode {
+  return node.kind === 'objective';
 }
 
 export function isSymptom(node: GraphNode): node is SymptomNode {
@@ -226,6 +283,16 @@ export function isObsoleteNextAction(node: GraphNode | undefined): boolean {
 /** True when an upstream premise change left the node awaiting re-verification. */
 export function isNodeStale(node: GraphNode | undefined): boolean {
   return node?.stale !== undefined;
+}
+
+/** True while it is the human's turn: the node is flagged and nobody has answered yet. */
+export function isAwaitingHuman(node: GraphNode | undefined): boolean {
+  return node?.awaitingHuman !== undefined && node.awaitingHuman.response === undefined;
+}
+
+/** True once the human answered and the agent has yet to pick the answer up. */
+export function isHumanAnswered(node: GraphNode | undefined): boolean {
+  return node?.awaitingHuman?.response !== undefined;
 }
 
 /** A hypothesis whose verdict is settled, i.e. no longer pending or investigating. */

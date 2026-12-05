@@ -1,5 +1,5 @@
-import { isStaleMarkEvent, type GraphEvent } from '../domain/events';
-import type { HypothesisGraph } from '../domain/types';
+import { isStaleMarkEvent, type GraphEvent } from '../domain/events.ts';
+import type { HypothesisGraph } from '../domain/types.ts';
 
 /**
  * Pure helpers behind the "auto-follow the latest updated node" mode: which
@@ -131,4 +131,34 @@ export function targetNodeIdFromEvents(
     if (resolveFocusTarget(graph, id, visibleIds) !== null) return { nodeId: id, maxSeq };
   }
   return { nodeId: null, maxSeq };
+}
+
+export type NodeChangeKind = 'added' | 'updated';
+
+/**
+ * The cards that changed in `events` (newest first, as in `recentEvents`),
+ * for the change highlight on the canvas. A node added in the batch is
+ * `added`; anything else that moved, including a card that only received a
+ * new evidence row, is `updated`. Snapshots and stale marks highlight
+ * nothing: a snapshot is a (re)load, not news, and a stale mark already has
+ * its own pill.
+ */
+export function changedNodesFromEvents(
+  events: readonly GraphEvent[],
+  graph: HypothesisGraph,
+  visibleIds?: ReadonlySet<string>,
+): Map<string, NodeChangeKind> {
+  const changes = new Map<string, NodeChangeKind>();
+  const addedInBatch = new Set<string>();
+  for (const event of [...events].reverse()) {
+    if (event.type === 'snapshot') continue;
+    if (event.type === 'node_added') addedInBatch.add(event.payload.node.id);
+    const subject = subjectOf(event, graph, addedInBatch);
+    if (subject === undefined) continue;
+    const id = resolveFocusTarget(graph, subject, visibleIds);
+    if (id === null) continue;
+    const kind: NodeChangeKind = id === subject && addedInBatch.has(id) ? 'added' : 'updated';
+    if (changes.get(id) !== 'added') changes.set(id, kind);
+  }
+  return changes;
 }

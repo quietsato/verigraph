@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Maximize2, MoveHorizontal, MoveVertical, type LucideIcon } from 'lucide-react';
-import { useMessages } from '../i18n/I18nContext';
-import { FIT_MODES, type CanvasFitMode } from '../layout/panelPrefs';
+import { useMessages } from '../i18n/I18nContext.tsx';
+import { FIT_MODES, type CanvasFitMode } from '../layout/panelPrefs.ts';
 
 const FIT_ICON: Record<CanvasFitMode, LucideIcon> = {
   all: Maximize2,
@@ -40,7 +40,7 @@ export function FitModeControl({ mode, onPick }: FitModeControlProps) {
         aria-label={t.canvas.fitModeTitle[mode]}
         onClick={() => onPick(mode)}
       >
-        <MainIcon size={12} aria-hidden="true" />
+        <MainIcon className="icon-xs" aria-hidden="true" />
       </button>
       <div className="fit-control-flyout" role="group" aria-label={t.canvas.fitModesLabel}>
         {FIT_MODES.filter((m) => m !== mode).map((m) => {
@@ -58,7 +58,7 @@ export function FitModeControl({ mode, onPick }: FitModeControlProps) {
                 onPick(m);
               }}
             >
-              <Icon size={12} aria-hidden="true" />
+              <Icon className="icon-xs" aria-hidden="true" />
               <span className="fit-control-option-label">{t.canvas.fitMode[m]}</span>
             </button>
           );

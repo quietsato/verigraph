@@ -1,9 +1,9 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { I18nProvider } from '../../i18n/I18nContext';
-import { FIT_MODE_KEY, loadCanvasFitMode, saveCanvasFitMode, type CanvasFitMode, type PrefsStorage } from '../../layout/panelPrefs';
-import { FitModeControl } from '../FitModeControl';
+import { I18nProvider } from '../../i18n/I18nContext.tsx';
+import { FIT_MODE_KEY, loadCanvasFitMode, saveCanvasFitMode, type CanvasFitMode, type PrefsStorage } from '../../layout/panelPrefs.ts';
+import { FitModeControl } from '../FitModeControl.tsx';
 
 const render = (mode: CanvasFitMode, locale?: 'ja' | 'en') => {
   const control = createElement(FitModeControl, { mode, onPick: () => {} });

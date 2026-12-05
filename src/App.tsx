@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
-import { GitFork, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Settings } from 'lucide-react';
-import { SCENARIO_INCIDENT } from './agent/scenarioRunner';
-import { SAMPLE_INCIDENT } from './data/sampleGraph';
-import type { GraphEvent } from './domain/events';
-import type { LayoutDirection } from './graph/direction';
+import { GitFork, PanelLeftClose, PictureInPicture2, PanelLeftOpen, PanelRightClose, PanelRightOpen, Settings } from 'lucide-react';
+import { SCENARIO_INCIDENT } from './agent/scenarioRunner.ts';
+import { SAMPLE_INCIDENT } from './data/sampleGraph.ts';
+import type { GraphEvent } from './domain/events.ts';
+import { isAwaitingHuman } from './domain/types.ts';
+import type { LayoutDirection } from './graph/direction.ts';
 import {
   applyFilter,
   collectSessionActors,
@@ -13,42 +14,59 @@ import {
   computeTransitiveLayoutEdges,
   createDefaultFilter,
   type GraphFilter,
-} from './graph/filter';
-import { findLatestUpdatedNodeId, resolveFocusTarget, targetNodeIdFromEvents } from './graph/followLatest';
-import { DagCanvas, type FocusRequest } from './components/DagCanvas';
-import { FilterBar } from './components/FilterBar';
-import { InspectorPanel, type SidePanelTab } from './components/InspectorPanel';
-import { NodeRefProvider } from './components/NodeRefContext';
-import { CodeHighlightContext } from './components/MarkdownSummary';
-import { PlaybackDock } from './components/PlaybackDock';
-import { SessionPresence } from './components/SessionPresence';
-import { SettingsModal } from './components/SettingsModal';
-import { SourceControl } from './components/StreamBar';
-import { StreamEmptyState } from './components/StreamEmptyState';
-import { WorkspaceBreadcrumb } from './components/WorkspaceBreadcrumb';
-import { WorkspaceSidebar, WORKSPACE_SIDEBAR_ID, focusCurrentInvestigation } from './components/WorkspaceSidebar';
-import { localizeEdge, localizeGraph, localizeNode, localizedSearchText } from './i18n/demoContent';
-import { LanguageToggle, useI18n } from './i18n/I18nContext';
-import { readModeFromUrl, writeModeToUrl, type StreamMode } from './sse/streamMode';
-import { useGraphStream, type StreamTarget } from './sse/useGraphStream';
-import { useWorkspaces } from './sse/useWorkspaces';
-import { readNodeFromSearch, withNodeInUrl } from './sse/workspaceTarget';
-import { ThemeToggle } from './theme/ThemeContext';
-import { usePanelLayout } from './layout/usePanelLayout';
+} from './graph/filter.ts';
 import {
+  changedNodesFromEvents,
+  findLatestUpdatedNodeId,
+  resolveFocusTarget,
+  targetNodeIdFromEvents,
+  type NodeChangeKind,
+} from './graph/followLatest.ts';
+import { DagCanvas, type FocusRequest } from './components/DagCanvas.tsx';
+import { FilterBar } from './components/FilterBar.tsx';
+import { InspectorPanel, type SidePanelTab } from './components/InspectorPanel.tsx';
+import { NodeRefProvider } from './components/NodeRefContext.tsx';
+import { CodeHighlightContext } from './components/MarkdownSummary.tsx';
+import { PlaybackDock } from './components/PlaybackDock.tsx';
+import { SessionPresence } from './components/SessionPresence.tsx';
+import { SettingsModal } from './components/SettingsModal.tsx';
+import { SourceControl } from './components/StreamBar.tsx';
+import { StreamEmptyState } from './components/StreamEmptyState.tsx';
+import { WorkspaceBreadcrumb } from './components/WorkspaceBreadcrumb.tsx';
+import { WorkspaceSidebar, WORKSPACE_SIDEBAR_ID, focusCurrentInvestigation } from './components/WorkspaceSidebar.tsx';
+import { localizeEdge, localizeGraph, localizeNode, localizedSearchText } from './i18n/demoContent.ts';
+import { LanguageToggle, useI18n } from './i18n/I18nContext.tsx';
+import { readModeFromUrl, writeModeToUrl, type StreamMode } from './sse/streamMode.ts';
+import { useGraphStream, type StreamTarget } from './sse/useGraphStream.ts';
+import { useWorkspaces } from './sse/useWorkspaces.ts';
+import { readNodeFromSearch, withNodeInUrl } from './sse/workspaceTarget.ts';
+import { ThemeToggle } from './theme/ThemeContext.tsx';
+import { usePanelLayout } from './layout/usePanelLayout.ts';
+import { PipHud } from './pip/PipHud.tsx';
+import { usePipWindow } from './pip/usePipWindow.ts';
+import {
+  applyFontFamily,
   applyFontScale,
   clampFontScale,
   loadCanvasHoverPreview,
   loadCodeHighlight,
   loadFollowLatest,
+  loadFontFamily,
   loadFontScale,
   loadLayoutDirection,
+  loadSlowMode,
+  loadSlowModeStepMs,
   saveCanvasHoverPreview,
   saveCodeHighlight,
   saveFollowLatest,
+  saveFontFamily,
   saveFontScale,
   saveLayoutDirection,
-} from './layout/panelPrefs';
+  type FontFamilyKind,
+  saveSlowMode,
+  saveSlowModeStepMs,
+  type SlowModeStepMs,
+} from './layout/panelPrefs.ts';
 
 export function App() {
   return (
@@ -77,6 +95,16 @@ function Workbench() {
     [live, targetProjectId, targetInvestigationId, hasScenario],
   );
   const targetKey = streamTarget ? `${streamTarget.projectId}/${streamTarget.investigationId}` : null;
+  const [slowMode, setSlowModeState] = useState<boolean>(() => loadSlowMode());
+  const setSlowMode = useCallback((next: boolean) => {
+    setSlowModeState(next);
+    saveSlowMode(next);
+  }, []);
+  const [slowModeStepMs, setSlowModeStepMsState] = useState<SlowModeStepMs>(() => loadSlowModeStepMs());
+  const setSlowModeStepMs = useCallback((next: SlowModeStepMs) => {
+    setSlowModeStepMsState(next);
+    saveSlowModeStepMs(next);
+  }, []);
 
   const {
     graph,
@@ -90,7 +118,22 @@ function Workbench() {
     controls,
     scenarioAvailable,
     updateNodeTitle,
-  } = useGraphStream(mode, streamTarget);
+    resolveHuman,
+    backlog,
+    flushBacklog,
+    respondHuman,
+    addObjective,
+    updateObjective,
+  } = useGraphStream(mode, streamTarget, slowMode, slowModeStepMs);
+
+  // The tab title carries how many nodes wait on the user, so a background tab still shows it.
+  const awaitingHumanCount = useMemo(
+    () => Object.values(graph.nodes).filter(isAwaitingHuman).length,
+    [graph],
+  );
+  useEffect(() => {
+    document.title = awaitingHumanCount > 0 ? `(${awaitingHumanCount}) ${t.documentTitle}` : t.documentTitle;
+  }, [awaitingHumanCount, t]);
 
   const [filter, setFilter] = useState<GraphFilter>(createDefaultFilter);
   // One direction for every project and investigation, remembered across reloads.
@@ -109,6 +152,19 @@ function Workbench() {
   useEffect(() => {
     applyFontScale(fontScale);
   }, [fontScale]);
+  // Text and code typefaces, remembered across reloads (index.html applies them before first paint).
+  const [fontFamily, setFontFamilyState] = useState<Record<FontFamilyKind, string>>(() => ({
+    sans: loadFontFamily('sans'),
+    mono: loadFontFamily('mono'),
+  }));
+  const setFontFamily = useCallback((kind: FontFamilyKind, family: string) => {
+    setFontFamilyState((prev) => ({ ...prev, [kind]: family.trim() }));
+    saveFontFamily(kind, family);
+  }, []);
+  useEffect(() => {
+    applyFontFamily('sans', fontFamily.sans);
+    applyFontFamily('mono', fontFamily.mono);
+  }, [fontFamily]);
   // Canvas hover popups are off by default so dense graphs stay unobstructed while reading/panning.
   const [canvasHoverPreview, setCanvasHoverPreviewState] = useState<boolean>(() => loadCanvasHoverPreview());
   const setCanvasHoverPreview = useCallback((next: boolean) => {
@@ -175,6 +231,7 @@ function Workbench() {
   // Hidden nodes in the middle of a chain must not lift their visible descendants to the top row.
   const layoutLinks = useMemo(() => computeTransitiveLayoutEdges(graph, visibleIds), [graph, visibleIds]);
   const nodeCount = Object.keys(graph.nodes).length;
+  const pip = usePipWindow();
 
   // ── Auto-follow of the latest updated node ──
   const [followLatest, setFollowLatestState] = useState<boolean>(() => loadFollowLatest());
@@ -213,6 +270,34 @@ function Workbench() {
     },
     [followTo],
   );
+
+  // ── Change highlight: cards a streamed write added or changed pulse once ──
+  const [changeMarks, setChangeMarks] = useState<ReadonlyMap<string, { kind: NodeChangeKind; nonce: number }>>(
+    () => new Map(),
+  );
+  const markedEventRef = useRef<GraphEvent | null>(null);
+  const markNonceRef = useRef(0);
+  useEffect(() => {
+    const events = stream.recentEvents;
+    const newest = events[0] ?? null;
+    if (newest === markedEventRef.current) return;
+    const seenAt = markedEventRef.current ? events.indexOf(markedEventRef.current) : -1;
+    markedEventRef.current = newest;
+    // Without a known previous event this is a (re)load, not news.
+    if (seenAt === -1) return;
+    const changes = changedNodesFromEvents(events.slice(0, seenAt), graph, visibleIds);
+    if (changes.size === 0) return;
+    const nonce = ++markNonceRef.current;
+    setChangeMarks((prev) => {
+      const next = new Map(prev);
+      for (const [id, kind] of changes) next.set(id, { kind, nonce });
+      return next;
+    });
+  }, [stream.recentEvents, graph, visibleIds]);
+  useEffect(() => {
+    setChangeMarks(new Map());
+    markedEventRef.current = null;
+  }, [targetKey, mode]);
 
   // Newest event already looked at. Tracking the event object rather than its
   // seq also copes with resets and snapshots that reuse or lower the seq.
@@ -349,7 +434,7 @@ function Workbench() {
         <div className="header-lead">
           <div className="brand" title={t.header.brandSub}>
             <span className="brand-mark">
-              <GitFork size={14} strokeWidth={2.4} />
+              <GitFork strokeWidth={2.4} />
             </span>
             <span className="brand-name">Verigraph</span>
           </div>
@@ -363,7 +448,7 @@ function Workbench() {
               aria-expanded={panels.leftOpen}
               onClick={panels.toggleLeft}
             >
-              {panels.leftOpen ? <PanelLeftClose size={14} strokeWidth={2} /> : <PanelLeftOpen size={14} strokeWidth={2} />}
+              {panels.leftOpen ? <PanelLeftClose strokeWidth={2} /> : <PanelLeftOpen strokeWidth={2} />}
             </button>
           )}
           <span className="header-sep" aria-hidden />
@@ -389,9 +474,25 @@ function Workbench() {
           onModeChange={handleModeChange}
           followLatest={followLatest}
           onFollowLatestChange={setFollowLatest}
+          slowMode={slowMode}
+          onSlowModeChange={setSlowMode}
+          backlog={backlog}
+          onFlushBacklog={flushBacklog}
         />
         {live && investigation && <SessionPresence sessions={investigation.activeSessions} />}
         <span className="header-sep" aria-hidden />
+        {'documentPictureInPicture' in window && (
+          <button
+            type="button"
+            className={`header-icon-btn ${pip.pipWindow ? 'is-active' : ''}`}
+            aria-label={pip.pipWindow ? t.pip.close : t.pip.open}
+            title={pip.pipWindow ? t.pip.close : t.pip.open}
+            aria-pressed={pip.pipWindow !== null}
+            onClick={pip.toggle}
+          >
+            <PictureInPicture2 strokeWidth={2} />
+          </button>
+        )}
         <LanguageToggle />
         <ThemeToggle />
         <button
@@ -403,7 +504,7 @@ function Workbench() {
           aria-expanded={settingsOpen}
           onClick={() => setSettingsOpen(true)}
         >
-          <Settings size={14} strokeWidth={2} />
+          <Settings strokeWidth={2} />
         </button>
         <button
           type="button"
@@ -414,7 +515,7 @@ function Workbench() {
           aria-expanded={panels.rightOpen}
           onClick={toggleRight}
         >
-          {panels.rightOpen ? <PanelRightClose size={14} strokeWidth={2} /> : <PanelRightOpen size={14} strokeWidth={2} />}
+          {panels.rightOpen ? <PanelRightClose strokeWidth={2} /> : <PanelRightOpen strokeWidth={2} />}
         </button>
       </header>
 
@@ -437,6 +538,7 @@ function Workbench() {
           {live && panels.leftOpen && !panels.leftPinned && (
             <div className="ws-sidebar-backdrop" aria-hidden="true" onClick={collapseLeft} />
           )}
+          <div className={`work-area dock-${panels.dock}`}>
           <div className={`canvas-column ${showDock ? 'has-dock' : ''}`}>
             <DagCanvas
               nodes={visible.nodes}
@@ -452,9 +554,11 @@ function Workbench() {
               onSelect={selectNode}
               hideEmptyHint={streaming && nodeCount === 0}
               fontScale={fontScale}
+              fontFamily={fontFamily.sans}
               canvasHoverPreview={canvasHoverPreview}
               followLatest={followLatest}
               {...(streaming ? { onFollowLatestChange: setFollowLatest } : {})}
+              changeMarks={changeMarks}
             />
             <FilterBar
               filter={filter}
@@ -484,6 +588,9 @@ function Workbench() {
             visibleIds={visibleIds}
             onSelect={selectNode}
             onRenameNode={updateNodeTitle}
+            onResolveHuman={resolveHuman}
+            onRespondHuman={respondHuman}
+            {...(mode === 'static' ? {} : { onAddObjective: addObjective, onUpdateObjective: updateObjective })}
             tab={panelTab}
             onTabChange={setPanelTab}
             stream={
@@ -496,6 +603,13 @@ function Workbench() {
             onResize={panels.setRightWidth}
             onResetWidth={panels.resetRightWidth}
             onCollapse={collapseRight}
+            dock={panels.dock}
+            onDockChange={panels.setDock}
+            height={panels.panelHeight}
+            onResizeHeight={panels.setPanelHeight}
+            onResetHeight={panels.resetPanelHeight}
+            floatRect={panels.floatRect}
+            onFloatRectChange={panels.setFloatRect}
             {...(live
               ? investigation
                 ? {
@@ -505,20 +619,39 @@ function Workbench() {
                 : {}
               : { investigationTitle: content(incident.title), projectName: incident.id })}
           />
+          </div>
         </main>
       </NodeRefProvider>
       </CodeHighlightContext>
+
+      {pip.pipWindow && (
+        <PipHud
+          pipWindow={pip.pipWindow}
+          title={live ? (investigation ? content(investigation.title) : '') : content(incident.title)}
+          graph={displayGraph}
+          stats={stats}
+          evidenceCounts={evidenceCounts}
+          events={stream.recentEvents}
+          connection={connection}
+          sessionCount={live && investigation ? investigation.activeSessions.length : 0}
+          onJump={jumpToNode}
+        />
+      )}
 
       {settingsOpen && (
         <SettingsModal
           fontScale={fontScale}
           onFontScaleChange={setFontScale}
+          fontFamily={fontFamily}
+          onFontFamilyChange={setFontFamily}
           direction={direction}
           onDirectionChange={setDirection}
           canvasHoverPreview={canvasHoverPreview}
           onCanvasHoverPreviewChange={setCanvasHoverPreview}
           followLatest={followLatest}
           onFollowLatestChange={setFollowLatest}
+          slowModeStepMs={slowModeStepMs}
+          onSlowModeStepMsChange={setSlowModeStepMs}
           codeHighlight={codeHighlight}
           onCodeHighlightChange={setCodeHighlight}
           onClose={closeSettings}

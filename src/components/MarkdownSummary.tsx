@@ -1,14 +1,14 @@
 import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Copy, Highlighter, ImageOff, WrapText, X } from 'lucide-react';
-import { DEFAULT_CODE_HIGHLIGHT } from '../layout/panelPrefs';
-import { useMessages } from '../i18n/I18nContext';
-import { useCodeWrap } from './CodeWrapContext';
-import type { Messages } from '../i18n/messages';
-import type { PreviewPlacement } from './NodePreviewPopover';
-import { NodeRefText } from './RichNodeText';
-import { canHighlight, tokenize } from './highlight';
-import { parseMarkdown, type Block, type Inline } from './markdown';
+import { DEFAULT_CODE_HIGHLIGHT } from '../layout/panelPrefs.ts';
+import { useMessages } from '../i18n/I18nContext.tsx';
+import { useCodeWrap } from './CodeWrapContext.tsx';
+import type { Messages } from '../i18n/messages.ts';
+import type { PreviewPlacement } from './NodePreviewPopover.tsx';
+import { NodeRefText } from './RichNodeText.tsx';
+import { canHighlight, tokenize } from './highlight.ts';
+import { parseMarkdown, type Block, type Inline } from './markdown.ts';
 
 interface MarkdownSummaryProps {
   text: string;
@@ -76,7 +76,7 @@ function MarkdownImage({ src, alt, title, figure, messages }: MarkdownImageProps
     const label = src === null ? messages.imageBlocked(alt) : alt ? `${messages.imageBroken}: ${alt}` : messages.imageBroken;
     return (
       <span className={`md-image-fallback ${figure ? 'is-block' : ''}`} role="img" aria-label={label} title={title}>
-        <ImageOff size={13} aria-hidden />
+        <ImageOff aria-hidden />
         <span>{label}</span>
       </span>
     );
@@ -151,7 +151,7 @@ function ImageLightbox({
   return createPortal(
     <div className="image-lightbox" role="dialog" aria-modal="true" aria-label={caption || messages.imageViewer} onClick={onClose}>
       <button ref={closeRef} type="button" className="image-lightbox-close" aria-label={messages.closeImage} title={messages.closeImage}>
-        <X size={16} />
+        <X className="icon-md" />
       </button>
       <figure className="image-lightbox-figure">
         <img src={src} alt={alt} />
@@ -210,7 +210,7 @@ function CodeBlock({ lang, text, messages }: { lang: string; text: string; messa
             aria-label={messages.highlightCode}
             title={messages.highlightCode}
           >
-            <Highlighter size={11} aria-hidden />
+            <Highlighter className="icon-xs" aria-hidden />
           </button>
         )}
         <button
@@ -221,7 +221,7 @@ function CodeBlock({ lang, text, messages }: { lang: string; text: string; messa
           aria-label={messages.wrapCode}
           title={messages.wrapCode}
         >
-          <WrapText size={11} aria-hidden />
+          <WrapText className="icon-xs" aria-hidden />
         </button>
         <button
           type="button"
@@ -230,7 +230,7 @@ function CodeBlock({ lang, text, messages }: { lang: string; text: string; messa
           aria-label={messages.copyCodeLabel(lang)}
           title={messages.copyCodeLabel(lang)}
         >
-          {copied ? <Check size={11} aria-hidden /> : <Copy size={11} aria-hidden />}
+          {copied ? <Check className="icon-xs" aria-hidden /> : <Copy className="icon-xs" aria-hidden />}
           <span>{copied ? messages.copied : messages.copyCode}</span>
         </button>
       </div>

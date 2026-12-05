@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { MousePointerClick } from 'lucide-react';
-import { NODE_KINDS, type EdgeRelation, type HypothesisStatus } from '../domain/types';
-import { useI18n } from '../i18n/I18nContext';
-import { KIND_META, RELATION_META } from './presentation';
+import { NODE_KINDS, type EdgeRelation, type HypothesisStatus } from '../domain/types.ts';
+import { useI18n } from '../i18n/I18nContext.tsx';
+import { KIND_META, RELATION_META } from './presentation.ts';
 
 /** Class on the `?` control button, so a click on it toggles instead of counting as an outside click. */
 export const HELP_TOGGLE_CLASS = 'help-toggle';
@@ -50,7 +50,7 @@ export function CanvasHelpPopover({ id, onClose }: CanvasHelpPopoverProps) {
             const Icon = KIND_META[k].icon;
             return (
               <li key={k} className={`kind-${k}`}>
-                <Icon size={12} strokeWidth={2} aria-hidden />
+                <Icon className="icon-xs" strokeWidth={2} aria-hidden />
                 <span className="canvas-help-kind-label">{t.kind[k]}</span>
                 <span className="canvas-help-hint">{t.canvas.kindHint[k]}</span>
               </li>
@@ -100,7 +100,7 @@ export function CanvasHelpPopover({ id, onClose }: CanvasHelpPopoverProps) {
       <section className="canvas-help-section">
         <h3 className="panel-eyebrow">{t.canvas.tips}</h3>
         <p className="canvas-help-tip">
-          <MousePointerClick size={12} aria-hidden />
+          <MousePointerClick className="icon-xs" aria-hidden />
           {t.canvas.tipsText}
         </p>
       </section>

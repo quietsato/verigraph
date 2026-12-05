@@ -1,4 +1,4 @@
-import type { NodeReference } from '../domain/types';
+import type { NodeReference } from '../domain/types.ts';
 
 /**
  * Pure helpers for rendering node references. Kept free of React so they

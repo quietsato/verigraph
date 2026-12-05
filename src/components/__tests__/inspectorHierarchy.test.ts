@@ -1,11 +1,11 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import type { EdgeRelation, GraphEdge, GraphNode, HypothesisGraph } from '../../domain/types';
-import { computeStats } from '../../graph/filter';
-import { I18nProvider } from '../../i18n/I18nContext';
-import { InspectorPanel, groupRelatedEdges, listAttachedEvidence } from '../InspectorPanel';
-import { NodeRefProvider } from '../NodeRefContext';
+import type { EdgeRelation, GraphEdge, GraphNode, HypothesisGraph } from '../../domain/types.ts';
+import { computeStats } from '../../graph/filter.ts';
+import { I18nProvider } from '../../i18n/I18nContext.tsx';
+import { InspectorPanel, groupRelatedEdges, listAttachedEvidence } from '../InspectorPanel.tsx';
+import { NodeRefProvider } from '../NodeRefContext.tsx';
 
 const TS = '2026-01-01T00:00:00Z';
 
@@ -89,6 +89,13 @@ function render(selectedId: string | null, extra: Record<string, unknown> = {}, 
     onResize: () => {},
     onResetWidth: () => {},
     onCollapse: () => {},
+    dock: 'right',
+    onDockChange: () => {},
+    height: 320,
+    onResizeHeight: () => {},
+    onResetHeight: () => {},
+    floatRect: { x: 0, y: 0, width: 400, height: 500 },
+    onFloatRectChange: () => {},
     ...extra,
   });
   return renderToStaticMarkup(
@@ -160,7 +167,7 @@ describe('selected node inspector hierarchy', () => {
   it('shows a node\'s own verification detail right after the hero', () => {
     const html = render('H1');
     const heroEnd = html.indexOf('</header>');
-    expect(html.slice(heroEnd)).toMatch(/^<\/header><section class="inspector-section detail-section"/);
+    expect(html.slice(heroEnd)).toMatch(/^<\/header><div class="inspector-body"><section class="inspector-section detail-section"/);
     expect(html).toContain('pg_stat_activity');
   });
 

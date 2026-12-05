@@ -1,0 +1,244 @@
+/* ── Stale nodes: upstream premise changed, re-verification pending ────── */
+
+/*
+ * Amber marks "Outdated". The dashed outline sits outside the border, so
+ * it never fights the selection ring or the per-kind border colours.
+ */
+.dag-node.is-stale {
+  outline: 1.5px dashed color-mix(in srgb, var(--sig-amber) 75%, transparent);
+  outline-offset: 2px;
+}
+
+.dag-node.is-stale.is-selected {
+  outline-color: var(--sig-amber);
+}
+
+/* Sized by `STALE_BAR_HEIGHT` in elkLayout.ts: a 17px strip plus the 7px card gap at 100%, scaled with the font. */
+.dag-node-stale-bar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 17px;
+  min-width: 0;
+  padding: 0 7px;
+  font-size: 0.78125rem;
+  line-height: 1;
+  color: var(--sig-amber-text);
+  background: color-mix(in srgb, var(--sig-amber) 11%, transparent);
+  border: 1px solid color-mix(in srgb, var(--sig-amber) 30%, transparent);
+  border-radius: 4px;
+}
+
+.dag-node-stale-bar svg {
+  flex: none;
+}
+
+.stale-badge {
+  flex: none;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+
+.stale-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 2px 7px;
+  font-size: 0.75rem;
+  font-weight: 650;
+  line-height: 1.2;
+  color: var(--sig-amber-text);
+  background: color-mix(in srgb, var(--sig-amber) 11%, transparent);
+  border: 1px solid color-mix(in srgb, var(--sig-amber) 34%, transparent);
+  border-radius: var(--radius-pill);
+}
+
+.dag-node-stale-from {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  color: color-mix(in srgb, var(--sig-amber-text) 70%, var(--text-2));
+}
+
+.dag-node-stale-from::before {
+  content: '·';
+  margin-right: 5px;
+  font-family: var(--font-sans);
+}
+
+/* Overview: every stale node, above conclusions and next actions. */
+.needs-review {
+  padding: 14px 16px;
+  background: color-mix(in srgb, var(--sig-amber) 5%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--sig-amber) 28%, var(--line));
+}
+
+.needs-review .panel-eyebrow {
+  color: var(--sig-amber-text);
+}
+
+.needs-review-count {
+  padding: 0 6px;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0;
+  line-height: 1.35;
+  color: var(--sig-amber-text);
+  background: color-mix(in srgb, var(--sig-amber) 14%, transparent);
+  border-radius: var(--radius-pill);
+}
+
+.needs-review-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.needs-review-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: 7px;
+  row-gap: 2px;
+  padding: 7px 10px 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--sig-amber) 30%, var(--line));
+  border-radius: var(--radius);
+  box-shadow: inset 3px 0 0 var(--sig-amber);
+  transition: background 120ms, border-color 120ms;
+}
+
+.needs-review-row:hover,
+.needs-review-row:focus-within {
+  background: color-mix(in srgb, var(--sig-amber) 9%, var(--bg-raised));
+  border-color: color-mix(in srgb, var(--sig-amber) 50%, var(--line));
+}
+
+.needs-review-row.is-hidden {
+  border-style: dashed;
+  opacity: 0.7;
+}
+
+.needs-review-row .node-ref-tag {
+  margin: 0;
+  font-size: 0.8125rem;
+}
+
+.needs-review-title {
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: inherit;
+  font-size: 0.90625rem;
+  font-weight: 600;
+  color: var(--text-0);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.needs-review-from {
+  grid-column: 2;
+  font-family: var(--font-mono);
+  font-size: 0.78125rem;
+  color: color-mix(in srgb, var(--sig-amber-text) 70%, var(--text-2));
+}
+
+/* Node inspector: why the node needs review, and the acknowledge button. */
+.stale-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 10px 12px 11px;
+  background: color-mix(in srgb, var(--sig-amber) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--sig-amber) 38%, var(--line));
+  border-radius: var(--radius);
+  box-shadow: inset 3px 0 0 var(--sig-amber);
+}
+
+.stale-banner-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--sig-amber-text);
+}
+
+.stale-banner-title {
+  font-size: 0.90625rem;
+  font-weight: 650;
+}
+
+.stale-banner-reason {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--text-1);
+}
+
+.stale-banner-from {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+.stale-banner-from .node-ref-tag {
+  margin: 0;
+  font-size: 0.8125rem;
+}
+
+.stale-banner-action {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 5px;
+  margin-top: 2px;
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 0.84375rem;
+  font-weight: 600;
+  color: var(--sig-amber-text);
+  background: color-mix(in srgb, var(--sig-amber) 12%, var(--bg-raised));
+  border: 1px solid color-mix(in srgb, var(--sig-amber) 45%, var(--line));
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: background 120ms, border-color 120ms;
+}
+
+.stale-banner-action:hover:not(:disabled),
+.stale-banner-action:focus-visible {
+  background: color-mix(in srgb, var(--sig-amber) 20%, var(--bg-raised));
+  border-color: var(--sig-amber);
+}
+
+.stale-banner-action:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+/* On white, amber text needs a darker shade to keep its contrast. */
+[data-theme='light'] .dag-node-stale-bar,
+[data-theme='light'] .stale-banner-head,
+[data-theme='light'] .stale-banner-action,
+[data-theme='light'] .needs-review .panel-eyebrow {
+  color: #b45309;
+}
+
+[data-theme='light'] .dag-node.is-stale {
+  outline-color: color-mix(in srgb, var(--sig-amber) 85%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .needs-review-row,
+  .stale-banner-action {
+    transition: none;
+  }
+}

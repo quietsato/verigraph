@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { PrefsStorage } from '../../layout/panelPrefs';
-import { CODE_WRAP_STORAGE_KEY, DEFAULT_CODE_WRAP, loadCodeWrap, saveCodeWrap } from '../codeWrap';
+import type { PrefsStorage } from '../../layout/panelPrefs.ts';
+import { CODE_WRAP_STORAGE_KEY, DEFAULT_CODE_WRAP, loadCodeWrap, saveCodeWrap } from '../codeWrap.ts';
 
 function memoryStorage(initial: Record<string, string> = {}): PrefsStorage & { data: Record<string, string> } {
   const data = { ...initial };

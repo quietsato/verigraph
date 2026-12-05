@@ -1,0 +1,440 @@
+/* ── DAG node cards ─────────────────────────────────────────────────────── */
+
+.dag-node {
+  --node-ring: var(--node-ring-neutral);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  width: 100%;
+  min-height: 100%;
+  height: auto;
+  padding: 14px 16px;
+  background: var(--bg-panel);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  cursor: pointer;
+  overflow: hidden;
+  box-shadow: var(--shadow-card);
+  transition: border-color 140ms, box-shadow 140ms, opacity 140ms;
+}
+
+.dag-node:hover {
+  border-color: var(--line-focus);
+}
+
+.dag-node.is-related {
+  border-color: var(--line-related);
+}
+
+.dag-node.is-selected {
+  border-color: var(--node-ring);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--node-ring) 18%, transparent), var(--shadow-selected);
+}
+
+.dag-node-header {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 18px;
+}
+
+.dag-node-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.78125rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.dag-node-id {
+  font-family: var(--font-mono);
+  font-size: 0.78125rem;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.dag-node-spacer {
+  flex: 1;
+}
+
+.dag-node-title {
+  flex: none;
+  color: var(--text-0);
+  font-size: 0.9375rem;
+  font-weight: 560;
+  line-height: 1.45;
+  letter-spacing: -0.003em;
+  line-break: strict;
+  word-break: normal;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.dag-node-footer {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+/* Symptom: quiet card, severity carried by a 3px rail. */
+.dag-node.kind-symptom {
+  --sev-color: var(--sev-medium);
+  padding-left: 15px;
+}
+
+.dag-node.kind-symptom::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--sev-color);
+}
+
+.dag-node.kind-symptom.severity-low::before,
+.dag-node.kind-symptom.severity-medium::before {
+  background: var(--rail-quiet);
+}
+
+.dag-node.kind-symptom.severity-high::before {
+  background: color-mix(in srgb, var(--sig-amber) 70%, var(--rail-quiet));
+}
+
+/* Objective: the goal the DAG grows from. A strong neutral rail and a heavier title, no signal color. */
+.dag-node.kind-objective {
+  padding-left: 16px;
+  background: var(--bg-raised);
+}
+
+.dag-node.kind-objective::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3.5px;
+  background: var(--text-1);
+}
+
+.dag-node.kind-objective .dag-node-kind {
+  color: var(--text-1);
+}
+
+.dag-node.kind-objective .dag-node-title {
+  font-weight: 650;
+}
+
+/* Hypothesis: the centerpiece. Elevated only when it carries a signal. */
+.dag-node.kind-hypothesis {
+  background: var(--bg-raised);
+  box-shadow: var(--hyp-inset), var(--shadow-card);
+}
+
+.dag-node.kind-hypothesis .dag-node-kind {
+  color: var(--text-2);
+}
+
+.dag-node.kind-hypothesis.status-validated {
+  --node-ring: var(--sig-emerald);
+  border-color: color-mix(in srgb, var(--sig-emerald) 70%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--sig-emerald) 7%, var(--bg-raised)) 0%, var(--bg-raised) 70%);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--sig-emerald) 14%, transparent), var(--shadow-validated);
+}
+
+.dag-node.kind-hypothesis.status-investigating {
+  --node-ring: var(--sig-sky);
+  border-color: color-mix(in srgb, var(--sig-sky) 60%, transparent);
+  box-shadow: var(--shadow-investigating);
+}
+
+.dag-node.kind-hypothesis.status-inconclusive {
+  --node-ring: var(--sig-violet);
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--sig-violet) 48%, transparent);
+}
+
+.dag-node.kind-hypothesis.status-validated.is-selected,
+.dag-node.kind-hypothesis.status-investigating.is-selected {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--node-ring) 22%, transparent), var(--shadow-selected);
+}
+
+/* Ruled out: strongly receded. */
+.dag-node.kind-hypothesis.status-invalidated {
+  background: var(--bg-canvas);
+  border-style: dashed;
+  border-color: var(--line-strong);
+  box-shadow: none;
+  opacity: 0.42;
+}
+
+.dag-node.kind-hypothesis.status-invalidated .dag-node-title {
+  color: var(--text-2);
+  text-decoration: line-through;
+  text-decoration-color: rgba(148, 163, 184, 0.55);
+}
+
+.dag-node.kind-hypothesis.status-invalidated:hover,
+.dag-node.kind-hypothesis.status-invalidated.is-selected,
+.dag-node.kind-hypothesis.status-invalidated.is-related {
+  opacity: 0.8;
+}
+
+/*
+ * Risk hypothesis (PR review, security, regression): labeled RISK with a rose
+ * tint. Validated means the risk is real, so the card turns rose like a
+ * negative conclusion; invalidated keeps the muted ruled-out styling above.
+ */
+.dag-node.kind-hypothesis.is-risk .dag-node-kind {
+  color: color-mix(in srgb, var(--sig-rose-text) 72%, var(--text-2));
+}
+
+.dag-node.kind-hypothesis.is-risk.status-validated {
+  --status-color: var(--sig-rose); --status-text: var(--sig-rose-text);
+  --node-ring: var(--sig-rose);
+  border-color: color-mix(in srgb, var(--sig-rose) 55%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--sig-rose) 9%, var(--bg-raised)) 0%, var(--bg-raised) 70%);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--sig-rose) 12%, transparent),
+    0 16px 34px -16px color-mix(in srgb, var(--sig-rose) 38%, transparent);
+}
+
+.dag-node.kind-hypothesis.is-risk.status-validated::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3.5px;
+  background: var(--sig-rose);
+}
+
+.dag-node.kind-hypothesis.is-risk.status-validated:hover {
+  border-color: color-mix(in srgb, var(--sig-rose) 72%, transparent);
+}
+
+.dag-node.kind-hypothesis.is-risk.status-validated.is-selected {
+  border-color: var(--sig-rose);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--sig-rose) 22%, transparent), var(--shadow-selected);
+}
+
+.dag-node.kind-hypothesis.is-risk.status-validated .dag-node-kind {
+  color: var(--sig-rose-text);
+}
+
+/* Evidence: recessed technical card that supports rather than competes. */
+.dag-node.kind-evidence {
+  background: var(--bg-recessed);
+  border-color: var(--line);
+}
+
+.dag-node.kind-evidence .dag-node-kind {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+
+.dag-node.kind-evidence .dag-node-title {
+  color: var(--text-1);
+  font-size: 0.90625rem;
+  font-weight: 500;
+}
+
+.dag-node.kind-evidence .source-tag {
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--text-3);
+}
+
+.dag-node.kind-evidence .source-tag::before {
+  content: '$ ';
+  color: var(--text-4);
+}
+
+/* Conclusion: the terminal synthesis of the DAG, where the eye should land. */
+.dag-node.kind-conclusion {
+  --node-ring: var(--sig-emerald);
+  padding-left: 16px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--sig-emerald) 9%, var(--bg-raised)) 0%, var(--bg-raised) 72%);
+  border-color: color-mix(in srgb, var(--sig-emerald) 48%, var(--line));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--sig-emerald) 12%, transparent), var(--shadow-validated);
+}
+
+.dag-node.kind-conclusion::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3.5px;
+  background: var(--sig-emerald);
+}
+
+.dag-node.kind-conclusion:hover {
+  border-color: color-mix(in srgb, var(--sig-emerald) 70%, var(--line));
+}
+
+.dag-node.kind-conclusion .dag-node-kind {
+  color: var(--sig-emerald-text);
+}
+
+.dag-node.kind-conclusion .dag-node-title {
+  font-weight: 650;
+}
+
+/* Negative conclusion (block merge, rollback, unresolved): the same weight in rose. */
+.dag-node.kind-conclusion.polarity-negative {
+  --node-ring: var(--sig-rose);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--sig-rose) 9%, var(--bg-raised)) 0%, var(--bg-raised) 70%);
+  border-color: color-mix(in srgb, var(--sig-rose) 52%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--sig-rose) 12%, transparent),
+    0 16px 34px -16px color-mix(in srgb, var(--sig-rose) 38%, transparent);
+}
+
+.dag-node.kind-conclusion.polarity-negative::before {
+  background: var(--sig-rose);
+}
+
+.dag-node.kind-conclusion.polarity-negative:hover {
+  border-color: color-mix(in srgb, var(--sig-rose) 72%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--sig-rose) 20%, transparent),
+    0 16px 34px -14px color-mix(in srgb, var(--sig-rose) 45%, transparent);
+}
+
+.dag-node.kind-conclusion.polarity-negative.is-selected {
+  border-color: var(--sig-rose);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--sig-rose) 22%, transparent),
+    var(--shadow-selected);
+}
+
+.dag-node.kind-conclusion.polarity-negative .dag-node-kind {
+  color: var(--sig-rose-text);
+}
+
+/* Next action: the concrete work a conclusion or hypothesis proposes. */
+.dag-node.kind-next_action {
+  --node-ring: var(--sig-violet);
+  padding-left: 16px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--sig-violet) 8%, var(--bg-raised)) 0%, var(--bg-raised) 72%);
+  border-color: color-mix(in srgb, var(--sig-violet) 44%, var(--line));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--sig-violet) 10%, transparent);
+}
+
+.dag-node.kind-next_action::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3.5px;
+  background: var(--sig-violet);
+}
+
+.dag-node.kind-next_action:hover {
+  border-color: color-mix(in srgb, var(--sig-violet) 66%, var(--line));
+}
+
+.dag-node.kind-next_action .dag-node-kind {
+  color: var(--sig-violet-text);
+}
+
+.dag-node.kind-next_action .dag-node-title {
+  font-weight: 650;
+}
+
+/* Finished next action: stronger violet border and soft glow like a validated hypothesis. */
+.dag-node.kind-next_action.action-status-finished {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--sig-violet) 13%, var(--bg-raised)) 0%, var(--bg-raised) 74%);
+  border-color: color-mix(in srgb, var(--sig-violet) 68%, var(--line));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--sig-violet) 20%, transparent),
+    0 14px 30px -16px color-mix(in srgb, var(--sig-violet) 48%, transparent);
+}
+
+.dag-node.kind-next_action.action-status-finished:hover {
+  border-color: var(--sig-violet);
+}
+
+/* Obsolete next action: no longer needed after a premise/conclusion change — muted like invalidated. */
+.dag-node.kind-next_action.action-status-obsolete {
+  --node-ring: var(--st-invalidated);
+  background: var(--bg-canvas);
+  border-style: dashed;
+  border-color: var(--line-strong);
+  box-shadow: none;
+  opacity: 0.42;
+}
+
+.dag-node.kind-next_action.action-status-obsolete::before {
+  background: var(--line-strong);
+}
+
+.dag-node.kind-next_action.action-status-obsolete .dag-node-kind {
+  color: var(--text-3);
+}
+
+.dag-node.kind-next_action.action-status-obsolete .dag-node-title {
+  color: var(--text-2);
+  text-decoration: line-through;
+  text-decoration-color: rgba(148, 163, 184, 0.55);
+}
+
+.dag-node.kind-next_action.action-status-obsolete:hover,
+.dag-node.kind-next_action.action-status-obsolete.is-selected,
+.dag-node.kind-next_action.action-status-obsolete.is-related,
+.dag-node.kind-next_action.action-status-obsolete.hosts-active-evidence {
+  opacity: 0.8;
+}
+
+.dag-node-summary {
+  display: -webkit-box;
+  margin: 0;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  font-size: 0.84375rem;
+  line-height: 1.5;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+/* Handles: both layout directions are rendered; the active pair is visible. */
+.react-flow__handle.dag-handle {
+  width: 6px;
+  height: 6px;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg-canvas);
+  border: 1px solid var(--text-3);
+  transition: opacity 150ms;
+}
+
+.react-flow__handle.dag-handle.is-inactive {
+  opacity: 0;
+}
+
+/* Focus pulse after a jump */
+.dag-node-pulse {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 2px var(--node-ring);
+  background: color-mix(in srgb, var(--node-ring) 10%, transparent);
+  animation: focus-pulse 1.3s ease-out forwards;
+}
+
+@keyframes focus-pulse {
+  0% { opacity: 0; }
+  18% { opacity: 1; }
+  45% { opacity: 0.35; }
+  65% { opacity: 0.9; }
+  100% { opacity: 0; }
+}

@@ -5,6 +5,7 @@ import {
   NEXT_ACTION_STATUSES,
   NODE_KINDS,
   STALE_REASONS,
+  HUMAN_RESPONSE_OUTCOMES,
   isEvidentialRelation,
   type EdgeRelation,
   type GraphEdge,
@@ -12,8 +13,8 @@ import {
   type HypothesisGraph,
   type NodeKind,
   type NodeReference,
-} from './types';
-import { RESUME_CLIENTS, RESUME_SESSION_ID_PATTERN, type ActorMeta, type ClientResume } from './workspace';
+} from './types.ts';
+import { RESUME_CLIENTS, RESUME_SESSION_ID_PATTERN, type ActorMeta, type ClientResume } from './workspace.ts';
 
 /**
  * Pure integrity rules for the Hypothesis DAG.
@@ -34,6 +35,8 @@ export type DagValidationCode =
   | 'INVALID_REFERENCE'
   | 'INVALID_ACTOR'
   | 'INVALID_STALE'
+  | 'INVALID_AWAITING_HUMAN'
+  | 'NOT_AWAITING_HUMAN'
   | 'DUPLICATE_EDGE_ID'
   | 'EDGE_ID_MISMATCH'
   | 'EDGE_NOT_FOUND'
@@ -106,7 +109,7 @@ export interface EdgeEndpointRule {
 
 /** Allowed endpoint kinds per relation, in stored (semantic) direction. */
 export const EDGE_ENDPOINT_RULES: Readonly<Record<EdgeRelation, EdgeEndpointRule>> = {
-  suggests: { source: ['symptom'], target: ['hypothesis'] },
+  suggests: { source: ['objective', 'symptom'], target: ['hypothesis'] },
   derives: { source: ['hypothesis'], target: ['hypothesis'] },
   supports: { source: ['evidence'], target: ['hypothesis', 'next_action'] },
   refutes: { source: ['evidence'], target: ['hypothesis', 'next_action'] },
@@ -273,6 +276,55 @@ export function validateStale(stale: unknown, nodeId?: string): DagValidationErr
   return null;
 }
 
+/** Checks an optional `AwaitingHumanInfo`; returns null when absent or well-formed. */
+export function validateAwaitingHuman(awaiting: unknown, nodeId?: string): DagValidationError | null {
+  if (awaiting === undefined) return null;
+  const on = nodeId ? ` on ${nodeId}` : '';
+  const fail = (message: string, value: unknown) =>
+    new DagValidationError('INVALID_AWAITING_HUMAN', `${message}${on}`, { nodeId, value });
+  if (typeof awaiting !== 'object' || awaiting === null || Array.isArray(awaiting)) {
+    return fail('awaitingHuman must be an object with ask and requestedAt', awaiting);
+  }
+  const { ask, options, requestedAt, requestedBy, response } = awaiting as Record<string, unknown>;
+  if (typeof ask !== 'string' || ask.trim().length === 0) return fail('awaitingHuman.ask must be a non-blank string', ask);
+  if (options !== undefined) {
+    if (
+      !Array.isArray(options) ||
+      options.length === 0 ||
+      options.length > MAX_HUMAN_OPTIONS ||
+      !options.every((o) => typeof o === 'string' && o.trim().length > 0 && o.length <= MAX_HUMAN_OPTION_LENGTH) ||
+      new Set(options).size !== options.length
+    ) {
+      return fail(
+        `awaitingHuman.options must be 1-${MAX_HUMAN_OPTIONS} distinct non-blank strings of at most ${MAX_HUMAN_OPTION_LENGTH} characters`,
+        options,
+      );
+    }
+  }
+  if (typeof requestedAt !== 'string') return fail('awaitingHuman.requestedAt must be a timestamp string', requestedAt);
+  const actorDetails = nodeId ? { nodeId } : {};
+  const requesterError = validateActor(requestedBy, 'awaitingHuman.requestedBy', actorDetails);
+  if (requesterError) return requesterError;
+  if (response === undefined) return null;
+  if (typeof response !== 'object' || response === null || Array.isArray(response)) {
+    return fail('awaitingHuman.response must be an object with outcome and respondedAt', response);
+  }
+  const { outcome, text, option, respondedAt, respondedBy } = response as Record<string, unknown>;
+  if (!(HUMAN_RESPONSE_OUTCOMES as readonly unknown[]).includes(outcome)) {
+    return fail(`awaitingHuman.response.outcome must be one of ${HUMAN_RESPONSE_OUTCOMES.join(', ')}`, outcome);
+  }
+  if (text !== undefined && typeof text !== 'string') return fail('awaitingHuman.response.text must be a string', text);
+  if (option !== undefined && !(Array.isArray(options) && options.includes(option))) {
+    return fail('awaitingHuman.response.option must be one of awaitingHuman.options', option);
+  }
+  if (typeof respondedAt !== 'string') return fail('awaitingHuman.response.respondedAt must be a timestamp string', respondedAt);
+  return validateActor(respondedBy, 'awaitingHuman.response.respondedBy', actorDetails);
+}
+
+/** Choices are buttons in the inspector, so keep them few and short. */
+export const MAX_HUMAN_OPTIONS = 10;
+export const MAX_HUMAN_OPTION_LENGTH = 200;
+
 /** True for an absolute `http:` / `https:` URL with a host. */
 export function isHttpUrl(value: unknown): value is string {
   if (typeof value !== 'string') return false;
@@ -393,6 +445,8 @@ export function validateNode(node: GraphNode): DagValidationError[] {
   }
   const staleError = validateStale(node.stale, node.id);
   if (staleError) errors.push(staleError);
+  const awaitingError = validateAwaitingHuman(node.awaitingHuman, node.id);
+  if (awaitingError) errors.push(awaitingError);
   if (node.kind === 'hypothesis') {
     if (!(HYPOTHESIS_STATUSES as readonly string[]).includes(node.status)) {
       errors.push(
@@ -406,6 +460,26 @@ export function validateNode(node: GraphNode): DagValidationError[] {
     if (risk !== undefined && typeof risk !== 'boolean') {
       errors.push(
         new DagValidationError('INVALID_PATCH', `risk must be a boolean on ${node.id}`, { nodeId: node.id, value: risk }),
+      );
+    }
+  }
+  if (node.kind === 'objective') {
+    const doneWhen: unknown = node.doneWhen;
+    if (doneWhen !== undefined && typeof doneWhen !== 'string') {
+      errors.push(
+        new DagValidationError('INVALID_PATCH', `doneWhen must be a string on ${node.id}`, { nodeId: node.id, value: doneWhen }),
+      );
+    }
+    const constraints: unknown = node.constraints;
+    if (
+      constraints !== undefined &&
+      !(Array.isArray(constraints) && constraints.every((c) => typeof c === 'string' && c.trim().length > 0))
+    ) {
+      errors.push(
+        new DagValidationError('INVALID_PATCH', `constraints must be an array of non-empty strings on ${node.id}`, {
+          nodeId: node.id,
+          value: constraints,
+        }),
       );
     }
   }

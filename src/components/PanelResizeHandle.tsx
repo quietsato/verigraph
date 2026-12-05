@@ -1,19 +1,32 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { useI18n } from '../i18n/I18nContext';
-import { MIN_LEFT_WIDTH, MIN_RIGHT_WIDTH, RIGHT_WIDTH_STEP, maxLeftWidth, maxRightWidth } from '../layout/panelPrefs';
+import { useI18n } from '../i18n/I18nContext.tsx';
+import {
+  MIN_LEFT_WIDTH,
+  MIN_PANEL_HEIGHT,
+  MIN_RIGHT_WIDTH,
+  RIGHT_WIDTH_STEP,
+  maxLeftWidth,
+  maxPanelHeight,
+  maxRightWidth,
+} from '../layout/panelPrefs.ts';
 
 interface PanelResizeHandleProps {
-  /** Which sidebar owns this handle (`left` sits on its right edge; `right` sits on its left edge). */
-  side?: 'left' | 'right';
+  /**
+   * Where the owning panel is docked; the handle sits on the edge facing the canvas
+   * (`left` on its right edge, `right` on its left edge, `top` on its bottom edge, `bottom` on its top edge).
+   * `width` is the panel's height for `top` and `bottom`.
+   */
+  side?: 'left' | 'right' | 'top' | 'bottom';
   width: number;
   onResize: (width: number, commit: boolean) => void;
   onReset: () => void;
 }
 
 const DRAGGING_CLASS = 'is-resizing-panel';
+const ROWS_CLASS = 'is-resizing-rows';
 
 /**
- * Vertical separator for resizing either the left or right sidebar.
+ * Separator for resizing a docked panel: vertical beside the canvas, horizontal above or below it.
  * Arrow keys resize in fixed steps; a double click restores the default width.
  */
 export function PanelResizeHandle({ side = 'right', width, onResize, onReset }: PanelResizeHandleProps) {
@@ -21,16 +34,21 @@ export function PanelResizeHandle({ side = 'right', width, onResize, onReset }: 
   const drag = useRef<{ pointerId: number; startX: number; startWidth: number; last: number } | null>(null);
   const [dragging, setDragging] = useState(false);
 
-  const minWidth = side === 'left' ? MIN_LEFT_WIDTH : MIN_RIGHT_WIDTH;
-  const maxWidth = (vw?: number) => (side === 'left' ? maxLeftWidth(vw) : maxRightWidth(vw));
-  const label = side === 'left' ? t.layout.resizeLeftSidebar : t.layout.resizeRightPanel;
+  const stacked = side === 'top' || side === 'bottom';
+  const minWidth = side === 'left' ? MIN_LEFT_WIDTH : stacked ? MIN_PANEL_HEIGHT : MIN_RIGHT_WIDTH;
+  const maxWidth = () =>
+    side === 'left' ? maxLeftWidth(window.innerWidth) : stacked ? maxPanelHeight(window.innerHeight) : maxRightWidth(window.innerWidth);
+  const label = side === 'left' ? t.layout.resizeLeftSidebar : stacked ? t.layout.resizePanelHeight : t.layout.resizeRightPanel;
+  // Moving the pointer toward the canvas grows the panel.
+  const sign = side === 'left' || side === 'top' ? 1 : -1;
+  const pos = (e: PointerEvent<HTMLDivElement>) => (stacked ? e.clientY : e.clientX);
 
   const endDrag = (e: PointerEvent<HTMLDivElement>) => {
     const current = drag.current;
     if (!current || current.pointerId !== e.pointerId) return;
     drag.current = null;
     setDragging(false);
-    document.body.classList.remove(DRAGGING_CLASS);
+    document.body.classList.remove(DRAGGING_CLASS, ROWS_CLASS);
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
     onResize(current.last, true);
   };
@@ -39,38 +57,38 @@ export function PanelResizeHandle({ side = 'right', width, onResize, onReset }: 
     if (e.button !== 0) return;
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
-    drag.current = { pointerId: e.pointerId, startX: e.clientX, startWidth: width, last: width };
+    drag.current = { pointerId: e.pointerId, startX: pos(e), startWidth: width, last: width };
     setDragging(true);
     document.body.classList.add(DRAGGING_CLASS);
+    if (stacked) document.body.classList.add(ROWS_CLASS);
   };
 
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
     const current = drag.current;
     if (!current || current.pointerId !== e.pointerId) return;
-    const delta = side === 'left' ? e.clientX - current.startX : current.startX - e.clientX;
-    current.last = current.startWidth + delta;
+    current.last = current.startWidth + sign * (pos(e) - current.startX);
     onResize(current.last, false);
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    const growKey = side === 'left' ? 'ArrowRight' : 'ArrowLeft';
-    const shrinkKey = side === 'left' ? 'ArrowLeft' : 'ArrowRight';
+    const growKey = { left: 'ArrowRight', right: 'ArrowLeft', top: 'ArrowDown', bottom: 'ArrowUp' }[side];
+    const shrinkKey = { left: 'ArrowLeft', right: 'ArrowRight', top: 'ArrowUp', bottom: 'ArrowDown' }[side];
     let next: number | null = null;
     if (e.key === growKey) next = width + RIGHT_WIDTH_STEP;
     else if (e.key === shrinkKey) next = width - RIGHT_WIDTH_STEP;
     else if (e.key === 'Home') next = minWidth;
-    else if (e.key === 'End') next = maxWidth(window.innerWidth);
+    else if (e.key === 'End') next = maxWidth();
     if (next === null) return;
     e.preventDefault();
     onResize(next, true);
   };
 
-  const resolvedMax = maxWidth(typeof window === 'undefined' ? undefined : window.innerWidth);
+  const resolvedMax = typeof window === 'undefined' ? Number.POSITIVE_INFINITY : maxWidth();
   return (
     <div
       className={`panel-resize-handle side-${side} ${dragging ? 'is-dragging' : ''}`}
       role="separator"
-      aria-orientation="vertical"
+      aria-orientation={stacked ? 'horizontal' : 'vertical'}
       aria-label={label}
       title={label}
       aria-valuenow={width}

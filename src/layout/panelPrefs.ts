@@ -1,5 +1,5 @@
-import type { LayoutDirection } from '../graph/direction';
-import { DEFAULT_WORKSPACE_SORT, isWorkspaceSortOrder, type WorkspaceSortOrder } from './workspaceSort';
+import type { LayoutDirection } from '../graph/direction.ts';
+import { DEFAULT_WORKSPACE_SORT, isWorkspaceSortOrder, type WorkspaceSortOrder } from './workspaceSort.ts';
 
 /**
  * Layout preferences: whether each sidebar is open, the right panel's width
@@ -145,6 +145,89 @@ export function saveRightWidth(width: number, storage: PrefsStorage | undefined 
   return write(RIGHT_SIDEBAR_WIDTH_KEY, String(clampRightWidth(width)), storage);
 }
 
+// ── Details panel docking ────────────────────────────────────────────────
+
+/** Where the details panel sits: docked to an edge of the canvas, or floating over it. */
+export type PanelDock = 'right' | 'bottom' | 'top' | 'float';
+export const PANEL_DOCKS: readonly PanelDock[] = ['right', 'bottom', 'top', 'float'];
+export const PANEL_DOCK_KEY = 'verigraph.rightPanelDock';
+export const PANEL_HEIGHT_KEY = 'verigraph.rightPanelHeight';
+export const PANEL_FLOAT_KEY = 'verigraph.rightPanelFloat';
+
+export const DEFAULT_PANEL_HEIGHT = 320;
+export const MIN_PANEL_HEIGHT = 160;
+/** A floating panel keeps this much of itself inside the canvas so its header stays grabbable. */
+export const FLOAT_MIN_VISIBLE = 80;
+
+const isPanelDock = (value: unknown): value is PanelDock => PANEL_DOCKS.includes(value as PanelDock);
+
+export function loadPanelDock(storage: PrefsStorage | undefined = getDefaultStorage()): PanelDock {
+  const stored = read(PANEL_DOCK_KEY, storage);
+  return isPanelDock(stored) ? stored : 'right';
+}
+
+export function savePanelDock(dock: PanelDock, storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
+  return isPanelDock(dock) && write(PANEL_DOCK_KEY, dock, storage);
+}
+
+/** Upper bound for a top or bottom panel, leaving the canvas a strip to grab the handle. */
+export function maxPanelHeight(viewportHeight?: number): number {
+  if (viewportHeight === undefined || !Number.isFinite(viewportHeight) || viewportHeight <= 0) return Number.POSITIVE_INFINITY;
+  return Math.max(MIN_PANEL_HEIGHT, Math.floor(viewportHeight - MIN_CANVAS_REMAINDER * 2));
+}
+
+export function clampPanelHeight(height: number, viewportHeight?: number): number {
+  if (!Number.isFinite(height)) return Math.min(DEFAULT_PANEL_HEIGHT, maxPanelHeight(viewportHeight));
+  return Math.min(maxPanelHeight(viewportHeight), Math.max(MIN_PANEL_HEIGHT, Math.round(height)));
+}
+
+export function loadPanelHeight(storage: PrefsStorage | undefined = getDefaultStorage()): number {
+  const parsed = Number(read(PANEL_HEIGHT_KEY, storage) || NaN);
+  return Number.isFinite(parsed) ? clampPanelHeight(parsed) : DEFAULT_PANEL_HEIGHT;
+}
+
+export function savePanelHeight(height: number, storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
+  return write(PANEL_HEIGHT_KEY, String(clampPanelHeight(height)), storage);
+}
+
+/** Position and size of the floating panel, relative to the canvas area's top-left corner. */
+export interface FloatRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Keeps the size at least the docked minimums and the position such that the
+ * header (and at least `FLOAT_MIN_VISIBLE` px of width) stays inside the area.
+ */
+export function clampFloatRect(rect: FloatRect, areaWidth?: number, areaHeight?: number): FloatRect {
+  const width = Math.max(MIN_RIGHT_WIDTH, Math.round(rect.width));
+  const height = Math.max(MIN_PANEL_HEIGHT, Math.round(rect.height));
+  let x = Math.round(rect.x);
+  let y = Math.max(0, Math.round(rect.y));
+  if (areaWidth !== undefined && areaWidth > 0) x = Math.min(areaWidth - FLOAT_MIN_VISIBLE, Math.max(FLOAT_MIN_VISIBLE - width, x));
+  if (areaHeight !== undefined && areaHeight > 0) y = Math.min(Math.max(0, areaHeight - 40), y);
+  return { x, y, width, height };
+}
+
+/** The stored floating rect, or null when none is stored yet (the panel then floats near the right edge). */
+export function loadFloatRect(storage: PrefsStorage | undefined = getDefaultStorage()): FloatRect | null {
+  try {
+    const parsed = JSON.parse(read(PANEL_FLOAT_KEY, storage) ?? 'null') as Partial<FloatRect> | null;
+    const { x, y, width, height } = parsed ?? {};
+    if (![x, y, width, height].every((v) => typeof v === 'number' && Number.isFinite(v))) return null;
+    return clampFloatRect({ x: x!, y: y!, width: width!, height: height! });
+  } catch {
+    return null;
+  }
+}
+
+export function saveFloatRect(rect: FloatRect, storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
+  return write(PANEL_FLOAT_KEY, JSON.stringify(clampFloatRect(rect)), storage);
+}
+
 // ── Layout direction ─────────────────────────────────────────────────────
 
 /** Global (not per-project) DAG layout direction: `RIGHT` is LR, `DOWN` is TB. */
@@ -241,6 +324,49 @@ export function applyFontScale(scale: number): void {
   doc?.documentElement?.style.setProperty('--font-scale', String(clampFontScale(scale)));
 }
 
+// ── Application font family ──────────────────────────────────────────────
+
+export type FontFamilyKind = 'sans' | 'mono';
+
+export const FONT_FAMILY_KEYS: Record<FontFamilyKind, string> = {
+  sans: 'verigraph.fontFamilySans',
+  mono: 'verigraph.fontFamilyMono',
+};
+
+/** The user's font family; an empty string means the stylesheet default. */
+export function loadFontFamily(kind: FontFamilyKind, storage: PrefsStorage | undefined = getDefaultStorage()): string {
+  return read(FONT_FAMILY_KEYS[kind], storage)?.trim() ?? '';
+}
+
+export function saveFontFamily(
+  kind: FontFamilyKind,
+  family: string,
+  storage: PrefsStorage | undefined = getDefaultStorage(),
+): boolean {
+  return write(FONT_FAMILY_KEYS[kind], family.trim(), storage);
+}
+
+/**
+ * The `font-family` value for a user choice: a bare name is quoted, a stack the user typed is kept, and the
+ * default stack always follows so missing faces and Japanese glyphs still fall back. Empty means the default.
+ * index.html repeats this rule before first paint.
+ */
+export function fontFamilyValue(kind: FontFamilyKind, family: string): string | null {
+  const trimmed = family.trim();
+  if (trimmed === '') return null;
+  const head = /[,'"]/.test(trimmed) ? trimmed : `"${trimmed}"`;
+  return `${head}, var(--font-${kind}-default)`;
+}
+
+/** Sets or clears `--font-sans` / `--font-mono` on the root element; a no-op outside the browser. */
+export function applyFontFamily(kind: FontFamilyKind, family: string): void {
+  const style = (globalThis as { document?: Document }).document?.documentElement?.style;
+  if (!style) return;
+  const value = fontFamilyValue(kind, family);
+  if (value === null) style.removeProperty(`--font-${kind}`);
+  else style.setProperty(`--font-${kind}`, value);
+}
+
 // ── Canvas hover preview ─────────────────────────────────────────────────
 
 /** Off by default so panning and reading dense graphs never flashes popups over neighbours. */
@@ -270,6 +396,34 @@ export function loadFollowLatest(storage: PrefsStorage | undefined = getDefaultS
 
 export function saveFollowLatest(enabled: boolean, storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
   return saveBoolean(FOLLOW_LATEST_KEY, enabled, storage);
+}
+
+// ── Slow mode ────────────────────────────────────────────────────────────
+
+/** Off by default: holding writes back only helps while a human watches a burst of them. */
+export const SLOW_MODE_KEY = 'verigraph.slowMode';
+
+export function loadSlowMode(storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
+  return loadBoolean(SLOW_MODE_KEY, false, storage);
+}
+
+export function saveSlowMode(enabled: boolean, storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
+  return saveBoolean(SLOW_MODE_KEY, enabled, storage);
+}
+
+/** Interval between two writes in slow mode: fast, normal, slow. */
+export const SLOW_MODE_STEP_PRESETS = [600, 1200, 2400] as const;
+export type SlowModeStepMs = (typeof SLOW_MODE_STEP_PRESETS)[number];
+export const SLOW_MODE_STEP_KEY = 'verigraph.slowModeStepMs';
+export const DEFAULT_SLOW_MODE_STEP_MS: SlowModeStepMs = 1200;
+
+export function loadSlowModeStepMs(storage: PrefsStorage | undefined = getDefaultStorage()): SlowModeStepMs {
+  const stored = Number(read(SLOW_MODE_STEP_KEY, storage));
+  return SLOW_MODE_STEP_PRESETS.find((ms) => ms === stored) ?? DEFAULT_SLOW_MODE_STEP_MS;
+}
+
+export function saveSlowModeStepMs(ms: SlowModeStepMs, storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
+  return write(SLOW_MODE_STEP_KEY, String(ms), storage);
 }
 
 // ── Canvas quick-fit mode ────────────────────────────────────────────────

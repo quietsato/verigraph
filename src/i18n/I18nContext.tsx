@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { localizeText } from './demoContent';
-import { LOCALES, applyDocumentLocale, loadLocale, saveLocale, type Locale } from './locale';
-import { MESSAGES, type Messages } from './messages';
+import { localizeText } from './demoContent.ts';
+import { LOCALES, applyDocumentLocale, loadLocale, saveLocale, type Locale } from './locale.ts';
+import { MESSAGES, type Messages } from './messages.ts';
 
 export interface I18nValue {
   locale: Locale;
@@ -22,7 +22,6 @@ export function I18nProvider({ children, initialLocale }: { children: ReactNode;
 
   useEffect(() => {
     applyDocumentLocale(locale);
-    document.title = MESSAGES[locale].documentTitle;
   }, [locale]);
 
   const setLocale = useCallback((next: Locale) => {

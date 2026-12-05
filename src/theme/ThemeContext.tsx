@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Moon, Sun } from 'lucide-react';
-import { useI18n } from '../i18n/I18nContext';
-import { applyDocumentTheme, loadTheme, saveTheme, type Theme } from './theme';
+import { useI18n } from '../i18n/I18nContext.tsx';
+import { applyDocumentTheme, loadTheme, saveTheme, type Theme } from './theme.ts';
 
 export interface ThemeValue {
   theme: Theme;
@@ -48,7 +48,7 @@ export function ThemeToggle() {
   const label = theme === 'dark' ? t.header.switchToLight : t.header.switchToDark;
   return (
     <button type="button" className="theme-toggle" onClick={toggleTheme} aria-label={label} title={label}>
-      {theme === 'dark' ? <Sun size={13} strokeWidth={2} /> : <Moon size={13} strokeWidth={2} />}
+      {theme === 'dark' ? <Sun strokeWidth={2} /> : <Moon strokeWidth={2} />}
     </button>
   );
 }

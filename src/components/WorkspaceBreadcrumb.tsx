@@ -1,9 +1,9 @@
 import { Check, Copy } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { useI18n } from '../i18n/I18nContext';
-import type { WorkspacesResult } from '../sse/useWorkspaces';
-import { InvestigationStatusIcon } from './InvestigationStatusIcon';
-import { WORKSPACE_SIDEBAR_ID } from './WorkspaceSidebar';
+import { useI18n } from '../i18n/I18nContext.tsx';
+import type { WorkspacesResult } from '../sse/useWorkspaces.ts';
+import { InvestigationStatusIcon } from './InvestigationStatusIcon.tsx';
+import { WORKSPACE_SIDEBAR_ID } from './WorkspaceSidebar.tsx';
 
 /**
  * Header breadcrumb `Project / Investigation`. Switching happens in the left
@@ -84,7 +84,7 @@ function CopyIdsButton({ projectId, investigationId }: { projectId: string; inve
       aria-label={t.workspace.copyIds}
       title={copied ? t.inspector.resumeCopied : text}
     >
-      {copied ? <Check size={12} aria-hidden /> : <Copy size={12} aria-hidden />}
+      {copied ? <Check className="icon-xs" aria-hidden /> : <Copy className="icon-xs" aria-hidden />}
     </button>
   );
 }

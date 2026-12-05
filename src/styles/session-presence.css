@@ -1,0 +1,107 @@
+/* ── Header: session presence ───────────────────────────────────────────── */
+
+.presence {
+  position: relative;
+  flex: none;
+}
+
+.presence-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 22px;
+  padding: 0 8px;
+  font-size: 0.84375rem;
+  font-weight: 500;
+  color: var(--text-2);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  cursor: default;
+}
+
+.presence-pill:hover,
+.presence-pill:focus-visible {
+  color: var(--text-0);
+  border-color: var(--line-strong);
+}
+
+.presence-popover {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 1100;
+  width: max-content;
+  min-width: 220px;
+  max-width: 320px;
+  padding: 10px 12px;
+  white-space: normal;
+  background: var(--bg-raised);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-pop);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-2px);
+  transition: opacity 120ms, transform 120ms, visibility 120ms;
+}
+
+.presence:hover .presence-popover,
+.presence:focus-within .presence-popover {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+}
+
+.presence-title {
+  margin: 0 0 8px;
+  font-size: 0.78125rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.presence-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.presence-list li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    'dot name'
+    '. meta';
+  align-items: center;
+  column-gap: 7px;
+}
+
+.presence-dot {
+  grid-area: dot;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--sig-emerald);
+}
+
+.presence-name {
+  grid-area: name;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 0.84375rem;
+  font-weight: 600;
+  color: var(--text-0);
+}
+
+.presence-meta {
+  grid-area: meta;
+  font-size: 0.8125rem;
+  color: var(--text-3);
+}

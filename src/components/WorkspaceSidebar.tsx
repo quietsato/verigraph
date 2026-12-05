@@ -15,27 +15,27 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { HYPOTHESIS_STATUSES } from '../domain/types';
-import type { InvestigationStatus, InvestigationSummary, ProjectSummary } from '../domain/workspace';
-import { useI18n } from '../i18n/I18nContext';
-import { formatRelativeTime } from '../i18n/relativeTime';
+import { HYPOTHESIS_STATUSES } from '../domain/types.ts';
+import type { InvestigationStatus, InvestigationSummary, ProjectSummary } from '../domain/workspace.ts';
+import { useI18n } from '../i18n/I18nContext.tsx';
+import { formatRelativeTime } from '../i18n/relativeTime.ts';
 import {
   loadWorkspaceGroupByProject,
   loadWorkspaceSort,
   saveWorkspaceGroupByProject,
   saveWorkspaceSort,
-} from '../layout/panelPrefs';
+} from '../layout/panelPrefs.ts';
 import {
   WORKSPACE_SORT_ORDERS,
   flattenInvestigations,
   projectDagUpdatedAt,
   sortProjects,
   type WorkspaceSortOrder,
-} from '../layout/workspaceSort';
-import { InlineRenameForm } from './InlineRenameForm';
-import { PanelResizeHandle } from './PanelResizeHandle';
-import type { WorkspacesResult } from '../sse/useWorkspaces';
-import { InvestigationStatusIcon } from './InvestigationStatusIcon';
+} from '../layout/workspaceSort.ts';
+import { InlineRenameForm } from './InlineRenameForm.tsx';
+import { PanelResizeHandle } from './PanelResizeHandle.tsx';
+import type { WorkspacesResult } from '../sse/useWorkspaces.ts';
+import { InvestigationStatusIcon } from './InvestigationStatusIcon.tsx';
 
 export const WORKSPACE_SIDEBAR_ID = 'workspace-sidebar';
 
@@ -62,7 +62,7 @@ export function SidebarPinToggle({ pinned, label, onToggle }: { pinned: boolean;
       aria-pressed={pinned}
       onClick={onToggle}
     >
-      {pinned ? <PinOff size={13} /> : <Pin size={13} />}
+      {pinned ? <PinOff /> : <Pin />}
     </button>
   );
 }
@@ -190,7 +190,7 @@ export function WorkspaceSidebar({
         <div className="ws-sidebar-header">
           <h2 className="ws-sidebar-title">{groupByProject ? t.workspace.projects : t.workspace.investigations}</h2>
           <label className="ws-sort-select" title={t.workspace.sortLabel}>
-            <ArrowUpDown size={11} aria-hidden />
+            <ArrowUpDown className="icon-xs" aria-hidden />
             <span className="visually-hidden">{t.workspace.sortLabel}</span>
             <select value={sortOrder} onChange={(e) => handleSortChange(e.target.value as WorkspaceSortOrder)}>
               {WORKSPACE_SORT_ORDERS.map((order) => (
@@ -208,7 +208,7 @@ export function WorkspaceSidebar({
             aria-pressed={groupByProject}
             onClick={toggleGroupByProject}
           >
-            <FolderTree size={13} />
+            <FolderTree />
           </button>
           <button
             type="button"
@@ -219,7 +219,7 @@ export function WorkspaceSidebar({
             disabled={!snapshot}
             onClick={() => setCreatingProject((v) => !v)}
           >
-            <Plus size={14} />
+            <Plus />
           </button>
           {onTogglePin && (
             <SidebarPinToggle
@@ -237,7 +237,7 @@ export function WorkspaceSidebar({
             aria-expanded={open}
             onClick={onCollapse}
           >
-            <PanelLeftClose size={14} strokeWidth={2} />
+            <PanelLeftClose strokeWidth={2} />
           </button>
         </div>
 
@@ -351,7 +351,7 @@ function ArchivedSection({
   return (
     <details className="ws-archived" open={open || undefined}>
       <summary className="ws-archived-summary">
-        <ChevronRight size={12} className="ws-tree-chevron" aria-hidden />
+        <ChevronRight className="ws-tree-chevron icon-xs" aria-hidden />
         {t.workspace.archivedInvestigations(count)}
       </summary>
       <ul className={`ws-tree-investigations${flat ? ' ws-tree-flat' : ''}`}>{children}</ul>
@@ -424,7 +424,7 @@ function ProjectNode({
             onClick={onToggle}
             onDoubleClick={() => setRenaming(true)}
           >
-            <ChevronRight size={13} className={`ws-tree-chevron ${expanded ? 'is-open' : ''}`} aria-hidden />
+            <ChevronRight className={`ws-tree-chevron ${expanded ? 'is-open' : ''}`} aria-hidden />
             <span className="ws-tree-project-name">{project.name}</span>
             <span className="ws-tree-count">{project.investigations.length}</span>
           </button>
@@ -435,7 +435,7 @@ function ProjectNode({
             title={t.rename.project}
             onClick={() => setRenaming(true)}
           >
-            <Pencil size={11} />
+            <Pencil className="icon-xs" />
           </button>
           <button
             type="button"
@@ -445,7 +445,7 @@ function ProjectNode({
             aria-pressed={adding}
             onClick={onStartAdding}
           >
-            <Plus size={13} />
+            <Plus />
           </button>
           {deletable && (
             <button
@@ -457,7 +457,7 @@ function ProjectNode({
                 if (window.confirm(t.workspace.confirmDeleteProject(project.name))) void actions.deleteProject(project.id);
               }}
             >
-              <Trash2 size={12} />
+              <Trash2 className="icon-xs" />
             </button>
           )}
         </div>
@@ -582,6 +582,9 @@ function InvestigationNode({
             {investigation.isDemo && <span className="ws-tag">{t.workspace.demo}</span>}
             <span className="ws-count">{t.workspace.nodeCount(investigation.nodeCount)}</span>
             <span className="ws-updated">{updatedRelative}</span>
+            {(investigation.awaitingHumanCount ?? 0) > 0 && (
+              <span className="ws-awaiting-pill">{t.awaitingHuman.count(investigation.awaitingHumanCount!)}</span>
+            )}
             {sessions > 0 && <span className="ws-session-pill">{t.sessions.count(sessions)}</span>}
           </span>
         </span>
@@ -594,7 +597,7 @@ function InvestigationNode({
           title={t.rename.investigation}
           onClick={() => setRenaming(true)}
         >
-          <Pencil size={11} />
+          <Pencil className="icon-xs" />
         </button>
         {!archived && (
           <button
@@ -604,7 +607,7 @@ function InvestigationNode({
             title={toggleLabel}
             onClick={() => onStatus(resolved ? 'active' : 'resolved')}
           >
-            {resolved ? <RotateCcw size={11} /> : <CircleCheck size={11} />}
+            {resolved ? <RotateCcw className="icon-xs" /> : <CircleCheck className="icon-xs" />}
           </button>
         )}
         <button
@@ -614,7 +617,7 @@ function InvestigationNode({
           title={archiveLabel}
           onClick={() => onStatus(archived ? 'active' : 'archived')}
         >
-          {archived ? <ArchiveRestore size={11} /> : <Archive size={11} />}
+          {archived ? <ArchiveRestore className="icon-xs" /> : <Archive className="icon-xs" />}
         </button>
         <button
           type="button"
@@ -623,7 +626,7 @@ function InvestigationNode({
           title={t.workspace.deleteInvestigation(title)}
           onClick={onDelete}
         >
-          <Trash2 size={11} />
+          <Trash2 className="icon-xs" />
         </button>
       </div>
     </li>
@@ -684,7 +687,7 @@ function InlineForm({
         {t.workspace.create}
       </button>
       <button type="button" className="ws-icon-btn" aria-label={t.workspace.cancel} title={t.workspace.cancel} onClick={onCancel}>
-        <X size={12} />
+        <X className="icon-xs" />
       </button>
     </form>
   );

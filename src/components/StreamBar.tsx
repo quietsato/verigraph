@@ -1,8 +1,8 @@
-import { ChevronDown, LocateFixed } from 'lucide-react';
-import type { ScenarioStatus } from '../sse/protocol';
-import { STREAM_MODES, type StreamMode } from '../sse/streamMode';
-import type { StreamConnection } from '../sse/useGraphStream';
-import { useI18n } from '../i18n/I18nContext';
+import { ChevronDown, LocateFixed, Turtle } from 'lucide-react';
+import type { ScenarioStatus } from '../sse/protocol.ts';
+import { STREAM_MODES, type StreamMode } from '../sse/streamMode.ts';
+import type { StreamConnection } from '../sse/useGraphStream.ts';
+import { useI18n } from '../i18n/I18nContext.tsx';
 
 const CONNECTION_TONE: Record<StreamConnection, 'ok' | 'warn' | 'off' | 'error'> = {
   connected: 'ok',
@@ -24,6 +24,12 @@ interface SourceControlProps {
   /** Auto-follow of the latest updated node; the toggle shows only while streaming. */
   followLatest?: boolean;
   onFollowLatestChange?: (enabled: boolean) => void;
+  /** Slow mode; the toggle shows only while streaming. */
+  slowMode?: boolean;
+  onSlowModeChange?: (enabled: boolean) => void;
+  /** Writes slow mode is holding back. */
+  backlog?: number;
+  onFlushBacklog?: () => void;
 }
 
 /**
@@ -40,6 +46,10 @@ export function SourceControl({
   onModeChange,
   followLatest = false,
   onFollowLatestChange,
+  slowMode = false,
+  onSlowModeChange,
+  backlog = 0,
+  onFlushBacklog,
 }: SourceControlProps) {
   const { t } = useI18n();
   const tone = CONNECTION_TONE[connection];
@@ -68,7 +78,7 @@ export function SourceControl({
               </option>
             ))}
           </select>
-          <ChevronDown size={12} aria-hidden />
+          <ChevronDown className="icon-xs" aria-hidden />
         </label>
         {streaming && (
           <span className={`conn-label tone-${tone}`} role="status">
@@ -86,9 +96,30 @@ export function SourceControl({
           title={followLatest ? t.follow.disableTitle : t.follow.enableTitle}
           onClick={() => onFollowLatestChange(!followLatest)}
         >
-          <LocateFixed size={13} strokeWidth={2} aria-hidden />
+          <LocateFixed strokeWidth={2} aria-hidden />
           <span className="follow-toggle-label">{t.follow.label}</span>
         </button>
+      )}
+
+      {streaming && onSlowModeChange && (
+        <span className="slow-mode-group">
+          <button
+            type="button"
+            className={`follow-toggle ${slowMode ? 'is-active' : ''}`}
+            aria-pressed={slowMode}
+            aria-label={t.slowMode.ariaLabel}
+            title={slowMode ? t.slowMode.disableTitle : t.slowMode.enableTitle}
+            onClick={() => onSlowModeChange(!slowMode)}
+          >
+            <Turtle strokeWidth={2} aria-hidden />
+            <span className="follow-toggle-label">{t.slowMode.label}</span>
+          </button>
+          {backlog > 0 && onFlushBacklog && (
+            <button type="button" className="slow-mode-backlog" title={t.slowMode.flushTitle} onClick={onFlushBacklog}>
+              {t.slowMode.backlog(backlog)}
+            </button>
+          )}
+        </span>
       )}
 
       {error && (

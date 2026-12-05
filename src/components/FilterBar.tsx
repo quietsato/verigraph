@@ -5,19 +5,20 @@ import {
   NODE_KINDS,
   type HypothesisStatus,
   type NodeKind,
-} from '../domain/types';
-import type { ActorMeta } from '../domain/workspace';
+} from '../domain/types.ts';
+import type { ActorMeta } from '../domain/workspace.ts';
 import {
   actorLabel,
   clearActiveFilter,
   isDefaultFilter,
   listActiveFilters,
+  selectFilterOption,
   type ActiveFilter,
   type GraphFilter,
   type GraphStats,
-} from '../graph/filter';
-import { useI18n } from '../i18n/I18nContext';
-import { KIND_META } from './presentation';
+} from '../graph/filter.ts';
+import { useI18n } from '../i18n/I18nContext.tsx';
+import { KIND_META } from './presentation.ts';
 
 interface FilterBarProps {
   filter: GraphFilter;
@@ -67,7 +68,7 @@ export function FilterBar({ filter, stats, visibleCount, sessions, onFilterChang
     <div className="canvas-toolbar-layer">
       <div className="filter-bar" role="toolbar" aria-label={t.filter.toolbar}>
         <label className="search-box">
-          <Search size={13} aria-hidden />
+          <Search aria-hidden />
           <input
             type="search"
             spellCheck={false}
@@ -83,7 +84,7 @@ export function FilterBar({ filter, stats, visibleCount, sessions, onFilterChang
               aria-label={t.filter.clearSearch}
               onClick={() => onFilterChange({ ...filter, search: '' })}
             >
-              <X size={11} />
+              <X className="icon-xs" />
             </button>
           )}
         </label>
@@ -98,7 +99,7 @@ export function FilterBar({ filter, stats, visibleCount, sessions, onFilterChang
             title={t.filter.filtersTitle}
             onClick={() => setPopoverOpen((v) => !v)}
           >
-            <SlidersHorizontal size={13} aria-hidden />
+            <SlidersHorizontal aria-hidden />
             {t.filter.openFilters}
             {active.length > 0 && (
               <span className="filter-count-badge" aria-label={t.filter.activeCount(active.length)}>
@@ -129,7 +130,7 @@ export function FilterBar({ filter, stats, visibleCount, sessions, onFilterChang
             onClick={() => toggleStatus('invalidated')}
             title={invalidatedHidden ? t.filter.showInvalidatedTitle : t.filter.hideInvalidatedTitle}
           >
-            <EyeOff size={12} aria-hidden />
+            <EyeOff className="icon-xs" aria-hidden />
             <span className="chip-label">{t.filter.hideInvalidated}</span>
             <span className="chip-count">{stats.statuses.invalidated}</span>
           </button>
@@ -149,7 +150,7 @@ export function FilterBar({ filter, stats, visibleCount, sessions, onFilterChang
                     title={t.filter.removeFilter(label)}
                   >
                     <span className="filter-summary-label">{label}</span>
-                    <X size={11} aria-hidden />
+                    <X className="icon-xs" aria-hidden />
                   </button>
                 </li>
               );
@@ -159,7 +160,7 @@ export function FilterBar({ filter, stats, visibleCount, sessions, onFilterChang
 
         {filtered && (
           <button type="button" className="btn btn-quiet filter-reset" onClick={onReset} title={t.filter.resetTitle}>
-            <RotateCcw size={12} aria-hidden />
+            <RotateCcw className="icon-xs" aria-hidden />
             {t.filter.reset}
           </button>
         )}
@@ -186,6 +187,9 @@ interface FilterPopoverProps {
   onClose: () => void;
 }
 
+type ClickModifiers = Pick<MouseEvent, 'metaKey' | 'ctrlKey' | 'shiftKey'>;
+const additive = (e: ClickModifiers) => e.metaKey || e.ctrlKey || e.shiftKey;
+
 /** Kind, hypothesis status and session filters, anchored below the filters button. */
 function FilterPopover({ id, filter, stats, sessions, filtered, onFilterChange, onReset, onClose }: FilterPopoverProps) {
   const { t } = useI18n();
@@ -210,10 +214,10 @@ function FilterPopover({ id, filter, stats, sessions, filtered, onFilterChange, 
     };
   }, [onClose]);
 
-  const toggleKind = (kind: NodeKind) =>
-    onFilterChange({ ...filter, kinds: { ...filter.kinds, [kind]: !filter.kinds[kind] } });
-  const toggleStatus = (status: HypothesisStatus) =>
-    onFilterChange({ ...filter, statuses: { ...filter.statuses, [status]: !filter.statuses[status] } });
+  const selectKind = (kind: NodeKind, e: ClickModifiers) =>
+    onFilterChange({ ...filter, kinds: selectFilterOption(filter.kinds, kind, additive(e)) });
+  const selectStatus = (status: HypothesisStatus, e: ClickModifiers) =>
+    onFilterChange({ ...filter, statuses: selectFilterOption(filter.statuses, status, additive(e)) });
 
   return (
     <div ref={ref} id={id} className="filter-popover" role="dialog" aria-modal="false" aria-label={t.filter.filtersTitle}>
@@ -221,7 +225,7 @@ function FilterPopover({ id, filter, stats, sessions, filtered, onFilterChange, 
         <span className="filter-popover-title">{t.filter.openFilters}</span>
         {filtered && (
           <button type="button" className="btn btn-quiet" onClick={onReset} title={t.filter.resetTitle}>
-            <RotateCcw size={12} aria-hidden />
+            <RotateCcw className="icon-xs" aria-hidden />
             {t.filter.reset}
           </button>
         )}
@@ -239,10 +243,10 @@ function FilterPopover({ id, filter, stats, sessions, filtered, onFilterChange, 
                 type="button"
                 className={`chip kind-${kind} ${on ? 'is-on' : 'is-off'}`}
                 aria-pressed={on}
-                onClick={() => toggleKind(kind)}
-                title={on ? t.filter.hideChip(t.kind[kind]) : t.filter.showChip(t.kind[kind])}
+                onClick={(e) => selectKind(kind, e)}
+                title={t.filter.onlyChip(t.kind[kind])}
               >
-                <Icon size={12} strokeWidth={2} aria-hidden />
+                <Icon className="icon-xs" strokeWidth={2} aria-hidden />
                 <span className="chip-label">{t.kind[kind]}</span>
                 <span className="chip-count">{stats.kinds[kind]}</span>
               </button>
@@ -262,9 +266,9 @@ function FilterPopover({ id, filter, stats, sessions, filtered, onFilterChange, 
                 type="button"
                 className={`chip status-${status} ${on ? 'is-on' : 'is-off'}`}
                 aria-pressed={on}
-                onClick={() => toggleStatus(status)}
+                onClick={(e) => selectStatus(status, e)}
                 disabled={!filter.kinds.hypothesis}
-                title={on ? t.filter.hideChip(t.status[status]) : t.filter.showChip(t.status[status])}
+                title={t.filter.onlyChip(t.status[status])}
               >
                 <span className="status-dot" />
                 <span className="chip-label">{t.status[status]}</span>
@@ -279,7 +283,7 @@ function FilterPopover({ id, filter, stats, sessions, filtered, onFilterChange, 
         <section className="filter-popover-section">
           <h3 className="panel-eyebrow">{t.filter.session}</h3>
           <label className={`session-select ${filter.sessionId !== null ? 'is-filtered' : ''}`}>
-            <Users size={12} aria-hidden />
+            <Users className="icon-xs" aria-hidden />
             <span className="visually-hidden">{t.filter.session}</span>
             <select
               value={filter.sessionId ?? ''}
@@ -292,7 +296,7 @@ function FilterPopover({ id, filter, stats, sessions, filtered, onFilterChange, 
                 </option>
               ))}
             </select>
-            <ChevronDown size={11} aria-hidden />
+            <ChevronDown className="icon-xs" aria-hidden />
           </label>
         </section>
       )}
