@@ -1,26 +1,26 @@
 /* ── Slow mode & change highlight ──────────────────────────────────────── */
 
-.slow-mode-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+.react-flow__controls-button.slow-control-btn.is-active {
+  color: var(--sig-amber-text, var(--text-0));
+  background: color-mix(in srgb, var(--sig-amber) 18%, var(--bg-raised));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sig-amber) 60%, transparent);
 }
 
-.slow-mode-backlog {
-  min-height: 22px;
-  padding: 0 7px;
+/* Held-back writes: sits right under the slow toggle while it has any. */
+.react-flow__controls-button.slow-backlog-btn {
   font-family: var(--font-mono);
-  font-size: 0.75rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  padding: 0;
+  white-space: nowrap;
+  letter-spacing: -0.04em;
   font-variant-numeric: tabular-nums;
   color: var(--sig-amber-text, var(--text-0));
-  background: color-mix(in srgb, var(--sig-amber) 16%, transparent);
-  border: 1px solid color-mix(in srgb, var(--sig-amber) 60%, transparent);
-  border-radius: var(--radius-pill);
-  cursor: pointer;
+  background: color-mix(in srgb, var(--sig-amber) 16%, var(--bg-raised));
 }
 
-.slow-mode-backlog:hover {
-  background: color-mix(in srgb, var(--sig-amber) 26%, transparent);
+.react-flow__controls-button.slow-backlog-btn:hover {
+  background: color-mix(in srgb, var(--sig-amber) 26%, var(--bg-raised));
 }
 
 /*

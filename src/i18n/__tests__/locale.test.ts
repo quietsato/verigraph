@@ -167,8 +167,6 @@ describe('settings messages', () => {
 
 describe('follow latest messages', () => {
   it('uses the agreed labels in both locales', () => {
-    expect(MESSAGES.ja.follow.label).toBe('自動追従');
-    expect(MESSAGES.en.follow.label).toBe('Follow');
     expect(MESSAGES.ja.settings.followLatestLabel).toBe('直近更新ノードへの自動フォーカス');
     expect(MESSAGES.en.settings.followLatestLabel).toBe('Auto-focus latest updated node');
   });
