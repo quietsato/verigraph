@@ -8,7 +8,7 @@ import type {
   InvestigationAgent,
   LinkNodesInput,
 } from '../src/agent/investigationAgent.ts';
-import { hasVerificationDetail } from '../src/components/verificationDetail.ts';
+import { hasVerificationDetail } from '../src/domain/verificationDetail.ts';
 import { CycleDetectedError, DagValidationError, VersionConflictError } from '../src/domain/dagValidator.ts';
 import { isStaleMarkEvent } from '../src/domain/events.ts';
 import type { GraphStore, MutationOptions, NodePatch } from '../src/domain/graphStore.ts';

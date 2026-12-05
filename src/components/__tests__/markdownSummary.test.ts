@@ -10,7 +10,7 @@ import { NodeRefProvider } from '../NodeRefContext.tsx';
 import { NodeRefTag } from '../NodeRefTag.tsx';
 import { parseInline, parseMarkdown, sanitizeHref, sanitizeImageSrc } from '../markdown.ts';
 import { tokenizeNodeRefs } from '../nodeRefs.ts';
-import { appendMarkdownBlock, hasVerificationDetail, insertMarkdownAt, verificationDetailText } from '../verificationDetail.ts';
+import { appendMarkdownBlock, hasVerificationDetail, insertMarkdownAt, verificationDetailText } from '../../domain/verificationDetail.ts';
 
 const TS = '2026-01-01T00:00:00Z';
 
