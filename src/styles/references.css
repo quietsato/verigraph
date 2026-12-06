@@ -147,8 +147,35 @@ a.ref-card:focus-visible .ref-card-external {
   border-radius: var(--radius-pill);
 }
 
-.related-nodes-chevron {
+.related-nodes-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
   margin-left: auto;
+  margin-right: 4px;
+  padding: 0 8px;
+  font-size: 0.75rem;
+  color: var(--text-2);
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.related-nodes-sort:hover,
+.related-nodes-sort:focus-visible {
+  color: var(--text-1);
+  background: var(--bg-hover);
+  border-color: var(--line-strong);
+}
+
+/* Nothing to reorder while the list is folded away. */
+.related-nodes-section:not([open]) .related-nodes-sort {
+  visibility: hidden;
+}
+
+.related-nodes-chevron {
   color: var(--text-3);
   transform: rotate(-90deg);
   transition: transform 120ms;
