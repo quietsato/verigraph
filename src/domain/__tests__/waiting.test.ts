@@ -44,9 +44,9 @@ describe('waitingOn', () => {
     expect(waitingOn(inv(fresh), NOW)).toEqual({ kind: 'next', since: ago(0) });
     // An idle agent counts as finished too, and a session still present does not hide it.
     expect(waitingOn(inv({ ...fresh, agents: [{ target: 'session:default', paneId: 'p', status: 'idle' }], activeSessions: present }), NOW)?.kind).toBe('next');
-    // Every next action finished: the green check says it, and only a long quiet makes it a stall, as before.
+    // Done reads like resolved: the green check says it, and a long quiet is no stall.
     expect(waitingOn(inv({ ...fresh, actionsDone: true }), NOW)).toBeUndefined();
-    expect(waitingOn(inv({ actionsDone: true, agents: done }), NOW)?.kind).toBe('stalled');
+    expect(waitingOn(inv({ actionsDone: true, agents: done }), NOW)).toBeUndefined();
     // Another agent still at work, a wait on another investigation, or a resolved one: not the user's move.
     expect(waitingOn(inv({ ...fresh, agents: [...done, { target: 'session:default', paneId: 'q', status: 'working' }] }), NOW)).toBeUndefined();
     expect(waitingOn(inv({ ...fresh, waitingOn: ['other'] }), NOW)).toBeUndefined();

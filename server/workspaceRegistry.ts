@@ -1202,17 +1202,15 @@ export class WorkspaceRegistry {
       };
       const nodes = Object.values(graph.nodes);
       let awaitingHumanCount = 0;
-      let nextActions = 0;
       let openNextActions = 0;
+      let conclusions = 0;
       const waitingOn = new Set<string>();
       // Latest time the turn went to the agent: a human answered its request, asked it something or wrote a memo.
       let agentTurnSince: Timestamp | undefined;
       for (const node of nodes) {
         if (node.kind === 'hypothesis') hypothesisStatuses[node.status]++;
-        if (node.kind === 'next_action') {
-          nextActions++;
-          if (node.status !== 'finished' && node.status !== 'obsolete') openNextActions++;
-        }
+        if (node.kind === 'conclusion') conclusions++;
+        if (node.kind === 'next_action' && node.status !== 'finished' && node.status !== 'obsolete') openNextActions++;
         const respondedAt = node.awaitingHuman?.response?.respondedAt;
         if (node.awaitingHuman && !respondedAt) awaitingHumanCount++;
         if (node.awaitingNode) waitingOn.add(`${node.awaitingNode.target.projectId}/${node.awaitingNode.target.investigationId}`);
@@ -1237,7 +1235,15 @@ export class WorkspaceRegistry {
         hypothesisStatuses,
         awaitingHumanCount,
         ...(waitingOn.size > 0 ? { waitingOn: [...waitingOn].sort() } : {}),
-        ...(nextActions > 0 && openNextActions === 0 ? { actionsDone: true } : {}),
+        // Settled: concluded, nothing left to do, nobody's turn and the agent in charge not at work. Not saved, so new work turns it active again.
+        ...(conclusions > 0 &&
+        openNextActions === 0 &&
+        awaitingHumanCount === 0 &&
+        !agentTurnSince &&
+        waitingOn.size === 0 &&
+        !agents.some((a) => a.status === 'working' || a.status === 'blocked')
+          ? { actionsDone: true }
+          : {}),
         // Only once every request is answered: while one is open, the agent is rightly still waiting.
         ...(awaitingHumanCount === 0 && agentTurnSince ? { agentTurnSince } : {}),
         activeSessions,

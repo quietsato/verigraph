@@ -34,7 +34,7 @@ export function projectDagUpdatedAt(project: ProjectSummary): string {
   return latest;
 }
 
-/** Whatever the order, those in progress come first, then those whose actions are all done, then those a person resolved. */
+/** Whatever the order, those in progress come first, then those that read as done, then those a person resolved. */
 const STATUS_RANK = { active: 0, done: 1, resolved: 2, archived: 3 } as const;
 const finishedRank = (investigation: InvestigationSummary): number => STATUS_RANK[displayStatus(investigation)];
 
