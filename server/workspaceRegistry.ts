@@ -1,4 +1,5 @@
 import { InvestigationAgent } from '../src/agent/investigationAgent.ts';
+import { existsSync } from 'node:fs';
 import { ScenarioController } from '../src/agent/scenarioRunner.ts';
 import { DagValidationError, validateActor } from '../src/domain/dagValidator.ts';
 import { isStaleMarkEvent, type GraphEvent } from '../src/domain/events.ts';
@@ -721,13 +722,13 @@ export class WorkspaceRegistry {
     this.#changed();
   }
 
-  /** Where the project's most recent agent worked, from the sessions still remembered. */
+  /** Where the project's most recent agent worked, from the sessions still remembered whose directory still exists. */
   recentCwd(projectId: string): string | undefined {
     let latest: { at: string; cwd: string } | undefined;
     for (const { runtime } of this.#investigations.get(projectId)?.values() ?? []) {
       for (const session of runtime.sessions.values()) {
         const cwd = session.resume?.cwd;
-        if (cwd && (!latest || session.lastSeenAt > latest.at)) latest = { at: session.lastSeenAt, cwd };
+        if (cwd && existsSync(cwd) && (!latest || session.lastSeenAt > latest.at)) latest = { at: session.lastSeenAt, cwd };
       }
     }
     return latest?.cwd;

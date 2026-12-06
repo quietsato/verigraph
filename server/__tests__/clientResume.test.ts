@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GraphNode } from '../../src/domain/types.ts';
@@ -227,7 +228,14 @@ describe('herdr agents behind active sessions', () => {
       takenNames: [],
     });
     expect(runtime.registry.getInvestigation('demo', 'inc-4127')!.meta.assignee).toEqual({ conversationId: 'cc-new', linkedBy: 'human' });
-    expect((await (await fetch(url)).json()).cwd).toBe('/work/repo');
+    // A remembered directory or an agent's directory that has since been removed, like a worktree cleaned up after its merge, is not offered.
+    expect((await (await fetch(url)).json()).cwd).toBe('/');
+    await register({ toolUseId: 'toolu_gone', sessionId: 'cc-gone', cwd: '/nonexistent/verigraph-worktree' });
+    await addSymptom({ 'claudecode/toolUseId': 'toolu_gone' });
+    expect((await (await fetch(url)).json()).cwd).toBeUndefined();
+
+    expect((await post({ target: 'session:default', cwd: tmpdir(), worktree: true })).status).toBe(200);
+    expect((await (await fetch(url)).json()).cwd).toBe(tmpdir());
   });
 
   it('offers the last Claude Code writer to resume, and resumes only that one, in its own directory, while herdr does not run it', async () => {
