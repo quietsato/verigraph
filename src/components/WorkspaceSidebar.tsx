@@ -1170,13 +1170,13 @@ function InvestigationNode({
 }
 
 function showError(error: unknown) {
-  showToast(error instanceof Error ? error.message : String(error));
+  showToast(error instanceof Error ? error.message : String(error), 'error');
 }
 
 /** Tells the agents whose turn it is to read the graph, then toasts `message` with how many got it. */
 function pokeAgents(investigation: InvestigationSummary, t: Messages, message: (sent: number, skipped: string[]) => string) {
   postJson<PokeResult>(workspacePaths.poke(investigation.projectId, investigation.id))
-    .then((r) => showToast(message(r.sent.length, r.skipped.map((s) => t.herdr.status[s.reason as HerdrAgentStatus] ?? s.reason))))
+    .then((r) => showToast(message(r.sent.length, r.skipped.map((s) => t.herdr.status[s.reason as HerdrAgentStatus] ?? s.reason)), r.sent.length > 0 ? 'sent' : 'unsent'))
     .catch(showError);
 }
 

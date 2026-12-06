@@ -454,6 +454,17 @@ body.is-resizing-panel .ws-sidebar {
   box-shadow: var(--shadow-pop);
 }
 
+/* Dark ink on the dark theme's light rose (7.0:1), white on the light theme's deeper rose (6.3:1). */
+.toast.is-error {
+  color: var(--sig-human-ink);
+  background: var(--sig-rose);
+}
+
+[data-theme='light'] .toast.is-error {
+  color: #fff;
+  background: var(--sig-rose-text);
+}
+
 /*
  * The shown investigation is a sky band across the whole sidebar width, with
  * a sky rail on its left edge and a bold title. Negative margins undo the
