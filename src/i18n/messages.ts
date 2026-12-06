@@ -333,9 +333,13 @@ export interface Messages {
     /** The server status button in the header and the popover it opens. */
     server: {
       button: (state: string) => string;
+      /** The button's name when the page was built from other code than the server runs. */
+      staleButton: (state: string) => string;
       title: string;
       status: string;
       version: string;
+      pageVersion: string;
+      reload: string;
       startedAt: string;
       serverUrl: string;
       mcpUrl: string;
@@ -1074,9 +1078,12 @@ const en: Messages = {
     },
     server: {
       button: (state) => `Server connection: ${state}`,
+      staleButton: (state) => `Server connection: ${state}. The server was updated; reload the page`,
       title: 'Server',
       status: 'Status',
       version: 'Version',
+      pageVersion: 'Page version',
+      reload: 'Reload the page',
       startedAt: 'Started',
       serverUrl: 'Server URL',
       mcpUrl: 'MCP URL',
@@ -1806,9 +1813,12 @@ const ja: Messages = {
     },
     server: {
       button: (state) => `サーバー接続: ${state}`,
+      staleButton: (state) => `サーバー接続: ${state}。サーバーが更新されたので、ページを再読み込みしてください`,
       title: 'サーバー',
       status: '状態',
       version: 'バージョン',
+      pageVersion: 'ページのバージョン',
+      reload: 'ページを再読み込み',
       startedAt: '起動時刻',
       serverUrl: 'サーバー URL',
       mcpUrl: 'MCP URL',
