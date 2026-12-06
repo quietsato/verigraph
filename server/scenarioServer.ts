@@ -42,7 +42,7 @@ import {
   type AssetStore,
 } from './assetStore.ts';
 import { GRAPH_API_PREFIX, createGraphApi, isGraphApiPath } from './graphApi.ts';
-import { describeGraphError, objectSchema, str, validateInput, type GraphContext } from './graphOperations.ts';
+import { buildHumanInstructionsReport, describeGraphError, objectSchema, str, validateInput, type GraphContext } from './graphOperations.ts';
 import { HttpError, isLocalOrigin, isLoopbackRequest, readActor, readBodyBuffer, readHeader, readJsonObject, readQuery, sendJson } from './http.ts';
 import { isSearchMode, SEARCH_MAX_LIMIT, SEARCH_MODES } from '../src/graph/search.ts';
 import { CLAUDE_TOOL_USE_PATH, createClaudeToolUseHandler, createClaudeToolUses } from './clientResume.ts';
@@ -754,9 +754,19 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     try {
       if (rawId === undefined) {
         if (method === 'GET') {
-          // `?project=` gives what an agent in that project receives, for the SessionStart hook.
-          const projectId = new URL(req.url ?? '/', 'http://localhost').searchParams.get('project');
-          if (projectId) return sendJson(res, 200, { presets: registry.presetsFor(projectId), presetsGuidance: PRESETS_GUIDANCE });
+          // `?project=` gives what an agent in that project receives, for the SessionStart hook,
+          // and `&investigation=` adds what the user asked for in the investigation it was launched for.
+          const params = new URL(req.url ?? '/', 'http://localhost').searchParams;
+          const projectId = params.get('project');
+          const investigationId = params.get('investigation');
+          if (projectId) {
+            const runtime = investigationId ? registry.getInvestigation(projectId, investigationId) : undefined;
+            return sendJson(res, 200, {
+              presets: registry.presetsFor(projectId),
+              presetsGuidance: PRESETS_GUIDANCE,
+              ...(runtime ? buildHumanInstructionsReport(runtime.store.getGraph()) : {}),
+            });
+          }
           return sendJson(res, 200, {
             presets: registry.listPresets(),
             suggestions: registry.listSuggestions(),

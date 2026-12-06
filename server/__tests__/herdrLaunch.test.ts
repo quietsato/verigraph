@@ -18,7 +18,7 @@ describe('createLaunchAgent', () => {
     expect(run.mock.calls.map(([args]) => args)).toEqual([
       // herdr names the branch and the checkout, and branches from the repository's HEAD.
       ['--session', 'default', 'worktree', 'create', '--cwd', '/work/repo', '--label', 'inc-4127-2', '--no-focus'],
-      ['--session', 'default', 'pane', 'run', 'w2:p1', 'export VERIGRAPH_PROJECT=demo'],
+      ['--session', 'default', 'pane', 'run', 'w2:p1', 'export VERIGRAPH_PROJECT=demo VERIGRAPH_INVESTIGATION=inc-4127'],
       ['--session', 'default', 'agent', 'start', 'inc-4127-2', '--kind', 'claude', '--pane', 'w2:p1', '--', '--session-id', launched.conversationId, launchText('demo', 'inc-4127')],
     ]);
   });
@@ -37,7 +37,7 @@ describe('createLaunchAgent', () => {
       takenNames: [],
     });
     expect(launched).toMatchObject({ name: 'vg-4127', blocked: true });
-    expect(run.mock.calls[0]![0]).toEqual(['--machine', 'm1', 'tab', 'create', '--cwd', '/work/repo', '--label', 'vg-4127', '--env', 'VERIGRAPH_PROJECT=demo', '--no-focus']);
+    expect(run.mock.calls[0]![0]).toEqual(['--machine', 'm1', 'tab', 'create', '--cwd', '/work/repo', '--label', 'vg-4127', '--env', 'VERIGRAPH_PROJECT=demo', '--env', 'VERIGRAPH_INVESTIGATION=4127', '--no-focus']);
   });
 
   it('refuses a relative directory before running anything', async () => {

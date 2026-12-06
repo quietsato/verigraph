@@ -41,7 +41,7 @@ const runPrompt: RunPrompt = async (target, paneId, text) => {
 export const pokeText = (projectId: string, investigationId: string): string =>
   `The Verigraph investigation ${projectId}/${investigationId} is waiting on you. ` +
   `Call verigraph_get_graph with projectId '${projectId}' and investigationId '${investigationId}', ` +
-  'read the responses in awaitingHumanNodes, the asks in awaitingAgentNodes and the memos, and act on them.';
+  'read humanInstructions first, then the responses in awaitingHumanNodes, the asks in awaitingAgentNodes and the memos, and act on them within the limits the user set.';
 
 /** For a human nudge with nothing waiting: the agent should look again, not hunt for answers that are not there. */
 export const checkInText = (projectId: string, investigationId: string): string =>

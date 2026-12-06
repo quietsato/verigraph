@@ -342,6 +342,43 @@ export function buildMemoReport(graph: HypothesisGraph): { memos: MemoSummary[];
   return memos.length > 0 ? { memos, memoGuidance: MEMO_GUIDANCE } : null;
 }
 
+// ── Human instructions ───────────────────────────────────────────────────
+
+/**
+ * What the user asked for and the limits they set, which the outline would
+ * otherwise hide: objectives show only their titles there, and a resolved
+ * memo is visible only on the nodes it went into.
+ */
+export interface HumanInstructions {
+  objectives: Array<{ id: string; title: string; summary?: string; doneWhen?: string; constraints?: readonly string[] }>;
+  /** Resolved memos, oldest first, with the nodes they went into. */
+  archivedMemos: Array<{ id: string; text: string; nodeIds: readonly string[] }>;
+}
+
+export const HUMAN_INSTRUCTIONS_GUIDANCE =
+  'humanInstructions holds what the user asked for and the limits they set: every objective with its constraints, and the memos already resolved into nodes. ' +
+  'Read it, the pending memos and awaitingAgentNodes before you plan or write anything, and stay within every permission and prohibition they state; a later memo overrides an earlier one. ' +
+  'When an instruction is unclear or blocks the work, ask with verigraph_request_human instead of guessing.';
+
+/** Objectives and resolved memos; null when there are neither. */
+export function buildHumanInstructionsReport(
+  graph: HypothesisGraph,
+): { humanInstructions: HumanInstructions; humanInstructionsGuidance: string } | null {
+  const objectives = Object.values(graph.nodes)
+    .sort(compareById)
+    .flatMap((node) =>
+      node.kind === 'objective'
+        ? [{ id: node.id, title: node.title, summary: node.summary, doneWhen: node.doneWhen, constraints: node.constraints }]
+        : [],
+    );
+  const archivedMemos = Object.values(graph.memos ?? {})
+    .filter((memo) => !isPendingMemo(memo))
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || compareById(a, b))
+    .map(({ id, text, resolution }) => ({ id, text, nodeIds: resolution!.nodeIds }));
+  if (objectives.length === 0 && archivedMemos.length === 0) return null;
+  return { humanInstructions: { objectives, archivedMemos }, humanInstructionsGuidance: HUMAN_INSTRUCTIONS_GUIDANCE };
+}
+
 // ── Outline & edge views ─────────────────────────────────────────────────
 
 export interface OutlineNode {
@@ -475,7 +512,7 @@ export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_get_graph',
     description:
-      'Get DAG outline by default ({ view, version, seq, nodes, edges } + staleNodes, awaitingHumanNodes, awaitingAgentNodes, memos) or full graph (view: "full"). Call first for ids; use verigraph_get_nodes for details or before updating.',
+      'Get DAG outline by default ({ view, version, seq, humanInstructions, nodes, edges } + staleNodes, awaitingHumanNodes, awaitingAgentNodes, memos) or full graph (view: "full"). Call first, and read humanInstructions before anything else; use verigraph_get_nodes for details or before updating.',
     inputSchema: objectSchema({
       view: z.enum(GRAPH_VIEWS).describe('"outline" (default: ids, titles, status, clues, edges) or "full".'),
     }),
@@ -486,11 +523,14 @@ export const GRAPH_OPERATIONS = [
       const awaiting = buildAwaitingHumanReport(graph);
       const awaitingAgent = buildAwaitingAgentReport(graph);
       const memos = buildMemoReport(graph);
+      // First after the version, so an agent meets the user's instructions before the nodes.
+      const instructions = buildHumanInstructionsReport(graph);
       if (input.view === 'full') {
         return {
-          graph,
           version: store.version,
           seq: store.seq,
+          ...instructions,
+          graph,
           ...stale,
           ...awaiting,
           ...awaitingAgent,
@@ -501,6 +541,7 @@ export const GRAPH_OPERATIONS = [
         view: 'outline',
         version: store.version,
         seq: store.seq,
+        ...instructions,
         nodes: Object.values(graph.nodes).sort(compareById).map(toOutlineNode),
         edges: Object.values(graph.edges).sort(compareById).map(toEdgeView),
         ...stale,
