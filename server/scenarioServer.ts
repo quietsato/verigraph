@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { ScenarioController } from '../src/agent/scenarioRunner.ts';
 import type { MutationOptions } from '../src/domain/graphStore.ts';
 import type { ActorMeta, WorkspaceSnapshot } from '../src/domain/workspace.ts';
+import { PRESETS_GUIDANCE } from '../src/domain/presets.ts';
 import {
   AGENT_VIEW_PASSWORD_HEADER,
   API_PATHS,
@@ -623,6 +624,9 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     try {
       if (rawId === undefined) {
         if (method === 'GET') {
+          // `?project=` gives what an agent in that project receives, for the SessionStart hook.
+          const projectId = new URL(req.url ?? '/', 'http://localhost').searchParams.get('project');
+          if (projectId) return sendJson(res, 200, { presets: registry.presetsFor(projectId), presetsGuidance: PRESETS_GUIDANCE });
           return sendJson(res, 200, {
             presets: registry.listPresets(),
             suggestions: registry.listSuggestions(),

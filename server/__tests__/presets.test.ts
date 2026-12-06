@@ -1,3 +1,6 @@
+import { execFile } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { afterEach, describe, expect, it } from 'vitest';
 import { PRESETS_API_PATH, PRESET_SUGGESTIONS_API_PATH } from '../../src/sse/protocol.ts';
 import { MemoryWorkspacePersistence } from '../persistence.ts';
@@ -11,6 +14,18 @@ afterEach(async () => {
 });
 
 type Json = Record<string, any>;
+
+const SESSION_START_HOOK = fileURLToPath(new URL('../../scripts/verigraph-session-start-hook.mjs', import.meta.url));
+
+/** Runs the SessionStart hook against `baseUrl` and returns its stdout. */
+async function runSessionStartHook(baseUrl: string, project: string | undefined): Promise<string> {
+  const env: NodeJS.ProcessEnv = { ...process.env, VERIGRAPH_URL: baseUrl };
+  if (project === undefined) delete env.VERIGRAPH_PROJECT;
+  else env.VERIGRAPH_PROJECT = project;
+  const child = promisify(execFile)(process.execPath, [SESSION_START_HOOK], { env });
+  child.child.stdin?.end(JSON.stringify({ session_id: 'b02908b9-38ea-49db-bbcd-f267b50a29d0', cwd: '/work/repo', hook_event_name: 'SessionStart', source: 'startup' }));
+  return (await child).stdout;
+}
 
 async function setup() {
   const server = createScenarioServer({ intervalMs: 100 });
@@ -53,7 +68,7 @@ async function setup() {
     };
   };
 
-  return { request, mcpClient };
+  return { request, mcpClient, baseUrl: http.baseUrl };
 }
 
 describe('presets', () => {
@@ -105,6 +120,25 @@ describe('presets', () => {
 
     await request('DELETE', `${PRESETS_API_PATH}/P2`);
     expect((await agent.call('verigraph_get_graph', { projectId: 'verigraph', investigationId: 'ui' })).presets).toEqual([]);
+  });
+
+  it('reach a Claude Code session through the SessionStart hook for the project in VERIGRAPH_PROJECT', async () => {
+    const { request, baseUrl } = await setup();
+    await request('POST', PRESETS_API_PATH, { text: 'Everywhere' });
+    await request('POST', PRESETS_API_PATH, { text: 'Only verigraph', when: 'UI copy changed', projects: ['verigraph'] });
+
+    expect((await request('GET', `${PRESETS_API_PATH}?project=ops`)).body).toEqual({ presets: [{ id: 'P1', text: 'Everywhere' }], presetsGuidance: expect.any(String) });
+
+    const output = JSON.parse(await runSessionStartHook(baseUrl, 'verigraph'));
+    expect(output.hookSpecificOutput.hookEventName).toBe('SessionStart');
+    const context: string = output.hookSpecificOutput.additionalContext;
+    expect(context).toContain('Verigraph project "verigraph"');
+    expect(context).toContain(JSON.stringify([{ id: 'P1', text: 'Everywhere' }, { id: 'P2', text: 'Only verigraph', when: 'UI copy changed' }]));
+
+    expect(await runSessionStartHook(baseUrl, undefined)).toBe('');
+    await request('PATCH', `${PRESETS_API_PATH}/P1`, { enabled: false });
+    expect(await runSessionStartHook(baseUrl, 'ops')).toBe('');
+    expect(await runSessionStartHook('http://127.0.0.1:9', 'verigraph')).toBe('');
   });
 
   it('survive a restart', async () => {
