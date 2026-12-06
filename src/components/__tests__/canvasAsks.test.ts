@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { GraphNode } from '../../domain/types.ts';
 import { I18nProvider } from '../../i18n/I18nContext.tsx';
-import { ArchivedAsks } from '../ArchivedAsks.tsx';
+import { CanvasAsks } from '../CanvasAsks.tsx';
 import { NodeRefProvider } from '../NodeRefContext.tsx';
 
 const asked = {
@@ -24,23 +24,32 @@ const render = (archived: boolean, nodes: GraphNode[]) =>
         graph: { nodes: Object.fromEntries(nodes.map((n) => [n.id, n])), edges: {}, version: 1 },
         visibleIds: new Set(nodes.map((n) => n.id)),
         jumpTo: () => {},
-        children: createElement(ArchivedAsks, { archived, nodes, onRespond: async () => true }),
+        children: createElement(CanvasAsks, { archived, nodes, onRespond: async () => true }),
       }),
     }),
   );
 
-describe('ArchivedAsks', () => {
+describe('CanvasAsks', () => {
   it('shows each open question of an archived investigation in full, with its choices to answer', () => {
     const html = render(true, [asked]);
-    expect(html).toContain('アーカイブ済みの要対応 (1件)');
+    expect(html).toContain('アーカイブ済みの要対応');
+    expect(html).toContain('<span class="needs-review-count">1</span>');
     expect(html).toContain('Ship the fix');
     expect(html).toContain('Close the workspace?');
     expect(html).toContain('Keep it');
     expect(html).toContain('Close it');
   });
 
-  it('shows nothing for an investigation still in the inbox, or with nothing asked', () => {
-    expect(render(false, [asked])).toBe('');
+  it('shows the open questions of an investigation still in the inbox too, under the plain title', () => {
+    const html = render(false, [asked]);
+    expect(html).toContain('要対応');
+    expect(html).toContain('<span class="needs-review-count">1</span>');
+    expect(html).not.toContain('アーカイブ済み');
+    expect(html).toContain('Close the workspace?');
+  });
+
+  it('shows nothing when nothing is asked', () => {
     expect(render(true, [])).toBe('');
+    expect(render(false, [])).toBe('');
   });
 });

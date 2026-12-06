@@ -8,10 +8,10 @@ import { MarkdownSummary } from './MarkdownSummary.tsx';
 import { NodeRefTag } from './NodeRefTag.tsx';
 
 /**
- * The inbox leaves archived investigations out, so their open questions float over the canvas instead,
- * in full and answerable in place, whether or not the side panel is open.
+ * Open questions float over the canvas, in full and answerable in place, whether or not the side panel is open.
+ * The inbox leaves archived investigations out, so for them this is the only place the questions surface.
  */
-export function ArchivedAsks({
+export function CanvasAsks({
   archived,
   nodes,
   onRespond,
@@ -22,36 +22,39 @@ export function ArchivedAsks({
 }) {
   const { t } = useI18n();
   const [collapsed, setCollapsed] = useState(false);
-  if (!archived || nodes.length === 0) return null;
-  const title = t.awaitingHuman.archivedAsksTitle(nodes.length);
+  if (nodes.length === 0) return null;
+  const title = archived ? t.awaitingHuman.archivedAsksTitle : t.awaitingHuman.sectionTitle;
   return (
-    <section className="archived-asks" aria-label={title}>
-      <h3 className="archived-asks-head">
+    <section className="canvas-asks" aria-label={`${title} (${nodes.length})`}>
+      <h3 className="canvas-asks-head">
         <Hand className="icon-xs" aria-hidden="true" />
-        <span className="archived-asks-head-text">{title}</span>
+        <span className="canvas-asks-head-text">
+          {title}
+          <span className="needs-review-count">{nodes.length}</span>
+        </span>
         <button
           type="button"
           className="icon-btn"
           aria-expanded={!collapsed}
-          aria-label={collapsed ? t.awaitingHuman.archivedAsksExpand : t.awaitingHuman.archivedAsksCollapse}
-          title={collapsed ? t.awaitingHuman.archivedAsksExpand : t.awaitingHuman.archivedAsksCollapse}
+          aria-label={collapsed ? t.awaitingHuman.asksExpand : t.awaitingHuman.asksCollapse}
+          title={collapsed ? t.awaitingHuman.asksExpand : t.awaitingHuman.asksCollapse}
           onClick={() => setCollapsed((c) => !c)}
         >
           {collapsed ? <ChevronDown className="icon-xs" /> : <ChevronUp className="icon-xs" />}
         </button>
       </h3>
       {!collapsed && nodes.map((node) => (
-        <div key={node.id} className="archived-asks-row">
-          <div className="archived-asks-title">
+        <div key={node.id} className="canvas-asks-row">
+          <div className="canvas-asks-title">
             <NodeRefTag id={node.id} placement="bottom" />
-            <span id={`archived-ask-${node.id}`}>{node.title}</span>
+            <span id={`canvas-ask-${node.id}`}>{node.title}</span>
           </div>
-          <MarkdownSummary text={node.awaitingHuman!.ask} variant="block" className="archived-asks-ask" />
+          <MarkdownSummary text={node.awaitingHuman!.ask} variant="block" className="canvas-asks-ask" />
           <AwaitingHumanForm
             key={node.awaitingHuman!.requestedAt}
             options={node.awaitingHuman!.options}
             onRespond={(answer) => onRespond(node.id, answer)}
-            labelledBy={`archived-ask-${node.id}`}
+            labelledBy={`canvas-ask-${node.id}`}
             compact
           />
         </div>

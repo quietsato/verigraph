@@ -32,7 +32,7 @@ import { DagCanvas, type FocusRequest } from './components/DagCanvas.tsx';
 import { FilterBar } from './components/FilterBar.tsx';
 import { GithubLinkStatusProvider } from './components/GithubLinkStatus.tsx';
 import { InspectorPanel, type SidePanelTab } from './components/InspectorPanel.tsx';
-import { ArchivedAsks } from './components/ArchivedAsks.tsx';
+import { CanvasAsks } from './components/CanvasAsks.tsx';
 import { listAwaitingHumanNodes } from './graph/inspectorSelectors.ts';
 import { isArchived } from './domain/workspace.ts';
 import { usePresets } from './sse/usePresets.ts';
@@ -654,7 +654,7 @@ function Workbench() {
               onFilterChange={setFilter}
               onReset={() => setFilter(createDefaultFilter())}
             />
-            <ArchivedAsks
+            <CanvasAsks
               archived={!!investigation && isArchived(workspaces.project ?? {}, investigation)}
               nodes={listAwaitingHumanNodes(displayGraph)}
               onRespond={respondHuman}
