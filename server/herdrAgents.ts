@@ -43,9 +43,12 @@ export const runHerdr: RunHerdr = (args, timeoutMs = TIMEOUT_MS) =>
     );
   });
 
+/** A `HerdrTarget` id: `session:<name>` or `machine:<name>`. */
+export const HERDR_TARGET = /^(session|machine):(.+)$/;
+
 /** The global option that points a herdr command at `target`, a `HerdrTarget` id. */
 export function targetArgs(target: string): string[] {
-  const [, kind, name] = /^(session|machine):(.+)$/.exec(target) ?? [];
+  const [, kind, name] = HERDR_TARGET.exec(target) ?? [];
   if (!kind || !name) throw new Error(`Not a herdr target: ${target}`);
   return [`--${kind}`, name];
 }
