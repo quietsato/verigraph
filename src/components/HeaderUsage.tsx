@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Gauge, RotateCcw, TrendingUp } from 'lucide-react';
+import { CircleCheck, Gauge, RotateCcw, TrendingUp } from 'lucide-react';
 import { FIVE_HOURS_MS, SEVEN_DAYS_MS, STALE_AFTER_MS, projectFullAt } from '../domain/usage.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import type { Locale } from '../i18n/locale.ts';
@@ -11,10 +11,10 @@ const POLL_MS = 15_000;
 /** Fired by the settings with the new `UsageInfo`, so the header follows a switch at once instead of at its next poll. */
 export const USAGE_CHANGED_EVENT = 'verigraph:usage-changed';
 
-/** "1:48": hours and minutes until `time`. */
-function untilText(time: number, now: number): string {
+/** Hours and minutes until `time`, in the locale's words. */
+function untilText(time: number, now: number, duration: (hours: number, minutes: number) => string): string {
   const minutes = Math.max(0, Math.ceil((time - now) / 60_000));
-  return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`;
+  return duration(Math.floor(minutes / 60), minutes % 60);
 }
 
 function clockText(time: number, locale: Locale, withDate: boolean): string {
@@ -109,10 +109,10 @@ export function HeaderUsage() {
           <>
             <p className="usage-line">
               <RotateCcw className="icon-xs" aria-hidden />
-              {withDate ? u.resetsAt(clockText(window.resetsAt, locale, true)) : u.resetsAt(clockText(window.resetsAt, locale, false), untilText(window.resetsAt, now))}
+              {withDate ? u.resetsAt(clockText(window.resetsAt, locale, true)) : u.resetsAt(clockText(window.resetsAt, locale, false), untilText(window.resetsAt, now, u.duration))}
             </p>
             <p className={`usage-line${tone === 'warn' ? ' is-warn' : ''}`}>
-              <TrendingUp className="icon-xs" aria-hidden />
+              {fullAt === null && window.usedPercentage < 100 ? <CircleCheck className="icon-xs" aria-hidden /> : <TrendingUp className="icon-xs" aria-hidden />}
               {window.usedPercentage >= 100 ? u.reached : fullAt !== null ? u.fullAt(clockText(fullAt, locale, withDate)) : u.lasts}
             </p>
           </>
@@ -124,7 +124,7 @@ export function HeaderUsage() {
   const pillText = pill
     ? pill.reset
       ? `${pill.label} ${u.reset}`
-      : `${pill.label} ${Math.round(pill.window.usedPercentage)}% · ${u.remaining(untilText(pill.window.resetsAt, now))}`
+      : `${pill.label} ${Math.round(pill.window.usedPercentage)}% · ${u.remaining(untilText(pill.window.resetsAt, now, u.duration))}`
     : u.title;
 
   return (
@@ -145,7 +145,7 @@ export function HeaderUsage() {
             <span>{pill.label}</span>
             <Bar percent={pill.window.usedPercentage} tone={pill.tone} />
             <span>{Math.round(pill.window.usedPercentage)}%</span>
-            <span className="usage-muted">· {u.remaining(untilText(pill.window.resetsAt, now))}</span>
+            <span className="usage-muted">· {u.remaining(untilText(pill.window.resetsAt, now, u.duration))}</span>
           </>
         ) : (
           <span className="usage-muted">{pillText}</span>

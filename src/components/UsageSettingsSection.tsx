@@ -35,7 +35,7 @@ export function UsageSettingsSection() {
 
   return (
     <section className="settings-section" aria-label={s.section}>
-      <h3 className="settings-section-title">{s.section}</h3>
+      <h3 className="settings-section-title is-cased">{s.section}</h3>
       <p className="settings-note">{s.description}</p>
       <div className="settings-row">
         <span className="settings-row-label">{s.label}</span>

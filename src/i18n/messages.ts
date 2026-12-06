@@ -30,7 +30,9 @@ export interface Messages {
     title: string;
     fiveHour: string;
     sevenDay: string;
-    /** Time left until the reset, as "1:48". */
+    /** A time span, as "1 時間 48 分": a colon would read as a clock time next to the reset time. */
+    duration: (hours: number, minutes: number) => string;
+    /** Time left until the reset, in the header gauge. Names the reset, or it reads as time left until the limit. */
     remaining: (time: string) => string;
     /** `remaining` is left out for the 7-day window, whose date says enough. */
     resetsAt: (clock: string, remaining?: string) => string;
@@ -809,16 +811,17 @@ const en: Messages = {
     inboxEmpty: 'Nothing is waiting on you or an agent.',
   },
   usage: {
-    title: 'Usage limits',
+    title: 'Claude Code usage',
     fiveHour: '5h',
     sevenDay: '7d',
-    remaining: (time) => `${time} left`,
-    resetsAt: (clock, remaining) => `Resets at ${clock}${remaining ? ` · ${remaining} left` : ''}`,
-    fullAt: (clock) => `At this pace, runs out at ${clock}`,
-    lasts: 'At this pace, lasts until the reset',
+    duration: (hours, minutes) => (hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`),
+    remaining: (time) => `resets in ${time}`,
+    resetsAt: (clock, remaining) => `Resets ${clock}${remaining ? ` · in ${remaining}` : ''}`,
+    fullAt: (clock) => `At this pace, hits limit ${clock}`,
+    lasts: 'On pace to last until reset',
     reached: 'Limit reached',
-    reset: 'Reset',
-    measured: (ago) => `as of ${ago}`,
+    reset: 'Already reset',
+    measured: (ago) => `Updated ${ago}`,
   },
   search: {
     open: 'Search investigations (⌘K / Ctrl+K)',
@@ -1033,9 +1036,9 @@ const en: Messages = {
       saveFailed: 'Could not save herdr integration settings',
     },
     usage: {
-      section: 'Usage limits',
+      section: 'Claude Code usage',
       description:
-        "Shows Claude Code's usage limits, their resets and the pace of use in the header. Turning this on creates ~/.claude/verigraph-usage, and turning it off removes it with its contents. The values come from your status line script, which writes them there only while the directory exists; the README has the lines to add.",
+        "Displays Claude Code's usage, reset times, and burn rate in the header. Turning this on creates the ~/.claude/verigraph-usage directory; turning it off removes it and its contents. Values are written by your status line script while the directory exists. See the README for setup.",
       label: 'Show in the header',
       readOnly: 'This setting can only be changed from a browser on the machine running the server.',
       saveFailed: 'Could not save the usage limits setting',
@@ -1590,16 +1593,17 @@ const ja: Messages = {
     inboxEmpty: '要対応・エージェント待ちはありません',
   },
   usage: {
-    title: '利用枠',
+    title: 'Claude Code 利用枠',
     fiveHour: '5h',
     sevenDay: '7d',
-    remaining: (time) => `あと ${time}`,
+    duration: (hours, minutes) => (hours > 0 ? `${hours} 時間 ${minutes} 分` : `${minutes} 分`),
+    remaining: (time) => `リセットまで ${time}`,
     resetsAt: (clock, remaining) => `${clock} にリセット${remaining ? ` · あと ${remaining}` : ''}`,
     fullAt: (clock) => `今のペースだと ${clock} に上限に達します`,
     lasts: '今のペースならリセットまで持ちます',
     reached: '上限に達しています',
     reset: 'リセット済み',
-    measured: (ago) => `${ago}の値`,
+    measured: (ago) => `更新: ${ago}`,
   },
   search: {
     open: '調査を検索 (⌘K / Ctrl+K)',
@@ -1800,12 +1804,12 @@ const ja: Messages = {
       saveFailed: 'herdr 連携の設定を保存できませんでした',
     },
     usage: {
-      section: '利用枠',
+      section: 'Claude Code 利用枠',
       description:
-        'Claude Code の利用枠の使用率とリセット時刻、消費のペースをヘッダーに表示します。オンにすると ~/.claude/verigraph-usage を作り、オフにすると中身ごと消します。値はステータスラインのスクリプトが、このディレクトリがある間だけそこへ書き出します。足す行は README にあります。',
+        'Claude Code の利用枠の使用率、リセット時刻、消費のペースをヘッダーに表示します。オンにすると ~/.claude/verigraph-usage ディレクトリを作成し、オフにすると中身ごと削除します。値はステータスラインのスクリプトから書き出されます。追記するコードは README を参照してください。',
       label: 'ヘッダーに表示',
       readOnly: 'この設定は、サーバーが動いているマシンのブラウザからだけ変えられます。',
-      saveFailed: '利用枠の表示の設定を保存できませんでした',
+      saveFailed: '利用枠の表示設定を保存できませんでした',
     },
   },
   follow: {
