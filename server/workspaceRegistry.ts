@@ -58,6 +58,7 @@ import { collectCrossMentions, type CrossMention, type MentionSource } from '../
 import type { CreateInvestigationRequest, CreateProjectRequest, UpdateInvestigationRequest, UpdateProjectRequest } from '../src/sse/protocol.ts';
 import { MemoryEventLog, type EventLog } from './eventLog.ts';
 import { SseBroker, type SseBrokerOptions } from './sseBroker.ts';
+import { errorMessage } from './errorMessage.ts';
 
 /**
  * Server-side owner of every project and investigation behind one endpoint.
@@ -657,7 +658,7 @@ export class WorkspaceRegistry {
               wait.requestedBy,
             );
           } catch (error) {
-            this.#log(`releasing the wait on ${node.id}: ${error instanceof Error ? error.message : String(error)}`);
+            this.#log(`releasing the wait on ${node.id}: ${errorMessage(error)}`);
           }
         }
       }
@@ -1279,7 +1280,7 @@ export class WorkspaceRegistry {
         // Kept verbatim and written back on the next save, so a graph this
         // build rejects is not lost.
         this.#unrestorable.push(saved);
-        this.#log(`could not restore ${label}: ${error instanceof Error ? error.message : String(error)}`);
+        this.#log(`could not restore ${label}: ${errorMessage(error)}`);
       }
     }
   }
@@ -1449,7 +1450,7 @@ export class WorkspaceRegistry {
         try {
           listener(snapshot);
         } catch (error) {
-          this.#log(`workspace listener failed: ${error instanceof Error ? error.message : String(error)}`);
+          this.#log(`workspace listener failed: ${errorMessage(error)}`);
         }
       }
     });

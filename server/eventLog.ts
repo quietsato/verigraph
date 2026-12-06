@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { GraphEvent } from '../src/domain/events.ts';
 import type { Timestamp } from '../src/domain/types.ts';
 import type { ActorMeta, Assignee, InvestigationStatus } from '../src/domain/workspace.ts';
+import { errorMessage } from './errorMessage.ts';
 
 /**
  * A change to a project or an investigation itself, as opposed to its graph.
@@ -57,8 +58,6 @@ export interface FileEventLogOptions {
   dir: string;
   log?: (message: string) => void;
 }
-
-const errorMessage = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 export class FileEventLog implements EventLog {
   readonly #dir: string;

@@ -1,5 +1,6 @@
 import { runCommand } from './runCommand.ts';
 import { HERDR_AGENT_STATUSES, type HerdrAgent, type HerdrAgentStatus, type HerdrTarget } from '../src/domain/workspace.ts';
+import { errorMessage } from './errorMessage.ts';
 
 /**
  * Reads the agents running in herdr panes (https://herdr.dev) so the sidebar
@@ -124,7 +125,7 @@ export function createHerdrWatcher({ onAgents, watched, intervalMs = DEFAULT_INT
           return;
         }
         // Usually that herdr server is not running: its agents drop out, the others stay.
-        const message = error instanceof Error ? error.message : String(error);
+        const message = errorMessage(error);
         if (message !== lastErrors.get(target)) log(`herdr agent list on ${target} failed: ${message}`);
         lastErrors.set(target, message);
       }

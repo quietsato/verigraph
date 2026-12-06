@@ -31,6 +31,7 @@ import {
 import { SEARCH_DEFAULT_LIMIT, SEARCH_MAX_LIMIT, SEARCH_MODES, type SearchHit, type SearchMode } from '../src/graph/search.ts';
 import { HttpError, decodeHeaderText, readBodyText, readHeader, sendJson } from './http.ts';
 import { WorkspaceError, type InvestigationRuntime, type WorkspaceRegistry } from './workspaceRegistry.ts';
+import { errorMessage } from './errorMessage.ts';
 
 /**
  * MCP Streamable HTTP endpoint (`POST /mcp`), JSON-only.
@@ -442,7 +443,7 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
       try {
         return await callTool(readScope(ctx.http?.req, ctx.sessionId), request.params);
       } catch (error) {
-        if (!(error instanceof ProtocolError)) log(`MCP tools/call ${request.params.name} failed: ${error instanceof Error ? error.message : String(error)}`);
+        if (!(error instanceof ProtocolError)) log(`MCP tools/call ${request.params.name} failed: ${errorMessage(error)}`);
         throw error;
       }
     });

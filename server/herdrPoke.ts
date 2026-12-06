@@ -2,6 +2,7 @@ import { waitingOn } from '../src/domain/waiting.ts';
 import { canPoke, canSend, isArchived, type HerdrAgent, type PokeResult } from '../src/domain/workspace.ts';
 import { runHerdr, targetArgs } from './herdrAgents.ts';
 import type { WorkspaceRegistry } from './workspaceRegistry.ts';
+import { errorMessage } from './errorMessage.ts';
 
 /**
  * Tells an idle agent in a herdr pane that a Verigraph investigation waits on
@@ -110,7 +111,7 @@ export function createHerdrPoker({
       } catch (error) {
         result.skipped.push({
           paneId: agent.paneId,
-          reason: error instanceof Error ? error.message : String(error),
+          reason: errorMessage(error),
         });
       }
     }
@@ -195,7 +196,7 @@ export function createHerdrPoker({
         await remove(agent.target, agent.workspaceId);
         log(`closed ${what}`);
       } catch (error) {
-        log(`left ${what} open: ${error instanceof Error ? error.message : String(error)}`);
+        log(`left ${what} open: ${errorMessage(error)}`);
       }
     }
   }

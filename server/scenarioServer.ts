@@ -66,6 +66,7 @@ import type { PresetExtractor } from './presetExtractor.ts';
 import type { WorkspacePersistence } from './persistence.ts';
 import { SSE_HEADERS, type SseBroker, type SseBrokerOptions } from './sseBroker.ts';
 import { WorkspaceRegistry, type InvestigationRuntime } from './workspaceRegistry.ts';
+import { errorMessage } from './errorMessage.ts';
 
 /**
  * Localhost runtime behind one endpoint: owns a `WorkspaceRegistry` (every
@@ -183,8 +184,6 @@ const clampInterval = (ms: number): number => Math.min(MAX_INTERVAL_MS, Math.max
 const readJsonBody = (req: IncomingMessage) => readJsonObject(req, MAX_BODY_BYTES);
 
 const keyOf = (runtime: InvestigationRuntime): string => `${runtime.meta.projectId}/${runtime.meta.id}`;
-
-const errorMessage = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 /** A demo-backed investigation; scenario endpoints reject anything else. */
 class NoScenarioError extends Error {
