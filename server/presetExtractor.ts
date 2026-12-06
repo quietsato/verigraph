@@ -1,0 +1,280 @@
+import { execFile } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import type { GraphEvent } from '../src/domain/events.ts';
+import type { PresetExtraction } from '../src/domain/presets.ts';
+import type { GraphNode } from '../src/domain/types.ts';
+import { WorkspaceError, type WorkspaceRegistry } from './workspaceRegistry.ts';
+
+/**
+ * Proposes presets from what the user wrote in a project's investigations,
+ * by handing it to `claude -p`. Only the user's own words are read: answers
+ * to requests (with the question), nodes they added, requests they sent to
+ * agents and memos. Each project remembers how far it was read, and a run
+ * with nothing new never calls claude, so a daily run costs nothing on quiet
+ * days. Proposals land as suggestions; the user still adopts each one.
+ */
+
+/** One thing the user wrote, as the model sees it. */
+export interface HumanInput {
+  investigationId: string;
+  nodeId?: string;
+  at: string;
+  kind: 'answer' | 'node' | 'request' | 'memo';
+  /** What the user wrote; for an answer, the option and the free text. */
+  text: string;
+  /** For an answer, the agent's question. */
+  question?: string;
+}
+
+const isHuman = (actor: { kind?: string } | undefined) => actor?.kind === 'human';
+const clip = (text: string, max = 1500) => (text.length > max ? `${text.slice(0, max)}…` : text);
+
+/**
+ * What the user wrote after `since`, oldest first. Events carry whole nodes,
+ * so the same answer or request shows up in every later update of its node;
+ * each is taken once, keyed by when the user wrote it.
+ */
+export function collectHumanInput(investigationId: string, events: readonly GraphEvent[], since: string | undefined): HumanInput[] {
+  const seen = new Set<string>();
+  const out: HumanInput[] = [];
+  const add = (key: string, input: HumanInput) => {
+    if (seen.has(key) || (since !== undefined && input.at <= since)) return;
+    seen.add(key);
+    out.push(input);
+  };
+  for (const event of events) {
+    const payload = event.payload as { node?: GraphNode; memo?: { id: string; text: string; createdAt: string; createdBy?: { kind?: string } } };
+    const node = payload.node;
+    if (node) {
+      const response = node.awaitingHuman?.response;
+      if (response && (response.text || response.option)) {
+        add(`answer:${node.id}:${response.respondedAt}`, {
+          investigationId,
+          nodeId: node.id,
+          at: response.respondedAt,
+          kind: 'answer',
+          question: clip(node.awaitingHuman!.ask),
+          text: clip([response.option, response.text].filter(Boolean).join(' / ')),
+        });
+      }
+      const request = node.awaitingAgent;
+      if (request && isHuman(request.requestedBy)) {
+        add(`request:${node.id}:${request.requestedAt}`, { investigationId, nodeId: node.id, at: request.requestedAt, kind: 'request', text: clip(request.ask) });
+      }
+      if (event.type === 'node_added' && isHuman(node.createdBy)) {
+        const parts = [node.title, node.summary, ...('constraints' in node && Array.isArray(node.constraints) ? node.constraints : [])];
+        add(`node:${node.id}`, { investigationId, nodeId: node.id, at: node.createdAt, kind: 'node', text: clip(parts.filter(Boolean).join('\n')) });
+      }
+    }
+    const memo = payload.memo;
+    if (memo && isHuman(memo.createdBy)) {
+      add(`memo:${memo.id}`, { investigationId, at: memo.createdAt, kind: 'memo', text: clip(memo.text) });
+    }
+  }
+  return out.sort((a, b) => a.at.localeCompare(b.at));
+}
+
+export interface ProposedPreset {
+  text: string;
+  when?: string;
+  rationale: string;
+  investigationId: string;
+  nodeIds?: string[];
+}
+
+export const PROPOSALS_SCHEMA = {
+  type: 'object',
+  properties: {
+    suggestions: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          text: { type: 'string' },
+          when: { type: 'string' },
+          rationale: { type: 'string' },
+          investigationId: { type: 'string' },
+          nodeIds: { type: 'array', items: { type: 'string' } },
+        },
+        required: ['text', 'rationale', 'investigationId'],
+      },
+    },
+  },
+  required: ['suggestions'],
+} as const;
+
+const SYSTEM_PROMPT =
+  'You find standing preferences in what a user wrote to coding agents. Reply only through the structured output.';
+
+export function buildPrompt(projectName: string, inputs: readonly HumanInput[], known: readonly string[]): string {
+  return [
+    `Below is everything the user wrote to agents in the project "${projectName}" since the last check, as JSON lines.`,
+    'Find standing preferences: how the user wants agents to write, review, test, report, ask or work, that should hold in later tasks too.',
+    'Skip one-off decisions about a single task (choosing an option, approving a PR, answering a status question).',
+    'Skip anything the "Already known" list covers, even in other words. Return an empty list when nothing qualifies; a few good ones beat many weak ones.',
+    'For each: text is the preset itself, an instruction to agents in the language the user wrote in; when is the situation it applies to, omitted if always;',
+    'rationale quotes or paraphrases what the user wrote; investigationId and nodeIds say where.',
+    '',
+    'Already known:',
+    ...(known.length > 0 ? known.map((text) => `- ${text}`) : ['(none)']),
+    '',
+    'What the user wrote:',
+    ...inputs.map((input) => JSON.stringify(input)),
+  ].join('\n');
+}
+
+/** Runs claude with the prompt and returns its structured output. */
+export type RunClaude = (prompt: string) => Promise<unknown>;
+
+const CLAUDE_TIMEOUT_MS = 5 * 60 * 1000;
+
+/** Thrown when the claude CLI is not installed. */
+export class ClaudeUnavailableError extends Error {}
+
+export const runClaude: RunClaude = (prompt) =>
+  new Promise((resolve, reject) => {
+    const child = execFile(
+      'claude',
+      [
+        '-p',
+        '--output-format=json',
+        `--json-schema=${JSON.stringify(PROPOSALS_SCHEMA)}`,
+        '--tools=',
+        // No user or project settings: their hooks would add thousands of tokens to every run.
+        '--setting-sources=',
+        '--no-session-persistence',
+        '--model=haiku',
+        '--max-budget-usd=0.5',
+        `--system-prompt=${SYSTEM_PROMPT}`,
+      ],
+      // Outside any repository, so no project CLAUDE.md is read.
+      { cwd: tmpdir(), timeout: CLAUDE_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 },
+      (error, stdout) => {
+        if ((error as NodeJS.ErrnoException | null)?.code === 'ENOENT') return reject(new ClaudeUnavailableError('claude is not installed'));
+        if (error) return reject(error);
+        try {
+          const result = JSON.parse(stdout) as { is_error?: boolean; result?: string; structured_output?: unknown };
+          if (result.is_error || result.structured_output === undefined) throw new Error(result.result || 'claude returned no structured output');
+          resolve(result.structured_output);
+        } catch (parseError) {
+          reject(parseError);
+        }
+      },
+    );
+    child.stdin?.end(prompt);
+  });
+
+export type ExtractionRun = Omit<PresetExtraction, 'until'>;
+
+export interface PresetExtractor {
+  /** Reads what is new in the project and proposes presets from it. */
+  extract: (projectId: string) => Promise<ExtractionRun>;
+  /** Runs due projects a minute after start and then hourly; `intervalHours` 0 never schedules. */
+  start: () => void;
+  stop: () => void;
+  /** One scheduled pass, for tests. */
+  runDue: () => Promise<void>;
+}
+
+export interface PresetExtractorOptions {
+  registry: WorkspaceRegistry;
+  run?: RunClaude;
+  intervalHours?: number;
+  log?: (message: string) => void;
+  now?: () => string;
+}
+
+/** At most this many inputs per run, the newest; older ones are skipped rather than sent. */
+const MAX_INPUTS = 200;
+const HOUR_MS = 60 * 60 * 1000;
+/** The first check waits, so starting the server stays quick. */
+const FIRST_CHECK_MS = 60 * 1000;
+
+export function createPresetExtractor({
+  registry,
+  run = runClaude,
+  intervalHours = 24,
+  log = () => {},
+  now = () => new Date().toISOString(),
+}: PresetExtractorOptions): PresetExtractor {
+  const running = new Set<string>();
+  let timer: ReturnType<typeof setInterval> | null = null;
+  let first: ReturnType<typeof setTimeout> | null = null;
+  let unavailable = false;
+
+  const extract = async (projectId: string): Promise<ExtractionRun> => {
+    const project = registry.getProject(projectId);
+    if (!project) throw new WorkspaceError('NOT_FOUND', `Project ${projectId} does not exist`);
+    if (running.has(projectId)) throw new WorkspaceError('CONFLICT', `Presets are already being extracted for ${projectId}`);
+    running.add(projectId);
+    const ranAt = now();
+    const since = registry.getExtraction(projectId)?.until;
+    let read = 0;
+    try {
+      const inputs = registry
+        .listInvestigations(projectId)
+        .flatMap((inv) => collectHumanInput(inv.id, registry.readHistory(projectId, inv.id), since))
+        .sort((a, b) => a.at.localeCompare(b.at))
+        .slice(-MAX_INPUTS);
+      read = inputs.length;
+      const until = inputs.at(-1)?.at ?? since;
+      if (inputs.length === 0) return registry.recordExtraction(projectId, { ranAt, read: 0, suggested: 0 }, until);
+      if (unavailable) throw new ClaudeUnavailableError('claude is not installed');
+
+      const known = [...registry.listPresets().map((p) => p.text), ...registry.listSuggestionTexts()];
+      const output = (await run(buildPrompt(project.name, inputs, known))) as { suggestions?: ProposedPreset[] };
+      let suggested = 0;
+      for (const proposal of output.suggestions ?? []) {
+        // A proposal naming an investigation it was not shown is attributed to the newest input.
+        const investigationId = inputs.some((i) => i.investigationId === proposal.investigationId)
+          ? proposal.investigationId
+          : inputs.at(-1)!.investigationId;
+        try {
+          registry.suggestPreset({ projectId, investigationId, text: proposal.text, when: proposal.when, rationale: proposal.rationale, nodeIds: proposal.nodeIds });
+          suggested += 1;
+        } catch (error) {
+          if (!(error instanceof WorkspaceError)) throw error;
+        }
+      }
+      return registry.recordExtraction(projectId, { ranAt, read, suggested }, until);
+    } catch (error) {
+      if (error instanceof ClaudeUnavailableError) unavailable = true;
+      const message = error instanceof Error ? error.message : String(error);
+      log(`preset extraction for ${projectId} failed: ${message}`);
+      // The read position stays where it was, so the next run tries the same input again.
+      return registry.recordExtraction(projectId, { ranAt, read, suggested: 0, error: message }, since);
+    } finally {
+      running.delete(projectId);
+    }
+  };
+
+  /** Runs each project whose last run is at least `intervalHours` old; new material is still needed to call claude. */
+  const runDue = async () => {
+    const dueBefore = Date.parse(now()) - intervalHours * HOUR_MS;
+    for (const { id } of registry.listProjects().projects) {
+      if (unavailable) return;
+      const last = registry.getExtraction(id);
+      if (last && Date.parse(last.ranAt) > dueBefore) continue;
+      await extract(id).catch(() => {});
+    }
+  };
+
+  return {
+    extract,
+    // Checked hourly rather than every `intervalHours`, so a server that restarts often still runs on time.
+    start: () => {
+      if (timer || intervalHours <= 0) return;
+      timer = setInterval(() => void runDue(), Math.min(HOUR_MS, intervalHours * HOUR_MS));
+      timer.unref?.();
+      first = setTimeout(() => void runDue(), FIRST_CHECK_MS);
+      first.unref?.();
+    },
+    stop: () => {
+      if (timer) clearInterval(timer);
+      if (first) clearTimeout(first);
+      timer = null;
+      first = null;
+    },
+    runDue,
+  };
+}

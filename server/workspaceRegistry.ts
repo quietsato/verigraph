@@ -11,6 +11,7 @@ import {
   type Preset,
   type PresetInput,
   type PresetSuggestion,
+  type PresetExtraction,
   type PresetSuggestionInput,
 } from '../src/domain/presets.ts';
 import { formatWaitTarget, type Timestamp, type WaitTarget } from '../src/domain/types.ts';
@@ -207,6 +208,8 @@ export class WorkspaceRegistry {
   #suggestions: PresetSuggestion[] = [];
   #lastSuggestionNumber = 0;
   #presetsRevision = 0;
+  /** Per project: the last preset extraction and how far it read. */
+  #extractions = new Map<string, PresetExtraction>();
   #notifyQueued = false;
   #releaseQueued = false;
   #disposed = false;
@@ -225,6 +228,7 @@ export class WorkspaceRegistry {
       this.#lastPresetNumber = saved.presets.lastNumber;
       this.#suggestions = (saved.presets.suggestions ?? []).map(copySuggestion);
       this.#lastSuggestionNumber = saved.presets.lastSuggestionNumber ?? 0;
+      for (const [projectId, extraction] of Object.entries(saved.presets.extractions ?? {})) this.#extractions.set(projectId, { ...extraction });
     }
     if (saved && saved.projects.length > 0) {
       this.#restore(saved);
@@ -686,6 +690,27 @@ export class WorkspaceRegistry {
     this.#presetsChanged();
   }
 
+  /** Every suggested text, rejected ones included, so an extractor can avoid them. */
+  listSuggestionTexts(): string[] {
+    return this.#suggestions.map((s) => s.text);
+  }
+
+  getExtraction(projectId: string): PresetExtraction | undefined {
+    const found = this.#extractions.get(projectId);
+    return found ? { ...found } : undefined;
+  }
+
+  listExtractions(): Record<string, PresetExtraction> {
+    return Object.fromEntries([...this.#extractions].map(([id, e]) => [id, { ...e }]));
+  }
+
+  /** Records a run; `until` is the newest input read so far, where the next run starts. */
+  recordExtraction<T extends Omit<PresetExtraction, 'until'>>(projectId: string, run: T, until: string | undefined): T {
+    this.#extractions.set(projectId, { ...run, ...(until ? { until } : {}) });
+    this.#presetsChanged();
+    return run;
+  }
+
   #pendingSuggestionIndex(suggestionId: string): number {
     const index = this.#suggestions.findIndex((s) => s.id === suggestionId && s.status === 'pending');
     if (index < 0) throw new WorkspaceError('NOT_FOUND', `Suggestion ${suggestionId} is not waiting for the user`);
@@ -740,6 +765,7 @@ export class WorkspaceRegistry {
         lastNumber: this.#lastPresetNumber,
         suggestions: this.#suggestions.map(copySuggestion),
         lastSuggestionNumber: this.#lastSuggestionNumber,
+        extractions: this.listExtractions(),
       },
     };
   }
