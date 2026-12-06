@@ -4,6 +4,7 @@ import type { ScenarioController } from '../src/agent/scenarioRunner.ts';
 import type { MutationOptions } from '../src/domain/graphStore.ts';
 import type { ActorMeta, WorkspaceSnapshot } from '../src/domain/workspace.ts';
 import {
+  AGENT_VIEW_PASSWORD_HEADER,
   API_PATHS,
   DEFAULT_PLAYBACK_INTERVAL_MS,
   PRESETS_API_PATH,
@@ -31,12 +32,13 @@ import {
 } from './assetStore.ts';
 import { GRAPH_API_PREFIX, createGraphApi, isGraphApiPath } from './graphApi.ts';
 import { describeGraphError, objectSchema, str, validateInput, type GraphContext } from './graphOperations.ts';
-import { HttpError, isLocalOrigin, readActor, readBodyBuffer, readJsonObject, sendJson } from './http.ts';
+import { HttpError, isLocalOrigin, readActor, readBodyBuffer, readHeader, readJsonObject, sendJson } from './http.ts';
 import { CLAUDE_TOOL_USE_PATH, createClaudeToolUseHandler, createClaudeToolUses } from './clientResume.ts';
 import { MCP_PATH, createMcpHandler, sendMcpForbidden, type McpHandler } from './mcpHandler.ts';
 import type { EventLog } from './eventLog.ts';
 import type { AgentsListener, HerdrWatcher } from './herdrAgents.ts';
 import { createHerdrPoker, type HerdrPokerOptions } from './herdrPoke.ts';
+import { createAgentScreen, type AgentScreenOptions } from './herdrScreen.ts';
 import type { PresetExtractor } from './presetExtractor.ts';
 import type { WorkspacePersistence } from './persistence.ts';
 import { SSE_HEADERS, type SseBroker, type SseBrokerOptions } from './sseBroker.ts';
@@ -89,6 +91,11 @@ export interface ScenarioServerOptions {
    * own, and keeps reading herdr's agents while no browser is open.
    */
   herdrPoke?: Omit<HerdrPokerOptions, 'registry' | 'log'>;
+  /**
+   * Lets the UI read the assignee's terminal through herdr, behind a password.
+   * Absent: the route answers 404 AGENT_SCREEN_DISABLED.
+   */
+  agentScreen?: AgentScreenOptions;
   /**
    * Creates the extractor that proposes presets with `claude -p`. Absent by
    * default, so tests never run `claude`; then extraction requests get 404.
@@ -219,7 +226,8 @@ type WorkspaceRouteName =
   | 'history'
   | 'graph'
   | 'scenario'
-  | 'poke';
+  | 'poke'
+  | 'agentScreen';
 
 const ID = '([^/]+)';
 const WORKSPACE_ROUTES: Array<{ name: WorkspaceRouteName; pattern: RegExp }> = [
@@ -232,6 +240,7 @@ const WORKSPACE_ROUTES: Array<{ name: WorkspaceRouteName; pattern: RegExp }> = [
   { name: 'graph', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/graph(/.*)?$`) },
   { name: 'scenario', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/scenario/([^/]+)$`) },
   { name: 'poke', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/poke$`) },
+  { name: 'agentScreen', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/agent-screen$`) },
 ];
 
 const isWorkspacePath = (pathname: string): boolean =>
@@ -396,6 +405,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
 
   const workspaceClients = new Set<ServerResponse>();
   const poker = options.herdrPoke ? createHerdrPoker({ ...options.herdrPoke, registry, log }) : undefined;
+  const agentScreen = options.agentScreen ? createAgentScreen(options.agentScreen) : undefined;
   const autoPoke = poker !== undefined && options.herdrPoke?.autoAfterMs !== undefined;
   const herdr = options.watchHerdr?.((agents) => {
     registry.setHerdrAgents(agents);
@@ -565,6 +575,31 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
           if (method !== 'POST') return methodNotAllowed(res, req, ['POST']);
           requireRuntime(projectId, investigationId);
           return sendJson(res, 200, await poker.poke(projectId, investigationId));
+        }
+        case 'agentScreen': {
+          if (!agentScreen) {
+            return sendApiError(res, 404, 'AGENT_SCREEN_DISABLED', 'Start the server with VERIGRAPH_AGENT_VIEW_PASSWORD to read agent screens');
+          }
+          if (method !== 'GET') return methodNotAllowed(res, req, ['GET']);
+          // Before anything about the investigation, so a wrong password learns nothing.
+          const checked = agentScreen.check(readHeader(req, AGENT_VIEW_PASSWORD_HEADER));
+          if (!checked.ok) {
+            return checked.retryAfterSec !== undefined
+              ? sendApiError(res, 429, 'TOO_MANY_ATTEMPTS', 'Too many wrong passwords; try again later', { 'Retry-After': String(checked.retryAfterSec) })
+              : sendApiError(res, 401, 'PASSWORD_REQUIRED', 'Wrong or missing agent view password');
+          }
+          // Only the assignee's pane: the client never names a pane, so this cannot read any other terminal.
+          const assignee = requireRuntime(projectId, investigationId).meta.assignee;
+          if (!assignee) return sendApiError(res, 404, 'NO_ASSIGNEE', 'The investigation has no assigned agent');
+          const agent = registry.herdrAgent(assignee.conversationId);
+          if (!agent) return sendApiError(res, 404, 'AGENT_NOT_RUNNING', 'The assigned agent is not running in herdr');
+          let text: string;
+          try {
+            text = await agentScreen.read(agent.paneId);
+          } catch (error) {
+            return sendApiError(res, 502, 'HERDR_READ_FAILED', errorMessage(error));
+          }
+          return sendJson(res, 200, { paneId: agent.paneId, text, readAt: new Date().toISOString() });
         }
       }
     } catch (error) {

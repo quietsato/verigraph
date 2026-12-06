@@ -591,6 +591,11 @@ export class WorkspaceRegistry {
     this.#queueNotify();
   }
 
+  /** The herdr agent with this conversation id, as the last poll listed it. */
+  herdrAgent(conversationId: string): HerdrAgent | undefined {
+    return this.#herdrAgents.get(conversationId);
+  }
+
   /** Marks `actor` as present on `runtime` without counting a write. */
   recordSessionActivity(runtime: InvestigationRuntime, actor?: ActorMeta): void {
     if (!actor) return;

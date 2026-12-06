@@ -26,6 +26,9 @@ import { createScenarioServer } from './scenarioServer.ts';
  *   VERIGRAPH_HERDR_AUTO_POKE_MINUTES
  *                       tell an idle herdr agent on its own once its turn has waited this many minutes
  *                       (default: off; the sidebar button still works)
+ *   VERIGRAPH_AGENT_VIEW_PASSWORD
+ *                       password the UI asks for before it shows an agent's terminal (default: unset,
+ *                       which turns the terminal view off)
  */
 
 const log = (message: string) => process.stderr.write(`[verigraph] ${message}\n`);
@@ -97,6 +100,8 @@ const loopbackOnly = isLocalHostname(host.includes(':') ? `[${host}]` : host);
 const allowedHosts = allowedHostNames();
 
 // Minutes an agent's turn may wait before the server tells it through herdr; unset or 0 leaves it to the button.
+// Not trimmed: a password may end in a space.
+const agentViewPassword = process.env.VERIGRAPH_AGENT_VIEW_PASSWORD || undefined;
 const autoPokeMinutes = Number(process.env.VERIGRAPH_HERDR_AUTO_POKE_MINUTES) || 0;
 const runtime = createScenarioServer({
   persistence,
@@ -108,6 +113,7 @@ const runtime = createScenarioServer({
   // Without claude installed extraction stops after its first try.
   extractPresets: (registry) => createPresetExtractor({ registry, log, intervalHours: presetExtractHours() }),
   allowedHosts,
+  ...(agentViewPassword ? { agentScreen: { password: agentViewPassword } } : {}),
   // Typing into an agent's terminal is only for a server that only this machine can reach.
   ...(loopbackOnly ? { herdrPoke: autoPokeMinutes > 0 ? { autoAfterMs: autoPokeMinutes * 60_000 } : {} } : {}),
 });
