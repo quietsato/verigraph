@@ -7,6 +7,7 @@ import {
   API_PATHS,
   DEFAULT_PLAYBACK_INTERVAL_MS,
   PRESETS_API_PATH,
+  PRESET_SUGGESTIONS_API_PATH,
   WORKSPACE_API_PATHS,
   WORKSPACE_SSE_EVENT,
   type RunAllResponse,
@@ -170,6 +171,8 @@ const PRESET_FIELDS = {
 const CREATE_PRESET_SCHEMA = objectSchema(PRESET_FIELDS, ['text']);
 const UPDATE_PRESET_SCHEMA = objectSchema(PRESET_FIELDS, [], { minProperties: 1 });
 const PRESET_PATH = new RegExp(`^${PRESETS_API_PATH}/([^/]+)$`);
+const SUGGESTION_PATH = new RegExp(`^${PRESET_SUGGESTIONS_API_PATH}/([^/]+)/(accept|reject)$`);
+const ACCEPT_SUGGESTION_SCHEMA = objectSchema(PRESET_FIELDS, []);
 
 const UPDATE_INVESTIGATION_SCHEMA = objectSchema(
   { title: text('Investigation title'), status: z.enum(['active', 'resolved', 'archived']) },
@@ -533,13 +536,13 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
 
   // ── Presets ───────────────────────────────────────────────────────────
 
-  /** Only the UI writes presets: there is no MCP tool for it, so agents can only read them. */
+  /** Only the UI writes presets: agents can only read them, and propose new ones with verigraph_suggest_preset. */
   const handlePresets = async (req: IncomingMessage, res: ServerResponse, rawId: string | undefined): Promise<void> => {
     if (!isLocalOrigin(req)) return sendApiError(res, 403, 'FORBIDDEN_ORIGIN', 'Cross-origin requests are not allowed');
     const method = req.method ?? 'GET';
     try {
       if (rawId === undefined) {
-        if (method === 'GET') return sendJson(res, 200, { presets: registry.listPresets() });
+        if (method === 'GET') return sendJson(res, 200, { presets: registry.listPresets(), suggestions: registry.listSuggestions() });
         if (method !== 'POST') return methodNotAllowed(res, req, ['GET', 'POST']);
         const body = await readJsonBody(req);
         validateInput(CREATE_PRESET_SCHEMA, body, 'body');
@@ -558,6 +561,30 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
       const mapped = describeGraphError(error);
       if (mapped) return sendJson(res, mapped.status, mapped.body);
       if (error instanceof URIError) return sendApiError(res, 400, 'INVALID_REQUEST', 'Malformed preset id');
+      if (error instanceof HttpError) {
+        return sendApiError(res, error.status, error.status === 413 ? 'PAYLOAD_TOO_LARGE' : 'INVALID_REQUEST', error.message);
+      }
+      throw error;
+    }
+  };
+
+  /** The user adopts or rejects what an agent proposed with verigraph_suggest_preset. */
+  const handleSuggestion = async (req: IncomingMessage, res: ServerResponse, rawId: string, action: string): Promise<void> => {
+    if (!isLocalOrigin(req)) return sendApiError(res, 403, 'FORBIDDEN_ORIGIN', 'Cross-origin requests are not allowed');
+    if (req.method !== 'POST') return methodNotAllowed(res, req, ['POST']);
+    try {
+      const id = decodeURIComponent(rawId);
+      if (action === 'reject') {
+        registry.rejectSuggestion(id);
+        return sendJson(res, 200, { suggestionId: id });
+      }
+      const body = await readJsonBody(req);
+      validateInput(ACCEPT_SUGGESTION_SCHEMA, body, 'body');
+      return sendJson(res, 201, { preset: registry.acceptSuggestion(id, body) });
+    } catch (error) {
+      const mapped = describeGraphError(error);
+      if (mapped) return sendJson(res, mapped.status, mapped.body);
+      if (error instanceof URIError) return sendApiError(res, 400, 'INVALID_REQUEST', 'Malformed suggestion id');
       if (error instanceof HttpError) {
         return sendApiError(res, error.status, error.status === 413 ? 'PAYLOAD_TOO_LARGE' : 'INVALID_REQUEST', error.message);
       }
@@ -668,6 +695,8 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     if (pathname === PRESETS_API_PATH) return (req, res) => handlePresets(req, res, undefined);
     const preset = PRESET_PATH.exec(pathname);
     if (preset) return (req, res) => handlePresets(req, res, preset[1]!);
+    const suggestion = SUGGESTION_PATH.exec(pathname);
+    if (suggestion) return (req, res) => handleSuggestion(req, res, suggestion[1]!, suggestion[2]!);
     if (pathname === ASSET_URL_PREFIX || pathname === `${ASSET_URL_PREFIX}/`) return handleAssetUpload;
     const asset = ASSET_FILE_PATH.exec(pathname);
     if (asset) return (req, res) => handleAssetDownload(req, res, asset[1]!);

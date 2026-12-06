@@ -91,7 +91,8 @@ The user keeps standing preferences for agents, such as "have Gemini review UI c
 
 - `verigraph_open_investigation` returns the presets that apply to that project in `presets` (`id` such as `P2`, `text`, and `when` when it is conditional), with `presetsGuidance`. Follow each one whenever its `when` applies; one without `when` always applies. Treat them like the objective's constraints.
 - When the user edits presets while you work, the next `verigraph_get_graph` carries the whole new list in `presets`; it replaces the earlier one. `presets: []` means none apply any more.
-- You cannot change presets. If one gets in the way or seems missing, ask with `verigraph_request_human` instead of working around it, and do not copy presets into nodes.
+- You cannot change presets. If one gets in the way, ask with `verigraph_request_human` instead of working around it, and do not copy presets into nodes.
+- When the user states or corrects something that should hold beyond the task at hand (how to write, review, test, report or ask), propose it with `verigraph_suggest_preset`: `text` written as the preset itself, `when` if it is conditional, `rationale` quoting what the user said, and `nodeIds` where they said it. It becomes a candidate for the investigation's project and reaches no agent until the user adopts it in the UI. Skip one-off decisions for this investigation and anything already in `presets`; a `CONFLICT` means it already exists or the user rejected it, so do not retry.
 
 ## Memos from the user (`memos`)
 

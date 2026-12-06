@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { PRESETS_API_PATH } from '../../src/sse/protocol.ts';
+import { PRESETS_API_PATH, PRESET_SUGGESTIONS_API_PATH } from '../../src/sse/protocol.ts';
 import { MemoryWorkspacePersistence } from '../persistence.ts';
 import { createScenarioServer } from '../scenarioServer.ts';
 import { WorkspaceRegistry } from '../workspaceRegistry.ts';
@@ -45,7 +45,11 @@ async function setup() {
     const init = await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } });
     return {
       instructions: init.instructions as string,
-      call: async (name: string, args: Json = {}) => (await rpc('tools/call', { name, arguments: args })).structuredContent as Json,
+      call: async (name: string, args: Json = {}) => {
+        const result = await rpc('tools/call', { name, arguments: args });
+        // Errors carry no structuredContent, only the same JSON as text.
+        return (result.structuredContent ?? JSON.parse(result.content[0].text)) as Json;
+      },
     };
   };
 
@@ -114,6 +118,58 @@ describe('presets', () => {
     const second = new WorkspaceRegistry({ persistence });
     expect(second.listPresets().map((p) => p.text)).toEqual(['One']);
     expect(second.createPreset({ text: 'Three' }).id).toBe('P3');
+    await second.dispose();
+  });
+
+  it('are proposed by an agent for its project and reach agents only once the user adopts them', async () => {
+    const { request, mcpClient } = await setup();
+    const agent = await mcpClient();
+    expect(agent.instructions).toContain('verigraph_suggest_preset');
+    await agent.call('verigraph_open_investigation', { projectId: 'verigraph', investigationId: 'ui', title: 'UI' });
+    const target = { projectId: 'verigraph', investigationId: 'ui' };
+
+    const first = await agent.call('verigraph_suggest_preset', { ...target, text: 'Use the existing icon', rationale: 'Asked for the icon', nodeIds: ['A2'] });
+    expect(first.suggestion).toMatchObject({
+      id: 'S1',
+      projects: ['verigraph'],
+      status: 'pending',
+      source: { projectId: 'verigraph', investigationId: 'ui', nodeIds: ['A2'] },
+    });
+    await agent.call('verigraph_suggest_preset', { ...target, text: 'Split off-scope work', rationale: 'Asked for another session' });
+    const again = await agent.call('verigraph_suggest_preset', { ...target, text: '  use the existing  ICON ', rationale: 'again' });
+    expect(again.error.code).toBe('CONFLICT');
+    expect((await agent.call('verigraph_suggest_preset', { projectId: 'verigraph', investigationId: 'nope', text: 'x', rationale: 'y' })).error.code).toBe('NOT_FOUND');
+
+    const listed = await request('GET', PRESETS_API_PATH);
+    expect(listed.body.presets).toEqual([]);
+    expect(listed.body.suggestions.map((s: Json) => s.id)).toEqual(['S1', 'S2']);
+    expect((await agent.call('verigraph_get_graph', target)).presets).toBeUndefined();
+
+    const adopted = await request('POST', `${PRESET_SUGGESTIONS_API_PATH}/S1/accept`, { projects: [] });
+    expect(adopted.status).toBe(201);
+    expect(adopted.body.preset).toMatchObject({ id: 'P1', text: 'Use the existing icon', projects: [], enabled: true });
+    expect((await agent.call('verigraph_get_graph', target)).presets).toEqual([{ id: 'P1', text: 'Use the existing icon' }]);
+
+    expect((await request('POST', `${PRESET_SUGGESTIONS_API_PATH}/S2/reject`, {})).status).toBe(200);
+    expect((await request('GET', PRESETS_API_PATH)).body.suggestions).toEqual([]);
+    const rejectedAgain = await agent.call('verigraph_suggest_preset', { ...target, text: 'Split off-scope work', rationale: 'again' });
+    expect(rejectedAgain.error.message).toContain('rejected');
+    expect((await agent.call('verigraph_suggest_preset', { ...target, text: 'Use the existing icon', rationale: 'again' })).error.code).toBe('CONFLICT');
+    expect((await request('POST', `${PRESET_SUGGESTIONS_API_PATH}/S2/accept`, {})).status).toBe(404);
+  });
+
+  it('keep suggestions and their numbering across a restart', async () => {
+    const persistence = new MemoryWorkspacePersistence();
+    const first = new WorkspaceRegistry({ persistence });
+    first.suggestPreset({ projectId: 'p', investigationId: 'i', text: 'One' });
+    first.suggestPreset({ projectId: 'p', investigationId: 'i', text: 'Two' });
+    first.rejectSuggestion('S2');
+    await first.dispose();
+
+    const second = new WorkspaceRegistry({ persistence });
+    expect(second.listSuggestions().map((s) => s.id)).toEqual(['S1']);
+    expect(() => second.suggestPreset({ projectId: 'p', investigationId: 'i', text: 'Two' })).toThrow(/rejected/);
+    expect(second.suggestPreset({ projectId: 'p', investigationId: 'i', text: 'Three' }).id).toBe('S3');
     await second.dispose();
   });
 });
