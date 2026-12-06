@@ -1931,7 +1931,8 @@ function CitedLinks({ graph, visibleIds }: { graph: HypothesisGraph; visibleIds:
       <ol className="ref-list">
         {links.map((link) => (
           <li key={link.url} className="cited-link">
-            <ReferenceCard reference={link} />
+            {/* Body links may name internal hosts, so only cited references ask the favicon service. */}
+            <ReferenceCard reference={link} favicon={link.fromReferences} />
             <span className="cited-link-nodes" role="group" aria-label={t.inspector.citedBy}>
               {link.nodeIds.map((id) => (
                 <NodeRefTag key={id} id={id} placement="left" />

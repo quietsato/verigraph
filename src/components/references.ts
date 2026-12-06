@@ -48,6 +48,8 @@ export interface CitedLink {
   url: string;
   title: string;
   nodeIds: string[];
+  /** Whether some node lists it in `references`; body-only links get no remote favicon. */
+  fromReferences: boolean;
 }
 
 /** Identity for merging: trailing slash and `#fragment` do not make a different page. */
@@ -91,7 +93,8 @@ export function collectCitedLinks(nodes: readonly GraphNode[]): CitedLink[] {
     const url = parseHttpUrl(raw);
     if (!url) return;
     const key = linkKey(url);
-    const entry = byKey.get(key) ?? { url: url.href, title: raw, nodeIds: [], titled: 0 };
+    const entry = byKey.get(key) ?? { url: url.href, title: raw, nodeIds: [], fromReferences: false, titled: 0 };
+    if (titled === 2) entry.fromReferences = true;
     if (titled > entry.titled && title.trim()) Object.assign(entry, { title: title.trim(), titled });
     if (!entry.nodeIds.includes(nodeId)) entry.nodeIds.push(nodeId);
     byKey.set(key, entry);

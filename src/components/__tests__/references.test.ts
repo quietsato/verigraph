@@ -54,8 +54,8 @@ describe('collectCitedLinks', () => {
       node('E2', { references: [{ title: 'Doc A', url: 'https://example.com/a' }] }),
     ]);
     expect(links).toEqual([
-      { url: 'https://example.com/a/#x', title: 'Doc A', nodeIds: ['E1', 'E2'] },
-      { url: 'https://other.test/p', title: 'https://other.test/p', nodeIds: ['E1'] },
+      { url: 'https://example.com/a/#x', title: 'Doc A', nodeIds: ['E1', 'E2'], fromReferences: true },
+      { url: 'https://other.test/p', title: 'https://other.test/p', nodeIds: ['E1'], fromReferences: false },
     ]);
   });
 
@@ -66,6 +66,6 @@ describe('collectCitedLinks', () => {
         detail: '![s](https://img.test/s.png)\n\n```\nhttps://code.test/\n```\n\n[m](mailto:x@y.z) https://a.test/x',
       }),
     ]);
-    expect(links).toEqual([{ url: 'https://a.test/x', title: 'https://a.test/x', nodeIds: ['E1'] }]);
+    expect(links).toEqual([{ url: 'https://a.test/x', title: 'https://a.test/x', nodeIds: ['E1'], fromReferences: false }]);
   });
 });
