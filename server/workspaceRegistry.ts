@@ -525,16 +525,6 @@ export class WorkspaceRegistry {
     return this.#eventLog.read(projectId, investigationId);
   }
 
-  /** Removes the investigation and disposes its broker (ending its SSE streams). */
-  deleteInvestigation(projectId: string, investigationId: string): void {
-    const entry = this.#requireEntry(projectId, investigationId);
-    this.#disposeEntry(entry);
-    this.#eventLog.remove(projectId, investigationId);
-    this.#investigations.get(projectId)!.delete(investigationId);
-    this.#touchProject(projectId);
-    this.#changed();
-  }
-
   /**
    * `demo / inc-4127` when present, otherwise the first investigation of the
    * first project that has one. When no investigation is left at all, the
@@ -1335,11 +1325,6 @@ export class WorkspaceRegistry {
   #touchProject(projectId: string): void {
     const project = this.#projects.get(projectId);
     if (project) this.#projects.set(projectId, { ...project, updatedAt: this.#now() });
-  }
-
-  #disposeEntry(entry: RuntimeEntry): void {
-    entry.unsubscribe();
-    entry.runtime.broker.dispose();
   }
 
   #changed(): void {

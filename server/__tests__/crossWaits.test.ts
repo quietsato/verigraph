@@ -82,19 +82,12 @@ describe('waits across investigations', () => {
     expect(waiter.store.getNode('S1')!.awaitingAgent).toBeDefined();
   });
 
-  it('ends a wait on an investigation when it is resolved or the target disappears', async () => {
+  it('ends a wait on an investigation when it is resolved', async () => {
     const { registry, projectId, target, waiter, wait } = setup();
     wait({ investigationId: target.meta.id });
     registry.updateInvestigation(projectId, target.meta.id, { status: 'resolved' });
     await settle();
     expect(waiter.store.getNode('S1')!.awaitingAgent?.ask).toContain('has settled');
-
-    const other = registry.createInvestigation(projectId, { title: 'other' });
-    waiter.agent.resolveAgent('S1');
-    wait({ investigationId: other.meta.id });
-    registry.deleteInvestigation(projectId, other.meta.id);
-    await settle();
-    expect(waiter.store.getNode('S1')!.awaitingAgent?.ask).toContain('no longer exists');
   });
 
   it('refuses waits that could never end', () => {
