@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { GraphEvent } from '../src/domain/events.ts';
 
@@ -15,13 +15,16 @@ import type { GraphEvent } from '../src/domain/events.ts';
  * Logging must never fail a graph write: an append error is logged and the
  * write goes on. A seq jump in the log means events were not logged, e.g.
  * those made before this log existed.
+ *
+ * Logs are never removed: an investigation id that has a log stays taken, so
+ * a new investigation never inherits an old one's history or links.
  */
 export interface EventLog {
   append(projectId: string, investigationId: string, event: GraphEvent): void;
   /** Logged events, oldest first; empty when there are none. */
   read(projectId: string, investigationId: string): GraphEvent[];
-  /** Drops one investigation's log, or the whole project's when `investigationId` is omitted. */
-  remove(projectId: string, investigationId?: string): void;
+  /** Whether anything was ever logged under this id. */
+  has(projectId: string, investigationId: string): boolean;
 }
 
 export interface FileEventLogOptions {
@@ -78,13 +81,8 @@ export class FileEventLog implements EventLog {
     return events;
   }
 
-  remove(projectId: string, investigationId?: string): void {
-    const target = investigationId === undefined ? path.join(this.#dir, projectId) : this.#file(projectId, investigationId);
-    try {
-      rmSync(target, { recursive: true, force: true });
-    } catch (error) {
-      this.#log(`could not remove event log ${target}: ${errorMessage(error)}`);
-    }
+  has(projectId: string, investigationId: string): boolean {
+    return existsSync(this.#file(projectId, investigationId));
   }
 }
 
@@ -103,11 +101,7 @@ export class MemoryEventLog implements EventLog {
     return structuredClone(this.#logs.get(`${projectId}/${investigationId}`) ?? []);
   }
 
-  remove(projectId: string, investigationId?: string): void {
-    for (const key of [...this.#logs.keys()]) {
-      if (investigationId === undefined ? key.startsWith(`${projectId}/`) : key === `${projectId}/${investigationId}`) {
-        this.#logs.delete(key);
-      }
-    }
+  has(projectId: string, investigationId: string): boolean {
+    return this.#logs.has(`${projectId}/${investigationId}`);
   }
 }

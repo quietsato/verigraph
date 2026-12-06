@@ -430,9 +430,9 @@ export class WorkspaceRegistry {
     let id: string;
     if (input.id !== undefined) {
       id = requireId(input.id, 'investigation id');
-      if (siblings.has(id)) throw new WorkspaceError('CONFLICT', `Investigation ${projectId}/${id} already exists`);
+      if (this.#investigationIdTaken(projectId, id)) throw new WorkspaceError('CONFLICT', `Investigation ${projectId}/${id} already exists or existed`);
     } else {
-      id = uniqueId(slugifyId(title, 'inv'), (candidate) => siblings.has(candidate));
+      id = uniqueId(slugifyId(title, 'inv'), (candidate) => this.#investigationIdTaken(projectId, candidate));
     }
     const now = this.#now();
     const meta: InvestigationMeta = { id, projectId, title, status: 'active', createdAt: now, updatedAt: now };
@@ -1164,9 +1164,6 @@ export class WorkspaceRegistry {
       store = new GraphStore(restore ? { restoredGraph: restore.graph, initialSeq: restore.seq } : {});
       agent = new InvestigationAgent(store);
     }
-    // A new investigation starts at seq 0, so a log left under its id (e.g. by
-    // a state file that was set aside) belongs to something else.
-    if (!restore) this.#eventLog.remove(meta.projectId, meta.id);
     const runtime: InvestigationRuntime = {
       meta,
       store,
@@ -1240,11 +1237,17 @@ export class WorkspaceRegistry {
     return (
       this.getInvestigation(DEFAULT_PROJECT_ID, DEFAULT_INVESTIGATION_ID) ??
       this.createInvestigation(DEFAULT_PROJECT_ID, {
-        id: DEFAULT_INVESTIGATION_ID,
+        // The default id is taken when a state file was set aside but its logs were kept.
+        id: uniqueId(DEFAULT_INVESTIGATION_ID, (candidate) => this.#investigationIdTaken(DEFAULT_PROJECT_ID, candidate)),
         title: DEFAULT_INVESTIGATION_TITLE,
         seedDemo: true,
       })
     );
+  }
+
+  /** Live, or once logged: a reused id would inherit the old log and the links to it. */
+  #investigationIdTaken(projectId: string, id: string): boolean {
+    return this.#investigations.get(projectId)?.has(id) === true || this.#eventLog.has(projectId, id);
   }
 
   #resolveDefault(): InvestigationRuntime | undefined {
