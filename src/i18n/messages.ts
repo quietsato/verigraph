@@ -408,6 +408,10 @@ export interface Messages {
     evidenceDetails: string;
     /** Bottom section of the node inspector: neighbours grouped by relation and direction. */
     relatedNodes: string;
+    /** Order of the related node chips; the button shows the current one. */
+    relatedSort: { id: string; updated: string };
+    /** Tooltip of the order button, keyed by the order a click switches to. */
+    relatedSortSwitch: { id: string; updated: string };
     /** Group heading per relation, seen from the selected node: `in` for incoming edges, `out` for outgoing. */
     relatedGroup: { in: Record<EdgeRelation, string>; out: Record<EdgeRelation, string> };
     /** Toggle that expands the node-kind and status counts under the overview stats strip. */
@@ -1071,6 +1075,8 @@ const en: Messages = {
     },
     evidenceDetails: 'Verification evidence',
     relatedNodes: 'Related nodes',
+    relatedSort: { id: 'ID', updated: 'Updated' },
+    relatedSortSwitch: { id: 'Sort by ID', updated: 'Sort by last updated' },
     relatedGroup: {
       in: {
         supports: 'Supported by',
@@ -1723,6 +1729,8 @@ const ja: Messages = {
     },
     evidenceDetails: '検証エビデンス',
     relatedNodes: '関連ノード',
+    relatedSort: { id: 'ID 順', updated: '更新順' },
+    relatedSortSwitch: { id: 'ID 順に並べ替える', updated: '更新順に並べ替える' },
     relatedGroup: {
       in: {
         supports: '支持元',

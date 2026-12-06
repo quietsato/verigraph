@@ -407,6 +407,21 @@ export function saveWorkspaceSort(
   return write(WORKSPACE_SORT_KEY, order, storage);
 }
 
+// ── Related nodes order in the node inspector ────────────────────────────
+
+/** `id`: numeric node id order. `updated`: the most recently updated neighbour first. */
+export type RelatedNodeSort = 'id' | 'updated';
+
+export const RELATED_NODE_SORT_KEY = 'verigraph.relatedNodeSort';
+
+export function loadRelatedNodeSort(storage: PrefsStorage | undefined = getDefaultStorage()): RelatedNodeSort {
+  return read(RELATED_NODE_SORT_KEY, storage) === 'updated' ? 'updated' : 'id';
+}
+
+export function saveRelatedNodeSort(order: RelatedNodeSort, storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
+  return write(RELATED_NODE_SORT_KEY, order, storage);
+}
+
 // ── Workspace sidebar grouping ───────────────────────────────────────────
 
 export const WORKSPACE_GROUP_BY_PROJECT_KEY = 'verigraph.workspaceGroupByProject';
