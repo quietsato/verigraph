@@ -28,6 +28,7 @@ import {
   str,
   toJsonSchema,
 } from './graphOperations.ts';
+import { SEARCH_DEFAULT_LIMIT, SEARCH_MAX_LIMIT } from '../src/graph/search.ts';
 import { HttpError, decodeHeaderText, readBodyText, readHeader, sendJson } from './http.ts';
 import { WorkspaceError, type InvestigationRuntime, type WorkspaceRegistry } from './workspaceRegistry.ts';
 
@@ -131,8 +132,14 @@ const WORKSPACE_TOOLS = [
   },
   {
     name: 'verigraph_list_investigations',
-    description: 'List investigations in one project, or all if projectId omitted.',
-    schema: objectSchema({ projectId: idText('Project id; omit for all.') }),
+    description:
+      'List investigations (all, or one via projectId). With query, search their titles, nodes, and memos and return ' +
+      'matches with snippets (all words must match; "..." matches a phrase).',
+    schema: objectSchema({
+      projectId: idText('Project id; omit for all.'),
+      query: idText('Search terms (e.g. error text); use before starting a new investigation.'),
+      limit: z.number().int().min(1).max(SEARCH_MAX_LIMIT).describe(`Max results when query is set (default ${SEARCH_DEFAULT_LIMIT}).`),
+    }),
     annotations: { readOnlyHint: true, destructiveHint: false },
   },
   {
@@ -334,6 +341,9 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
         return { ...registry.listProjects() };
       case 'verigraph_list_investigations': {
         const projectId = args.projectId as string | undefined;
+        if (args.query !== undefined) {
+          return { ...registry.search(args.query as string, { ...(projectId !== undefined ? { projectId } : {}), ...(args.limit !== undefined ? { limit: args.limit as number } : {}) }) };
+        }
         if (projectId === undefined) return { projects: registry.listProjects().projects };
         const investigations = registry.listInvestigations(projectId);
         return { project: registry.getProject(projectId), investigations };

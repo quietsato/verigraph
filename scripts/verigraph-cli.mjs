@@ -12,6 +12,10 @@ Workspace commands:
   projects                              List projects and their investigations
   create-project --name N [--id checkout] [--description ..]
   investigations [--project P]          List investigations of a project (all projects if omitted)
+  search <query> [--project P] [--limit 20]
+                                        Search titles, nodes, and memos across investigations
+                                        (demo excluded). All words must match; quote a phrase
+                                        as '"connection pool"'. Archived results appear last.
   create-investigation --title T --project P [--id inc-42]
 
 Graph commands (target the investigation given by --project and --investigation,
@@ -136,6 +140,7 @@ Examples:
   verigraph-cli link --from H1 --to C1
   verigraph-cli add-next-action --title "Ship fix PR: move capture retry outside the transaction" \\
     --from "C1:fix PR" --summary "Implements C1: ..."
+  verigraph-cli search '"connection pool"' --limit 5
   verigraph-cli create-project --name "Checkout" --id checkout
   verigraph-cli create-investigation --project checkout --title "p99 regression" --id inc-42
   verigraph-cli --project checkout --investigation inc-42 --actor claude-db add-symptom --title "p99 4s"
@@ -151,6 +156,19 @@ const COMMANDS = {
     flags: [],
     method: 'GET',
     path: (_b, t) => (t.project ? `/api/projects/${encodeURIComponent(t.project)}/investigations` : '/api/projects'),
+  },
+  search: {
+    api: 'workspace',
+    flags: ['limit'],
+    method: 'GET',
+    positional: 'query',
+    path: (b, t, [query]) => {
+      if (!query?.trim()) throw new UsageError('search needs a query');
+      const params = new URLSearchParams({ q: query });
+      if (t.project) params.set('projectId', t.project);
+      if (b.limit !== undefined) params.set('limit', String(b.limit));
+      return `/api/search?${params}`;
+    },
   },
   'create-investigation': {
     api: 'workspace',
@@ -619,7 +637,7 @@ async function main() {
   const path = upload
     ? `${spec.path()}${upload.alt ? `?alt=${encodeURIComponent(upload.alt)}` : ''}`
     : spec.api === 'workspace'
-      ? spec.path(body, target)
+      ? spec.path(body, target, positionals)
       : `${graphBase(target)}${spec.path(body, target)}`;
   const bases = baseUrls(flags);
   const hasBody = spec.method === 'POST' || spec.method === 'PATCH';

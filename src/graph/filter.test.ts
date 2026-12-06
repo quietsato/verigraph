@@ -68,6 +68,11 @@ describe('applyFilter', () => {
     expect(ids).toEqual(['E1', 'H4']);
     expect(applyFilter(sampleGraph, { ...filter, search: 'h3' }).nodes.map((n) => n.id)).toContain('H3');
   });
+
+  it('normalizes full-width text like the search across investigations', () => {
+    const filter = { ...createDefaultFilter(), search: 'ｐｇ＿ｓｔａｔ＿ａｃｔｉｖｉｔｙ' };
+    expect(applyFilter(sampleGraph, filter).nodes.map((n) => n.id).sort()).toEqual(['E1', 'H4']);
+  });
 });
 
 describe('computeStats', () => {

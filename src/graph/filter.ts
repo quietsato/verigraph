@@ -9,6 +9,7 @@ import {
 } from '../domain/types.ts';
 import type { ActorMeta } from '../domain/workspace.ts';
 import { flowEndpoints } from './direction.ts';
+import { matchesSearchTerms, normalizeSearchText } from './search.ts';
 
 export interface GraphFilter {
   statuses: Record<HypothesisStatus, boolean>;
@@ -100,11 +101,10 @@ export function clearActiveFilter(filter: GraphFilter, active: ActiveFilter): Gr
  */
 export type SearchTextProvider = (node: GraphNode) => readonly string[];
 
+/** Normalized like the search across investigations, but the whole input is one phrase, as the canvas filter always took it. */
 export function matchesSearch(node: GraphNode, search: string, extraText?: SearchTextProvider): boolean {
-  const needle = search.trim().toLowerCase();
-  if (!needle) return true;
-  const fields = [node.id, node.title, node.summary, node.detail, ...(extraText?.(node) ?? [])];
-  return fields.some((field) => field !== undefined && field.toLowerCase().includes(needle));
+  const needle = normalizeSearchText(search.trim());
+  return matchesSearchTerms([node.id, node.title, node.summary, node.detail, ...(extraText?.(node) ?? [])], needle ? [needle] : []);
 }
 
 export function isNodeVisible(node: GraphNode, filter: GraphFilter, extraText?: SearchTextProvider): boolean {
