@@ -537,8 +537,8 @@ export class WorkspaceRegistry {
 
   /**
    * `demo / inc-4127` when present, otherwise the first investigation of the
-   * first project that has one. When no investigation is left at all, the
-   * demo investigation is seeded again so callers always get a target.
+   * first project that has one. When no project has an investigation yet,
+   * the demo investigation is seeded so callers always get a target.
    */
   getDefaultInvestigation(): InvestigationRuntime {
     const existing = this.#resolveDefault();
@@ -712,6 +712,12 @@ export class WorkspaceRegistry {
       .sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt));
   }
 
+  /** The assignee's herdr agent, while herdr lists it. */
+  assigneeAgent(projectId: string, investigationId: string): HerdrAgent | undefined {
+    const assignee = this.#requireEntry(projectId, investigationId).runtime.meta.assignee;
+    return assignee ? this.#herdrAgents.get(assignee.conversationId) : undefined;
+  }
+
   /**
    * herdr agents whose turn it is on the investigation, one per conversation,
    * with the latest time the turn went to each and when it last called
@@ -722,12 +728,6 @@ export class WorkspaceRegistry {
    * agent is rightly waiting on its answer, but a memo is about something
    * else. Empty when no agent is running in herdr.
    */
-  /** The assignee's herdr agent, while herdr lists it. */
-  assigneeAgent(projectId: string, investigationId: string): HerdrAgent | undefined {
-    const assignee = this.#requireEntry(projectId, investigationId).runtime.meta.assignee;
-    return assignee ? this.#herdrAgents.get(assignee.conversationId) : undefined;
-  }
-
   agentTurns(projectId: string, investigationId: string): AgentTurn[] {
     const runtime = this.#requireEntry(projectId, investigationId).runtime;
     const graph = runtime.store.getGraph();

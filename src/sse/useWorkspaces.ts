@@ -28,7 +28,7 @@ import {
  * by MCP / CLI agents appear without a reload.
  *
  * The selected investigation is mirrored into `?project=&investigation=`.
- * When those params are absent or name a deleted investigation, the
+ * When those params are absent or name an investigation that does not exist, the
  * server's default target is shown instead.
  */
 
@@ -128,7 +128,7 @@ export function useWorkspaces(): WorkspacesResult {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  // Mirror the shown investigation into the URL, replacing params that named a deleted one.
+  // Mirror the shown investigation into the URL, replacing params that named one that does not exist.
   useEffect(() => {
     if (!target) return;
     if (sameTarget(readUrlTarget(), target)) return;

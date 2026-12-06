@@ -298,23 +298,10 @@ export interface UpdateProjectRequest {
   archived?: boolean;
 }
 
-export interface ProjectResponse {
-  project: ProjectMeta;
-}
-
-export interface DeleteProjectResponse {
-  projectId: string;
-}
-
 /** Body of `GET workspacePaths.history(...)`. */
 export interface HistoryResponse {
   /** Oldest first. A seq jump marks events that were never logged. */
   events: GraphEvent[];
-}
-
-export interface ListInvestigationsResponse {
-  project: ProjectMeta;
-  investigations: InvestigationSummary[];
 }
 
 export interface CreateInvestigationRequest {
@@ -335,11 +322,6 @@ export interface UpdateInvestigationRequest {
 
 export interface InvestigationResponse {
   investigation: InvestigationSummary;
-}
-
-export interface DeleteInvestigationResponse {
-  projectId: string;
-  investigationId: string;
 }
 
 /** Body of every non-2xx response from the workspace and graph APIs. */

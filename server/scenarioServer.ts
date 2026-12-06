@@ -349,18 +349,6 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
 
   const pause = (runtime: InvestigationRuntime): void => stopTimer(keyOf(runtime));
 
-  /** Stops timers of investigations that no longer exist (or were replaced). */
-  const pruneTimers = (): void => {
-    for (const key of [...timers.keys()]) {
-      const [projectId, investigationId] = key.split('/') as [string, string];
-      if (!registry.getInvestigation(projectId, investigationId)?.scenarioController) stopTimer(key);
-    }
-    for (const key of [...intervals.keys()]) {
-      const [projectId, investigationId] = key.split('/') as [string, string];
-      if (!registry.getInvestigation(projectId, investigationId)) intervals.delete(key);
-    }
-  };
-
   const start = (runtime: InvestigationRuntime, request: StartRequest): void => {
     const controller = requireController(runtime);
     const key = keyOf(runtime);
@@ -371,11 +359,6 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     }
     if (timers.has(key)) return;
     const timer = setInterval(() => {
-      // The investigation may have been deleted (or replaced under the same id).
-      if (registry.getInvestigation(runtime.meta.projectId, runtime.meta.id) !== runtime) {
-        stopTimer(key);
-        return;
-      }
       try {
         controller.step();
       } catch (error) {
@@ -536,7 +519,6 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     herdr?.start();
     if (!unsubscribeWorkspace) {
       unsubscribeWorkspace = registry.subscribeWorkspaceChanges((snapshot) => {
-        pruneTimers();
         broadcastWorkspace(snapshot);
       });
     }
