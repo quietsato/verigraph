@@ -721,6 +721,15 @@ body.is-resizing-panel .ws-sidebar {
   min-width: 0;
 }
 
+.ws-inv-agent-model {
+  flex-shrink: 0;
+  /* An id modelLabel does not shorten is cut rather than pushing the agent's name out. */
+  max-width: 12em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .ws-tree-inv-title {
   overflow: hidden;
   text-overflow: ellipsis;

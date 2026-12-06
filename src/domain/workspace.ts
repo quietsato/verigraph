@@ -145,6 +145,8 @@ export interface AgentUsage {
   contextPercent?: number;
   /** Input, cache and output tokens of its session so far. */
   tokens?: number;
+  /** The model id of its latest answer, such as `claude-opus-5-5`. */
+  model?: string;
 }
 
 /** Idle and done agents wait for input; a working one reads the graph on its own, a blocked one is in a dialog. */
