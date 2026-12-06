@@ -12,6 +12,7 @@ import {
 import {
   Archive,
   ArchiveRestore,
+  BellRing,
   Check,
   ChevronRight,
   CircleCheck,
@@ -26,9 +27,9 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import type { InvestigationStatus, InvestigationSummary, ProjectSummary } from '../domain/workspace.ts';
+import { canPoke, type HerdrAgentStatus, type InvestigationStatus, type InvestigationSummary, type PokeResult, type ProjectSummary } from '../domain/workspace.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
-import { CopyIdsMenuItems, openMenuAt } from './CopyIdsMenu.tsx';
+import { CopyIdsMenuItems, openMenuAt, showToast } from './CopyIdsMenu.tsx';
 import { formatRelativeTime } from '../i18n/relativeTime.ts';
 import {
   loadPinnedInvestigations,
@@ -52,6 +53,8 @@ import { WaitPill, useMinuteClock } from './WaitPill.tsx';
 import { InlineRenameForm } from './InlineRenameForm.tsx';
 import { PanelResizeHandle } from './PanelResizeHandle.tsx';
 import type { WorkspacesResult } from '../sse/useWorkspaces.ts';
+import { postJson } from '../sse/http.ts';
+import { workspacePaths } from '../sse/protocol.ts';
 import { InvestigationStatusIcon } from './InvestigationStatusIcon.tsx';
 
 export const WORKSPACE_SIDEBAR_ID = 'workspace-sidebar';
@@ -784,6 +787,15 @@ function InvestigationNode({
   const resolved = investigation.status === 'resolved';
   const toggleLabel = t.workspace.changeStatus(t.workspace.status[resolved ? 'active' : 'resolved']);
   const archiveLabel = archived ? t.workspace.unarchive : t.workspace.archive;
+  // herdr reports an idle agent whose turn it is: the server can tell it to read the graph.
+  const pokeable = investigation.turnAgents?.some(canPoke) ?? false;
+  const poke = () => {
+    postJson<PokeResult>(workspacePaths.poke(investigation.projectId, investigation.id))
+      .then((r) =>
+        showToast(t.herdr.poked(r.sent.length, r.skipped.map((s) => t.herdr.status[s.reason as HerdrAgentStatus] ?? s.reason))),
+      )
+      .catch((error: unknown) => showToast(error instanceof Error ? error.message : String(error)));
+  };
   const updatedRelative = formatRelativeTime(investigation.updatedAt, locale);
   const updatedWhileArchived =
     archived && investigation.updatedWhileArchivedAt
@@ -894,6 +906,12 @@ function InvestigationNode({
           <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(onTogglePin)}>
             {pinned ? <PinOff className="icon-xs" aria-hidden /> : <Pin className="icon-xs" aria-hidden />}
             {pinned ? t.workspace.unpinInvestigation : t.workspace.pinInvestigation}
+          </button>
+        )}
+        {pokeable && (
+          <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(poke)}>
+            <BellRing className="icon-xs" aria-hidden />
+            {t.herdr.poke}
           </button>
         )}
         <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(() => setRenaming(true))}>

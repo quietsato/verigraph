@@ -211,6 +211,10 @@ export interface Messages {
     /** The agent sits idle while answers or requests wait for it. */
     stalled: string;
     unnamed: string;
+    /** Menu item that tells the idle agents whose turn it is to read the graph. */
+    poke: string;
+    /** Toast after a poke: how many agents were told, and why the others were not. */
+    poked: (sent: number, skipped: readonly string[]) => string;
   };
   stream: {
     toolbar: string;
@@ -753,6 +757,9 @@ const en: Messages = {
     badge: (status, n) => (n > 1 ? `Agent: ${status} (${n} agents)` : `Agent: ${status}`),
     stalled: 'Not picked up: the agent is idle while it has answers to read',
     unnamed: 'Unnamed agent',
+    poke: 'Nudge the agent',
+    poked: (sent, skipped) =>
+      [sent > 0 ? `Told ${sent} agent${sent > 1 ? 's' : ''} to read the graph` : 'No agent was told', ...skipped].join(' · '),
   },
   stream: {
     toolbar: 'Stream and playback',
@@ -1299,6 +1306,8 @@ const ja: Messages = {
     badge: (status, n) => (n > 1 ? `エージェント: ${status} (${n} 件)` : `エージェント: ${status}`),
     stalled: '拾われていない: 読むべき回答があるのにエージェントが止まっている',
     unnamed: '名前のないエージェント',
+    poke: 'エージェントをつつく',
+    poked: (sent, skipped) => [sent > 0 ? `${sent} 件のエージェントに知らせました` : 'どのエージェントにも知らせていません', ...skipped].join(' · '),
   },
   stream: {
     toolbar: 'ストリームと再生操作',

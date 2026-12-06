@@ -33,6 +33,7 @@ import { CLAUDE_TOOL_USE_PATH, createClaudeToolUseHandler, createClaudeToolUses 
 import { MCP_PATH, createMcpHandler, sendMcpForbidden, type McpHandler } from './mcpHandler.ts';
 import type { EventLog } from './eventLog.ts';
 import type { AgentsListener, HerdrWatcher } from './herdrAgents.ts';
+import { createHerdrPoker, type HerdrPokerOptions } from './herdrPoke.ts';
 import type { WorkspacePersistence } from './persistence.ts';
 import { SSE_HEADERS, type SseBroker, type SseBrokerOptions } from './sseBroker.ts';
 import { WorkspaceRegistry, type InvestigationRuntime } from './workspaceRegistry.ts';
@@ -78,6 +79,12 @@ export interface ScenarioServerOptions {
    * workspace stream. Absent by default, so tests never run `herdr`.
    */
   watchHerdr?: (onAgents: AgentsListener) => HerdrWatcher;
+  /**
+   * Lets the UI tell an idle herdr agent that an investigation waits on it.
+   * Absent: no poke route. With `autoAfterMs` the server also tells it on its
+   * own, and keeps reading herdr's agents while no browser is open.
+   */
+  herdrPoke?: Omit<HerdrPokerOptions, 'registry' | 'log'>;
   log?: (message: string) => void;
 }
 
@@ -187,7 +194,8 @@ type WorkspaceRouteName =
   | 'events'
   | 'history'
   | 'graph'
-  | 'scenario';
+  | 'scenario'
+  | 'poke';
 
 const ID = '([^/]+)';
 const WORKSPACE_ROUTES: Array<{ name: WorkspaceRouteName; pattern: RegExp }> = [
@@ -199,6 +207,7 @@ const WORKSPACE_ROUTES: Array<{ name: WorkspaceRouteName; pattern: RegExp }> = [
   { name: 'history', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/history$`) },
   { name: 'graph', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/graph(/.*)?$`) },
   { name: 'scenario', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/scenario/([^/]+)$`) },
+  { name: 'poke', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/poke$`) },
 ];
 
 const isWorkspacePath = (pathname: string): boolean =>
@@ -362,7 +371,14 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   // ── Workspace meta stream ─────────────────────────────────────────────
 
   const workspaceClients = new Set<ServerResponse>();
-  const herdr = options.watchHerdr?.((agents) => registry.setHerdrAgents(agents));
+  const poker = options.herdrPoke ? createHerdrPoker({ ...options.herdrPoke, registry, log }) : undefined;
+  const autoPoke = poker !== undefined && options.herdrPoke?.autoAfterMs !== undefined;
+  const herdr = options.watchHerdr?.((agents) => {
+    registry.setHerdrAgents(agents);
+    void poker?.auto();
+  });
+  // Sending on its own needs herdr's agents even while no browser is open.
+  if (autoPoke) herdr?.start();
   let workspaceHeartbeat: ReturnType<typeof setInterval> | null = null;
   let unsubscribeWorkspace: (() => void) | null = null;
   let disposed = false;
@@ -371,7 +387,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     `event: ${WORKSPACE_SSE_EVENT}\ndata: ${JSON.stringify(snapshot)}\n\n`;
 
   const stopWorkspaceFeed = (): void => {
-    herdr?.stop();
+    if (!autoPoke) herdr?.stop();
     if (workspaceHeartbeat) clearInterval(workspaceHeartbeat);
     workspaceHeartbeat = null;
     unsubscribeWorkspace?.();
@@ -517,6 +533,12 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
           }
           if (method !== SCENARIO_ACTIONS[action]) return methodNotAllowed(res, req, [SCENARIO_ACTIONS[action]]);
           return sendJson(res, 200, await runScenarioAction(requireRuntime(projectId, investigationId), action, req));
+        }
+        case 'poke': {
+          if (!poker) return sendApiError(res, 404, 'NOT_FOUND', 'Telling agents through herdr is not enabled');
+          if (method !== 'POST') return methodNotAllowed(res, req, ['POST']);
+          requireRuntime(projectId, investigationId);
+          return sendJson(res, 200, await poker.poke(projectId, investigationId));
         }
       }
     } catch (error) {
@@ -721,6 +743,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
       disposed = true;
       for (const key of [...timers.keys()]) stopTimer(key);
       stopWorkspaceFeed();
+      herdr?.stop();
       for (const client of workspaceClients) client.end();
       workspaceClients.clear();
       await registry.dispose();
