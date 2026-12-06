@@ -141,6 +141,26 @@ export interface UsageInfo {
   sevenDay?: UsageWindow;
 }
 
+// ── Model judge ──────────────────────────────────────────────────────────
+
+/**
+ * `GET` which judge picks the model when the launch form says auto; `PUT`
+ * `{ judge }` changes it for the next judgment. Only a request from this
+ * machine may change it. Absent on a server without a judge.
+ */
+export const MODEL_JUDGE_API_PATH = '/api/model-judge';
+
+export type ModelJudge = 'haiku' | 'jev';
+
+export interface ModelJudgeInfo {
+  /** The saved choice; with `jev` but no key the server judges with Haiku. */
+  judge: ModelJudge;
+  /** The server has TYPESAFE_API_KEY. The key itself is never sent. */
+  jevAvailable: boolean;
+  /** The request came from this machine. */
+  canEdit: boolean;
+}
+
 /** What the launch dialog starts from: the herdr servers sending is on for, and the project's last repository. */
 export interface LaunchAgentInfo {
   targets: HerdrTarget[];

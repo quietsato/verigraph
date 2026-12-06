@@ -15,6 +15,8 @@ import {
   NETWORK_API_PATH,
   USAGE_API_PATH,
   type UsageInfo,
+  MODEL_JUDGE_API_PATH,
+  type ModelJudgeInfo,
   PRESETS_API_PATH,
   PRESET_SUGGESTIONS_API_PATH,
   PRESET_REVIEWS_API_PATH,
@@ -133,6 +135,8 @@ export interface ScenarioServerOptions {
   launchAgent?: LaunchAgent;
   /** Suggests the model for the launch form's "auto" choice from the investigation's objectives. Absent: always Sonnet. */
   suggestModel?: SuggestModel;
+  /** TypeSafe's Jev, used instead of `suggestModel` while the settings choose it. Absent without an API key. */
+  jevSuggestModel?: SuggestModel;
   /**
    * Lets the UI read the assignee's terminal through herdr, behind a password.
    * Absent: the route answers 404 AGENT_SCREEN_DISABLED.
@@ -755,8 +759,10 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
           : runtime.meta.title;
         let suggestion: LaunchModelSuggestion;
         try {
-          if (!options.suggestModel) throw new Error('No judge');
-          suggestion = await options.suggestModel(request, new URL(req.url ?? '/', 'http://localhost').searchParams.get('locale') === 'en' ? 'en' : 'ja');
+          // Read on every judgment, so a change in the settings applies to the next one.
+          const judge = registry.getModelJudge() === 'jev' && options.jevSuggestModel ? options.jevSuggestModel : options.suggestModel;
+          if (!judge) throw new Error('No judge');
+          suggestion = await judge(request, new URL(req.url ?? '/', 'http://localhost').searchParams.get('locale') === 'en' ? 'en' : 'ja');
         } catch (error) {
           log(`Model suggestion failed: ${errorMessage(error)}`);
           suggestion = { model: 'sonnet', fallback: true };
@@ -852,6 +858,23 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     }
     const enabled = usageEnabled(dir);
     const info: UsageInfo = { enabled, canEdit, ...(enabled ? readUsageLimits(dir) : {}) };
+    return sendJson(res, 200, info);
+  };
+
+  /** Jev sends the objectives to TypeSafe, so only this machine may turn it on. */
+  const handleModelJudge = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const method = req.method ?? 'GET';
+    if (method !== 'GET' && method !== 'PUT') return methodNotAllowed(res, req, ['GET', 'PUT']);
+    const canEdit = isLoopbackRequest(req);
+    const jevAvailable = options.jevSuggestModel !== undefined;
+    if (method === 'PUT') {
+      if (!canEdit) return sendApiError(res, 403, 'FORBIDDEN', 'The model judge can only be changed on the machine the server runs on');
+      const body = await readJsonBody(req);
+      if (body.judge !== 'haiku' && body.judge !== 'jev') return sendApiError(res, 400, 'INVALID_INPUT', "body.judge must be 'haiku' or 'jev'");
+      if (body.judge === 'jev' && !jevAvailable) return sendApiError(res, 409, 'JEV_UNAVAILABLE', 'Start the server with TYPESAFE_API_KEY to judge with Jev');
+      registry.setModelJudge(body.judge);
+    }
+    const info: ModelJudgeInfo = { judge: registry.getModelJudge(), jevAvailable, canEdit };
     return sendJson(res, 200, info);
   };
 
@@ -1108,6 +1131,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
       const dir = options.usageDir;
       return (req, res) => handleUsage(req, res, dir);
     }
+    if (pathname === MODEL_JUDGE_API_PATH && options.suggestModel) return handleModelJudge;
     if (pathname === GITHUB_LINK_STATUS_PATH) return handleGithubLinkStatus;
     if (pathname === PRESETS_API_PATH) return (req, res) => handlePresets(req, res, undefined);
     const preset = PRESET_PATH.exec(pathname);

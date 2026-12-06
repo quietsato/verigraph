@@ -23,6 +23,7 @@ import { StatusBadge } from './DagNode.tsx';
 import { FontFamilyPicker } from './FontFamilyPicker.tsx';
 import { useInputMode } from './InputModeContext.tsx';
 import { HerdrSettingsSection } from './HerdrSettingsSection.tsx';
+import { ModelJudgeSettingsSection } from './ModelJudgeSettingsSection.tsx';
 import { UsageSettingsSection } from './UsageSettingsSection.tsx';
 import { isImeKey } from './keys.ts';
 
@@ -260,6 +261,7 @@ export function SettingsModal({
 
         <HerdrSettingsSection />
         <UsageSettingsSection />
+        <ModelJudgeSettingsSection />
       </div>
     </div>,
     document.body,

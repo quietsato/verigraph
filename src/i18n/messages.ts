@@ -275,6 +275,20 @@ export interface Messages {
       readOnly: string;
       saveFailed: string;
     };
+    /** What picks the model when the launch form says auto. */
+    modelJudge: {
+      section: string;
+      description: string;
+      label: string;
+      judges: Record<'haiku' | 'jev', string>;
+      /** Always shown: choosing Jev sends text off this machine. */
+      external: string;
+      noKey: string;
+      /** Jev is saved but the server has no key, so it judges with Haiku. */
+      fallback: string;
+      readOnly: string;
+      saveFailed: string;
+    };
   };
   /** Auto-follow of the most recently updated node, shared by the canvas toggle and the settings. */
   follow: {
@@ -1148,6 +1162,17 @@ const en: Messages = {
       readOnly: 'This setting can only be changed from a browser on the machine running the server.',
       saveFailed: 'Could not save the usage limits setting',
     },
+    modelJudge: {
+      section: 'Auto model selection',
+      description: 'Switches how the model is chosen when the agent launch form is set to Auto. Changes apply from the next selection.',
+      label: 'Method',
+      judges: { haiku: 'Haiku', jev: 'Jev' },
+      external: "Using Jev sends the text of the investigation's objectives to the external service TypeSafe.",
+      noKey: 'To use Jev, set the TYPESAFE_API_KEY environment variable and restart the server.',
+      fallback: 'Jev is selected, but the TYPESAFE_API_KEY environment variable is not set on the server, so Haiku is choosing the model for now.',
+      readOnly: 'This setting can only be changed from a browser on the machine running the server.',
+      saveFailed: 'Could not save the auto model selection setting',
+    },
   },
   follow: {
     ariaLabel: 'Auto-follow the latest updated node',
@@ -1987,6 +2012,17 @@ const ja: Messages = {
       waiting: 'まだ値が届いていません。Claude Code のセッションが一度応答すると、ヘッダーに表示されます。届かないときは、README のとおりステータスラインに行を足してください。',
       readOnly: 'この設定は、サーバーが動いているマシンのブラウザからだけ変えられます。',
       saveFailed: '利用枠の表示設定を保存できませんでした',
+    },
+    modelJudge: {
+      section: 'モデルの自動判定',
+      description: 'エージェントの起動フォームでモデルを「自動」にしたとき、モデルを選ぶ仕組みを切り替えます。変更は次の判定から反映されます。',
+      label: '判定方法',
+      judges: { haiku: 'Haiku', jev: 'Jev' },
+      external: 'Jev を使うと、調査の目的の文章を外部サービスの TypeSafe に送って判定します。',
+      noKey: 'Jev を使うには、環境変数 TYPESAFE_API_KEY を設定してサーバーを再起動してください。',
+      fallback: 'Jev が選択されていますが、サーバーに環境変数 TYPESAFE_API_KEY が設定されていないため、現在は Haiku で判定しています。',
+      readOnly: 'この設定は、サーバーが動いているマシンのブラウザからのみ変更できます。',
+      saveFailed: 'モデルの自動判定の設定を保存できませんでした',
     },
   },
   follow: {

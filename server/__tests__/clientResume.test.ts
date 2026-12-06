@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GraphNode } from '../../src/domain/types.ts';
 import { HUMAN_ACTOR, type HerdrAgent, type HerdrTarget, type WorkspaceSnapshot } from '../../src/domain/workspace.ts';
-import { HERDR_API_PATH, WORKSPACE_API_PATHS, WORKSPACE_SSE_EVENT } from '../../src/sse/protocol.ts';
+import { HERDR_API_PATH, MODEL_JUDGE_API_PATH, WORKSPACE_API_PATHS, WORKSPACE_SSE_EVENT } from '../../src/sse/protocol.ts';
 import type { AgentsListener } from '../herdrAgents.ts';
 import { createScenarioServer, type ScenarioServerOptions } from '../scenarioServer.ts';
 import { agentLogin, connectSse, listen, waitUntil } from './sseTestClient.ts';
@@ -312,6 +312,42 @@ describe('herdr agents behind active sessions', () => {
 
     suggestModel.mockRejectedValueOnce(new Error('claude is not installed'));
     expect(await (await fetch(`${url}/model`)).json()).toEqual({ model: 'sonnet', fallback: true });
+  });
+
+  it('switches the judge to Jev from the settings for the next judgment, only with a key and only from this machine', async () => {
+    const local: HerdrTarget = { id: 'session:default', kind: 'session', label: 'default', available: true };
+    const launchAgent = vi.fn(async () => ({ conversationId: 'cc-new', name: 'inc-4127', paneId: 'w2:p1', blocked: false }));
+    const suggestModel = vi.fn(async () => ({ model: 'sonnet' as const, reason: 'Haiku' }));
+    const jevSuggestModel = vi.fn(async () => ({ model: 'opus' as const, reason: 'Jev' }));
+    const { baseUrl, runtime } = await setup({ herdrTargets: async () => [local], herdrPoke: {}, launchAgent, suggestModel, jevSuggestModel });
+    const url = `${baseUrl}${MODEL_JUDGE_API_PATH}`;
+    const judge = () => fetch(`${baseUrl}/api/projects/demo/investigations/inc-4127/launch-agent/model`).then((res) => res.json());
+    const put = (body: unknown, headers: Record<string, string> = {}) =>
+      fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+
+    expect(await (await fetch(url)).json()).toEqual({ judge: 'haiku', jevAvailable: true, canEdit: true });
+    expect(await judge()).toEqual({ model: 'sonnet', reason: 'Haiku' });
+
+    expect(await (await put({ judge: 'jev' })).json()).toEqual({ judge: 'jev', jevAvailable: true, canEdit: true });
+    expect(await judge()).toEqual({ model: 'opus', reason: 'Jev' });
+    expect(runtime.registry.getModelJudge()).toBe('jev');
+
+    expect((await put({ judge: 'gpt' })).status).toBe(400);
+    expect((await put({ judge: 'haiku' }, { 'X-Forwarded-For': '192.0.2.10' })).status).toBe(403);
+    expect(await (await fetch(url, { headers: { Forwarded: 'for=192.0.2.10' } })).json()).toMatchObject({ canEdit: false });
+  });
+
+  it('keeps judging with Haiku when Jev is saved but the server has no key, and refuses to choose Jev', async () => {
+    const launchAgent = vi.fn(async () => ({ conversationId: 'cc-new', name: 'inc-4127', paneId: 'w2:p1', blocked: false }));
+    const suggestModel = vi.fn(async () => ({ model: 'sonnet' as const, reason: 'Haiku' }));
+    const { baseUrl, runtime } = await setup({ herdrPoke: {}, launchAgent, suggestModel });
+    runtime.registry.setModelJudge('jev');
+    const url = `${baseUrl}${MODEL_JUDGE_API_PATH}`;
+
+    expect(await (await fetch(url)).json()).toEqual({ judge: 'jev', jevAvailable: false, canEdit: true });
+    expect(await (await fetch(`${baseUrl}/api/projects/demo/investigations/inc-4127/launch-agent/model`)).json()).toEqual({ model: 'sonnet', reason: 'Haiku' });
+    const refused = await fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ judge: 'jev' }) });
+    expect({ status: refused.status, body: await refused.json() }).toMatchObject({ status: 409, body: { error: { code: 'JEV_UNAVAILABLE' } } });
   });
 
   it('starts an agent from another machine only after logging in with the agent view password', async () => {
