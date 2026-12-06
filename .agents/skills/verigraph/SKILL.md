@@ -87,6 +87,10 @@ Sometimes a node cannot move until another investigation decides or builds somet
 - When the wait ends, the node gets an `awaitingAgent` request naming the target and your reason, so it shows up in `awaitingAgentNodes` like any request from the user. Pick the work back up, then call `verigraph_resolve_agent`.
 - Use `verigraph_cancel_wait` when the wait is no longer needed. A wait on a missing or already settled target, on the node itself, or one that closes a loop of waits is refused.
 
+## Mentioning another investigation
+
+In a title, summary or detail, write another investigation as `project/investigation` and a node in it as `project/investigation/nodeId`, e.g. `ops/db-pool/H2`. The UI links both to that investigation. A bare node ID such as `H2` always means a node of the current investigation.
+
 ## The user's presets (`presets`)
 
 The user keeps standing preferences for agents, such as "have Gemini review UI copy before a PR", as presets in the UI. They are personal, so they live on the Verigraph server instead of in the repository.

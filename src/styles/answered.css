@@ -275,3 +275,29 @@
 .past-request-answer.is-unanswered {
   color: var(--text-2);
 }
+
+/* The wait pill opens what it waits on. */
+.answered-pill.is-link {
+  font-family: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.answered-pill.is-link:hover {
+  color: var(--text-1);
+  border-color: var(--text-3);
+}
+
+.answered-pill.is-link:focus-visible {
+  outline: 1px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.ws-agent-turn-pill.is-link {
+  cursor: pointer;
+}
+
+.ws-agent-turn-pill.is-link:hover {
+  color: var(--text-1);
+  border-color: var(--text-3);
+}

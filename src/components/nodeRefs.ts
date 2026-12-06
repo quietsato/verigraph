@@ -1,5 +1,8 @@
-/** A run of plain text, or a mention of an existing node ID. */
-export type NodeRefToken = { type: 'text'; text: string } | { type: 'ref'; id: string };
+/** A run of plain text, a mention of an existing node ID, or a mention of another investigation. */
+export type NodeRefToken =
+  | { type: 'text'; text: string }
+  | { type: 'ref'; id: string }
+  | { type: 'cross'; text: string; projectId: string; investigationId: string; nodeId?: string };
 
 /** Characters that continue an ASCII identifier. A match must not touch one on either side. */
 const WORD_CHAR = 'A-Za-z0-9_';
@@ -29,7 +32,45 @@ export function createNodeRefPattern(nodeIds: Iterable<string>): RegExp | null {
  * reference. Brackets stay when the ID is unknown (`[Z99]` is never matched) or
  * when `(` follows, which would read as a Markdown link.
  */
-export function tokenizeNodeRefs(text: string, nodeIds: Iterable<string>): NodeRefToken[] {
+export function tokenizeNodeRefs(
+  text: string,
+  nodeIds: Iterable<string>,
+  projectIds: Iterable<string> = [],
+): NodeRefToken[] {
+  const crossPattern = createCrossRefPattern(projectIds);
+  if (!crossPattern) return tokenizeLocalRefs(text, nodeIds);
+  const tokens: NodeRefToken[] = [];
+  let cursor = 0;
+  for (const match of text.matchAll(crossPattern)) {
+    if (match.index > cursor) tokens.push(...tokenizeLocalRefs(text.slice(cursor, match.index), nodeIds));
+    const [raw, projectId, investigationId, slashNode, noNode] = match;
+    const nodeId = slashNode ?? noNode;
+    tokens.push({ type: 'cross', text: raw, projectId: projectId!, investigationId: investigationId!, ...(nodeId ? { nodeId } : {}) });
+    cursor = match.index + raw.length;
+  }
+  if (cursor < text.length) tokens.push(...tokenizeLocalRefs(text.slice(cursor), nodeIds));
+  return tokens;
+}
+
+/**
+ * Matches `<project>/<investigation>`, optionally followed by `/<node>` or
+ * `の <node>`, for the given project IDs. The node after `の` must look like a
+ * generated ID (`C2`, `H10`) so ordinary prose after `の` is left alone.
+ * Swallowing the trailing node keeps `verigraph/herdr の C2` from linking the
+ * current investigation's own `C2`.
+ */
+export function createCrossRefPattern(projectIds: Iterable<string>): RegExp | null {
+  const ids = [...new Set(projectIds)].filter((id) => id.length > 0);
+  if (ids.length === 0) return null;
+  ids.sort((a, b) => b.length - a.length || a.localeCompare(b));
+  const alternation = ids.map(escapeRegExp).join('|');
+  return new RegExp(
+    `(?<![${WORD_CHAR}./-])(${alternation})/([a-z0-9_-]{1,64})(?:/([${WORD_CHAR}-]+)|\\s*の\\s*([A-Za-z]+[0-9]+))?(?![${WORD_CHAR}])`,
+    'g',
+  );
+}
+
+function tokenizeLocalRefs(text: string, nodeIds: Iterable<string>): NodeRefToken[] {
   const pattern = createNodeRefPattern(nodeIds);
   if (!pattern || text.length === 0) return text.length === 0 ? [] : [{ type: 'text', text }];
 

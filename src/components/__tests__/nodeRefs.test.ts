@@ -69,6 +69,44 @@ describe('tokenizeNodeRefs', () => {
   });
 });
 
+describe('tokenizeNodeRefs across investigations', () => {
+  const PROJECTS = ['demo', 'demo-ops'];
+  const cross = (tokens: NodeRefToken[]) =>
+    tokens.flatMap((t) => (t.type === 'cross' ? [[t.projectId, t.investigationId, t.nodeId ?? null]] : []));
+
+  it('takes the node after の as the other investigation\'s, not this one\'s', () => {
+    const tokens = tokenizeNodeRefs('調査 demo/inc-4127 の H1 で外した', IDS, PROJECTS);
+    expect(cross(tokens)).toEqual([['demo', 'inc-4127', 'H1']]);
+    expect(refs(tokens)).toEqual([]);
+    expect(join(tokens)).toBe('調査 demo/inc-4127 の H1 で外した');
+  });
+
+  it('reads the slash form and a bare investigation', () => {
+    expect(cross(tokenizeNodeRefs('demo/inc-4127/E3 と demo-ops/db-pool', IDS, PROJECTS))).toEqual([
+      ['demo', 'inc-4127', 'E3'],
+      ['demo-ops', 'db-pool', null],
+    ]);
+  });
+
+  it('keeps local refs around a cross ref', () => {
+    const tokens = tokenizeNodeRefs('H1 は demo/inc-4127 の H2「接続」を受け、H3 に続く', IDS, PROJECTS);
+    expect(refs(tokens)).toEqual(['H1', 'H3']);
+    expect(cross(tokens)).toEqual([['demo', 'inc-4127', 'H2']]);
+  });
+
+  it('leaves prose after の and unknown projects alone', () => {
+    expect(cross(tokenizeNodeRefs('demo/inc-4127 の調査で', IDS, PROJECTS))).toEqual([['demo', 'inc-4127', null]]);
+    expect(cross(tokenizeNodeRefs('origin/main の H1', IDS, PROJECTS))).toEqual([]);
+    expect(refs(tokenizeNodeRefs('origin/main の H1', IDS, PROJECTS))).toEqual(['H1']);
+  });
+
+  it('ignores paths and URLs that contain a project ID', () => {
+    for (const text of ['https://example.local/demo/inc-4127', '~/.config/demo/inc-4127', 'mydemo/inc-4127', 'demo/Inc']) {
+      expect(cross(tokenizeNodeRefs(text, IDS, PROJECTS))).toEqual([]);
+    }
+  });
+});
+
 describe('splitInlineCode', () => {
   it('extracts backtick spans from a Japanese summary', () => {
     expect(splitInlineCode('Postgres 側でも `idle in transaction` セッションが `orders` を保持')).toEqual([
