@@ -108,11 +108,27 @@ describe('agent screen route', () => {
     const ok = await get(cookie);
     expect(ok.status).toBe(200);
     expect(await ok.json()).toMatchObject({ paneId: 'w1:p2', text: 'screen of w1:p2\n' });
-    expect(run).toHaveBeenCalledWith('session:default', 'w1:p2');
+    expect(run).toHaveBeenCalledWith('session:default', 'w1:p2', 'recent-unwrapped');
 
     registry.setHerdrAgents(new Map());
     expect(await code(await get(cookie))).toBe('AGENT_NOT_RUNNING');
     expect(run).toHaveBeenCalledTimes(1);
+    await close();
+  });
+
+  it('reads only the visible screen while herdr refuses history because the agent works', async () => {
+    const run = vi.fn(async (_target: string, _paneId: string, source: string) => {
+      if (source === 'visible') return 'visible screen\n';
+      throw new Error('{"error":{"code":"agent_not_idle","message":"cannot read 200 lines while w1:p2 is working"},"id":"cli:agent:read"}');
+    });
+    const { registry, get, login, close } = await setup({ agentScreen: { password: 'pw', run } });
+    registry.setHerdrSettings({ watch: ['session:default'], send: [] });
+    registry.setHerdrAgents(new Map([['cc-1', { paneId: 'w1:p2', status: 'working', target: 'session:default' }]]));
+    registry.updateInvestigation('demo', 'inc-4127', { assignee: 'cc-1' });
+    const ok = await get((await login('pw')).cookie);
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({ paneId: 'w1:p2', text: 'visible screen\n', visibleOnly: true });
+    expect(run.mock.calls.map((c) => c[2])).toEqual(['recent-unwrapped', 'visible']);
     await close();
   });
 

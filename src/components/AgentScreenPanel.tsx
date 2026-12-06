@@ -91,7 +91,8 @@ export function AgentScreenPanel({ projectId, investigationId }: { projectId: st
         {t.agentScreen.title}
         {state.kind === 'screen' && (
           <span className="agent-screen-pane">
-            {t.agentScreen.readOnly} · {state.screen.paneId}
+            {t.agentScreen.readOnly}
+            {state.screen.visibleOnly && ` · ${t.agentScreen.visibleOnly}`} · {state.screen.paneId}
           </span>
         )}
       </h3>

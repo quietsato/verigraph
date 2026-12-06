@@ -88,6 +88,8 @@ export const AGENT_LOGIN_COOKIE = 'verigraph_agent_login';
 export interface AgentScreenResponse {
   paneId: string;
   text: string;
+  /** Only the screen as it is now: herdr keeps the history out of reach while the agent works. */
+  visibleOnly?: true;
   readAt: string;
 }
 

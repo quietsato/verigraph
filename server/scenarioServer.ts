@@ -66,7 +66,7 @@ import { createHerdrPoker, type HerdrPokerOptions } from './herdrPoke.ts';
 import { createHerdrStopper, type HerdrStopperOptions } from './herdrStop.ts';
 import { repositoryOf, type LaunchAgent } from './herdrLaunch.ts';
 import { LAUNCH_MODELS, type SuggestModel } from './modelRouter.ts';
-import { createAgentScreen, LOGIN_TTL_MS, type AgentScreenOptions } from './herdrScreen.ts';
+import { createAgentScreen, LOGIN_TTL_MS, type AgentScreenOptions, type ScreenRead } from './herdrScreen.ts';
 import { createGithubLinkStatus, type GithubLinkStatusOptions } from './githubLinks.ts';
 import type { PresetExtractor } from './presetExtractor.ts';
 import type { WorkspacePersistence } from './persistence.ts';
@@ -807,14 +807,19 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
         if (!assignee) return sendApiError(res, 404, 'NO_ASSIGNEE', 'The investigation has no assigned agent');
         const agent = registry.herdrAgent(assignee.conversationId);
         if (!agent) return sendApiError(res, 404, 'AGENT_NOT_RUNNING', 'The assigned agent is not running in herdr');
-        let text: string;
+        let screen: ScreenRead;
         try {
-          text = await agentScreen.read(agent.target, agent.paneId);
+          screen = await agentScreen.read(agent.target, agent.paneId);
         } catch (error) {
           log(`Reading ${agent.paneId} on ${agent.target} failed: ${errorMessage(error)}`);
           return sendApiError(res, 502, 'HERDR_READ_FAILED', errorMessage(error));
         }
-        return sendJson(res, 200, { paneId: agent.paneId, text, readAt: new Date().toISOString() });
+        return sendJson(res, 200, {
+          paneId: agent.paneId,
+          text: screen.text,
+          ...(screen.source === 'visible' ? { visibleOnly: true } : {}),
+          readAt: new Date().toISOString(),
+        });
       }
     }
   };

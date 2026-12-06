@@ -799,6 +799,8 @@ export interface Messages {
     textLabel: string;
     /** Shown beside the pane id: the panel never types into the terminal. */
     readOnly: string;
+    /** herdr gave only the current screen, without history, because the agent is working. */
+    visibleOnly: string;
     loading: string;
     needPassword: string;
     /** The server was started without `VERIGRAPH_AGENT_VIEW_PASSWORD`. */
@@ -1702,6 +1704,7 @@ const en: Messages = {
     title: 'Agent terminal',
     textLabel: 'Assigned agent terminal output',
     readOnly: 'Read only',
+    visibleOnly: 'History hidden while working',
     loading: 'Loading terminal…',
     needPassword: 'Log in to view the terminal.',
     disabled: 'Terminal viewing is disabled. To enable it, set a password in VERIGRAPH_AGENT_VIEW_PASSWORD when starting the server.',
@@ -2569,6 +2572,7 @@ const ja: Messages = {
     title: 'エージェントのターミナル',
     textLabel: '担当エージェントのターミナル出力',
     readOnly: '閲覧専用',
+    visibleOnly: '作業中は履歴を一時非表示',
     loading: 'ターミナルを読み込んでいます…',
     needPassword: 'ターミナルを表示するには、ログインしてください。',
     disabled: 'ターミナル表示は無効になっています。有効にするには、環境変数 VERIGRAPH_AGENT_VIEW_PASSWORD にパスワードを設定してサーバーを起動してください。',
