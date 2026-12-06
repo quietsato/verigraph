@@ -8,6 +8,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
   type ReactNode,
+  type RefObject,
 } from 'react';
 import {
   Archive,
@@ -32,6 +33,7 @@ import {
 } from 'lucide-react';
 import { canPoke, type HerdrAgentStatus, type InvestigationStatus, type InvestigationSummary, type PokeResult, type ProjectSummary } from '../domain/workspace.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
+import type { Messages } from '../i18n/messages.ts';
 import { CopyIdsMenuItems, openMenuAt, showToast } from './CopyIdsMenu.tsx';
 import { formatRelativeTime } from '../i18n/relativeTime.ts';
 import {
@@ -225,6 +227,21 @@ export function WorkspaceSidebar({
     [groupByProject, rawProjects, sortOrder, locale],
   );
   const [flatLive, flatArchived] = splitArchived(flatInvestigations, (e) => e.investigation);
+  const handlersFor = (p: ProjectSummary, inv: InvestigationSummary): InvestigationHandlers => ({
+    pinned: pinnedKeys.includes(investigationKey(p.id, inv.id)),
+    onTogglePin: () => togglePinned(investigationKey(p.id, inv.id)),
+    onSelect: () => {
+      actions.select({ projectId: p.id, investigationId: inv.id });
+      afterNavigate();
+    },
+    onStatus: (status) => void actions.updateInvestigation(p.id, inv.id, { status }),
+    onRename: (title) => actions.updateInvestigation(p.id, inv.id, { title }),
+    onDelete: () => {
+      if (window.confirm(t.workspace.confirmDeleteInvestigation(content(inv.title)))) {
+        void actions.deleteInvestigation(p.id, inv.id);
+      }
+    },
+  });
   const renderFlat = ({ project: p, investigation: inv }: (typeof flatInvestigations)[number]) => (
     <InvestigationNode
       key={`${p.id}/${inv.id}`}
@@ -232,19 +249,7 @@ export function WorkspaceSidebar({
       title={content(inv.title)}
       projectName={p.name}
       current={p.id === project?.id && inv.id === investigation?.id}
-      pinned={pinnedKeys.includes(investigationKey(p.id, inv.id))}
-      onTogglePin={() => togglePinned(investigationKey(p.id, inv.id))}
-      onSelect={() => {
-        actions.select({ projectId: p.id, investigationId: inv.id });
-        afterNavigate();
-      }}
-      onStatus={(status) => void actions.updateInvestigation(p.id, inv.id, { status })}
-      onRename={(title) => actions.updateInvestigation(p.id, inv.id, { title })}
-      onDelete={() => {
-        if (window.confirm(t.workspace.confirmDeleteInvestigation(content(inv.title)))) {
-          void actions.deleteInvestigation(p.id, inv.id);
-        }
-      }}
+      {...handlersFor(p, inv)}
     />
   );
 
@@ -370,10 +375,7 @@ export function WorkspaceSidebar({
               pinnedKeys={pinnedKeys}
               currentProjectId={project?.id ?? null}
               currentInvestigationId={investigation?.id ?? null}
-              onSelect={(projectId, investigationId) => {
-                actions.select({ projectId, investigationId });
-                afterNavigate();
-              }}
+              handlersFor={handlersFor}
             />
           )}
           {!snapshot ? (
@@ -508,13 +510,13 @@ export function Inbox({
   pinnedKeys,
   currentProjectId,
   currentInvestigationId,
-  onSelect,
+  handlersFor,
 }: {
   projects: readonly ProjectSummary[];
   pinnedKeys: readonly string[];
   currentProjectId: string | null;
   currentInvestigationId: string | null;
-  onSelect: (projectId: string, investigationId: string) => void;
+  handlersFor: (project: ProjectSummary, investigation: InvestigationSummary) => InvestigationHandlers;
 }) {
   const { t, content } = useI18n();
   const now = useMinuteClock();
@@ -572,24 +574,17 @@ export function Inbox({
           </h3>
         </summary>
         <ul className="ws-inbox-list">
-          {entries.map(({ project, investigation: inv }) => {
-            const title = content(inv.title);
-            const current = project.id === currentProjectId && inv.id === currentInvestigationId;
-            return (
-              <li key={`${project.id}/${inv.id}`}>
-                <button
-                  type="button"
-                  className={`ws-inbox-row${current ? ' is-current' : ''}`}
-                  aria-current={current ? 'true' : undefined}
-                  title={`${project.name} / ${title}`}
-                  onClick={() => onSelect(project.id, inv.id)}
-                >
-                  <span className="ws-inbox-row-title">{title}</span>
-                  {badge(inv)}
-                </button>
-              </li>
-            );
-          })}
+          {entries.map(({ project, investigation: inv }) => (
+            <InboxRow
+              key={`${project.id}/${inv.id}`}
+              investigation={inv}
+              title={content(inv.title)}
+              projectName={project.name}
+              current={project.id === currentProjectId && inv.id === currentInvestigationId}
+              badge={badge(inv)}
+              {...handlersFor(project, inv)}
+            />
+          ))}
         </ul>
       </details>
     );
@@ -792,6 +787,113 @@ function ProjectNode({
   );
 }
 
+/** What a row can do to its investigation: open it, and everything its menu offers. */
+interface InvestigationHandlers {
+  pinned: boolean;
+  onTogglePin: () => void;
+  onSelect: () => void;
+  onStatus: (status: InvestigationStatus) => void;
+  onRename: (title: string) => Promise<void>;
+  onDelete: () => void;
+}
+
+/** A row of the waiting lists: the same investigation as in the tree below, so it opens the same menu on right-click. */
+function InboxRow({
+  investigation,
+  title,
+  projectName,
+  current,
+  badge,
+  pinned,
+  onTogglePin,
+  onSelect,
+  onStatus,
+  onRename,
+  onDelete,
+}: InvestigationHandlers & {
+  investigation: InvestigationSummary;
+  title: string;
+  projectName: string;
+  current: boolean;
+  badge: ReactNode;
+}) {
+  const { t } = useI18n();
+  const [renaming, setRenaming] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const menuId = useId();
+
+  if (asking) {
+    return (
+      <li>
+        <InlineForm
+          label={t.herdr.askInput}
+          placeholder={t.herdr.askPlaceholder}
+          submitLabel={t.herdr.askSubmit}
+          maxLength={2000}
+          onCancel={() => setAsking(false)}
+          onSubmit={async (question) => {
+            const ok = await askAgent(investigation, t, question);
+            if (ok) setAsking(false);
+            return ok;
+          }}
+        />
+      </li>
+    );
+  }
+
+  if (renaming) {
+    return (
+      <li>
+        <InlineRenameForm
+          initialValue={title}
+          label={t.rename.investigationInput}
+          maxLength={120}
+          onCancel={() => setRenaming(false)}
+          onSubmit={async (nextTitle) => {
+            // Failures surface in the sidebar error banner.
+            await onRename(nextTitle);
+            setRenaming(false);
+            return true;
+          }}
+        />
+      </li>
+    );
+  }
+
+  return (
+    <li
+      onContextMenu={(e) => {
+        e.preventDefault();
+        if (menuRef.current) openMenuAt(menuRef.current, e.clientX, e.clientY);
+      }}
+    >
+      <button
+        type="button"
+        className={`ws-inbox-row${current ? ' is-current' : ''}`}
+        aria-current={current ? 'true' : undefined}
+        title={`${projectName} / ${title}`}
+        onClick={onSelect}
+      >
+        <span className="ws-inbox-row-title">{title}</span>
+        {badge}
+      </button>
+      <InvestigationMenu
+        menuRef={menuRef}
+        menuId={menuId}
+        investigation={investigation}
+        title={title}
+        pinned={pinned}
+        onTogglePin={onTogglePin}
+        onStartRename={() => setRenaming(true)}
+        onStartAsk={() => setAsking(true)}
+        onStatus={onStatus}
+        onDelete={onDelete}
+      />
+    </li>
+  );
+}
+
 function InvestigationNode({
   investigation,
   title,
@@ -803,17 +905,11 @@ function InvestigationNode({
   onStatus,
   onRename,
   onDelete,
-}: {
+}: InvestigationHandlers & {
   investigation: InvestigationSummary;
   title: string;
   projectName?: string;
   current: boolean;
-  pinned: boolean;
-  onTogglePin: () => void;
-  onSelect: () => void;
-  onStatus: (status: InvestigationStatus) => void;
-  onRename: (title: string) => Promise<void>;
-  onDelete: () => void;
 }) {
   const { t, locale } = useI18n();
   const [renaming, setRenaming] = useState(false);
@@ -826,33 +922,6 @@ function InvestigationNode({
   const waiting = waitingOn(investigation, now);
   const statusLabel = t.workspace.status[investigation.status];
   const archived = investigation.status === 'archived';
-  const resolved = investigation.status === 'resolved';
-  const toggleLabel = t.workspace.changeStatus(t.workspace.status[resolved ? 'active' : 'resolved']);
-  const archiveLabel = archived ? t.workspace.unarchive : t.workspace.archive;
-  // herdr reports an idle agent whose turn it is: the server can tell it to read the graph.
-  const pokeable = investigation.turnAgents?.some(canPoke) ?? false;
-  const skippedReasons = (r: PokeResult) => r.skipped.map((s) => t.herdr.status[s.reason as HerdrAgentStatus] ?? s.reason);
-  const showError = (error: unknown) => showToast(error instanceof Error ? error.message : String(error));
-  const pokePath = workspacePaths.poke(investigation.projectId, investigation.id);
-  const poke = () => {
-    postJson<PokeResult>(pokePath)
-      .then((r) => showToast(t.herdr.poked(r.sent.length, skippedReasons(r))))
-      .catch(showError);
-  };
-  /** The question goes into Verigraph as a memo; herdr only carries the fixed nudge to read it. */
-  const ask = async (question: string): Promise<boolean> => {
-    try {
-      await postJson(workspacePaths.graph(investigation.projectId, investigation.id, '/memos'), { text: t.herdr.askMemo(question) });
-    } catch (error) {
-      showError(error);
-      return false;
-    }
-    setAsking(false);
-    postJson<PokeResult>(pokePath)
-      .then((r) => showToast(t.herdr.asked(r.sent.length, skippedReasons(r))))
-      .catch(showError);
-    return true;
-  };
   const updatedRelative = formatRelativeTime(investigation.updatedAt, locale);
   const updatedWhileArchived =
     archived && investigation.updatedWhileArchivedAt
@@ -899,7 +968,11 @@ function InvestigationNode({
           submitLabel={t.herdr.askSubmit}
           maxLength={2000}
           onCancel={() => setAsking(false)}
-          onSubmit={ask}
+          onSubmit={async (question) => {
+            const ok = await askAgent(investigation, t, question);
+            if (ok) setAsking(false);
+            return ok;
+          }}
         />
       </li>
     );
@@ -908,10 +981,6 @@ function InvestigationNode({
   /** Opens the menu at (x, y): under the ⋯ button, or at the pointer on right-click. */
   const openMenu = (x: number, y: number) => {
     if (menuRef.current) openMenuAt(menuRef.current, x, y);
-  };
-  const runAndClose = (action: () => void) => () => {
-    menuRef.current?.hidePopover();
-    action();
   };
 
   return (
@@ -973,69 +1042,143 @@ function InvestigationNode({
       >
         <Ellipsis className="icon-xs" />
       </button>
-      <div ref={menuRef} id={menuId} className="ws-inv-menu" role="menu" popover="auto">
-        {!archived && (
-          <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(onTogglePin)}>
-            {pinned ? <PinOff className="icon-xs" aria-hidden /> : <Pin className="icon-xs" aria-hidden />}
-            {pinned ? t.workspace.unpinInvestigation : t.workspace.pinInvestigation}
-          </button>
-        )}
-        {pokeable && (
-          <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(poke)}>
-            <BellRing className="icon-xs" aria-hidden />
-            {t.herdr.poke}
-          </button>
-        )}
-        {(investigation.agents?.length ?? 0) > 0 && (
-          <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(() => setAsking(true))}>
-            <MessageCircleQuestion className="icon-xs" aria-hidden />
-            {t.herdr.ask}
-          </button>
-        )}
-        <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(() => setRenaming(true))}>
-          <Pencil className="icon-xs" aria-hidden />
-          {t.rename.investigation}
+      <InvestigationMenu
+        menuRef={menuRef}
+        menuId={menuId}
+        investigation={investigation}
+        title={title}
+        pinned={pinned}
+        onTogglePin={onTogglePin}
+        onStartRename={() => setRenaming(true)}
+        onStartAsk={() => setAsking(true)}
+        onStatus={onStatus}
+        onDelete={onDelete}
+      />
+    </li>
+  );
+}
+
+function showError(error: unknown) {
+  showToast(error instanceof Error ? error.message : String(error));
+}
+
+/** Tells the agents whose turn it is to read the graph, then toasts `message` with how many got it. */
+function pokeAgents(investigation: InvestigationSummary, t: Messages, message: (sent: number, skipped: string[]) => string) {
+  postJson<PokeResult>(workspacePaths.poke(investigation.projectId, investigation.id))
+    .then((r) => showToast(message(r.sent.length, r.skipped.map((s) => t.herdr.status[s.reason as HerdrAgentStatus] ?? s.reason))))
+    .catch(showError);
+}
+
+/** The question goes into Verigraph as a memo; herdr only carries the fixed nudge to read it. */
+async function askAgent(investigation: InvestigationSummary, t: Messages, question: string): Promise<boolean> {
+  try {
+    await postJson(workspacePaths.graph(investigation.projectId, investigation.id, '/memos'), { text: t.herdr.askMemo(question) });
+  } catch (error) {
+    showError(error);
+    return false;
+  }
+  pokeAgents(investigation, t, t.herdr.asked);
+  return true;
+}
+
+/** Right-click and ⋯ menu of an investigation, shared by the tree rows and the waiting lists above them. */
+function InvestigationMenu({
+  menuRef,
+  menuId,
+  investigation,
+  title,
+  pinned,
+  onTogglePin,
+  onStartRename,
+  onStartAsk,
+  onStatus,
+  onDelete,
+}: {
+  menuRef: RefObject<HTMLDivElement | null>;
+  menuId: string;
+  investigation: InvestigationSummary;
+  title: string;
+  pinned: boolean;
+  onTogglePin: () => void;
+  onStartRename: () => void;
+  onStartAsk: () => void;
+  onStatus: (status: InvestigationStatus) => void;
+  onDelete: () => void;
+}) {
+  const { t } = useI18n();
+  // herdr reports an idle agent whose turn it is: the server can tell it to read the graph.
+  const pokeable = investigation.turnAgents?.some(canPoke) ?? false;
+  const archived = investigation.status === 'archived';
+  const resolved = investigation.status === 'resolved';
+  const toggleLabel = t.workspace.changeStatus(t.workspace.status[resolved ? 'active' : 'resolved']);
+  const archiveLabel = archived ? t.workspace.unarchive : t.workspace.archive;
+  const runAndClose = (action: () => void) => () => {
+    menuRef.current?.hidePopover();
+    action();
+  };
+  return (
+    <div ref={menuRef} id={menuId} className="ws-inv-menu" role="menu" popover="auto">
+      {!archived && (
+        <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(onTogglePin)}>
+          {pinned ? <PinOff className="icon-xs" aria-hidden /> : <Pin className="icon-xs" aria-hidden />}
+          {pinned ? t.workspace.unpinInvestigation : t.workspace.pinInvestigation}
         </button>
-        {!archived && (
-          <button
-            type="button"
-            role="menuitem"
-            className="ws-inv-menu-item"
-            aria-label={toggleLabel}
-            onClick={runAndClose(() => onStatus(resolved ? 'active' : 'resolved'))}
-          >
-            {resolved ? <RotateCcw className="icon-xs" aria-hidden /> : <CircleCheck className="icon-xs" aria-hidden />}
-            {toggleLabel}
-          </button>
-        )}
-        <hr className="ws-inv-menu-sep" />
-        <CopyIdsMenuItems
-          target={{ projectId: investigation.projectId, investigationId: investigation.id }}
-          onDone={() => menuRef.current?.hidePopover()}
-        />
-        <hr className="ws-inv-menu-sep" />
+      )}
+      {pokeable && (
+        <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(() => pokeAgents(investigation, t, t.herdr.poked))}>
+          <BellRing className="icon-xs" aria-hidden />
+          {t.herdr.poke}
+        </button>
+      )}
+      {(investigation.agents?.length ?? 0) > 0 && (
+        <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(onStartAsk)}>
+          <MessageCircleQuestion className="icon-xs" aria-hidden />
+          {t.herdr.ask}
+        </button>
+      )}
+      <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(onStartRename)}>
+        <Pencil className="icon-xs" aria-hidden />
+        {t.rename.investigation}
+      </button>
+      {!archived && (
         <button
           type="button"
           role="menuitem"
           className="ws-inv-menu-item"
-          aria-label={archiveLabel}
-          onClick={runAndClose(() => onStatus(archived ? 'active' : 'archived'))}
+          aria-label={toggleLabel}
+          onClick={runAndClose(() => onStatus(resolved ? 'active' : 'resolved'))}
         >
-          {archived ? <ArchiveRestore className="icon-xs" aria-hidden /> : <Archive className="icon-xs" aria-hidden />}
-          {archiveLabel}
+          {resolved ? <RotateCcw className="icon-xs" aria-hidden /> : <CircleCheck className="icon-xs" aria-hidden />}
+          {toggleLabel}
         </button>
-        <button
-          type="button"
-          role="menuitem"
-          className="ws-inv-menu-item is-danger"
-          aria-label={t.workspace.deleteInvestigation(title)}
-          onClick={runAndClose(onDelete)}
-        >
-          <Trash2 className="icon-xs" aria-hidden />
-          {t.workspace.deleteInvestigationShort}
-        </button>
-      </div>
-    </li>
+      )}
+      <hr className="ws-inv-menu-sep" />
+      <CopyIdsMenuItems
+        target={{ projectId: investigation.projectId, investigationId: investigation.id }}
+        onDone={() => menuRef.current?.hidePopover()}
+      />
+      <hr className="ws-inv-menu-sep" />
+      <button
+        type="button"
+        role="menuitem"
+        className="ws-inv-menu-item"
+        aria-label={archiveLabel}
+        onClick={runAndClose(() => onStatus(archived ? 'active' : 'archived'))}
+      >
+        {archived ? <ArchiveRestore className="icon-xs" aria-hidden /> : <Archive className="icon-xs" aria-hidden />}
+        {archiveLabel}
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        className="ws-inv-menu-item is-danger"
+        aria-label={t.workspace.deleteInvestigation(title)}
+        onClick={runAndClose(onDelete)}
+      >
+        <Trash2 className="icon-xs" aria-hidden />
+        {t.workspace.deleteInvestigationShort}
+      </button>
+    </div>
   );
 }
 

@@ -94,7 +94,9 @@ describe('WorkspaceSidebar archived investigations', () => {
     expect(html).not.toContain('ws-archived');
     expect(html).toContain('aria-label="解決済みにする"');
     expect(html).toContain('aria-label="進行中にする"');
-    expect(html.match(/aria-label="アーカイブ"/g)).toHaveLength(2);
+    // `a` also sits in the stalled list above with the same menu, so count the tree alone.
+    const tree = html.slice(html.indexOf('class="ws-tree-projects"'));
+    expect(tree.match(/aria-label="アーカイブ"/g)).toHaveLength(2);
   });
 
   it('lists what waits on the user, then on the agent oldest first, above the tree and without archived ones', () => {
@@ -120,5 +122,26 @@ describe('WorkspaceSidebar archived investigations', () => {
     const tree = html.slice(html.indexOf('class="ws-tree-projects"'));
     expect(tree).toContain('aria-label="未回答の質問: 2件"');
     expect(tree.match(/class="ws-agent-turn-pill"/g)).toHaveLength(2);
+  });
+
+  it('gives each waiting row the same menu as its tree row', () => {
+    const html = render({
+      workspaces: withInvestigations(
+        { ...inv('mine', 'active'), awaitingHumanCount: 1 },
+        {
+          ...inv('theirs', 'resolved'),
+          agentTurnSince: '2026-12-01T01:00:00.000Z',
+          agents: [{ paneId: 'p1', status: 'idle' }],
+          turnAgents: [{ paneId: 'p1', status: 'idle' }],
+        },
+      ),
+    });
+    const inbox = html.slice(html.indexOf('class="ws-inbox"'), html.indexOf('class="ws-tree-projects"'));
+    const tree = html.slice(html.indexOf('class="ws-tree-projects"'));
+    const menus = (part: string) => part.match(/<div[^>]*class="ws-inv-menu" role="menu".*?<\/div>/g)?.map((m) => m.replace(/ id="[^"]*"/, ''));
+    expect(menus(inbox)).toHaveLength(2);
+    expect(menus(inbox)).toEqual(menus(tree));
+    expect(inbox).toContain('エージェントに更新を知らせる');
+    expect(inbox).toContain('エージェントに質問する');
   });
 });
