@@ -34,7 +34,7 @@ import {
   HYPOTHESIS_STATUSES,
   NEXT_ACTION_STATUSES,
   SEVERITIES,
-  formatWaitTarget, isPendingMemo, type WaitTarget } from '../src/domain/types.ts';
+  countDrafts, formatWaitTarget, isPendingMemo, type WaitTarget } from '../src/domain/types.ts';
 import type { CrossMention } from '../src/domain/crossMentions.ts';
 import { isHumanActor, type ActorMeta, type SessionPresence } from '../src/domain/workspace.ts';
 import { WorkspaceError } from './workspaceRegistry.ts';
@@ -368,6 +368,27 @@ export function buildHumanInstructionsReport(
   return { humanInstructions: { objectives, archivedMemos }, humanInstructionsGuidance: HUMAN_INSTRUCTIONS_GUIDANCE };
 }
 
+// ── Drafts ───────────────────────────────────────────────────────────────
+
+/**
+ * The graph as agents see it: requests and memos the user has not sent yet
+ * are left out, so nothing reaches an agent before the user sends it.
+ */
+export function withoutDrafts(graph: HypothesisGraph): HypothesisGraph {
+  if (countDrafts(graph) === 0) return graph;
+  const nodes: Record<string, GraphNode> = {};
+  for (const [id, node] of Object.entries(graph.nodes)) {
+    if (!node.awaitingAgent?.draft) {
+      nodes[id] = node;
+      continue;
+    }
+    const { awaitingAgent: _draft, ...rest } = node;
+    nodes[id] = rest as GraphNode;
+  }
+  const memos = Object.fromEntries(Object.entries(graph.memos ?? {}).filter(([, memo]) => !memo.draft));
+  return { ...graph, nodes, memos };
+}
+
 // ── Outline & edge views ─────────────────────────────────────────────────
 
 export interface OutlineNode {
@@ -505,7 +526,7 @@ export const GRAPH_OPERATIONS = [
     }),
     write: false,
     run: ({ store }, input) => {
-      const graph = store.getGraph();
+      const graph = withoutDrafts(store.getGraph());
       const stale = buildStaleReport(graph);
       const awaiting = buildAwaitingHumanReport(graph);
       const awaitingAgent = buildAwaitingAgentReport(graph);
@@ -550,7 +571,7 @@ export const GRAPH_OPERATIONS = [
     ),
     write: false,
     run: ({ store, mentionedBy: listMentions }, input) => {
-      const graph = store.getGraph();
+      const graph = withoutDrafts(store.getGraph());
       const seen = new Set<string>();
       const nodes: GraphNode[] = [];
       const missingIds: string[] = [];
@@ -926,15 +947,20 @@ export const GRAPH_OPERATIONS = [
   {
     // The human's side: the UI asks an agent to act on a node. Never offered to agents.
     name: 'verigraph_request_agent',
-    description: 'Ask an agent to act on a node. Replaces any earlier request. Returns { node, version }.',
+    description: 'Ask an agent to act on a node. Replaces any earlier request. With draft, it waits for verigraph_send_drafts. Returns { node, version }.',
     inputSchema: objectSchema(
-      { id: str('Node id.', 1), ask: str('What the agent should do (Markdown).', 1), expectedVersion: FIELDS.expectedVersion },
+      {
+        id: str('Node id.', 1),
+        ask: str('What the agent should do (Markdown).', 1),
+        draft: z.boolean().describe('Keep it from agents until the drafts are sent.'),
+        expectedVersion: FIELDS.expectedVersion,
+      },
       ['id', 'ask'],
     ),
     write: true,
     mcp: false,
     run: (ctx, input) => ({
-      node: agentOf(ctx).requestAgent(input.id as string, input.ask as string, versionGuard(input)),
+      node: agentOf(ctx).requestAgent(input.id as string, input.ask as string, versionGuard(input), input.draft === true),
       version: ctx.store.version,
     }),
   },
@@ -943,10 +969,33 @@ export const GRAPH_OPERATIONS = [
     description: "Clear a human's awaitingAgent request once you have acted on it. Returns { node, version }.",
     inputSchema: objectSchema({ id: str('Node id.', 1), expectedVersion: FIELDS.expectedVersion }, ['id']),
     write: true,
+    run: (ctx, input) => {
+      // A draft is the user's until they send it; agents cannot see it, so they cannot clear it either.
+      const node = ctx.store.getNode(input.id as string);
+      if (node?.awaitingAgent?.draft) return { node: withoutDrafts(ctx.store.getGraph()).nodes[node.id], version: ctx.store.version };
+      return { node: agentOf(ctx).resolveAgent(input.id as string, versionGuard(input)), version: ctx.store.version };
+    },
+  },
+  {
+    // The human's side: takes back a request, sent or still a draft. Never offered to agents.
+    name: 'verigraph_withdraw_request',
+    description: 'Withdraw the request on a node. Returns { node, version }.',
+    inputSchema: objectSchema({ id: str('Node id.', 1), expectedVersion: FIELDS.expectedVersion }, ['id']),
+    write: true,
+    mcp: false,
     run: (ctx, input) => ({
       node: agentOf(ctx).resolveAgent(input.id as string, versionGuard(input)),
       version: ctx.store.version,
     }),
+  },
+  {
+    // The human's side: sends every draft request and memo at once. Never offered to agents.
+    name: 'verigraph_send_drafts',
+    description: 'Send every draft request and memo to the agents. Returns { sent, version }.',
+    inputSchema: objectSchema({ expectedVersion: FIELDS.expectedVersion }),
+    write: true,
+    mcp: false,
+    run: (ctx, input) => ({ sent: agentOf(ctx).sendDrafts(versionGuard(input)), version: ctx.store.version }),
   },
   {
     name: 'verigraph_wait_on',
@@ -984,12 +1033,19 @@ export const GRAPH_OPERATIONS = [
   {
     // The human's side: the UI drops a memo in the inbox. Never offered to agents.
     name: 'verigraph_add_memo',
-    description: 'Add a memo for an agent to turn into nodes. Returns { memo, version }.',
-    inputSchema: objectSchema({ text: str('The memo (Markdown).', 1), expectedVersion: FIELDS.expectedVersion }, ['text']),
+    description: 'Add a memo for an agent to turn into nodes. With draft, it waits for verigraph_send_drafts. Returns { memo, version }.',
+    inputSchema: objectSchema(
+      {
+        text: str('The memo (Markdown).', 1),
+        draft: z.boolean().describe('Keep it from agents until the drafts are sent.'),
+        expectedVersion: FIELDS.expectedVersion,
+      },
+      ['text'],
+    ),
     write: true,
     mcp: false,
     run: (ctx, input) => ({
-      memo: agentOf(ctx).addMemo(input.text as string, versionGuard(input)),
+      memo: agentOf(ctx).addMemo(input.text as string, versionGuard(input), input.draft === true),
       version: ctx.store.version,
     }),
   },
@@ -1019,7 +1075,11 @@ export const GRAPH_OPERATIONS = [
       ['id', 'nodeIds'],
     ),
     write: true,
-    precheck: (_ctx, input) => {
+    precheck: (ctx, input) => {
+      // Agents do not see drafts, so a draft memo is as good as missing to them.
+      if (ctx.store.getGraph().memos?.[input.id as string]?.draft) {
+        throw new DagValidationError('MEMO_NOT_FOUND', `Memo ${String(input.id)} does not exist`, { value: input.id });
+      }
       const note = typeof input.note === 'string' ? input.note.trim() : '';
       if ((input.nodeIds as string[]).length === 0 && note.length === 0) {
         throw new InvalidRequestError('input.note is required when nodeIds is empty: say why the memo needs no node');

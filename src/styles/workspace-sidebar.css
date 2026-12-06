@@ -1024,3 +1024,23 @@ body.is-resizing-panel .ws-sidebar {
 .ws-agent-launch-warn {
   color: var(--sig-amber-text);
 }
+
+.ws-inbox-icon.is-drafts {
+  color: var(--sig-sky);
+}
+
+/* Same shape as the agent's-turn pill, in the drafts' sky. */
+.ws-draft-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  padding: 0 6px;
+  font-size: 0.78125rem;
+  font-weight: 650;
+  line-height: 1.35;
+  white-space: nowrap;
+  color: var(--sig-sky-text);
+  background: color-mix(in srgb, var(--sig-sky) 12%, transparent);
+  border-radius: var(--radius-pill);
+}

@@ -46,7 +46,7 @@ export function summarizeEvent(
       return { text: event.payload.edgeId };
     case 'memo_added': {
       const { memo } = event.payload;
-      return { text: t.events.memoAdded(memo.id, firstLine(memo.text)) };
+      return { text: (memo.draft ? t.events.memoDrafted : t.events.memoAdded)(memo.id, firstLine(memo.text)) };
     }
     case 'memo_resolved': {
       const { memoId, nodeIds, note, withdrawn } = event.payload;
@@ -55,6 +55,10 @@ export function summarizeEvent(
         return { text: t.events.memoResolved(memoId, nodeIds), nodeId: nodeIds[0]! };
       }
       return { text: t.events.memoDropped(memoId, note ?? '') };
+    }
+    case 'drafts_sent': {
+      const { nodes, memos } = event.payload;
+      return { text: t.events.draftsSent(nodes.length + memos.length) };
     }
   }
 }

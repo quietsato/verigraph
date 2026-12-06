@@ -118,13 +118,14 @@ export type GraphMutation =
   | { type: 'requestHuman'; nodeId: string; ask: string; options?: readonly string[] }
   | { type: 'respondHuman'; nodeId: string; answer: HumanAnswer }
   | { type: 'resolveHuman'; nodeId: string }
-  | { type: 'requestAgent'; nodeId: string; ask: string }
+  | { type: 'requestAgent'; nodeId: string; ask: string; draft?: boolean }
   | { type: 'resolveAgent'; nodeId: string }
   | { type: 'waitOn'; nodeId: string; target: WaitTarget; reason: string }
   | { type: 'cancelWait'; nodeId: string }
   | { type: 'releaseWait'; nodeId: string; ask: string; requestedBy?: ActorMeta }
   | { type: 'addMemo'; memo: Memo }
-  | { type: 'resolveMemo'; memoId: string; resolution: MemoResolution };
+  | { type: 'resolveMemo'; memoId: string; resolution: MemoResolution }
+  | { type: 'sendDrafts' };
 
 /**
  * How a memo left the inbox: the nodes an agent made or updated from it and
@@ -388,8 +389,9 @@ export class GraphStore {
    * request. The human's side of `requestHuman`: a flag next to the content
    * that leaves `status`, `updatedAt` / `updatedBy` and downstream alone.
    */
-  requestAgent(nodeId: string, ask: string, options: MutationOptions = {}): GraphNode {
-    this.commit([{ type: 'requestAgent', nodeId, ask }], options);
+  requestAgent(nodeId: string, ask: string, options: MutationOptions & { draft?: boolean } = {}): GraphNode {
+    const { draft, ...rest } = options;
+    this.commit([{ type: 'requestAgent', nodeId, ask, ...(draft ? { draft } : {}) }], rest);
     return this.#graph.nodes[nodeId]!;
   }
 
@@ -435,10 +437,22 @@ export class GraphStore {
    * `M<seq>` of the `memo_added` event, so a resolved memo's id is never
    * handed out again.
    */
-  addMemo(text: string, options: MutationOptions = {}): Memo {
+  addMemo(text: string, options: MutationOptions & { draft?: boolean } = {}): Memo {
+    const { draft, ...rest } = options;
     const id = `M${this.#seq + 1}`;
-    this.commit([{ type: 'addMemo', memo: { id, text, createdAt: this.#now() } }], options);
+    this.commit([{ type: 'addMemo', memo: { id, text, createdAt: this.#now(), ...(draft ? { draft: true as const } : {}) } }], rest);
     return this.getMemo(id)!;
+  }
+
+  /**
+   * Sends every draft request and memo at once: drops their `draft` mark and
+   * stamps the send time, so the agent's turn starts now. Returns how many
+   * were sent; emits nothing when there were none.
+   */
+  sendDrafts(options: MutationOptions = {}): number {
+    const events = this.commit([{ type: 'sendDrafts' }], options);
+    const sent = events.find((e) => e.type === 'drafts_sent');
+    return sent ? sent.payload.nodes.length + sent.payload.memos.length : 0;
   }
 
   /**
@@ -823,6 +837,7 @@ function applyMutation(
         ask: mutation.ask,
         requestedAt: timestamp,
         ...(actor ? { requestedBy: actor } : {}),
+        ...(mutation.draft ? { draft: true as const } : {}),
       });
       const node = Object.freeze({ ...current, awaitingAgent });
       assertNodeFields(node);
@@ -880,9 +895,37 @@ function applyMutation(
       ];
     }
 
+    case 'sendDrafts': {
+      const nodes: GraphNode[] = [];
+      for (const current of Object.values(draft.nodes)) {
+        if (!current.awaitingAgent?.draft) continue;
+        const { draft: _draft, ...request } = current.awaitingAgent;
+        const node = Object.freeze({ ...current, awaitingAgent: Object.freeze({ ...request, requestedAt: timestamp }) }) as GraphNode;
+        draft.nodes[node.id] = node;
+        nodes.push(node);
+      }
+      const memos: Memo[] = [];
+      for (const current of Object.values(draft.memos)) {
+        if (!current.draft || current.resolution) continue;
+        const { draft: _draft, ...rest } = current;
+        const memo = Object.freeze({ ...rest, createdAt: timestamp });
+        draft.memos[memo.id] = memo;
+        memos.push(memo);
+      }
+      if (nodes.length + memos.length === 0) return [];
+      draft.version += 1;
+      return [{ type: 'drafts_sent', payload: { nodes: Object.freeze(nodes), memos: Object.freeze(memos) }, version: draft.version }];
+    }
+
     case 'addMemo': {
       const { id, text, createdAt } = mutation.memo;
-      const memo: Memo = Object.freeze({ id, text, createdAt, ...(actor ? { createdBy: actor } : {}) });
+      const memo: Memo = Object.freeze({
+        id,
+        text,
+        createdAt,
+        ...(actor ? { createdBy: actor } : {}),
+        ...(mutation.memo.draft ? { draft: true as const } : {}),
+      });
       const error = validateMemo(memo);
       if (error) throw error;
       if (Object.hasOwn(draft.memos, id)) {

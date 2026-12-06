@@ -14,7 +14,8 @@ export type GraphEventType =
   | 'edge_added'
   | 'edge_removed'
   | 'memo_added'
-  | 'memo_resolved';
+  | 'memo_resolved'
+  | 'drafts_sent';
 
 export const GRAPH_EVENT_TYPES: readonly GraphEventType[] = [
   'snapshot',
@@ -25,6 +26,7 @@ export const GRAPH_EVENT_TYPES: readonly GraphEventType[] = [
   'edge_removed',
   'memo_added',
   'memo_resolved',
+  'drafts_sent',
 ];
 
 export interface SnapshotPayload {
@@ -84,6 +86,12 @@ export interface MemoResolvedPayload {
   withdrawn?: true;
 }
 
+/** The user sent every draft request and memo at once; each carries its state after sending. */
+export interface DraftsSentPayload {
+  nodes: readonly GraphNode[];
+  memos: readonly Memo[];
+}
+
 export interface GraphEventPayloadMap {
   snapshot: SnapshotPayload;
   node_added: NodeAddedPayload;
@@ -93,6 +101,7 @@ export interface GraphEventPayloadMap {
   edge_removed: EdgeRemovedPayload;
   memo_added: MemoAddedPayload;
   memo_resolved: MemoResolvedPayload;
+  drafts_sent: DraftsSentPayload;
 }
 
 export interface GraphEventEnvelope<T extends GraphEventType = GraphEventType> {
@@ -120,6 +129,7 @@ export type EdgeAddedEvent = GraphEventEnvelope<'edge_added'>;
 export type EdgeRemovedEvent = GraphEventEnvelope<'edge_removed'>;
 export type MemoAddedEvent = GraphEventEnvelope<'memo_added'>;
 export type MemoResolvedEvent = GraphEventEnvelope<'memo_resolved'>;
+export type DraftsSentEvent = GraphEventEnvelope<'drafts_sent'>;
 
 /** Discriminated union over `type`. */
 export type GraphEvent = { [K in GraphEventType]: GraphEventEnvelope<K> }[GraphEventType];

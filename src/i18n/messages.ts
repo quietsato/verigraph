@@ -608,6 +608,8 @@ export interface Messages {
     snapshot: (nodes: number, edges: number, version: number) => string;
     updated: string;
     memoAdded: (memoId: string, firstLine: string) => string;
+    memoDrafted: (memoId: string, firstLine: string) => string;
+    draftsSent: (n: number) => string;
     memoResolved: (memoId: string, nodeIds: readonly string[]) => string;
     memoWithdrawn: (memoId: string) => string;
     memoDropped: (memoId: string, note: string) => string;
@@ -785,6 +787,8 @@ export interface Messages {
     submit: string;
     withdraw: string;
     hint: string;
+    /** Mark on a memo the user has not sent yet. */
+    draftBadge: string;
     archiveTitle: string;
     archivedNote: (note: string) => string;
     archiveEmpty: string;
@@ -799,12 +803,31 @@ export interface Messages {
     cancel: string;
     withdraw: string;
     handledHint: string;
+    draftTitle: string;
+    draftHint: string;
+    /** Mark on a node whose request the user has not sent yet. */
+    draftBadge: string;
+    discard: string;
     requestedBy: (label: string) => string;
     you: string;
     byHuman: string;
     objectiveAddedAsk: string;
     objectiveFromTextAsk: string;
     objectiveChangedAsk: string;
+  };
+  /** Requests and memos the user wrote but has not sent: the header's tray and the sidebar's mark. */
+  drafts: {
+    title: string;
+    /** Label of the header button; n counts unsent requests and memos. */
+    button: (n: number) => string;
+    hint: string;
+    sendAll: (n: number) => string;
+    discard: string;
+    memo: string;
+    /** Inbox section of investigations with drafts left unsent. */
+    sectionTitle: string;
+    /** Pill on an investigation in the list, so drafts left unsent stand out. */
+    pill: (n: number) => string;
   };
   crossRef: {
     /** Tooltip on a mention of another investigation, naming the node when the mention has one. */
@@ -1434,6 +1457,8 @@ const en: Messages = {
     snapshot: (nodes, edges, version) => `${nodes} nodes · ${edges} edges · v${version}`,
     updated: 'updated',
     memoAdded: (memoId, firstLine) => `${memoId} sent · ${firstLine}`,
+    memoDrafted: (memoId, firstLine) => `${memoId} drafted · ${firstLine}`,
+    draftsSent: (n) => `Sent ${n} drafts`,
     memoResolved: (memoId, nodeIds) => `${memoId} applied to ${nodeIds.join(', ')}`,
     memoWithdrawn: (memoId) => `${memoId} withdrawn`,
     memoDropped: (memoId, note) => `${memoId} handled · ${note}`,
@@ -1613,8 +1638,9 @@ const en: Messages = {
     pendingTitle: 'Pending memos',
     label: 'Memo to the agent',
     placeholder: 'Anything: a hunch, something you noticed, a request. The agent decides where it belongs.',
-    submit: 'Send memo',
+    submit: 'Add to drafts',
     withdraw: 'Withdraw',
+    draftBadge: 'Not sent',
     hint: 'The agent applies each memo by updating or adding nodes, then moves it to Applied memos below. It also appears in the details of those nodes.',
     archiveTitle: 'Applied memos',
     archivedNote: (note) => `Agent: ${note}`,
@@ -1626,10 +1652,14 @@ const en: Messages = {
     open: 'Ask the agent',
     askLabel: 'What should the agent do?',
     askPlaceholder: 'e.g. This was ruled out too early: check the pool size in production',
-    submit: 'Send request',
+    submit: 'Add to drafts',
     cancel: 'Cancel',
     withdraw: 'Withdraw',
     handledHint: 'The agent reads it from the graph and clears it once handled.',
+    draftTitle: 'Draft request',
+    draftHint: 'Not sent · Send it to the agent from the drafts tray in the header.',
+    draftBadge: 'Request not sent',
+    discard: 'Discard',
     requestedBy: (label) => `Requested by ${label}`,
     you: 'you',
     byHuman: 'Written by you',
@@ -1637,6 +1667,16 @@ const en: Messages = {
     objectiveFromTextAsk:
       'I started this investigation with this objective. Read it, propose and confirm any unclear completion criteria or constraints, and plan hypotheses toward it.',
     objectiveChangedAsk: 'I changed this objective. Review the nodes downstream of it against the new goal and constraints.',
+  },
+  drafts: {
+    title: 'Drafts',
+    sectionTitle: 'Has drafts',
+    button: (n) => (n > 0 ? `Drafts (${n} not sent)` : 'Drafts'),
+    hint: 'Memos and requests you add collect here until you send them. Sending delivers them to the agent together.',
+    sendAll: (n) => `Send all ${n}`,
+    discard: 'Discard',
+    memo: 'Memo',
+    pill: (n) => `${n}`,
   },
   crossRef: {
     open: (title, nodeId) => (nodeId ? `Open ${nodeId} in “${title}”` : `Open “${title}”`),
@@ -2240,6 +2280,8 @@ const ja: Messages = {
     snapshot: (nodes, edges, version) => `${nodes} ノード · ${edges} エッジ · v${version}`,
     updated: '更新',
     memoAdded: (memoId, firstLine) => `${memoId} を送信 · ${firstLine}`,
+    memoDrafted: (memoId, firstLine) => `${memoId} を下書きに追加 · ${firstLine}`,
+    draftsSent: (n) => `下書き ${n} 件を送信`,
     memoResolved: (memoId, nodeIds) => `${memoId} を ${nodeIds.join('、')} に反映`,
     memoWithdrawn: (memoId) => `${memoId} を取り下げ`,
     memoDropped: (memoId, note) => `${memoId} を処理 · ${note}`,
@@ -2419,8 +2461,9 @@ const ja: Messages = {
     pendingTitle: '処理待ちのメモ',
     label: 'エージェントへのメモ',
     placeholder: '思いつき、気づいたこと、頼みたいことなど何でも。どこに反映するかはエージェントが決めます。',
-    submit: 'メモを送る',
+    submit: '下書きに追加',
     withdraw: '取り下げる',
+    draftBadge: '未送信',
     hint: 'エージェントがメモをもとにノードを更新・追加すると、下の「反映済みメモ」に移ります。反映先のノードの詳細にも残ります。',
     archiveTitle: '反映済みメモ',
     archivedNote: (note) => `エージェント: ${note}`,
@@ -2432,10 +2475,14 @@ const ja: Messages = {
     open: 'エージェントに依頼',
     askLabel: 'エージェントにしてほしいこと',
     askPlaceholder: '例: 棄却が早い。本番のプールサイズを確かめてほしい',
-    submit: '依頼する',
+    submit: '下書きに追加',
     cancel: '取り消し',
     withdraw: '依頼を取り下げる',
     handledHint: 'エージェントがグラフから読み取り、対応が済むと消えます。',
+    draftTitle: '依頼の下書き',
+    draftHint: '未送信 · ヘッダーの下書きトレイからエージェントへ送信できます。',
+    draftBadge: '依頼未送信',
+    discard: '破棄',
     requestedBy: (label) => `依頼: ${label}`,
     you: 'あなた',
     byHuman: 'あなたが書いたノード',
@@ -2443,6 +2490,16 @@ const ja: Messages = {
     objectiveFromTextAsk:
       'この目的で調査を始めました。内容を読み、完了条件や制約がはっきりしない点があれば案を出して確認してください。そのうえで、この目的に向けた仮説を立ててください。',
     objectiveChangedAsk: '目的を書き換えました。新しい目的と制約に照らして、下流のノードを見直してください。',
+  },
+  drafts: {
+    title: '下書き',
+    sectionTitle: '下書きあり',
+    button: (n) => (n > 0 ? `下書き (未送信 ${n} 件)` : '下書き'),
+    hint: '追加したメモと依頼は、送信するまでここに溜まります。送信すると、エージェントへまとめて届きます。',
+    sendAll: (n) => `${n} 件をまとめて送信`,
+    discard: '破棄',
+    memo: 'メモ',
+    pill: (n) => `${n} 件`,
   },
   crossRef: {
     open: (title, nodeId) => (nodeId ? `「${title}」の ${nodeId} を開く` : `「${title}」を開く`),

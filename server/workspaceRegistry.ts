@@ -18,7 +18,7 @@ import {
   PRESET_REVIEW_KINDS,
   sameReview,
 } from '../src/domain/presets.ts';
-import { formatWaitTarget, type Timestamp, type WaitTarget } from '../src/domain/types.ts';
+import { countDrafts, formatWaitTarget, isSentMemo, sentRequest, type Timestamp, type WaitTarget } from '../src/domain/types.ts';
 import type { AuditFinding, DecisionAudit } from '../src/domain/audit.ts';
 import { waitTargetState } from '../src/domain/waits.ts';
 import { Worker } from 'node:worker_threads';
@@ -803,10 +803,11 @@ export class WorkspaceRegistry {
     for (const node of asking ? [] : nodes) {
       const answer = node.awaitingHuman?.response;
       if (answer) turns.push({ at: answer.respondedAt, conversationId: node.awaitingHuman!.requestedBy?.resume?.sessionId });
-      if (node.awaitingAgent) turns.push({ at: node.awaitingAgent.requestedAt, conversationId: node.awaitingAgent.requestedBy?.resume?.sessionId });
+      const request = sentRequest(node);
+      if (request) turns.push({ at: request.requestedAt, conversationId: request.requestedBy?.resume?.sessionId });
     }
     for (const memo of Object.values(graph.memos ?? {})) {
-      if (!memo.resolution) turns.push({ at: memo.createdAt });
+      if (isSentMemo(memo)) turns.push({ at: memo.createdAt });
     }
     // Known sessions, most recent first; pruned ones are gone, which only loses seenAt.
     const sessions = [...runtime.sessions.values()].sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt));
@@ -1354,15 +1355,16 @@ export class WorkspaceRegistry {
         const respondedAt = node.awaitingHuman?.response?.respondedAt;
         if (node.awaitingHuman && !respondedAt) awaitingHumanCount++;
         if (node.awaitingNode) waitingOn.add(`${node.awaitingNode.target.projectId}/${node.awaitingNode.target.investigationId}`);
-        for (const at of [respondedAt, node.awaitingAgent?.requestedAt]) {
+        for (const at of [respondedAt, sentRequest(node)?.requestedAt]) {
           if (at && (!agentTurnSince || at > agentTurnSince)) agentTurnSince = at;
         }
       }
       // A memo the user wrote is a request too: the agent has yet to place it.
       for (const memo of Object.values(graph.memos ?? {})) {
-        if (memo.resolution) continue;
+        if (!isSentMemo(memo)) continue;
         if (!agentTurnSince || memo.createdAt > agentTurnSince) agentTurnSince = memo.createdAt;
       }
+      const drafts = countDrafts(graph);
       const activeSessions = this.getActiveSessions(runtime);
       const assigned = runtime.meta.assignee && this.#herdrAgents.get(runtime.meta.assignee.conversationId);
       const agents = assigned ? [assigned] : [];
@@ -1374,6 +1376,7 @@ export class WorkspaceRegistry {
         graphVersion: graph.version,
         hypothesisStatuses,
         awaitingHumanCount,
+        ...(drafts > 0 ? { draftCount: drafts } : {}),
         ...(waitingOn.size > 0 ? { waitingOn: [...waitingOn].sort() } : {}),
         // Settled: concluded, nothing left to do, nobody's turn and the agent in charge not at work. Not saved, so new work turns it active again.
         ...(conclusions > 0 &&

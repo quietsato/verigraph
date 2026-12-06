@@ -193,6 +193,8 @@ export type InvestigationSummary = InvestigationMeta & {
    * and at least one of those is still waiting for the agent to pick it up.
    */
   agentTurnSince?: Timestamp;
+  /** Requests and memos the user wrote but has not sent; absent when there are none. */
+  draftCount?: number;
   /**
    * `project/investigation` of each investigation a node here waits on
    * (`awaitingNode`), sorted. Absent when nothing waits.

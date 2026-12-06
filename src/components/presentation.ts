@@ -304,6 +304,7 @@ export const EVENT_TYPE_META: Record<GraphEventType, { label: string; color: str
   edge_removed: { label: 'edge_removed', color: SIGNAL.rose },
   memo_added: { label: 'memo_added', color: SIGNAL.slateLight },
   memo_resolved: { label: 'memo_resolved', color: SIGNAL.violet },
+  drafts_sent: { label: 'drafts_sent', color: SIGNAL.sky },
 };
 
 const PHASE_LETTER: Record<InvestigationPhase, string> = {

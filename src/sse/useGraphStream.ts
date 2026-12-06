@@ -87,6 +87,8 @@ export interface GraphStreamResult {
   addMemo: (text: string) => Promise<boolean>;
   /** Takes back a memo no agent has handled yet. Live and mock modes only. */
   withdrawMemo: (memoId: string) => Promise<boolean>;
+  /** Sends every draft request and memo of the investigation at once. */
+  sendDrafts: () => Promise<boolean>;
 }
 
 // ── Reducer wrapper ─────────────────────────────────────────────────────
@@ -425,7 +427,7 @@ export function useGraphStream(
       const body = objectiveFields(draft);
       return writeGraph(async (pid, iid) => {
         const { node } = await postJson<{ node: GraphNode }>(workspacePaths.graph(pid, iid, '/objectives'), body);
-        await postJson(workspacePaths.graphNodeRequestAgent(pid, iid, node.id), { ask });
+        await postJson(workspacePaths.graphNodeRequestAgent(pid, iid, node.id), { ask, draft: true });
       });
     },
     [writeGraph],
@@ -437,7 +439,7 @@ export function useGraphStream(
       const patch = { title: draft.title, summary: draft.summary, doneWhen: draft.doneWhen, constraints: draft.constraints };
       return writeGraph(async (pid, iid) => {
         await sendJson('PATCH', workspacePaths.graphNode(pid, iid, nodeId), patch);
-        await postJson(workspacePaths.graphNodeRequestAgent(pid, iid, nodeId), { ask });
+        await postJson(workspacePaths.graphNodeRequestAgent(pid, iid, nodeId), { ask, draft: true });
       });
     },
     [writeGraph],
@@ -445,17 +447,22 @@ export function useGraphStream(
 
   const requestAgent = useCallback(
     (nodeId: string, ask: string) =>
-      writeGraph((pid, iid) => postJson(workspacePaths.graphNodeRequestAgent(pid, iid, nodeId), { ask })),
+      writeGraph((pid, iid) => postJson(workspacePaths.graphNodeRequestAgent(pid, iid, nodeId), { ask, draft: true })),
     [writeGraph],
   );
 
   const resolveAgent = useCallback(
-    (nodeId: string) => writeGraph((pid, iid) => postJson(workspacePaths.graphNodeResolveAgent(pid, iid, nodeId))),
+    (nodeId: string) => writeGraph((pid, iid) => postJson(workspacePaths.graphNodeWithdrawRequest(pid, iid, nodeId))),
     [writeGraph],
   );
 
   const addMemo = useCallback(
-    (text: string) => writeGraph((pid, iid) => postJson(workspacePaths.graph(pid, iid, '/memos'), { text })),
+    (text: string) => writeGraph((pid, iid) => postJson(workspacePaths.graph(pid, iid, '/memos'), { text, draft: true })),
+    [writeGraph],
+  );
+
+  const sendDrafts = useCallback(
+    () => writeGraph((pid, iid) => postJson(workspacePaths.graphSendDrafts(pid, iid))),
     [writeGraph],
   );
 
@@ -487,5 +494,6 @@ export function useGraphStream(
     resolveAgent,
     addMemo,
     withdrawMemo,
+    sendDrafts,
   };
 }

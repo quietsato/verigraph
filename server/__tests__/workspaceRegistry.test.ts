@@ -162,6 +162,24 @@ describe('WorkspaceRegistry', () => {
     });
   });
 
+  it('leaves drafts out of the agent turn until they are sent, and counts them for the list', () => {
+    vi.useFakeTimers({ now: Date.UTC(2026, 10, 30, 10, 0, 0) });
+    cleanups.push(() => vi.useRealTimers());
+    const registry = createRegistry();
+    const inv = registry.createInvestigation(registry.createProject({ name: 'P' }).id, { title: 'T' });
+    const summary = () => registry.listInvestigations(inv.meta.projectId)[0]!;
+    inv.agent.addSymptom({ title: 'a' });
+    inv.agent.requestAgent('S1', 'look again', undefined, true);
+    inv.agent.addMemo('also this', undefined, true);
+    expect(summary().agentTurnSince).toBeUndefined();
+    expect(summary().draftCount).toBe(2);
+
+    vi.advanceTimersByTime(60_000);
+    expect(inv.agent.sendDrafts()).toBe(2);
+    expect(summary().agentTurnSince).toBe('2026-11-30T10:01:00.000Z');
+    expect(summary()).not.toHaveProperty('draftCount');
+  });
+
   it('counts a request a human made to the agent as the turn passing to it', () => {
     vi.useFakeTimers({ now: Date.UTC(2026, 10, 30, 10, 0, 0) });
     cleanups.push(() => vi.useRealTimers());
