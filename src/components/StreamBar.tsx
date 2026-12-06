@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Copy, LogOut, RotateCw, Server, ServerOff } from 'lucide-react';
-import { SERVER_INFO_PATH, type ScenarioStatus, type ServerInfo } from '../sse/protocol.ts';
-import { requestJson } from '../sse/http.ts';
+import { Copy, Download, LogOut, RotateCw, Server, ServerOff } from 'lucide-react';
+import { SERVER_INFO_PATH, SERVER_UPDATE_PATH, type ScenarioStatus, type ServerInfo, type ServerUpdateResult } from '../sse/protocol.ts';
+import { postJson, requestJson } from '../sse/http.ts';
 import { logOut } from '../sse/agentAuth.ts';
 import type { StreamConnection } from '../sse/useGraphStream.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
@@ -41,6 +41,7 @@ export function SourceControl({ connection, status, error, version, lastSeq }: S
   const popoverId = useId();
   const [open, setOpen] = useState(false);
   const [info, setInfo] = useState<ServerInfo>();
+  const [updating, setUpdating] = useState(false);
   // The UI is served by the same server that takes MCP requests, so the page origin is the server URL.
   const serverUrl = typeof window === 'undefined' ? '' : window.location.origin;
   const mcpUrl = `${serverUrl}/mcp`;
@@ -53,6 +54,14 @@ export function SourceControl({ connection, status, error, version, lastSeq }: S
     if (connection === 'connected') void fetchInfo();
   }, [connection]);
   const stale = Boolean(PAGE_VERSION && info?.version && PAGE_VERSION !== info.version);
+
+  const update = () => {
+    setUpdating(true);
+    postJson<ServerUpdateResult>(SERVER_UPDATE_PATH)
+      .then((result) => showToast(t.stream.server.updateResult(result), result.status === 'error' ? 'error' : undefined))
+      .catch((failure: unknown) => showToast(failure instanceof Error ? failure.message : String(failure), 'error'))
+      .finally(() => setUpdating(false));
+  };
 
   const copyMcpUrl = async () => {
     try {
@@ -158,6 +167,17 @@ export function SourceControl({ connection, status, error, version, lastSeq }: S
             </>
           )}
           {open && <TrustedNetworkRows />}
+          {info?.canUpdate && (
+            <>
+              <dt>{t.stream.server.updateRow}</dt>
+              <dd className="server-popover-value">
+                <button type="button" className="btn btn-quiet" disabled={updating} onClick={update}>
+                  <Download className="icon-xs" aria-hidden />
+                  {updating ? t.stream.server.updating : t.stream.server.update}
+                </button>
+              </dd>
+            </>
+          )}
           {info?.agentLogin?.loggedIn && (
             <>
               <dt>{t.agentLogin.title}</dt>

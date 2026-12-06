@@ -5,6 +5,7 @@ import type { PresetReviewKind } from '../domain/presets.ts';
 import type { AgentDecisionKind, AuditFindingKind } from '../domain/audit.ts';
 import type { CleanUpOutcome, HerdrAgentStatus, InvestigationDisplayStatus } from '../domain/workspace.ts';
 import type { StreamConnection } from '../sse/useGraphStream.ts';
+import type { ServerUpdateResult } from '../sse/protocol.ts';
 import type { LayoutDirection } from '../graph/direction.ts';
 import type { FontScalePresetId, InputModePref, SlowModeStepMs } from '../layout/panelPrefs.ts';
 import type { Theme } from '../theme/theme.ts';
@@ -466,6 +467,10 @@ export interface Messages {
       allowedHosts: string;
       anyIpAddress: string;
       error: string;
+      updateRow: string;
+      update: string;
+      updating: string;
+      updateResult: (result: ServerUpdateResult) => string;
     };
     playback: string;
     play: string;
@@ -1368,6 +1373,15 @@ const en: Messages = {
       allowedHosts: 'Allowed hosts',
       anyIpAddress: 'Any IP address',
       error: 'Error',
+      updateRow: 'Update',
+      update: 'Check & update',
+      updating: 'Checking for updates…',
+      updateResult: (r) =>
+        r.status === 'updated' ? `Updated ${r.fromSha} → ${r.toSha}. The server is restarting` :
+        r.status === 'up_to_date' ? 'Already up to date' :
+        r.status === 'dirty' ? 'A newer version exists, but the working tree has uncommitted changes' :
+        r.status === 'skipped' ? `Update check skipped (${r.reason})` :
+        `Update failed (${r.reason ?? 'error'}): ${r.message ?? ''}`,
     },
     playback: 'Playback',
     play: 'Play',
@@ -2250,6 +2264,15 @@ const ja: Messages = {
       allowedHosts: '許可ホスト',
       anyIpAddress: 'すべての IP アドレス',
       error: 'エラー',
+      updateRow: '更新',
+      update: '更新を確認して適用',
+      updating: '更新を確認しています…',
+      updateResult: (r) =>
+        r.status === 'updated' ? `${r.fromSha} から ${r.toSha} に更新しました。サーバーを再起動しています` :
+        r.status === 'up_to_date' ? '最新の状態です' :
+        r.status === 'dirty' ? '新しいバージョンがありますが、作業ツリーに未コミットの変更があるため適用できません' :
+        r.status === 'skipped' ? `更新の確認を見送りました（${r.reason}）` :
+        `更新に失敗しました（${r.reason ?? 'error'}）: ${r.message ?? ''}`,
     },
     playback: '再生操作',
     play: '再生',

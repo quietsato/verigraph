@@ -26,6 +26,7 @@ import {
   DECISION_AUDITS_API_PATH,
   SEARCH_API_PATH,
   SERVER_INFO_PATH,
+  SERVER_UPDATE_PATH,
   WORKSPACE_API_PATHS,
   WORKSPACE_SSE_EVENT,
   type CreateInvestigationRequest,
@@ -39,6 +40,7 @@ import {
   type ScenarioAction,
   type ScenarioStatus,
   type ServerInfo,
+  type ServerUpdateResult,
   type StartRequest,
   type StepResponse,
   type UpdateInvestigationRequest,
@@ -151,6 +153,8 @@ export interface ScenarioServerOptions {
    * Absent: the route answers 404 AGENT_SCREEN_DISABLED.
    */
   agentScreen?: AgentScreenOptions;
+  /** Checks for a newer commit and applies it; present only under the `npm start` supervisor. */
+  update?: () => Promise<ServerUpdateResult>;
   /**
    * Looks up GitHub pull request and issue states for links. Absent by
    * default, so tests never reach GitHub; then the route answers 404.
@@ -1135,8 +1139,16 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
       ...(options.version ? { version: options.version } : {}),
       ...(options.allowedHosts ? { allowedHosts: options.allowedHosts } : {}),
       ...(agentScreen ? { agentLogin: { loggedIn: loggedIn(req) } } : {}),
+      ...(options.update && (isLoopbackRequest(req) || (agentScreen && loggedIn(req))) ? { canUpdate: true } : {}),
     };
     sendJson(res, 200, info);
+  };
+
+  const handleServerUpdate = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    if (req.method !== 'POST') return methodNotAllowed(res, req, ['POST']);
+    if (!options.update) return sendApiError(res, 404, 'UPDATE_DISABLED', 'Start the server with `npm start` to update it from the UI');
+    if (!checkRemoteAgentAccess(req, res, 'update the server')) return;
+    sendJson(res, 200, await options.update());
   };
 
   const handleSearch = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
@@ -1168,6 +1180,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   const route = (pathname: string): ((req: IncomingMessage, res: ServerResponse) => Promise<void> | void) | null => {
     if (pathname === MCP_PATH) return mcp;
     if (pathname === SERVER_INFO_PATH) return handleServerInfo;
+    if (pathname === SERVER_UPDATE_PATH) return handleServerUpdate;
     if (pathname === AGENT_LOGIN_API_PATH) return handleAgentLogin;
     if (pathname === SEARCH_API_PATH) return handleSearch;
     if (pathname === CLAUDE_TOOL_USE_PATH) return handleClaudeToolUse;

@@ -61,10 +61,17 @@ function spawnServer() {
   // Keep stdin ignored on the server so this supervisor exclusively owns the `r` / `q` keys.
   const proc = spawn(process.execPath, ['server/main.ts'], {
     cwd: REPO_ROOT,
-    stdio: ['ignore', 'inherit', 'inherit'],
+    stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
     env: process.env,
   });
   child = proc;
+  // The UI's update button asks over IPC; the answer goes back before a restart ends the channel.
+  proc.on('message', (msg) => {
+    if (msg?.type !== 'update') return;
+    void runUpdateCheck('manual', (res) => {
+      if (proc.connected) proc.send({ type: 'update-result', id: msg.id, result: { status: res.status, ...(res.reason ? { reason: res.reason } : {}), ...(res.message ? { message: res.message } : {}), ...(res.fromSha ? { fromSha: shortSha(res.fromSha), toSha: shortSha(res.toSha) } : {}) } });
+    });
+  });
 
   proc.on('exit', (code, signal) => {
     if (child === proc) child = null;
@@ -119,12 +126,16 @@ async function restartServer() {
   }
 }
 
-async function runUpdateCheck(trigger) {
-  if (updating || shuttingDown) return;
+async function runUpdateCheck(trigger, onResult) {
+  if (updating || shuttingDown) {
+    onResult?.({ status: 'skipped', reason: 'busy' });
+    return;
+  }
   updating = true;
   if (trigger === 'manual') log('checking GitHub for updates via gh...');
   try {
     const res = await checkAndUpdate({ cwd: REPO_ROOT });
+    onResult?.(res);
     switch (res.status) {
       case 'up_to_date':
         if (trigger === 'manual') {

@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
+import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -16,6 +17,7 @@ import { allowedHostNames, isAllowedHost, isLocalHostname } from './http.ts';
 import { createAnswerDrafter, fileDraftStore } from './answerDrafter.ts';
 import { createPresetExtractor } from './presetExtractor.ts';
 import { createScenarioServer } from './scenarioServer.ts';
+import type { ServerUpdateResult } from '../src/sse/protocol.ts';
 import { createTrustedNetworks } from './trustedNetworks.ts';
 
 /**
@@ -136,6 +138,24 @@ function gitVersion(): string | undefined {
   }
 }
 
+// One request at a time: the supervisor refuses a second check while one runs.
+function askSupervisorToUpdate(): Promise<ServerUpdateResult> {
+  return new Promise((resolve, reject) => {
+    const id = randomUUID();
+    const timer = setTimeout(() => done(() => reject(new Error('The update check timed out'))), 10 * 60_000);
+    const onMessage = (msg: { type?: string; id?: string; result?: ServerUpdateResult }) => {
+      if (msg?.type === 'update-result' && msg.id === id && msg.result) done(() => resolve(msg.result!));
+    };
+    const done = (finish: () => void) => {
+      clearTimeout(timer);
+      process.off('message', onMessage);
+      finish();
+    };
+    process.on('message', onMessage);
+    process.send!({ type: 'update', id });
+  });
+}
+
 const runtime = createScenarioServer({
   persistence,
   eventLog,
@@ -158,6 +178,8 @@ const runtime = createScenarioServer({
   ...(loopbackOnly ? {} : { trustedNetworks: createTrustedNetworks({ file: path.join(dataDir, 'trusted-networks.json'), log }) }),
   allowedHosts,
   version: gitVersion(),
+  // Under `npm start` the supervisor does the update and restarts this server; elsewhere there is nobody to ask.
+  ...(process.send ? { update: askSupervisorToUpdate } : {}),
   // The lookup runs with this machine's GitHub token, so only a server that only this machine can reach offers it. Without a token or gh, links simply show no state.
   ...(loopbackOnly ? { githubLinks: {} } : {}),
   ...(agentViewPassword ? { agentScreen: { password: agentViewPassword } } : {}),
