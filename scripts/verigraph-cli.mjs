@@ -97,9 +97,10 @@ or the default investigation when neither is set):
 Wait commands:
   wait-turn      --watch <project>/<investigation>[,...]... [--since <ISO time>] [--timeout 30m]
                  Block until the turn goes to an agent in one of the watched investigations:
-                 a human answered a request (awaitingHuman.response) or asked for something
-                 (awaitingAgent), later than --since. Prints one JSON line per such node,
-                 {project, investigation, nodeId, kind: answered|requested, at}, and exits 0.
+                 a human answered a request (awaitingHuman.response), asked for something
+                 (awaitingAgent) or left an open memo, later than --since. Answers wait until
+                 no request is still open. Prints one JSON line per turn,
+                 {project, investigation, nodeId|memoId, kind: answered|requested|memo, at}, and exits 0.
                  Nodes already waiting are reported at once. Exits 124 on --timeout and 1 when
                  the server goes away. Run it in the background; re-arm with --since set to the
                  largest "at" printed. Reads only: it never counts as a session's activity.
@@ -493,17 +494,23 @@ function parseDuration(value) {
   return Number(match[1]) * { ms: 1, s: 1000, m: 60_000, h: 3_600_000 }[match[2] ?? 's'];
 }
 
-/** Nodes whose turn went to the agent after `since`: a human answered, or asked for something. */
+/**
+ * Turns that went to the agent after `since`: a human answered, asked for something, or left a memo.
+ * Same rule as WorkspaceRegistry.agentTurns: answers do not count while another ask is still open.
+ */
 function agentTurns(graph, project, investigation, since) {
   const turns = [];
-  for (const node of Object.values(graph.nodes ?? {})) {
-    const candidates = [
-      ['answered', node.awaitingHuman?.response?.respondedAt],
-      ['requested', node.awaitingAgent?.requestedAt],
-    ];
-    for (const [kind, at] of candidates) {
-      if (at && (!since || at > since)) turns.push({ project, investigation, nodeId: node.id, kind, at });
-    }
+  const push = (turn) => {
+    if (turn.at && (!since || turn.at > since)) turns.push({ project, investigation, ...turn });
+  };
+  const nodes = Object.values(graph.nodes ?? {});
+  const asking = nodes.some((node) => node.awaitingHuman && !node.awaitingHuman.response);
+  for (const node of asking ? [] : nodes) {
+    push({ nodeId: node.id, kind: 'answered', at: node.awaitingHuman?.response?.respondedAt });
+    push({ nodeId: node.id, kind: 'requested', at: node.awaitingAgent?.requestedAt });
+  }
+  for (const memo of Object.values(graph.memos ?? {})) {
+    if (!memo.resolution) push({ memoId: memo.id, kind: 'memo', at: memo.createdAt });
   }
   return turns;
 }
