@@ -356,8 +356,11 @@ export function createPresetExtractor({
       const all = registry.listInvestigations(projectId).flatMap((inv) => collectAgentDecisions(inv.id, registry.readHistory(projectId, inv.id)));
       const pending = all.filter((d) => d.overturnedAt === undefined && after(d.at)).sort((a, b) => a.at.localeCompare(b.at));
       // Oldest first; what does not fit waits for the next run, so the read position stops at the last decision judged.
-      const fresh = pending.slice(0, MAX_DECISIONS).map((d, i) => ({ ...d, id: `D${i + 1}` }));
-      const cap = pending.length > MAX_DECISIONS ? fresh.at(-1)!.at : undefined;
+      // Decisions sharing the last one's timestamp come along, or the read position would skip them.
+      let size = Math.min(MAX_DECISIONS, pending.length);
+      while (size < pending.length && pending[size]!.at === pending[size - 1]!.at) size++;
+      const fresh = pending.slice(0, size).map((d, i) => ({ ...d, id: `D${i + 1}` }));
+      const cap = pending.length > size ? fresh.at(-1)!.at : undefined;
       const within = (at: string | undefined) => after(at) && (cap === undefined || at! <= cap);
       const until = [since, ...all.flatMap((d) => [d.at, d.overturnedAt]).filter((at) => cap === undefined || (at !== undefined && at <= cap))].reduce<string | undefined>(
         (a, b) => (b !== undefined && (a === undefined || b > a) ? b : a),

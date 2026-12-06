@@ -94,6 +94,17 @@ describe('decision audit', () => {
     expect(judge.mock.calls[1]![0].decisions.map((d) => d.text)).toEqual(['c100']);
   });
 
+  it('keeps decisions that share a timestamp in the same run, even past the limit', async () => {
+    const registry = new WorkspaceRegistry();
+    registry.openInvestigation({ projectId: 'vg', investigationId: 'inv', title: 'Pool' });
+    const same = Array.from({ length: 102 }, (_, i) => event('node_added', '2026-12-01T00:00:00Z', agent, { node: node(`C${i}`, 'conclusion', `c${i}`) }));
+    vi.spyOn(registry, 'readHistory').mockReturnValue(same);
+    const judge = vi.fn<DecisionJudge>(async () => []);
+    const extractor = createPresetExtractor({ registry, run: vi.fn(), judge, now: () => '2026-12-06T00:00:00Z' });
+
+    expect(await extractor.audit('vg')).toMatchObject({ judged: 102 });
+  });
+
   it('survives a restart', () => {
     const persistence = new MemoryWorkspacePersistence();
     const registry = new WorkspaceRegistry({ persistence });
