@@ -3,8 +3,8 @@ import { KeyRound, SquareTerminal } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { AGENT_VIEW_PASSWORD_HEADER, workspacePaths, type AgentScreenResponse } from '../sse/protocol.ts';
 
-/** Kept for the tab's life only: closing the tab forgets it. */
-const PASSWORD_KEY = 'verigraph.agentViewPassword';
+/** Kept for the tab's life only: closing the tab forgets it. Telling agents from another machine uses it too. */
+export const PASSWORD_KEY = 'verigraph.agentViewPassword';
 const POLL_MS = 2000;
 
 type ScreenState =

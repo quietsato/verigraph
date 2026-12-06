@@ -448,6 +448,18 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   const workspaceClients = new Set<ServerResponse>();
   const poker = options.herdrPoke ? createHerdrPoker({ ...options.herdrPoke, registry, log }) : undefined;
   const agentScreen = options.agentScreen ? createAgentScreen(options.agentScreen) : undefined;
+
+  /** Answers 401 or 429 and returns false unless the request carries the agent view password. One limit counts wrong tries for every route. */
+  const checkAgentViewPassword = (req: IncomingMessage, res: ServerResponse): boolean => {
+    const checked = agentScreen!.check(readHeader(req, AGENT_VIEW_PASSWORD_HEADER));
+    if (checked.ok) return true;
+    if (checked.retryAfterSec !== undefined) {
+      sendApiError(res, 429, 'TOO_MANY_ATTEMPTS', 'Too many wrong passwords; try again later', { 'Retry-After': String(checked.retryAfterSec) });
+    } else {
+      sendApiError(res, 401, 'PASSWORD_REQUIRED', 'Wrong or missing agent view password');
+    }
+    return false;
+  };
   const githubLinks = options.githubLinks ? createGithubLinkStatus({ log, ...options.githubLinks }) : undefined;
   const autoPoke = poker !== undefined && options.herdrPoke?.autoAfterMs !== undefined;
   const herdr = options.watchHerdr?.(
@@ -618,11 +630,17 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
         }
         case 'poke': {
           if (!poker) return sendApiError(res, 404, 'NOT_FOUND', 'Telling agents through herdr is not enabled');
-          if (method !== 'POST') return methodNotAllowed(res, req, ['POST']);
+          // GET only checks, so a question is not saved as a memo when the agents cannot be told about it.
+          if (method !== 'POST' && method !== 'GET') return methodNotAllowed(res, req, ['GET', 'POST']);
+          // Another machine needs the agent view password: a phone on the LAN may send, a stranger on it may not.
           if (!isLoopbackRequest(req)) {
-            return sendApiError(res, 403, 'FORBIDDEN', 'Agents can only be told from the machine the server runs on');
+            if (!agentScreen) {
+              return sendApiError(res, 403, 'FORBIDDEN', 'Start the server with VERIGRAPH_AGENT_VIEW_PASSWORD to tell agents from another machine');
+            }
+            if (!checkAgentViewPassword(req, res)) return;
           }
           requireRuntime(projectId, investigationId);
+          if (method === 'GET') return sendJson(res, 200, { ok: true });
           return sendJson(res, 200, await poker.poke(projectId, investigationId));
         }
         case 'launchAgent': {
@@ -665,12 +683,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
           }
           if (method !== 'GET') return methodNotAllowed(res, req, ['GET']);
           // Before anything about the investigation, so a wrong password learns nothing.
-          const checked = agentScreen.check(readHeader(req, AGENT_VIEW_PASSWORD_HEADER));
-          if (!checked.ok) {
-            return checked.retryAfterSec !== undefined
-              ? sendApiError(res, 429, 'TOO_MANY_ATTEMPTS', 'Too many wrong passwords; try again later', { 'Retry-After': String(checked.retryAfterSec) })
-              : sendApiError(res, 401, 'PASSWORD_REQUIRED', 'Wrong or missing agent view password');
-          }
+          if (!checkAgentViewPassword(req, res)) return;
           // Only the assignee's pane: the client never names a pane, so this cannot read any other terminal.
           const assignee = requireRuntime(projectId, investigationId).meta.assignee;
           if (!assignee) return sendApiError(res, 404, 'NO_ASSIGNEE', 'The investigation has no assigned agent');

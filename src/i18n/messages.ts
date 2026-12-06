@@ -285,6 +285,11 @@ export interface Messages {
     askMemo: (question: string) => string;
     /** Toast after a question: it is saved as a memo either way; how many agents were told. */
     asked: (sent: number, skipped: readonly string[]) => string;
+    /** Asked on another machine before telling agents: the agent view password. */
+    sendPassword: string;
+    sendPasswordSubmit: string;
+    /** Another machine, and the server has no agent view password. */
+    sendLocalOnly: string;
     /** Project row: how many agents of the project are in one status. */
     count: (status: string, n: number) => string;
     /** Row menu heading over the herdr agents no investigation has yet. */
@@ -1015,6 +1020,9 @@ const en: Messages = {
         sent > 0 ? `Saved as a memo and notified ${sent} agent${sent > 1 ? 's' : ''}` : 'Saved as a memo; no agents notified',
         ...skipped,
       ].join(' · '),
+    sendPassword: 'Password set when the server started',
+    sendPasswordSubmit: 'Send',
+    sendLocalOnly: 'To tell agents from this device, start the server with VERIGRAPH_AGENT_VIEW_PASSWORD set.',
     count: (status, n) => `${status}: ${n} ${n === 1 ? 'agent' : 'agents'}`,
     linkAgent: 'Link herdr agent',
     switchAgent: 'Switch herdr agent',
@@ -1731,6 +1739,9 @@ const ja: Messages = {
     askMemo: (question) => `ユーザーからの質問です。回答はこのメモを反映済みにするときの note に書いてください: ${question}`,
     asked: (sent, skipped) =>
       [sent > 0 ? `質問をメモに残し、${sent} つのエージェントに知らせました` : '質問をメモに残しました。どのエージェントにも知らせられませんでした', ...skipped].join(' · '),
+    sendPassword: 'サーバー起動時に設定したパスワード',
+    sendPasswordSubmit: '送る',
+    sendLocalOnly: 'この端末からエージェントに知らせるには、環境変数 VERIGRAPH_AGENT_VIEW_PASSWORD を設定してサーバーを起動してください。',
     count: (status, n) => `${status}のエージェント ${n} 件`,
     linkAgent: 'herdr エージェントを紐づける',
     switchAgent: 'herdr エージェントを変更',
