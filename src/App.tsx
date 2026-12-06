@@ -23,6 +23,7 @@ import {
   targetNodeIdFromEvents,
   type NodeChangeKind,
 } from './graph/followLatest.ts';
+import { HeaderUsage } from './components/HeaderUsage.tsx';
 import { HeaderInbox } from './components/HeaderInbox.tsx';
 import { SearchDialog } from './components/SearchDialog.tsx';
 import { IconButton } from './components/IconButton.tsx';
@@ -535,6 +536,7 @@ function Workbench() {
           lastSeq={stream.lastSeq}
         />
         {investigation && <SessionPresence sessions={investigation.activeSessions} />}
+        <HeaderUsage />
         <span className="header-sep" aria-hidden />
         {/* A floating window has no room beside a phone's screen. */}
         {!compact && 'documentPictureInPicture' in window && (

@@ -4,7 +4,7 @@
 // Builds the UI, starts a server on an empty temporary data dir so only the demo project
 // exists, plays demo/inc-4127 to the end, adds a made-up investigation waiting on a human,
 // and captures each shot with Playwright in the installed Google Chrome at 1440x900 @2x.
-// Nothing from ~/.verigraph is read, so real investigations never appear in the images.
+// Nothing from ~/.verigraph or ~/.claude is read, so real investigations never appear in the images.
 
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -31,7 +31,8 @@ const dataDir = mkdtempSync(path.join(tmpdir(), 'verigraph-screenshots-'));
 const server = spawn(process.execPath, ['server/main.ts'], {
   cwd: ROOT,
   stdio: ['ignore', 'ignore', 'inherit'],
-  env: { ...process.env, VERIGRAPH_DATA_DIR: dataDir, VERIGRAPH_PORT: '' },
+  // The usage limits stay off: their directory under the temporary data dir does not exist.
+  env: { ...process.env, VERIGRAPH_DATA_DIR: dataDir, VERIGRAPH_PORT: '', VERIGRAPH_USAGE_DIR: path.join(dataDir, 'usage') },
 });
 
 try {

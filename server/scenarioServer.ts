@@ -11,6 +11,8 @@ import {
   GITHUB_LINK_STATUS_PATH,
   MAX_GITHUB_LINKS_PER_REQUEST,
   HERDR_API_PATH,
+  USAGE_API_PATH,
+  type UsageInfo,
   PRESETS_API_PATH,
   PRESET_SUGGESTIONS_API_PATH,
   PRESET_REVIEWS_API_PATH,
@@ -43,6 +45,7 @@ import {
 } from './assetStore.ts';
 import { GRAPH_API_PREFIX, createGraphApi, isGraphApiPath } from './graphApi.ts';
 import { describeGraphError, objectSchema, str, validateInput, type GraphContext } from './graphOperations.ts';
+import { readUsageLimits, setUsageEnabled, usageEnabled } from './usageLimits.ts';
 import { HttpError, isLocalOrigin, isLoopbackRequest, readActor, readBodyBuffer, readHeader, readJsonObject, readQuery, sendJson } from './http.ts';
 import { isSearchMode, SEARCH_MAX_LIMIT, SEARCH_MODES } from '../src/graph/search.ts';
 import { CLAUDE_TOOL_USE_PATH, createClaudeToolUseHandler, createClaudeToolUses } from './clientResume.ts';
@@ -102,6 +105,8 @@ export interface ScenarioServerOptions {
   watchHerdr?: (onAgents: AgentsListener, watched: () => readonly string[]) => HerdrWatcher;
   /** Lists the herdr servers the user may turn on in the settings. Absent: none, as without herdr. */
   herdrTargets?: () => Promise<HerdrTarget[]>;
+  /** Where Claude Code's status line writes usage limits; see `usageLimits.ts`. Absent: no `/api/usage`, so tests never touch `~/.claude`. */
+  usageDir?: string;
   /**
    * Lets the UI tell an idle herdr agent that an investigation waits on it,
    * on the herdr servers the user turned sending on for. Absent: no poke
@@ -734,6 +739,26 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     }
   };
 
+  const handleUsage = async (req: IncomingMessage, res: ServerResponse, dir: string): Promise<void> => {
+    const method = req.method ?? 'GET';
+    if (method !== 'GET' && method !== 'PUT') return methodNotAllowed(res, req, ['GET', 'PUT']);
+    const canEdit = isLoopbackRequest(req);
+    try {
+      if (method === 'PUT') {
+        if (!canEdit) return sendApiError(res, 403, 'FORBIDDEN', 'The usage display can only be turned on or off on the machine the server runs on');
+        const body = await readJsonBody(req);
+        if (typeof body.enabled !== 'boolean') return sendApiError(res, 400, 'INVALID_INPUT', 'body.enabled must be a boolean');
+        setUsageEnabled(dir, body.enabled);
+      }
+      const enabled = usageEnabled(dir);
+      const info: UsageInfo = { enabled, canEdit, ...(enabled ? readUsageLimits(dir) : {}) };
+      return sendJson(res, 200, info);
+    } catch (error) {
+      if (error instanceof HttpError) return sendApiError(res, error.status, 'INVALID_REQUEST', error.message);
+      throw error;
+    }
+  };
+
   // ── Presets ───────────────────────────────────────────────────────────
 
   /** Only the UI writes presets: agents can only read them, and propose new ones with verigraph_suggest_preset. */
@@ -1041,6 +1066,10 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     if (pathname === SEARCH_API_PATH) return handleSearch;
     if (pathname === CLAUDE_TOOL_USE_PATH) return handleClaudeToolUse;
     if (pathname === HERDR_API_PATH) return handleHerdr;
+    if (pathname === USAGE_API_PATH && options.usageDir) {
+      const dir = options.usageDir;
+      return (req, res) => handleUsage(req, res, dir);
+    }
     if (pathname === GITHUB_LINK_STATUS_PATH) return handleGithubLinkStatus;
     if (pathname === PRESETS_API_PATH) return (req, res) => handlePresets(req, res, undefined);
     const preset = PRESET_PATH.exec(pathname);

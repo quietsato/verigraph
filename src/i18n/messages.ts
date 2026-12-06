@@ -25,6 +25,24 @@ export interface Messages {
     inboxScope: string;
     inboxEmpty: string;
   };
+  /** The header's gauge of Claude Code's usage limits and its popover. */
+  usage: {
+    title: string;
+    fiveHour: string;
+    sevenDay: string;
+    /** Time left until the reset, as "1:48". */
+    remaining: (time: string) => string;
+    /** `remaining` is left out for the 7-day window, whose date says enough. */
+    resetsAt: (clock: string, remaining?: string) => string;
+    /** When the limit runs out at the current pace, before the reset. */
+    fullAt: (clock: string) => string;
+    lasts: string;
+    reached: string;
+    /** The reset time has passed, so the value no longer holds. */
+    reset: string;
+    /** When the status line wrote the values, as a relative time. */
+    measured: (ago: string) => string;
+  };
   search: {
     /** Header button; the shortcut is part of the tooltip. */
     open: string;
@@ -224,6 +242,14 @@ export interface Messages {
       kind: Record<'session' | 'machine', string>;
       /** A session that is not running, or a machine that is disabled. */
       unavailable: Record<'session' | 'machine', string>;
+      readOnly: string;
+      saveFailed: string;
+    };
+    /** Whether the header shows Claude Code's usage limits, which the status line writes only while this is on. */
+    usage: {
+      section: string;
+      description: string;
+      label: string;
       readOnly: string;
       saveFailed: string;
     };
@@ -782,6 +808,18 @@ const en: Messages = {
     inboxScope: 'All projects',
     inboxEmpty: 'Nothing is waiting on you or an agent.',
   },
+  usage: {
+    title: 'Usage limits',
+    fiveHour: '5h',
+    sevenDay: '7d',
+    remaining: (time) => `${time} left`,
+    resetsAt: (clock, remaining) => `Resets at ${clock}${remaining ? ` · ${remaining} left` : ''}`,
+    fullAt: (clock) => `At this pace, runs out at ${clock}`,
+    lasts: 'At this pace, lasts until the reset',
+    reached: 'Limit reached',
+    reset: 'Reset',
+    measured: (ago) => `as of ${ago}`,
+  },
   search: {
     open: 'Search investigations (⌘K / Ctrl+K)',
     title: 'Search investigations',
@@ -993,6 +1031,14 @@ const en: Messages = {
       unavailable: { session: 'Stopped', machine: 'Disabled' },
       readOnly: 'These settings can only be changed from a browser on the machine running the server.',
       saveFailed: 'Could not save herdr integration settings',
+    },
+    usage: {
+      section: 'Usage limits',
+      description:
+        "Shows Claude Code's usage limits, their resets and the pace of use in the header. Turning this on creates ~/.claude/verigraph-usage, and turning it off removes it with its contents. The values come from your status line script, which writes them there only while the directory exists; the README has the lines to add.",
+      label: 'Show in the header',
+      readOnly: 'This setting can only be changed from a browser on the machine running the server.',
+      saveFailed: 'Could not save the usage limits setting',
     },
   },
   follow: {
@@ -1543,6 +1589,18 @@ const ja: Messages = {
     inboxScope: '全プロジェクト',
     inboxEmpty: '要対応・エージェント待ちはありません',
   },
+  usage: {
+    title: '利用枠',
+    fiveHour: '5h',
+    sevenDay: '7d',
+    remaining: (time) => `あと ${time}`,
+    resetsAt: (clock, remaining) => `${clock} にリセット${remaining ? ` · あと ${remaining}` : ''}`,
+    fullAt: (clock) => `今のペースだと ${clock} に上限に達します`,
+    lasts: '今のペースならリセットまで持ちます',
+    reached: '上限に達しています',
+    reset: 'リセット済み',
+    measured: (ago) => `${ago}の値`,
+  },
   search: {
     open: '調査を検索 (⌘K / Ctrl+K)',
     title: '調査を検索',
@@ -1740,6 +1798,14 @@ const ja: Messages = {
       unavailable: { session: '停止中', machine: '無効' },
       readOnly: 'この設定は、サーバーが動いているマシンのブラウザからだけ変えられます。',
       saveFailed: 'herdr 連携の設定を保存できませんでした',
+    },
+    usage: {
+      section: '利用枠',
+      description:
+        'Claude Code の利用枠の使用率とリセット時刻、消費のペースをヘッダーに表示します。オンにすると ~/.claude/verigraph-usage を作り、オフにすると中身ごと消します。値はステータスラインのスクリプトが、このディレクトリがある間だけそこへ書き出します。足す行は README にあります。',
+      label: 'ヘッダーに表示',
+      readOnly: 'この設定は、サーバーが動いているマシンのブラウザからだけ変えられます。',
+      saveFailed: '利用枠の表示の設定を保存できませんでした',
     },
   },
   follow: {

@@ -173,3 +173,137 @@
   font-size: 0.8125rem;
   color: var(--text-3);
 }
+
+/* ── Header usage limits: Claude Code's 5-hour gauge, details behind it ──── */
+
+.header-usage {
+  position: relative;
+  flex: none;
+}
+
+.usage-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--control-h-sm, 26px);
+  padding: 0 9px;
+  font: inherit;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--text-1);
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+}
+
+.usage-pill:hover,
+.usage-pill[aria-expanded='true'] {
+  background: var(--bg-hover);
+}
+
+.usage-pill.is-stale > :not(.usage-ago) {
+  opacity: 0.55;
+}
+
+.usage-ago {
+  padding: 0 4px;
+  font-size: 0.6875rem;
+  color: var(--text-3);
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+}
+
+.usage-muted {
+  color: var(--text-3);
+}
+
+.usage-bar {
+  display: inline-block;
+  width: 44px;
+  height: 5px;
+  overflow: hidden;
+  background: var(--line-strong);
+  border-radius: 3px;
+}
+
+.usage-bar > i {
+  display: block;
+  height: 100%;
+  background: var(--sig-sky);
+}
+
+.usage-bar.is-warn > i {
+  background: var(--sig-amber);
+}
+
+.usage-bar.is-stale > i {
+  background: var(--text-3);
+}
+
+.header-usage-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 30;
+  width: 340px;
+  padding: 12px 14px;
+  white-space: normal;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-1);
+  background: var(--bg-raised);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-pop);
+  animation: preview-in 120ms ease-out;
+}
+
+.usage-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  font-size: 0.8125rem;
+}
+
+.usage-heading {
+  font-weight: 650;
+  color: var(--text-0);
+}
+
+.usage-window + .usage-window {
+  margin-top: 10px;
+}
+
+.usage-window-head {
+  display: grid;
+  grid-template-columns: 28px 1fr 40px;
+  gap: 8px;
+  align-items: center;
+}
+
+.usage-window-head .usage-bar {
+  width: 100%;
+}
+
+.usage-window-label {
+  font-weight: 600;
+}
+
+.usage-percent {
+  text-align: right;
+}
+
+.usage-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 0 36px;
+  font-size: 0.75rem;
+  color: var(--text-3);
+}
+
+.usage-line.is-warn {
+  color: var(--sig-amber-text);
+}
