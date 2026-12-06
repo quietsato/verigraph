@@ -83,6 +83,9 @@ const errorOf = (result: { isError?: boolean; content: Array<{ text: string }> }
   return JSON.parse(result.content[0]!.text).error as Json;
 };
 
+// Each script run starts a Node process. While the whole suite runs in parallel, that start can be slow enough to pass the default 5-second timeout.
+const SCRIPT_TIMEOUT_MS = 20_000;
+
 function runScript(script: string, args: string[], env: Record<string, string>, stdin?: string) {
   return new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve, reject) => {
     const child = spawn(process.execPath, [`${SCRIPTS}${script}`, ...args], {
@@ -466,7 +469,7 @@ describe('multi-session collaboration over MCP', () => {
 });
 
 describe('scripts with multiple projects', () => {
-  it('verigraph-mcp.mjs keeps the Mcp-Session-Id and attributes writes to its actor', async () => {
+  it('verigraph-mcp.mjs keeps the Mcp-Session-Id and attributes writes to its actor', { timeout: SCRIPT_TIMEOUT_MS }, async () => {
     const { server, baseUrl } = await setup();
     const lines = [
       { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'stdio-client', version: '1' } } },
@@ -487,7 +490,7 @@ describe('scripts with multiple projects', () => {
     expect(server.registry.getDefaultInvestigation().store.getGraph().nodes).toEqual({});
   });
 
-  it('verigraph-mcp.mjs starts a new session when the server restarts and keeps writing to the named investigation', async () => {
+  it('verigraph-mcp.mjs starts a new session when the server restarts and keeps writing to the named investigation', { timeout: SCRIPT_TIMEOUT_MS }, async () => {
     // One listener whose runtime can be swapped, like a restart on the same port.
     let runtime = createScenarioServer({ intervalMs: 100 });
     const http = await listen((req, res) => runtime.middleware(req, res, () => res.writeHead(404).end()));
@@ -526,7 +529,7 @@ describe('scripts with multiple projects', () => {
     expect(replies[2]!.result.structuredContent.node).toMatchObject({ title: 'after restart', createdBy: { label: 'stdio-client' } });
   });
 
-  it('verigraph-mcp.mjs targets VERIGRAPH_PROJECT / VERIGRAPH_INVESTIGATION from the environment', async () => {
+  it('verigraph-mcp.mjs targets VERIGRAPH_PROJECT / VERIGRAPH_INVESTIGATION from the environment', { timeout: SCRIPT_TIMEOUT_MS }, async () => {
     const { server, baseUrl, request } = await setup();
     await request('POST', workspacePaths.investigations('envproj'), { title: 'Env', id: 'inc-env', createProjectIfMissing: true });
     const lines = [
@@ -544,7 +547,7 @@ describe('scripts with multiple projects', () => {
     expect(node).toMatchObject({ title: 'env routed', createdBy: { sessionId: 'fixed-session', label: 'x' } });
   });
 
-  it('verigraph-cli.mjs creates a project and investigation and writes scoped to it', async () => {
+  it('verigraph-cli.mjs creates a project and investigation and writes scoped to it', { timeout: SCRIPT_TIMEOUT_MS }, async () => {
     const { server, baseUrl } = await setup();
     const cli = async (...args: string[]) => {
       const out = await runScript('verigraph-cli.mjs', args, { VERIGRAPH_URL: baseUrl });
@@ -591,7 +594,7 @@ describe('scripts with multiple projects', () => {
     expect(half.code).toBe(64);
   });
 
-  it('verigraph-cli.mjs wait-turn exits once a human answers or asks, and only for turns after --since', async () => {
+  it('verigraph-cli.mjs wait-turn exits once a human answers or asks, and only for turns after --since', { timeout: SCRIPT_TIMEOUT_MS }, async () => {
     const { server, baseUrl } = await setup();
     const env = { VERIGRAPH_URL: baseUrl };
     const agent = ['--project', 'payments', '--investigation', 'inc-7', '--session', 'child'];
@@ -671,7 +674,7 @@ describe('stale nodes in scoped investigations', () => {
 });
 
 describe('search across investigations', () => {
-  it('searches over /api/search, MCP list_investigations and verigraph-cli search, leaving the demo out', async () => {
+  it('searches over /api/search, MCP list_investigations and verigraph-cli search, leaving the demo out', { timeout: SCRIPT_TIMEOUT_MS }, async () => {
     const { baseUrl, request, mcpClient } = await setup();
     await request('POST', workspacePaths.investigations('payments'), { title: 'Refund failures', id: 'inc-1', createProjectIfMissing: true, projectName: 'Payments' });
     await request('POST', workspacePaths.investigations('payments'), { title: 'Old refund batch', id: 'inc-0' });
@@ -711,7 +714,7 @@ describe('search across investigations', () => {
     expect(usage.code).toBe(64);
   });
 
-  it('takes a fuzzy or regex mode, and stops a regex that runs too long', async () => {
+  it('takes a fuzzy or regex mode, and stops a regex that runs too long', { timeout: SCRIPT_TIMEOUT_MS }, async () => {
     const { baseUrl, request, mcpClient } = await setup();
     await request('POST', workspacePaths.investigations('ops'), { title: 'Gateway errors', id: 'gw', createProjectIfMissing: true, projectName: 'Ops' });
     await request('POST', workspacePaths.graph('ops', 'gw', '/symptoms'), { id: 'S1', title: 'HTTP 503 from the gateway', summary: `connection timeout ${'a'.repeat(40)}!` });
