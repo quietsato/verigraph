@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { I18nProvider } from '../../i18n/I18nContext.tsx';
 import type { WorkspacesResult } from '../../sse/useWorkspaces.ts';
-import { WorkspaceSidebar } from '../WorkspaceSidebar.tsx';
+import { PokeButton, WorkspaceSidebar } from '../WorkspaceSidebar.tsx';
 
 const workspaces = {
   snapshot: null,
@@ -161,6 +161,9 @@ describe('WorkspaceSidebar archived investigations', () => {
     expect(menus(inbox)).toEqual(menus(tree));
     expect(inbox).toContain('エージェントに通知する');
     expect(inbox).toContain('エージェントに質問する');
+    // Only the row whose agent can be told gets the notify button outside the menu.
+    expect(inbox.match(/class="ws-icon-btn ws-inbox-poke" aria-label="エージェントに通知する"/g)).toHaveLength(1);
+    expect(tree.match(/class="ws-icon-btn ws-tree-inv-more" aria-label="エージェントに通知する"/g)).toHaveLength(1);
   });
 
   it('offers no poke or ask for an agent on a herdr session that is only watched', () => {
@@ -175,6 +178,7 @@ describe('WorkspaceSidebar archived investigations', () => {
     });
     expect(html).not.toContain('エージェントに通知する');
     expect(html).not.toContain('エージェントに質問する');
+    expect(renderToStaticMarkup(createElement(I18nProvider, { initialLocale: 'ja', children: createElement(PokeButton, { investigation: { ...inv('theirs', 'active'), agents: [watched] } as never, className: 'x' }) }))).toBe('');
   });
 
   it('offers a poke to the assignee even with nothing for it to read', () => {
@@ -182,6 +186,8 @@ describe('WorkspaceSidebar archived investigations', () => {
       workspaces: withInvestigations({ ...inv('mine', 'active'), agents: [{ target: 'session:default', paneId: 'p1', status: 'working', send: true }] }),
     });
     expect(html).toContain('エージェントに通知する');
+    const button = createElement(PokeButton, { investigation: { ...inv('mine', 'active'), agents: [{ target: 'session:default', paneId: 'p1', status: 'working', send: true }] } as never, className: 'x' });
+    expect(renderToStaticMarkup(createElement(I18nProvider, { initialLocale: 'ja', children: button }))).toContain('aria-label="エージェントに通知する"');
   });
 });
 

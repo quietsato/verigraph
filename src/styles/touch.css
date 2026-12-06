@@ -72,6 +72,17 @@
   align-items: center;
 }
 
+/* No hover to reveal it: it stands beside the ⋯. */
+[data-input='touch'] .ws-icon-btn.ws-inbox-poke {
+  position: static;
+  display: grid;
+  background: transparent;
+}
+
+[data-input='touch'] .ws-inbox-item:has(> .ws-inbox-poke) .ws-inbox-row > :not(.ws-inbox-row-title) {
+  visibility: visible;
+}
+
 [data-input='touch'] .ws-inbox-item .ws-inbox-row {
   flex: 1;
   min-width: 0;
