@@ -17,6 +17,11 @@ export interface Messages {
     languageGroup: string;
     switchToLight: string;
     switchToDark: string;
+    inbox: string;
+    /** Label of the inbox button while investigations wait on the user; n counts investigations, not questions. */
+    inboxWithCount: (n: number) => string;
+    inboxScope: string;
+    inboxEmpty: string;
   };
   kind: Record<NodeKind, string>;
   /** Kind label for a hypothesis framed as an adverse risk (`risk: true`). */
@@ -591,6 +596,10 @@ const en: Messages = {
     languageGroup: 'Language',
     switchToLight: 'Switch to light theme',
     switchToDark: 'Switch to dark theme',
+    inbox: 'Inbox',
+    inboxWithCount: (n) => `Inbox (${n} waiting on you)`,
+    inboxScope: 'All projects',
+    inboxEmpty: 'Nothing is waiting on you or an agent.',
   },
   kind: { objective: 'Objective', symptom: 'Symptom', hypothesis: 'Hypothesis', evidence: 'Evidence', conclusion: 'Conclusion', next_action: 'Next action' },
   riskLabel: 'RISK',
@@ -1196,6 +1205,10 @@ const ja: Messages = {
     languageGroup: '表示言語',
     switchToLight: 'ライトテーマに切り替え',
     switchToDark: 'ダークテーマに切り替え',
+    inbox: 'インボックス',
+    inboxWithCount: (n) => `インボックス（要対応 ${n}件）`,
+    inboxScope: '全プロジェクト',
+    inboxEmpty: '要対応・エージェント待ちはありません',
   },
   kind: { objective: '目的', symptom: '事象', hypothesis: '仮説', evidence: '証拠', conclusion: '結論', next_action: 'ネクストアクション' },
   riskLabel: 'RISK',

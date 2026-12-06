@@ -85,3 +85,78 @@
 .inv-status-archived {
   color: var(--text-4);
 }
+
+/* ── Header inbox: what waits across every project, behind one button ──── */
+
+.header-inbox {
+  position: relative;
+  flex: none;
+}
+
+.header-inbox .icon-button {
+  position: relative;
+}
+
+.header-inbox-badge {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+  min-width: 16px;
+  padding: 0 4px;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  color: var(--sig-human-ink);
+  background: var(--sig-human);
+  border-radius: var(--radius-pill);
+}
+
+.header-inbox-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 30;
+  width: 340px;
+  max-height: min(70vh, 520px);
+  overflow-y: auto;
+  padding: 10px 8px;
+  white-space: normal;
+  color: var(--text-1);
+  background: var(--bg-raised);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-pop);
+  animation: preview-in 120ms ease-out;
+}
+
+.header-inbox-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 6px 8px;
+}
+
+.header-inbox-heading {
+  font-weight: 650;
+  color: var(--text-0);
+}
+
+.header-inbox-scope {
+  font-size: 0.75rem;
+  color: var(--text-3);
+}
+
+.header-inbox-popover .ws-inbox {
+  margin-bottom: 0;
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.header-inbox-empty {
+  margin: 0;
+  padding: 4px 6px;
+  font-size: 0.8125rem;
+  color: var(--text-3);
+}

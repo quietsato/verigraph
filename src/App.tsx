@@ -21,6 +21,7 @@ import {
   targetNodeIdFromEvents,
   type NodeChangeKind,
 } from './graph/followLatest.ts';
+import { HeaderInbox } from './components/HeaderInbox.tsx';
 import { IconButton } from './components/IconButton.tsx';
 import { DagCanvas, type FocusRequest } from './components/DagCanvas.tsx';
 import { FilterBar } from './components/FilterBar.tsx';
@@ -450,6 +451,7 @@ function Workbench() {
           <WorkspaceBreadcrumb workspaces={workspaces} sidebarOpen={panels.leftOpen} onActivate={activateBreadcrumb} />
         </div>
 
+        <HeaderInbox workspaces={workspaces} />
         <SourceControl
           connection={connection}
           status={status}

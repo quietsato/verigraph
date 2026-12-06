@@ -17,8 +17,10 @@ import {
   ChevronRight,
   CircleCheck,
   Ellipsis,
+  Hand,
   Hourglass,
   MessageCircleQuestion,
+  MessageSquareReply,
   Pencil,
   Pin,
   PinOff,
@@ -501,7 +503,7 @@ type InboxEntry = { project: ProjectSummary; investigation: InvestigationSummary
  * answers the agent has not picked up yet, oldest first. The list below stays
  * quiet, so these are the only badges in the sidebar.
  */
-function Inbox({
+export function Inbox({
   projects,
   pinnedKeys,
   currentProjectId,
@@ -546,9 +548,11 @@ function Inbox({
   const pinnedEntries = pinnedKeys.flatMap((key) => pinned.get(key) ?? []);
   if (yourTurn.length === 0 && agentTurn.length === 0 && stalled.length === 0 && pinnedEntries.length === 0) return null;
 
+  // The icons match the node pills: a hand for the user's turn, a reply for the agent's, an hourglass for a stall.
   const section = (
     key: string,
     title: string,
+    icon: ReactNode,
     entries: InboxEntry[],
     badge: (inv: InvestigationSummary) => ReactNode,
   ) =>
@@ -562,6 +566,7 @@ function Inbox({
         <summary className="ws-inbox-summary">
           <ChevronRight className="ws-tree-chevron icon-xs" aria-hidden />
           <h3 className="ws-inbox-title">
+            {icon}
             {title}
             <span className="ws-inbox-count">{entries.length}</span>
           </h3>
@@ -591,24 +596,36 @@ function Inbox({
 
   return (
     <div className="ws-inbox">
-      {section('human', t.awaitingHuman.sectionTitle, yourTurn, (inv) => (
+      {section('human', t.awaitingHuman.sectionTitle, <Hand className="icon-xs ws-inbox-icon is-your-turn" strokeWidth={2.5} aria-hidden />, yourTurn, (inv) => (
         <span className="ws-awaiting-pill" aria-label={t.awaitingHuman.count(inv.awaitingHumanCount!)}>
           {inv.awaitingHumanCount}
         </span>
       ))}
-      {section('agent', t.awaitingHuman.answeredSectionTitle, agentTurn, (inv) => (
-        <>
-          <HerdrAgentBadge investigation={inv} />
-          <WaitPill kind="agent" since={inv.agentTurnSince!} now={now} compact />
-        </>
-      ))}
-      {section('stalled', t.awaitingHuman.stalledSectionTitle, stalled, (inv) => (
-        <>
-          <HerdrAgentBadge investigation={inv} />
-          <WaitPill kind="stalled" since={stalledSince.get(inv)!} now={now} compact />
-        </>
-      ))}
-      {section('pinned', t.workspace.pinnedSection, pinnedEntries, () => null)}
+      {section(
+        'agent',
+        t.awaitingHuman.answeredSectionTitle,
+        <MessageSquareReply className="icon-xs ws-inbox-icon is-agent-turn" strokeWidth={2.5} aria-hidden />,
+        agentTurn,
+        (inv) => (
+          <>
+            <HerdrAgentBadge investigation={inv} />
+            <WaitPill kind="agent" since={inv.agentTurnSince!} now={now} compact />
+          </>
+        ),
+      )}
+      {section(
+        'stalled',
+        t.awaitingHuman.stalledSectionTitle,
+        <Hourglass className="icon-xs ws-inbox-icon is-stalled" strokeWidth={2.5} aria-hidden />,
+        stalled,
+        (inv) => (
+          <>
+            <HerdrAgentBadge investigation={inv} />
+            <WaitPill kind="stalled" since={stalledSince.get(inv)!} now={now} compact />
+          </>
+        ),
+      )}
+      {section('pinned', t.workspace.pinnedSection, <Pin className="icon-xs ws-inbox-icon" strokeWidth={2.5} aria-hidden />, pinnedEntries, () => null)}
     </div>
   );
 }
