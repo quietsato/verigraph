@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HUMAN_ACTOR, type HerdrAgent } from '../../src/domain/workspace.ts';
-import { createHerdrPoker, pokeText } from '../herdrPoke.ts';
+import { checkInText, createHerdrPoker, pokeText } from '../herdrPoke.ts';
 import { WorkspaceRegistry } from '../workspaceRegistry.ts';
 
 const cleanups: (() => unknown)[] = [];
@@ -88,6 +88,26 @@ describe('createHerdrPoker', () => {
     // herdr refusing, e.g. a dialog opened meanwhile, is reported rather than thrown.
     run.mockRejectedValueOnce(new Error('agent_blocked'));
     expect((await poker.poke('shop', 'cart')).skipped).toContainEqual({ paneId: 'pane-a', reason: 'agent_blocked' });
+  });
+
+  it('with nothing waiting, tells the assignee to look again, and never on its own', async () => {
+    const { registry } = await setup();
+    const run = vi.fn(async () => {});
+    let now = Date.now();
+    const poker = createHerdrPoker({ registry, run, autoAfterMs: 60_000, now: () => now });
+
+    // S1 still waits on the human and nobody is in charge: nothing to tell anyone.
+    registry.updateInvestigation('shop', 'cart', { assignee: null });
+    expect(await poker.poke('shop', 'cart')).toEqual({ sent: [], skipped: [] });
+
+    registry.updateInvestigation('shop', 'cart', { assignee: 'b' });
+    expect(await poker.poke('shop', 'cart')).toEqual({ sent: ['pane-b'], skipped: [] });
+    expect(run).toHaveBeenCalledWith('session:default', 'pane-b', checkInText('shop', 'cart'));
+    expect(registry.listInvestigations('shop')[0]!.agents).toEqual([{ target: 'session:default', paneId: 'pane-b', status: 'idle', send: true }]);
+
+    now += 600_000;
+    await poker.auto();
+    expect(run).toHaveBeenCalledTimes(1);
   });
 
   it('sends nothing to a herdr server the user only watches, and drops agents of one no longer watched', async () => {

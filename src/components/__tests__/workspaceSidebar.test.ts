@@ -141,7 +141,7 @@ describe('WorkspaceSidebar archived investigations', () => {
     const menus = (part: string) => part.match(/<div[^>]*class="ws-inv-menu" role="menu".*?<\/div>/g)?.map((m) => m.replace(/ id="[^"]*"/, ''));
     expect(menus(inbox)).toHaveLength(2);
     expect(menus(inbox)).toEqual(menus(tree));
-    expect(inbox).toContain('エージェントに更新を知らせる');
+    expect(inbox).toContain('エージェントに通知する');
     expect(inbox).toContain('エージェントに質問する');
   });
 
@@ -155,7 +155,14 @@ describe('WorkspaceSidebar archived investigations', () => {
         turnAgents: [watched],
       }),
     });
-    expect(html).not.toContain('エージェントに更新を知らせる');
+    expect(html).not.toContain('エージェントに通知する');
     expect(html).not.toContain('エージェントに質問する');
+  });
+
+  it('offers a poke to the assignee even with nothing for it to read', () => {
+    const html = render({
+      workspaces: withInvestigations({ ...inv('mine', 'active'), agents: [{ target: 'session:default', paneId: 'p1', status: 'working', send: true }] }),
+    });
+    expect(html).toContain('エージェントに通知する');
   });
 });

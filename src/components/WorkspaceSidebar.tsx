@@ -1270,8 +1270,8 @@ function InvestigationMenu({
   onDelete: () => void;
 }) {
   const { t } = useI18n();
-  // herdr reports an idle agent whose turn it is, on a session the user lets Verigraph send to.
-  const pokeable = investigation.turnAgents?.some(canSend) ?? false;
+  // An idle agent whose turn it is, or the assignee even with nothing new, on a herdr server the user lets Verigraph send to.
+  const pokeable = (investigation.turnAgents?.some(canSend) ?? false) || (investigation.agents?.some((agent) => agent.send) ?? false);
   const archived = investigation.status === 'archived';
   const resolved = investigation.status === 'resolved';
   const toggleLabel = t.workspace.changeStatus(t.workspace.status[resolved ? 'active' : 'resolved']);

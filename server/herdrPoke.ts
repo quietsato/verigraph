@@ -1,6 +1,6 @@
-import { canPoke, canSend, type PokeResult } from '../src/domain/workspace.ts';
+import { canPoke, canSend, type HerdrAgent, type PokeResult } from '../src/domain/workspace.ts';
 import { runHerdr, targetArgs } from './herdrAgents.ts';
-import type { AgentTurn, WorkspaceRegistry } from './workspaceRegistry.ts';
+import type { WorkspaceRegistry } from './workspaceRegistry.ts';
 
 /**
  * Tells an idle agent in a herdr pane that a Verigraph investigation waits on
@@ -28,7 +28,7 @@ export interface HerdrPokerOptions {
 }
 
 export interface HerdrPoker {
-  /** Sends to every idle agent whose turn it is on the investigation. */
+  /** Sends to every idle agent whose turn it is on the investigation; when it is nobody's turn, to the assignee. */
   poke: (projectId: string, investigationId: string) => Promise<PokeResult>;
   /** Sends where `autoAfterMs` has passed; a no-op without it. Call after each herdr poll. */
   auto: () => Promise<void>;
@@ -43,6 +43,13 @@ export const pokeText = (projectId: string, investigationId: string): string =>
   `Call verigraph_get_graph with projectId '${projectId}' and investigationId '${investigationId}', ` +
   'read the responses in awaitingHumanNodes, the asks in awaitingAgentNodes and the memos, and act on them.';
 
+/** For a human nudge with nothing waiting: the agent should look again, not hunt for answers that are not there. */
+export const checkInText = (projectId: string, investigationId: string): string =>
+  `The user asked you to check the Verigraph investigation ${projectId}/${investigationId}. ` +
+  `Call verigraph_get_graph with projectId '${projectId}' and investigationId '${investigationId}', ` +
+  'review the current graph (objectives, hypotheses, and open next actions), and continue if there is remaining work; ' +
+  'otherwise briefly report the current status and wait.';
+
 export function createHerdrPoker({ registry, run = runPrompt, autoAfterMs, now = Date.now, log = () => {} }: HerdrPokerOptions): HerdrPoker {
   // Turns already tried automatically, as `conversation@since`, sent or not: one try each.
   // In memory only: a restart may send one more.
@@ -50,16 +57,16 @@ export function createHerdrPoker({ registry, run = runPrompt, autoAfterMs, now =
   // A slow herdr can outlast a poll; overlapping runs would send twice.
   let autoRunning = false;
 
-  const send = async (projectId: string, investigationId: string, turns: AgentTurn[]): Promise<PokeResult> => {
+  const send = async (agents: HerdrAgent[], text: string): Promise<PokeResult> => {
     const result: PokeResult = { sent: [], skipped: [] };
     // Agents on a herdr server without sending are not ours to type into, so they are not even reported.
-    for (const { agent } of turns.filter((turn) => turn.agent.send)) {
+    for (const agent of agents.filter((a) => a.send)) {
       if (!canPoke(agent)) {
         result.skipped.push({ paneId: agent.paneId, reason: agent.status });
         continue;
       }
       try {
-        await run(agent.target, agent.paneId, pokeText(projectId, investigationId));
+        await run(agent.target, agent.paneId, text);
         result.sent.push(agent.paneId);
       } catch (error) {
         result.skipped.push({
@@ -72,7 +79,12 @@ export function createHerdrPoker({ registry, run = runPrompt, autoAfterMs, now =
   };
 
   return {
-    poke: (projectId, investigationId) => send(projectId, investigationId, registry.agentTurns(projectId, investigationId)),
+    poke: (projectId, investigationId) => {
+      const turns = registry.agentTurns(projectId, investigationId);
+      if (turns.length > 0) return send(turns.map((turn) => turn.agent), pokeText(projectId, investigationId));
+      const assignee = registry.assigneeAgent(projectId, investigationId);
+      return send(assignee ? [assignee] : [], checkInText(projectId, investigationId));
+    },
     auto: async () => {
       if (autoAfterMs === undefined || autoRunning) return;
       autoRunning = true;
@@ -95,7 +107,7 @@ export function createHerdrPoker({ registry, run = runPrompt, autoAfterMs, now =
         });
         if (due.length === 0) continue;
         for (const turn of due) autoSent.add(`${turn.conversationId}@${turn.since}`);
-        const result = await send(project.id, id, due);
+        const result = await send(due.map((turn) => turn.agent), pokeText(project.id, id));
         if (result.sent.length > 0) log(`told ${result.sent.join(', ')} that ${project.id}/${id} waits on it`);
         for (const { paneId, reason } of result.skipped) log(`could not tell ${paneId} about ${project.id}/${id}: ${reason}`);
       }
