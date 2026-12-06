@@ -1,9 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { WorkspaceRegistry } from '../workspaceRegistry.ts';
-import { AGENT_VIEW_PASSWORD_HEADER, agentViewPasswordHeaders } from '../../src/sse/protocol.ts';
-import { FAILURE_WINDOW_MS, MAX_FAILURES_PER_WINDOW, createAgentScreen } from '../herdrScreen.ts';
+import { FAILURE_WINDOW_MS, LOGIN_TTL_MS, MAX_FAILURES_PER_WINDOW, createAgentScreen } from '../herdrScreen.ts';
 import { createScenarioServer, type ScenarioServerOptions } from '../scenarioServer.ts';
-import { listen } from './sseTestClient.ts';
+import { agentLogin, listen } from './sseTestClient.ts';
 
 describe('agent screen password', () => {
   it('accepts only the password and refuses every try after too many wrong ones in a minute', () => {
@@ -19,6 +18,18 @@ describe('agent screen password', () => {
     now = FAILURE_WINDOW_MS;
     expect(screen.check('correct horse')).toEqual({ ok: true });
   });
+
+  it('issues a login that holds for 30 days, under this password only', () => {
+    let now = 1_000;
+    const screen = createAgentScreen({ password: 'pw', run: async () => '', now: () => now });
+    const token = screen.issue();
+    expect(screen.verify(token)).toBe(true);
+    expect(screen.verify(undefined)).toBe(false);
+    expect(screen.verify(token.replace(/^\d+/, String(now + LOGIN_TTL_MS * 2)))).toBe(false);
+    expect(createAgentScreen({ password: 'other', run: async () => '', now: () => now }).verify(token)).toBe(false);
+    now += LOGIN_TTL_MS;
+    expect(screen.verify(token)).toBe(false);
+  });
 });
 
 async function setup(options: ScenarioServerOptions) {
@@ -26,70 +37,96 @@ async function setup(options: ScenarioServerOptions) {
   const runtime = createScenarioServer({ registry, ...options });
   const http = await listen((req, res) => runtime.middleware(req, res, () => res.writeHead(404).end()));
   const url = `${http.baseUrl}/api/projects/demo/investigations/inc-4127/agent-screen`;
-  const get = (password?: string, origin?: string, headers: Record<string, string> = {}) =>
-    fetch(url, { headers: { ...(password !== undefined ? { [AGENT_VIEW_PASSWORD_HEADER]: password } : {}), ...(origin ? { Origin: origin } : {}), ...headers } });
-  return { registry, get, close: async () => (await runtime.dispose(), await http.close()) };
+  const get = (cookie?: string, origin?: string) => fetch(url, { headers: { ...(cookie ? { Cookie: cookie } : {}), ...(origin ? { Origin: origin } : {}) } });
+  const login = (password: string) => agentLogin(http.baseUrl, password);
+  return { registry, get, login, baseUrl: http.baseUrl, close: async () => (await runtime.dispose(), await http.close()) };
 }
 
 const code = async (res: Response) => ((await res.json()) as { error: { code: string } }).error.code;
 
+describe('agent login route', () => {
+  it('sets an HttpOnly cookie for 30 days on the right password only, and clears it on logout', async () => {
+    const { login, baseUrl, close } = await setup({ agentScreen: { password: 'ぱすわーど pw' } });
+    const wrong = await login('ｐｗ');
+    expect(wrong.res.status).toBe(401);
+    expect(wrong.cookie).toBeUndefined();
+
+    const right = await login('ぱすわーど pw');
+    expect(right.res.status).toBe(200);
+    expect(right.res.headers.get('set-cookie')).toMatch(/^verigraph_agent_login=\d+\.[\w-]+; Path=\/api; Max-Age=2592000; HttpOnly; SameSite=Strict$/);
+    const info = (cookie?: string) => fetch(`${baseUrl}/api/server`, { headers: cookie ? { Cookie: cookie } : {} }).then((r) => r.json());
+    expect(await info(right.cookie)).toMatchObject({ agentLogin: { loggedIn: true } });
+    expect(await info()).toMatchObject({ agentLogin: { loggedIn: false } });
+
+    const out = await fetch(`${baseUrl}/api/agent-login`, { method: 'DELETE', headers: { Cookie: right.cookie! } });
+    expect(out.headers.get('set-cookie')).toMatch(/^verigraph_agent_login=; Path=\/api; Max-Age=0;/);
+    await close();
+  });
+
+  it('refuses another site and answers 404 without a password configured', async () => {
+    const { baseUrl, close } = await setup({ agentScreen: { password: 'pw' } });
+    expect((await agentLogin(baseUrl, 'pw', { Origin: 'http://evil.example' })).res.status).toBe(403);
+    await close();
+    const bare = await setup({});
+    expect(await code((await bare.login('pw')).res)).toBe('AGENT_SCREEN_DISABLED');
+    expect(await (await fetch(`${bare.baseUrl}/api/server`)).json()).not.toHaveProperty('agentLogin');
+    await bare.close();
+  });
+
+  it('answers 429 with Retry-After once guesses run out', async () => {
+    const { login, close } = await setup({ agentScreen: { password: 'pw' } });
+    for (let i = 0; i < MAX_FAILURES_PER_WINDOW; i++) await login(`guess ${i}`);
+    const locked = await login('pw');
+    expect(locked.res.status).toBe(429);
+    expect(Number(locked.res.headers.get('Retry-After'))).toBeGreaterThan(0);
+    await close();
+  });
+});
+
 describe('agent screen route', () => {
   it('stays closed without a password configured', async () => {
     const { get, close } = await setup({});
-    const res = await get('anything');
+    const res = await get();
     expect(res.status).toBe(404);
     expect(await code(res)).toBe('AGENT_SCREEN_DISABLED');
     await close();
   });
 
-  it("reads only the assignee's pane, after the password", async () => {
+  it("reads only the assignee's pane, after logging in", async () => {
     const run = vi.fn(async (_target: string, paneId: string) => `screen of ${paneId}\n`);
-    const { registry, get, close } = await setup({ agentScreen: { password: 'pw', run } });
+    const { registry, get, login, close } = await setup({ agentScreen: { password: 'pw', run } });
+    const { cookie } = await login('pw');
 
     expect(await code(await get())).toBe('PASSWORD_REQUIRED');
-    expect((await get('wrong')).status).toBe(401);
-    expect((await get('pw', 'http://evil.example')).status).toBe(403);
-    expect(await code(await get('pw'))).toBe('NO_ASSIGNEE');
+    expect((await get('verigraph_agent_login=1.forged')).status).toBe(401);
+    expect((await get(cookie, 'http://evil.example')).status).toBe(403);
+    expect(await code(await get(cookie))).toBe('NO_ASSIGNEE');
 
     registry.setHerdrSettings({ watch: ['session:default'], send: [] });
     registry.setHerdrAgents(new Map([['cc-1', { paneId: 'w1:p2', status: 'working', target: 'session:default' }]]));
     registry.updateInvestigation('demo', 'inc-4127', { assignee: 'cc-1' });
-    const ok = await get('pw');
+    const ok = await get(cookie);
     expect(ok.status).toBe(200);
     expect(await ok.json()).toMatchObject({ paneId: 'w1:p2', text: 'screen of w1:p2\n' });
     expect(run).toHaveBeenCalledWith('session:default', 'w1:p2');
 
     registry.setHerdrAgents(new Map());
-    expect(await code(await get('pw'))).toBe('AGENT_NOT_RUNNING');
+    expect(await code(await get(cookie))).toBe('AGENT_NOT_RUNNING');
     expect(run).toHaveBeenCalledTimes(1);
     await close();
   });
 
-  it('takes a password of any characters, so a typo in full-width letters is a wrong password, not a request the browser refuses', async () => {
-    const { get, close } = await setup({ agentScreen: { password: 'ぱすわーど pw' } });
-    const send = (password: string) => get(undefined, undefined, agentViewPasswordHeaders(password));
-    expect(() => new Headers({ [AGENT_VIEW_PASSWORD_HEADER]: 'ｐｗ' })).toThrow(TypeError);
-    expect(await code(await send('ｐｗ'))).toBe('PASSWORD_REQUIRED');
-    expect(await code(await send('ぱすわーど pw'))).toBe('NO_ASSIGNEE');
-    await close();
-  });
-
-  it('answers 429 with Retry-After once guesses run out, and 502 when herdr fails', async () => {
+  it('answers 502 when herdr fails', async () => {
     const run = vi.fn(async () => {
       throw new Error('agent target w1:p2 not found');
     });
-    const { registry, get, close } = await setup({ agentScreen: { password: 'pw', run } });
+    const { registry, get, login, close } = await setup({ agentScreen: { password: 'pw', run } });
     registry.setHerdrSettings({ watch: ['session:default'], send: [] });
     registry.setHerdrAgents(new Map([['cc-1', { paneId: 'w1:p2', status: 'idle', target: 'session:default' }]]));
     registry.updateInvestigation('demo', 'inc-4127', { assignee: 'cc-1' });
-    const failed = await get('pw');
+    const failed = await get((await login('pw')).cookie);
     expect(failed.status).toBe(502);
     expect(await code(failed)).toBe('HERDR_READ_FAILED');
-
-    for (let i = 0; i < MAX_FAILURES_PER_WINDOW; i++) await get(`guess ${i}`);
-    const locked = await get('pw');
-    expect(locked.status).toBe(429);
-    expect(Number(locked.headers.get('Retry-After'))).toBeGreaterThan(0);
     await close();
   });
 });

@@ -5,8 +5,8 @@ import type { ScenarioController } from '../src/agent/scenarioRunner.ts';
 import { INVESTIGATION_STATUSES, RESUME_SESSION_ID_PATTERN, type ActorMeta, type HerdrAgent, type HerdrSettings, type HerdrTarget, type WorkspaceSnapshot } from '../src/domain/workspace.ts';
 import { PRESETS_GUIDANCE } from '../src/domain/presets.ts';
 import {
-  AGENT_VIEW_PASSWORD_HEADER,
-  decodeAgentViewPassword,
+  AGENT_LOGIN_API_PATH,
+  AGENT_LOGIN_COOKIE,
   API_PATHS,
   DEFAULT_PLAYBACK_INTERVAL_MS,
   GITHUB_LINK_STATUS_PATH,
@@ -54,7 +54,7 @@ import { GRAPH_API_PREFIX, createGraphApi, isGraphApiPath } from './graphApi.ts'
 import { buildHumanInstructionsReport, describeRequestError, objectSchema, str, validateInput, type GraphContext } from './graphOperations.ts';
 import { createAgentUsageReader, readUsageLimits, setUsageEnabled, usageEnabled } from './usageLimits.ts';
 import type { TrustedNetworks } from './trustedNetworks.ts';
-import { HttpError, isLocalOrigin, isLoopbackRequest, readActor, readBodyBuffer, readHeader, readJsonObject, readQuery, sendJson } from './http.ts';
+import { HttpError, isLocalOrigin, isLoopbackRequest, readActor, readBodyBuffer, readCookie, readJsonObject, readQuery, sendJson } from './http.ts';
 import { isSearchMode, SEARCH_MAX_LIMIT, SEARCH_MODES } from '../src/graph/search.ts';
 import { CLAUDE_TOOL_USE_PATH, createClaudeToolUseHandler, createClaudeToolUses } from './clientResume.ts';
 import { MCP_PATH, createMcpHandler, sendMcpForbidden, type McpHandler } from './mcpHandler.ts';
@@ -63,7 +63,7 @@ import { HERDR_TARGET, type AgentsListener, type HerdrWatcher } from './herdrAge
 import { createHerdrPoker, type HerdrPokerOptions } from './herdrPoke.ts';
 import { repositoryOf, type LaunchAgent } from './herdrLaunch.ts';
 import { LAUNCH_MODELS, type SuggestModel } from './modelRouter.ts';
-import { createAgentScreen, type AgentScreenOptions } from './herdrScreen.ts';
+import { createAgentScreen, LOGIN_TTL_MS, type AgentScreenOptions } from './herdrScreen.ts';
 import { createGithubLinkStatus, type GithubLinkStatusOptions } from './githubLinks.ts';
 import type { PresetExtractor } from './presetExtractor.ts';
 import type { WorkspacePersistence } from './persistence.ts';
@@ -461,16 +461,38 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   const poker = options.herdrPoke ? createHerdrPoker({ ...options.herdrPoke, registry, log }) : undefined;
   const agentScreen = options.agentScreen ? createAgentScreen(options.agentScreen) : undefined;
 
-  /** Answers 401 or 429 and returns false unless the request carries the agent view password. One limit counts wrong tries for every route. */
+  const loggedIn = (req: IncomingMessage): boolean => agentScreen!.verify(readCookie(req, AGENT_LOGIN_COOKIE));
+
+  /** Answers 401 and returns false unless this browser logged in with the agent view password. */
   const checkAgentViewPassword = (req: IncomingMessage, res: ServerResponse): boolean => {
-    const checked = agentScreen!.check(decodeAgentViewPassword(readHeader(req, AGENT_VIEW_PASSWORD_HEADER)));
-    if (checked.ok) return true;
-    if (checked.retryAfterSec !== undefined) {
-      sendApiError(res, 429, 'TOO_MANY_ATTEMPTS', 'Too many wrong passwords; try again later', { 'Retry-After': String(checked.retryAfterSec) });
-    } else {
-      sendApiError(res, 401, 'PASSWORD_REQUIRED', 'Wrong or missing agent view password');
-    }
+    if (loggedIn(req)) return true;
+    sendApiError(res, 401, 'PASSWORD_REQUIRED', 'Log in with the agent view password first');
     return false;
+  };
+
+  /**
+   * Trades the agent view password for a login cookie. Not Secure: the server is reached over plain http on the LAN.
+   * HttpOnly keeps it from scripts, SameSite=Strict from other sites' requests; isLocalOrigin already refuses those too.
+   */
+  const handleAgentLogin = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const method = req.method ?? 'GET';
+    if (method !== 'POST' && method !== 'DELETE') return methodNotAllowed(res, req, ['POST', 'DELETE']);
+    if (!agentScreen) return sendApiError(res, 404, 'AGENT_SCREEN_DISABLED', 'The server has no agent view password');
+    const cookie = (value: string, maxAgeSec: number) => `${AGENT_LOGIN_COOKIE}=${value}; Path=/api; Max-Age=${maxAgeSec}; HttpOnly; SameSite=Strict`;
+    if (method === 'DELETE') {
+      res.setHeader('Set-Cookie', cookie('', 0));
+      return sendJson(res, 200, {});
+    }
+    const body = await readJsonBody(req);
+    const checked = agentScreen.check(typeof body.password === 'string' ? body.password : undefined);
+    if (!checked.ok) {
+      if (checked.retryAfterSec !== undefined) {
+        return sendApiError(res, 429, 'TOO_MANY_ATTEMPTS', 'Too many wrong passwords; try again later', { 'Retry-After': String(checked.retryAfterSec) });
+      }
+      return sendApiError(res, 401, 'PASSWORD_REQUIRED', 'Wrong agent view password');
+    }
+    res.setHeader('Set-Cookie', cookie(agentScreen.issue(), LOGIN_TTL_MS / 1000));
+    sendJson(res, 200, {});
   };
 
   /** Another machine needs the agent view password to reach an agent: a phone on the LAN may, a stranger on it may not. */
@@ -1030,6 +1052,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
       startedAt,
       ...(options.version ? { version: options.version } : {}),
       ...(options.allowedHosts ? { allowedHosts: options.allowedHosts } : {}),
+      ...(agentScreen ? { agentLogin: { loggedIn: loggedIn(req) } } : {}),
     };
     sendJson(res, 200, info);
   };
@@ -1063,6 +1086,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   const route = (pathname: string): ((req: IncomingMessage, res: ServerResponse) => Promise<void> | void) | null => {
     if (pathname === MCP_PATH) return mcp;
     if (pathname === SERVER_INFO_PATH) return handleServerInfo;
+    if (pathname === AGENT_LOGIN_API_PATH) return handleAgentLogin;
     if (pathname === SEARCH_API_PATH) return handleSearch;
     if (pathname === CLAUDE_TOOL_USE_PATH) return handleClaudeToolUse;
     if (pathname === HERDR_API_PATH) return handleHerdr;

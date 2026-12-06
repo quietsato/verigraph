@@ -4,8 +4,9 @@ import { canSend, type HerdrAgentStatus, type InvestigationStatus, type Investig
 import { useI18n } from '../i18n/I18nContext.tsx';
 import type { Messages } from '../i18n/messages.ts';
 import { postJson, requestJson } from '../sse/http.ts';
-import { agentViewPasswordHeaders, workspacePaths } from '../sse/protocol.ts';
-import { agentAuthRefusal, forgetPassword, rememberPassword, storedPassword } from '../sse/agentAuth.ts';
+import { workspacePaths } from '../sse/protocol.ts';
+import { agentAuthRefusal } from '../sse/agentAuth.ts';
+import { AgentLoginForm } from './AgentLoginForm.tsx';
 import { AgentPicker } from './AgentPicker.tsx';
 import { CopyIdsMenuItems, openMenuAt, showToast } from './CopyIdsMenu.tsx';
 import { primaryAgent } from './HerdrAgentBadge.tsx';
@@ -115,20 +116,18 @@ type SendOutcome = 'sent' | 'password' | 'failed';
 /**
  * Tells the agents whose turn it is to read the graph, then toasts how many got it. A `question` is saved as
  * a memo first; null only checks that this page may send, which the question form does before it opens.
- * Another machine sends the agent view password, kept for the tab once the server accepts it; without a
- * right one the outcome is 'password'. Sending is checked before the memo, so a refused page saves none.
+ * Another machine has to log in first; until it has, the outcome is 'password'. Sending is checked before
+ * the memo, so a refused page saves none.
  */
-async function sendToAgents(investigation: InvestigationSummary, t: Messages, question: string | null | undefined, password: string | undefined): Promise<SendOutcome> {
+async function sendToAgents(investigation: InvestigationSummary, t: Messages, question: string | null | undefined): Promise<SendOutcome> {
   const path = workspacePaths.poke(investigation.projectId, investigation.id);
-  const headers = agentViewPasswordHeaders(password);
   try {
-    if (question !== undefined) await requestJson(path, { cache: 'no-store', headers: { Accept: 'application/json', ...headers } });
-    rememberPassword(password);
+    if (question !== undefined) await requestJson(path);
     if (question === null) return 'sent';
     if (question !== undefined) {
       await postJson(workspacePaths.graph(investigation.projectId, investigation.id, '/memos'), { text: t.herdr.askMemo(question) });
     }
-    const r = await postJson<PokeResult>(path, undefined, headers);
+    const r = await postJson<PokeResult>(path);
     const message = question !== undefined ? t.herdr.asked : t.herdr.poked;
     showToast(message(r.sent.length, r.skipped.map((s) => t.herdr.status[s.reason as HerdrAgentStatus] ?? s.reason)), r.sent.length > 0 ? 'sent' : 'unsent');
     return 'sent';
@@ -136,8 +135,6 @@ async function sendToAgents(investigation: InvestigationSummary, t: Messages, qu
     const refusal = agentAuthRefusal(error);
     switch (refusal?.kind) {
       case 'password':
-        forgetPassword();
-        if (password !== undefined) showToast(t.herdr.sendWrongPassword, 'error');
         return 'password';
       case 'locked':
         showToast(t.agentScreen.locked(refusal.retryAfterSec), 'error');
@@ -152,20 +149,19 @@ async function sendToAgents(investigation: InvestigationSummary, t: Messages, qu
   }
 }
 
-/** The row's question form, or its password form when another machine has to send the password first. */
+/** The row's question form, or the login form when another machine has to log in first. */
 function useAgentSend(investigation: InvestigationSummary) {
   const { t } = useI18n();
-  // The question being written, null while the form is closed; kept when the password form cancels back to it.
+  // The question being written, null while the form is closed; kept when the login form cancels back to it.
   const [draft, setDraft] = useState<string | null>(null);
-  // What waits for the password: a question, null to open the question form, undefined for a plain poke.
-  // Each try remounts an empty field.
-  const [awaitingPassword, setAwaitingPassword] = useState<{ question: string | null | undefined; tries: number } | null>(null);
+  // What waits for the login: a question, null to open the question form, undefined for a plain poke.
+  const [awaitingPassword, setAwaitingPassword] = useState<{ question: string | null | undefined } | null>(null);
 
-  const send = async (question: string | null | undefined, password = storedPassword()): Promise<boolean> => {
-    const outcome = await sendToAgents(investigation, t, question, password);
+  const send = async (question: string | null | undefined): Promise<boolean> => {
+    const outcome = await sendToAgents(investigation, t, question);
     if (outcome === 'password') {
       setDraft(null);
-      setAwaitingPassword((prev) => ({ question, tries: (prev?.tries ?? 0) + 1 }));
+      setAwaitingPassword({ question });
     } else if (outcome === 'sent') {
       setAwaitingPassword(null);
       setDraft(question === null ? '' : null);
@@ -174,18 +170,12 @@ function useAgentSend(investigation: InvestigationSummary) {
   };
 
   const form = awaitingPassword ? (
-    <InlineForm
-      key={`password-${awaitingPassword.tries}`}
-      type="password"
-      label={t.herdr.sendPassword}
-      placeholder={t.agentScreen.passwordLabel}
-      submitLabel={t.herdr.sendPasswordSubmit}
-      invalid={awaitingPassword.tries > 1}
+    <AgentLoginForm
       onCancel={() => {
         setAwaitingPassword(null);
         if (typeof awaitingPassword.question === 'string') setDraft(awaitingPassword.question);
       }}
-      onSubmit={(password) => send(awaitingPassword.question, password)}
+      onLoggedIn={() => void send(awaitingPassword.question)}
     />
   ) : draft !== null ? (
     <InlineForm
@@ -208,7 +198,7 @@ export function isPokeable(investigation: InvestigationSummary): boolean {
   return (investigation.turnAgents?.some(canSend) ?? false) || (investigation.agents?.some((agent) => agent.send) ?? false);
 }
 
-/** The menu's notify item as a button of its own, with its password form in its place while one is needed. */
+/** The menu's notify item as a button of its own, with the login form in its place while one is needed. */
 export function PokeButton({ investigation, className }: { investigation: InvestigationSummary; className: string }) {
   const { t } = useI18n();
   const agentSend = useAgentSend(investigation);
