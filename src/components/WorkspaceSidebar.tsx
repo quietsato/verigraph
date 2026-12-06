@@ -8,6 +8,7 @@ import {
   type CSSProperties,
   type FormEvent,
   type KeyboardEvent,
+  type MouseEvent,
   type ReactNode,
   type RefObject,
 } from 'react';
@@ -91,6 +92,12 @@ interface SidebarViewMenuProps {
   onTogglePin?: () => void;
 }
 
+/** A menu item's click: closes the popover menu, then acts. */
+const closeMenuThen = (menuRef: RefObject<HTMLDivElement | null>, action: () => void) => () => {
+  menuRef.current?.hidePopover();
+  action();
+};
+
 /**
  * View settings that are set once and rarely changed: sort order, grouping, and docking.
  * They sit behind one "…" button so the header keeps room for its title.
@@ -118,10 +125,7 @@ export function SidebarViewMenu({
     const rect = menu.getBoundingClientRect();
     if (rect.right > window.innerWidth - 8) menu.style.left = `${Math.max(8, window.innerWidth - rect.width - 8)}px`;
   };
-  const runAndClose = (action: () => void) => () => {
-    menuRef.current?.hidePopover();
-    action();
-  };
+  const runAndClose = (action: () => void) => closeMenuThen(menuRef, action);
   const check = (on: boolean) => (on ? <Check className="icon-xs" aria-hidden /> : <span className="ws-menu-check-space" aria-hidden />);
 
   return (
@@ -220,7 +224,7 @@ export function WorkspaceSidebar({
   const rawProjects = snapshot?.projects ?? [];
   const [sortOrder, setSortOrder] = useState<WorkspaceSortOrder>(loadWorkspaceSort);
   const [groupByProject, setGroupByProject] = useState<boolean>(loadWorkspaceGroupByProject);
-  const { pinnedKeys, togglePinned, handlersFor } = useInvestigationHandlers(workspaces, () => afterNavigate());
+  const { pinnedKeys, handlersFor } = useInvestigationHandlers(workspaces, () => afterNavigate());
   const projects = useMemo(() => sortProjects(rawProjects, sortOrder, locale), [rawProjects, sortOrder, locale]);
   const flatInvestigations = useMemo(
     () => (groupByProject ? [] : flattenInvestigations(rawProjects, sortOrder, locale)),
@@ -237,9 +241,7 @@ export function WorkspaceSidebar({
       currentInvestigationId={p.id === project?.id ? (investigation?.id ?? null) : null}
       adding={addingTo === p.id}
       actions={actions}
-      linkableAgents={snapshot?.linkableAgents}
-      pinnedKeys={pinnedKeys}
-      onTogglePinned={togglePinned}
+      handlersFor={handlersFor}
       onToggle={() => toggleProject(p.id)}
       onStartAdding={() => startInvestigation(p.id)}
       onStopAdding={() => setAddingTo(null)}
@@ -428,9 +430,7 @@ interface ProjectNodeProps {
   currentInvestigationId: string | null;
   adding: boolean;
   actions: WorkspacesResult['actions'];
-  linkableAgents: readonly LinkableAgent[] | undefined;
-  pinnedKeys: readonly string[];
-  onTogglePinned: (key: string) => void;
+  handlersFor: (project: ProjectSummary, investigation: InvestigationSummary) => InvestigationHandlers;
   onToggle: () => void;
   onStartAdding: () => void;
   onStopAdding: () => void;
@@ -527,7 +527,7 @@ export function useInvestigationHandlers(workspaces: WorkspacesResult, afterNavi
     linkableAgents: snapshot?.linkableAgents,
     onAssign: (assignee) => void actions.updateInvestigation(p.id, inv.id, { assignee }),
   });
-  return { pinnedKeys, togglePinned, handlersFor };
+  return { pinnedKeys, handlersFor };
 }
 
 /** Key of a pinned investigation in localStorage. Ids cannot contain `/`, so it is unambiguous. */
@@ -693,9 +693,7 @@ function ProjectNode({
   currentInvestigationId,
   adding,
   actions,
-  linkableAgents,
-  pinnedKeys,
-  onTogglePinned,
+  handlersFor,
   onToggle,
   onStartAdding,
   onStopAdding,
@@ -717,17 +715,7 @@ function ProjectNode({
       investigation={inv}
       title={content(inv.title)}
       current={inv.id === currentInvestigationId}
-      pinned={pinnedKeys.includes(investigationKey(project.id, inv.id))}
-      onTogglePin={() => onTogglePinned(investigationKey(project.id, inv.id))}
-      onSelect={() => {
-        actions.select({ projectId: project.id, investigationId: inv.id });
-        onNavigate();
-      }}
-      onOpenWaitTarget={(ref) => selectWaitRef(actions, ref, onNavigate)}
-      onStatus={(status) => void actions.updateInvestigation(project.id, inv.id, { status })}
-      onRename={(title) => actions.updateInvestigation(project.id, inv.id, { title })}
-      linkableAgents={linkableAgents}
-      onAssign={(assignee) => void actions.updateInvestigation(project.id, inv.id, { assignee })}
+      {...handlersFor(project, inv)}
     />
   );
   return (
@@ -870,7 +858,6 @@ function ProjectNode({
   );
 }
 
-/** What a row can do to its investigation: open it, and everything its menu offers. */
 /** Opens a `project/investigation` from a summary's `waitingOn`. */
 function selectWaitRef(actions: WorkspaceActions, ref: string, afterNavigate: () => void) {
   const [projectId, investigationId] = ref.split('/');
@@ -879,6 +866,7 @@ function selectWaitRef(actions: WorkspaceActions, ref: string, afterNavigate: ()
   afterNavigate();
 }
 
+/** What a row can do to its investigation: open it, and everything its menu offers. */
 interface InvestigationHandlers {
   pinned: boolean;
   onTogglePin: () => void;
@@ -893,19 +881,88 @@ interface InvestigationHandlers {
 }
 
 /** A row of the waiting lists: the same investigation as in the tree below, so it opens the same menu on right-click. */
+/**
+ * What the waiting lists and the tree rows share: the rename and question forms that take the row's place,
+ * and the menu behind right-click and ⋯.
+ */
+function useInvestigationRow(investigation: InvestigationSummary, title: string, handlers: InvestigationHandlers) {
+  const { t } = useI18n();
+  const [renaming, setRenaming] = useState(false);
+  const agentSend = useAgentSend(investigation);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const menuId = useId();
+  /** Opens the menu at (x, y): under the ⋯ button, or at the pointer on right-click. */
+  const openMenu = (x: number, y: number) => {
+    if (menuRef.current) openMenuAt(menuRef.current, x, y);
+  };
+
+  const form = renaming ? (
+    <InlineRenameForm
+      initialValue={title}
+      label={t.rename.investigationInput}
+      maxLength={120}
+      onCancel={() => setRenaming(false)}
+      onSubmit={async (nextTitle) => {
+        // Failures surface in the sidebar error banner.
+        await handlers.onRename(nextTitle);
+        setRenaming(false);
+        return true;
+      }}
+    />
+  ) : (
+    agentSend.form
+  );
+
+  return {
+    form,
+    startRename: () => setRenaming(true),
+    poke: agentSend.poke,
+    onContextMenu: (e: MouseEvent) => {
+      e.preventDefault();
+      openMenu(e.clientX, e.clientY);
+    },
+    moreButton: (className: string) => (
+      <button
+        type="button"
+        className={className}
+        aria-label={t.workspace.moreActions(title)}
+        title={t.workspace.moreActions(title)}
+        aria-haspopup="menu"
+        aria-controls={menuId}
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          openMenu(r.left, r.bottom + 2);
+        }}
+      >
+        <Ellipsis className="icon-xs" />
+      </button>
+    ),
+    menu: (
+      <InvestigationMenu
+        menuRef={menuRef}
+        menuId={menuId}
+        investigation={investigation}
+        pinned={handlers.pinned}
+        onTogglePin={handlers.onTogglePin}
+        onStartRename={() => setRenaming(true)}
+        onStartAsk={agentSend.startAsk}
+        onPoke={agentSend.poke}
+        onStatus={handlers.onStatus}
+        linkableAgents={handlers.linkableAgents}
+        onAssign={handlers.onAssign}
+      />
+    ),
+  };
+}
+
+/** A row of the waiting lists: the same investigation as in the tree below, so it opens the same menu on right-click. */
 function InboxRow({
   investigation,
   title,
   projectName,
   current,
   badge,
-  pinned,
-  onTogglePin,
-  onSelect,
-  onStatus,
-  onRename,
-  linkableAgents,
-  onAssign,
+  ...handlers
 }: InvestigationHandlers & {
   investigation: InvestigationSummary;
   title: string;
@@ -914,83 +971,30 @@ function InboxRow({
   badge: ReactNode;
 }) {
   const { t } = useI18n();
-  const [renaming, setRenaming] = useState(false);
-  const agentSend = useAgentSend(investigation);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const menuId = useId();
+  const row = useInvestigationRow(investigation, title, handlers);
 
-  if (agentSend.form) return <li>{agentSend.form}</li>;
-
-  if (renaming) {
-    return (
-      <li>
-        <InlineRenameForm
-          initialValue={title}
-          label={t.rename.investigationInput}
-          maxLength={120}
-          onCancel={() => setRenaming(false)}
-          onSubmit={async (nextTitle) => {
-            // Failures surface in the sidebar error banner.
-            await onRename(nextTitle);
-            setRenaming(false);
-            return true;
-          }}
-        />
-      </li>
-    );
-  }
+  if (row.form) return <li>{row.form}</li>;
 
   return (
-    <li
-      className="ws-inbox-item"
-      onContextMenu={(e) => {
-        e.preventDefault();
-        if (menuRef.current) openMenuAt(menuRef.current, e.clientX, e.clientY);
-      }}
-    >
+    <li className="ws-inbox-item" onContextMenu={row.onContextMenu}>
       <button
         type="button"
         className={`ws-inbox-row${current ? ' is-current' : ''}`}
         aria-current={current ? 'true' : undefined}
         title={`${projectName} / ${title}`}
-        onClick={onSelect}
+        onClick={handlers.onSelect}
       >
         <span className="ws-inbox-row-title">{title}</span>
         {badge}
       </button>
       {isPokeable(investigation) && (
-        <button type="button" className="ws-icon-btn ws-inbox-poke" aria-label={t.herdr.poke} title={t.herdr.poke} onClick={agentSend.poke}>
+        <button type="button" className="ws-icon-btn ws-inbox-poke" aria-label={t.herdr.poke} title={t.herdr.poke} onClick={row.poke}>
           <BellRing className="icon-xs" aria-hidden />
         </button>
       )}
       {/* Only the touch stylesheet shows it: a tap has no right-click, so the menu needs its own button. */}
-      <button
-        type="button"
-        className="ws-icon-btn ws-inbox-more"
-        aria-label={t.workspace.moreActions(title)}
-        title={t.workspace.moreActions(title)}
-        aria-haspopup="menu"
-        aria-controls={menuId}
-        onClick={(e) => {
-          const r = e.currentTarget.getBoundingClientRect();
-          if (menuRef.current) openMenuAt(menuRef.current, r.left, r.bottom + 2);
-        }}
-      >
-        <Ellipsis className="icon-xs" />
-      </button>
-      <InvestigationMenu
-        menuRef={menuRef}
-        menuId={menuId}
-        investigation={investigation}
-        pinned={pinned}
-        onTogglePin={onTogglePin}
-        onStartRename={() => setRenaming(true)}
-        onStartAsk={agentSend.startAsk}
-        onPoke={agentSend.poke}
-        onStatus={onStatus}
-        linkableAgents={linkableAgents}
-        onAssign={onAssign}
-      />
+      {row.moreButton('ws-icon-btn ws-inbox-more')}
+      {row.menu}
     </li>
   );
 }
@@ -1000,14 +1004,7 @@ function InvestigationNode({
   title,
   projectName,
   current,
-  pinned,
-  onTogglePin,
-  onSelect,
-  onOpenWaitTarget,
-  onStatus,
-  onRename,
-  linkableAgents,
-  onAssign,
+  ...handlers
 }: InvestigationHandlers & {
   investigation: InvestigationSummary;
   title: string;
@@ -1015,10 +1012,7 @@ function InvestigationNode({
   current: boolean;
 }) {
   const { t, locale } = useI18n();
-  const [renaming, setRenaming] = useState(false);
-  const agentSend = useAgentSend(investigation);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const menuId = useId();
+  const row = useInvestigationRow(investigation, title, handlers);
   const sessions = investigation.activeSessions.length;
   const awaiting = investigation.awaitingHumanCount ?? 0;
   const now = useMinuteClock();
@@ -1045,47 +1039,17 @@ function InvestigationNode({
     .filter(Boolean)
     .join(' · ');
 
-  if (renaming) {
-    return (
-      <li className={`ws-tree-inv is-renaming ${current ? 'is-current' : ''}`}>
-        <InlineRenameForm
-          initialValue={title}
-          label={t.rename.investigationInput}
-          maxLength={120}
-          onCancel={() => setRenaming(false)}
-          onSubmit={async (nextTitle) => {
-            // Failures surface in the sidebar error banner.
-            await onRename(nextTitle);
-            setRenaming(false);
-            return true;
-          }}
-        />
-      </li>
-    );
-  }
-
-  if (agentSend.form) return <li className={`ws-tree-inv is-renaming ${current ? 'is-current' : ''}`}>{agentSend.form}</li>;
-
-  /** Opens the menu at (x, y): under the ⋯ button, or at the pointer on right-click. */
-  const openMenu = (x: number, y: number) => {
-    if (menuRef.current) openMenuAt(menuRef.current, x, y);
-  };
+  if (row.form) return <li className={`ws-tree-inv is-renaming ${current ? 'is-current' : ''}`}>{row.form}</li>;
 
   return (
-    <li
-      className={`ws-tree-inv ${current ? 'is-current' : ''}`}
-      onContextMenu={(e) => {
-        e.preventDefault();
-        openMenu(e.clientX, e.clientY);
-      }}
-    >
+    <li className={`ws-tree-inv ${current ? 'is-current' : ''}`} onContextMenu={row.onContextMenu}>
       <button
         type="button"
         className="ws-tree-inv-btn"
         aria-current={current ? 'true' : undefined}
         title={tooltip}
-        onClick={onSelect}
-        onDoubleClick={() => setRenaming(true)}
+        onClick={handlers.onSelect}
+        onDoubleClick={row.startRename}
       >
         <InvestigationStatusIcon status={status} />
         <span className="ws-tree-inv-body">
@@ -1130,7 +1094,7 @@ function InvestigationNode({
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
-              onOpenWaitTarget(investigation.waitingOn![0]!);
+              handlers.onOpenWaitTarget(investigation.waitingOn![0]!);
             }}
           >
             <Hourglass className="icon-xs" strokeWidth={2.5} aria-hidden />
@@ -1142,37 +1106,12 @@ function InvestigationNode({
       </button>
       {/* Shown and hidden with the ⋯ beside it. */}
       {isPokeable(investigation) && (
-        <button type="button" className="ws-icon-btn ws-tree-inv-more" aria-label={t.herdr.poke} title={t.herdr.poke} onClick={agentSend.poke}>
+        <button type="button" className="ws-icon-btn ws-tree-inv-more" aria-label={t.herdr.poke} title={t.herdr.poke} onClick={row.poke}>
           <BellRing className="icon-xs" aria-hidden />
         </button>
       )}
-      <button
-        type="button"
-        className="ws-icon-btn ws-tree-inv-more"
-        aria-label={t.workspace.moreActions(title)}
-        title={t.workspace.moreActions(title)}
-        aria-haspopup="menu"
-        aria-controls={menuId}
-        onClick={(e) => {
-          const r = e.currentTarget.getBoundingClientRect();
-          openMenu(r.left, r.bottom + 2);
-        }}
-      >
-        <Ellipsis className="icon-xs" />
-      </button>
-      <InvestigationMenu
-        menuRef={menuRef}
-        menuId={menuId}
-        investigation={investigation}
-        pinned={pinned}
-        onTogglePin={onTogglePin}
-        onStartRename={() => setRenaming(true)}
-        onStartAsk={agentSend.startAsk}
-        onPoke={agentSend.poke}
-        onStatus={onStatus}
-        linkableAgents={linkableAgents}
-        onAssign={onAssign}
-      />
+      {row.moreButton('ws-icon-btn ws-tree-inv-more')}
+      {row.menu}
     </li>
   );
 }
@@ -1290,10 +1229,7 @@ function ProjectMenu({
 }) {
   const { t } = useI18n();
   const archived = project.archived === true;
-  const runAndClose = (action: () => void) => () => {
-    menuRef.current?.hidePopover();
-    action();
-  };
+  const runAndClose = (action: () => void) => closeMenuThen(menuRef, action);
   return (
     <div ref={menuRef} id={menuId} className="ws-inv-menu ws-project-menu" role="menu" popover="auto">
       <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(onStartRename)}>
@@ -1358,10 +1294,7 @@ function InvestigationMenu({
   const resolved = investigation.status === 'resolved';
   const toggleLabel = t.workspace.changeStatus(t.workspace.status[resolved ? 'active' : 'resolved']);
   const archiveLabel = archived ? t.workspace.unarchive : t.workspace.archive;
-  const runAndClose = (action: () => void) => () => {
-    menuRef.current?.hidePopover();
-    action();
-  };
+  const runAndClose = (action: () => void) => closeMenuThen(menuRef, action);
   // Where the agent picker opens, at the menu's own corner, and whether on the start form; null while it is closed.
   const [pickerAt, setPickerAt] = useState<{ x: number; y: number; launch: boolean } | null>(null);
   const openPicker = (launch: boolean) => () => {
