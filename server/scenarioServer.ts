@@ -671,7 +671,8 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
         if (method === 'GET') {
           const targets = ((await options.herdrTargets?.()) ?? []).filter((target) => send.includes(target.id));
           const recent = registry.recentCwd(projectId);
-          const cwd = registry.getLaunchDir(projectId) ?? (recent ? await repositoryOf(recent) : undefined);
+          const saved = registry.getLaunchDir(projectId);
+          const cwd = (saved && existsSync(saved) ? saved : undefined) ?? (recent ? await repositoryOf(recent) : undefined);
           const candidate = registry.resumeCandidate(projectId, investigationId);
           const resume = candidate && { ...candidate, missing: !existsSync(candidate.cwd) };
           const info: LaunchAgentInfo = { targets, ...(cwd ? { cwd } : {}), ...(resume ? { resume } : {}) };
