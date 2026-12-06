@@ -41,6 +41,8 @@ export interface ServerInfo {
   startedAt: string;
   /** Names the server answers to besides IP addresses; a leading dot also allows the names under it. Absent when Host is not checked. */
   allowedHosts?: string[];
+  /** Whether this browser is logged in to reach agents. Absent when the server has no agent view password. */
+  agentLogin?: { loggedIn: boolean };
 }
 
 // ── Trusted networks ─────────────────────────────────────────────────────
@@ -74,24 +76,13 @@ export interface NetworkInfo {
 
 // ── Agent screen ─────────────────────────────────────────────────────────
 
-/** Header carrying the password set with `VERIGRAPH_AGENT_VIEW_PASSWORD` on `GET .../agent-screen`. */
-export const AGENT_VIEW_PASSWORD_HEADER = 'X-Verigraph-Agent-View-Password';
-
 /**
- * The password header, percent-encoded: a header value holds Latin-1 only, and fetch throws before
- * sending one with a full-width letter or kana, which a phone's keyboard slips in. The server decodes it.
+ * Logging in to reach agents from another machine. `POST { password }` checks the password set with
+ * `VERIGRAPH_AGENT_VIEW_PASSWORD` and sets `AGENT_LOGIN_COOKIE` for 30 days; `DELETE` clears it.
+ * 401 PASSWORD_REQUIRED on a wrong password, 429 TOO_MANY_ATTEMPTS after too many, 404 AGENT_SCREEN_DISABLED without one.
  */
-export const agentViewPasswordHeaders = (password: string | undefined): Record<string, string> =>
-  password !== undefined ? { [AGENT_VIEW_PASSWORD_HEADER]: encodeURIComponent(password) } : {};
-
-/** Undoes `agentViewPasswordHeaders`; a value that is not percent-encoded is taken as it was sent. */
-export function decodeAgentViewPassword(value: string | undefined): string | undefined {
-  try {
-    return value === undefined ? undefined : decodeURIComponent(value);
-  } catch {
-    return value;
-  }
-}
+export const AGENT_LOGIN_API_PATH = '/api/agent-login';
+export const AGENT_LOGIN_COOKIE = 'verigraph_agent_login';
 
 /** `GET .../agent-screen`: the last lines of the assignee's terminal, without colors. */
 export interface AgentScreenResponse {
@@ -295,7 +286,7 @@ export const workspacePaths = {
   /** `GET` `LaunchAgentInfo`, `POST` `LaunchAgentRequest` to start a herdr agent in charge; this machine only. */
   launchAgent: (projectId: string, investigationId: string): string =>
     `${workspacePaths.investigation(projectId, investigationId)}/launch-agent`,
-  /** `GET` the assignee's terminal as `AgentScreenResponse`, with `AGENT_VIEW_PASSWORD_HEADER`. */
+  /** `GET` the assignee's terminal as `AgentScreenResponse`, with the `AGENT_LOGIN_COOKIE`. */
   agentScreen: (projectId: string, investigationId: string): string =>
     `${workspacePaths.investigation(projectId, investigationId)}/agent-screen`,
   /** `subPath` is appended as is, e.g. `/symptoms` or `/nodes/H1`. */

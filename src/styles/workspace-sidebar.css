@@ -870,6 +870,12 @@ body.is-resizing-panel .ws-sidebar {
   box-shadow: 0 0 0 1px var(--focus-ring);
 }
 
+/* After the focus ring, so a wrong password stays marked while the field keeps the focus. */
+.ws-agent-picker-input[aria-invalid='true'] {
+  border-color: color-mix(in srgb, var(--sig-rose) 60%, transparent);
+  box-shadow: none;
+}
+
 .ws-agent-picker-list {
   margin: 0;
   padding: 0;

@@ -120,3 +120,10 @@ export async function waitUntil(predicate: () => boolean, timeoutMs = 2000): Pro
     await new Promise((r) => setTimeout(r, 5));
   }
 }
+
+/** Logs in with the agent view password as another machine would and returns the `Cookie` header to send next, or the refusal. */
+export async function agentLogin(baseUrl: string, password: string, headers: Record<string, string> = {}): Promise<{ cookie?: string; res: Response }> {
+  const res = await fetch(`${baseUrl}/api/agent-login`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ password }) });
+  const set = res.headers.get('set-cookie');
+  return { res, ...(set ? { cookie: set.split(';')[0] } : {}) };
+}

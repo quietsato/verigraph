@@ -4,10 +4,10 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GraphNode } from '../../src/domain/types.ts';
 import { HUMAN_ACTOR, type HerdrAgent, type HerdrTarget, type WorkspaceSnapshot } from '../../src/domain/workspace.ts';
-import { AGENT_VIEW_PASSWORD_HEADER, HERDR_API_PATH, WORKSPACE_API_PATHS, WORKSPACE_SSE_EVENT } from '../../src/sse/protocol.ts';
+import { HERDR_API_PATH, WORKSPACE_API_PATHS, WORKSPACE_SSE_EVENT } from '../../src/sse/protocol.ts';
 import type { AgentsListener } from '../herdrAgents.ts';
 import { createScenarioServer, type ScenarioServerOptions } from '../scenarioServer.ts';
-import { connectSse, listen, waitUntil } from './sseTestClient.ts';
+import { agentLogin, connectSse, listen, waitUntil } from './sseTestClient.ts';
 
 const HOOK = fileURLToPath(new URL('../../scripts/verigraph-claude-hook.mjs', import.meta.url));
 
@@ -295,16 +295,17 @@ describe('herdr agents behind active sessions', () => {
     expect(await (await fetch(`${url}/model`)).json()).toEqual({ model: 'sonnet', fallback: true });
   });
 
-  it('starts an agent from another machine only with the agent view password', async () => {
+  it('starts an agent from another machine only after logging in with the agent view password', async () => {
     const local: HerdrTarget = { id: 'session:default', kind: 'session', label: 'default', available: true };
     const launchAgent = vi.fn(async () => ({ conversationId: 'cc-new', name: 'inc-4127', paneId: 'w2:p1', blocked: false }));
     const { baseUrl, runtime } = await setup({ herdrTargets: async () => [local], herdrPoke: {}, launchAgent, agentScreen: { password: 'pw', run: async () => '' } });
     runtime.registry.setHerdrSettings({ watch: ['session:default'], send: ['session:default'] });
     const url = `${baseUrl}/api/projects/demo/investigations/inc-4127/launch-agent`;
+    const { cookie } = await agentLogin(baseUrl, 'pw', { 'X-Forwarded-For': '192.0.2.10' });
     const remote = (method: string, password?: string) =>
       fetch(url, {
         method,
-        headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '192.0.2.10', ...(password !== undefined ? { [AGENT_VIEW_PASSWORD_HEADER]: password } : {}) },
+        headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '192.0.2.10', ...(password === 'pw' ? { Cookie: cookie! } : password ? { Cookie: 'verigraph_agent_login=1.forged' } : {}) },
         ...(method === 'POST' ? { body: JSON.stringify({ target: 'session:default', cwd: '/work/repo', worktree: true }) } : {}),
       });
 
@@ -317,12 +318,13 @@ describe('herdr agents behind active sessions', () => {
     expect(launchAgent).toHaveBeenCalledTimes(1);
   });
 
-  it('tells the agent from another machine only with the agent view password', async () => {
+  it('tells the agent from another machine only after logging in with the agent view password', async () => {
     const run = vi.fn(async () => {});
     const { baseUrl } = await setup({ herdrPoke: { run }, agentScreen: { password: 'pw', run: async () => '' } });
     const url = `${baseUrl}/api/projects/demo/investigations/inc-4127/poke`;
+    const { cookie } = await agentLogin(baseUrl, 'pw', { 'X-Forwarded-For': '192.0.2.10' });
     const remote = (method: string, password?: string) =>
-      fetch(url, { method, headers: { 'X-Forwarded-For': '192.0.2.10', ...(password !== undefined ? { [AGENT_VIEW_PASSWORD_HEADER]: password } : {}) } });
+      fetch(url, { method, headers: { 'X-Forwarded-For': '192.0.2.10', ...(password === 'pw' ? { Cookie: cookie! } : password ? { Cookie: 'verigraph_agent_login=1.forged' } : {}) } });
 
     expect((await remote('POST')).status).toBe(401);
     expect((await remote('POST', 'wrong')).status).toBe(401);

@@ -64,6 +64,15 @@ export function readHeader(req: IncomingMessage, name: string): string | undefin
   return value ? value : undefined;
 }
 
+/** A cookie the request carries; undefined when absent or empty. */
+export function readCookie(req: IncomingMessage, name: string): string | undefined {
+  for (const pair of (req.headers.cookie ?? '').split(';')) {
+    const at = pair.indexOf('=');
+    if (at > 0 && pair.slice(0, at).trim() === name) return pair.slice(at + 1).trim() || undefined;
+  }
+  return undefined;
+}
+
 /** Query parameter of the request URL, trimmed; undefined when absent or blank. */
 export function readQuery(req: IncomingMessage, name: string): string | undefined {
   const value = new URL(req.url ?? '/', 'http://localhost').searchParams.get(name)?.trim();
