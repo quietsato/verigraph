@@ -1,5 +1,5 @@
 import { CircleAlert, CircleHelp, CirclePause, LoaderCircle } from 'lucide-react';
-import { canPoke, type HerdrAgent, type HerdrAgentStatus, type InvestigationSummary } from '../domain/workspace.ts';
+import { canPoke, type HerdrAgent, type HerdrAgentStatus, type InvestigationSummary, type ProjectSummary } from '../domain/workspace.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 
 /** Most in need of attention first: an approval dialog, then agents that stopped, then busy ones. */
@@ -21,6 +21,41 @@ export function primaryAgent(agents: readonly HerdrAgent[]): HerdrAgent | undefi
 /** Answers or requests wait for the agent, yet the agent sits idle: nothing will pick them up unless someone nudges it. */
 export function isStalled(investigation: Pick<InvestigationSummary, 'agentTurnSince'>, agent: HerdrAgent): boolean {
   return investigation.agentTurnSince !== undefined && canPoke(agent);
+}
+
+/**
+ * Statuses a project row counts: the ones that move or need the user. Stopped
+ * agents already show there as the agent's-turn and stalled pills.
+ */
+const COUNTED: readonly HerdrAgentStatus[] = ['blocked', 'working'];
+
+/** How many agents on the project's open investigations are in each counted status. */
+export function countAgents(project: ProjectSummary): Partial<Record<HerdrAgentStatus, number>> {
+  const counts: Partial<Record<HerdrAgentStatus, number>> = {};
+  for (const inv of project.investigations) {
+    if (inv.status === 'archived') continue;
+    for (const { status } of inv.agents ?? []) {
+      if (COUNTED.includes(status)) counts[status] = (counts[status] ?? 0) + 1;
+    }
+  }
+  return counts;
+}
+
+/** Per-status agent counts for a project row; renders nothing when no agent is assigned there. */
+export function HerdrAgentCounts({ project }: { project: ProjectSummary }) {
+  const { t } = useI18n();
+  const counts = countAgents(project);
+  return COUNTED.filter((status) => counts[status]).map((status) => {
+    const Icon = HERDR_STATUS_ICONS[status];
+    const label = t.herdr.count(t.herdr.status[status], counts[status]!);
+    return (
+      <span key={status} className={`ws-herdr-agent is-${status}`} title={label}>
+        <Icon className="icon-xs" strokeWidth={2.5} aria-hidden />
+        <span aria-hidden>{counts[status]}</span>
+        <span className="visually-hidden">{label}</span>
+      </span>
+    );
+  });
 }
 
 /** Status of the herdr agents working on an investigation; renders nothing when herdr reports none. */

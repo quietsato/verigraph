@@ -54,7 +54,7 @@ import {
   sortProjects,
   type WorkspaceSortOrder,
 } from '../layout/workspaceSort.ts';
-import { HERDR_STATUS_ICONS, HerdrAgentBadge } from './HerdrAgentBadge.tsx';
+import { HERDR_STATUS_ICONS, HerdrAgentBadge, HerdrAgentCounts, primaryAgent } from './HerdrAgentBadge.tsx';
 import { waitingOn } from '../domain/waiting.ts';
 import { IconButton } from './IconButton.tsx';
 import { WaitPill, useMinuteClock } from './WaitPill.tsx';
@@ -718,6 +718,7 @@ function ProjectNode({
             )}
             {oldestWaits.agent && <WaitPill kind="agent" since={oldestWaits.agent} now={now} iconOnly />}
             {oldestWaits.stalled && <WaitPill kind="stalled" since={oldestWaits.stalled} now={now} iconOnly />}
+            <HerdrAgentCounts project={project} />
             <span className="ws-tree-count">{project.investigations.length}</span>
           </button>
           <button
@@ -934,6 +935,7 @@ function InvestigationNode({
   const awaiting = investigation.awaitingHumanCount ?? 0;
   const now = useMinuteClock();
   const waiting = waitingOn(investigation, now);
+  const agent = primaryAgent(investigation.agents ?? []);
   const status = displayStatus(investigation);
   const statusLabel = t.workspace.status[status];
   const archived = investigation.status === 'archived';
@@ -1018,6 +1020,14 @@ function InvestigationNode({
         <span className="ws-tree-inv-body">
           {projectName && <span className="ws-inv-project">{projectName}</span>}
           <span className="ws-tree-inv-title">{title}</span>
+          {agent && (
+            // The badge moves here from the row's end, so the title gets the full width.
+            <span className="ws-inv-agent">
+              <HerdrAgentBadge investigation={investigation} />
+              <span aria-hidden>{t.herdr.status[agent.status]}</span>
+              {agent.name && <span className="ws-inv-agent-name">{agent.name}</span>}
+            </span>
+          )}
         </span>
         <span className="visually-hidden">{statusLabel}</span>
         {updatedWhileArchived && (
@@ -1030,7 +1040,6 @@ function InvestigationNode({
             {awaiting}
           </span>
         )}
-        <HerdrAgentBadge investigation={investigation} />
         {(waiting?.kind === 'agent' || waiting?.kind === 'stalled') && (
           <WaitPill kind={waiting.kind} since={waiting.since} now={now} compact />
         )}
