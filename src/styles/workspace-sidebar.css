@@ -365,7 +365,7 @@ body.is-resizing-panel .ws-sidebar {
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
   box-shadow: var(--shadow-pop);
-  /* The herdr agents to link can make the menu taller than the window. */
+  /* A short window can still be shorter than the menu. */
   max-height: calc(100vh - 16px);
   overflow-y: auto;
 }
@@ -776,4 +776,56 @@ body.is-resizing-panel .ws-sidebar {
 
 .ws-inbox-icon.is-next-step {
   color: var(--sig-amber-text);
+}
+
+/* The picker holds the agent list so the row menu keeps a fixed length; only the list scrolls. */
+.ws-agent-picker {
+  display: none;
+  width: 24em;
+  max-height: min(28em, calc(100vh - 16px));
+  overflow: hidden;
+}
+
+.ws-agent-picker:popover-open {
+  display: flex;
+  flex-direction: column;
+}
+
+.ws-agent-picker-input {
+  margin: 4px 4px 6px;
+  padding: 4px 8px;
+  font: inherit;
+  color: inherit;
+  background: var(--bg-recessed);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.ws-agent-picker-input::placeholder {
+  color: var(--text-3);
+}
+
+.ws-agent-picker-input:focus-visible {
+  outline: none;
+  border-color: var(--focus-ring);
+  box-shadow: 0 0 0 1px var(--focus-ring);
+}
+
+.ws-agent-picker-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+  min-height: 0;
+  border-top: 1px solid var(--line);
+  padding-top: 4px;
+}
+
+/* Hovering moves the active row, so only it is highlighted; otherwise hover and the arrow keys could mark two rows. */
+.ws-agent-picker-list .ws-inv-menu-item:hover {
+  background: none;
+}
+
+.ws-agent-picker-list .ws-inv-menu-item.is-active {
+  background: var(--bg-hover);
 }
