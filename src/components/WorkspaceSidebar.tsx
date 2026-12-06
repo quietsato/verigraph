@@ -19,6 +19,7 @@ import {
   Pencil,
   Plus,
   RefreshCw,
+  Hand,
 } from 'lucide-react';
 import { type AgentUsage, displayStatus, isArchived, type InvestigationSummary, type ProjectSummary } from '../domain/workspace.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
@@ -746,6 +747,12 @@ function InvestigationNode({
         {updatedWhileArchived && (
           <span className="ws-archived-updated" aria-label={updatedWhileArchived}>
             <RefreshCw className="icon-xs" strokeWidth={2.5} aria-hidden />
+          </span>
+        )}
+        {investigation.stewardOptOut && (
+          <span className="ws-steward-optout" title={t.herdr.stewardOptedOut}>
+            <Hand className="icon-xs" strokeWidth={2.5} aria-hidden />
+            <span className="visually-hidden">{t.herdr.stewardOptedOutShort}</span>
           </span>
         )}
         <AwaitingCount count={awaiting} />

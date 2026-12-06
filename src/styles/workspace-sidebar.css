@@ -1155,3 +1155,10 @@ body.is-resizing-panel .ws-sidebar {
 .ws-selection-action:hover {
   background: var(--bg-hover);
 }
+
+/* Auto-assist turned off: a quiet mark, gray so it does not read as something to act on. */
+.ws-steward-optout {
+  display: inline-flex;
+  flex: none;
+  color: var(--text-2);
+}

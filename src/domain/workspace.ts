@@ -89,6 +89,8 @@ export interface InvestigationMeta {
   assignee?: Assignee;
   /** Set by an emergency stop: the server types nothing into the investigation's agents until a human resumes it. */
   stopped?: StoppedMark;
+  /** Set by a human: the steward drafts no answers, asks no next step and closes no workspace here. Pokes still go. */
+  stewardOptOut?: true;
 }
 
 export interface StoppedMark {
