@@ -101,9 +101,9 @@ export function readActor(req: IncomingMessage): ActorMeta | undefined {
 
 const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]']);
 
-/** Whether a URL hostname (IPv6 in brackets) names this machine. */
+/** Whether a URL hostname (IPv6 in brackets) names this machine. RFC 6761 keeps `*.localhost` on loopback. */
 export function isLocalHostname(hostname: string): boolean {
-  return LOCAL_HOSTNAMES.has(hostname);
+  return LOCAL_HOSTNAMES.has(hostname) || hostname.endsWith('.localhost');
 }
 
 /**
@@ -120,15 +120,18 @@ export function hasLocalHost(req: IncomingMessage): boolean {
 }
 
 /**
- * Rejects browser requests from non-local origins (DNS rebinding / CSRF
- * against the localhost API). Requests without an `Origin` header, such as
- * CLI tools and MCP clients, are allowed.
+ * Rejects browser requests from other sites (CSRF). A page served by this
+ * server, under whatever name it was opened (a LAN address, example.local), sends
+ * an `Origin` equal to `Host`; a rebound name passes this too, so on a loopback
+ * address `hasLocalHost` must stop it first. Requests without an `Origin`
+ * header, such as CLI tools and MCP clients, are allowed.
  */
 export function isLocalOrigin(req: IncomingMessage): boolean {
   const origin = req.headers.origin;
   if (!origin || origin === 'null') return !origin;
   try {
-    return isLocalHostname(new URL(origin).hostname);
+    const url = new URL(origin);
+    return isLocalHostname(url.hostname) || url.host === new URL(`http://${req.headers.host ?? ''}`).host;
   } catch {
     return false;
   }
