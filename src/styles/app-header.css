@@ -114,6 +114,22 @@
   color: var(--text-0);
 }
 
+.server-popover-list dt:has(+ dd > .server-popover-hosts) {
+  align-self: start;
+}
+
+.server-popover-hosts {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.server-popover-hosts-note {
+  font-family: var(--font-sans);
+}
+
 .server-popover-state.tone-ok { color: var(--sig-emerald-text); }
 .server-popover-state.tone-warn { color: var(--sig-amber-text); }
 .server-popover-state.tone-error { color: var(--sig-rose-text); }

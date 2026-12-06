@@ -257,6 +257,8 @@ export interface Messages {
       graphVersion: string;
       lastEvent: string;
       sseConnections: string;
+      allowedHosts: string;
+      anyIpAddress: string;
       error: string;
     };
     playback: string;
@@ -865,6 +867,8 @@ const en: Messages = {
       graphVersion: 'Graph version',
       lastEvent: 'Last event',
       sseConnections: 'SSE connections',
+      allowedHosts: 'Allowed hosts',
+      anyIpAddress: 'Any IP address',
       error: 'Error',
     },
     playback: 'Playback',
@@ -1466,6 +1470,8 @@ const ja: Messages = {
       graphVersion: 'グラフバージョン',
       lastEvent: '最終受信イベント',
       sseConnections: 'SSE 接続数',
+      allowedHosts: '許可ホスト',
+      anyIpAddress: 'すべての IP アドレス',
       error: 'エラー',
     },
     playback: '再生操作',

@@ -29,6 +29,16 @@ export const WORKSPACE_API_PATHS = {
   projects: '/api/projects',
 } as const;
 
+// ── Server ───────────────────────────────────────────────────────────────
+
+/** `GET` returns the server's settings that the UI shows. */
+export const SERVER_INFO_PATH = '/api/server';
+
+export interface ServerInfo {
+  /** Names the server answers to besides IP addresses; a leading dot also allows the names under it. Absent when Host is not checked. */
+  allowedHosts?: string[];
+}
+
 // ── Presets ──────────────────────────────────────────────────────────────
 
 /** `GET` lists and `POST` adds presets; `PATCH`/`DELETE` on `/api/presets/<id>` change one. Human only. */
