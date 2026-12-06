@@ -166,9 +166,12 @@ describe('project & investigation REST API', () => {
     expect((await request('PATCH', workspacePaths.investigation('payments', 'inc-1'), { status: 'done' })).status).toBe(400);
     expect((await request('PATCH', workspacePaths.investigation('payments', 'zzz'), { title: 'x' })).status).toBe(404);
 
-    // Scoped scenario endpoints only work on demo-backed investigations.
+    // Scoped scenario endpoints, rewinding included, only work on demo-backed investigations.
     const noScenario = await request('GET', workspacePaths.scenario('payments', 'inc-1', 'status'));
     expect(noScenario).toMatchObject({ status: 404, body: { error: { code: 'NO_SCENARIO' } } });
+    const noRewind = await request('POST', workspacePaths.scenario('payments', 'inc-1', 'reset'));
+    expect(noRewind).toMatchObject({ status: 404, body: { error: { code: 'NO_SCENARIO' } } });
+    expect(server.registry.getInvestigation('payments', 'inc-1')!.store.getGraph().nodes).not.toEqual({});
     const demo = await request('POST', workspacePaths.investigations('payments'), { title: 'Demo copy', id: 'demo-copy', seedDemo: true });
     expect(demo.body.investigation.isDemo).toBe(true);
     const stepped = await request('POST', workspacePaths.scenario('payments', 'demo-copy', 'step'));
@@ -212,13 +215,10 @@ describe('project & investigation REST API', () => {
     const runtime = server.registry.getDefaultInvestigation();
     expect(server.registry.getActiveSessions(runtime).map((s) => s.sessionId)).toEqual(['sess-rest']);
 
-    // An anonymous reset is refused while a session is active; force overrides.
-    const refused = await request('POST', '/api/graph/reset');
-    expect(refused).toMatchObject({ status: 409, body: { error: { code: 'ACTIVE_OTHER_SESSIONS' } } });
-    expect(refused.body.error.activeSessions[0]).toMatchObject({ sessionId: 'sess-rest', label: '調査ボット' });
-    expect((await request('POST', '/api/graph/reset', {}, headers)).status).toBe(200);
+    // There is no route that wipes a graph.
+    expect((await request('POST', '/api/graph/reset', {}, headers)).status).toBe(404);
+    expect(runtime.store.getNode('S1')).toBeDefined();
 
-    await request('POST', '/api/graph/symptoms', { title: 'again' }, headers);
     const stale = await request('PATCH', '/api/graph/nodes/S1', { title: 'renamed', expectedVersion: 0 }, headers);
     expect(stale).toMatchObject({ status: 409, body: { error: { code: 'VERSION_CONFLICT', expectedVersion: 0 } } });
     const version = runtime.store.version;
@@ -361,12 +361,6 @@ describe('multi-session collaboration over MCP', () => {
     // The default investigation is untouched.
     expect(server.registry.getDefaultInvestigation().store.getGraph().nodes).toEqual({});
 
-    // Session B cannot wipe A's live work without force.
-    const refused = errorOf(await b.call('verigraph_reset_graph', inc9));
-    expect(refused.code).toBe('ACTIVE_OTHER_SESSIONS');
-    expect(refused.activeSessions.map((s: Json) => s.sessionId)).toEqual([a.sessionId]);
-    expect(server.registry.getInvestigation('checkout', 'inc-9')!.store.getNode('S1')).toBeDefined();
-
     // Stale expectedVersion is rejected; the current one is accepted.
     const conflict = errorOf(await a.call('verigraph_update_hypothesis_status', { ...inc9, id: 'H1', status: 'validated', expectedVersion: 1 }));
     expect(conflict).toMatchObject({ code: 'VERSION_CONFLICT', expectedVersion: 1, currentVersion: graph.version });
@@ -394,11 +388,6 @@ describe('multi-session collaboration over MCP', () => {
     const headerFilled = await b.call('verigraph_get_graph', { projectId: 'checkout', view: 'full' }, { 'X-Verigraph-Investigation': 'inc-9' });
     expect(headerFilled.structuredContent.graph.nodes).toHaveProperty('E1');
 
-    // With consent, force wins.
-    const forced = await b.call('verigraph_reset_graph', { ...inc9, force: true });
-    expect(forced.isError).toBeUndefined();
-    expect(server.registry.getInvestigation('checkout', 'inc-9')!.store.getGraph().nodes).toEqual({});
-
     const invs = (await a.call('verigraph_list_investigations', { projectId: 'checkout' })).structuredContent;
     expect(invs.investigations.map((i: Json) => i.id)).toEqual(['inc-9']);
     const all = (await a.call('verigraph_list_investigations')).structuredContent;
@@ -411,7 +400,7 @@ describe('multi-session collaboration over MCP', () => {
     expect(missing.code).toBe('NOT_FOUND');
   });
 
-  it('advertises 25 tools with target, version and force arguments and no transport tools', async () => {
+  it('advertises 24 tools with target and version arguments and no transport tools', async () => {
     const { baseUrl } = await setup();
     const res = await fetch(`${baseUrl}/mcp`, {
       method: 'POST',
@@ -421,7 +410,7 @@ describe('multi-session collaboration over MCP', () => {
     const { tools } = ((await res.json()) as {
       result: { tools: Array<{ name: string; inputSchema: Json; annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean } }> };
     }).result;
-    expect(tools).toHaveLength(25);
+    expect(tools).toHaveLength(24);
     expect(tools.find((t) => t.name === 'verigraph_get_nodes')?.annotations).toEqual({
       readOnlyHint: true,
       destructiveHint: false,
@@ -448,7 +437,8 @@ describe('multi-session collaboration over MCP', () => {
     ]) {
       expect(byName.get(name)!.properties.expectedVersion).toMatchObject({ type: 'integer' });
     }
-    expect(byName.get('verigraph_reset_graph')!.properties.force).toMatchObject({ type: 'boolean' });
+    // No tool wipes a graph.
+    expect(byName.has('verigraph_reset_graph')).toBe(false);
     expect(byName.get('verigraph_open_investigation')!.required).toEqual(['projectId']);
     expect(byName.get('verigraph_add_evidence')!.properties.evaluations.items.required).toEqual(['targetId', 'relation']);
     expect(byName.get('verigraph_add_evidence')!.properties.evaluations.items.properties).not.toHaveProperty('hypothesisId');
@@ -592,13 +582,10 @@ describe('scripts with multiple projects', () => {
     const unlinkStale = await runScript('verigraph-cli.mjs', ['unlink', '--id', 'S1-suggests-H1', '--expected-version', '0'], env);
     expect(unlinkStale.stderr).toContain('VERSION_CONFLICT');
 
-    // cli-1 is still active, so cli-2 needs --force to reset.
-    const refused = await runScript('verigraph-cli.mjs', ['reset'], env);
-    expect(refused.code).toBe(1);
-    expect(refused.stderr).toContain('ACTIVE_OTHER_SESSIONS');
-    const forced = await runScript('verigraph-cli.mjs', ['reset', '--force'], env);
-    expect(forced.code).toBe(0);
-    expect(runtime.store.getGraph().nodes).toEqual({});
+    // The CLI has no command that wipes a graph.
+    const reset = await runScript('verigraph-cli.mjs', ['reset', '--force'], env);
+    expect(reset.code).toBe(64);
+    expect(runtime.store.getNode('S1')).toBeDefined();
 
     const half = await runScript('verigraph-cli.mjs', ['get', '--project', 'payments'], { VERIGRAPH_URL: baseUrl });
     expect(half.code).toBe(64);

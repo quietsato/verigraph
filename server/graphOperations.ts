@@ -49,25 +49,6 @@ export class InvalidRequestError extends Error {
   readonly code = 'INVALID_REQUEST';
 }
 
-/**
- * A reset was refused because other sessions are working on the same
- * investigation. Retrying with `force: true` overrides it; agents should
- * only do that with the user's consent.
- */
-export class ActiveSessionsError extends Error {
-  readonly code = 'ACTIVE_OTHER_SESSIONS';
-  readonly activeSessions: readonly SessionPresence[];
-
-  constructor(activeSessions: readonly SessionPresence[]) {
-    const who = activeSessions.map((s) => (s.label ? `${s.label} (${s.sessionId})` : s.sessionId)).join(', ');
-    super(
-      `Refusing to reset: other sessions are active on this investigation (${who}). ` +
-        'Ask the user before resetting, then retry with force: true.',
-    );
-    this.activeSessions = activeSessions;
-  }
-}
-
 const typeOf = (value: unknown): string =>
   value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value === 'number' && Number.isInteger(value) ? 'integer' : typeof value;
 
@@ -422,12 +403,8 @@ export interface GraphContext {
   store: GraphStore;
   /** Pauses demo playback and aligns the clock before an external write. */
   beforeWrite: () => void;
-  /** Clears the graph (emits a `snapshot`). */
-  resetGraph: (options?: MutationOptions) => void;
   /** Session the operation is attributed to; writes stay unattributed without it. */
   actor?: ActorMeta;
-  /** Active sessions other than `actor`; a non-empty result blocks an unforced reset. */
-  otherActiveSessions?: () => readonly SessionPresence[];
   /** Records the actor's presence; called for every read and write. */
   recordActivity?: () => void;
   /** Throws when `nodeId` may not wait on `target` (missing, settled, itself, a loop). Waits are refused without it. */
@@ -551,24 +528,6 @@ export const GRAPH_OPERATIONS = [
         ...(archivedMemos.length > 0 ? { archivedMemos } : {}),
         ...(missingIds.length > 0 ? { missingIds } : {}),
       };
-    },
-  },
-  {
-    name: 'verigraph_reset_graph',
-    description:
-      'Clear the graph. Refused with ACTIVE_OTHER_SESSIONS if other sessions exist; pass force: true only with user consent. Returns { graph, version }.',
-    inputSchema: objectSchema({
-      force: z.boolean().describe('Override ACTIVE_OTHER_SESSIONS (user consent only).'),
-    }),
-    write: true,
-    precheck: (ctx, input) => {
-      if (input.force === true) return;
-      const others = ctx.otherActiveSessions?.() ?? [];
-      if (others.length > 0) throw new ActiveSessionsError(others);
-    },
-    run: (ctx) => {
-      ctx.resetGraph(ctx.actor ? { actor: ctx.actor } : {});
-      return { graph: ctx.store.getGraph(), version: ctx.store.version };
     },
   },
   {
@@ -1095,9 +1054,6 @@ export function describeGraphError(error: unknown): { status: number; body: Grap
         },
       },
     };
-  }
-  if (error instanceof ActiveSessionsError) {
-    return { status: 409, body: { error: { code: error.code, message: error.message, activeSessions: error.activeSessions } } };
   }
   if (error instanceof WorkspaceError) {
     return { status: WORKSPACE_ERROR_STATUS[error.code], body: { error: { code: error.code, message: error.message } } };

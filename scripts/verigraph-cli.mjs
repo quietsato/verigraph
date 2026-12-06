@@ -23,8 +23,6 @@ Workspace commands:
 Graph commands (target the investigation given by --project and --investigation,
 or the default investigation when neither is set):
   get                                   Print the current graph
-  reset          [--force]              Clear the graph. Refused while other sessions are active
-                                        unless --force (only with the owner's consent).
   add-objective  --title T [--id O1] [--done-when ..] [--constraint ..]...
                  [--summary ..] [--detail ..] [--ref ..]...
                  (the goal of the investigation; --constraint repeats, one condition each)
@@ -187,7 +185,6 @@ const COMMANDS = {
     },
   },
   get: { flags: [], method: 'GET', path: () => '' },
-  reset: { flags: ['force'], method: 'POST', path: () => '/reset' },
   'add-objective': {
     flags: ['id', 'title', 'done-when', 'constraint', 'summary', 'detail', 'ref'],
     method: 'POST',

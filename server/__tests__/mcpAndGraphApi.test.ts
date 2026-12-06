@@ -135,16 +135,14 @@ describe('/api/graph REST API', () => {
     expect(Object.keys(graph.body.graph.nodes).sort()).toEqual(['E1', 'H1', 'H2', 'H3', 'S1', 'S2']);
     expect(graph.body.seq).toBe(runtime.controller.store.seq);
 
-    const reset = await api<{ graph: HypothesisGraph }>('POST', '/reset');
-    expect(reset.status).toBe(200);
-    expect(reset.body.graph.nodes).toEqual({});
+    // Graphs are never wiped.
+    expect((await api('POST', '/reset')).status).toBe(404);
 
     const events = await conn.waitForEvents(1 + runtime.controller.store.seq);
     const types = new Set(events.map((e: GraphEvent) => e.type));
-    for (const type of ['node_added', 'edge_added', 'status_changed', 'node_updated', 'edge_removed', 'snapshot']) {
+    for (const type of ['node_added', 'edge_added', 'status_changed', 'node_updated', 'edge_removed']) {
       expect(types).toContain(type);
     }
-    expect(events.at(-1)?.type).toBe('snapshot');
   });
 
   it('returns structured 400s for invalid requests and domain errors', async () => {
@@ -323,7 +321,6 @@ describe('/mcp Streamable HTTP', () => {
         'verigraph_resolve_agent',
         'verigraph_resolve_human',
         'verigraph_resolve_memo',
-        'verigraph_reset_graph',
         'verigraph_suggest_preset',
         'verigraph_unlink_nodes',
         'verigraph_update_hypothesis_status',
@@ -378,7 +375,6 @@ describe('/mcp Streamable HTTP', () => {
 
     const got = await callTool('verigraph_get_graph', { view: 'full' });
     expect(Object.keys(got.structuredContent.graph.nodes)).toHaveLength(4);
-    await callTool('verigraph_reset_graph');
 
     const unknownTool = await rpc('tools/call', { name: 'sse_broadcast', arguments: {} });
     expect(unknownTool.error?.code).toBe(-32602);
@@ -386,7 +382,7 @@ describe('/mcp Streamable HTTP', () => {
 
     const events = await conn.waitForEvents(1 + runtime.controller.store.seq);
     const types = new Set(events.map((e) => e.type));
-    for (const type of ['node_added', 'edge_added', 'status_changed', 'node_updated', 'edge_removed', 'snapshot']) {
+    for (const type of ['node_added', 'edge_added', 'status_changed', 'node_updated', 'edge_removed']) {
       expect(types).toContain(type);
     }
   });
@@ -425,7 +421,7 @@ describe('scripts', () => {
     const replies = out.stdout.trim().split('\n').map((l) => JSON.parse(l));
     expect(replies.map((r) => r.id)).toEqual([1, 2, 3]);
     expect(replies[0].result.protocolVersion).toBe('2024-11-05');
-    expect(replies[1].result.tools).toHaveLength(25);
+    expect(replies[1].result.tools).toHaveLength(24);
     expect(replies[2].result.structuredContent.node).toMatchObject({ id: 'S1', title: 'from stdio' });
   });
 
@@ -1570,11 +1566,6 @@ describe('graph outline and verigraph_get_nodes', () => {
     const httpAdded = await api<{ node: GraphNode; version: number }>('POST', '/symptoms', { title: 'HTTP symptom' });
     expect(httpAdded.status).toBe(201);
     expect(httpAdded.body.version).toBe(store.version);
-
-    const reset = await callTool('verigraph_reset_graph');
-    expect(reset.isError).toBeUndefined();
-    expect(reset.structuredContent.graph).toMatchObject({ nodes: {}, edges: {} });
-    expect(reset.structuredContent.version).toBe(store.version);
   });
 
   it('rejects removed fields (query, snippet, confidence, faviconUrl, evaluations[].hypothesisId) with INVALID_REQUEST', async () => {

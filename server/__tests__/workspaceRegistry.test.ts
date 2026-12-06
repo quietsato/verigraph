@@ -254,8 +254,6 @@ describe('WorkspaceRegistry', () => {
         ['agy-app', 'Antigravity (App)', 3],
       ]),
     );
-    expect(registry.hasOtherActiveSessions(runtime, 'claude-db').map((s) => s.sessionId)).toEqual(['agy-app']);
-    expect(registry.hasOtherActiveSessions(runtime).map((s) => s.sessionId).sort()).toEqual(['agy-app', 'claude-db']);
 
     // Optimistic concurrency between the two sessions.
     const seen = runtime.store.version;
@@ -267,7 +265,6 @@ describe('WorkspaceRegistry', () => {
     clock.advance(10);
     registry.recordSessionActivity(runtime, DB);
     clock.advance(6);
-    expect(registry.hasOtherActiveSessions(runtime, 'claude-db')).toEqual([]);
     expect(registry.listInvestigations('shop')[0]!.activeSessions.map((s) => s.sessionId)).toEqual(['claude-db']);
   });
 
