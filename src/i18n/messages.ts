@@ -118,6 +118,7 @@ export interface Messages {
     newInvestigation: string;
     projectNamePlaceholder: string;
     investigationTitlePlaceholder: string;
+    startInvestigation: string;
     create: string;
     cancel: string;
     moreActions: (title: string) => string;
@@ -337,6 +338,14 @@ export interface Messages {
     launchDir: string;
     /** Checkbox: start in a new git worktree herdr names, instead of the directory itself. */
     launchWorktree: string;
+    launchModel: string;
+    launchModels: Record<'auto' | 'sonnet' | 'opus', string>;
+    /** Under the model choice while "auto" waits for the judgment. */
+    launchModelJudging: string;
+    /** Under the model choice once "auto" is judged, before the judge's one-sentence reason. */
+    launchModelSuggested: (model: string) => string;
+    /** Under the model choice when the judge failed and the default model is used. */
+    launchModelFallback: (model: string) => string;
     launchSubmit: string;
     /** Button in the form's heading that goes back to the list of agents. */
     launchBack: string;
@@ -358,8 +367,14 @@ export interface Messages {
     /** The server status button in the header and the popover it opens. */
     server: {
       button: (state: string) => string;
+      /** The button's name when the page was built from other code than the server runs. */
+      staleButton: (state: string) => string;
       title: string;
       status: string;
+      version: string;
+      pageVersion: string;
+      reload: string;
+      startedAt: string;
       serverUrl: string;
       mcpUrl: string;
       copyMcpUrl: string;
@@ -749,6 +764,7 @@ export interface Messages {
     you: string;
     byHuman: string;
     objectiveAddedAsk: string;
+    objectiveFromTextAsk: string;
     objectiveChangedAsk: string;
   };
   crossRef: {
@@ -911,7 +927,8 @@ const en: Messages = {
     newProject: 'New project',
     newInvestigation: 'New investigation',
     projectNamePlaceholder: 'Project name',
-    investigationTitlePlaceholder: 'Investigation title',
+    investigationTitlePlaceholder: 'What do you want to investigate or build? The first line becomes the title.',
+    startInvestigation: 'Start investigation',
     create: 'Create',
     cancel: 'Cancel',
     moreActions: (title) => `Actions for “${title}”`,
@@ -1107,6 +1124,11 @@ const en: Messages = {
     launchTarget: 'herdr server',
     launchDir: 'Repository path',
     launchWorktree: 'Create worktree',
+    launchModel: 'Model',
+    launchModels: { auto: 'Auto', sonnet: 'Sonnet', opus: 'Opus' },
+    launchModelJudging: 'Choosing a model…',
+    launchModelSuggested: (model) => `Will use ${model}.`,
+    launchModelFallback: (model) => `Couldn't auto-select a model. Will use ${model}.`,
     launchSubmit: 'Start',
     launchBack: 'Back to agents',
     launching: 'Starting…',
@@ -1130,8 +1152,13 @@ const en: Messages = {
     },
     server: {
       button: (state) => `Server connection: ${state}`,
+      staleButton: (state) => `Server connection: ${state}. Server updated — reload page`,
       title: 'Server',
       status: 'Status',
+      version: 'Version',
+      pageVersion: 'Page version',
+      reload: 'Reload page',
+      startedAt: 'Started',
       serverUrl: 'Server URL',
       mcpUrl: 'MCP URL',
       copyMcpUrl: 'Copy MCP URL',
@@ -1539,6 +1566,8 @@ const en: Messages = {
     you: 'you',
     byHuman: 'Written by you',
     objectiveAddedAsk: 'I added this objective. Read it, keep its constraints, and plan hypotheses toward it.',
+    objectiveFromTextAsk:
+      'I started this investigation with this objective. Read it, propose and confirm any unclear completion criteria or constraints, and plan hypotheses toward it.',
     objectiveChangedAsk: 'I changed this objective. Review the nodes downstream of it against the new goal and constraints.',
   },
   crossRef: {
@@ -1679,7 +1708,8 @@ const ja: Messages = {
     newProject: '新規プロジェクト',
     newInvestigation: '新規調査',
     projectNamePlaceholder: 'プロジェクト名',
-    investigationTitlePlaceholder: '調査タイトル',
+    investigationTitlePlaceholder: '調べたいことや作りたいこと。1 行目がタイトルになります',
+    startInvestigation: '調査を開始',
     create: '作成',
     cancel: 'キャンセル',
     moreActions: (title) => `「${title}」の操作`,
@@ -1871,6 +1901,11 @@ const ja: Messages = {
     launchTarget: 'herdr サーバー',
     launchDir: 'リポジトリのパス',
     launchWorktree: 'worktree を作る',
+    launchModel: 'モデル',
+    launchModels: { auto: '自動', sonnet: 'Sonnet', opus: 'Opus' },
+    launchModelJudging: 'モデルを自動選択中…',
+    launchModelSuggested: (model) => `${model} で起動します。`,
+    launchModelFallback: (model) => `自動選択できなかったため、${model} で起動します。`,
     launchSubmit: '起動',
     launchBack: 'エージェントの一覧に戻る',
     launching: '起動中…',
@@ -1894,8 +1929,13 @@ const ja: Messages = {
     },
     server: {
       button: (state) => `サーバー接続: ${state}`,
+      staleButton: (state) => `サーバー接続: ${state}。サーバーが更新されています。ページを再読み込みしてください`,
       title: 'サーバー',
       status: '状態',
+      version: 'バージョン',
+      pageVersion: 'ページバージョン',
+      reload: 'ページを再読み込み',
+      startedAt: '起動日時',
       serverUrl: 'サーバー URL',
       mcpUrl: 'MCP URL',
       copyMcpUrl: 'MCP URL をコピー',
@@ -2303,6 +2343,8 @@ const ja: Messages = {
     you: 'あなた',
     byHuman: 'あなたが書いたノード',
     objectiveAddedAsk: '目的を追加しました。読んで制約を守り、この目的に向けた仮説を立ててください。',
+    objectiveFromTextAsk:
+      'この目的で調査を始めました。内容を読み、完了条件や制約がはっきりしない点があれば案を出して確認してください。そのうえで、この目的に向けた仮説を立ててください。',
     objectiveChangedAsk: '目的を書き換えました。新しい目的と制約に照らして、下流のノードを見直してください。',
   },
   crossRef: {

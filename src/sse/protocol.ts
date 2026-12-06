@@ -35,6 +35,10 @@ export const WORKSPACE_API_PATHS = {
 export const SERVER_INFO_PATH = '/api/server';
 
 export interface ServerInfo {
+  /** The code the server runs, e.g. `b49cc5d` or `b49cc5d-dirty`. Absent when git could not tell. */
+  version?: string;
+  /** When the server started, as an ISO 8601 time. */
+  startedAt: string;
   /** Names the server answers to besides IP addresses; a leading dot also allows the names under it. Absent when Host is not checked. */
   allowedHosts?: string[];
 }
@@ -129,6 +133,19 @@ export interface LaunchAgentRequest {
   cwd: string;
   /** Start in a new worktree whose branch and path herdr picks; false starts in `cwd` itself. */
   worktree: boolean;
+  /** claude's `--model`; absent keeps claude's default. */
+  model?: LaunchModel;
+}
+
+export type LaunchModel = 'sonnet' | 'opus';
+
+/** `GET <launchAgent>/model?locale=ja|en`: the model the launch form's "auto" choice starts with. */
+export interface LaunchModelSuggestion {
+  model: LaunchModel;
+  /** One sentence on why, in the language of the objectives. */
+  reason?: string;
+  /** The judge failed, so this is the Sonnet default. */
+  fallback?: true;
 }
 
 export interface LaunchAgentResponse {

@@ -66,6 +66,25 @@
 .header-icon-btn.server-status.tone-warn { color: var(--sig-amber-text); }
 .header-icon-btn.server-status.tone-error { color: var(--sig-rose-text); }
 
+/* The page was built from other code than the server runs: a dot until it is reloaded. */
+.header-icon-btn.server-status.is-stale {
+  position: relative;
+}
+.header-icon-btn.server-status.is-stale::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--sig-amber-text);
+}
+
+.server-popover-value.server-popover-stale {
+  color: var(--sig-amber-text);
+}
+
 .header-icon-btn.server-status[aria-expanded='true'] {
   background: var(--bg-active);
 }

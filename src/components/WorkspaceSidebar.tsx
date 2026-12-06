@@ -67,6 +67,7 @@ import { postJson, requestJson } from '../sse/http.ts';
 import { agentViewPasswordHeaders, workspacePaths } from '../sse/protocol.ts';
 import { PASSWORD_KEY } from './AgentScreenPanel.tsx';
 import { InvestigationStatusIcon } from './InvestigationStatusIcon.tsx';
+import { isSubmitChord } from './ObjectiveEditor.tsx';
 
 export const WORKSPACE_SIDEBAR_ID = 'workspace-sidebar';
 
@@ -822,6 +823,24 @@ function ProjectNode({
 
       {expanded && (
         <div id={listId} className="ws-tree-children">
+          {adding && (
+            <div className="ws-tree-create">
+              <InlineForm
+                label={t.workspace.newInvestigation}
+                placeholder={t.workspace.investigationTitlePlaceholder}
+                submitLabel={t.workspace.startInvestigation}
+                multiline
+                onCancel={onStopAdding}
+                onSubmit={async (text) => {
+                  const created = await actions.createInvestigation(project.id, text, t.agentRequest.objectiveFromTextAsk);
+                  if (!created) return false;
+                  onStopAdding();
+                  onNavigate();
+                  return true;
+                }}
+              />
+            </div>
+          )}
           {project.investigations.length === 0 && !adding ? (
             <p className="ws-empty ws-tree-empty">{t.workspace.noInvestigations}</p>
           ) : (
@@ -834,22 +853,6 @@ function ProjectNode({
                 {archived.map(renderInvestigation)}
               </ArchivedSection>
             </>
-          )}
-          {adding && (
-            <div className="ws-tree-create">
-              <InlineForm
-                label={t.workspace.newInvestigation}
-                placeholder={t.workspace.investigationTitlePlaceholder}
-                onCancel={onStopAdding}
-                onSubmit={async (title) => {
-                  const created = await actions.createInvestigation(project.id, title);
-                  if (!created) return false;
-                  onStopAdding();
-                  onNavigate();
-                  return true;
-                }}
-              />
-            </div>
           )}
         </div>
       )}
@@ -945,6 +948,11 @@ function InboxRow({
         <span className="ws-inbox-row-title">{title}</span>
         {badge}
       </button>
+      {isPokeable(investigation) && (
+        <button type="button" className="ws-icon-btn ws-inbox-poke" aria-label={t.herdr.poke} title={t.herdr.poke} onClick={agentSend.poke}>
+          <BellRing className="icon-xs" aria-hidden />
+        </button>
+      )}
       {/* Only the touch stylesheet shows it: a tap has no right-click, so the menu needs its own button. */}
       <button
         type="button"
@@ -1121,6 +1129,12 @@ function InvestigationNode({
           </span>
         )}
       </button>
+      {/* Shown and hidden with the ⋯ beside it. */}
+      {isPokeable(investigation) && (
+        <button type="button" className="ws-icon-btn ws-tree-inv-more" aria-label={t.herdr.poke} title={t.herdr.poke} onClick={agentSend.poke}>
+          <BellRing className="icon-xs" aria-hidden />
+        </button>
+      )}
       <button
         type="button"
         className="ws-icon-btn ws-tree-inv-more"
@@ -1283,6 +1297,24 @@ function ProjectMenu({
   );
 }
 
+/** An idle agent whose turn it is, or the assignee even with nothing new, on a herdr server the user lets Verigraph send to. */
+function isPokeable(investigation: InvestigationSummary): boolean {
+  return (investigation.turnAgents?.some(canSend) ?? false) || (investigation.agents?.some((agent) => agent.send) ?? false);
+}
+
+/** The menu's notify item as a button of its own, with its password form in its place while one is needed. */
+export function PokeButton({ investigation, className }: { investigation: InvestigationSummary; className: string }) {
+  const { t } = useI18n();
+  const agentSend = useAgentSend(investigation);
+  if (agentSend.form) return agentSend.form;
+  if (!isPokeable(investigation)) return null;
+  return (
+    <button type="button" className={className} aria-label={t.herdr.poke} title={t.herdr.poke} onClick={agentSend.poke}>
+      <BellRing className="icon-xs" aria-hidden />
+    </button>
+  );
+}
+
 /** Right-click and ⋯ menu of an investigation, shared by the tree rows and the waiting lists above them. */
 function InvestigationMenu({
   menuRef,
@@ -1310,8 +1342,7 @@ function InvestigationMenu({
   onAssign: (conversationId: string | null) => void;
 }) {
   const { t } = useI18n();
-  // An idle agent whose turn it is, or the assignee even with nothing new, on a herdr server the user lets Verigraph send to.
-  const pokeable = (investigation.turnAgents?.some(canSend) ?? false) || (investigation.agents?.some((agent) => agent.send) ?? false);
+  const pokeable = isPokeable(investigation);
   const archived = investigation.status === 'archived';
   const resolved = investigation.status === 'resolved';
   const toggleLabel = t.workspace.changeStatus(t.workspace.status[resolved ? 'active' : 'resolved']);
@@ -1420,7 +1451,7 @@ function InvestigationMenu({
   );
 }
 
-/** One-line create form: Enter submits, Escape cancels. */
+/** One-line create form: Enter submits, Escape cancels. A multiline one keeps its text on Escape, so only the cancel button drops what was written. */
 function InlineForm({
   label,
   placeholder,
@@ -1429,10 +1460,13 @@ function InlineForm({
   type = 'text',
   initialValue = '',
   invalid = false,
+  multiline = false,
   onSubmit,
   onCancel,
 }: {
   label: string;
+  /** A text area for a few sentences: Enter adds a line, and Cmd/Ctrl+Enter submits. */
+  multiline?: boolean;
   type?: 'text' | 'password';
   initialValue?: string;
   /** The last try was refused, as a wrong password is. */
@@ -1447,7 +1481,7 @@ function InlineForm({
   const [value, setValue] = useState(initialValue);
   const [pending, setPending] = useState(false);
 
-  const submit = async (e: FormEvent) => {
+  const submit = async (e: Pick<FormEvent, 'preventDefault'>) => {
     e.preventDefault();
     // A password's spaces are part of it.
     const trimmed = type === 'password' ? value : value.trim();
@@ -1458,31 +1492,42 @@ function InlineForm({
     if (ok) setValue('');
   };
 
-  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    // Escape during IME composition cancels the conversion, not the form. keyCode 229 covers Safari.
-    if (e.key === 'Escape' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    // Keys during IME composition belong to the conversion, not the form. keyCode 229 covers Safari.
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+    if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
-      onCancel();
+      if (!multiline || !value.trim()) onCancel();
+    } else if (multiline && isSubmitChord(e)) {
+      void submit(e);
     }
+  };
+  const fieldProps = {
+    autoFocus: true,
+    value,
+    placeholder,
+    'aria-label': label,
+    'aria-invalid': invalid || undefined,
+    spellCheck: multiline,
+    disabled: pending,
+    onKeyDown,
   };
 
   return (
-    <form className="ws-create" onSubmit={(e) => void submit(e)}>
-      <input
-        autoFocus
-        type={type}
-        value={value}
-        placeholder={placeholder}
-        aria-label={label}
-        aria-invalid={invalid || undefined}
-        maxLength={maxLength}
-        spellCheck={false}
-        autoComplete={type === 'password' ? 'current-password' : 'off'}
-        disabled={pending}
-        onChange={(e) => setValue(e.target.value)}
-        onKeyDown={onKeyDown}
-      />
+    <form className={`ws-create${multiline ? ' is-multiline' : ''}`} onSubmit={(e) => void submit(e)}>
+      {multiline ? (
+        <textarea {...fieldProps} maxLength={4000} onChange={(e) => setValue(e.target.value)} />
+      ) : (
+        <input
+          {...fieldProps}
+          type={type}
+          maxLength={maxLength}
+          autoComplete={type === 'password' ? 'current-password' : 'off'}
+          onChange={(e) => setValue(e.target.value)}
+        />
+      )}
+      {multiline && <span className="submit-hint">{t.submitHint}</span>}
       <button type="submit" className="btn btn-primary ws-create-submit" disabled={!value.trim() || pending}>
         {submitLabel ?? t.workspace.create}
       </button>

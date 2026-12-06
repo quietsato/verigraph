@@ -40,7 +40,7 @@ import { SettingsModal } from './components/SettingsModal.tsx';
 import { SourceControl } from './components/StreamBar.tsx';
 import { StreamEmptyState } from './components/StreamEmptyState.tsx';
 import { WorkspaceBreadcrumb } from './components/WorkspaceBreadcrumb.tsx';
-import { WorkspaceSidebar, WORKSPACE_SIDEBAR_ID, focusCurrentInvestigation } from './components/WorkspaceSidebar.tsx';
+import { PokeButton, WorkspaceSidebar, WORKSPACE_SIDEBAR_ID, focusCurrentInvestigation } from './components/WorkspaceSidebar.tsx';
 import { localizeEdge, localizeGraph, localizeNode, localizedSearchText } from './i18n/demoContent.ts';
 import { LanguageToggle, useI18n } from './i18n/I18nContext.tsx';
 import { useGraphStream, type StreamTarget } from './sse/useGraphStream.ts';
@@ -697,6 +697,7 @@ function Workbench() {
               {...(investigation
                 ? {
                     investigationTitle: content(investigation.title),
+                    overviewAction: <PokeButton key={`${investigation.projectId}/${investigation.id}`} investigation={investigation} className="ws-icon-btn overview-poke" />,
                     ...(workspaces.project ? { projectName: workspaces.project.name } : {}),
                   }
                 : {})}

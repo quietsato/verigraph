@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { homedir } from 'node:os';
@@ -9,6 +10,7 @@ import { FileEventLog } from './eventLog.ts';
 import { FileWorkspacePersistence, resolveDataDir } from './persistence.ts';
 import { createHerdrWatcher, listHerdrTargets } from './herdrAgents.ts';
 import { createLaunchAgent } from './herdrLaunch.ts';
+import { createSuggestModel } from './modelRouter.ts';
 import { allowedHostNames, isAllowedHost, isLocalHostname } from './http.ts';
 import { createPresetExtractor } from './presetExtractor.ts';
 import { createScenarioServer } from './scenarioServer.ts';
@@ -109,6 +111,16 @@ const allowedHosts = allowedHostNames();
 // Not trimmed: a password may end in a space.
 const agentViewPassword = process.env.VERIGRAPH_AGENT_VIEW_PASSWORD || undefined;
 const autoPokeMinutes = Number(process.env.VERIGRAPH_HERDR_AUTO_POKE_MINUTES) || 0;
+// Read once: the code never changes under a running server, and `npm start` restarts it after an update.
+function gitVersion(): string | undefined {
+  try {
+    const cwd = fileURLToPath(new URL('..', import.meta.url));
+    return execFileSync('git', ['describe', '--always', '--dirty'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 const runtime = createScenarioServer({
   persistence,
   eventLog,
@@ -121,6 +133,7 @@ const runtime = createScenarioServer({
   // Without claude installed extraction stops after its first try.
   extractPresets: (registry) => createPresetExtractor({ registry, log, intervalHours: presetExtractHours() }),
   allowedHosts,
+  version: gitVersion(),
   // The lookup runs with this machine's GitHub token, so only a server that only this machine can reach offers it. Without a token or gh, links simply show no state.
   ...(loopbackOnly ? { githubLinks: {} } : {}),
   ...(agentViewPassword ? { agentScreen: { password: agentViewPassword } } : {}),
@@ -128,6 +141,8 @@ const runtime = createScenarioServer({
   herdrPoke: autoPokeMinutes > 0 ? { autoAfterMs: autoPokeMinutes * 60_000 } : {},
   // Likewise only a page on this machine may start one.
   launchAgent: createLaunchAgent(),
+  // Haiku through the claude CLI, like preset extraction; without claude the form falls back to Sonnet.
+  suggestModel: createSuggestModel(),
 });
 
 const server = http.createServer((req, res) => {

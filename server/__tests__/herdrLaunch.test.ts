@@ -19,7 +19,7 @@ describe('createLaunchAgent', () => {
       // herdr names the branch and the checkout, and branches from the repository's HEAD.
       ['--session', 'default', 'worktree', 'create', '--cwd', '/work/repo', '--label', 'inc-4127-2', '--no-focus'],
       ['--session', 'default', 'pane', 'run', 'w2:p1', 'export VERIGRAPH_PROJECT=demo'],
-      ['--session', 'default', 'agent', 'start', 'inc-4127-2', '--kind', 'claude', '--pane', 'w2:p1', '--', '--session-id', launched.conversationId, launchText('demo', 'inc-4127')],
+      ['--session', 'default', 'agent', 'start', 'inc-4127-2', '--kind', 'claude', '--pane', 'w2:p1', '--timeout', '5000', '--', '--session-id', launched.conversationId, launchText('demo', 'inc-4127')],
     ]);
   });
 
@@ -38,6 +38,38 @@ describe('createLaunchAgent', () => {
     });
     expect(launched).toMatchObject({ name: 'vg-4127', blocked: true });
     expect(run.mock.calls[0]![0]).toEqual(['--machine', 'm1', 'tab', 'create', '--cwd', '/work/repo', '--label', 'vg-4127', '--env', 'VERIGRAPH_PROJECT=demo', '--no-focus']);
+  });
+
+  it('takes herdr timing out on the ready wait as started, since claude is busy with the prompt', async () => {
+    const run = vi.fn(async (args: string[]) => {
+      if (args.includes('tab')) return pane('w3:p1');
+      throw new Error('{"error":{"code":"timeout","message":"timed out waiting for agent startup"},"id":"cli:agent:start"}');
+    });
+    const launch = createLaunchAgent({ run });
+    const input = { projectId: 'demo', investigationId: 'inc-4127', target: 'session:default', cwd: '/work/repo', worktree: false, takenNames: [] };
+    await expect(launch(input)).resolves.toMatchObject({ paneId: 'w3:p1', blocked: false });
+    run.mockImplementation(async (args: string[]) => {
+      if (args.includes('tab')) return pane('w3:p1');
+      throw new Error('{"error":{"code":"agent_kind_mismatch"}}');
+    });
+    await expect(launch(input)).rejects.toThrow('agent_kind_mismatch');
+  });
+
+  it('passes the chosen model to claude', async () => {
+    const run = vi.fn(async (args: string[]) => (args.includes('tab') ? pane('w3:p1') : ''));
+    const launched = await createLaunchAgent({ run })({
+      projectId: 'demo',
+      investigationId: 'inc-4127',
+      target: 'session:default',
+      cwd: '/work/repo',
+      worktree: false,
+      takenNames: [],
+      model: 'sonnet',
+    });
+    expect(run.mock.calls.at(-1)![0]).toEqual([
+      '--session', 'default', 'agent', 'start', 'inc-4127', '--kind', 'claude', '--pane', 'w3:p1', '--timeout', '5000',
+      '--', '--model', 'sonnet', '--session-id', launched.conversationId, launchText('demo', 'inc-4127'),
+    ]);
   });
 
   it('refuses a relative directory before running anything', async () => {
