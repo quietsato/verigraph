@@ -65,7 +65,7 @@ import { PanelResizeHandle } from './PanelResizeHandle.tsx';
 import type { WorkspaceActions, WorkspacesResult } from '../sse/useWorkspaces.ts';
 import { postJson, requestJson } from '../sse/http.ts';
 import { agentViewPasswordHeaders, workspacePaths } from '../sse/protocol.ts';
-import { PASSWORD_KEY } from './AgentScreenPanel.tsx';
+import { agentAuthRefusal, forgetPassword, rememberPassword, storedPassword } from '../sse/agentAuth.ts';
 import { InvestigationStatusIcon } from './InvestigationStatusIcon.tsx';
 import { isImeKey, isSubmitChord } from './keys.ts';
 
@@ -1185,7 +1185,7 @@ async function sendToAgents(investigation: InvestigationSummary, t: Messages, qu
   const headers = agentViewPasswordHeaders(password);
   try {
     if (question !== undefined) await requestJson(path, { cache: 'no-store', headers: { Accept: 'application/json', ...headers } });
-    if (password !== undefined) sessionStorage.setItem(PASSWORD_KEY, password);
+    rememberPassword(password);
     if (question === null) return 'sent';
     if (question !== undefined) {
       await postJson(workspacePaths.graph(investigation.projectId, investigation.id, '/memos'), { text: t.herdr.askMemo(question) });
@@ -1195,16 +1195,16 @@ async function sendToAgents(investigation: InvestigationSummary, t: Messages, qu
     showToast(message(r.sent.length, r.skipped.map((s) => t.herdr.status[s.reason as HerdrAgentStatus] ?? s.reason)), r.sent.length > 0 ? 'sent' : 'unsent');
     return 'sent';
   } catch (error) {
-    const { code, retryAfterSec } = error as { code?: string; retryAfterSec?: number };
-    switch (code) {
-      case 'PASSWORD_REQUIRED':
-        sessionStorage.removeItem(PASSWORD_KEY);
+    const refusal = agentAuthRefusal(error);
+    switch (refusal?.kind) {
+      case 'password':
+        forgetPassword();
         if (password !== undefined) showToast(t.herdr.sendWrongPassword, 'error');
         return 'password';
-      case 'TOO_MANY_ATTEMPTS':
-        showToast(t.agentScreen.locked(retryAfterSec ?? 60), 'error');
+      case 'locked':
+        showToast(t.agentScreen.locked(refusal.retryAfterSec), 'error');
         return 'failed';
-      case 'AGENT_SCREEN_DISABLED':
+      case 'disabled':
         showToast(t.herdr.sendLocalOnly, 'error');
         return 'failed';
       default:
@@ -1223,7 +1223,7 @@ function useAgentSend(investigation: InvestigationSummary) {
   // Each try remounts an empty field.
   const [awaitingPassword, setAwaitingPassword] = useState<{ question: string | null | undefined; tries: number } | null>(null);
 
-  const send = async (question: string | null | undefined, password = sessionStorage.getItem(PASSWORD_KEY) ?? undefined): Promise<boolean> => {
+  const send = async (question: string | null | undefined, password = storedPassword()): Promise<boolean> => {
     const outcome = await sendToAgents(investigation, t, question, password);
     if (outcome === 'password') {
       setDraft(null);
