@@ -5,6 +5,7 @@ import { useI18n } from '../i18n/I18nContext.tsx';
 import type { WorkspacesResult } from '../sse/useWorkspaces.ts';
 import { IconButton } from './IconButton.tsx';
 import { Inbox, useInvestigationHandlers } from './WorkspaceSidebar.tsx';
+import { isImeKey } from './keys.ts';
 
 /**
  * The sidebar's inbox behind one header button, so what waits across every
@@ -26,7 +27,7 @@ export function HeaderInbox({ workspaces, defaultOpen = false }: { workspaces: W
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.isComposing && e.keyCode !== 229) setOpen(false);
+      if (e.key === 'Escape' && !isImeKey(e)) setOpen(false);
     };
     const onPointerDown = (e: PointerEvent) => {
       if (e.target instanceof Node && !ref.current?.contains(e.target)) setOpen(false);

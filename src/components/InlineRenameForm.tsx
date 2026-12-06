@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type SyntheticEvent } from 'react';
 import { Check, X } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext.tsx';
+import { isImeKey } from './keys.ts';
 
 interface InlineRenameFormProps {
   /** Current name; prefilled and selected on mount. */
@@ -72,8 +73,7 @@ export function InlineRenameForm({ initialValue, label, onSubmit, onCancel, size
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     e.stopPropagation();
-    // Escape during IME composition cancels the conversion, not the form. keyCode 229 covers Safari.
-    if (e.key === 'Escape' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+    if (e.key === 'Escape' && !isImeKey(e)) {
       e.preventDefault();
       onCancel();
     }

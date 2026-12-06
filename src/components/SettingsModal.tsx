@@ -24,6 +24,7 @@ import { FontFamilyPicker } from './FontFamilyPicker.tsx';
 import { useInputMode } from './InputModeContext.tsx';
 import { HerdrSettingsSection } from './HerdrSettingsSection.tsx';
 import { UsageSettingsSection } from './UsageSettingsSection.tsx';
+import { isImeKey } from './keys.ts';
 
 const THEMES: readonly Theme[] = ['dark', 'light'];
 const DIRECTIONS: readonly LayoutDirection[] = ['RIGHT', 'DOWN'];
@@ -78,7 +79,7 @@ export function SettingsModal({
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     closeRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !(e.target instanceof Element && e.target.closest('[aria-expanded="true"]'))) {
+      if (e.key === 'Escape' && !isImeKey(e) && !(e.target instanceof Element && e.target.closest('[aria-expanded="true"]'))) {
         e.preventDefault();
         e.stopPropagation();
         onClose();

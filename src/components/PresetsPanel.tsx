@@ -6,7 +6,7 @@ import type { Preset, PresetExtraction, PresetInput, PresetReview, PresetReviewR
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { formatRelativeTime } from '../i18n/relativeTime.ts';
 import type { PresetsState } from '../sse/usePresets.ts';
-import { isSubmitChord } from './ObjectiveEditor.tsx';
+import { isImeKey, isSubmitChord } from './keys.ts';
 
 export interface ProjectChoice {
   id: string;
@@ -315,7 +315,7 @@ export function PresetsPanel({
     <div
       className="presets"
       onKeyDown={(e) => {
-        if (e.key !== 'Escape') return;
+        if (e.key !== 'Escape' || isImeKey(e)) return;
         if (confirmingDelete) setConfirmingDelete(null);
         else if (expandedId) setExpandedId(null);
         else return;
@@ -681,7 +681,7 @@ function ExtractBar({
             if (isSubmitChord(e)) {
               e.preventDefault();
               save();
-            } else if (e.key === 'Escape') {
+            } else if (e.key === 'Escape' && !isImeKey(e)) {
               e.preventDefault();
               e.stopPropagation();
               close();
@@ -1031,7 +1031,7 @@ function PresetForm({
         if (isSubmitChord(e)) {
           e.preventDefault();
           submit();
-        } else if (e.key === 'Escape') {
+        } else if (e.key === 'Escape' && !isImeKey(e)) {
           e.preventDefault();
           e.stopPropagation();
           if (dirty) setGuarding(true);

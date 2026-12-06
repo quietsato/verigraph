@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as Reac
 import { Check, ChevronDown, HardDriveDownload } from 'lucide-react';
 import type { FontFamilyKind } from '../layout/panelPrefs.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
+import { isImeKey } from './keys.ts';
 
 /** Faces worth offering when installed; only the ones this machine has are listed. */
 const CANDIDATES: Record<FontFamilyKind, readonly string[]> = {
@@ -123,6 +124,7 @@ export function FontFamilyPicker({ kind, label, value, onChange }: FontFamilyPic
   };
 
   const onKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (isImeKey(e)) return;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       if (!open) return setOpen(true);

@@ -6,7 +6,7 @@ import { actorLabel } from '../graph/filter.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { MarkdownSummary } from './MarkdownSummary.tsx';
 import { useNodeRefs } from './NodeRefContext.tsx';
-import { isSubmitChord } from './ObjectiveEditor.tsx';
+import { isImeKey, isSubmitChord } from './keys.ts';
 
 /** Name to show for an actor: "you" for the user's own writes. */
 export function useActorName(): (actor: ActorMeta) => string {
@@ -134,7 +134,7 @@ export function AgentRequestComposer({ onRequest }: { onRequest: (ask: string) =
         if (isSubmitChord(e)) {
           e.preventDefault();
           submit();
-        } else if (e.key === 'Escape') {
+        } else if (e.key === 'Escape' && !isImeKey(e)) {
           e.preventDefault();
           setOpen(false);
         }

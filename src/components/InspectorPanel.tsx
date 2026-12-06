@@ -83,7 +83,8 @@ import {
   nodeSource,
 } from './presentation.ts';
 import { MarkdownSummary } from './MarkdownSummary.tsx';
-import { isSubmitChord, ObjectiveDetails, Objectives } from './ObjectiveEditor.tsx';
+import { ObjectiveDetails, Objectives } from './ObjectiveEditor.tsx';
+import { isSubmitChord } from './keys.ts';
 import { AgentRequestBanner, AgentRequestComposer, AwaitingAgentPill, AwaitingNodePill, useActorName } from './AgentRequest.tsx';
 import { ReferenceCard, ReferenceList } from './ReferenceList.tsx';
 import { AgentScreenPanel } from './AgentScreenPanel.tsx';

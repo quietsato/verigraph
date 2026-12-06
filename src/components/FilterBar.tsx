@@ -19,6 +19,7 @@ import {
 } from '../graph/filter.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { KIND_META } from './presentation.ts';
+import { isImeKey } from './keys.ts';
 
 interface FilterBarProps {
   filter: GraphFilter;
@@ -198,7 +199,7 @@ function FilterPopover({ id, filter, stats, sessions, filtered, onFilterChange, 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // Ignore Escape that cancels an IME conversion, e.g. in the search box.
-      if (e.key === 'Escape' && !e.isComposing && e.keyCode !== 229) onClose();
+      if (e.key === 'Escape' && !isImeKey(e)) onClose();
     };
     const onPointerDown = (e: PointerEvent) => {
       const target = e.target;

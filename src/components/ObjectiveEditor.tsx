@@ -1,4 +1,4 @@
-import { useId, useState, type KeyboardEvent } from 'react';
+import { useId, useState } from 'react';
 import { Check, Pencil, Plus } from 'lucide-react';
 import type { ObjectiveDraft } from '../domain/graphStore.ts';
 import type { ObjectiveNode } from '../domain/types.ts';
@@ -7,6 +7,7 @@ import { KIND_META } from './presentation.ts';
 import { MarkdownSummary } from './MarkdownSummary.tsx';
 import { useNodeRefs } from './NodeRefContext.tsx';
 import { useNodePreview } from './NodePreviewPopover.tsx';
+import { isImeKey, isSubmitChord } from './keys.ts';
 
 
 export function draftOf(node: ObjectiveNode): ObjectiveDraft {
@@ -24,11 +25,6 @@ export function parseConstraints(text: string): string[] {
     .split('\n')
     .map((line) => line.trim())
     .filter(Boolean);
-}
-
-/** True for the platform's submit chord: Cmd+Enter on macOS, Ctrl+Enter elsewhere. */
-export function isSubmitChord(e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'nativeEvent'>): boolean {
-  return e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing;
 }
 
 /** Add or edit form. Cmd/Ctrl+Enter submits from any field, Esc cancels. */
@@ -76,7 +72,7 @@ export function ObjectiveForm({
         if (isSubmitChord(e)) {
           e.preventDefault();
           submit();
-        } else if (e.key === 'Escape') {
+        } else if (e.key === 'Escape' && !isImeKey(e)) {
           e.preventDefault();
           onCancel();
         }
