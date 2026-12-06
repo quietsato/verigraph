@@ -131,6 +131,8 @@ export interface ScenarioServerOptions {
   extractPresets?: (registry: WorkspaceRegistry) => PresetExtractor;
   /** Host names the server checks requests against, shown in the UI. Absent: not checked. */
   allowedHosts?: string[];
+  /** The code the server runs, such as `git describe` output, shown in the UI. Absent: not shown. */
+  version?: string;
   log?: (message: string) => void;
 }
 
@@ -983,9 +985,14 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     handleWorkspaceStream(req, res);
   };
 
+  const startedAt = new Date().toISOString();
   const handleServerInfo = (req: IncomingMessage, res: ServerResponse): void => {
     if (req.method !== 'GET') return methodNotAllowed(res, req, ['GET']);
-    const info: ServerInfo = options.allowedHosts ? { allowedHosts: options.allowedHosts } : {};
+    const info: ServerInfo = {
+      startedAt,
+      ...(options.version ? { version: options.version } : {}),
+      ...(options.allowedHosts ? { allowedHosts: options.allowedHosts } : {}),
+    };
     sendJson(res, 200, info);
   };
 

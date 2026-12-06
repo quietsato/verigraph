@@ -34,7 +34,7 @@ export function SourceControl({ connection, status, error, version, lastSeq }: S
   const popoverRef = useRef<HTMLDivElement>(null);
   const popoverId = useId();
   const [open, setOpen] = useState(false);
-  const [allowedHosts, setAllowedHosts] = useState<string[]>();
+  const [info, setInfo] = useState<ServerInfo>();
   // The UI is served by the same server that takes MCP requests, so the page origin is the server URL.
   const serverUrl = typeof window === 'undefined' ? '' : window.location.origin;
   const mcpUrl = `${serverUrl}/mcp`;
@@ -77,8 +77,8 @@ export function SourceControl({ connection, status, error, version, lastSeq }: S
           setOpen(e.newState === 'open');
           if (e.newState === 'open') {
             requestJson<ServerInfo>(SERVER_INFO_PATH)
-              .then((info) => setAllowedHosts(info.allowedHosts))
-              .catch(() => setAllowedHosts(undefined));
+              .then(setInfo)
+              .catch(() => setInfo(undefined));
           }
         }}
       >
@@ -89,6 +89,20 @@ export function SourceControl({ connection, status, error, version, lastSeq }: S
             <span className={`conn-dot tone-${tone} ${status?.playing ? 'is-pulsing' : ''}`} aria-hidden />
             {state}
           </dd>
+          {info?.version && (
+            <>
+              <dt>{t.stream.server.version}</dt>
+              <dd className="server-popover-value">{info.version}</dd>
+            </>
+          )}
+          {info && (
+            <>
+              <dt>{t.stream.server.startedAt}</dt>
+              <dd className="server-popover-value">
+                <time dateTime={info.startedAt}>{new Date(info.startedAt).toLocaleString()}</time>
+              </dd>
+            </>
+          )}
           <dt>{t.stream.server.serverUrl}</dt>
           <dd className="server-popover-value">{serverUrl}</dd>
           <dt>{t.stream.server.mcpUrl}</dt>
@@ -108,13 +122,13 @@ export function SourceControl({ connection, status, error, version, lastSeq }: S
               <dd className="server-popover-value">{status.clients}</dd>
             </>
           )}
-          {allowedHosts && (
+          {info?.allowedHosts && (
             <>
               <dt>{t.stream.server.allowedHosts}</dt>
               <dd className="server-popover-value">
                 <ul className="server-popover-hosts">
                   <li className="server-popover-hosts-note">{t.stream.server.anyIpAddress}</li>
-                  {allowedHosts.map((name) => (
+                  {info.allowedHosts.map((name) => (
                     <li key={name}>{name.startsWith('.') ? `*${name}` : name}</li>
                   ))}
                 </ul>

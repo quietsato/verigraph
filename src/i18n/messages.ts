@@ -335,6 +335,8 @@ export interface Messages {
       button: (state: string) => string;
       title: string;
       status: string;
+      version: string;
+      startedAt: string;
       serverUrl: string;
       mcpUrl: string;
       copyMcpUrl: string;
@@ -1074,6 +1076,8 @@ const en: Messages = {
       button: (state) => `Server connection: ${state}`,
       title: 'Server',
       status: 'Status',
+      version: 'Version',
+      startedAt: 'Started',
       serverUrl: 'Server URL',
       mcpUrl: 'MCP URL',
       copyMcpUrl: 'Copy MCP URL',
@@ -1804,6 +1808,8 @@ const ja: Messages = {
       button: (state) => `サーバー接続: ${state}`,
       title: 'サーバー',
       status: '状態',
+      version: 'バージョン',
+      startedAt: '起動時刻',
       serverUrl: 'サーバー URL',
       mcpUrl: 'MCP URL',
       copyMcpUrl: 'MCP URL をコピー',
