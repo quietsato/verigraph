@@ -4,16 +4,17 @@ import { listWaiting } from '../domain/waiting.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import type { WorkspacesResult } from '../sse/useWorkspaces.ts';
 import { IconButton } from './IconButton.tsx';
-import { Inbox } from './WorkspaceSidebar.tsx';
+import { Inbox, useInvestigationHandlers } from './WorkspaceSidebar.tsx';
 
 /**
  * The sidebar's inbox behind one header button, so what waits across every
  * project stays in reach while the sidebar is closed. The badge counts
  * investigations, like the inbox section headings, not questions.
  */
-export function HeaderInbox({ workspaces }: { workspaces: WorkspacesResult }) {
+export function HeaderInbox({ workspaces, defaultOpen = false }: { workspaces: WorkspacesResult; defaultOpen?: boolean }) {
   const { t } = useI18n();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
+  const { handlersFor } = useInvestigationHandlers(workspaces, () => setOpen(false));
   const ref = useRef<HTMLDivElement>(null);
   const popoverId = useId();
   const projects = workspaces.snapshot?.projects ?? [];
@@ -67,10 +68,7 @@ export function HeaderInbox({ workspaces }: { workspaces: WorkspacesResult }) {
             pinnedKeys={[]}
             currentProjectId={workspaces.project?.id ?? null}
             currentInvestigationId={workspaces.investigation?.id ?? null}
-            onSelect={(projectId, investigationId) => {
-              workspaces.actions.select({ projectId, investigationId });
-              setOpen(false);
-            }}
+            handlersFor={handlersFor}
           />
           {listWaiting(projects, Date.now()).length === 0 && (
             <p className="header-inbox-empty">{t.header.inboxEmpty}</p>

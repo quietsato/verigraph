@@ -19,11 +19,12 @@ const inv = (id: string, status: string, awaitingHumanCount?: number) => ({
   ...(awaitingHumanCount === undefined ? {} : { awaitingHumanCount }),
 });
 
-const render = (investigations: object[], locale: 'ja' | 'en' = 'ja') =>
+const render = (investigations: object[], locale: 'ja' | 'en' = 'ja', defaultOpen = false) =>
   renderToStaticMarkup(
     createElement(I18nProvider, {
       initialLocale: locale,
       children: createElement(HeaderInbox, {
+        defaultOpen,
         workspaces: {
           snapshot: { projects: [{ id: 'p', name: 'p', createdAt: '', updatedAt: '', investigations }] },
           project: null,
@@ -46,5 +47,12 @@ describe('HeaderInbox', () => {
     const html = render([inv('a', 'active')]);
     expect(html).toContain('aria-label="インボックス"');
     expect(html).not.toContain('header-inbox-badge');
+  });
+
+  it('opens to the waiting rows, each with the same menu as the sidebar', () => {
+    const html = render([inv('a', 'active', 1)], 'ja', true);
+    expect(html).toContain('class="header-inbox-popover"');
+    expect(html).toMatch(/class="ws-inbox-row[^"]*"[^>]*title="p \/ a"/);
+    expect(html).toMatch(/class="ws-inv-menu" role="menu"/);
   });
 });

@@ -159,6 +159,14 @@
   border-bottom: 0;
 }
 
+/* The sidebar's full-bleed row assumes 10px of side padding; the popover has 8px. */
+.header-inbox-popover .ws-inbox-row.is-current {
+  width: calc(100% + 16px);
+  margin-inline: -8px;
+  padding-left: 18px;
+  padding-right: 14px;
+}
+
 .header-inbox-empty {
   margin: 0;
   padding: 4px 6px;
