@@ -52,6 +52,16 @@ describe('waits across investigations', () => {
     expect(summary().agentTurnSince).toBe(node.awaitingAgent!.requestedAt);
   });
 
+  it('hands the released request back to the agent that waited, so it can be told', async () => {
+    const { projectId, target, waiter } = setup();
+    target.agent.addNextAction({ title: 'build it' });
+    const actor = { sessionId: 'mcp-1', resume: { client: 'claude-code' as const, sessionId: 'conv-1', cwd: '/w' } };
+    waiter.agent.waitOn('S1', { projectId, investigationId: target.meta.id, nodeId: 'A1' }, 'needs it', { actor });
+    target.agent.updateNode('A1', { status: 'finished' });
+    await settle();
+    expect(waiter.store.getNode('S1')!.awaitingAgent?.requestedBy).toEqual(actor);
+  });
+
   it('settles next actions on finished or obsolete and hypotheses on a verdict', async () => {
     const { target, waiter, wait } = setup();
     target.agent.addNextAction({ title: 'build it' });

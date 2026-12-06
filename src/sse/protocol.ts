@@ -101,6 +101,8 @@ export const workspacePaths = {
   /** `GET` every logged event of the investigation, oldest first, as `HistoryResponse`. */
   history: (projectId: string, investigationId: string): string =>
     `${workspacePaths.investigation(projectId, investigationId)}/history`,
+  /** `POST` telling the idle herdr agents whose turn it is to read the graph, answering `PokeResult`. */
+  poke: (projectId: string, investigationId: string): string => `${workspacePaths.investigation(projectId, investigationId)}/poke`,
   /** `subPath` is appended as is, e.g. `/symptoms` or `/nodes/H1`. */
   graph: (projectId: string, investigationId: string, subPath = ''): string =>
     `${workspacePaths.investigation(projectId, investigationId)}/graph${subPath}`,
