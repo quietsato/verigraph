@@ -5,6 +5,7 @@
 
 import { readFileSync } from 'node:fs';
 import { extname } from 'node:path';
+import { serverUrl, unreachable } from './serverUrl.mjs';
 
 const HELP = `Usage: verigraph-cli <command> [options]
 
@@ -127,7 +128,7 @@ Global options:
   --actor <label>        Human-readable session label (default: $VERIGRAPH_ACTOR)
   --json '<payload>'     JSON request body merged under the flags (use --json - to read stdin,
                          --json @file.json to read a file). Handy for multi-line detail.
-  --url <base>           Verigraph base URL (default: $VERIGRAPH_URL or http://127.0.0.1:5173)
+  --url <base>           Verigraph base URL (default: $VERIGRAPH_URL, else the URL in $VERIGRAPH_DATA_DIR/server.json)
   -h, --help             Show this help
 
 Examples:
@@ -482,9 +483,8 @@ function graphBase(target) {
   return `/api/projects/${encodeURIComponent(target.project)}/investigations/${encodeURIComponent(target.investigation)}/graph`;
 }
 
-function baseUrls(flags) {
-  const explicitUrl = flags.url ?? process.env.VERIGRAPH_URL;
-  return explicitUrl ? [explicitUrl.replace(/\/+$/, '')] : ['http://127.0.0.1:5173', 'http://localhost:5173'];
+function baseUrl(flags) {
+  return flags.url?.replace(/\/+$/, '') ?? serverUrl();
 }
 
 /** `90`, `30s`, `10m`, `1h` -> milliseconds; a bare number is seconds, as in `gh event listen`. */
@@ -522,7 +522,7 @@ function agentTurns(graph, project, investigation, since) {
  * graphs themselves are read without session headers, so waiting does not look like a session
  * reading them.
  */
-async function waitTurn(flags, bases) {
+async function waitTurn(flags, base) {
   for (const name of Object.keys(flags)) {
     if (!['watch', 'since', 'timeout', 'url', 'help'].includes(name)) throw new UsageError(`Unknown option --${name} for wait-turn`);
   }
@@ -558,19 +558,14 @@ async function waitTurn(flags, bases) {
     controller.abort();
   };
 
-  let base;
   let res;
-  for (const candidate of bases) {
-    try {
-      res = await fetch(`${candidate}/api/workspaces/events`, { headers: { Accept: 'text/event-stream' }, signal: controller.signal });
-      base = candidate;
-      break;
-    } catch (error) {
-      if (timedOut) return finish(124);
-    }
+  try {
+    if (base) res = await fetch(`${base}/api/workspaces/events`, { headers: { Accept: 'text/event-stream' }, signal: controller.signal });
+  } catch {
+    if (timedOut) return finish(124);
   }
   if (!res || !res.ok || !res.body) {
-    process.stderr.write(`Cannot listen at ${bases.join(' or ')}${res ? ` (HTTP ${res.status})` : ''}. Start Verigraph or set VERIGRAPH_URL.\n`);
+    process.stderr.write(`${unreachable(base)}${res ? ` (HTTP ${res.status})` : ''}. Start Verigraph or set VERIGRAPH_URL.\n`);
     return finish(1);
   }
 
@@ -631,7 +626,7 @@ async function main() {
     process.stdout.write(HELP);
     return;
   }
-  if (command === 'wait-turn') return waitTurn(flags, baseUrls(flags));
+  if (command === 'wait-turn') return waitTurn(flags, baseUrl(flags));
   if (!Object.hasOwn(COMMANDS, command)) throw new UsageError(`Unknown command: ${command}`);
 
   const spec = COMMANDS[command];
@@ -650,7 +645,7 @@ async function main() {
     : spec.api === 'workspace'
       ? spec.path(body, target, positionals)
       : `${graphBase(target)}${spec.path(body, target)}`;
-  const bases = baseUrls(flags);
+  const base = baseUrl(flags);
   const hasBody = spec.method === 'POST' || spec.method === 'PATCH';
   const headers = upload ? { 'Content-Type': upload.mimeType } : hasBody ? { 'Content-Type': 'application/json' } : {};
   // Header values must be Latin-1; the server decodes percent-encoded labels.
@@ -659,21 +654,20 @@ async function main() {
 
   let res;
   let lastError;
-  for (const base of bases) {
-    try {
+  try {
+    if (base) {
       res = await fetch(`${base}${path}`, {
         method: spec.method,
         headers,
         body: upload ? upload.data : hasBody ? JSON.stringify(body) : undefined,
       });
-      break;
-    } catch (error) {
-      lastError = error;
     }
+  } catch (error) {
+    lastError = error;
   }
   if (!res) {
     process.stderr.write(
-      `Verigraph is not reachable at ${bases.join(' or ')} (${lastError?.cause?.code ?? lastError?.message}).\n` +
+      `${unreachable(base)}${lastError ? ` (${lastError.cause?.code ?? lastError.message})` : ''}.\n` +
         'Start it with `npm start` (or set VERIGRAPH_URL).\n',
     );
     process.exitCode = 2;

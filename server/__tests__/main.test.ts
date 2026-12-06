@@ -1,12 +1,14 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 
 const MAIN = fileURLToPath(new URL('../main.ts', import.meta.url));
+const SCRIPTS = fileURLToPath(new URL('../../scripts/', import.meta.url));
 
 let dataDir = '';
 const children: ChildProcess[] = [];
@@ -106,5 +108,55 @@ describe('server/main.ts', () => {
     next.child.kill('SIGTERM');
     expect(await next.exited).toBe(0);
     expect(readFileSync(path.join(dataDir, 'state.json'), 'utf8')).toContain('saved-on-exit');
+  });
+
+  it('lets the CLI and the MCP bridge find the server through server.json, and follow it to a new port', async () => {
+    dataDir = mkdtempSync(path.join(os.tmpdir(), 'verigraph-main-'));
+    const env = { ...process.env, VERIGRAPH_DATA_DIR: dataDir, VERIGRAPH_URL: '' };
+    const cli = (args: string[]) =>
+      new Promise<{ code: number | null; stderr: string }>((resolve) => {
+        const child = spawn(process.execPath, [`${SCRIPTS}verigraph-cli.mjs`, ...args], { env, stdio: ['ignore', 'ignore', 'pipe'] });
+        let stderr = '';
+        child.stderr.on('data', (chunk) => (stderr += chunk));
+        child.on('close', (code) => resolve({ code, stderr }));
+      });
+
+    const notRunning = await cli(['projects']);
+    expect(notRunning.code).toBe(2);
+    expect(notRunning.stderr).toContain('Verigraph is not running');
+
+    const first = start();
+    await first.listening;
+    expect((await cli(['projects'])).code).toBe(0);
+
+    const bridge = spawn(process.execPath, [`${SCRIPTS}verigraph-mcp.mjs`], { env, stdio: ['pipe', 'pipe', 'ignore'] });
+    children.push(bridge);
+    const replies: { id: number; result?: unknown }[] = [];
+    let buffer = '';
+    bridge.stdout.on('data', (chunk) => {
+      buffer += chunk;
+      for (let i; (i = buffer.indexOf('\n')) >= 0; buffer = buffer.slice(i + 1)) replies.push(JSON.parse(buffer.slice(0, i)));
+    });
+    const ask = async (message: { id?: number; method: string; params?: object }) => {
+      bridge.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
+      if (message.id === undefined) return;
+      await expect.poll(() => replies.find((r) => r.id === message.id), { timeout: 5000 }).toBeTruthy();
+      return replies.find((r) => r.id === message.id)!;
+    };
+    const init = { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 't', version: '1' } };
+    expect((await ask({ id: 1, method: 'initialize', params: init }))!.result).toBeTruthy();
+    await ask({ method: 'notifications/initialized' });
+
+    first.child.kill('SIGTERM');
+    await first.exited;
+    const port = await new Promise<number>((resolve) => {
+      const probe = net.createServer().listen(0, '127.0.0.1', () => {
+        const { port: free } = probe.address() as net.AddressInfo;
+        probe.close(() => resolve(free));
+      });
+    });
+    const moved = await start({ VERIGRAPH_PORT: String(port) }).listening;
+    expect(moved).toBe(`http://127.0.0.1:${port}`);
+    expect((await ask({ id: 2, method: 'tools/list' }))!.result).toMatchObject({ tools: expect.any(Array) });
   });
 });

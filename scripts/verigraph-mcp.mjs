@@ -3,11 +3,14 @@
 //
 // Speaks newline-delimited JSON-RPC 2.0 on stdin/stdout (the MCP stdio
 // transport) and forwards every message to the running Verigraph server's
-// Streamable HTTP endpoint at `${VERIGRAPH_URL}/mcp`.
+// Streamable HTTP endpoint at `<url>/mcp`, where the URL is VERIGRAPH_URL or,
+// without it, the one the server wrote to `$VERIGRAPH_DATA_DIR/server.json`.
+// server.json is read again for every message, so the bridge follows a server
+// that restarted on another port.
 //
 // Zero dependencies; Node 20+. Logs go to stderr only.
 //
-//   VERIGRAPH_URL=http://127.0.0.1:5173 node scripts/verigraph-mcp.mjs
+//   node scripts/verigraph-mcp.mjs
 //
 // Optional environment:
 //   VERIGRAPH_SESSION        Session id this process writes as (default: mcp-<random>)
@@ -23,10 +26,8 @@
 
 import { randomUUID } from 'node:crypto';
 import { createInterface } from 'node:readline';
+import { serverUrl, unreachable } from './serverUrl.mjs';
 
-const DEFAULT_URLS = ['http://127.0.0.1:5173', 'http://localhost:5173'];
-const candidates = process.env.VERIGRAPH_URL ? [process.env.VERIGRAPH_URL.replace(/\/+$/, '')] : DEFAULT_URLS;
-let activeBase = candidates[0];
 let mcpSessionId = null;
 /** The client's `initialize`, replayed when the server has forgotten the session (e.g. it restarted). */
 let initializeLine = null;
@@ -48,30 +49,16 @@ const log = (message) => process.stderr.write(`[verigraph-mcp] ${message}\n`);
 const write = (message) => process.stdout.write(`${JSON.stringify(message)}\n`);
 
 const unreachableMessage = () =>
-  `Verigraph is not reachable at ${candidates.join(' or ')}. ` +
-  'Start it with `npm start` in the verigraph repository (or set VERIGRAPH_URL), then retry.';
+  `${unreachable(serverUrl())}. Start it with \`npm start\` in the verigraph repository (or set VERIGRAPH_URL), then retry.`;
 
-async function post(base, body) {
+async function forward(body) {
+  const base = serverUrl();
+  if (!base) throw new Error('server.json not found');
   const headers = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...fixedHeaders };
   if (mcpSessionId) headers['Mcp-Session-Id'] = mcpSessionId;
   return fetch(`${base}/mcp`, { method: 'POST', headers, body });
 }
 
-/** POSTs to the active base URL, falling back to the other candidates on connection errors. */
-async function forward(body) {
-  const order = [activeBase, ...candidates.filter((c) => c !== activeBase)];
-  let lastError;
-  for (const base of order) {
-    try {
-      const res = await post(base, body);
-      activeBase = base;
-      return res;
-    } catch (error) {
-      lastError = error;
-    }
-  }
-  throw lastError;
-}
 
 /** Extracts JSON-RPC messages from an SSE response body. */
 function parseSse(text) {
