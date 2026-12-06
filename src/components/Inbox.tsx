@@ -1,0 +1,246 @@
+import { useState, useSyncExternalStore, type ReactNode } from 'react';
+import { BellRing, ChevronRight, Hand, Hourglass, MessageSquareMore, MessageSquareReply, Pin, Send } from 'lucide-react';
+import { isArchived, type InvestigationSummary, type ProjectSummary } from '../domain/workspace.ts';
+import { waitingOn } from '../domain/waiting.ts';
+import { useI18n } from '../i18n/I18nContext.tsx';
+import { loadCollapsedInboxSections, loadPinnedInvestigations, saveCollapsedInboxSections, savePinnedInvestigations } from '../layout/panelPrefs.ts';
+import type { WorkspaceActions, WorkspacesResult } from '../sse/useWorkspaces.ts';
+import { HerdrAgentBadge, isStalled } from './HerdrAgentBadge.tsx';
+import { isPokeable, useInvestigationRow, type InvestigationHandlers } from './InvestigationRow.tsx';
+import { WaitPill, useMinuteClock } from './WaitPill.tsx';
+
+// One copy of the pins for every list that shows investigations, so a pin set from the header inbox shows in the sidebar at once.
+let pinnedKeysCache: readonly string[] | undefined;
+const pinListeners = new Set<() => void>();
+const subscribePins = (listener: () => void) => {
+  pinListeners.add(listener);
+  return () => void pinListeners.delete(listener);
+};
+const readPins = () => (pinnedKeysCache ??= loadPinnedInvestigations());
+const togglePinned = (key: string) => {
+  const prev = readPins();
+  pinnedKeysCache = prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key];
+  savePinnedInvestigations(pinnedKeysCache);
+  for (const listener of pinListeners) listener();
+};
+
+/** The pins and the row handlers shared by the sidebar and the header inbox, so their menus act the same. */
+export function useInvestigationHandlers(workspaces: WorkspacesResult, afterNavigate: () => void) {
+  const { snapshot, actions } = workspaces;
+  const pinnedKeys = useSyncExternalStore(subscribePins, readPins, readPins);
+  const handlersFor = (p: ProjectSummary, inv: InvestigationSummary): InvestigationHandlers => ({
+    pinned: pinnedKeys.includes(investigationKey(p.id, inv.id)),
+    onTogglePin: () => togglePinned(investigationKey(p.id, inv.id)),
+    onSelect: () => {
+      actions.select({ projectId: p.id, investigationId: inv.id });
+      afterNavigate();
+    },
+    onOpenWaitTarget: (ref) => selectWaitRef(actions, ref, afterNavigate),
+    onStatus: (status) => void actions.updateInvestigation(p.id, inv.id, { status }),
+    onRename: (title) => actions.updateInvestigation(p.id, inv.id, { title }),
+    linkableAgents: snapshot?.linkableAgents,
+    onAssign: (assignee) => void actions.updateInvestigation(p.id, inv.id, { assignee }),
+  });
+  return { pinnedKeys, handlersFor };
+}
+
+/** Key of a pinned investigation in localStorage. Ids cannot contain `/`, so it is unambiguous. */
+const investigationKey = (projectId: string, investigationId: string) => `${projectId}/${investigationId}`;
+
+type InboxEntry = { project: ProjectSummary; investigation: InvestigationSummary };
+
+/**
+ * What is waiting, across every project: first what waits on the user, then
+ * answers the agent has not picked up yet, oldest first. The list below stays
+ * quiet, so these are the only badges in the sidebar.
+ */
+export function Inbox({
+  projects,
+  pinnedKeys,
+  currentProjectId,
+  currentInvestigationId,
+  handlersFor,
+}: {
+  projects: readonly ProjectSummary[];
+  pinnedKeys: readonly string[];
+  currentProjectId: string | null;
+  currentInvestigationId: string | null;
+  handlersFor: (project: ProjectSummary, investigation: InvestigationSummary) => InvestigationHandlers;
+}) {
+  const { t, content } = useI18n();
+  const now = useMinuteClock();
+  const [collapsed, setCollapsed] = useState<readonly string[]>(loadCollapsedInboxSections);
+  const setSectionOpen = (key: string, open: boolean) =>
+    setCollapsed((prev) => {
+      if (prev.includes(key) !== open) return prev;
+      const next = open ? prev.filter((k) => k !== key) : [...prev, key];
+      saveCollapsedInboxSections(next);
+      return next;
+    });
+  const yourTurn: InboxEntry[] = [];
+  const agentTurn: InboxEntry[] = [];
+  const unsent: InboxEntry[] = [];
+  const stalled: (InboxEntry & { since: string })[] = [];
+  const nextStep: (InboxEntry & { since: string })[] = [];
+  const pinned = new Map<string, InboxEntry>();
+  for (const project of projects) {
+    for (const investigation of project.investigations) {
+      if (isArchived(project, investigation)) continue;
+      if ((investigation.awaitingHumanCount ?? 0) > 0) yourTurn.push({ project, investigation });
+      if (investigation.agentTurnSince) agentTurn.push({ project, investigation });
+      if ((investigation.draftCount ?? 0) > 0) unsent.push({ project, investigation });
+      const waiting = waitingOn(investigation, now);
+      if (waiting?.kind === 'stalled') stalled.push({ project, investigation, since: waiting.since });
+      if (waiting?.kind === 'next') nextStep.push({ project, investigation, since: waiting.since });
+      const key = investigationKey(project.id, investigation.id);
+      if (pinnedKeys.includes(key)) pinned.set(key, { project, investigation });
+    }
+  }
+  agentTurn.sort((a, b) => a.investigation.agentTurnSince!.localeCompare(b.investigation.agentTurnSince!));
+  stalled.sort((a, b) => a.since.localeCompare(b.since));
+  nextStep.sort((a, b) => a.since.localeCompare(b.since));
+  const since = new Map([...stalled, ...nextStep].map((e) => [e.investigation, e.since]));
+  // Pin order, not tree order: the user decides what comes first.
+  const pinnedEntries = pinnedKeys.flatMap((key) => pinned.get(key) ?? []);
+  if (yourTurn.length + unsent.length + agentTurn.length + nextStep.length + stalled.length + pinnedEntries.length === 0) return null;
+
+  // The icons match the node pills: a hand for the user's turn, a reply for the agent's, an ellipsis for the next step, an hourglass for a stall.
+  const section = (
+    key: string,
+    title: string,
+    icon: ReactNode,
+    entries: InboxEntry[],
+    badge: (inv: InvestigationSummary) => ReactNode,
+  ) =>
+    entries.length > 0 && (
+      <details
+        className="ws-inbox-section"
+        aria-label={title}
+        open={!collapsed.includes(key)}
+        onToggle={(e) => setSectionOpen(key, e.currentTarget.open)}
+      >
+        <summary className="ws-inbox-summary">
+          <ChevronRight className="ws-tree-chevron icon-xs" aria-hidden />
+          <h3 className="ws-inbox-title">
+            {icon}
+            {title}
+            <span className="ws-inbox-count">{entries.length}</span>
+          </h3>
+        </summary>
+        <ul className="ws-inbox-list">
+          {entries.map(({ project, investigation: inv }) => (
+            <InboxRow
+              key={`${project.id}/${inv.id}`}
+              investigation={inv}
+              title={content(inv.title)}
+              projectName={project.name}
+              current={project.id === currentProjectId && inv.id === currentInvestigationId}
+              badge={badge(inv)}
+              {...handlersFor(project, inv)}
+            />
+          ))}
+        </ul>
+      </details>
+    );
+
+  return (
+    <div className="ws-inbox">
+      {section('human', t.awaitingHuman.sectionTitle, <Hand className="icon-xs ws-inbox-icon is-your-turn" strokeWidth={2.5} aria-hidden />, yourTurn, (inv) => (
+        <span className="ws-awaiting-pill" aria-label={t.awaitingHuman.count(inv.awaitingHumanCount!)}>
+          {inv.awaitingHumanCount}
+        </span>
+      ))}
+      {section('drafts', t.drafts.sectionTitle, <Send className="icon-xs ws-inbox-icon is-drafts" strokeWidth={2.5} aria-hidden />, unsent, (inv) => (
+        <span className="ws-draft-pill" title={t.drafts.button(inv.draftCount!)}>
+          <Send className="icon-xs" strokeWidth={2.5} aria-hidden />
+          {t.drafts.pill(inv.draftCount!)}
+        </span>
+      ))}
+      {section(
+        'agent',
+        t.awaitingHuman.answeredSectionTitle,
+        <MessageSquareReply className="icon-xs ws-inbox-icon is-agent-turn" strokeWidth={2.5} aria-hidden />,
+        agentTurn,
+        (inv) => (
+          <>
+            <HerdrAgentBadge investigation={inv} />
+            <WaitPill kind="agent" since={inv.agentTurnSince!} now={now} compact unread={isStalled(inv)} />
+          </>
+        ),
+      )}
+      {section(
+        'next',
+        t.awaitingHuman.nextStepSectionTitle,
+        <MessageSquareMore className="icon-xs ws-inbox-icon is-next-step" strokeWidth={2.5} aria-hidden />,
+        nextStep,
+        // No agent badge: every row here has a finished agent, and the pill says so.
+        (inv) => <WaitPill kind="next" since={since.get(inv)!} now={now} compact />,
+      )}
+      {section(
+        'stalled',
+        t.awaitingHuman.stalledSectionTitle,
+        <Hourglass className="icon-xs ws-inbox-icon" strokeWidth={2.5} aria-hidden />,
+        stalled,
+        (inv) => (
+          <>
+            <HerdrAgentBadge investigation={inv} />
+            <WaitPill kind="stalled" since={since.get(inv)!} now={now} compact />
+          </>
+        ),
+      )}
+      {section('pinned', t.workspace.pinnedSection, <Pin className="icon-xs ws-inbox-icon" strokeWidth={2.5} aria-hidden />, pinnedEntries, () => null)}
+    </div>
+  );
+}
+
+/** Opens a `project/investigation` from a summary's `waitingOn`. */
+function selectWaitRef(actions: WorkspaceActions, ref: string, afterNavigate: () => void) {
+  const [projectId, investigationId] = ref.split('/');
+  if (!projectId || !investigationId) return;
+  actions.select({ projectId, investigationId });
+  afterNavigate();
+}
+
+/** A row of the waiting lists: the same investigation as in the tree below, so it opens the same menu on right-click. */
+function InboxRow({
+  investigation,
+  title,
+  projectName,
+  current,
+  badge,
+  ...handlers
+}: InvestigationHandlers & {
+  investigation: InvestigationSummary;
+  title: string;
+  projectName: string;
+  current: boolean;
+  badge: ReactNode;
+}) {
+  const { t } = useI18n();
+  const row = useInvestigationRow(investigation, title, handlers);
+
+  if (row.form) return <li>{row.form}</li>;
+
+  return (
+    <li className="ws-inbox-item" onContextMenu={row.onContextMenu}>
+      <button
+        type="button"
+        className={`ws-inbox-row${current ? ' is-current' : ''}`}
+        aria-current={current ? 'true' : undefined}
+        title={`${projectName} / ${title}`}
+        onClick={handlers.onSelect}
+      >
+        <span className="ws-inbox-row-title">{title}</span>
+        {badge}
+      </button>
+      {isPokeable(investigation) && (
+        <button type="button" className="ws-icon-btn ws-inbox-poke" aria-label={t.herdr.poke} title={t.herdr.poke} onClick={row.poke}>
+          <BellRing className="icon-xs" aria-hidden />
+        </button>
+      )}
+      {/* Only the touch stylesheet shows it: a tap has no right-click, so the menu needs its own button. */}
+      {row.moreButton('ws-icon-btn ws-inbox-more')}
+      {row.menu}
+    </li>
+  );
+}
