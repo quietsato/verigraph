@@ -11,7 +11,7 @@ import {
   type LaunchModelSuggestion,
 } from '../sse/protocol.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
-import { PASSWORD_KEY } from './AgentScreenPanel.tsx';
+import { agentAuthRefusal, forgetPassword, rememberPassword, storedPassword } from '../sse/agentAuth.ts';
 import { openMenuAt } from './CopyIdsMenu.tsx';
 import { HERDR_STATUS_ICONS } from './HerdrAgentBadge.tsx';
 import { isImeKey } from './keys.ts';
@@ -79,21 +79,21 @@ export function AgentPicker({
   const [launching, setLaunching] = useState(startLaunching);
 
   // Another machine sends the agent view password, the one #109's sending keeps for the tab.
-  const loadLaunch = (password = sessionStorage.getItem(PASSWORD_KEY) ?? undefined) => {
+  const loadLaunch = (password = storedPassword()) => {
     if (!launchPath) return Promise.resolve();
     return requestJson<LaunchAgentInfo>(launchPath, { cache: 'no-store', headers: { Accept: 'application/json', ...agentViewPasswordHeaders(password) } })
       .then((info) => {
-        if (password !== undefined) sessionStorage.setItem(PASSWORD_KEY, password);
+        rememberPassword(password);
         setLaunch(info.targets.length > 0 ? { kind: 'ready', info, password } : { kind: 'unavailable', reason: t.herdr.launchNoTarget });
       })
       .catch((error: unknown) => {
-        const { code, retryAfterSec } = error as { code?: string; retryAfterSec?: number };
-        if (code === 'PASSWORD_REQUIRED') {
-          sessionStorage.removeItem(PASSWORD_KEY);
+        const refusal = agentAuthRefusal(error);
+        if (refusal?.kind === 'password') {
+          forgetPassword();
           setLaunch((prev) => ({ kind: 'password', tries: prev.kind === 'password' ? prev.tries + 1 : 1 }));
-        } else if (code === 'TOO_MANY_ATTEMPTS') {
-          setLaunch({ kind: 'unavailable', reason: t.agentScreen.locked(retryAfterSec ?? 60) });
-        } else if (code === 'AGENT_SCREEN_DISABLED') {
+        } else if (refusal?.kind === 'locked') {
+          setLaunch({ kind: 'unavailable', reason: t.agentScreen.locked(refusal.retryAfterSec) });
+        } else if (refusal?.kind === 'disabled') {
           setLaunch({ kind: 'unavailable', reason: t.herdr.launchLocalOnly });
         } else {
           setLaunch({ kind: 'unavailable', reason: error instanceof Error ? error.message : String(error) });

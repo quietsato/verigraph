@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { KeyRound, SquareTerminal } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext.tsx';
+import { agentAuthRefusal, forgetPassword, rememberPassword, storedPassword } from '../sse/agentAuth.ts';
+import { requestJson } from '../sse/http.ts';
 import { agentViewPasswordHeaders, workspacePaths, type AgentScreenResponse } from '../sse/protocol.ts';
 
-/** Kept for the tab's life only: closing the tab forgets it. Telling agents from another machine uses it too. */
-export const PASSWORD_KEY = 'verigraph.agentViewPassword';
 const POLL_MS = 2000;
 
 type ScreenState =
@@ -16,27 +16,19 @@ type ScreenState =
   | { kind: 'no-agent' }
   | { kind: 'error'; message: string };
 
-const storedPassword = (): string | undefined => sessionStorage.getItem(PASSWORD_KEY) ?? undefined;
-
 export async function readScreen(projectId: string, investigationId: string, password: string | undefined): Promise<ScreenState> {
-  const res = await fetch(workspacePaths.agentScreen(projectId, investigationId), {
-    cache: 'no-store',
-    headers: { Accept: 'application/json', ...agentViewPasswordHeaders(password) },
-  });
-  if (res.ok) return { kind: 'screen', screen: (await res.json()) as AgentScreenResponse };
-  const error = ((await res.json().catch(() => ({}))) as { error?: { code?: string; message?: string } }).error;
-  switch (error?.code) {
-    case 'PASSWORD_REQUIRED':
-      return { kind: 'password', wrong: password !== undefined };
-    case 'TOO_MANY_ATTEMPTS':
-      return { kind: 'locked', retryAfterSec: Number(res.headers.get('Retry-After')) || 60 };
-    case 'AGENT_SCREEN_DISABLED':
-      return { kind: 'disabled' };
-    case 'NO_ASSIGNEE':
-    case 'AGENT_NOT_RUNNING':
-      return { kind: 'no-agent' };
-    default:
-      return { kind: 'error', message: error?.message ?? `${res.status} ${res.statusText}` };
+  try {
+    const screen = await requestJson<AgentScreenResponse>(workspacePaths.agentScreen(projectId, investigationId), {
+      cache: 'no-store',
+      headers: { Accept: 'application/json', ...agentViewPasswordHeaders(password) },
+    });
+    return { kind: 'screen', screen };
+  } catch (error) {
+    const refusal = agentAuthRefusal(error);
+    if (refusal) return refusal.kind === 'password' ? { kind: 'password', wrong: password !== undefined } : refusal;
+    const { code } = error as { code?: string };
+    if (code === 'NO_ASSIGNEE' || code === 'AGENT_NOT_RUNNING') return { kind: 'no-agent' };
+    return { kind: 'error', message: error instanceof Error ? error.message : String(error) };
   }
 }
 
@@ -71,7 +63,7 @@ export function AgentScreenPanel({ projectId, investigationId }: { projectId: st
       }
       if (cancelled) return;
       // A stored password that stopped working (the server restarted with another) is dropped.
-      if (next.kind === 'password') sessionStorage.removeItem(PASSWORD_KEY);
+      if (next.kind === 'password') forgetPassword();
       setState(next);
       // Waiting on the user or on the server's settings: polling would only repeat the answer.
       if (next.kind === 'screen' || next.kind === 'no-agent' || next.kind === 'error') timer = setTimeout(() => void poll(), POLL_MS);
@@ -99,7 +91,7 @@ export function AgentScreenPanel({ projectId, investigationId }: { projectId: st
 
   const submit = () => {
     if (!draft) return;
-    sessionStorage.setItem(PASSWORD_KEY, draft);
+    rememberPassword(draft);
     setDraft('');
     setState({ kind: 'loading' });
     setAttempt((n) => n + 1);
