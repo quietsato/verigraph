@@ -61,7 +61,7 @@ import { IconButton } from './IconButton.tsx';
 import { WaitPill, useMinuteClock } from './WaitPill.tsx';
 import { InlineRenameForm } from './InlineRenameForm.tsx';
 import { PanelResizeHandle } from './PanelResizeHandle.tsx';
-import type { WorkspacesResult } from '../sse/useWorkspaces.ts';
+import type { WorkspaceActions, WorkspacesResult } from '../sse/useWorkspaces.ts';
 import { postJson } from '../sse/http.ts';
 import { workspacePaths } from '../sse/protocol.ts';
 import { InvestigationStatusIcon } from './InvestigationStatusIcon.tsx';
@@ -502,6 +502,7 @@ export function useInvestigationHandlers(workspaces: WorkspacesResult, afterNavi
       actions.select({ projectId: p.id, investigationId: inv.id });
       afterNavigate();
     },
+    onOpenWaitTarget: (ref) => selectWaitRef(actions, ref, afterNavigate),
     onStatus: (status) => void actions.updateInvestigation(p.id, inv.id, { status }),
     onRename: (title) => actions.updateInvestigation(p.id, inv.id, { title }),
     linkableAgents: snapshot?.linkableAgents,
@@ -688,6 +689,7 @@ function ProjectNode({
         actions.select({ projectId: project.id, investigationId: inv.id });
         onNavigate();
       }}
+      onOpenWaitTarget={(ref) => selectWaitRef(actions, ref, onNavigate)}
       onStatus={(status) => void actions.updateInvestigation(project.id, inv.id, { status })}
       onRename={(title) => actions.updateInvestigation(project.id, inv.id, { title })}
       linkableAgents={linkableAgents}
@@ -820,10 +822,20 @@ function ProjectNode({
 }
 
 /** What a row can do to its investigation: open it, and everything its menu offers. */
+/** Opens a `project/investigation` from a summary's `waitingOn`. */
+function selectWaitRef(actions: WorkspaceActions, ref: string, afterNavigate: () => void) {
+  const [projectId, investigationId] = ref.split('/');
+  if (!projectId || !investigationId) return;
+  actions.select({ projectId, investigationId });
+  afterNavigate();
+}
+
 interface InvestigationHandlers {
   pinned: boolean;
   onTogglePin: () => void;
   onSelect: () => void;
+  /** Opens an investigation this one waits on, given as `project/investigation`. */
+  onOpenWaitTarget: (ref: string) => void;
   onStatus: (status: InvestigationStatus) => void;
   onRename: (title: string) => Promise<void>;
   /** herdr agents no investigation has; absent without herdr, which hides the link items. */
@@ -957,6 +969,7 @@ function InvestigationNode({
   pinned,
   onTogglePin,
   onSelect,
+  onOpenWaitTarget,
   onStatus,
   onRename,
   linkableAgents,
@@ -1092,7 +1105,17 @@ function InvestigationNode({
           />
         )}
         {investigation.waitingOn && (
-          <span className="ws-agent-turn-pill is-waiting" title={investigation.waitingOn.join('\n')}>
+          // The row is a button, so the pill cannot be one; it takes the click with the mouse, and the
+          // keyboard reaches the same target through the wait pill on the node.
+          <span
+            className="ws-agent-turn-pill is-waiting is-link"
+            title={investigation.waitingOn.join('\n')}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onOpenWaitTarget(investigation.waitingOn![0]!);
+            }}
+          >
             <Hourglass className="icon-xs" strokeWidth={2.5} aria-hidden />
             {t.awaitingHuman.waitingOn(
               investigation.waitingOn.map((ref) => ref.slice(ref.indexOf('/') + 1)).join(', '),

@@ -3,7 +3,7 @@ import { ReactFlowProvider } from '@xyflow/react';
 import { GitFork, LayoutList, Network, PanelLeftClose, PictureInPicture2, PanelLeftOpen, PanelRightClose, PanelRightOpen, Settings } from 'lucide-react';
 import { SCENARIO_INCIDENT } from './agent/scenarioRunner.ts';
 import type { GraphEvent } from './domain/events.ts';
-import { isAwaitingHuman } from './domain/types.ts';
+import { isAwaitingHuman, type WaitTarget } from './domain/types.ts';
 import type { LayoutDirection } from './graph/direction.ts';
 import {
   applyFilter,
@@ -433,21 +433,33 @@ function Workbench() {
    * Opens a search hit: its investigation, with the node selected or the memo tab shown.
    * Another investigation takes `?node=` from the URL once it loads.
    */
-  const openSearchHit = useCallback(
-    (target: WorkspaceTarget, hit: SearchHit) => {
-      const nodeId = hit.type === 'node' ? hit.id : null;
+  const openTarget = useCallback(
+    (target: WorkspaceTarget, nodeId: string | null) => {
       if (sameTarget(target, workspaces.target)) {
         if (nodeId) jumpToNode(nodeId);
       } else {
         workspaces.actions.select(target);
         if (nodeId) window.history.replaceState(window.history.state, '', withNodeInUrl(window.location.href, nodeId));
       }
+    },
+    [workspaces.target, workspaces.actions, jumpToNode],
+  );
+
+  const openSearchHit = useCallback(
+    (target: WorkspaceTarget, hit: SearchHit) => {
+      openTarget(target, hit.type === 'node' ? hit.id : null);
       if (hit.type === 'memo') {
         setPanelTab('memos');
         setRightOpen(true);
       }
     },
-    [workspaces.target, workspaces.actions, jumpToNode, setRightOpen],
+    [openTarget, setRightOpen],
+  );
+
+  /** Opens the investigation (and node) a cross-investigation mention or wait names. */
+  const openRef = useCallback(
+    ({ projectId, investigationId, nodeId }: WaitTarget) => openTarget({ projectId, investigationId }, nodeId ?? null),
+    [openTarget],
   );
 
   const ready = status !== null && !busy && connection === 'connected';
@@ -531,7 +543,13 @@ function Workbench() {
       </header>
 
       <CodeHighlightContext value={codeHighlight}>
-      <NodeRefProvider graph={displayGraph} visibleIds={visibleIds} jumpTo={jumpToNode}>
+      <NodeRefProvider
+        graph={displayGraph}
+        visibleIds={visibleIds}
+        jumpTo={jumpToNode}
+        projects={workspaces.snapshot?.projects}
+        openTarget={openRef}
+      >
         <main className="app-main">
           <WorkspaceSidebar
             workspaces={workspaces}

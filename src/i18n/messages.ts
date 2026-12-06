@@ -659,6 +659,10 @@ export interface Messages {
     objectiveAddedAsk: string;
     objectiveChangedAsk: string;
   };
+  crossRef: {
+    /** Tooltip on a mention of another investigation, naming the node when the mention has one. */
+    open: (title: string, nodeId?: string) => string;
+  };
   awaitingHuman: {
     badge: string;
     sectionTitle: string;
@@ -1364,6 +1368,9 @@ const en: Messages = {
     objectiveAddedAsk: 'I added this objective. Read it, keep its constraints, and plan hypotheses toward it.',
     objectiveChangedAsk: 'I changed this objective. Review the nodes downstream of it against the new goal and constraints.',
   },
+  crossRef: {
+    open: (title, nodeId) => (nodeId ? `Open ${nodeId} in “${title}”` : `Open “${title}”`),
+  },
   awaitingHuman: {
     badge: 'Your turn',
     sectionTitle: 'Waiting on you',
@@ -2045,6 +2052,9 @@ const ja: Messages = {
     byHuman: 'あなたが書いたノード',
     objectiveAddedAsk: '目的を追加しました。読んで制約を守り、この目的に向けた仮説を立ててください。',
     objectiveChangedAsk: '目的を書き換えました。新しい目的と制約に照らして、下流のノードを見直してください。',
+  },
+  crossRef: {
+    open: (title, nodeId) => (nodeId ? `「${title}」の ${nodeId} を開く` : `「${title}」を開く`),
   },
   awaitingHuman: {
     badge: '要対応',

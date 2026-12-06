@@ -700,3 +700,32 @@
   cursor: progress;
   opacity: 0.5;
 }
+
+/* A mention of another investigation in free text; same color as links, but it stays in the app. */
+.cross-ref-link {
+  color: var(--link);
+  text-decoration: underline;
+  text-decoration-color: var(--link-underline);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition: color 120ms, text-decoration-color 120ms;
+}
+
+.cross-ref-link:hover {
+  color: var(--link-hover);
+  text-decoration-color: currentColor;
+}
+
+.cross-ref-link:focus-visible {
+  outline: 1px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.cross-ref-icon {
+  display: inline-block;
+  margin-left: 1px;
+  vertical-align: -1px;
+  opacity: 0.75;
+}

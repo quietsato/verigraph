@@ -1,4 +1,5 @@
 import { Fragment, useMemo } from 'react';
+import { CrossRefLink } from './CrossRefLink.tsx';
 import { useNodeRefs } from './NodeRefContext.tsx';
 import { NodeRefTag } from './NodeRefTag.tsx';
 import type { PreviewPlacement } from './NodePreviewPopover.tsx';
@@ -14,13 +15,21 @@ export function NodeRefText({
   placement?: PreviewPlacement;
   showTitle?: boolean;
 }) {
-  const { nodeIds } = useNodeRefs();
-  const tokens = useMemo(() => tokenizeNodeRefs(text, nodeIds), [text, nodeIds]);
+  const { nodeIds, projectIds } = useNodeRefs();
+  const tokens = useMemo(() => tokenizeNodeRefs(text, nodeIds, projectIds), [text, nodeIds, projectIds]);
   return (
     <>
       {tokens.map((token, i) =>
         token.type === 'ref' ? (
           <NodeRefTag key={i} id={token.id} placement={placement} showTitle={showTitle} />
+        ) : token.type === 'cross' ? (
+          <CrossRefLink
+            key={i}
+            text={token.text}
+            projectId={token.projectId}
+            investigationId={token.investigationId}
+            {...(token.nodeId ? { nodeId: token.nodeId } : {})}
+          />
         ) : (
           <Fragment key={i}>{token.text}</Fragment>
         ),
