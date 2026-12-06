@@ -283,6 +283,9 @@ export interface AwaitingAgentNodeSummary {
   requestedAt: string;
 }
 
+export const NEXT_ACTION_GUIDANCE =
+  'If this action cannot start until the user approves, decides or checks something, call verigraph_request_human on it now. A question asked only in your chat reply leaves the graph showing nobody waiting on the user.';
+
 export const AWAITING_AGENT_GUIDANCE =
   'A human asked you to act on these nodes (awaitingAgentNodes[].ask), e.g. a new or changed objective, a node they added, or a verdict they sent back. Read each with verigraph_get_nodes, do what is asked, then call verigraph_resolve_agent to clear the request.';
 
@@ -688,7 +691,7 @@ export const GRAPH_OPERATIONS = [
     run: (ctx, input) => {
       const { expectedVersion: _guard, ...nextAction } = input;
       const { node, edges } = agentOf(ctx).addNextAction(nextAction as unknown as AddNextActionInput, versionGuard(input));
-      return { node, edges, version: ctx.store.version };
+      return { node, edges, version: ctx.store.version, nextActionGuidance: NEXT_ACTION_GUIDANCE };
     },
   },
   {
