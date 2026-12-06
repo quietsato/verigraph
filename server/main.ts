@@ -7,7 +7,7 @@ import { FileAssetStore } from './assetStore.ts';
 import { FileEventLog } from './eventLog.ts';
 import { FileWorkspacePersistence, resolveDataDir } from './persistence.ts';
 import { createHerdrWatcher } from './herdrAgents.ts';
-import { hasLocalHost, isLocalHostname } from './http.ts';
+import { allowedHostNames, isAllowedHost, isLocalHostname } from './http.ts';
 import { createPresetExtractor } from './presetExtractor.ts';
 import { createScenarioServer } from './scenarioServer.ts';
 
@@ -18,6 +18,9 @@ import { createScenarioServer } from './scenarioServer.ts';
  *   VERIGRAPH_DATA_DIR  where state.json, assets/ and server.json live (default ~/.verigraph)
  *   VERIGRAPH_HOST      address to listen on (default 127.0.0.1)
  *   VERIGRAPH_PORT      port to listen on (default: the previous run's port, else one the OS picks)
+ *   VERIGRAPH_ALLOWED_HOSTS
+ *                       comma-separated names the server answers to besides IP addresses, localhost,
+ *                       *.localhost and this machine's mDNS name; `.example.test` also allows names under it
  *   VERIGRAPH_PRESET_EXTRACT_HOURS  hours between `claude -p` runs that propose presets from what
  *                       the user wrote (default 24; 0 turns the schedule off, the UI button still works)
  *   VERIGRAPH_HERDR_AUTO_POKE_MINUTES
@@ -89,9 +92,9 @@ function serveUi(req: http.IncomingMessage, res: http.ServerResponse): void {
 }
 
 const host = process.env.VERIGRAPH_HOST?.trim() || '127.0.0.1';
-// On a loopback address only local names are expected; any other Host is DNS rebinding.
-// ponytail: a server on another address skips the check; give it an allow-list once one is deployed.
-const checkHost = isLocalHostname(host.includes(':') ? `[${host}]` : host);
+const loopbackOnly = isLocalHostname(host.includes(':') ? `[${host}]` : host);
+// Any other Host is DNS rebinding.
+const allowedHosts = allowedHostNames();
 
 // Minutes an agent's turn may wait before the server tells it through herdr; unset or 0 leaves it to the button.
 const autoPokeMinutes = Number(process.env.VERIGRAPH_HERDR_AUTO_POKE_MINUTES) || 0;
@@ -104,12 +107,13 @@ const runtime = createScenarioServer({
   watchHerdr: (onAgents) => createHerdrWatcher({ onAgents, log }),
   // Without claude installed extraction stops after its first try.
   extractPresets: (registry) => createPresetExtractor({ registry, log, intervalHours: presetExtractHours() }),
+  allowedHosts,
   // Typing into an agent's terminal is only for a server that only this machine can reach.
-  ...(checkHost ? { herdrPoke: autoPokeMinutes > 0 ? { autoAfterMs: autoPokeMinutes * 60_000 } : {} } : {}),
+  ...(loopbackOnly ? { herdrPoke: autoPokeMinutes > 0 ? { autoAfterMs: autoPokeMinutes * 60_000 } : {} } : {}),
 });
 
 const server = http.createServer((req, res) => {
-  if (checkHost && !hasLocalHost(req)) {
+  if (!isAllowedHost(req, allowedHosts)) {
     res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' }).end('Forbidden host\n');
     return;
   }

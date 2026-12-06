@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from 'react';
 import { Copy, Server, ServerOff } from 'lucide-react';
-import type { ScenarioStatus } from '../sse/protocol.ts';
+import { SERVER_INFO_PATH, type ScenarioStatus, type ServerInfo } from '../sse/protocol.ts';
+import { requestJson } from '../sse/http.ts';
 import type { StreamConnection } from '../sse/useGraphStream.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { IconButton } from './IconButton.tsx';
@@ -33,6 +34,7 @@ export function SourceControl({ connection, status, error, version, lastSeq }: S
   const popoverRef = useRef<HTMLDivElement>(null);
   const popoverId = useId();
   const [open, setOpen] = useState(false);
+  const [allowedHosts, setAllowedHosts] = useState<string[]>();
   // The UI is served by the same server that takes MCP requests, so the page origin is the server URL.
   const serverUrl = typeof window === 'undefined' ? '' : window.location.origin;
   const mcpUrl = `${serverUrl}/mcp`;
@@ -71,7 +73,14 @@ export function SourceControl({ connection, status, error, version, lastSeq }: S
         role="dialog"
         aria-label={t.stream.server.title}
         popover="auto"
-        onToggle={(e) => setOpen(e.newState === 'open')}
+        onToggle={(e) => {
+          setOpen(e.newState === 'open');
+          if (e.newState === 'open') {
+            requestJson<ServerInfo>(SERVER_INFO_PATH)
+              .then((info) => setAllowedHosts(info.allowedHosts))
+              .catch(() => setAllowedHosts(undefined));
+          }
+        }}
       >
         <p className="server-popover-title">{t.stream.server.title}</p>
         <dl className="server-popover-list">
@@ -97,6 +106,19 @@ export function SourceControl({ connection, status, error, version, lastSeq }: S
             <>
               <dt>{t.stream.server.sseConnections}</dt>
               <dd className="server-popover-value">{status.clients}</dd>
+            </>
+          )}
+          {allowedHosts && (
+            <>
+              <dt>{t.stream.server.allowedHosts}</dt>
+              <dd className="server-popover-value">
+                <ul className="server-popover-hosts">
+                  <li className="server-popover-hosts-note">{t.stream.server.anyIpAddress}</li>
+                  {allowedHosts.map((name) => (
+                    <li key={name}>{name.startsWith('.') ? `*${name}` : name}</li>
+                  ))}
+                </ul>
+              </dd>
             </>
           )}
           {error && (

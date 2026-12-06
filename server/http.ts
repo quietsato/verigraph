@@ -1,4 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { isIP } from 'node:net';
+import os from 'node:os';
 import { HUMAN_ACTOR, type ActorMeta } from '../src/domain/workspace.ts';
 
 /** Small HTTP helpers shared by the scenario, graph and MCP endpoints. */
@@ -107,24 +109,38 @@ export function isLocalHostname(hostname: string): boolean {
 }
 
 /**
- * Rejects requests whose `Host` is not a local name. A page on another site can
- * point its own hostname at 127.0.0.1 (DNS rebinding) and then read the API as
- * same-origin, which the `Origin` check alone does not stop.
+ * Names a `Host` header may carry besides IP addresses: localhost, `*.localhost`, this machine's
+ * mDNS name and the comma-separated `extra` (`VERIGRAPH_ALLOWED_HOSTS`). A leading dot matches
+ * the name and every name under it, as in Vite's `server.allowedHosts`.
  */
-export function hasLocalHost(req: IncomingMessage): boolean {
+export function allowedHostNames(extra = process.env.VERIGRAPH_ALLOWED_HOSTS): string[] {
+  const mdns = `${os.hostname().toLowerCase().replace(/\.local$/, '')}.local`;
+  const added = (extra ?? '').split(',').map((name) => name.trim().toLowerCase()).filter(Boolean);
+  return [...new Set(['localhost', '.localhost', mdns, ...added])];
+}
+
+/**
+ * Rejects requests whose `Host` is not one this server answers to. A page on another site can
+ * point its own hostname at this server (DNS rebinding) and then use the API as same-origin,
+ * which the `Origin` check alone does not stop. An IP address cannot be rebound, so any passes.
+ */
+export function isAllowedHost(req: IncomingMessage, names: readonly string[]): boolean {
+  let hostname: string;
   try {
-    return isLocalHostname(new URL(`http://${req.headers.host ?? ''}`).hostname);
+    hostname = new URL(`http://${req.headers.host ?? ''}`).hostname;
   } catch {
     return false;
   }
+  if (isIP(hostname.replace(/^\[(.*)\]$/, '$1'))) return true;
+  return names.some((name) => (name.startsWith('.') ? hostname === name.slice(1) || hostname.endsWith(name) : hostname === name));
 }
 
 /**
  * Rejects browser requests from other sites (CSRF). A page served by this
  * server, under whatever name it was opened (a LAN address, example.local), sends
- * an `Origin` equal to `Host`; a rebound name passes this too, so on a loopback
- * address `hasLocalHost` must stop it first. Requests without an `Origin`
- * header, such as CLI tools and MCP clients, are allowed.
+ * an `Origin` equal to `Host`; a rebound name passes this too, so `isAllowedHost`
+ * must stop it first. Requests without an `Origin` header, such as CLI tools and
+ * MCP clients, are allowed.
  */
 export function isLocalOrigin(req: IncomingMessage): boolean {
   const origin = req.headers.origin;

@@ -8,11 +8,13 @@ import {
   DEFAULT_PLAYBACK_INTERVAL_MS,
   PRESETS_API_PATH,
   PRESET_SUGGESTIONS_API_PATH,
+  SERVER_INFO_PATH,
   WORKSPACE_API_PATHS,
   WORKSPACE_SSE_EVENT,
   type RunAllResponse,
   type ScenarioAction,
   type ScenarioStatus,
+  type ServerInfo,
   type StartRequest,
   type StepResponse,
 } from '../src/sse/protocol.ts';
@@ -92,6 +94,8 @@ export interface ScenarioServerOptions {
    * default, so tests never run `claude`; then extraction requests get 404.
    */
   extractPresets?: (registry: WorkspaceRegistry) => PresetExtractor;
+  /** Host names the server checks requests against, shown in the UI. Absent: not checked. */
+  allowedHosts?: string[];
   log?: (message: string) => void;
 }
 
@@ -748,8 +752,15 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     handleWorkspaceStream(req, res);
   };
 
+  const handleServerInfo = (req: IncomingMessage, res: ServerResponse): void => {
+    if (req.method !== 'GET') return methodNotAllowed(res, req, ['GET']);
+    const info: ServerInfo = options.allowedHosts ? { allowedHosts: options.allowedHosts } : {};
+    sendJson(res, 200, info);
+  };
+
   const route = (pathname: string): ((req: IncomingMessage, res: ServerResponse) => Promise<void> | void) | null => {
     if (pathname === MCP_PATH) return mcp;
+    if (pathname === SERVER_INFO_PATH) return handleServerInfo;
     if (pathname === CLAUDE_TOOL_USE_PATH) return handleClaudeToolUse;
     if (pathname === PRESETS_API_PATH) return (req, res) => handlePresets(req, res, undefined);
     const preset = PRESET_PATH.exec(pathname);
