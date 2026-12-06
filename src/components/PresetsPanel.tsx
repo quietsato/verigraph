@@ -58,6 +58,14 @@ export function activePresetCount(presets: readonly Preset[] | null, projectId: 
   return (presets ?? []).filter((p) => p.enabled && appliesTo(p, projectId)).length;
 }
 
+/** Claude Code's cap on what a SessionStart hook may add to the context, which the presets share. */
+export const HOOK_CONTEXT_LIMIT = 10_000;
+
+/** Characters of text and `when` in the presets that reach agents in the project. */
+export function deliveredChars(presets: readonly Preset[], projectId: string | undefined): number {
+  return presets.filter((p) => p.enabled && appliesTo(p, projectId)).reduce((sum, p) => sum + p.text.length + p.when.length, 0);
+}
+
 /**
  * The side panel's presets tab: the user's standing instructions to agents,
  * saved on the server. Like the left sidebar, each preset is one line that
@@ -247,6 +255,7 @@ export function PresetsPanel({
   );
 
   const enabledCount = presets.filter((preset) => preset.enabled).length;
+  const chars = deliveredChars(presets, currentProject?.id);
   const empty = presets.length === 0 && draft === null;
   return (
     <div
@@ -266,6 +275,9 @@ export function PresetsPanel({
             {split
               ? p.activeSummary(matching.filter((preset) => preset.enabled).length, presets.length)
               : p.countSummary(enabledCount, presets.length)}
+            <span className={`presets-chars ${chars > HOOK_CONTEXT_LIMIT ? 'is-over' : ''}`} title={p.charsHint(HOOK_CONTEXT_LIMIT)}>
+              {p.charsSummary(chars)}
+            </span>
           </span>
           <button type="button" className="btn btn-primary presets-add" disabled={draft !== null} onClick={startAdd}>
             <Plus size={12} aria-hidden />
