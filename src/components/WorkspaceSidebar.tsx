@@ -33,7 +33,7 @@ import {
   RotateCcw,
   X,
 } from 'lucide-react';
-import { canSend, displayStatus, type HerdrAgentStatus, type InvestigationStatus, type InvestigationSummary, type LinkableAgent, type PokeResult, type ProjectSummary } from '../domain/workspace.ts';
+import { canSend, displayStatus, isArchived, type HerdrAgentStatus, type InvestigationStatus, type InvestigationSummary, type LinkableAgent, type PokeResult, type ProjectSummary } from '../domain/workspace.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import type { Messages } from '../i18n/messages.ts';
 import { CopyIdsMenuItems, openMenuAt, showToast } from './CopyIdsMenu.tsx';
@@ -225,7 +225,7 @@ export function WorkspaceSidebar({
     () => (groupByProject ? [] : flattenInvestigations(rawProjects, sortOrder, locale)),
     [groupByProject, rawProjects, sortOrder, locale],
   );
-  const [flatLive, flatArchived] = splitArchived(flatInvestigations, (e) => e.investigation.status === 'archived' || e.project.archived === true);
+  const [flatLive, flatArchived] = splitArchived(flatInvestigations, (e) => isArchived(e.project, e.investigation));
   const [liveProjects, archivedProjects] = splitArchived(projects, (p) => p.archived === true);
   const renderProject = (p: ProjectSummary) => (
     <ProjectNode
@@ -485,6 +485,7 @@ function ArchivedSection({
 function projectOldestWaits(project: ProjectSummary, now: number): Partial<Record<Exclude<WaitKind, 'human'>, string>> {
   const oldest: Partial<Record<Exclude<WaitKind, 'human'>, string>> = {};
   for (const inv of project.investigations) {
+    if (isArchived(project, inv)) continue;
     const waiting = waitingOn(inv, now);
     if (!waiting || waiting.kind === 'human') continue;
     const current = oldest[waiting.kind];
@@ -568,7 +569,7 @@ export function Inbox({
   const pinned = new Map<string, InboxEntry>();
   for (const project of projects) {
     for (const investigation of project.investigations) {
-      if (investigation.status === 'archived') continue;
+      if (isArchived(project, investigation)) continue;
       if ((investigation.awaitingHumanCount ?? 0) > 0) yourTurn.push({ project, investigation });
       if (investigation.agentTurnSince) agentTurn.push({ project, investigation });
       const waiting = waitingOn(investigation, now);
@@ -669,10 +670,10 @@ export function Inbox({
   );
 }
 
-/** Sum of unanswered requests in the project's non-archived investigations. */
+/** Sum of unanswered requests in the project's investigations, none of them while the project is archived. */
 function projectAwaitingHumanCount(project: ProjectSummary): number {
   let count = 0;
-  for (const inv of project.investigations) if (inv.status !== 'archived') count += inv.awaitingHumanCount ?? 0;
+  for (const inv of project.investigations) if (!isArchived(project, inv)) count += inv.awaitingHumanCount ?? 0;
   return count;
 }
 
@@ -767,7 +768,7 @@ function ProjectNode({
                 since={oldestWaits.agent}
                 now={now}
                 iconOnly
-                unread={project.investigations.some((inv) => inv.status !== 'archived' && isStalled(inv))}
+                unread={project.investigations.some((inv) => !isArchived(project, inv) && isStalled(inv))}
               />
             )}
             {oldestWaits.next && <WaitPill kind="next" since={oldestWaits.next} now={now} iconOnly />}

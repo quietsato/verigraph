@@ -61,6 +61,11 @@ export type InvestigationStatus = 'active' | 'resolved' | 'archived';
 
 export const INVESTIGATION_STATUSES: readonly InvestigationStatus[] = ['active', 'resolved', 'archived'];
 
+/** An investigation in an archived project counts as archived, whatever its own status. */
+export function isArchived(project: { archived?: true }, investigation: { status: InvestigationStatus }): boolean {
+  return project.archived === true || investigation.status === 'archived';
+}
+
 export interface ProjectMeta {
   id: string;
   name: string;

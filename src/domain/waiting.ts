@@ -54,6 +54,7 @@ const ORDER: Record<WaitKind, number> = { human: 0, agent: 1, next: 2, stalled: 
 export function listWaiting(projects: readonly ProjectSummary[], now: number): WaitingInvestigation[] {
   const rows: WaitingInvestigation[] = [];
   for (const project of projects) {
+    if (project.archived) continue;
     for (const investigation of project.investigations) {
       const waiting = waitingOn(investigation, now);
       if (waiting) rows.push({ ...waiting, projectId: project.id, projectName: project.name, investigation });

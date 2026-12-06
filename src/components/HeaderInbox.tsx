@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Inbox as InboxIcon } from 'lucide-react';
 import { listWaiting } from '../domain/waiting.ts';
+import { isArchived } from '../domain/workspace.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import type { WorkspacesResult } from '../sse/useWorkspaces.ts';
 import { IconButton } from './IconButton.tsx';
@@ -21,7 +22,7 @@ export function HeaderInbox({ workspaces, defaultOpen = false }: { workspaces: W
   const projects = workspaces.snapshot?.projects ?? [];
   let waiting = 0;
   for (const p of projects) {
-    for (const inv of p.investigations) if (inv.status !== 'archived' && (inv.awaitingHumanCount ?? 0) > 0) waiting++;
+    for (const inv of p.investigations) if (!isArchived(p, inv) && (inv.awaitingHumanCount ?? 0) > 0) waiting++;
   }
 
   useEffect(() => {

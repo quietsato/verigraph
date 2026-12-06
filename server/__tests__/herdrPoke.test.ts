@@ -140,7 +140,12 @@ describe('createHerdrPoker', () => {
 
     await poker.auto();
     expect(run).not.toHaveBeenCalled();
+    // Nothing goes to the agents of an archived project.
+    registry.updateProject('shop', { archived: true });
     now += 60_000;
+    await poker.auto();
+    expect(run).not.toHaveBeenCalled();
+    registry.updateProject('shop', { archived: false });
     await poker.auto();
     await poker.auto();
     expect(run).toHaveBeenCalledTimes(1);
@@ -173,6 +178,10 @@ describe('createHerdrPoker', () => {
     await poker.auto();
     expect(run).not.toHaveBeenCalled();
     now += 60_000;
+    registry.updateProject('shop', { archived: true });
+    await poker.auto();
+    expect(run).not.toHaveBeenCalled();
+    registry.updateProject('shop', { archived: false });
     await poker.auto();
     await poker.auto();
     expect(run).toHaveBeenCalledTimes(1);

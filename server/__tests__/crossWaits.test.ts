@@ -90,6 +90,18 @@ describe('waits across investigations', () => {
     expect(waiter.store.getNode('S1')!.awaitingAgent?.ask).toContain('has settled');
   });
 
+  it('ends a wait on an investigation in another project once that project is archived', async () => {
+    const { registry, projectId, waiter } = setup();
+    const other = registry.createProject({ name: 'Q' }).id;
+    const target = registry.createInvestigation(other, { title: 'elsewhere' });
+    const to = { projectId: other, investigationId: target.meta.id };
+    registry.assertWaitable({ projectId, investigationId: waiter.meta.id, nodeId: 'S1' }, to);
+    waiter.agent.waitOn('S1', to, 'needs the decision');
+    registry.updateProject(other, { archived: true });
+    await settle();
+    expect(waiter.store.getNode('S1')!.awaitingAgent?.ask).toContain('has settled');
+  });
+
   it('refuses waits that could never end', () => {
     const { registry, projectId, target, waiter, wait } = setup();
     const refused = (fn: () => unknown) => expect(fn).toThrow(DagValidationError);
