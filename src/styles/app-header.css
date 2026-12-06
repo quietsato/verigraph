@@ -133,6 +133,11 @@
   color: var(--text-0);
 }
 
+/* Buttons in the value column keep the interface font instead of the values' monospace. */
+.server-popover-value .btn {
+  font-family: var(--font-sans);
+}
+
 .server-popover-list dt:has(+ dd > .server-popover-hosts) {
   align-self: start;
 }

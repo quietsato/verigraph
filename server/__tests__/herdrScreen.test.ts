@@ -146,3 +146,41 @@ describe('agent screen route', () => {
     await close();
   });
 });
+
+describe('server update route', () => {
+  const update = vi.fn(async () => ({ status: 'up_to_date' as const }));
+  // A proxy header makes the request count as another machine's.
+  const remote = { 'X-Forwarded-For': '192.0.2.10' };
+  const post = (baseUrl: string, headers: Record<string, string> = {}) => fetch(`${baseUrl}/api/server/update`, { method: 'POST', headers });
+
+  it('lets this machine update without a login, and offers it in the server info', async () => {
+    const { baseUrl, close } = await setup({ update });
+    expect(await (await fetch(`${baseUrl}/api/server`)).json()).toMatchObject({ canUpdate: true });
+    const res = await post(baseUrl);
+    expect(await res.json()).toEqual({ status: 'up_to_date' });
+    expect(update).toHaveBeenCalledTimes(1);
+    await close();
+  });
+
+  it('lets another machine update only when logged in', async () => {
+    update.mockClear();
+    const { baseUrl, login, close } = await setup({ update, agentScreen: { password: 'pw' } });
+    expect(await (await fetch(`${baseUrl}/api/server`, { headers: remote })).json()).not.toHaveProperty('canUpdate');
+    expect(await code(await post(baseUrl, remote))).toBe('PASSWORD_REQUIRED');
+    const { cookie } = await login('pw');
+    expect(await (await fetch(`${baseUrl}/api/server`, { headers: { ...remote, Cookie: cookie! } })).json()).toMatchObject({ canUpdate: true });
+    expect((await post(baseUrl, { ...remote, Cookie: cookie! })).status).toBe(200);
+    expect(update).toHaveBeenCalledTimes(1);
+    await close();
+  });
+
+  it('answers 404 outside `npm start`, and refuses another machine with no password configured', async () => {
+    const bare = await setup({});
+    expect(await code(await post(bare.baseUrl))).toBe('UPDATE_DISABLED');
+    expect(await (await fetch(`${bare.baseUrl}/api/server`)).json()).not.toHaveProperty('canUpdate');
+    await bare.close();
+    const open = await setup({ update });
+    expect(await code(await post(open.baseUrl, remote))).toBe('AGENT_SCREEN_DISABLED');
+    await open.close();
+  });
+});

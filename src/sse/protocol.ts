@@ -33,6 +33,16 @@ export const WORKSPACE_API_PATHS = {
 
 /** `GET` returns the server's settings that the UI shows. */
 export const SERVER_INFO_PATH = '/api/server';
+export const SERVER_UPDATE_PATH = '/api/server/update';
+
+/** What `npm start`'s update check found; `updated` means the server restarts right after answering. */
+export interface ServerUpdateResult {
+  status: 'up_to_date' | 'updated' | 'dirty' | 'skipped' | 'error';
+  reason?: string;
+  message?: string;
+  fromSha?: string;
+  toSha?: string;
+}
 
 export interface ServerInfo {
   /** The code the server runs, e.g. `b49cc5d` or `b49cc5d-dirty`. Absent when git could not tell. */
@@ -43,6 +53,8 @@ export interface ServerInfo {
   allowedHosts?: string[];
   /** Whether this browser is logged in to reach agents. Absent when the server has no agent view password. */
   agentLogin?: { loggedIn: boolean };
+  /** Whether this browser may ask the server to update itself: it runs under `npm start`, and the request comes from this machine or a logged-in browser. */
+  canUpdate?: boolean;
 }
 
 // ── Trusted networks ─────────────────────────────────────────────────────
