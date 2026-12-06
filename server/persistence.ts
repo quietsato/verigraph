@@ -10,7 +10,7 @@ import {
   type InvestigationMeta,
   type ProjectMeta,
 } from '../src/domain/workspace.ts';
-import type { Preset, PresetExtraction, PresetSuggestion } from '../src/domain/presets.ts';
+import type { Preset, PresetExtraction, PresetReview, PresetSuggestion } from '../src/domain/presets.ts';
 import { upgradePersistedState } from './migrations/index.ts';
 import { z } from 'zod';
 
@@ -55,6 +55,10 @@ export interface PersistedPresets {
   suggestions?: PresetSuggestion[];
   /** Highest `S<n>` ever handed out. */
   lastSuggestionNumber?: number;
+  /** Absent in files saved before reviews existed. */
+  reviews?: PresetReview[];
+  /** Highest `R<n>` ever handed out. */
+  lastReviewNumber?: number;
   /** Per project: the server's last extraction run. */
   extractions?: Record<string, PresetExtraction>;
   /** Per project: the user's extra instructions for extraction. */
@@ -140,6 +144,19 @@ const PresetSuggestionSchema = z.object({
   updatedAt: z.string(),
 });
 
+const PresetReviewSchema = z.object({
+  id: z.string().regex(/^R\d+$/),
+  projectId: z.string(),
+  kind: z.enum(['merge', 'conflict', 'narrow', 'disable']),
+  presetIds: z.array(z.string()),
+  text: z.string(),
+  when: z.string(),
+  rationale: z.string(),
+  status: z.enum(['pending', 'rejected']),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
 const PersistedStateSchema = z.object({
   savedAt: z.string(),
   projects: z.array(ProjectMetaSchema),
@@ -150,6 +167,8 @@ const PersistedStateSchema = z.object({
       lastNumber: count,
       suggestions: z.array(PresetSuggestionSchema).optional(),
       lastSuggestionNumber: count.optional(),
+      reviews: z.array(PresetReviewSchema).optional(),
+      lastReviewNumber: count.optional(),
       extractions: z
         .record(
           z.string(),

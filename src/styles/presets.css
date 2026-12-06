@@ -852,3 +852,14 @@
   align-items: center;
   gap: 4px;
 }
+
+.preset-review-effect {
+  margin: 6px 0 0;
+  font-size: 0.6875rem;
+  color: var(--text-3);
+}
+
+/* "After" is longer than the other labels; a shared width keeps the values in one column. */
+.presets-reviews .preset-when-label {
+  min-width: 3.5em;
+}

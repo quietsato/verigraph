@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { Preset, PresetExtraction, PresetInput, PresetSuggestion } from '../domain/presets.ts';
-import { PRESET_SUGGESTIONS_API_PATH, PRESETS_API_PATH } from './protocol.ts';
+import type { Preset, PresetExtraction, PresetInput, PresetReview, PresetReviewRun, PresetSuggestion } from '../domain/presets.ts';
+import { PRESET_REVIEWS_API_PATH, PRESET_SUGGESTIONS_API_PATH, PRESETS_API_PATH } from './protocol.ts';
 import { requestJson, sendJson } from './http.ts';
 
 const presetPath = (id: string) => `${PRESETS_API_PATH}/${encodeURIComponent(id)}`;
@@ -30,6 +30,12 @@ export interface PresetsState {
   extractPrompts: Record<string, string>;
   /** Saves the project's extra instructions; blank text clears them. False when the request failed. */
   setExtractPrompt: (projectId: string, text: string) => Promise<boolean>;
+  /** Review proposals waiting for the user, every project's; empty until the first load. */
+  reviews: PresetReview[];
+  /** Has the server review the project's presets; null when the request failed. */
+  review: (projectId: string) => Promise<PresetReviewRun | null>;
+  adoptReview: (id: string) => Promise<boolean>;
+  rejectReview: (id: string) => Promise<boolean>;
 }
 
 /**
@@ -40,6 +46,7 @@ export interface PresetsState {
 export function usePresets(revision?: number): PresetsState {
   const [presets, setPresets] = useState<Preset[] | null>(null);
   const [suggestions, setSuggestions] = useState<PresetSuggestion[]>([]);
+  const [reviews, setReviews] = useState<PresetReview[]>([]);
   const [extractions, setExtractions] = useState<Record<string, PresetExtraction> | null>(null);
   const [extractPrompts, setExtractPrompts] = useState<Record<string, string>>({});
   const [loadFailed, setLoadFailed] = useState(false);
@@ -48,13 +55,14 @@ export function usePresets(revision?: number): PresetsState {
   useEffect(() => {
     let live = true;
     setLoadFailed(false);
-    requestJson<{ presets: Preset[]; suggestions?: PresetSuggestion[]; extractions?: Record<string, PresetExtraction>;
+    requestJson<{ presets: Preset[]; suggestions?: PresetSuggestion[]; reviews?: PresetReview[]; extractions?: Record<string, PresetExtraction>;
       extractPrompts?: Record<string, string>;
     }>(PRESETS_API_PATH)
       .then((body) => {
         if (!live) return;
         setPresets(body.presets);
         setSuggestions(body.suggestions ?? []);
+        setReviews(body.reviews ?? []);
         setExtractions(body.extractions ?? null);
         setExtractPrompts(body.extractPrompts ?? {});
       })
@@ -149,6 +157,26 @@ export function usePresets(revision?: number): PresetsState {
     }
   }, []);
 
+  // The proposals a run makes and the presets an adoption changes arrive through `revision`.
+  const review = useCallback(async (projectId: string) => {
+    try {
+      const { run } = await sendJson<{ run: PresetReviewRun }>('POST', `${PRESET_REVIEWS_API_PATH}/run`, { projectId });
+      return run;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const decideReview = useCallback(async (id: string, action: 'adopt' | 'reject') => {
+    try {
+      await sendJson('POST', `${PRESET_REVIEWS_API_PATH}/${encodeURIComponent(id)}/${action}`, {});
+      setReviews((list) => list.filter((r) => r.id !== id));
+      return true;
+    } catch {
+      return false;
+    }
+  }, []);
+
   return {
     presets,
     loadFailed,
@@ -164,5 +192,9 @@ export function usePresets(revision?: number): PresetsState {
     extract,
     extractPrompts,
     setExtractPrompt,
+    reviews,
+    review,
+    adoptReview: (id) => decideReview(id, 'adopt'),
+    rejectReview: (id) => decideReview(id, 'reject'),
   };
 }
