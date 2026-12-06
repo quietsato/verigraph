@@ -35,12 +35,13 @@ describe('countAgents', () => {
 
 describe('isStalled', () => {
   it('flags an idle or done agent only while answers or requests wait for it', () => {
-    const waiting = { agentTurnSince: '2026-12-05T12:00:00.000Z' };
-    expect(isStalled(waiting, agent('idle'))).toBe(true);
-    expect(isStalled(waiting, agent('done'))).toBe(true);
-    expect(isStalled(waiting, agent('working'))).toBe(false);
-    expect(isStalled(waiting, agent('blocked'))).toBe(false);
-    expect(isStalled({}, agent('idle'))).toBe(false);
+    const waiting = (status: HerdrAgent['status']) => ({ agentTurnSince: '2026-12-05T12:00:00.000Z', agents: [agent(status)] });
+    expect(isStalled(waiting('idle'))).toBe(true);
+    expect(isStalled(waiting('done'))).toBe(true);
+    expect(isStalled(waiting('working'))).toBe(false);
+    expect(isStalled(waiting('blocked'))).toBe(false);
+    expect(isStalled({ agents: [agent('idle')] })).toBe(false);
+    expect(isStalled({ agentTurnSince: '2026-12-05T12:00:00.000Z' })).toBe(false);
   });
 });
 
@@ -57,14 +58,13 @@ describe('HerdrAgentBadge', () => {
     expect(render({})).toBe('');
   });
 
-  it('names the agents and calls out answers nobody picks up', () => {
+  it('names the agents and shows only their status, leaving whose turn it is to the pill beside it', () => {
     const html = render({
       agentTurnSince: '2026-12-05T12:00:00.000Z',
       agents: [{ paneId: 'w1:p1', status: 'idle', name: 'cart', title: 'Cart errors' }, agent('working')],
     });
-    expect(html).toContain('is-stalled');
     expect(html).toContain('Agent: Idle (2 agents)');
     expect(html).toContain('cart (Idle): Cart errors');
-    expect(html).toContain('Unread answers');
+    expect(html).not.toContain('Unread messages');
   });
 });

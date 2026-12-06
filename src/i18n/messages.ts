@@ -217,7 +217,7 @@ export interface Messages {
     status: Record<HerdrAgentStatus, string>;
     /** Badge label: the status shown, and how many agents there are when more than one. */
     badge: (status: string, n: number) => string;
-    /** The agent sits idle while answers or requests wait for it. */
+    /** Agent's-turn pill: answers, requests or memos wait while the agent is idle or done. */
     stalled: string;
     unnamed: string;
     /** Menu item that tells the idle agents whose turn it is to read the graph. */
@@ -834,7 +834,7 @@ const en: Messages = {
   herdr: {
     status: { working: 'Working', blocked: 'Needs approval', idle: 'Idle', done: 'Done', unknown: 'Unknown' },
     badge: (status, n) => (n > 1 ? `Agent: ${status} (${n} agents)` : `Agent: ${status}`),
-    stalled: 'Unread answers: the agent is idle',
+    stalled: "Unread messages: the agent isn't running",
     unnamed: 'Unnamed agent',
     poke: 'Notify agent',
     poked: (sent, skipped) =>
@@ -1448,7 +1448,7 @@ const ja: Messages = {
   herdr: {
     status: { working: '作業中', blocked: '承認待ち', idle: '待機中', done: '完了', unknown: '不明' },
     badge: (status, n) => (n > 1 ? `エージェント: ${status} (${n} 件)` : `エージェント: ${status}`),
-    stalled: '未確認: 読むべき回答がありますが、エージェントは待機中です',
+    stalled: 'メッセージが未読のまま、エージェントが止まっています',
     unnamed: '名前のないエージェント',
     poke: 'エージェントに更新を知らせる',
     poked: (sent, skipped) => [sent > 0 ? `${sent} つのエージェントに知らせました` : 'どのエージェントにも知らせられませんでした', ...skipped].join(' · '),

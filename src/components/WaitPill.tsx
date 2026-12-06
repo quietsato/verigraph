@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { MessageSquareReply } from 'lucide-react';
+import { MessageSquareReply, MessageSquareWarning } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { formatElapsed } from '../i18n/relativeTime.ts';
 
@@ -24,16 +24,22 @@ export function WaitPill({
   now,
   compact = false,
   iconOnly = false,
+  unread = false,
 }: {
   kind: 'agent' | 'stalled';
   since: string;
   now: number;
   compact?: boolean;
   iconOnly?: boolean;
+  unread?: boolean;
 }) {
   const { t, locale } = useI18n();
   const elapsed = formatElapsed(since, locale, now);
-  const label = kind === 'agent' ? t.awaitingHuman.agentTurnFor(elapsed) : t.awaitingHuman.stalledFor(elapsed);
+  const label = unread
+    ? `${t.herdr.stalled} (${elapsed})`
+    : kind === 'agent'
+      ? t.awaitingHuman.agentTurnFor(elapsed)
+      : t.awaitingHuman.stalledFor(elapsed);
   const title = `${label} · ${new Date(since).toLocaleString(locale)}`;
   if (kind === 'stalled') {
     return (
@@ -42,12 +48,13 @@ export function WaitPill({
       </span>
     );
   }
+  const Icon = unread ? MessageSquareWarning : MessageSquareReply;
   return (
     <span
-      className={`ws-agent-turn-pill${iconOnly ? ' is-icon-only' : ''}`}
+      className={`ws-agent-turn-pill${unread ? ' is-unread' : ''}${iconOnly ? ' is-icon-only' : ''}`}
       title={title}
     >
-      <MessageSquareReply className="icon-xs" strokeWidth={2.5} aria-hidden />
+      <Icon className="icon-xs" strokeWidth={2.5} aria-hidden />
       {iconOnly ? <span className="visually-hidden">{label}</span> : compact ? <span aria-label={label}>{elapsed}</span> : label}
     </span>
   );
