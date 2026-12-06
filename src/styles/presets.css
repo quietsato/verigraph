@@ -64,6 +64,10 @@
   color: var(--text-3);
 }
 
+.presets-chars.is-over {
+  color: var(--sig-rose-text);
+}
+
 .btn.presets-add {
   flex-shrink: 0;
   min-height: 24px;

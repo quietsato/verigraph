@@ -521,6 +521,9 @@ export interface Messages {
     serverNotice: string;
     countSummary: (enabled: number, total: number) => string;
     activeSummary: (active: number, total: number) => string;
+    /** Characters of text and `when` that reach agents in the open project. */
+    charsSummary: (chars: number) => string;
+    charsHint: (limit: number) => string;
     thisProject: (name: string) => string;
     noneForProject: string;
     otherProjects: string;
@@ -1207,6 +1210,9 @@ const en: Messages = {
     serverNotice: 'Saved in ~/.verigraph. Edits apply to running agents on next sync.',
     countSummary: (enabled, total) => `${enabled} of ${total} enabled`,
     activeSummary: (active, total) => `${active} active · ${total} total`,
+    charsSummary: (chars) => ` · ${chars.toLocaleString('en')} chars`,
+    charsHint: (limit) =>
+      `Total characters in the text and "When" field for presets sent to agents in this project. Claude Code caps SessionStart hook context at ${limit.toLocaleString('en')} characters.`,
     thisProject: (name) => `This project · ${name}`,
     noneForProject: 'No presets apply to this project.',
     otherProjects: 'Other projects',
@@ -1867,6 +1873,9 @@ const ja: Messages = {
     serverNotice: '~/.verigraph に保存され、変更は次の同期でエージェントに反映されます。',
     countSummary: (enabled, total) => `有効 ${enabled} / ${total} 件`,
     activeSummary: (active, total) => `適用中 ${active} / 全 ${total} 件`,
+    charsSummary: (chars) => ` · ${chars.toLocaleString('ja')} 文字`,
+    charsHint: (limit) =>
+      `このプロジェクトでエージェントに渡されるプリセットの文面と「条件」を合計した文字数です。Claude Code の SessionStart フックで追加できるコンテキストは ${limit.toLocaleString('ja')} 文字までです。`,
     thisProject: (name) => `このプロジェクト · ${name}`,
     noneForProject: 'このプロジェクトに適用されるプリセットはありません。',
     otherProjects: '他のプロジェクト',
