@@ -27,10 +27,12 @@ export function waitingOn(inv: InvestigationSummary, now: number): Waiting | und
   if ((inv.awaitingHumanCount ?? 0) > 0) return { kind: 'human', since: inv.updatedAt };
   if (inv.agentTurnSince) return { kind: 'agent', since: inv.agentTurnSince };
   if (inv.status !== 'active') return undefined;
+  // Done reads like resolved: its going quiet is expected.
+  if (inv.actionsDone) return undefined;
   // Waiting on another investigation is expected, not a stall.
   if (inv.waitingOn && inv.waitingOn.length > 0) return undefined;
   // Its agent finished its turn with next actions still open: only the user can move it, so it shows at once.
-  if (!inv.actionsDone && inv.agents?.some(canPoke) && !inv.agents.some((a) => a.status === 'working' || a.status === 'blocked')) {
+  if (inv.agents?.some(canPoke) && !inv.agents.some((a) => a.status === 'working' || a.status === 'blocked')) {
     return { kind: 'next', since: inv.updatedAt };
   }
   if (inv.activeSessions.length > 0) return undefined;

@@ -173,18 +173,45 @@ describe('WorkspaceRegistry', () => {
     expect(since()).toBeUndefined();
   });
 
-  it('marks actions done only when there is a next action and every one is finished or obsolete', () => {
+  it('marks done only with a conclusion, no open next action, nobody waited on and the agent not at work', () => {
     const registry = createRegistry();
     const inv = registry.createInvestigation(registry.createProject({ name: 'P' }).id, { title: 'T' });
     const done = () => registry.listInvestigations(inv.meta.projectId)[0]!.actionsDone;
-    inv.agent.addSymptom({ title: 's' });
-    expect(done()).toBeUndefined();
+    inv.agent.addSymptom({ id: 'S1', title: 's' });
     inv.agent.addNextAction({ id: 'A1', title: 'a', status: 'finished' });
+    expect(done()).toBeUndefined();
+    // A conclusion settles it, with or without next actions.
+    inv.agent.addConclusion({ id: 'C1', title: 'c' });
+    expect(done()).toBe(true);
     inv.agent.addNextAction({ id: 'A2', title: 'b' });
     expect(done()).toBeUndefined();
     inv.agent.updateNode('A2', { status: 'obsolete' });
     expect(done()).toBe(true);
-    inv.agent.updateNode('A1', { status: 'in_progress' });
+
+    // An open ask either way holds it back until it is cleared.
+    inv.agent.requestHuman('S1', 'check');
+    expect(done()).toBeUndefined();
+    inv.agent.respondHuman('S1', { outcome: 'respond' });
+    expect(done()).toBeUndefined();
+    inv.agent.resolveHuman('S1');
+    expect(done()).toBe(true);
+    inv.agent.requestAgent('C1', 'redo');
+    expect(done()).toBeUndefined();
+    inv.agent.resolveAgent('C1');
+    expect(done()).toBe(true);
+
+    // So does the agent in charge while it works or sits in a dialog.
+    const herdr = (status: HerdrAgent['status']) =>
+      registry.setHerdrAgents(new Map([['cc-a', { target: 'session:default', paneId: 'p', status }]]));
+    registry.setHerdrSettings({ watch: ['session:default'], send: [] });
+    herdr('working');
+    registry.updateInvestigation(inv.meta.projectId, inv.meta.id, { assignee: 'cc-a' });
+    expect(done()).toBeUndefined();
+    herdr('blocked');
+    expect(done()).toBeUndefined();
+    herdr('idle');
+    expect(done()).toBe(true);
+    inv.agent.addMemo('note');
     expect(done()).toBeUndefined();
   });
 
