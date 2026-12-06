@@ -34,13 +34,31 @@ export function projectDagUpdatedAt(project: ProjectSummary): string {
   return latest;
 }
 
-/** Whatever the order, those in progress come first, then those that read as done, then those a person resolved. */
-const STATUS_RANK = { active: 0, done: 1, resolved: 2, archived: 3 } as const;
-const finishedRank = (investigation: InvestigationSummary): number => STATUS_RANK[displayStatus(investigation)];
+/** An open investigation whose agent is busy and asks nothing of the user: nothing there needs the user until its turn ends. */
+function isAgentWorking(investigation: InvestigationSummary): boolean {
+  const agents = investigation.agents ?? [];
+  return (
+    displayStatus(investigation) === 'active' &&
+    (investigation.awaitingHumanCount ?? 0) === 0 &&
+    agents.some((a) => a.status === 'working') &&
+    !agents.some((a) => a.status === 'blocked')
+  );
+}
+
+/**
+ * Whatever the order, those in progress come first, then those that read as
+ * done and wait for the user's review, then those an agent is working on, then
+ * those a person resolved.
+ */
+const STATUS_RANK = { active: 0, done: 1, working: 2, resolved: 3, archived: 4 } as const;
+const rankOf = (investigation: InvestigationSummary): number =>
+  STATUS_RANK[isAgentWorking(investigation) ? 'working' : displayStatus(investigation)];
 
 function compareInvestigations(a: InvestigationSummary, b: InvestigationSummary, order: WorkspaceSortOrder, locale: Locale): number {
-  const rank = finishedRank(a) - finishedRank(b);
+  const rank = rankOf(a) - rankOf(b);
   if (rank !== 0) return rank;
+  // A working agent writes every few seconds; ordering those by update time would reshuffle the rows on every write.
+  if (order === 'updated' && isAgentWorking(a)) order = 'created';
   if (order === 'updated') {
     const diff = timestampMs(b.updatedAt) - timestampMs(a.updatedAt);
     if (diff !== 0) return diff;
