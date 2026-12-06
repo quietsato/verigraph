@@ -17,13 +17,16 @@ type Json = Record<string, any>;
 
 const SESSION_START_HOOK = fileURLToPath(new URL('../../scripts/verigraph-session-start-hook.mjs', import.meta.url));
 
+const CLAUDE_HOOK_INPUT = { session_id: 'b02908b9-38ea-49db-bbcd-f267b50a29d0', cwd: '/work/repo', hook_event_name: 'SessionStart', source: 'startup' };
+const ANTIGRAVITY_HOOK_INPUT = { conversationId: 'ec33ebf9-0cba-4100-8142-c61503f6c587', cwd: '/work/repo', workspacePaths: ['/work/repo'], hookEventName: 'SessionStart' };
+
 /** Runs the SessionStart hook against `baseUrl` and returns its stdout. */
-async function runSessionStartHook(baseUrl: string, project: string | undefined): Promise<string> {
+async function runSessionStartHook(baseUrl: string, project: string | undefined, input: object = CLAUDE_HOOK_INPUT): Promise<string> {
   const env: NodeJS.ProcessEnv = { ...process.env, VERIGRAPH_URL: baseUrl };
   if (project === undefined) delete env.VERIGRAPH_PROJECT;
   else env.VERIGRAPH_PROJECT = project;
   const child = promisify(execFile)(process.execPath, [SESSION_START_HOOK], { env });
-  child.child.stdin?.end(JSON.stringify({ session_id: 'b02908b9-38ea-49db-bbcd-f267b50a29d0', cwd: '/work/repo', hook_event_name: 'SessionStart', source: 'startup' }));
+  child.child.stdin?.end(JSON.stringify(input));
   return (await child).stdout;
 }
 
@@ -134,6 +137,9 @@ describe('presets', () => {
     const context: string = output.hookSpecificOutput.additionalContext;
     expect(context).toContain('Verigraph project "verigraph"');
     expect(context).toContain(JSON.stringify([{ id: 'P1', text: 'Everywhere' }, { id: 'P2', text: 'Only verigraph', when: 'UI copy changed' }]));
+
+    const antigravity = JSON.parse(await runSessionStartHook(baseUrl, 'verigraph', ANTIGRAVITY_HOOK_INPUT));
+    expect(antigravity).toEqual({ injectSteps: [{ systemMessage: { systemMessage: context } }] });
 
     expect(await runSessionStartHook(baseUrl, undefined)).toBe('');
     await request('PATCH', `${PRESETS_API_PATH}/P1`, { enabled: false });
