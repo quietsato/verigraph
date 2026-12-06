@@ -470,7 +470,9 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     return checkAgentViewPassword(req, res);
   };
   const githubLinks = options.githubLinks ? createGithubLinkStatus({ log, ...options.githubLinks }) : undefined;
-  const autoPoke = poker !== undefined && (options.herdrPoke?.autoAfterMs !== undefined || options.herdrPoke?.nextStepAfterMs !== undefined);
+  const autoPoke =
+    poker !== undefined &&
+    (options.herdrPoke?.autoAfterMs !== undefined || options.herdrPoke?.nextStepAfterMs !== undefined || options.herdrPoke?.removeWorktree !== undefined);
   const readAgentUsage = options.usageDir && options.claudeProjectsDir ? createAgentUsageReader(options.usageDir, options.claudeProjectsDir) : undefined;
   // Only agents on this machine: the files of one on an SSH machine are there.
   const withUsage = (agents: ReadonlyMap<string, HerdrAgent>): ReadonlyMap<string, HerdrAgent> => {

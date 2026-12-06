@@ -10,6 +10,7 @@ import { FileEventLog } from './eventLog.ts';
 import { FileWorkspacePersistence, resolveDataDir } from './persistence.ts';
 import { createHerdrWatcher, listHerdrTargets } from './herdrAgents.ts';
 import { createLaunchAgent } from './herdrLaunch.ts';
+import { removeHerdrWorktree } from './herdrPoke.ts';
 import { createJevSuggestModel, createSuggestModel } from './modelRouter.ts';
 import { allowedHostNames, isAllowedHost, isLocalHostname } from './http.ts';
 import { createPresetExtractor } from './presetExtractor.ts';
@@ -158,6 +159,8 @@ const runtime = createScenarioServer({
   herdrPoke: {
     ...(autoPokeMinutes > 0 ? { autoAfterMs: autoPokeMinutes * 60_000 } : {}),
     ...(nextStepAskMinutes > 0 ? { nextStepAfterMs: nextStepAskMinutes * 60_000 } : {}),
+    // Archiving says the work is over; a clean worktree loses nothing, as its branch stays.
+    removeWorktree: removeHerdrWorktree,
   },
   // Likewise only a page on this machine may start one.
   launchAgent: createLaunchAgent(),

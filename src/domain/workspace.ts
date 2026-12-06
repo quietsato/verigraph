@@ -127,6 +127,8 @@ export interface HerdrAgent {
   /** The herdr server the pane belongs to, a `HerdrTarget` id; pane ids repeat across them. */
   target: string;
   paneId: string;
+  /** The herdr workspace holding the pane; absent from older herdr. */
+  workspaceId?: string;
   status: HerdrAgentStatus;
   /** Name given with `herdr agent start` or `rename`; absent for unnamed agents. */
   name?: string;

@@ -359,6 +359,15 @@ describe('WorkspaceRegistry', () => {
     expect(summary()).not.toHaveProperty('assignee');
     runtime.agent.withActor(child).updateNode('H1', { summary: 'back on it' });
     expect(summary().assignee).toEqual({ conversationId: 'cc-child', linkedBy: 'auto' });
+
+    // Once archived, in itself or with its project, a late writer does not take over: archiving closes the assignee's workspace.
+    registry.updateInvestigation('shop', 'inc-9001', { status: 'archived' });
+    runtime.agent.withActor(parent).updateNode('H1', { summary: 'a late note' });
+    expect(summary().assignee).toEqual({ conversationId: 'cc-child', linkedBy: 'auto' });
+    registry.updateInvestigation('shop', 'inc-9001', { status: 'active' });
+    registry.updateProject('shop', { archived: true });
+    runtime.agent.withActor(parent).updateNode('H1', { summary: 'another late note' });
+    expect(summary().assignee).toEqual({ conversationId: 'cc-child', linkedBy: 'auto' });
   });
 
   it('opens investigations by title idempotently and respects createIfMissing: false', () => {

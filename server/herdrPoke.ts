@@ -1,5 +1,5 @@
 import { waitingOn } from '../src/domain/waiting.ts';
-import { canPoke, canSend, type HerdrAgent, type PokeResult } from '../src/domain/workspace.ts';
+import { canPoke, canSend, isArchived, type HerdrAgent, type PokeResult } from '../src/domain/workspace.ts';
 import { runHerdr, targetArgs } from './herdrAgents.ts';
 import type { WorkspaceRegistry } from './workspaceRegistry.ts';
 
@@ -16,10 +16,23 @@ import type { WorkspaceRegistry } from './workspaceRegistry.ts';
  * asks the agent in charge of an investigation that needs a next step what
  * the user must decide, once until the user takes a turn. Either way only to
  * agents on a herdr server the user turned sending on for.
+ *
+ * With `removeWorktree` it also closes the assignee of an archived
+ * investigation once it waits for input: `herdr worktree remove` deletes its
+ * checkout and its workspace, and keeps the branch. herdr refuses a checkout
+ * with uncommitted changes and a workspace that is not a worktree, such as
+ * the main checkout the parent agent runs in; both stay open.
  */
 
 /** Runs `herdr <target> agent prompt <pane> <text>`; rejects when herdr refuses, e.g. `agent_blocked`. */
 export type RunPrompt = (target: string, paneId: string, text: string) => Promise<void>;
+
+/** Runs `herdr <target> worktree remove --workspace <id>` without `--force`; rejects when herdr refuses. */
+export type RemoveWorktree = (target: string, workspaceId: string) => Promise<void>;
+
+export const removeHerdrWorktree: RemoveWorktree = async (target, workspaceId) => {
+  await runHerdr([...targetArgs(target), 'worktree', 'remove', '--workspace', workspaceId]);
+};
 
 export interface HerdrPokerOptions {
   registry: WorkspaceRegistry;
@@ -28,6 +41,8 @@ export interface HerdrPokerOptions {
   autoAfterMs?: number;
   /** Ask the assignee once what the user must decide after the investigation has needed a next step this long. Absent: only the button asks. */
   nextStepAfterMs?: number;
+  /** Close the assignee of an archived investigation with this. Absent: archiving closes nothing. */
+  removeWorktree?: RemoveWorktree;
   now?: () => number;
   log?: (message: string) => void;
 }
@@ -35,7 +50,7 @@ export interface HerdrPokerOptions {
 export interface HerdrPoker {
   /** Sends to every idle agent whose turn it is on the investigation; when it is nobody's turn, to the assignee. */
   poke: (projectId: string, investigationId: string) => Promise<PokeResult>;
-  /** Sends where `autoAfterMs` or `nextStepAfterMs` has passed; a no-op without both. Call after each herdr poll. */
+  /** Sends where `autoAfterMs` or `nextStepAfterMs` has passed, and closes the assignees of archived investigations with `removeWorktree`. Call after each herdr poll. */
   auto: () => Promise<void>;
 }
 
@@ -65,6 +80,7 @@ export function createHerdrPoker({
   run = runPrompt,
   autoAfterMs,
   nextStepAfterMs,
+  removeWorktree,
   now = Date.now,
   log = () => {},
 }: HerdrPokerOptions): HerdrPoker {
@@ -74,6 +90,9 @@ export function createHerdrPoker({
   // Investigations already asked what the user must decide, as `project/investigation` to the assignee's conversation.
   // Cleared when the user's or an agent's turn comes, so the next stop is asked about once again. In memory only, like `autoSent`.
   const nextStepAsked = new Map<string, string>();
+  // Workspaces already tried, as `target/workspace`: a refused one is not retried every poll.
+  // ponytail: in memory only, so after committing or stashing the changes a restart retries; retry on a git status change if that is too slow.
+  const removeTried = new Set<string>();
   // A slow herdr can outlast a poll; overlapping runs would send twice.
   let autoRunning = false;
 
@@ -106,11 +125,12 @@ export function createHerdrPoker({
       return send(assignee ? [assignee] : [], nextStepText(projectId, investigationId));
     },
     auto: async () => {
-      if ((autoAfterMs === undefined && nextStepAfterMs === undefined) || autoRunning) return;
+      if ((autoAfterMs === undefined && nextStepAfterMs === undefined && removeWorktree === undefined) || autoRunning) return;
       autoRunning = true;
       try {
         if (autoAfterMs !== undefined) await autoOnce(autoAfterMs);
         if (nextStepAfterMs !== undefined) await askNextStep(nextStepAfterMs);
+        if (removeWorktree !== undefined) await closeArchived(removeWorktree);
       } finally {
         autoRunning = false;
       }
@@ -151,6 +171,31 @@ export function createHerdrPoker({
         const result = await send([assignee], nextStepText(project.id, inv.id));
         if (result.sent.length > 0) log(`asked ${result.sent.join(', ')} what ${key} needs from the user`);
         for (const { paneId, reason } of result.skipped) log(`could not ask ${paneId} about ${key}: ${reason}`);
+      }
+    }
+  }
+
+  async function closeArchived(remove: RemoveWorktree): Promise<void> {
+    const investigations = registry.listProjects().projects.flatMap((project) => project.investigations.map((inv) => ({ ...inv, projectId: project.id, archived: isArchived(project, inv) })));
+    // An agent still in charge of an open investigation keeps working there.
+    const busy = new Set(investigations.flatMap((inv) => (!inv.archived && inv.assignee ? [inv.assignee.conversationId] : [])));
+    for (const inv of investigations) {
+      if (!inv.archived || !inv.assignee || busy.has(inv.assignee.conversationId)) continue;
+      const agent = registry.assigneeAgent(inv.projectId, inv.id);
+      if (!agent?.workspaceId) continue;
+      // Closing the workspace ends every agent in it: each must wait for input and be in charge of nothing open.
+      // A working or blocked one is closed once it waits.
+      const sharing = [...registry.herdrAgents()].filter(([, other]) => other.target === agent.target && other.workspaceId === agent.workspaceId);
+      if (sharing.some(([id, other]) => !canSend(other) || busy.has(id))) continue;
+      const key = `${agent.target}/${agent.workspaceId}`;
+      if (removeTried.has(key)) continue;
+      removeTried.add(key);
+      const what = `${agent.workspaceId}, in charge of the archived ${inv.projectId}/${inv.id}`;
+      try {
+        await remove(agent.target, agent.workspaceId);
+        log(`closed ${what}`);
+      } catch (error) {
+        log(`left ${what} open: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
   }
