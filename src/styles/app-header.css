@@ -107,3 +107,37 @@
   font-size: 0.84375rem;
   color: var(--sig-rose-text);
 }
+
+/*
+  Narrow screens (COMPACT_QUERY): drop the product name, the language switch
+  and the session count; language stays in the settings.
+*/
+@media (max-width: 820px) {
+  .brand-name,
+  .app-header .lang-toggle,
+  .app-header .presence {
+    display: none;
+  }
+}
+
+/* A phone also drops the project and the connection text, so the investigation title stays readable. */
+@media (max-width: 600px) {
+  .app-header {
+    gap: 6px;
+    padding: 6px 10px;
+  }
+  .app-header .header-sep,
+  .ws-project-name,
+  .ws-slash {
+    display: none;
+  }
+  /* Visually hidden, so screen readers still hear the role="status" text. */
+  .conn-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

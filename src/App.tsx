@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
-import { GitFork, PanelLeftClose, PictureInPicture2, PanelLeftOpen, PanelRightClose, PanelRightOpen, Settings } from 'lucide-react';
+import { GitFork, LayoutList, Network, PanelLeftClose, PictureInPicture2, PanelLeftOpen, PanelRightClose, PanelRightOpen, Settings } from 'lucide-react';
 import { SCENARIO_INCIDENT } from './agent/scenarioRunner.ts';
 import type { GraphEvent } from './domain/events.ts';
 import { isAwaitingHuman } from './domain/types.ts';
@@ -43,6 +43,7 @@ import { useWorkspaces } from './sse/useWorkspaces.ts';
 import { readNodeFromSearch, withNodeInUrl } from './sse/workspaceTarget.ts';
 import { ThemeToggle } from './theme/ThemeContext.tsx';
 import { usePanelLayout } from './layout/usePanelLayout.ts';
+import { COMPACT_QUERY, useMediaQuery } from './layout/compact.ts';
 import { PipHud } from './pip/PipHud.tsx';
 import { ToastHost } from './components/CopyIdsMenu.tsx';
 import { usePipWindow } from './pip/usePipWindow.ts';
@@ -193,6 +194,11 @@ function Workbench() {
   );
   const panels = usePanelLayout();
   const { setRightOpen, setLeftOpen, toggleRight: togglePanel } = panels;
+  // A narrow screen shows one thing at a time: the details panel (overview or the selected node) or the graph.
+  const compact = useMediaQuery(COMPACT_QUERY);
+  const [compactView, setCompactView] = useState<'overview' | 'graph'>('overview');
+  // There is no room beside the panel for a pinned sidebar, so on a narrow screen it always floats.
+  const leftPinned = panels.leftPinned && !compact;
 
   // True while the right panel is open only because a selection opened it;
   // clearing that selection collapses it again. A manual open stays open.
@@ -205,6 +211,7 @@ function Workbench() {
   /** Shows the details tab, opening a closed panel and remembering that the selection did it. */
   const revealDetails = useCallback(() => {
     setPanelTab('details');
+    setCompactView('overview');
     if (!rightOpenRef.current) {
       autoOpenedRightRef.current = true;
       rightOpenRef.current = true;
@@ -459,7 +466,8 @@ function Workbench() {
         />
         {investigation && <SessionPresence sessions={investigation.activeSessions} />}
         <span className="header-sep" aria-hidden />
-        {'documentPictureInPicture' in window && (
+        {/* A floating window has no room beside a phone's screen. */}
+        {!compact && 'documentPictureInPicture' in window && (
           <IconButton
             className={`header-icon-btn ${pip.pipWindow ? 'is-active' : ''}`}
             label={pip.pipWindow ? t.pip.close : t.pip.open}
@@ -480,15 +488,18 @@ function Workbench() {
         >
           <Settings />
         </IconButton>
-        <IconButton
-          className="header-icon-btn"
-          label={panels.rightOpen ? t.layout.closeRightPanel : t.layout.openRightPanel}
-          aria-controls="side-panel"
-          aria-expanded={panels.rightOpen}
-          onClick={toggleRight}
-        >
-          {panels.rightOpen ? <PanelRightClose /> : <PanelRightOpen />}
-        </IconButton>
+        {/* On a narrow screen the bottom tab bar shows and hides the panel instead. */}
+        {!compact && (
+          <IconButton
+            className="header-icon-btn"
+            label={panels.rightOpen ? t.layout.closeRightPanel : t.layout.openRightPanel}
+            aria-controls="side-panel"
+            aria-expanded={panels.rightOpen}
+            onClick={toggleRight}
+          >
+            {panels.rightOpen ? <PanelRightClose /> : <PanelRightOpen />}
+          </IconButton>
+        )}
       </header>
 
       <CodeHighlightContext value={codeHighlight}>
@@ -501,14 +512,14 @@ function Workbench() {
             onResize={panels.setLeftWidth}
             onResetWidth={panels.resetLeftWidth}
             onCollapse={collapseLeft}
-            pinned={panels.leftPinned}
+            pinned={leftPinned}
             onTogglePin={panels.toggleLeftPinned}
           />
           {/* An overlay sidebar floats over the canvas; a click anywhere outside it dismisses it. */}
-          {panels.leftOpen && !panels.leftPinned && (
+          {panels.leftOpen && !leftPinned && (
             <div className="ws-sidebar-backdrop" aria-hidden="true" onClick={collapseLeft} />
           )}
-          <div className={`work-area dock-${panels.dock}`}>
+          <div className={`work-area dock-${compact ? 'right' : panels.dock}`}>
           <div className={`canvas-column ${showDock ? 'has-dock' : ''}`}>
             <DagCanvas
               nodes={visible.nodes}
@@ -573,12 +584,12 @@ function Workbench() {
             tab={panelTab}
             onTabChange={setPanelTab}
             stream={{ events: stream.recentEvents, received, ignored, version: graph.version, lastSeq: stream.lastSeq }}
-            open={panels.rightOpen}
+            open={compact ? compactView === 'overview' : panels.rightOpen}
             width={panels.rightWidth}
             onResize={panels.setRightWidth}
             onResetWidth={panels.resetRightWidth}
             onCollapse={collapseRight}
-            dock={panels.dock}
+            dock={compact ? 'right' : panels.dock}
             onDockChange={panels.setDock}
             height={panels.panelHeight}
             onResizeHeight={panels.setPanelHeight}
@@ -604,6 +615,45 @@ function Workbench() {
         </main>
       </NodeRefProvider>
       </CodeHighlightContext>
+
+      {compact && (
+        <nav className="compact-tabs" aria-label={t.layout.compactTabs}>
+          <button
+            type="button"
+            className="compact-tab"
+            aria-current={compactView === 'overview' ? 'page' : undefined}
+            onClick={() => {
+              collapseLeft();
+              // Tapping the tab already shown returns to the overview, like the root of a tab bar.
+              if (compactView === 'overview') {
+                selectNode(null);
+                setPanelTab('details');
+              }
+              setCompactView('overview');
+            }}
+          >
+            <LayoutList aria-hidden />
+            {t.layout.compactOverview}
+            {awaitingHumanCount > 0 && (
+              <span className="ws-awaiting-pill" aria-label={t.awaitingHuman.count(awaitingHumanCount)}>
+                {awaitingHumanCount}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            className="compact-tab"
+            aria-current={compactView === 'graph' ? 'page' : undefined}
+            onClick={() => {
+              collapseLeft();
+              setCompactView('graph');
+            }}
+          >
+            <Network aria-hidden />
+            {t.layout.compactGraph}
+          </button>
+        </nav>
+      )}
 
       {pip.pipWindow && (
         <PipHud

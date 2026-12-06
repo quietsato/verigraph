@@ -60,6 +60,17 @@ body.is-resizing-panel .ws-sidebar {
   background: transparent;
 }
 
+/* On a narrow screen the drawer covers the details panel, so dim what it covers and let it take most of the width. */
+@media (max-width: 820px) {
+  .ws-sidebar-backdrop {
+    background: rgb(0 0 0 / 0.28);
+  }
+  .ws-sidebar.is-overlay,
+  .ws-sidebar.is-overlay .ws-sidebar-inner {
+    width: min(85vw, 320px);
+  }
+}
+
 /* Fixed inner width keeps text from reflowing while the sidebar animates. */
 .ws-sidebar-inner {
   display: flex;
