@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { EdgeRelation, GraphEdge, GraphNode, HypothesisGraph } from '../../domain/types.ts';
 import { computeStats } from '../../graph/filter.ts';
 import { I18nProvider } from '../../i18n/I18nContext.tsx';
-import { InspectorPanel, groupRelatedEdges, listAttachedEvidence } from '../InspectorPanel.tsx';
+import { InspectorPanel, groupRelatedEdges, listAttachedEvidence, sortEdgesByNeighbour } from '../InspectorPanel.tsx';
 import { NodeRefProvider } from '../NodeRefContext.tsx';
 
 const TS = '2026-01-01T00:00:00Z';
@@ -250,6 +250,16 @@ describe('related node order', () => {
     g.nodes.H10 = hyp('H10', '2026-01-09T00:00:00Z');
     expect(order('updated')).toEqual(['H10', 'H2', 'H3']);
     expect(order('id')).toEqual(['H2', 'H3', 'H10']);
+  });
+  it('orders the hypotheses a conclusion is drawn from the same way', () => {
+    // C9 was concluded from H10 before H3, so the edges hold the opposite of id order.
+    const concludes = ['H10', 'H3'].map((h) => edge(`${h}-C9`, h, 'C9', 'concludes'));
+    const sources = (sort: 'id' | 'updated') => sortEdgesByNeighbour(g, concludes, 'source', sort).map((e) => e.source);
+    g.nodes.H10 = hyp('H10', '2026-01-02T00:00:00Z');
+    expect(sources('id')).toEqual(['H3', 'H10']);
+    expect(sources('updated')).toEqual(['H3', 'H10']);
+    g.nodes.H10 = hyp('H10', '2026-01-09T00:00:00Z');
+    expect(sources('updated')).toEqual(['H10', 'H3']);
   });
 });
 
