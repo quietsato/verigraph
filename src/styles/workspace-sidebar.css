@@ -459,7 +459,7 @@ body.is-resizing-panel .ws-sidebar {
 
 /* Dark ink on the dark theme's light rose (7.0:1), white on the light theme's deeper rose (6.3:1). */
 .toast.is-error {
-  color: var(--sig-human-ink);
+  color: var(--sig-rose-ink);
   background: var(--sig-rose);
 }
 
