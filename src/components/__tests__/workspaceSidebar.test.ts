@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { I18nProvider } from '../../i18n/I18nContext.tsx';
 import type { WorkspacesResult } from '../../sse/useWorkspaces.ts';
 import { PokeButton } from '../InvestigationRow.tsx';
-import { WorkspaceSidebar } from '../WorkspaceSidebar.tsx';
+import { modelLabel, WorkspaceSidebar } from '../WorkspaceSidebar.tsx';
 
 const workspaces = {
   snapshot: null,
@@ -220,5 +220,14 @@ describe('WorkspaceSidebar archived projects', () => {
     expect(projectMenus[0]).toContain('アーカイブ');
     expect(projectMenus[1]).toContain('アーカイブを解除');
     for (const menu of projectMenus) expect(menu).not.toContain('削除');
+  });
+});
+
+describe('modelLabel', () => {
+  it('names Claude models the way Claude Code does and keeps other ids', () => {
+    expect(modelLabel('claude-opus-5-5')).toBe('Opus 5.5');
+    expect(modelLabel('claude-sonnet-4-5-20250929')).toBe('Sonnet 4.5');
+    expect(modelLabel('claude-opus-4-20250514')).toBe('Opus 4');
+    expect(modelLabel('gpt-5')).toBe('gpt-5');
   });
 });

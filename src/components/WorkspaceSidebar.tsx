@@ -704,6 +704,12 @@ function InvestigationNode({
               <HerdrAgentBadge investigation={investigation} />
               <span aria-hidden>{t.herdr.status[agent.status]}</span>
               {agent.name && <span className="ws-inv-agent-name">{agent.name}</span>}
+              {/* The model stays whole; a long agent name gives way first. */}
+              {agent.usage?.model && (
+                <span className="ws-inv-agent-model" title={agent.usage.model}>
+                  · {modelLabel(agent.usage.model)}
+                </span>
+              )}
             </span>
           )}
           {agent?.usage && <AgentUsageText usage={agent.usage} />}
@@ -786,13 +792,21 @@ function ProjectMenu({
   );
 }
 
-/** The agent's context and tokens, on a line under its status: "コンテキスト 41% · 計 1.23M tok". */
+/** `claude-opus-5-5` as "Opus 5.5", the way Claude Code names it; an id of another shape as it is. */
+export function modelLabel(id: string): string {
+  const m = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/.exec(id);
+  const [, family, major, minor] = m ?? [];
+  if (!family) return id;
+  return `${family.charAt(0).toUpperCase()}${family.slice(1)} ${major}${minor ? `.${minor}` : ''}`;
+}
+
+/** The agent's context and tokens, on a line under its status: "CTX 41% · 計 1.23M tok"; the tooltip spells out the context. */
 function AgentUsageText({ usage }: { usage: AgentUsage }) {
   const { t, locale } = useI18n();
   const percent = usage.contextPercent !== undefined ? Math.round(usage.contextPercent) : undefined;
   // k and M in every locale: developers read token counts that way.
   const tokens = usage.tokens !== undefined ? t.herdr.tokens(new Intl.NumberFormat('en', { notation: 'compact', maximumSignificantDigits: 3 }).format(usage.tokens)) : undefined;
-  const title = t.herdr.usageTitle(percent !== undefined ? `${percent}%` : '-', usage.tokens !== undefined ? new Intl.NumberFormat(locale).format(usage.tokens) : '-');
+  const title = t.herdr.usageTitle(percent !== undefined ? `${percent}%` : '-', usage.tokens !== undefined ? new Intl.NumberFormat(locale).format(usage.tokens) : '-', usage.model ?? '-');
   return (
     <span className="ws-inv-agent-usage" title={title}>
       {/* Only the context turns amber: the total does not run out, and the row's other amber means a wait. */}
