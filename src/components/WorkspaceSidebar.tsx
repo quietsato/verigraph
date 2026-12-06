@@ -800,7 +800,7 @@ export function modelLabel(id: string): string {
   return `${family.charAt(0).toUpperCase()}${family.slice(1)} ${major}${minor ? `.${minor}` : ''}`;
 }
 
-/** The agent's context and tokens, on a line under its status: "CTX 41% · 計 1.23M tok"; the tooltip spells out the context. */
+/** The agent's context and tokens, on a line under its status: "ctx 41% · 計 1.23M tok"; the tooltip spells out the context. */
 function AgentUsageText({ usage }: { usage: AgentUsage }) {
   const { t, locale } = useI18n();
   const percent = usage.contextPercent !== undefined ? Math.round(usage.contextPercent) : undefined;
