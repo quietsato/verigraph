@@ -41,7 +41,6 @@ import {
   type HerdrAgent,
   type HerdrSettings,
   type InvestigationMeta,
-  type InvestigationStatus,
   type InvestigationSummary,
   type ProjectMeta,
   type ProjectSummary,
@@ -56,6 +55,7 @@ import {
   type WorkspacePersistence,
 } from './persistence.ts';
 import { collectCrossMentions, type CrossMention, type MentionSource } from '../src/domain/crossMentions.ts';
+import type { CreateInvestigationRequest, CreateProjectRequest, UpdateInvestigationRequest, UpdateProjectRequest } from '../src/sse/protocol.ts';
 import { MemoryEventLog, type EventLog } from './eventLog.ts';
 import { SseBroker, type SseBrokerOptions } from './sseBroker.ts';
 
@@ -117,26 +117,10 @@ export interface WorkspaceRegistryOptions {
   log?: (message: string) => void;
 }
 
-export interface CreateProjectInput {
-  id?: string;
-  name: string;
-  description?: string;
-}
+export type CreateProjectInput = CreateProjectRequest;
+export type UpdateProjectInput = UpdateProjectRequest;
 
-export interface UpdateProjectInput {
-  name?: string;
-  description?: string;
-  archived?: boolean;
-}
-
-export interface CreateInvestigationInput {
-  id?: string;
-  title: string;
-  /** Back the investigation with the scripted INC-4127 scenario. */
-  seedDemo?: boolean;
-  createProjectIfMissing?: boolean;
-  /** Name for a project created through `createProjectIfMissing`. */
-  projectName?: string;
+export interface CreateInvestigationInput extends CreateInvestigationRequest {
   /** Who asked for it, recorded in the workspace log. */
   actor?: ActorMeta;
 }
@@ -152,12 +136,7 @@ export interface OpenInvestigationInput {
   actor?: ActorMeta;
 }
 
-export interface UpdateInvestigationInput {
-  title?: string;
-  status?: InvestigationStatus;
-  /** Conversation id of a herdr agent to put in charge, or null to clear the assignee. */
-  assignee?: string | null;
-}
+export type UpdateInvestigationInput = UpdateInvestigationRequest;
 
 export type WorkspaceListener = (snapshot: WorkspaceSnapshot) => void;
 
