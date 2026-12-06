@@ -419,9 +419,30 @@ describe('herdr agents behind active sessions', () => {
     expect((await fetch(url('stop'), { method: 'POST' })).status).toBe(200);
   });
 
+  it('stops every investigation the user kept from the list, and only from this machine or after logging in', async () => {
+    const run = vi.fn(async () => '');
+    const { baseUrl, runtime } = await setup({ herdrStop: { run }, agentScreen: { password: 'pw', run: async () => '' } });
+    const url = `${baseUrl}/api/stop-all`;
+    const remote = { 'X-Forwarded-For': '192.0.2.10' };
+    const post = (body: unknown, headers: Record<string, string> = {}) =>
+      fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+    const target = { investigations: [{ projectId: 'demo', investigationId: 'inc-4127' }] };
+
+    expect(await (await fetch(url)).json()).toEqual({ candidates: [] });
+    expect((await fetch(url, { headers: remote })).status).toBe(401);
+    expect((await post(target, remote)).status).toBe(401);
+    expect((await post({ investigations: 'all' })).status).toBe(400);
+    expect((await post({ investigations: [{ projectId: 'demo', investigationId: 'nope' }] })).status).toBe(404);
+    expect(runtime.registry.getInvestigation('demo', 'inc-4127')!.meta.stopped).toBeUndefined();
+
+    expect(await (await post(target)).json()).toEqual({ sent: [], skipped: [] });
+    expect(runtime.registry.getInvestigation('demo', 'inc-4127')!.meta.stopped).toBeDefined();
+  });
+
   it('has no poke route unless the server enables it', async () => {
     const { baseUrl } = await setup();
     expect((await fetch(`${baseUrl}/api/projects/demo/investigations/inc-4127/poke`, { method: 'POST' })).status).toBe(404);
     expect((await fetch(`${baseUrl}/api/projects/demo/investigations/inc-4127/stop`, { method: 'POST' })).status).toBe(404);
+    expect((await fetch(`${baseUrl}/api/stop-all`)).status).toBe(404);
   });
 });

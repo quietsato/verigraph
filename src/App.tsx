@@ -25,6 +25,7 @@ import {
 } from './graph/followLatest.ts';
 import { HeaderUsage } from './components/HeaderUsage.tsx';
 import { HeaderInbox } from './components/HeaderInbox.tsx';
+import { HeaderStopAll } from './components/HeaderStopAll.tsx';
 import { DraftTray } from './components/DraftTray.tsx';
 import { SearchDialog } from './components/SearchDialog.tsx';
 import { IconButton } from './components/IconButton.tsx';
@@ -549,6 +550,7 @@ function Workbench() {
           onSelectNode={selectNode}
         />
         <HeaderInbox workspaces={workspaces} />
+        <HeaderStopAll workspaces={workspaces} />
         <SourceControl
           connection={connection}
           status={status}
