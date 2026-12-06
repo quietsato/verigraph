@@ -400,6 +400,12 @@ export interface Messages {
     references: string;
     referencesEmpty: string;
     openReference: (title: string) => string;
+    /** Pill beside a GitHub pull request or issue link. */
+    githubState: Record<'open' | 'draft' | 'merged' | 'closed', string>;
+    githubKind: Record<'pull' | 'issue', string>;
+    /** Button beside that pill that asks GitHub again, past the server's cache: tooltip, and the name naming the link. */
+    refreshGithubState: string;
+    refreshGithubStateOf: (title: string) => string;
     detail: {
       title: string;
       empty: string;
@@ -1069,6 +1075,10 @@ const en: Messages = {
     references: 'References',
     referencesEmpty: 'No reference links yet. Attach primary docs, dashboards, or PR URLs to ground this node.',
     openReference: (title) => `Open “${title}” in a new tab`,
+    githubState: { open: 'Open', draft: 'Draft', merged: 'Merged', closed: 'Closed' },
+    githubKind: { pull: 'PR', issue: 'Issue' },
+    refreshGithubState: 'Refresh status from GitHub',
+    refreshGithubStateOf: (title) => `Refresh status for “${title}” from GitHub`,
     detail: {
       title: 'Verification details',
       empty: 'No verification details yet.',
@@ -1723,6 +1733,10 @@ const ja: Messages = {
     references: '出典',
     referencesEmpty: '出典リンクは未登録です。根拠となるドキュメント・ダッシュボード・PR の URL を紐づけられます。',
     openReference: (title) => `「${title}」を新しいタブで開く`,
+    githubState: { open: 'オープン', draft: 'ドラフト', merged: 'マージ済み', closed: 'クローズ済み' },
+    githubKind: { pull: 'PR', issue: 'Issue' },
+    refreshGithubState: 'GitHub から状態を再取得',
+    refreshGithubStateOf: (title) => `「${title}」の状態を GitHub から再取得`,
     detail: {
       title: '検証詳細',
       empty: '検証詳細（クエリ・ログ・画像等）は未登録です。',

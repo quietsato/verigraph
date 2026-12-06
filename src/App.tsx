@@ -26,6 +26,7 @@ import { SearchDialog } from './components/SearchDialog.tsx';
 import { IconButton } from './components/IconButton.tsx';
 import { DagCanvas, type FocusRequest } from './components/DagCanvas.tsx';
 import { FilterBar } from './components/FilterBar.tsx';
+import { GithubLinkStatusProvider } from './components/GithubLinkStatus.tsx';
 import { InspectorPanel, type SidePanelTab } from './components/InspectorPanel.tsx';
 import { usePresets } from './sse/usePresets.ts';
 import { NodeRefProvider } from './components/NodeRefContext.tsx';
@@ -245,6 +246,7 @@ function Workbench() {
     };
   }, [graph, filter, locale]);
   const displayGraph = useMemo(() => localizeGraph(graph, locale), [graph, locale]);
+  const githubNodes = useMemo(() => Object.values(displayGraph.nodes), [displayGraph.nodes]);
   const visibleIds = useMemo(() => new Set(visible.nodes.map((n) => n.id)), [visible]);
   // Hidden nodes in the middle of a chain must not lift their visible descendants to the top row.
   const layoutLinks = useMemo(() => computeTransitiveLayoutEdges(graph, visibleIds), [graph, visibleIds]);
@@ -591,61 +593,63 @@ function Workbench() {
             )}
             {showDock && <PlaybackDock status={status} controls={controls} ready={ready} />}
           </div>
-          <InspectorPanel
-            graph={displayGraph}
-            stats={stats}
-            selectedId={selectedId}
-            visibleIds={visibleIds}
-            onSelect={selectNode}
-            onRenameNode={updateNodeTitle}
-            onResolveHuman={resolveHuman}
-            onRespondHuman={respondHuman}
-            onAddObjective={addObjective}
-            onUpdateObjective={updateObjective}
-            onRequestAgent={requestAgent}
-            onResolveAgent={resolveAgent}
-            onAddMemo={addMemo}
-            onWithdrawMemo={withdrawMemo}
-            presets={{ state: presets, projects: presetProjects, currentProjectId: targetProjectId ?? undefined }}
-            tab={panelTab}
-            onTabChange={setPanelTab}
-            stream={{ events: stream.recentEvents, received, ignored, version: graph.version, lastSeq: stream.lastSeq }}
-            open={compact ? compactView === 'overview' : panels.rightOpen}
-            width={panels.rightWidth}
-            onResize={panels.setRightWidth}
-            onResetWidth={panels.resetRightWidth}
-            onCollapse={collapseRight}
-            dock={compact ? 'right' : panels.dock}
-            onDockChange={panels.setDock}
-            compact={compact}
-            height={panels.panelHeight}
-            onResizeHeight={panels.setPanelHeight}
-            onResetHeight={panels.resetPanelHeight}
-            floatRect={panels.floatRect}
-            onFloatRectChange={panels.setFloatRect}
-            requests={requests}
-            overviewSplitOpen={panels.overviewSplitOpen}
-            onOverviewSplitOpenChange={panels.setOverviewSplitOpen}
-            overviewSplit={panels.overviewSplit}
-            onOverviewSplitChange={panels.setOverviewSplit}
-            onResetOverviewSplit={panels.resetOverviewSplit}
-            detailsSplit={panels.detailsSplit}
-            onDetailsSplitChange={panels.setDetailsSplit}
-            onResetDetailsSplit={panels.resetDetailsSplit}
-            detailsLayout={panels.detailsLayout}
-            onDetailsLayoutChange={panels.setDetailsLayout}
-            detailsTab={panels.detailsTab}
-            onDetailsTabChange={panels.setDetailsTab}
-            {...(investigation?.assignee && targetProjectId && targetInvestigationId
-              ? { agentScreen: { projectId: targetProjectId, investigationId: targetInvestigationId } }
-              : {})}
-            {...(investigation
-              ? {
-                  investigationTitle: content(investigation.title),
-                  ...(workspaces.project ? { projectName: workspaces.project.name } : {}),
-                }
-              : {})}
-          />
+          <GithubLinkStatusProvider nodes={githubNodes}>
+            <InspectorPanel
+              graph={displayGraph}
+              stats={stats}
+              selectedId={selectedId}
+              visibleIds={visibleIds}
+              onSelect={selectNode}
+              onRenameNode={updateNodeTitle}
+              onResolveHuman={resolveHuman}
+              onRespondHuman={respondHuman}
+              onAddObjective={addObjective}
+              onUpdateObjective={updateObjective}
+              onRequestAgent={requestAgent}
+              onResolveAgent={resolveAgent}
+              onAddMemo={addMemo}
+              onWithdrawMemo={withdrawMemo}
+              presets={{ state: presets, projects: presetProjects, currentProjectId: targetProjectId ?? undefined }}
+              tab={panelTab}
+              onTabChange={setPanelTab}
+              stream={{ events: stream.recentEvents, received, ignored, version: graph.version, lastSeq: stream.lastSeq }}
+              open={compact ? compactView === 'overview' : panels.rightOpen}
+              width={panels.rightWidth}
+              onResize={panels.setRightWidth}
+              onResetWidth={panels.resetRightWidth}
+              onCollapse={collapseRight}
+              dock={compact ? 'right' : panels.dock}
+              onDockChange={panels.setDock}
+              compact={compact}
+              height={panels.panelHeight}
+              onResizeHeight={panels.setPanelHeight}
+              onResetHeight={panels.resetPanelHeight}
+              floatRect={panels.floatRect}
+              onFloatRectChange={panels.setFloatRect}
+              requests={requests}
+              overviewSplitOpen={panels.overviewSplitOpen}
+              onOverviewSplitOpenChange={panels.setOverviewSplitOpen}
+              overviewSplit={panels.overviewSplit}
+              onOverviewSplitChange={panels.setOverviewSplit}
+              onResetOverviewSplit={panels.resetOverviewSplit}
+              detailsSplit={panels.detailsSplit}
+              onDetailsSplitChange={panels.setDetailsSplit}
+              onResetDetailsSplit={panels.resetDetailsSplit}
+              detailsLayout={panels.detailsLayout}
+              onDetailsLayoutChange={panels.setDetailsLayout}
+              detailsTab={panels.detailsTab}
+              onDetailsTabChange={panels.setDetailsTab}
+              {...(investigation?.assignee && targetProjectId && targetInvestigationId
+                ? { agentScreen: { projectId: targetProjectId, investigationId: targetInvestigationId } }
+                : {})}
+              {...(investigation
+                ? {
+                    investigationTitle: content(investigation.title),
+                    ...(workspaces.project ? { projectName: workspaces.project.name } : {}),
+                  }
+                : {})}
+            />
+          </GithubLinkStatusProvider>
           </div>
         </main>
       </NodeRefProvider>

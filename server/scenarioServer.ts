@@ -8,6 +8,8 @@ import {
   AGENT_VIEW_PASSWORD_HEADER,
   API_PATHS,
   DEFAULT_PLAYBACK_INTERVAL_MS,
+  GITHUB_LINK_STATUS_PATH,
+  MAX_GITHUB_LINKS_PER_REQUEST,
   HERDR_API_PATH,
   PRESETS_API_PATH,
   PRESET_SUGGESTIONS_API_PATH,
@@ -44,6 +46,7 @@ import type { EventLog } from './eventLog.ts';
 import type { AgentsListener, HerdrWatcher } from './herdrAgents.ts';
 import { createHerdrPoker, type HerdrPokerOptions } from './herdrPoke.ts';
 import { createAgentScreen, type AgentScreenOptions } from './herdrScreen.ts';
+import { createGithubLinkStatus, type GithubLinkStatusOptions } from './githubLinks.ts';
 import type { PresetExtractor } from './presetExtractor.ts';
 import type { WorkspacePersistence } from './persistence.ts';
 import { SSE_HEADERS, type SseBroker, type SseBrokerOptions } from './sseBroker.ts';
@@ -65,6 +68,7 @@ import { WorkspaceRegistry, type InvestigationRuntime } from './workspaceRegistr
  * - `/api/workspaces/events`: workspace meta stream (`WorkspaceSnapshot` frames).
  * - `/api/projects[/:pid[/investigations[/:iid[/events|/graph/*|/scenario/*]]]]`.
  * - `/api/assets`, `/api/assets/:filename`: image upload and download for verification details.
+ * - `/api/github/link-status`: states of github.com pull request and issue links, looked up in one batch.
  * - `/api/claude-code/tool-uses`: Claude Code hook registering which session makes a tool call.
  * - `/mcp`: MCP tools (domain operations, workspace selection and image upload).
  *
@@ -104,6 +108,11 @@ export interface ScenarioServerOptions {
    * Absent: the route answers 404 AGENT_SCREEN_DISABLED.
    */
   agentScreen?: AgentScreenOptions;
+  /**
+   * Looks up GitHub pull request and issue states for links. Absent by
+   * default, so tests never reach GitHub; then the route answers 404.
+   */
+  githubLinks?: GithubLinkStatusOptions;
   /**
    * Creates the extractor that proposes presets with `claude -p`. Absent by
    * default, so tests never run `claude`; then extraction requests get 404.
@@ -416,6 +425,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   const workspaceClients = new Set<ServerResponse>();
   const poker = options.herdrPoke ? createHerdrPoker({ ...options.herdrPoke, registry, log }) : undefined;
   const agentScreen = options.agentScreen ? createAgentScreen(options.agentScreen) : undefined;
+  const githubLinks = options.githubLinks ? createGithubLinkStatus({ log, ...options.githubLinks }) : undefined;
   const autoPoke = poker !== undefined && options.herdrPoke?.autoAfterMs !== undefined;
   const herdr = options.watchHerdr?.(
     (agents) => {
@@ -889,12 +899,29 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     }
   };
 
+  const handleGithubLinkStatus = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    if (req.method !== 'POST') return methodNotAllowed(res, req, ['POST']);
+    if (!githubLinks) return sendApiError(res, 404, 'GITHUB_LINKS_DISABLED', 'GitHub link states are not enabled on this server');
+    try {
+      const body = await readJsonObject(req, 256 * 1024);
+      const urls = body.urls;
+      if (!Array.isArray(urls) || urls.length > MAX_GITHUB_LINKS_PER_REQUEST || !urls.every((u) => typeof u === 'string')) {
+        return sendApiError(res, 400, 'INVALID_INPUT', `body.urls must be at most ${MAX_GITHUB_LINKS_PER_REQUEST} strings`);
+      }
+      sendJson(res, 200, { states: await githubLinks.lookup(urls, { refresh: body.refresh === true }) });
+    } catch (error) {
+      if (error instanceof HttpError) return sendApiError(res, error.status, 'INVALID_INPUT', error.message);
+      throw error;
+    }
+  };
+
   const route = (pathname: string): ((req: IncomingMessage, res: ServerResponse) => Promise<void> | void) | null => {
     if (pathname === MCP_PATH) return mcp;
     if (pathname === SERVER_INFO_PATH) return handleServerInfo;
     if (pathname === SEARCH_API_PATH) return handleSearch;
     if (pathname === CLAUDE_TOOL_USE_PATH) return handleClaudeToolUse;
     if (pathname === HERDR_API_PATH) return handleHerdr;
+    if (pathname === GITHUB_LINK_STATUS_PATH) return handleGithubLinkStatus;
     if (pathname === PRESETS_API_PATH) return (req, res) => handlePresets(req, res, undefined);
     const preset = PRESET_PATH.exec(pathname);
     if (preset) return (req, res) => handlePresets(req, res, preset[1]!);

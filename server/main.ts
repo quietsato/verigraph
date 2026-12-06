@@ -7,7 +7,7 @@ import { FileAssetStore } from './assetStore.ts';
 import { FileEventLog } from './eventLog.ts';
 import { FileWorkspacePersistence, resolveDataDir } from './persistence.ts';
 import { createHerdrWatcher, listHerdrTargets } from './herdrAgents.ts';
-import { allowedHostNames, isAllowedHost } from './http.ts';
+import { allowedHostNames, isAllowedHost, isLocalHostname } from './http.ts';
 import { createPresetExtractor } from './presetExtractor.ts';
 import { createScenarioServer } from './scenarioServer.ts';
 
@@ -96,6 +96,7 @@ function serveUi(req: http.IncomingMessage, res: http.ServerResponse): void {
 }
 
 const host = process.env.VERIGRAPH_HOST?.trim() || '127.0.0.1';
+const loopbackOnly = isLocalHostname(host.includes(':') ? `[${host}]` : host);
 // Any other Host is DNS rebinding.
 const allowedHosts = allowedHostNames();
 
@@ -114,6 +115,8 @@ const runtime = createScenarioServer({
   // Without claude installed extraction stops after its first try.
   extractPresets: (registry) => createPresetExtractor({ registry, log, intervalHours: presetExtractHours() }),
   allowedHosts,
+  // The lookup runs with this machine's GitHub token, so only a server that only this machine can reach offers it. Without a token or gh, links simply show no state.
+  ...(loopbackOnly ? { githubLinks: {} } : {}),
   ...(agentViewPassword ? { agentScreen: { password: agentViewPassword } } : {}),
   // Only a page on this machine may type into an agent's terminal, whatever address the server listens on.
   herdrPoke: autoPokeMinutes > 0 ? { autoAfterMs: autoPokeMinutes * 60_000 } : {},
