@@ -44,6 +44,7 @@ import { AwaitingCount, WaitPill, useMinuteClock } from './WaitPill.tsx';
 import { InlineRenameForm } from './InlineRenameForm.tsx';
 import { PanelResizeHandle } from './PanelResizeHandle.tsx';
 import type { WorkspacesResult } from '../sse/useWorkspaces.ts';
+import { InvestigationSelectionProvider, SelectionBar, selectionKey, useInvestigationSelection, WithoutInvestigationSelection } from './InvestigationSelection.tsx';
 import { InvestigationStatusIcon } from './InvestigationStatusIcon.tsx';
 import { Inbox, useInvestigationHandlers } from './Inbox.tsx';
 import { InlineForm } from './InlineForm.tsx';
@@ -231,6 +232,7 @@ export function WorkspaceSidebar({
     />
   );
 
+  const treeRef = useRef<HTMLDivElement>(null);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
   const [creatingProject, setCreatingProject] = useState(false);
   const [addingTo, setAddingTo] = useState<string | null>(null);
@@ -299,6 +301,7 @@ export function WorkspaceSidebar({
       inert={!open}
     >
       <div className="ws-sidebar-inner">
+        <InvestigationSelectionProvider treeRef={treeRef}>
         <div className="ws-sidebar-header">
           <h2 className="ws-sidebar-title">{groupByProject ? t.workspace.projects : t.workspace.investigations}</h2>
           <IconButton
@@ -347,15 +350,17 @@ export function WorkspaceSidebar({
           </p>
         )}
 
-        <div className="ws-tree">
+        <div className="ws-tree" ref={treeRef}>
           {snapshot && (
-            <Inbox
-              projects={rawProjects}
-              pinnedKeys={pinnedKeys}
-              currentProjectId={project?.id ?? null}
-              currentInvestigationId={investigation?.id ?? null}
-              handlersFor={handlersFor}
-            />
+            <WithoutInvestigationSelection>
+              <Inbox
+                projects={rawProjects}
+                pinnedKeys={pinnedKeys}
+                currentProjectId={project?.id ?? null}
+                currentInvestigationId={investigation?.id ?? null}
+                handlersFor={handlersFor}
+              />
+            </WithoutInvestigationSelection>
           )}
           {!snapshot ? (
             <p className="ws-empty">{state === 'error' ? t.workspace.unavailable : t.workspace.loading}</p>
@@ -389,6 +394,8 @@ export function WorkspaceSidebar({
             </>
           )}
         </div>
+        <SelectionBar actions={actions} />
+        </InvestigationSelectionProvider>
       </div>
       {open && <PanelResizeHandle side="left" width={width} onResize={onResize} onReset={onResetWidth} />}
     </aside>
@@ -656,6 +663,9 @@ function InvestigationNode({
 }) {
   const { t, locale } = useI18n();
   const row = useInvestigationRow(investigation, title, handlers);
+  const selection = useInvestigationSelection();
+  const key = selectionKey(investigation.projectId, investigation.id);
+  const selected = selection?.keys.has(key) ?? false;
   const sessions = investigation.activeSessions.length;
   const awaiting = investigation.awaitingHumanCount ?? 0;
   const now = useMinuteClock();
@@ -685,13 +695,19 @@ function InvestigationNode({
   if (row.form) return <li className={`ws-tree-inv is-renaming ${current ? 'is-current' : ''}`}>{row.form}</li>;
 
   return (
-    <li className={`ws-tree-inv ${current ? 'is-current' : ''}`} onContextMenu={row.onContextMenu}>
+    <li className={`ws-tree-inv ${current ? 'is-current' : ''}${selected ? ' is-selected' : ''}`} data-inv-key={selection ? key : undefined} onContextMenu={row.onContextMenu}>
       <button
         type="button"
         className="ws-tree-inv-btn"
         aria-current={current ? 'true' : undefined}
+        aria-pressed={selection && selection.keys.size > 0 ? selected : undefined}
         title={tooltip}
-        onClick={handlers.onSelect}
+        onKeyDown={(e) => selection?.handleKey(key, e)}
+        onClick={(e) => {
+          if (selection?.handleClick(key, e)) return;
+          selection?.clear();
+          handlers.onSelect();
+        }}
         onDoubleClick={row.startRename}
       >
         <InvestigationStatusIcon status={status} />
