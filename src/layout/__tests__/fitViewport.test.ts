@@ -102,4 +102,30 @@ describe('computeFitViewport', () => {
     expect(v.x).toBeCloseTo(0);
     expect(v.y).toBeCloseTo(0);
   });
+
+  it("'all' held up by minZoom pins the overflowing graph to its start", () => {
+    const wide = { minX: 44, minY: 44, maxX: 8044, maxY: 1044 };
+    const v = computeFitViewport(wide, container, 'all', { minZoom: 0.6 });
+    expect(v.zoom).toBe(0.6);
+    const box = screenBox(wide, v);
+    expect(box.left).toBeCloseTo(FIT_INSETS.left);
+    expect((box.top + box.bottom) / 2).toBeCloseTo(FIT_INSETS.top + availH / 2);
+  });
+
+  it('an overflowing axis centers on the anchor but never past the graph edges', () => {
+    // A TB graph wider than the canvas whose top row sits in the middle of its width.
+    const tall = { minX: 0, minY: 0, maxX: 4000, maxY: 3000 };
+    const roots = { minX: 1800, minY: 0, maxX: 2200, maxY: 100 };
+    const v = computeFitViewport(tall, container, 'all', { minZoom: 0.6, anchor: roots });
+    const top = screenBox(roots, v);
+    expect((top.left + top.right) / 2).toBeCloseTo(FIT_INSETS.left + availW / 2);
+    expect(screenBox(tall, v).top).toBeCloseTo(FIT_INSETS.top);
+    // An anchor at the far edge stops where the graph's own edge meets the inset.
+    const edge = computeFitViewport(tall, container, 'all', { minZoom: 0.6, anchor: { minX: 3900, minY: 0, maxX: 4000, maxY: 100 } });
+    expect(screenBox(tall, edge).right).toBeCloseTo(FIT_INSETS.left + availW);
+    // An anchor wider than the room shows from its own start.
+    const wideRoots = { minX: 1000, minY: 0, maxX: 3000, maxY: 100 };
+    const wide = computeFitViewport(tall, container, 'all', { minZoom: 0.6, anchor: wideRoots });
+    expect(screenBox(wideRoots, wide).left).toBeCloseTo(FIT_INSETS.left);
+  });
 });

@@ -132,3 +132,25 @@
   color: var(--text-0);
   background: var(--bg-hover);
 }
+
+/* The canvas overflow menu marks the views that are on with a trailing check. */
+.canvas-more-check {
+  margin-left: auto;
+  color: var(--sig-sky-text);
+}
+
+/* A small dot on ⋯ says a view inside it is on, so a held-back stream is never a surprise. */
+.canvas-more-btn {
+  position: relative;
+}
+
+.canvas-more-btn.has-on::after {
+  content: '';
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--sig-sky);
+}
