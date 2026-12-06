@@ -341,6 +341,7 @@ export interface Messages {
     events: (n: number) => string;
     /** `n` is the number of memos waiting for an agent. */
     memos: (n: number) => string;
+    screen: string;
   };
   inspector: {
     panel: string;
@@ -547,6 +548,23 @@ export interface Messages {
     extractPromptHelper: string;
     extractPromptSave: string;
     extractPromptFailed: string;
+  };
+  agentScreen: {
+    title: string;
+    textLabel: string;
+    /** Shown beside the pane id: the panel never types into the terminal. */
+    readOnly: string;
+    loading: string;
+    needPassword: string;
+    wrongPassword: string;
+    passwordLabel: string;
+    submit: string;
+    /** The server was started without `VERIGRAPH_AGENT_VIEW_PASSWORD`. */
+    disabled: string;
+    /** The assignee is not running in herdr, or the investigation lost its assignee. */
+    noAgent: string;
+    locked: (seconds: number) => string;
+    failed: (message: string) => string;
   };
   memo: {
     sectionTitle: string;
@@ -961,6 +979,7 @@ const en: Messages = {
     details: 'Inspector',
     events: (n) => `Events (${n})`,
     memos: (n) => (n > 0 ? `Memos (${n})` : 'Memos'),
+    screen: 'Terminal',
   },
   inspector: {
     panel: 'Details panel',
@@ -1180,6 +1199,20 @@ const en: Messages = {
     extractPromptHelper: 'Saved for this project and appended to the built-in instructions sent to Claude. Leave empty to use only the built-in instructions.',
     extractPromptSave: 'Save',
     extractPromptFailed: 'Failed to save instructions. Please try again.',
+  },
+  agentScreen: {
+    title: 'Agent terminal',
+    textLabel: 'Assigned agent terminal output',
+    readOnly: 'Read only',
+    loading: 'Loading terminal…',
+    needPassword: 'To view the terminal, enter the password set at server startup.',
+    wrongPassword: 'Incorrect password.',
+    passwordLabel: 'Password',
+    submit: 'View terminal',
+    disabled: 'Terminal viewing is disabled. To enable it, set a password in VERIGRAPH_AGENT_VIEW_PASSWORD when starting the server.',
+    noAgent: 'The assigned agent is not running in herdr.',
+    locked: (seconds) => `Too many incorrect attempts. Try again in ${seconds}s.`,
+    failed: (message) => `Could not load terminal: ${message}`,
   },
   memo: {
     sectionTitle: 'Memos',
@@ -1571,6 +1604,7 @@ const ja: Messages = {
     details: 'インスペクタ',
     events: (n) => `イベント (${n})`,
     memos: (n) => (n > 0 ? `メモ (${n})` : 'メモ'),
+    screen: 'ターミナル',
   },
   inspector: {
     panel: '詳細パネル',
@@ -1790,6 +1824,20 @@ const ja: Messages = {
     extractPromptHelper: 'このプロジェクト用に保存され、組み込みの指示の後ろに追加して Claude に渡します。空にすると組み込みの指示だけで探します。',
     extractPromptSave: '保存',
     extractPromptFailed: '指示を保存できませんでした。もう一度お試しください。',
+  },
+  agentScreen: {
+    title: 'エージェントのターミナル',
+    textLabel: '担当エージェントのターミナル出力',
+    readOnly: '閲覧専用',
+    loading: 'ターミナルを読み込んでいます…',
+    needPassword: 'ターミナルを表示するには、サーバー起動時に設定したパスワードを入力してください。',
+    wrongPassword: 'パスワードが違います。',
+    passwordLabel: 'パスワード',
+    submit: 'ターミナルを表示',
+    disabled: 'ターミナル表示は無効になっています。有効にするには、環境変数 VERIGRAPH_AGENT_VIEW_PASSWORD にパスワードを設定してサーバーを起動してください。',
+    noAgent: '担当エージェントは herdr で動いていません。',
+    locked: (seconds) => `パスワードの試行回数が上限に達しました。${seconds} 秒後にもう一度お試しください。`,
+    failed: (message) => `ターミナルを読み込めませんでした: ${message}`,
   },
   memo: {
     sectionTitle: 'メモ',
