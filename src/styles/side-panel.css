@@ -163,6 +163,16 @@ body.is-moving-panel * {
   margin-right: 4px;
 }
 
+.panel-popout-btn {
+  flex: none;
+  margin: 0 4px;
+}
+
+/* Last in the row once the dock menu and close button step aside. */
+.side-panel.is-popout .panel-popout-btn {
+  margin-right: 8px;
+}
+
 .panel-overview-split-btn {
   flex: none;
   margin: 0 4px;
@@ -448,4 +458,15 @@ body.is-moving-panel * {
   .panel-collapse-btn {
     display: none;
   }
+}
+
+/* In its own window the panel fills the window, whatever dock it returns to. */
+.side-panel.is-popout {
+  position: fixed;
+  inset: 0;
+  width: auto;
+  height: auto;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
