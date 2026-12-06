@@ -14,7 +14,7 @@ declare global {
  * Readable sheets are inlined, which covers Vite's dev `<style>` tags and
  * the built `<link>`; a sheet that blocks reading its rules is linked instead.
  */
-function copyStyles(target: Document): void {
+export function copyStyles(target: Document): void {
   for (const sheet of document.styleSheets) {
     try {
       const style = target.createElement('style');

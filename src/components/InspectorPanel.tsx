@@ -27,6 +27,8 @@ import {
   RefreshCw,
   Target,
   X,
+  ExternalLink,
+  SquareArrowDownLeft,
 } from 'lucide-react';
 import {
   HYPOTHESIS_STATUSES,
@@ -193,6 +195,8 @@ interface InspectorPanelProps {
   requests?: readonly RequestRecord[] | null;
   /** The investigation whose assignee's terminal the screen tab reads; absent hides the tab. */
   agentScreen?: { projectId: string; investigationId: string };
+  /** Moving the panel to its own window and back; omit to hide the button. */
+  popout?: { active: boolean; onToggle: () => void };
 }
 
 /** The right side panel: node details, plus the event stream as a second tab. */
@@ -245,6 +249,7 @@ export function InspectorPanel({
   projectName,
   requests = null,
   agentScreen,
+  popout,
 }: InspectorPanelProps) {
   const { t } = useI18n();
   const { jumpTo } = useNodeRefs();
@@ -287,7 +292,8 @@ export function InspectorPanel({
             : t.presets.tab(activePresetCount(presets?.state.presets ?? null, presets?.currentProjectId));
   const tabId = (which: SidePanelTab) => `side-panel-tab-${which}`;
   const panelId = (which: SidePanelTab) => `side-panel-${which}`;
-  const floating = dock === 'float';
+  const poppedOut = popout?.active ?? false;
+  const floating = dock === 'float' && !poppedOut;
   const { asideRef, moveProps, resizeProps } = useFloatingPanel(floatRect, onFloatRectChange);
   const [asideEl, setAsideEl] = useState<HTMLElement | null>(null);
   const [detailsPaneEl, setDetailsPaneEl] = useState<HTMLElement | null>(null);
@@ -320,7 +326,7 @@ export function InspectorPanel({
     <aside
       ref={setAsideNode}
       id="side-panel"
-      className={`side-panel dock-${dock}`}
+      className={`side-panel dock-${dock}${poppedOut ? ' is-popout' : ''}`}
       aria-label={t.inspector.panel}
       hidden={!open}
       style={
@@ -335,8 +341,8 @@ export function InspectorPanel({
         } as CSSProperties
       }
     >
-      {dock === 'right' && <PanelResizeHandle width={width} onResize={onResize} onReset={onResetWidth} />}
-      {(dock === 'top' || dock === 'bottom') && (
+      {dock === 'right' && !poppedOut && <PanelResizeHandle width={width} onResize={onResize} onReset={onResetWidth} />}
+      {(dock === 'top' || dock === 'bottom') && !poppedOut && (
         <PanelResizeHandle side={dock} width={height} onResize={onResizeHeight} onReset={onResetHeight} />
       )}
       {floating &&
@@ -418,18 +424,34 @@ export function InspectorPanel({
             })}
           </div>
         )}
-        <DockMenu dock={dock} onDockChange={onDockChange} />
-        <button
-          type="button"
-          className="panel-collapse-btn"
-          aria-label={t.layout.closeRightPanel}
-          title={t.layout.closeRightPanel}
-          aria-controls="side-panel"
-          aria-expanded={open}
-          onClick={onCollapse}
-        >
-          <CollapseIcon strokeWidth={2} />
-        </button>
+        {popout && (
+          <button
+            type="button"
+            className="panel-dock-btn panel-popout-btn"
+            aria-label={poppedOut ? t.layout.popIn : t.layout.popOut}
+            title={poppedOut ? t.layout.popIn : t.layout.popOut}
+            onClick={popout.onToggle}
+          >
+            {poppedOut ? <SquareArrowDownLeft strokeWidth={2} /> : <ExternalLink strokeWidth={2} />}
+          </button>
+        )}
+        {/* In its own window the window's close button closes the panel, and the toggle above brings it back. */}
+        {!poppedOut && (
+          <>
+            <DockMenu dock={dock} onDockChange={onDockChange} />
+            <button
+              type="button"
+              className="panel-collapse-btn"
+              aria-label={t.layout.closeRightPanel}
+              title={t.layout.closeRightPanel}
+              aria-controls="side-panel"
+              aria-expanded={open}
+              onClick={onCollapse}
+            >
+              <CollapseIcon strokeWidth={2} />
+            </button>
+          </>
+        )}
       </div>
 
       {activeTab === 'presets' && presets ? (

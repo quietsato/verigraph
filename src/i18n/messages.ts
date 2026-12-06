@@ -169,6 +169,8 @@ export interface Messages {
     resizeOverviewSplit: string;
     resizePanelHeight: string;
     panelDock: string;
+    popOut: string;
+    popIn: string;
     dock: Record<'right' | 'bottom' | 'top' | 'float', string>;
     overviewSplit: string;
     /** Why the overview split toggle is disabled. */
@@ -926,6 +928,8 @@ const en: Messages = {
     resizeOverviewSplit: 'Drag to resize the overview pane (double-click to reset)',
     resizePanelHeight: 'Drag to resize the panel height (double-click to reset)',
     panelDock: 'Panel position',
+    popOut: 'Open in a separate window',
+    popIn: 'Return to the main window',
     dock: { right: 'Dock to right', bottom: 'Dock to bottom', top: 'Dock to top', float: 'Float panel' },
     overviewSplit: 'Keep overview alongside node details',
     overviewSplitTooNarrow: 'Show overview alongside details (widen the panel or dock top/bottom)',
@@ -1658,6 +1662,8 @@ const ja: Messages = {
     resizeOverviewSplit: '概要ペインの幅をドラッグで調整（ダブルクリックで初期幅）',
     resizePanelHeight: 'パネルの高さをドラッグで調整（ダブルクリックで初期の高さ）',
     panelDock: 'パネルの位置',
+    popOut: '別ウィンドウで開く',
+    popIn: '元のウィンドウに戻す',
     dock: { right: '右にドッキング', bottom: '下にドッキング', top: '上にドッキング', float: 'フローティング表示' },
     overviewSplit: '概要とノード詳細を並べて表示',
     overviewSplitTooNarrow: '概要との並置表示はパネルの幅を広げるか上下ドッキングで使えます',

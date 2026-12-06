@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import type { ReactNode } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
 import { FolderTree, GitFork, LayoutList, Network, PanelLeftClose, PictureInPicture2, PanelLeftOpen, PanelRightClose, PanelRightOpen, Settings } from 'lucide-react';
 import { SCENARIO_INCIDENT } from './agent/scenarioRunner.ts';
@@ -51,6 +53,7 @@ import { COMPACT_QUERY, useMediaQuery } from './layout/compact.ts';
 import { PipHud } from './pip/PipHud.tsx';
 import { ToastHost } from './components/CopyIdsMenu.tsx';
 import { usePipWindow } from './pip/usePipWindow.ts';
+import { usePopoutWindow } from './pip/usePopoutWindow.ts';
 import {
   applyFontFamily,
   applyFontScale,
@@ -258,6 +261,11 @@ function Workbench() {
   const layoutLinks = useMemo(() => computeTransitiveLayoutEdges(graph, visibleIds), [graph, visibleIds]);
   const nodeCount = Object.keys(graph.nodes).length;
   const pip = usePipWindow();
+  const popout = usePopoutWindow();
+  // A narrow screen has no room to show both, and its panel is not portaled.
+  useEffect(() => {
+    if (compact) popout.close();
+  }, [compact, popout]);
 
   // ── Auto-follow of the latest updated node ──
   const [followLatest, setFollowLatestState] = useState<boolean>(() => loadFollowLatest());
@@ -634,6 +642,7 @@ function Workbench() {
             {showDock && <PlaybackDock status={status} controls={controls} ready={ready} />}
           </div>
           <GithubLinkStatusProvider nodes={githubNodes}>
+            <PanelHost popout={compact ? null : popout.popout}>
             <InspectorPanel
               graph={displayGraph}
               copyScope={streamTarget}
@@ -654,7 +663,7 @@ function Workbench() {
               tab={panelTab}
               onTabChange={setPanelTab}
               stream={{ events: stream.recentEvents, received, ignored, version: graph.version, lastSeq: stream.lastSeq }}
-              open={compact ? compactView === 'overview' : panels.rightOpen}
+              open={compact ? compactView === 'overview' : panels.rightOpen || popout.popout !== null}
               width={panels.rightWidth}
               onResize={panels.setRightWidth}
               onResetWidth={panels.resetRightWidth}
@@ -689,7 +698,17 @@ function Workbench() {
                     ...(workspaces.project ? { projectName: workspaces.project.name } : {}),
                   }
                 : {})}
+              {...(compact
+                ? {}
+                : {
+                    popout: {
+                      active: popout.popout !== null,
+                      onToggle: () =>
+                        popout.popout ? popout.close() : popout.open(panels.floatRect.width, panels.floatRect.height),
+                    },
+                  })}
             />
+            </PanelHost>
           </GithubLinkStatusProvider>
           </div>
         </main>
@@ -779,5 +798,17 @@ function Workbench() {
       )}
       <ToastHost />
     </div>
+  );
+}
+
+/** Portals the panel into its own window while one is open; toasts raised there show there too. */
+function PanelHost({ popout, children }: { popout: Window | null; children: ReactNode }) {
+  if (!popout) return <>{children}</>;
+  return createPortal(
+    <>
+      {children}
+      <ToastHost />
+    </>,
+    popout.document.body,
   );
 }
