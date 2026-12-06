@@ -713,16 +713,6 @@ export class WorkspaceRegistry {
   }
 
   /**
-   * Active sessions other than `currentSessionId`. A non-empty result means
-   * someone else is working on the investigation, so destructive actions
-   * such as a reset should be confirmed first.
-   */
-  hasOtherActiveSessions(runtime: InvestigationRuntime, currentSessionId?: string): SessionPresence[] {
-    const current = currentSessionId?.trim();
-    return this.getActiveSessions(runtime).filter((s) => s.sessionId !== current);
-  }
-
-  /**
    * herdr agents whose turn it is on the investigation, one per conversation,
    * with the latest time the turn went to each and when it last called
    * Verigraph. Answered requests go back to the agent that asked; requests

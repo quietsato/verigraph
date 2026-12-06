@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { ScenarioController } from '../src/agent/scenarioRunner.ts';
-import type { MutationOptions } from '../src/domain/graphStore.ts';
 import type { ActorMeta, HerdrSettings, HerdrTarget, WorkspaceSnapshot } from '../src/domain/workspace.ts';
 import { PRESETS_GUIDANCE } from '../src/domain/presets.ts';
 import {
@@ -428,12 +427,6 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
       pause(runtime);
       runtime.scenarioController?.setClock(new Date().toISOString());
     },
-    resetGraph: (mutation: MutationOptions = {}) => {
-      pause(runtime);
-      if (runtime.scenarioController) runtime.scenarioController.reset();
-      else runtime.store.reset(undefined, mutation);
-    },
-    otherActiveSessions: () => registry.hasOtherActiveSessions(runtime, actor?.sessionId),
     recordActivity: () => registry.recordSessionActivity(runtime, actor),
     assertWaitable: (nodeId, target) =>
       registry.assertWaitable({ projectId: runtime.meta.projectId, investigationId: runtime.meta.id, nodeId }, target),
