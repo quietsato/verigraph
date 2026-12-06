@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { I18nProvider } from '../../i18n/I18nContext.tsx';
-import { CopyIdsMenuItems, idsForChat, type IdTarget } from '../CopyIdsMenu.tsx';
+import { CopyIdsMenuItems, idsForChat, openMenuAt, type IdTarget } from '../CopyIdsMenu.tsx';
 
 function items(target: IdTarget) {
   const html = renderToStaticMarkup(
@@ -41,5 +41,20 @@ describe('CopyIdsMenuItems', () => {
       ['ID をコピー', 'projectId: demo, investigationId: inc-4127, nodeId: H3'],
       ['ノード ID をコピー', 'H3'],
     ]);
+  });
+});
+
+describe('openMenuAt', () => {
+  it('keeps the menu inside the viewport of the window it is in, not the main one', () => {
+    const style: Record<string, string> = {};
+    const menu = {
+      style,
+      showPopover: () => {},
+      getBoundingClientRect: () => ({ right: 380, bottom: 290, width: 100, height: 50 }),
+      ownerDocument: { defaultView: { innerWidth: 300, innerHeight: 250 } },
+    } as unknown as HTMLElement;
+    openMenuAt(menu, 280, 240);
+    expect(style.left).toBe('192px');
+    expect(style.top).toBe('190px');
   });
 });

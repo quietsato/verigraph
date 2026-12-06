@@ -20,8 +20,10 @@ export function openMenuAt(menu: HTMLElement, x: number, y: number) {
   menu.style.top = `${y}px`;
   menu.showPopover();
   const rect = menu.getBoundingClientRect();
-  if (rect.right > window.innerWidth - 8) menu.style.left = `${Math.max(8, window.innerWidth - rect.width - 8)}px`;
-  if (rect.bottom > window.innerHeight - 8) menu.style.top = `${Math.max(8, y - rect.height)}px`;
+  // Measure the viewport of the window the menu is in, which may be the panel's own window.
+  const { innerWidth, innerHeight } = menu.ownerDocument.defaultView ?? window;
+  if (rect.right > innerWidth - 8) menu.style.left = `${Math.max(8, innerWidth - rect.width - 8)}px`;
+  if (rect.bottom > innerHeight - 8) menu.style.top = `${Math.max(8, y - rect.height)}px`;
 }
 
 const TOAST_EVENT = 'verigraph:toast';

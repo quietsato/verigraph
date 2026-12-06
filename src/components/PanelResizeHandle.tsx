@@ -38,8 +38,8 @@ export function PanelResizeHandle({ side = 'right', width, onResize, onReset }: 
 
   const stacked = side === 'top' || side === 'bottom';
   const minWidth = side === 'left' ? MIN_LEFT_WIDTH : stacked ? MIN_PANEL_HEIGHT : MIN_RIGHT_WIDTH;
-  const maxWidth = () =>
-    side === 'left' ? maxLeftWidth(window.innerWidth) : stacked ? maxPanelHeight(window.innerHeight) : maxRightWidth(window.innerWidth);
+  const maxWidth = (win: Window) =>
+    side === 'left' ? maxLeftWidth(win.innerWidth) : stacked ? maxPanelHeight(win.innerHeight) : maxRightWidth(win.innerWidth);
   const label = side === 'left' ? t.layout.resizeLeftSidebar : stacked ? t.layout.resizePanelHeight : t.layout.resizeRightPanel;
   // Moving the pointer toward the canvas grows the panel.
   const sign = side === 'left' || side === 'top' ? 1 : -1;
@@ -50,7 +50,7 @@ export function PanelResizeHandle({ side = 'right', width, onResize, onReset }: 
     if (!current || current.pointerId !== e.pointerId) return;
     drag.current = null;
     setDragging(false);
-    document.body.classList.remove(DRAGGING_CLASS, ROWS_CLASS);
+    e.currentTarget.ownerDocument.body.classList.remove(DRAGGING_CLASS, ROWS_CLASS);
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
     onResize(current.last, true);
   };
@@ -61,8 +61,10 @@ export function PanelResizeHandle({ side = 'right', width, onResize, onReset }: 
     e.currentTarget.setPointerCapture(e.pointerId);
     drag.current = { pointerId: e.pointerId, startX: pos(e), startWidth: width, last: width };
     setDragging(true);
-    document.body.classList.add(DRAGGING_CLASS);
-    if (stacked) document.body.classList.add(ROWS_CLASS);
+    // The panel may sit in its own window, so mark the body of the document the handle is in.
+    const { body } = e.currentTarget.ownerDocument;
+    body.classList.add(DRAGGING_CLASS);
+    if (stacked) body.classList.add(ROWS_CLASS);
   };
 
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
@@ -79,13 +81,13 @@ export function PanelResizeHandle({ side = 'right', width, onResize, onReset }: 
     if (e.key === growKey) next = width + RIGHT_WIDTH_STEP;
     else if (e.key === shrinkKey) next = width - RIGHT_WIDTH_STEP;
     else if (e.key === 'Home') next = minWidth;
-    else if (e.key === 'End') next = maxWidth();
+    else if (e.key === 'End') next = maxWidth(e.currentTarget.ownerDocument.defaultView ?? window);
     if (next === null) return;
     e.preventDefault();
     onResize(next, true);
   };
 
-  const resolvedMax = typeof window === 'undefined' ? Number.POSITIVE_INFINITY : maxWidth();
+  const resolvedMax = typeof window === 'undefined' ? Number.POSITIVE_INFINITY : maxWidth(window);
   return (
     <div
       className={`panel-resize-handle side-${side} ${dragging ? 'is-dragging' : ''}`}
@@ -133,12 +135,12 @@ function ColumnSplitHandle({
   label,
   clamp,
 }: InternalSplitHandleProps) {
-  const drag = useRef<{ pointerId: number; last: number } | null>(null);
+  const drag = useRef<{ pointerId: number; last: number; body: HTMLElement } | null>(null);
   const [dragging, setDragging] = useState(false);
 
   useEffect(
     () => () => {
-      if (drag.current) document.body.classList.remove(DRAGGING_CLASS);
+      drag.current?.body.classList.remove(DRAGGING_CLASS);
     },
     [],
   );
@@ -154,7 +156,7 @@ function ColumnSplitHandle({
     if (!current || current.pointerId !== e.pointerId) return;
     drag.current = null;
     setDragging(false);
-    document.body.classList.remove(DRAGGING_CLASS);
+    current.body.classList.remove(DRAGGING_CLASS);
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
     onResize(current.last, true);
   };
@@ -163,9 +165,11 @@ function ColumnSplitHandle({
     if (e.button !== 0) return;
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
-    drag.current = { pointerId: e.pointerId, last: split };
+    // The details may sit in the panel's own window, so mark the body of the document the handle is in.
+    const { body } = e.currentTarget.ownerDocument;
+    drag.current = { pointerId: e.pointerId, last: split, body };
     setDragging(true);
-    document.body.classList.add(DRAGGING_CLASS);
+    body.classList.add(DRAGGING_CLASS);
   };
 
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
