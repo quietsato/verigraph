@@ -1,8 +1,9 @@
 import { useEffect, useId, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { FileText, Search, StickyNote } from 'lucide-react';
-import { parseSearchQuery, searchMatchRanges, type SearchHit, type SearchResult } from '../graph/search.ts';
+import { FileText, Regex, Search, SpellCheck, StickyNote } from 'lucide-react';
+import { compileSearchRegex, SearchQueryError, type MatchRange, type SearchHit, type SearchMode, type SearchResult } from '../graph/search.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
+import { loadSearchMode, saveSearchMode } from '../layout/panelPrefs.ts';
 import { requestJson } from '../sse/http.ts';
 import { SEARCH_API_PATH } from '../sse/protocol.ts';
 import type { WorkspaceTarget } from '../sse/workspaceTarget.ts';
@@ -12,13 +13,15 @@ import { KIND_META } from './presentation.ts';
 
 const DEBOUNCE_MS = 150;
 
+const errorCode = (e: unknown): string | undefined => (e as { code?: unknown } | null)?.code as string | undefined;
+
 type Row = { target: WorkspaceTarget; hit: SearchHit };
 
-/** `text` with every query term wrapped in `<mark>`. */
-function Highlighted({ text, terms }: { text: string; terms: readonly string[] }) {
+/** `text` with every range the server marked wrapped in `<mark>`. */
+function Highlighted({ text, marks = [] }: { text: string; marks?: readonly MatchRange[] }) {
   const parts = [];
   let from = 0;
-  for (const [start, end] of searchMatchRanges(text, terms)) {
+  for (const [start, end] of marks) {
     if (start > from) parts.push(text.slice(from, start));
     parts.push(<mark key={start}>{text.slice(start, end)}</mark>);
     from = end;
@@ -70,9 +73,26 @@ function SearchPanel({ onClose, onOpen }: { onClose: () => void; onOpen: (target
   const [result, setResult] = useState<SearchResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [active, setActive] = useState(0);
+  const [mode, setMode] = useState<SearchMode>(loadSearchMode);
   const listId = useId();
-  const terms = parseSearchQuery(query);
   const trimmed = query.trim();
+  // A pattern that does not compile is caught here, before it reaches the server.
+  let patternError: string | null = null;
+  if (mode === 'regex' && trimmed) {
+    try {
+      compileSearchRegex(trimmed);
+    } catch (e) {
+      if (!(e instanceof SearchQueryError)) throw e;
+      patternError = t.search.invalidPattern(e.reason);
+    }
+  }
+
+  /** Turns `next` on, or back to exact matching when it is already on. */
+  const toggleMode = (next: SearchMode) => {
+    const chosen = mode === next ? 'exact' : next;
+    setMode(chosen);
+    saveSearchMode(chosen);
+  };
 
   // Hand focus back to whatever had it when the dialog closes.
   useEffect(() => {
@@ -81,28 +101,31 @@ function SearchPanel({ onClose, onOpen }: { onClose: () => void; onOpen: (target
   }, []);
 
   useEffect(() => {
-    if (!trimmed) {
+    if (!trimmed || patternError) {
       setResult(null);
       setError(null);
       return;
     }
     const abort = new AbortController();
     const timer = setTimeout(() => {
-      requestJson<SearchResult>(`${SEARCH_API_PATH}?q=${encodeURIComponent(trimmed)}`, { signal: abort.signal })
+      const params = new URLSearchParams({ q: trimmed, ...(mode === 'exact' ? {} : { mode }) });
+      requestJson<SearchResult>(`${SEARCH_API_PATH}?${params}`, { signal: abort.signal })
         .then((next) => {
           setResult(next);
           setError(null);
           setActive(0);
         })
         .catch((e: unknown) => {
-          if (!abort.signal.aborted) setError(e instanceof Error ? e.message : String(e));
+          if (abort.signal.aborted) return;
+          setResult(null);
+          setError(errorCode(e) === 'TIMEOUT' ? t.search.patternTimeout : e instanceof Error ? e.message : String(e));
         });
     }, DEBOUNCE_MS);
     return () => {
       clearTimeout(timer);
       abort.abort();
     };
-  }, [trimmed]);
+  }, [trimmed, mode, patternError !== null]);
 
   const rows: Row[] = (result?.investigations ?? []).flatMap((inv) =>
     inv.hits.map((hit) => ({ target: { projectId: inv.projectId, investigationId: inv.investigationId }, hit })),
@@ -115,22 +138,30 @@ function SearchPanel({ onClose, onOpen }: { onClose: () => void; onOpen: (target
 
   const onKeyDown = (e: ReactKeyboardEvent) => {
     if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-    if (e.key === 'Escape') {
+    const onInput = e.target instanceof HTMLInputElement;
+    if (e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey && (e.code === 'KeyF' || e.code === 'KeyR')) {
+      // `code`, not `key`: Option+F types `ƒ` on a Mac.
+      e.preventDefault();
+      toggleMode(e.code === 'KeyF' ? 'fuzzy' : 'regex');
+    } else if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
       onClose();
-    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    } else if (onInput && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
       e.preventDefault();
       if (rows.length > 0) setActive((i) => (i + (e.key === 'ArrowDown' ? 1 : rows.length - 1)) % rows.length);
-    } else if (e.key === 'Enter') {
+    } else if (onInput && e.key === 'Enter') {
       const row = rows[active];
       if (row) {
         e.preventDefault();
         onOpen(row.target, row.hit);
       }
     } else if (e.key === 'Tab') {
-      // The input is the only stop in the dialog; the arrows move through the results.
+      // Keep focus inside the dialog: the input and the buttons beside it; the arrows move through the results.
       e.preventDefault();
+      const stops = [...e.currentTarget.querySelectorAll<HTMLElement>('.search-input-row input, .search-input-row button')];
+      const i = stops.indexOf(document.activeElement as HTMLElement);
+      stops[(i + (e.shiftKey ? stops.length - 1 : 1)) % stops.length]?.focus();
     }
   };
 
@@ -155,21 +186,47 @@ function SearchPanel({ onClose, onOpen }: { onClose: () => void; onOpen: (target
             aria-controls={listId}
             aria-activedescendant={rows.length > 0 ? optionId(active) : undefined}
             aria-autocomplete="list"
+            aria-invalid={patternError !== null}
+            aria-describedby={patternError || error ? `${listId}-error` : undefined}
             autoFocus
             spellCheck={false}
             placeholder={t.search.placeholder}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
+          <div className="search-modes" role="group" aria-label={t.search.modes}>
+            <button
+              type="button"
+              className="search-mode"
+              aria-pressed={mode === 'fuzzy'}
+              title={t.search.fuzzyTitle}
+              onClick={() => toggleMode('fuzzy')}
+            >
+              <SpellCheck aria-hidden />
+              {t.search.fuzzy}
+            </button>
+            <button
+              type="button"
+              className="search-mode"
+              aria-pressed={mode === 'regex'}
+              title={t.search.regexTitle}
+              onClick={() => toggleMode('regex')}
+            >
+              <Regex aria-hidden />
+              {t.search.regex}
+            </button>
+          </div>
           <button type="button" className="search-esc" aria-label={t.search.close} title={t.search.close} onClick={onClose}>
             Esc
           </button>
         </div>
-        {error ? (
-          <p className="search-message is-error">{error}</p>
+        {patternError || error ? (
+          <p id={`${listId}-error`} className="search-message is-error" role="alert">
+            {patternError ?? error}
+          </p>
         ) : !trimmed ? (
-          <p className="search-message">{t.search.hint}</p>
-        ) : result && result.query.trim() === trimmed && rows.length === 0 ? (
+          <p className="search-message">{mode === 'fuzzy' ? t.search.fuzzyHint : mode === 'regex' ? t.search.regexHint : t.search.hint}</p>
+        ) : result && result.query.trim() === trimmed && result.mode === mode && rows.length === 0 ? (
           <p className="search-message">{t.search.noResults}</p>
         ) : null}
         <p className="visually-hidden" aria-live="polite" aria-atomic="true">
@@ -222,12 +279,12 @@ function SearchPanel({ onClose, onOpen }: { onClose: () => void; onOpen: (target
                       <span className="search-hit-body">
                         {hit.type !== 'memo' && (
                           <span className="search-hit-title">
-                            <Highlighted text={hit.title} terms={terms} />
+                            <Highlighted text={hit.title} marks={hit.titleMarks} />
                           </span>
                         )}
                         {hit.type !== 'investigation' && hit.snippet && (
                           <span className={`search-hit-snippet${hit.type === 'memo' ? ' is-memo' : ''}`}>
-                            <Highlighted text={hit.snippet} terms={terms} />
+                            <Highlighted text={hit.snippet} marks={hit.snippetMarks} />
                           </span>
                         )}
                       </span>

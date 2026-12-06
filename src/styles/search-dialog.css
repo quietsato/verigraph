@@ -217,3 +217,72 @@
   background: color-mix(in srgb, var(--sig-amber) 35%, transparent);
   border-radius: 2px;
 }
+
+/* One segmented control: the two modes exclude each other, unlike VS Code's independent toggles. */
+.search-modes {
+  display: flex;
+  padding-right: 10px;
+  border-right: 1px solid var(--line);
+}
+
+.search-mode,
+.search-esc {
+  min-height: 24px;
+}
+
+.search-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  font: inherit;
+  font-size: 0.75rem;
+  color: var(--text-2);
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  cursor: pointer;
+}
+
+.search-mode:first-child {
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+
+.search-mode:last-child {
+  margin-left: -1px;
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+.search-mode svg {
+  width: 14px;
+  height: 14px;
+}
+
+.search-mode:hover {
+  color: var(--text-0);
+  background: var(--bg-hover);
+}
+
+.search-mode[aria-pressed='true'] {
+  position: relative;
+  font-weight: 600;
+  color: var(--sig-sky-text);
+  background: color-mix(in srgb, var(--sig-sky) 15%, transparent);
+  border-color: var(--sig-sky);
+}
+
+.search-mode:focus-visible {
+  position: relative;
+  z-index: 1;
+}
+
+.search-input-row:has(.search-input[aria-invalid='true']) {
+  border-bottom-color: var(--sig-rose);
+}
+
+@media (forced-colors: active) {
+  .search-mode[aria-pressed='true'] {
+    color: HighlightText;
+    background: Highlight;
+    border-color: Highlight;
+  }
+}

@@ -43,6 +43,19 @@ export interface Messages {
     keyOpen: string;
     /** Announced to screen readers when results arrive; n counts investigations. */
     resultCount: (n: number) => string;
+    /** Name of the group of mode toggles beside the input. */
+    modes: string;
+    fuzzy: string;
+    regex: string;
+    /** Tooltips of the mode toggles; the shortcut is part of them. */
+    fuzzyTitle: string;
+    regexTitle: string;
+    /** Shown instead of `hint` before anything is typed in that mode. */
+    fuzzyHint: string;
+    regexHint: string;
+    /** The reason comes from the JavaScript engine and stays in English. */
+    invalidPattern: (reason: string) => string;
+    patternTimeout: string;
   };
   kind: Record<NodeKind, string>;
   /** Kind label for a hypothesis framed as an adverse risk (`risk: true`). */
@@ -729,6 +742,15 @@ const en: Messages = {
     keyMove: 'Navigate',
     keyOpen: 'Open',
     resultCount: (n) => (n === 0 ? 'No investigations found' : n === 1 ? '1 investigation found' : `${n} investigations found`),
+    modes: 'Search mode',
+    fuzzy: 'Fuzzy',
+    regex: 'Regex',
+    fuzzyTitle: 'Fuzzy match (Alt+F)',
+    regexTitle: 'Regular expression (Alt+R)',
+    fuzzyHint: 'Searches all projects. Allows up to 1 typo in 5–8 character words and 2 in 9+ character words.',
+    regexHint: 'Searches all projects. Treats the entire input as one case-insensitive regular expression, e.g. HTTP 50[23].',
+    invalidPattern: (reason) => `Invalid regular expression: ${reason}`,
+    patternTimeout: 'Regular expression search timed out after 1 second. Try a simpler pattern.',
   },
   kind: { objective: 'Objective', symptom: 'Symptom', hypothesis: 'Hypothesis', evidence: 'Evidence', conclusion: 'Conclusion', next_action: 'Next action' },
   riskLabel: 'RISK',
@@ -1434,6 +1456,15 @@ const ja: Messages = {
     keyMove: '選択',
     keyOpen: '開く',
     resultCount: (n) => (n === 0 ? '該当する調査はありません' : `調査が${n}件見つかりました`),
+    modes: '検索モード',
+    fuzzy: 'あいまい',
+    regex: '正規表現',
+    fuzzyTitle: 'あいまい検索 (Alt+F)',
+    regexTitle: '正規表現で検索 (Alt+R)',
+    fuzzyHint: '全プロジェクトを検索します。5〜8 文字の語は 1 文字、9 文字以上の語は 2 文字までの入力ミスを許容します。',
+    regexHint: '全プロジェクトを検索します。入力全体を 1 つの正規表現として扱い、大文字・小文字を区別しません。例: HTTP 50[23]',
+    invalidPattern: (reason) => `正規表現が正しくありません: ${reason}`,
+    patternTimeout: '正規表現の検索が 1 秒でタイムアウトしました。パターンを単純にしてください。',
   },
   kind: { objective: '目的', symptom: '事象', hypothesis: '仮説', evidence: '証拠', conclusion: '結論', next_action: 'ネクストアクション' },
   riskLabel: 'RISK',

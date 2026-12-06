@@ -40,7 +40,7 @@ import {
 import { GRAPH_API_PREFIX, createGraphApi, isGraphApiPath } from './graphApi.ts';
 import { describeGraphError, objectSchema, str, validateInput, type GraphContext } from './graphOperations.ts';
 import { HttpError, isLocalOrigin, isLoopbackRequest, readActor, readBodyBuffer, readHeader, readJsonObject, readQuery, sendJson } from './http.ts';
-import { SEARCH_MAX_LIMIT } from '../src/graph/search.ts';
+import { isSearchMode, SEARCH_MAX_LIMIT, SEARCH_MODES } from '../src/graph/search.ts';
 import { CLAUDE_TOOL_USE_PATH, createClaudeToolUseHandler, createClaudeToolUses } from './clientResume.ts';
 import { MCP_PATH, createMcpHandler, sendMcpForbidden, type McpHandler } from './mcpHandler.ts';
 import type { EventLog } from './eventLog.ts';
@@ -920,7 +920,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     sendJson(res, 200, info);
   };
 
-  const handleSearch = (req: IncomingMessage, res: ServerResponse): void => {
+  const handleSearch = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     if (req.method !== 'GET') return methodNotAllowed(res, req, ['GET']);
     const query = readQuery(req, 'q');
     if (!query) return sendApiError(res, 400, 'INVALID_REQUEST', 'q is required');
@@ -929,9 +929,11 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     if (limit !== undefined && !(Number.isInteger(limit) && limit >= 1 && limit <= SEARCH_MAX_LIMIT)) {
       return sendApiError(res, 400, 'INVALID_REQUEST', `limit must be an integer from 1 to ${SEARCH_MAX_LIMIT}`);
     }
+    const mode = readQuery(req, 'mode') ?? 'exact';
+    if (!isSearchMode(mode)) return sendApiError(res, 400, 'INVALID_REQUEST', `mode must be one of ${SEARCH_MODES.join(', ')}`);
     const projectId = readQuery(req, 'projectId');
     try {
-      sendJson(res, 200, registry.search(query, { ...(projectId ? { projectId } : {}), ...(limit ? { limit } : {}) }));
+      sendJson(res, 200, await registry.search(query, { mode, ...(projectId ? { projectId } : {}), ...(limit ? { limit } : {}) }));
     } catch (error) {
       const mapped = describeGraphError(error);
       if (mapped) return sendJson(res, mapped.status, mapped.body);

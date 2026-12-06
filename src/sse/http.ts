@@ -4,15 +4,20 @@ export async function requestJson<T>(path: string, init?: RequestInit): Promise<
   const res = await fetch(path, { headers: { Accept: 'application/json' }, cache: 'no-store', ...init });
   if (!res.ok) {
     let message = `${res.status} ${res.statusText}`;
+    let code: string | undefined;
     try {
       // Default scenario routes answer `{ error: string }`, workspace routes `{ error: { code, message } }`.
-      const body = (await res.json()) as { error?: string | { message?: string } };
+      const body = (await res.json()) as { error?: string | { code?: string; message?: string } };
       if (typeof body.error === 'string') message = body.error;
-      else if (body.error?.message) message = body.error.message;
+      else {
+        if (body.error?.message) message = body.error.message;
+        code = body.error?.code;
+      }
     } catch {
       // keep status text
     }
-    throw new Error(message);
+    // `code` lets a caller tell one error from another without matching the message.
+    throw Object.assign(new Error(message), { code });
   }
   return (await res.json()) as T;
 }

@@ -12,10 +12,12 @@ Workspace commands:
   projects                              List projects and their investigations
   create-project --name N [--id checkout] [--description ..]
   investigations [--project P]          List investigations of a project (all projects if omitted)
-  search <query> [--project P] [--limit 20]
+  search <query> [--project P] [--limit 20] [--fuzzy | --regex]
                                         Search titles, nodes, and memos across investigations
                                         (demo excluded). All words must match; quote a phrase
                                         as '"connection pool"'. Archived results appear last.
+                                        --fuzzy tolerates typos in words of 5+ characters;
+                                        --regex treats the query as one case-insensitive regex.
   create-investigation --title T --project P [--id inc-42]
 
 Graph commands (target the investigation given by --project and --investigation,
@@ -141,6 +143,7 @@ Examples:
   verigraph-cli add-next-action --title "Ship fix PR: move capture retry outside the transaction" \\
     --from "C1:fix PR" --summary "Implements C1: ..."
   verigraph-cli search '"connection pool"' --limit 5
+  verigraph-cli search 'HTTP 50[23]' --regex
   verigraph-cli create-project --name "Checkout" --id checkout
   verigraph-cli create-investigation --project checkout --title "p99 regression" --id inc-42
   verigraph-cli --project checkout --investigation inc-42 --actor claude-db add-symptom --title "p99 4s"
@@ -159,7 +162,7 @@ const COMMANDS = {
   },
   search: {
     api: 'workspace',
-    flags: ['limit'],
+    flags: ['limit', 'fuzzy', 'regex'],
     method: 'GET',
     positional: 'query',
     path: (b, t, [query]) => {
@@ -167,6 +170,8 @@ const COMMANDS = {
       const params = new URLSearchParams({ q: query });
       if (t.project) params.set('projectId', t.project);
       if (b.limit !== undefined) params.set('limit', String(b.limit));
+      if (b.fuzzy && b.regex) throw new UsageError('--fuzzy and --regex cannot be combined');
+      if (b.fuzzy || b.regex) params.set('mode', b.fuzzy ? 'fuzzy' : 'regex');
       return `/api/search?${params}`;
     },
   },
@@ -283,7 +288,7 @@ const ALIASES = { conclusion: 'add-conclusion', 'next-action': 'add-next-action'
 /** Flags that may be given more than once; their values are collected into an array. */
 const REPEATABLE = new Set(['ref', 'option', 'constraint', 'watch']);
 /** Flags that take no value. */
-const BOOLEAN = new Set(['force', 'risk', 'no-risk']);
+const BOOLEAN = new Set(['force', 'risk', 'no-risk', 'fuzzy', 'regex']);
 /** Flags accepted by every command; they select the target, not the body. */
 const GLOBAL = new Set(['json', 'url', 'project', 'investigation', 'session', 'actor']);
 
@@ -403,7 +408,7 @@ function buildBody(command, flags) {
     } else if (name === 'polarity') {
       if (value !== 'positive' && value !== 'negative') throw new UsageError('--polarity must be positive or negative');
       body.polarity = value;
-    } else if (name === 'force') body.force = value === true || value === 'true';
+    } else if (name === 'force' || name === 'fuzzy' || name === 'regex') body[name] = value === true || value === 'true';
     else if (name === 'risk' || name === 'no-risk') {
       if (flags.risk !== undefined && flags['no-risk'] !== undefined) throw new UsageError('--risk and --no-risk cannot be combined');
       const enabled = value === true || value === 'true';

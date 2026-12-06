@@ -703,7 +703,7 @@ describe('search across investigations', () => {
     const found = await request('GET', `/api/search?q=${encodeURIComponent('refund')}`);
     expect(found.status).toBe(200);
     expect(found.body.investigations.map((i: Json) => `${i.projectId}/${i.investigationId}`)).toEqual(['ops/disk', 'payments/inc-1', 'payments/inc-0']);
-    expect(found.body.investigations[0].hits).toEqual([{ type: 'memo', id: 'M1', snippet: 'ＲＥＦＵＮＤ logs fill the disk' }]);
+    expect(found.body.investigations[0].hits).toEqual([{ type: 'memo', id: 'M1', snippet: 'ＲＥＦＵＮＤ logs fill the disk', snippetMarks: [[0, 6]] }]);
     const hit = found.body.investigations[1].hits.find((h: Json) => h.id === 'H1');
     expect(hit.snippet.length).toBeLessThan(100);
     // The scripted demo matches nothing even for a word in its own title.
@@ -727,5 +727,34 @@ describe('search across investigations', () => {
     expect(JSON.parse(cli.stdout).investigations.map((i: Json) => i.investigationId)).toEqual(['disk']);
     const usage = await runScript('verigraph-cli.mjs', ['search'], { VERIGRAPH_URL: baseUrl });
     expect(usage.code).toBe(64);
+  });
+
+  it('takes a fuzzy or regex mode, and stops a regex that runs too long', async () => {
+    const { baseUrl, request, mcpClient } = await setup();
+    await request('POST', workspacePaths.investigations('ops'), { title: 'Gateway errors', id: 'gw', createProjectIfMissing: true, projectName: 'Ops' });
+    await request('POST', workspacePaths.graph('ops', 'gw', '/symptoms'), { id: 'S1', title: 'HTTP 503 from the gateway', summary: `connection timeout ${'a'.repeat(40)}!` });
+
+    expect((await request('GET', '/api/search?q=timout')).body.total).toBe(0);
+    const fuzzy = await request('GET', '/api/search?q=timout&mode=fuzzy');
+    expect(fuzzy.body).toMatchObject({ mode: 'fuzzy', total: 1 });
+    expect(fuzzy.body.investigations[0].hits[0].snippetMarks).toEqual([[11, 18]]);
+    expect((await request('GET', `/api/search?q=${encodeURIComponent('http 50[23]')}&mode=regex`)).body.total).toBe(1);
+    expect((await request('GET', '/api/search?q=x&mode=glob')).status).toBe(400);
+    const invalid = await request('GET', `/api/search?q=${encodeURIComponent('(unclosed')}&mode=regex`);
+    expect(invalid.status).toBe(400);
+    const slow = await request('GET', `/api/search?q=${encodeURIComponent('(a+)+$')}&mode=regex`);
+    expect(slow.status).toBe(422);
+    expect(slow.body.error.code).toBe('TIMEOUT');
+
+    const mcp = mcpClient();
+    await mcp.initialize('search-mode-test');
+    const viaMcp = (await mcp.call('verigraph_list_investigations', { query: 'gatewey', mode: 'fuzzy' })).structuredContent;
+    expect(viaMcp.investigations[0].hits[0]).not.toHaveProperty('titleMarks');
+    expect(viaMcp.total).toBe(1);
+
+    const cli = await runScript('verigraph-cli.mjs', ['search', 'HTTP 50[23]', '--regex'], { VERIGRAPH_URL: baseUrl });
+    expect(JSON.parse(cli.stdout).total).toBe(1);
+    const both = await runScript('verigraph-cli.mjs', ['search', 'x', '--fuzzy', '--regex'], { VERIGRAPH_URL: baseUrl });
+    expect(both.code).toBe(64);
   });
 });

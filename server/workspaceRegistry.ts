@@ -20,7 +20,15 @@ import {
 } from '../src/domain/presets.ts';
 import { formatWaitTarget, type Timestamp, type WaitTarget } from '../src/domain/types.ts';
 import { waitTargetState } from '../src/domain/waits.ts';
-import { searchInvestigations, type SearchResult, type SearchSource } from '../src/graph/search.ts';
+import { Worker } from 'node:worker_threads';
+import {
+  compileSearchQuery,
+  searchInvestigations,
+  SearchQueryError,
+  type SearchOptions,
+  type SearchResult,
+  type SearchSource,
+} from '../src/graph/search.ts';
 import {
   INVESTIGATION_STATUSES,
   isValidWorkspaceId,
@@ -67,7 +75,10 @@ export const DEFAULT_INVESTIGATION_TITLE = 'Checkout latency regression';
 /** A session counts as active for this long after its last activity. */
 export const DEFAULT_SESSION_WINDOW_MS = 15 * 60 * 1000;
 
-export type WorkspaceErrorCode = 'NOT_FOUND' | 'CONFLICT' | 'INVALID_INPUT';
+export type WorkspaceErrorCode = 'NOT_FOUND' | 'CONFLICT' | 'INVALID_INPUT' | 'TIMEOUT';
+
+/** How long a regex search may run before it is stopped. */
+export const SEARCH_REGEX_TIMEOUT_MS = 1000;
 
 export class WorkspaceError extends Error {
   readonly code: WorkspaceErrorCode;
@@ -383,7 +394,7 @@ export class WorkspaceRegistry {
    * ponytail: scans the in-memory graphs on each call (0.5 ms for 60 investigations); once
    * investigations are stored in files of their own, keep their normalized text in memory instead.
    */
-  search(query: string, options: { projectId?: string; limit?: number } = {}): SearchResult {
+  async search(query: string, options: SearchOptions & { projectId?: string } = {}): Promise<SearchResult> {
     if (options.projectId !== undefined) this.#requireProject(options.projectId);
     const sources: SearchSource[] = [];
     for (const [projectId, entries] of this.#investigations) {
@@ -395,7 +406,15 @@ export class WorkspaceRegistry {
         sources.push({ projectId, projectName, investigationId: id, title, status, updatedAt, graph: runtime.store.getGraph() });
       }
     }
-    return searchInvestigations(sources, query, options.limit);
+    const { projectId: _projectId, ...searchOptions } = options;
+    try {
+      compileSearchQuery(query, options.mode);
+    } catch (error) {
+      if (error instanceof SearchQueryError) throw new WorkspaceError('INVALID_INPUT', error.message);
+      throw error;
+    }
+    if (options.mode !== 'regex') return searchInvestigations(sources, query, searchOptions);
+    return searchInWorker(sources, query, searchOptions);
   }
 
   createInvestigation(projectId: string, input: CreateInvestigationInput): InvestigationRuntime {
@@ -1305,4 +1324,27 @@ export class WorkspaceRegistry {
       }
     });
   }
+}
+
+/**
+ * Runs a regex search on a thread of its own, so a pattern that backtracks without end is stopped after
+ * `SEARCH_REGEX_TIMEOUT_MS` instead of blocking the server.
+ * ponytail: starts a thread and copies every graph per search; keep one worker with the graphs if regex searches get frequent.
+ */
+function searchInWorker(sources: SearchSource[], query: string, options: SearchOptions): Promise<SearchResult> {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL('./searchWorker.ts', import.meta.url), { workerData: { sources, query, options } });
+    const timer = setTimeout(() => {
+      void worker.terminate();
+      reject(new WorkspaceError('TIMEOUT', `Regular expression search timed out after ${SEARCH_REGEX_TIMEOUT_MS / 1000}s; use a simpler pattern`));
+    }, SEARCH_REGEX_TIMEOUT_MS);
+    worker.once('message', (result: SearchResult) => {
+      clearTimeout(timer);
+      resolve(result);
+    });
+    worker.once('error', (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+  });
 }
