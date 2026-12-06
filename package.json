@@ -13,7 +13,8 @@
     "test": "vitest run",
     "mcp": "node scripts/verigraph-mcp.mjs",
     "cli": "node scripts/verigraph-cli.mjs",
-    "screenshots": "node scripts/readme-screenshots.mjs"
+    "screenshots": "node scripts/readme-screenshots.mjs",
+    "drafts:stats": "node server/draftStats.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/node": "^2.1.2",

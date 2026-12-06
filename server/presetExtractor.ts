@@ -4,6 +4,7 @@ import type { GraphEvent } from '../src/domain/events.ts';
 import { PRESET_REVIEW_KINDS, type Preset, type PresetExtraction, type PresetReview, type PresetReviewProposal, type PresetReviewRun } from '../src/domain/presets.ts';
 import type { GraphNode } from '../src/domain/types.ts';
 import type { AuditFinding, DecisionAudit } from '../src/domain/audit.ts';
+import type { AnswerDrafter } from './answerDrafter.ts';
 import { claudeJudge, collectAgentDecisions, type DecisionJudge } from './decisionAuditor.ts';
 import { WorkspaceError, type WorkspaceRegistry } from './workspaceRegistry.ts';
 import { errorMessage } from './errorMessage.ts';
@@ -196,6 +197,8 @@ export const createRunClaude =
           '--no-session-persistence',
           '--model=haiku',
           '--max-budget-usd=0.5',
+          // Runs on a schedule with nobody watching, so it never offers itself to Remote Control.
+          '--settings={"remoteControlAtStartup":false}',
           `--system-prompt=${systemPrompt}`,
         ],
         // Outside any repository, so no project CLAUDE.md is read.
@@ -238,6 +241,8 @@ export interface PresetExtractorOptions {
   /** Judges agents' decisions; defaults to haiku through `run`. */
   judge?: DecisionJudge;
   intervalHours?: number;
+  /** Drafts answers to the user's open questions every hour and compares free-text answers with the audit. */
+  drafter?: AnswerDrafter;
   log?: (message: string) => void;
   now?: () => string;
 }
@@ -256,6 +261,7 @@ export function createPresetExtractor({
   // An injected `run` serves the audit too, so tests never reach claude.
   judge = claudeJudge(run === runClaude ? createRunClaude(AUDIT_SYSTEM_PROMPT) : run),
   intervalHours = 24,
+  drafter,
   log = () => {},
   now = () => new Date().toISOString(),
 }: PresetExtractorOptions): PresetExtractor {
@@ -408,8 +414,12 @@ export function createPresetExtractor({
     const due = (last: { ranAt: string } | undefined) => !last || Date.parse(last.ranAt) <= dueBefore;
     for (const { id } of registry.listProjects().projects) {
       if (unavailable) return;
+      await drafter?.draft(id).catch(() => {});
       if (due(registry.getExtraction(id))) await extract(id).catch(() => {});
-      if (!unavailable && due(registry.getAudit(id))) await audit(id).catch(() => {});
+      if (!unavailable && due(registry.getAudit(id))) {
+        await audit(id).catch(() => {});
+        await drafter?.judge(id).catch(() => {});
+      }
     }
   };
 
