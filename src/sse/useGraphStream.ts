@@ -156,6 +156,9 @@ const errorMessage = (error: unknown): string => (error instanceof Error ? error
 const STATUS_DEBOUNCE_MS = 150;
 const STATUS_POLL_MS = 4000;
 const MAX_RECONNECT_DELAY_MS = 10_000;
+
+/** Wait before reopening a stream the browser gave up on: doubles per failed attempt, up to 10 s. */
+export const reconnectDelay = (attempt: number): number => Math.min(1000 * 2 ** attempt, MAX_RECONNECT_DELAY_MS);
 /**
  * Events slow mode may hold back. Past this the backlog is shown at once:
  * a live status view may skip to the latest state rather than lag minutes behind.
@@ -313,9 +316,8 @@ export function useGraphStream(
           es.close();
           source = null;
           setConnection('disconnected');
-          const delay = Math.min(1000 * 2 ** attempt, MAX_RECONNECT_DELAY_MS);
+          retryTimer = setTimeout(open, reconnectDelay(attempt));
           attempt += 1;
-          retryTimer = setTimeout(open, delay);
         } else {
           // Native auto-reconnect in progress; it resends Last-Event-ID.
           setConnection('reconnecting');
