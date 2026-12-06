@@ -78,6 +78,17 @@ export interface InvestigationMeta {
   updatedAt: Timestamp;
   /** Latest graph write made while archived; cleared on the next status change. */
   updatedWhileArchivedAt?: Timestamp;
+  /** The agent conversation in charge, kept across restarts so a stopped agent stays on its investigation. */
+  assignee?: Assignee;
+}
+
+/**
+ * Conversation id (`resume.sessionId`, herdr's `agent_session`) of the agent
+ * in charge. The latest writer takes it over unless a human picked it.
+ */
+export interface Assignee {
+  conversationId: string;
+  linkedBy: 'auto' | 'human';
 }
 
 export interface SessionPresence {
@@ -93,6 +104,11 @@ export interface SessionPresence {
 export type HerdrAgentStatus = 'idle' | 'working' | 'blocked' | 'done' | 'unknown';
 
 export const HERDR_AGENT_STATUSES: readonly HerdrAgentStatus[] = ['idle', 'working', 'blocked', 'done', 'unknown'];
+
+/** A herdr agent no investigation is assigned to, offered when a human links one. */
+export interface LinkableAgent extends HerdrAgent {
+  conversationId: string;
+}
 
 /** A coding agent running in a herdr pane, matched to a session by its conversation id. */
 export interface HerdrAgent {
@@ -133,7 +149,7 @@ export type InvestigationSummary = InvestigationMeta & {
    */
   waitingOn?: readonly string[];
   activeSessions: readonly SessionPresence[];
-  /** herdr agents behind the active sessions; set only when herdr runs and at least one matches. */
+  /** The assignee's herdr agent; set only when herdr runs and lists it. */
   agents?: readonly HerdrAgent[];
   /** herdr agents whose turn it is, which a human may nudge; set only when at least one runs in herdr. */
   turnAgents?: readonly HerdrAgent[];
@@ -150,6 +166,8 @@ export interface WorkspaceSnapshot {
   defaultTarget: { projectId: string; investigationId: string };
   /** Bumped whenever presets or suggestions change, so an open UI knows to reload them. */
   presetsRevision?: number;
+  /** herdr agents no investigation is assigned to; absent without herdr. */
+  linkableAgents?: readonly LinkableAgent[];
 }
 
 export const WORKSPACE_ID_MAX_LENGTH = 64;

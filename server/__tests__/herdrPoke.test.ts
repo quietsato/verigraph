@@ -60,6 +60,15 @@ describe('agentTurns', () => {
     runtime.sessions.clear();
     expect(panes()).toEqual(['pane-b']);
   });
+
+  it('sends a human request to the assignee, not to whoever was seen last', async () => {
+    const { registry, runtime, panes } = await setup();
+    runtime.agent.withActor(HUMAN_ACTOR).respondHuman('S1', { outcome: 'respond', text: 'yes' });
+    // b wrote last, so b took over; a human puts a back in charge.
+    registry.updateInvestigation('shop', 'cart', { assignee: 'a' });
+    runtime.agent.withActor(HUMAN_ACTOR).requestAgent('S2', 'How far along are you?');
+    expect(panes()).toEqual(['pane-a']);
+  });
 });
 
 describe('createHerdrPoker', () => {

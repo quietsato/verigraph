@@ -190,7 +190,11 @@ const EXTRACT_PATH = `${PRESET_SUGGESTIONS_API_PATH}/extract`;
 const EXTRACT_SCHEMA = objectSchema({ projectId: text('Project to read') }, ['projectId']);
 
 const UPDATE_INVESTIGATION_SCHEMA = objectSchema(
-  { title: text('Investigation title'), status: z.enum(['active', 'resolved', 'archived']) },
+  {
+    title: text('Investigation title'),
+    status: z.enum(['active', 'resolved', 'archived']),
+    assignee: z.string().min(1).max(200).nullable(),
+  },
   [],
   { minProperties: 1 },
 );
