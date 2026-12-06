@@ -57,6 +57,8 @@ export interface PersistedWorkspaceState {
   herdr?: HerdrSettings;
   /** Per project, the repository a new herdr agent last started from; absent means none. */
   launchDirs?: Record<string, string>;
+  /** What picks the model when the launch form says auto; absent means Haiku. */
+  modelJudge?: 'haiku' | 'jev';
 }
 
 export interface PersistedPresets {
@@ -220,6 +222,7 @@ const PersistedStateSchema = z.object({
     .optional(),
   herdr: z.object({ watch: z.array(z.string()), send: z.array(z.string()) }).optional(),
   launchDirs: z.record(z.string(), z.string()).optional(),
+  modelJudge: z.enum(['haiku', 'jev']).optional(),
 });
 
 /**

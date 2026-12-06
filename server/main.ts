@@ -42,10 +42,8 @@ import { createTrustedNetworks } from './trustedNetworks.ts';
  *   VERIGRAPH_USAGE_DIR where Claude Code's status line writes usage limits while the display is on
  *   VERIGRAPH_CLAUDE_PROJECTS_DIR Claude Code's session records, for the tokens each agent used (default ~/.claude/projects)
  *                       (default ~/.claude/verigraph-usage)
- *   VERIGRAPH_MODEL_JUDGE
- *                       what picks the model when the launch form says auto: `haiku` through the claude CLI
- *                       (default), or `jev`, TypeSafe's classifier, which sends the investigation's objectives
- *                       to TypeSafe and needs TYPESAFE_API_KEY; without the key the server stays on haiku
+ *   TYPESAFE_API_KEY    lets the settings choose TypeSafe's Jev instead of Haiku for the launch form's auto
+ *                       model; Jev sends the investigation's objectives to TypeSafe (default: unset, Haiku only)
  *   VERIGRAPH_AGENT_VIEW_PASSWORD
  *                       password the UI asks for before it shows an agent's terminal (default: unset,
  *                       which turns the terminal view off)
@@ -124,13 +122,7 @@ const allowedHosts = allowedHostNames();
 const agentViewPassword = process.env.VERIGRAPH_AGENT_VIEW_PASSWORD || undefined;
 const autoPokeMinutes = Number(process.env.VERIGRAPH_HERDR_AUTO_POKE_MINUTES) || 0;
 const nextStepAskMinutes = Number(process.env.VERIGRAPH_HERDR_NEXT_STEP_ASK_MINUTES ?? 15) || 0;
-function modelJudge() {
-  if (process.env.VERIGRAPH_MODEL_JUDGE?.trim() !== 'jev') return createSuggestModel();
-  const key = process.env.TYPESAFE_API_KEY?.trim();
-  if (key) return createJevSuggestModel(key);
-  log('VERIGRAPH_MODEL_JUDGE=jev needs TYPESAFE_API_KEY; judging with Haiku instead');
-  return createSuggestModel();
-}
+const typesafeApiKey = process.env.TYPESAFE_API_KEY?.trim();
 // Read once: the code never changes under a running server, and `npm start` restarts it after an update.
 function gitVersion(): string | undefined {
   try {
@@ -169,7 +161,9 @@ const runtime = createScenarioServer({
   // Likewise only a page on this machine may start one.
   launchAgent: createLaunchAgent(),
   // Haiku through the claude CLI, like preset extraction; without claude the form falls back to Sonnet.
-  suggestModel: modelJudge(),
+  suggestModel: createSuggestModel(),
+  // The settings switch to Jev only while the server has the key.
+  ...(typesafeApiKey ? { jevSuggestModel: createJevSuggestModel(typesafeApiKey) } : {}),
 });
 
 const server = http.createServer((req, res) => {

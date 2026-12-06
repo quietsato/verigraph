@@ -231,6 +231,16 @@
   color: var(--text-3);
 }
 
+/* The saved choice is not the one in effect. */
+.settings-note.is-warning {
+  color: var(--sig-amber-text);
+}
+
+.settings-note code {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+
 .settings-herdr-target {
   display: flex;
   flex-direction: column;
@@ -250,7 +260,7 @@
   color: var(--text-3);
 }
 
-.settings-herdr-target .settings-segmented button {
+.settings-segmented button:has(svg) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
