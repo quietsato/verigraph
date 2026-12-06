@@ -487,6 +487,18 @@ body.is-resizing-panel .ws-sidebar {
   color: var(--text-3);
 }
 
+.ws-inbox-icon {
+  flex: none;
+}
+
+.ws-inbox-icon.is-your-turn {
+  color: var(--sig-human-text);
+}
+
+.ws-inbox-icon.is-agent-turn {
+  color: var(--sig-violet-text);
+}
+
 .ws-inbox-count {
   font-family: var(--font-mono);
   font-weight: 500;
