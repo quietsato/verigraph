@@ -55,7 +55,7 @@ import {
   sortProjects,
   type WorkspaceSortOrder,
 } from '../layout/workspaceSort.ts';
-import { HERDR_STATUS_ICONS, HerdrAgentBadge, HerdrAgentCounts, primaryAgent } from './HerdrAgentBadge.tsx';
+import { HERDR_STATUS_ICONS, HerdrAgentBadge, HerdrAgentCounts, isStalled, primaryAgent } from './HerdrAgentBadge.tsx';
 import { waitingOn } from '../domain/waiting.ts';
 import { IconButton } from './IconButton.tsx';
 import { WaitPill, useMinuteClock } from './WaitPill.tsx';
@@ -624,7 +624,7 @@ export function Inbox({
         (inv) => (
           <>
             <HerdrAgentBadge investigation={inv} />
-            <WaitPill kind="agent" since={inv.agentTurnSince!} now={now} compact />
+            <WaitPill kind="agent" since={inv.agentTurnSince!} now={now} compact unread={isStalled(inv)} />
           </>
         ),
       )}
@@ -734,7 +734,15 @@ function ProjectNode({
                 {awaitingHumanCount}
               </span>
             )}
-            {oldestWaits.agent && <WaitPill kind="agent" since={oldestWaits.agent} now={now} iconOnly />}
+            {oldestWaits.agent && (
+              <WaitPill
+                kind="agent"
+                since={oldestWaits.agent}
+                now={now}
+                iconOnly
+                unread={project.investigations.some((inv) => inv.status !== 'archived' && isStalled(inv))}
+              />
+            )}
             {oldestWaits.stalled && <WaitPill kind="stalled" since={oldestWaits.stalled} now={now} iconOnly />}
             <HerdrAgentCounts project={project} />
             <span className="ws-tree-count">{project.investigations.length}</span>
@@ -1059,7 +1067,13 @@ function InvestigationNode({
           </span>
         )}
         {(waiting?.kind === 'agent' || waiting?.kind === 'stalled') && (
-          <WaitPill kind={waiting.kind} since={waiting.since} now={now} compact />
+          <WaitPill
+            kind={waiting.kind}
+            since={waiting.since}
+            now={now}
+            compact
+            unread={waiting.kind === 'agent' && isStalled(investigation)}
+          />
         )}
         {investigation.waitingOn && (
           <span className="ws-agent-turn-pill is-waiting" title={investigation.waitingOn.join('\n')}>

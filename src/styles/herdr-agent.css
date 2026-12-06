@@ -19,15 +19,7 @@
 }
 
 .ws-herdr-agent.is-blocked {
-  color: var(--sig-human-text);
-}
-
-/* Answers wait while the agent sits idle: same violet as the agent's-turn pill, so the two read as one problem. */
-.ws-herdr-agent.is-stalled {
-  padding: 0 4px;
-  color: var(--sig-violet-text);
-  background: color-mix(in srgb, var(--sig-violet) 22%, transparent);
-  border-radius: var(--radius-pill);
+  color: var(--sig-rose-text);
 }
 
 @keyframes ws-herdr-spin {
@@ -40,4 +32,11 @@
   .ws-herdr-agent.is-working svg {
     animation: none;
   }
+}
+
+/* The answers wait and the agent is idle: one marker of its own, not the plain agent's-turn pill. */
+.ws-agent-turn-pill.is-unread {
+  color: var(--sig-human-ink);
+  background: var(--sig-violet);
+  border-color: var(--sig-violet);
 }
