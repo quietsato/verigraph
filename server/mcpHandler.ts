@@ -28,7 +28,7 @@ import {
   str,
   toJsonSchema,
 } from './graphOperations.ts';
-import { SEARCH_DEFAULT_LIMIT, SEARCH_MAX_LIMIT } from '../src/graph/search.ts';
+import { SEARCH_DEFAULT_LIMIT, SEARCH_MAX_LIMIT, SEARCH_MODES, type SearchHit, type SearchMode } from '../src/graph/search.ts';
 import { HttpError, decodeHeaderText, readBodyText, readHeader, sendJson } from './http.ts';
 import { WorkspaceError, type InvestigationRuntime, type WorkspaceRegistry } from './workspaceRegistry.ts';
 
@@ -135,11 +135,13 @@ const WORKSPACE_TOOLS = [
     name: 'verigraph_list_investigations',
     description:
       'List investigations (all, or one via projectId). With query, search their titles, nodes, and memos and return ' +
-      'matches with snippets (all words must match; "..." matches a phrase).',
+      'matches with snippets (all words must match; "..." matches a phrase). mode "fuzzy" tolerates typos in 5+ character words; ' +
+      '"regex" treats query as one case-insensitive JS regex (max 200 chars).',
     schema: objectSchema({
       projectId: idText('Project id; omit for all.'),
       query: idText('Search terms (e.g. error text); use before starting a new investigation.'),
       limit: z.number().int().min(1).max(SEARCH_MAX_LIMIT).describe(`Max results when query is set (default ${SEARCH_DEFAULT_LIMIT}).`),
+      mode: z.enum(SEARCH_MODES).describe('Match mode (default: exact).'),
     }),
     annotations: { readOnlyHint: true, destructiveHint: false },
   },
@@ -336,14 +338,24 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
     return runtime;
   };
 
-  const runWorkspaceTool = (scope: RequestScope, name: WorkspaceToolName, args: Record<string, unknown>): Record<string, unknown> => {
+  const runWorkspaceTool = async (scope: RequestScope, name: WorkspaceToolName, args: Record<string, unknown>): Promise<Record<string, unknown>> => {
     switch (name) {
       case 'verigraph_list_projects':
         return { ...registry.listProjects() };
       case 'verigraph_list_investigations': {
         const projectId = args.projectId as string | undefined;
         if (args.query !== undefined) {
-          return { ...registry.search(args.query as string, { ...(projectId !== undefined ? { projectId } : {}), ...(args.limit !== undefined ? { limit: args.limit as number } : {}) }) };
+          const result = await registry.search(args.query as string, {
+            ...(projectId !== undefined ? { projectId } : {}),
+            ...(args.limit !== undefined ? { limit: args.limit as number } : {}),
+            ...(args.mode !== undefined ? { mode: args.mode as SearchMode } : {}),
+          });
+          // Highlight ranges are for the search dialog; an agent reads the snippets.
+          const investigations = result.investigations.map((inv) => ({
+            ...inv,
+            hits: inv.hits.map(({ titleMarks: _t, snippetMarks: _s, ...hit }: SearchHit & { titleMarks?: unknown; snippetMarks?: unknown }) => hit),
+          }));
+          return { ...result, investigations };
         }
         if (projectId === undefined) return { projects: registry.listProjects().projects };
         const investigations = registry.listInvestigations(projectId);
@@ -389,7 +401,7 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
     }
   };
 
-  const callTool = (scope: RequestScope, params: unknown): CallToolResult => {
+  const callTool = async (scope: RequestScope, params: unknown): Promise<CallToolResult> => {
     const { name, arguments: rawArgs, _meta: meta } = (params ?? {}) as { name?: unknown; arguments?: unknown; _meta?: unknown };
     const workspaceTool = typeof name === 'string' ? WORKSPACE_TOOLS_BY_NAME.get(name) : undefined;
     const found = typeof name === 'string' ? findOperation(name) : undefined;
@@ -401,7 +413,7 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
     try {
       if (workspaceTool) {
         validateInput(workspaceTool.schema, args);
-        return toolResult(runWorkspaceTool(scope, workspaceTool.name, args as Record<string, unknown>));
+        return toolResult(await runWorkspaceTool(scope, workspaceTool.name, args as Record<string, unknown>));
       }
       // Headers only fill in a target the call left out, so a bridge configured for one investigation still works.
       const targeted = { ...scope.target, ...(args as Record<string, unknown>) };
@@ -424,9 +436,9 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
   const createServer = (): Server => {
     const server = new Server(SERVER_INFO, { capabilities: { tools: { listChanged: false } }, instructions: INSTRUCTIONS });
     server.setRequestHandler('tools/list', () => ({ tools: MCP_TOOLS }));
-    server.setRequestHandler('tools/call', (request, ctx) => {
+    server.setRequestHandler('tools/call', async (request, ctx) => {
       try {
-        return callTool(readScope(ctx.http?.req, ctx.sessionId), request.params);
+        return await callTool(readScope(ctx.http?.req, ctx.sessionId), request.params);
       } catch (error) {
         if (!(error instanceof ProtocolError)) log(`MCP tools/call ${request.params.name} failed: ${error instanceof Error ? error.message : String(error)}`);
         throw error;

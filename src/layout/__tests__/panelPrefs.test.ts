@@ -14,6 +14,8 @@ import {
   OVERVIEW_SPLIT_KEY,
   OVERVIEW_SPLIT_OPEN_KEY,
   clampOverviewSplit,
+  loadSearchMode,
+  saveSearchMode,
   loadDetailsLayout,
   loadDetailsTab,
   loadOverviewSplit,
@@ -607,5 +609,16 @@ describe('input mode', () => {
     expect(resolveInputMode('auto', false)).toBe('mouse');
     expect(resolveInputMode('touch', false)).toBe('touch');
     expect(resolveInputMode('mouse', true)).toBe('mouse');
+  });
+});
+
+describe('search mode', () => {
+  it('round-trips the mode and reads anything unknown as exact', () => {
+    const storage = memoryStorage();
+    expect(loadSearchMode(storage)).toBe('exact');
+    saveSearchMode('regex', storage);
+    expect(loadSearchMode(storage)).toBe('regex');
+    expect(loadSearchMode(memoryStorage({ 'verigraph.searchMode': 'glob' }))).toBe('exact');
+    expect(loadSearchMode(throwingStorage())).toBe('exact');
   });
 });

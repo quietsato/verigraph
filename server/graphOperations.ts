@@ -1054,7 +1054,7 @@ export interface GraphErrorBody {
   };
 }
 
-const WORKSPACE_ERROR_STATUS = { NOT_FOUND: 404, CONFLICT: 409, INVALID_INPUT: 400 } as const;
+const WORKSPACE_ERROR_STATUS = { NOT_FOUND: 404, CONFLICT: 409, INVALID_INPUT: 400, TIMEOUT: 422 } as const;
 
 /** Maps domain/validation errors to an HTTP status and body; null for unexpected errors. */
 export function describeGraphError(error: unknown): { status: number; body: GraphErrorBody } | null {

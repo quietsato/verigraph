@@ -1,4 +1,5 @@
 import type { LayoutDirection } from '../graph/direction.ts';
+import { isSearchMode, type SearchMode } from '../graph/search.ts';
 import { DEFAULT_WORKSPACE_SORT, isWorkspaceSortOrder, type WorkspaceSortOrder } from './workspaceSort.ts';
 
 /**
@@ -686,4 +687,16 @@ export function saveInputMode(pref: InputModePref, storage: PrefsStorage | undef
 export function resolveInputMode(pref: InputModePref, coarsePointer: boolean): InputMode {
   if (pref === 'auto') return coarsePointer ? 'touch' : 'mouse';
   return pref;
+}
+
+export const SEARCH_MODE_KEY = 'verigraph.searchMode';
+
+/** The search dialog's mode as the user last left it; `exact` when unset or unknown. */
+export function loadSearchMode(storage: PrefsStorage | undefined = getDefaultStorage()): SearchMode {
+  const stored = read(SEARCH_MODE_KEY, storage);
+  return stored !== null && isSearchMode(stored) ? stored : 'exact';
+}
+
+export function saveSearchMode(mode: SearchMode, storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
+  return write(SEARCH_MODE_KEY, mode, storage);
 }

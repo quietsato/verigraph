@@ -30,7 +30,7 @@ Before calling any graph tool (read or write), find or create the investigation 
 
 Join an existing investigation when the user points you at one; create a new one for a new incident instead of resetting someone else's graph.
 
-Before creating one, search past investigations by key terms or error text using `verigraph_list_investigations` with `query` (CLI: `verigraph-cli search <query>`). It searches titles, nodes, and memos across all projects (or one with `projectId`/`--project`); all words must match, and `"..."` matches a phrase. If a similar investigation turns up, read its conclusions with `verigraph_get_nodes` first and build on them instead of starting over.
+Before creating one, search past investigations by key terms or error text using `verigraph_list_investigations` with `query` (CLI: `verigraph-cli search <query>`). It searches titles, nodes, and memos across all projects (or one with `projectId`/`--project`); all words must match, and `"..."` matches a phrase. When unsure of spelling in 5+ character words, pass `mode: "fuzzy"` (CLI: `--fuzzy`); for patterns such as varying error codes, pass `mode: "regex"` (CLI: `--regex`). If a similar investigation turns up, read its conclusions with `verigraph_get_nodes` first and build on them instead of starting over.
 
 ## Working alongside other sessions
 
