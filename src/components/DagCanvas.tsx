@@ -42,6 +42,7 @@ import {
   type EvidenceInteraction,
 } from './DagNode.tsx';
 import { CopyIdsMenuItems, openMenuAt } from './CopyIdsMenu.tsx';
+import { useInputMode } from './InputModeContext.tsx';
 import { FitModeControl } from './FitModeControl.tsx';
 import { CANVAS_HOVER_DELAY_MS, NodePreviewPopover, usePreviewController } from './NodePreviewPopover.tsx';
 import {
@@ -156,7 +157,7 @@ export function DagCanvas({
   hideEmptyHint = false,
   fontScale = 1,
   fontFamily = '',
-  canvasHoverPreview = false,
+  canvasHoverPreview: hoverPreviewSetting = false,
   followLatest = false,
   onFollowLatestChange,
   slowMode = false,
@@ -167,6 +168,9 @@ export function DagCanvas({
   copyScope = null,
 }: DagCanvasProps) {
   const { fitView, setCenter, getZoom, setViewport } = useReactFlow();
+  // A tap fires mouseenter too, so in touch mode a preview would pop over the card being opened.
+  const { mode: inputMode } = useInputMode();
+  const canvasHoverPreview = hoverPreviewSetting && inputMode === 'mouse';
   const updateNodeInternals = useUpdateNodeInternals();
   const zoomedOut = useViewportStore((s) => s.transform[2] < EDGE_LABEL_ZOOM_THRESHOLD);
   const { t } = useI18n();

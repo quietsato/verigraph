@@ -38,6 +38,14 @@
           }
         });
       } catch (e) {}
+      // And the input mode, with the same rule as resolveInputMode() in src/layout/panelPrefs.ts, so a touch layout never jumps on load.
+      try {
+        var input = window.localStorage.getItem('verigraph.inputMode');
+        if (input !== 'touch' && input !== 'mouse') {
+          input = window.matchMedia && window.matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse';
+        }
+        document.documentElement.dataset.input = input;
+      } catch (e) {}
     </script>
   </head>
   <body>

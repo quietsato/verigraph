@@ -900,6 +900,7 @@ function InboxRow({
 
   return (
     <li
+      className="ws-inbox-item"
       onContextMenu={(e) => {
         e.preventDefault();
         if (menuRef.current) openMenuAt(menuRef.current, e.clientX, e.clientY);
@@ -914,6 +915,21 @@ function InboxRow({
       >
         <span className="ws-inbox-row-title">{title}</span>
         {badge}
+      </button>
+      {/* Only the touch stylesheet shows it: a tap has no right-click, so the menu needs its own button. */}
+      <button
+        type="button"
+        className="ws-icon-btn ws-inbox-more"
+        aria-label={t.workspace.moreActions(title)}
+        title={t.workspace.moreActions(title)}
+        aria-haspopup="menu"
+        aria-controls={menuId}
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          if (menuRef.current) openMenuAt(menuRef.current, r.left, r.bottom + 2);
+        }}
+      >
+        <Ellipsis className="icon-xs" />
       </button>
       <InvestigationMenu
         menuRef={menuRef}

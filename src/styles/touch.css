@@ -1,0 +1,134 @@
+/*
+ * Touch mode: `<html data-input="touch">`, set by InputModeProvider from the primary pointer or the
+ * user's setting. Targets grow to 44px, the size Apple recommends for a finger, while icons keep
+ * their size; controls that only a hover or a right-click reaches get a button of their own.
+ */
+:root[data-input='touch'] {
+  --control-h-xs: 44px;
+  --control-h-sm: 44px;
+}
+
+[data-input='touch']
+  :is(
+    .icon-btn,
+    .panel-dock-btn,
+    .inline-rename-trigger,
+    .md-code-copy,
+    .md-code-wrap,
+    .md-code-highlight,
+    .react-flow__controls-button,
+    .fit-control-option,
+    .ws-icon-btn,
+    .search-clear,
+    .lang-toggle button,
+    .settings-segmented button,
+    .btn,
+    .dock-btn,
+    .panel-collapse-btn,
+    .objective-add,
+    .awaiting-secondary,
+    .awaiting-resolve
+  ) {
+  min-width: 44px;
+  min-height: 44px;
+  justify-content: center;
+}
+
+[data-input='touch'] .ws-inv-menu-item {
+  min-height: 44px;
+}
+
+/* The tabs scroll sideways behind the layout buttons; the fade shows there is more. */
+[data-input='touch'] .panel-tabs-row .panel-tabs {
+  mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+}
+
+/* List rows keep their width and grow only in height. */
+[data-input='touch'] :is(.ws-inbox-summary, .ws-inbox-row, .ws-tree-project-btn, .ws-tree-inv-btn) {
+  min-height: 44px;
+}
+
+/* Shown on hover in mouse mode; a finger has no hover. */
+[data-input='touch'] :is(.md-code-copy, .md-code-wrap, .inline-rename-trigger) {
+  opacity: 1;
+}
+
+[data-input='touch'] .ws-tree-inv .ws-tree-inv-more {
+  display: grid;
+}
+
+/* Stand-ins for right-click menus; mouse mode keeps the right-click. */
+.ws-inbox-more,
+.inspector-copy-ids {
+  display: none;
+}
+
+[data-input='touch'] :is(.ws-inbox-more, .inspector-copy-ids) {
+  display: grid;
+}
+
+[data-input='touch'] .ws-inbox-item {
+  display: flex;
+  align-items: center;
+}
+
+[data-input='touch'] .ws-inbox-item .ws-inbox-row {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The current row's highlight spans its ⋯ too, as on the tree rows. */
+[data-input='touch'] .ws-inbox-item:has(> .ws-inbox-row.is-current) {
+  margin-inline: -10px;
+  padding-right: 6px;
+  background: color-mix(in srgb, var(--sig-sky) var(--ws-current-tint), transparent);
+  box-shadow: inset 2px 0 0 var(--sig-sky);
+}
+
+[data-input='touch'] .ws-inbox-row.is-current {
+  width: auto;
+  margin-inline: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* The fit flyout opens on tap (FitModeControl's is-open), not on the focus a tap leaves behind. */
+[data-input='touch'] .fit-control-wrap:not(.is-open) .fit-control-flyout {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+[data-input='touch'] .fit-control-wrap.is-open .fit-control-flyout {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translate(0, -50%);
+}
+
+/* The code block's buttons sit over its first line; push the code below them. */
+[data-input='touch'] .md-summary .md-code .md-code-block {
+  padding-top: 52px;
+}
+
+/* A disabled layout button only explains itself in a hover tooltip, so it just takes room from the tabs. */
+[data-input='touch'] .panel-dock-btn:disabled {
+  display: none;
+}
+
+/*
+ * On a phone, 44px header buttons would leave no room for the investigation title. The theme is also
+ * in Settings and the ids in the investigation's ⋯ menu, so those two buttons step aside. The server
+ * button steps aside only while the connection is healthy; it comes back as soon as there is news.
+ */
+@media (max-width: 600px) {
+  [data-input='touch'] .app-header :is(.theme-toggle, .ws-copy-ids, .server-status.tone-ok) {
+    display: none;
+  }
+}
+
+/* In touch mode the flyout lists all three fits; the current one reads as selected. */
+[data-input='touch'] .fit-control-option.is-current {
+  color: var(--text-0);
+  background: var(--bg-hover);
+}
