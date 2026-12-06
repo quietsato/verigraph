@@ -56,7 +56,7 @@ import { isSearchMode, SEARCH_MAX_LIMIT, SEARCH_MODES } from '../src/graph/searc
 import { CLAUDE_TOOL_USE_PATH, createClaudeToolUseHandler, createClaudeToolUses } from './clientResume.ts';
 import { MCP_PATH, createMcpHandler, sendMcpForbidden, type McpHandler } from './mcpHandler.ts';
 import type { EventLog } from './eventLog.ts';
-import type { AgentsListener, HerdrWatcher } from './herdrAgents.ts';
+import { HERDR_TARGET, type AgentsListener, type HerdrWatcher } from './herdrAgents.ts';
 import { createHerdrPoker, type HerdrPokerOptions } from './herdrPoke.ts';
 import { repositoryOf, type LaunchAgent } from './herdrLaunch.ts';
 import { LAUNCH_MODELS, type SuggestModel } from './modelRouter.ts';
@@ -240,7 +240,7 @@ const PRESET_FIELDS = {
 const CREATE_PRESET_SCHEMA = objectSchema(PRESET_FIELDS, ['text']);
 const UPDATE_PRESET_SCHEMA = objectSchema(PRESET_FIELDS, [], { minProperties: 1 });
 const PRESET_PATH = new RegExp(`^${PRESETS_API_PATH}/([^/]+)$`);
-const HERDR_TARGET_IDS = z.array(z.string().regex(/^(session|machine):.+$/).max(300)).max(100);
+const HERDR_TARGET_IDS = z.array(z.string().regex(HERDR_TARGET).max(300)).max(100);
 const HERDR_SETTINGS_SCHEMA = objectSchema({ watch: HERDR_TARGET_IDS, send: HERDR_TARGET_IDS }, ['watch', 'send']);
 const SUGGESTION_PATH = new RegExp(`^${PRESET_SUGGESTIONS_API_PATH}/([^/]+)/(accept|reject)$`);
 const ACCEPT_SUGGESTION_SCHEMA = objectSchema(PRESET_FIELDS, []);
@@ -258,7 +258,7 @@ const EXTRACT_PROMPT_SCHEMA = objectSchema(
 
 const LAUNCH_AGENT_SCHEMA = objectSchema(
   {
-    target: z.string().regex(/^(session|machine):.+$/).max(300),
+    target: z.string().regex(HERDR_TARGET).max(300),
     cwd: z.string().regex(/^\/[^\n\r]*$/).max(1000).describe('Absolute path of the repository'),
     worktree: z.boolean().describe('Start in a new worktree herdr names; false starts in cwd'),
     model: z.enum(LAUNCH_MODELS).describe("claude's --model; absent keeps claude's default"),
@@ -771,7 +771,6 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
 
   /** Only the UI writes presets: agents can only read them, and propose new ones with verigraph_suggest_preset. */
   const handlePresets = async (req: IncomingMessage, res: ServerResponse, rawId: string | undefined): Promise<void> => {
-    if (!isLocalOrigin(req)) return sendApiError(res, 403, 'FORBIDDEN_ORIGIN', 'Cross-origin requests are not allowed');
     const method = req.method ?? 'GET';
     if (rawId === undefined) {
       if (method === 'GET') {
@@ -815,7 +814,6 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
 
   /** Reads what the user wrote in one project now and proposes presets from it; resolves when the run ends. */
   const handleExtract = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
-    if (!isLocalOrigin(req)) return sendApiError(res, 403, 'FORBIDDEN_ORIGIN', 'Cross-origin requests are not allowed');
     if (!extractor) return sendApiError(res, 404, 'NOT_FOUND', 'Preset extraction is not enabled on this server');
     if (req.method !== 'POST') return methodNotAllowed(res, req, ['POST']);
     const body = await readJsonBody(req);
@@ -827,7 +825,6 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   const handleRun =
     (action: 'review' | 'audit') =>
     async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
-      if (!isLocalOrigin(req)) return sendApiError(res, 403, 'FORBIDDEN_ORIGIN', 'Cross-origin requests are not allowed');
       if (!extractor) return sendApiError(res, 404, 'NOT_FOUND', `Preset ${action} is not enabled on this server`);
       if (req.method !== 'POST') return methodNotAllowed(res, req, ['POST']);
       const body = await readJsonBody(req);
@@ -837,7 +834,6 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
 
   /** The user has seen an audit finding and clears it. */
   const handleDismissFinding = (req: IncomingMessage, res: ServerResponse, rawId: string): void => {
-    if (!isLocalOrigin(req)) return sendApiError(res, 403, 'FORBIDDEN_ORIGIN', 'Cross-origin requests are not allowed');
     if (req.method !== 'POST') return methodNotAllowed(res, req, ['POST']);
     const id = decodeURIComponent(rawId);
     registry.dismissFinding(id);
@@ -846,7 +842,6 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
 
   /** The user adopts or rejects a review proposal. */
   const handleReview = (req: IncomingMessage, res: ServerResponse, rawId: string, action: string): void => {
-    if (!isLocalOrigin(req)) return sendApiError(res, 403, 'FORBIDDEN_ORIGIN', 'Cross-origin requests are not allowed');
     if (req.method !== 'POST') return methodNotAllowed(res, req, ['POST']);
     const id = decodeURIComponent(rawId);
     if (action === 'reject') {
@@ -858,7 +853,6 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
 
   /** Sets what the user adds to the extractor's built-in instructions for one project. */
   const handleExtractPrompt = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
-    if (!isLocalOrigin(req)) return sendApiError(res, 403, 'FORBIDDEN_ORIGIN', 'Cross-origin requests are not allowed');
     if (!extractor) return sendApiError(res, 404, 'NOT_FOUND', 'Preset extraction is not enabled on this server');
     if (req.method !== 'PUT') return methodNotAllowed(res, req, ['PUT']);
     const body = await readJsonBody(req);
@@ -869,7 +863,6 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
 
   /** The user adopts or rejects what an agent proposed with verigraph_suggest_preset. */
   const handleSuggestion = async (req: IncomingMessage, res: ServerResponse, rawId: string, action: string): Promise<void> => {
-    if (!isLocalOrigin(req)) return sendApiError(res, 403, 'FORBIDDEN_ORIGIN', 'Cross-origin requests are not allowed');
     if (req.method !== 'POST') return methodNotAllowed(res, req, ['POST']);
     const id = decodeURIComponent(rawId);
     if (action === 'reject') {
