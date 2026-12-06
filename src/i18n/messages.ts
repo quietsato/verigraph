@@ -891,7 +891,7 @@ const en: Messages = {
     inbox: 'Inbox',
     inboxWithCount: (n) => `Inbox (${n} waiting on you)`,
     inboxScope: 'All projects',
-    inboxEmpty: 'Nothing is waiting on you or an agent.',
+    inboxEmpty: 'Inbox is empty',
   },
   usage: {
     title: 'Claude Code usage',
@@ -1735,7 +1735,7 @@ const ja: Messages = {
     inbox: 'インボックス',
     inboxWithCount: (n) => `インボックス（要対応 ${n}件）`,
     inboxScope: '全プロジェクト',
-    inboxEmpty: '要対応・エージェント待ちはありません',
+    inboxEmpty: 'インボックスは空です',
   },
   usage: {
     title: 'Claude Code 利用枠',
