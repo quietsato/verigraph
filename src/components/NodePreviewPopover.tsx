@@ -85,20 +85,23 @@ export function NodePreviewPopover({
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
+    // The panel may live in another window; measure against the window the popover is in.
+    const doc = anchor.ownerDocument;
+    const view = doc.defaultView ?? window;
     const measure = () => {
       const rect = el.getBoundingClientRect();
       // Triggers inside the side panel float the popover over the canvas, left of the panel border.
       const container = placement === 'left' ? anchor.closest(BOUNDARY_SELECTOR) : null;
       const boundary = container?.getBoundingClientRect();
       // Canvas previews stay left of the open side panel.
-      const panel = placement === 'right' && !anchor.closest(BOUNDARY_SELECTOR) ? document.querySelector(SIDE_PANEL_SELECTOR) : null;
+      const panel = placement === 'right' && !anchor.closest(BOUNDARY_SELECTOR) ? doc.querySelector(SIDE_PANEL_SELECTOR) : null;
       const panelLeft = panel?.getBoundingClientRect().left;
-      const viewportWidth = panelLeft !== undefined && panelLeft > 0 ? Math.min(window.innerWidth, panelLeft) : window.innerWidth;
+      const viewportWidth = panelLeft !== undefined && panelLeft > 0 ? Math.min(view.innerWidth, panelLeft) : view.innerWidth;
       setPosition(
         computePopoverPosition(
           anchor.getBoundingClientRect(),
           { width: rect.width, height: rect.height },
-          { width: viewportWidth, height: window.innerHeight },
+          { width: viewportWidth, height: view.innerHeight },
           placement,
           boundary ? { left: boundary.left, right: boundary.right } : undefined,
         ),
@@ -106,7 +109,7 @@ export function NodePreviewPopover({
     };
     measure();
     // Images in the summary load late and change the height.
-    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    const observer = typeof view.ResizeObserver !== 'undefined' ? new view.ResizeObserver(measure) : null;
     observer?.observe(el);
     return () => observer?.disconnect();
   }, [anchor, placement, node]);
@@ -183,7 +186,7 @@ export function NodePreviewPopover({
         </span>
       </div>
     </div>,
-    document.body,
+    anchor.ownerDocument.body,
   );
 }
 
@@ -251,10 +254,11 @@ export function usePreviewController(openDelay: number = OPEN_DELAY_MS) {
     [close],
   );
 
-  const open = target !== null;
+  // The trigger's window, which differs from this one when the panel is in its own window.
+  const view = target?.anchor.ownerDocument.defaultView ?? null;
 
   useEffect(() => {
-    if (!open) return;
+    if (!view) return;
     const onKey = (e: KeyboardEvent) => {
       // Ignore Escape that cancels an IME conversion, e.g. in the search box.
       if (e.key === 'Escape' && !e.isComposing && e.keyCode !== 229) close();
@@ -265,15 +269,15 @@ export function usePreviewController(openDelay: number = OPEN_DELAY_MS) {
       if (e.target instanceof Node && popoverEl.current?.contains(e.target)) return;
       close();
     };
-    document.addEventListener('keydown', onKey);
-    window.addEventListener('scroll', onScroll, true);
-    window.addEventListener('resize', close);
+    view.document.addEventListener('keydown', onKey);
+    view.addEventListener('scroll', onScroll, true);
+    view.addEventListener('resize', close);
     return () => {
-      document.removeEventListener('keydown', onKey);
-      window.removeEventListener('scroll', onScroll, true);
-      window.removeEventListener('resize', close);
+      view.document.removeEventListener('keydown', onKey);
+      view.removeEventListener('scroll', onScroll, true);
+      view.removeEventListener('resize', close);
     };
-  }, [open, close]);
+  }, [view, close]);
 
   useEffect(() => clearTimers, [clearTimers]);
 

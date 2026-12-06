@@ -70,7 +70,8 @@ interface MarkdownImageProps {
 
 function MarkdownImage({ src, alt, title, figure, messages }: MarkdownImageProps) {
   const [broken, setBroken] = useState(false);
-  const [zoomed, setZoomed] = useState(false);
+  // The document of the clicked image, so the lightbox opens in the window the image is in.
+  const [zoomed, setZoomed] = useState<Document | null>(null);
 
   if (src === null || broken) {
     const label = src === null ? messages.imageBlocked(alt) : alt ? `${messages.imageBroken}: ${alt}` : messages.imageBroken;
@@ -86,7 +87,7 @@ function MarkdownImage({ src, alt, title, figure, messages }: MarkdownImageProps
     <button
       type="button"
       className="md-image-button"
-      onClick={() => setZoomed(true)}
+      onClick={(e) => setZoomed(e.currentTarget.ownerDocument)}
       aria-label={alt ? `${messages.zoomImage}: ${alt}` : messages.zoomImage}
       title={title ?? messages.zoomImage}
     >
@@ -94,7 +95,7 @@ function MarkdownImage({ src, alt, title, figure, messages }: MarkdownImageProps
     </button>
   );
   const lightbox = zoomed ? (
-    <ImageLightbox src={src} alt={alt} title={title} messages={messages} onClose={() => setZoomed(false)} />
+    <ImageLightbox doc={zoomed} src={src} alt={alt} title={title} messages={messages} onClose={() => setZoomed(null)} />
   ) : null;
 
   if (!figure) {
@@ -116,12 +117,14 @@ function MarkdownImage({ src, alt, title, figure, messages }: MarkdownImageProps
 }
 
 function ImageLightbox({
+  doc,
   src,
   alt,
   title,
   messages,
   onClose,
 }: {
+  doc: Document;
   src: string;
   alt: string;
   title?: string;
@@ -131,7 +134,8 @@ function ImageLightbox({
   const closeRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const view = doc.defaultView ?? window;
+    const previous = doc.activeElement instanceof view.HTMLElement ? doc.activeElement : null;
     closeRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -140,12 +144,12 @@ function ImageLightbox({
         onClose();
       }
     };
-    window.addEventListener('keydown', onKey, true);
+    view.addEventListener('keydown', onKey, true);
     return () => {
-      window.removeEventListener('keydown', onKey, true);
+      view.removeEventListener('keydown', onKey, true);
       previous?.focus();
     };
-  }, [onClose]);
+  }, [doc, onClose]);
 
   const caption = title ?? alt;
   return createPortal(
@@ -158,7 +162,7 @@ function ImageLightbox({
         {caption && <figcaption>{caption}</figcaption>}
       </figure>
     </div>,
-    document.body,
+    doc.body,
   );
 }
 
