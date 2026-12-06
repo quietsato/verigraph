@@ -1,9 +1,10 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
 import {
   Check,
   ChevronDown,
   Copy,
   EyeOff,
+  LayoutList,
   Link2,
   MousePointerClick,
   Network,
@@ -85,10 +86,14 @@ import { AgentScreenPanel } from './AgentScreenPanel.tsx';
 import { collectCitedLinks } from './references.ts';
 import { ArchivedMemos, listAllArchivedMemos, listArchivedMemos, listMemos, MemoArchive, MemoInbox } from './MemoInbox.tsx';
 import { activePresetCount, isDraftDirty, PresetsPanel, type PresetDraft, type PresetsTabProps } from './PresetsPanel.tsx';
-import { DetailsSplitHandle, PanelResizeHandle } from './PanelResizeHandle.tsx';
+import { DetailsSplitHandle, OverviewSplitHandle, PanelResizeHandle } from './PanelResizeHandle.tsx';
 import {
+  DEFAULT_OVERVIEW_SPLIT,
+  DEFAULT_OVERVIEW_SPLIT_OPEN,
   DETAILS_LAYOUTS,
+  DETAILS_SPLIT_MIN_WIDTH,
   FLOAT_EDGES,
+  OVERVIEW_SPLIT_MIN_WIDTH,
   PANEL_DOCKS,
   clampFloatRect,
   resizeFloatRect,
@@ -150,12 +155,21 @@ interface InspectorPanelProps {
   onCollapse: () => void;
   dock: PanelDock;
   onDockChange: (dock: PanelDock) => void;
+  /** Compact narrow-screen mode: hides desktop layout toggles and keeps single-pane flow. */
+  compact?: boolean;
   /** Height when docked to the top or bottom. */
   height: number;
   onResizeHeight: (height: number, commit: boolean) => void;
   onResetHeight: () => void;
   floatRect: FloatRect;
   onFloatRectChange: (rect: FloatRect, commit: boolean) => void;
+  /** Keep the investigation overview visible beside selected node details when the panel is wide enough. */
+  overviewSplitOpen?: boolean;
+  onOverviewSplitOpenChange?: (open: boolean) => void;
+  /** Share of the inspector width given to the overview pane when split. */
+  overviewSplit?: number;
+  onOverviewSplitChange?: (split: number, commit: boolean) => void;
+  onResetOverviewSplit?: () => void;
   /** Share of the width given to the left column when the node details split into two columns. */
   detailsSplit: number;
   onDetailsSplitChange: (split: number, commit: boolean) => void;
@@ -201,11 +215,17 @@ export function InspectorPanel({
   onCollapse: collapse,
   dock,
   onDockChange,
+  compact = false,
   height,
   onResizeHeight,
   onResetHeight,
   floatRect,
   onFloatRectChange,
+  overviewSplitOpen = DEFAULT_OVERVIEW_SPLIT_OPEN,
+  onOverviewSplitOpenChange,
+  overviewSplit = DEFAULT_OVERVIEW_SPLIT,
+  onOverviewSplitChange,
+  onResetOverviewSplit,
   detailsSplit,
   onDetailsSplitChange,
   onResetDetailsSplit,
@@ -261,12 +281,36 @@ export function InspectorPanel({
   const panelId = (which: SidePanelTab) => `side-panel-${which}`;
   const floating = dock === 'float';
   const { asideRef, moveProps, resizeProps } = useFloatingPanel(floatRect, onFloatRectChange);
+  const [asideEl, setAsideEl] = useState<HTMLElement | null>(null);
+  const [detailsPaneEl, setDetailsPaneEl] = useState<HTMLElement | null>(null);
+  const detailsScrollRef = useRef<HTMLDivElement>(null);
+  const setAsideNode = useCallback(
+    (el: HTMLElement | null) => {
+      asideRef.current = el;
+      setAsideEl(el);
+    },
+    [asideRef],
+  );
+  // Reset the details pane scroll position when switching to another node in split mode.
+  useEffect(() => {
+    if (detailsScrollRef.current) detailsScrollRef.current.scrollTop = 0;
+  }, [node?.id]);
   const CollapseIcon = DOCK_CLOSE_ICON[dock];
-  const wide = useIsWide(asideRef);
+  const panelWidthEstimate = dock === 'top' || dock === 'bottom' ? Number.POSITIVE_INFINITY : dock === 'right' ? width : floatRect.width;
+  const overviewWideFallback = !compact && panelWidthEstimate >= OVERVIEW_SPLIT_MIN_WIDTH;
+  const panelWideForOverview = useMinWidth(asideEl, OVERVIEW_SPLIT_MIN_WIDTH, overviewWideFallback);
+  const overviewSplitActive = !compact && overviewSplitOpen && panelWideForOverview && Boolean(node);
+  const detailsWideFallback =
+    panelWidthEstimate === Number.POSITIVE_INFINITY
+      ? true
+      : (overviewSplitActive ? panelWidthEstimate * (1 - overviewSplit) : panelWidthEstimate) >= DETAILS_SPLIT_MIN_WIDTH;
+  const detailsWide = useMinWidth(detailsPaneEl, DETAILS_SPLIT_MIN_WIDTH, detailsWideFallback);
+  const showOverview = !node || overviewSplitActive;
+  const overviewSplitLabel = !panelWideForOverview ? t.layout.overviewSplitTooNarrow : t.layout.overviewSplit;
 
   return (
     <aside
-      ref={asideRef}
+      ref={setAsideNode}
       id="side-panel"
       className={`side-panel dock-${dock}`}
       aria-label={t.inspector.panel}
@@ -275,6 +319,7 @@ export function InspectorPanel({
         {
           '--right-panel-width': `${width}px`,
           '--panel-height': `${height}px`,
+          '--overview-split': `${overviewSplit * 100}%`,
           '--details-split': `${detailsSplit * 100}%`,
           ...(floating
             ? { left: floatRect.x, top: floatRect.y, width: floatRect.width, height: floatRect.height }
@@ -330,11 +375,24 @@ export function InspectorPanel({
         ) : (
           <div className="panel-tabs-spacer" title={floating ? t.layout.moveFloatingPanel : undefined} />
         )}
+        {activeTab === 'details' && !compact && onOverviewSplitOpenChange && (
+          <button
+            type="button"
+            className={`panel-dock-btn panel-overview-split-btn ${overviewSplitOpen ? 'is-active' : ''}`}
+            aria-label={overviewSplitLabel}
+            title={overviewSplitLabel}
+            aria-pressed={overviewSplitOpen}
+            disabled={!panelWideForOverview}
+            onClick={() => onOverviewSplitOpenChange(!overviewSplitOpen)}
+          >
+            <LayoutList strokeWidth={2} />
+          </button>
+        )}
         {activeTab === 'details' && node && (
           <div className="panel-dock-group" role="group" aria-label={t.layout.detailsLayout}>
             {DETAILS_LAYOUTS.map((which) => {
               const Icon = DETAILS_LAYOUT_ICON[which];
-              const label = which === 'split' && !wide ? t.layout.detailsLayoutTooNarrow : t.layout.detailsLayouts[which];
+              const label = which === 'split' && !detailsWide ? t.layout.detailsLayoutTooNarrow : t.layout.detailsLayouts[which];
               return (
                 <button
                   key={which}
@@ -343,7 +401,7 @@ export function InspectorPanel({
                   aria-label={label}
                   title={label}
                   aria-pressed={detailsLayout === which}
-                  disabled={which === 'split' && !wide}
+                  disabled={which === 'split' && !detailsWide}
                   onClick={() => onDetailsLayoutChange(which)}
                 >
                   <Icon strokeWidth={2} />
@@ -398,55 +456,65 @@ export function InspectorPanel({
         </div>
       ) : (
         <div
-          className="panel-body inspector"
+          className={`panel-body inspector${overviewSplitActive ? ' is-overview-split' : ''}`}
           {...(tabs.length > 1 ? { role: 'tabpanel', id: panelId('details'), 'aria-labelledby': tabId('details') } : {})}
         >
-          {/* With a selection the node owns the panel; the overview only appears when there is nothing more specific. */}
-          {node ? (
-            <NodeDetails
-              key={node.id}
-              graph={graph}
-              node={node}
-              hidden={!visibleIds.has(node.id)}
-              onSelect={onSelect}
-              layout={detailsLayout}
-              tab={detailsTab}
-              onTabChange={onDetailsTabChange}
-              splitHandle={<DetailsSplitHandle split={detailsSplit} onResize={onDetailsSplitChange} onReset={onResetDetailsSplit} />}
-              {...(onRenameNode ? { onRename: onRenameNode } : {})}
-              {...(onResolveHuman ? { onResolveHuman } : {})}
-              {...(onRespondHuman ? { onRespondHuman } : {})}
-              {...(onUpdateObjective
-                ? { onUpdateObjective: (id: string, draft: ObjectiveDraft) => onUpdateObjective(id, draft, t.agentRequest.objectiveChangedAsk) }
-                : {})}
-              {...(onRequestAgent ? { onRequestAgent } : {})}
-              {...(onResolveAgent ? { onResolveAgent } : {})}
-              pastRequests={pastRequests(requests, node.id)}
-            />
-          ) : (
-            <>
+          {/* In wide panels with overview-split enabled, the overview stays visible beside the selected node details. */}
+          {showOverview && (
+            <div className="inspector-overview-pane">
               {investigationTitle && <OverviewHeader title={investigationTitle} projectName={projectName} />}
               <Objectives
                 nodes={listObjectives(graph)}
                 visibleIds={visibleIds}
+                selectedId={selectedId}
                 {...(onAddObjective ? { onAdd: (draft: ObjectiveDraft) => onAddObjective(draft, t.agentRequest.objectiveAddedAsk) } : {})}
               />
               <StatsStrip stats={stats} />
               <AwaitingHumanList
                 nodes={listAwaitingHumanNodes(graph)}
                 visibleIds={visibleIds}
+                selectedId={selectedId}
                 {...(onRespondHuman ? { onRespond: onRespondHuman } : {})}
               />
-              <AwaitingHumanList nodes={listAnsweredNodes(graph)} memos={pendingMemos} visibleIds={visibleIds} answered />
+              <AwaitingHumanList nodes={listAnsweredNodes(graph)} memos={pendingMemos} visibleIds={visibleIds} selectedId={selectedId} answered />
               <PastRequestList records={pastRequests(requests)} visibleIds={visibleIds} />
-              <NeedsReview nodes={listStaleNodes(graph)} visibleIds={visibleIds} />
-              <KeyTakeaways kind="conclusion" nodes={listConclusions(graph)} visibleIds={visibleIds} />
-              <KeyTakeaways kind="next_action" nodes={listNextActions(graph)} visibleIds={visibleIds} />
-              <KeyHypotheses graph={graph} visibleIds={visibleIds} />
-              <Symptoms nodes={listSymptoms(graph)} visibleIds={visibleIds} />
+              <NeedsReview nodes={listStaleNodes(graph)} visibleIds={visibleIds} selectedId={selectedId} />
+              <KeyTakeaways kind="conclusion" nodes={listConclusions(graph)} visibleIds={visibleIds} selectedId={selectedId} />
+              <KeyTakeaways kind="next_action" nodes={listNextActions(graph)} visibleIds={visibleIds} selectedId={selectedId} />
+              <KeyHypotheses graph={graph} visibleIds={visibleIds} selectedId={selectedId} />
+              <Symptoms nodes={listSymptoms(graph)} visibleIds={visibleIds} selectedId={selectedId} />
               <CitedLinks graph={graph} visibleIds={visibleIds} />
-              <EmptyState />
-            </>
+              {!node && <EmptyState />}
+            </div>
+          )}
+          {node && (
+            <div ref={setDetailsPaneEl} className="inspector-details-pane">
+              {overviewSplitActive && onOverviewSplitChange && onResetOverviewSplit && (
+                <OverviewSplitHandle split={overviewSplit} onResize={onOverviewSplitChange} onReset={onResetOverviewSplit} />
+              )}
+              <div ref={detailsScrollRef} className="inspector-details-scroll">
+                <NodeDetails
+                  key={node.id}
+                  graph={graph}
+                  node={node}
+                  hidden={!visibleIds.has(node.id)}
+                  onSelect={onSelect}
+                  layout={detailsLayout}
+                  tab={detailsTab}
+                  onTabChange={onDetailsTabChange}
+                  splitHandle={<DetailsSplitHandle split={detailsSplit} onResize={onDetailsSplitChange} onReset={onResetDetailsSplit} />}
+                  {...(onRenameNode ? { onRename: onRenameNode } : {})}
+                  {...(onResolveHuman ? { onResolveHuman } : {})}
+                  {...(onRespondHuman ? { onRespondHuman } : {})}
+                  {...(onUpdateObjective
+                    ? { onUpdateObjective: (id: string, draft: ObjectiveDraft) => onUpdateObjective(id, draft, t.agentRequest.objectiveChangedAsk) }
+                    : {})}
+                  {...(onRequestAgent ? { onRequestAgent } : {})}
+                  {...(onResolveAgent ? { onResolveAgent } : {})}
+                  pastRequests={pastRequests(requests, node.id)}
+                />
+              </div>
+            </div>
           )}
         </div>
       )}
@@ -456,17 +524,21 @@ export function InspectorPanel({
 
 const DETAILS_LAYOUT_ICON = { single: RectangleVertical, split: Columns2, tabs: PanelsTopLeft } as const;
 
-/** Whether the panel is wide enough for two columns; matches the `side-panel` container query in inspector.css. */
-function useIsWide(ref: { current: HTMLElement | null }): boolean {
-  const [wide, setWide] = useState(false);
+/** Whether `el` is at least `minWidth` px wide; matches the container queries in inspector.css. */
+function useMinWidth(el: HTMLElement | null, minWidth: number, fallback: boolean): boolean {
+  const [measured, setMeasured] = useState<boolean | null>(null);
   useEffect(() => {
-    const el = ref.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(([entry]) => setWide((entry?.contentRect.width ?? 0) >= 760));
+    if (!el || typeof ResizeObserver === 'undefined') {
+      setMeasured(null);
+      return;
+    }
+    const update = (w: number) => setMeasured(w >= minWidth);
+    update(el.clientWidth);
+    const observer = new ResizeObserver(([entry]) => update(entry?.contentRect.width ?? 0));
     observer.observe(el);
     return () => observer.disconnect();
-  }, [ref]);
-  return wide;
+  }, [el, minWidth]);
+  return measured ?? fallback;
 }
 
 const DOCK_ICON = { right: PanelRight, bottom: PanelBottom, top: PanelTop, float: AppWindow } as const;
@@ -647,7 +719,15 @@ export function rankKeyHypotheses(
     .slice(0, limit);
 }
 
-function KeyHypotheses({ graph, visibleIds }: { graph: HypothesisGraph; visibleIds: ReadonlySet<string> }) {
+function KeyHypotheses({
+  graph,
+  visibleIds,
+  selectedId,
+}: {
+  graph: HypothesisGraph;
+  visibleIds: ReadonlySet<string>;
+  selectedId?: string | null;
+}) {
   const { t } = useI18n();
   const ranked = rankKeyHypotheses(graph, visibleIds);
   return (
@@ -662,7 +742,7 @@ function KeyHypotheses({ graph, visibleIds }: { graph: HypothesisGraph; visibleI
         <ol className="key-hypothesis-list">
           {ranked.map(({ node, evidence }) => (
             <li key={node.id}>
-              <KeyHypothesisRow node={node} evidence={evidence} />
+              <KeyHypothesisRow node={node} evidence={evidence} selected={selectedId === node.id} />
             </li>
           ))}
         </ol>
@@ -672,7 +752,7 @@ function KeyHypotheses({ graph, visibleIds }: { graph: HypothesisGraph; visibleI
 }
 
 /** One ranked hypothesis: hover or focus previews it beside the panel, click jumps to it. */
-function KeyHypothesisRow({ node, evidence }: { node: HypothesisNode; evidence: EvidenceCounts }) {
+function KeyHypothesisRow({ node, evidence, selected }: { node: HypothesisNode; evidence: EvidenceCounts; selected: boolean }) {
   const { t } = useI18n();
   const { jumpTo } = useNodeRefs();
   const { triggerProps, popover, close } = useNodePreview(node.id, 'left');
@@ -680,7 +760,8 @@ function KeyHypothesisRow({ node, evidence }: { node: HypothesisNode; evidence: 
     <>
       <button
         type="button"
-        className={`key-hypothesis status-${node.status}${isRiskHypothesis(node) ? ' is-risk' : ''}`}
+        className={`key-hypothesis status-${node.status}${isRiskHypothesis(node) ? ' is-risk' : ''}${selected ? ' is-selected' : ''}`}
+        aria-current={selected ? 'true' : undefined}
         onClick={() => {
           close();
           jumpTo(node.id);
@@ -772,10 +853,12 @@ function KeyTakeaways({
   kind,
   nodes,
   visibleIds,
+  selectedId,
 }: {
   kind: TakeawayKind;
   nodes: readonly (ConclusionNode | NextActionNode)[];
   visibleIds: ReadonlySet<string>;
+  selectedId?: string | null;
 }) {
   const { t } = useI18n();
   if (nodes.length === 0) return null;
@@ -791,7 +874,7 @@ function KeyTakeaways({
       <ol className={`${cls}-list`}>
         {nodes.map((node) => (
           <li key={node.id}>
-            <TakeawayRow node={node} cls={cls} hidden={!visibleIds.has(node.id)} />
+            <TakeawayRow node={node} cls={cls} hidden={!visibleIds.has(node.id)} selected={selectedId === node.id} />
           </li>
         ))}
       </ol>
@@ -800,7 +883,17 @@ function KeyTakeaways({
 }
 
 /** One conclusion or next action: hover or focus previews it beside the panel, click jumps to it. */
-function TakeawayRow({ node, cls, hidden }: { node: ConclusionNode | NextActionNode; cls: string; hidden: boolean }) {
+function TakeawayRow({
+  node,
+  cls,
+  hidden,
+  selected,
+}: {
+  node: ConclusionNode | NextActionNode;
+  cls: string;
+  hidden: boolean;
+  selected: boolean;
+}) {
   const { jumpTo } = useNodeRefs();
   const { triggerProps, popover, close } = useNodePreview(node.id, 'left');
   const negative = isNegativeConclusion(node);
@@ -809,7 +902,8 @@ function TakeawayRow({ node, cls, hidden }: { node: ConclusionNode | NextActionN
     <>
       <button
         type="button"
-        className={`${cls}${negative ? ' polarity-negative' : ''}${actionStatus ? ` action-status-${actionStatus}` : ''}${hidden ? ' is-hidden' : ''}`}
+        className={`${cls}${negative ? ' polarity-negative' : ''}${actionStatus ? ` action-status-${actionStatus}` : ''}${hidden ? ' is-hidden' : ''}${selected ? ' is-selected' : ''}`}
+        aria-current={selected ? 'true' : undefined}
         onClick={() => {
           close();
           jumpTo(node.id);
@@ -910,12 +1004,14 @@ function AwaitingHumanList({
   nodes,
   memos = [],
   visibleIds,
+  selectedId,
   answered = false,
   onRespond,
 }: {
   nodes: readonly GraphNode[];
   memos?: readonly Memo[];
   visibleIds: ReadonlySet<string>;
+  selectedId?: string | null;
   answered?: boolean;
   /** Puts the answer form in each row, so the user can answer without opening the node. */
   onRespond?: (nodeId: string, answer: HumanAnswer) => Promise<boolean>;
@@ -939,43 +1035,47 @@ function AwaitingHumanList({
             <MarkdownSummary text={memo.text} variant="compact" className="awaiting-ask" />
           </li>
         ))}
-        {nodes.map((node) => (
-          <li
-            key={node.id}
-            className={`needs-review-row${visibleIds.has(node.id) ? '' : ' is-hidden'}${!answered && onRespond ? ' has-form' : ''}`}
-          >
-            <NodeRefTag id={node.id} placement="left" />
-            <button
-              type="button"
-              id={`awaiting-title-${node.id}`}
-              className="needs-review-title"
-              title={node.title}
-              onClick={() => jumpTo(node.id)}
+        {nodes.map((node) => {
+          const selected = selectedId === node.id;
+          return (
+            <li
+              key={node.id}
+              className={`needs-review-row${visibleIds.has(node.id) ? '' : ' is-hidden'}${!answered && onRespond ? ' has-form' : ''}${selected ? ' is-selected' : ''}`}
             >
-              {node.title}
-            </button>
-            <MarkdownSummary
-              text={
-                !answered
-                  ? node.awaitingHuman!.ask
-                  : node.awaitingHuman?.response
-                    ? answerGist(node.awaitingHuman.response, t)
-                    : node.awaitingAgent!.ask
-              }
-              variant="compact"
-              className="awaiting-ask"
-            />
-            {!answered && onRespond && (
-              <AwaitingHumanForm
-                key={node.awaitingHuman!.requestedAt}
-                options={node.awaitingHuman!.options}
-                onRespond={(answer) => onRespond(node.id, answer)}
-                labelledBy={`awaiting-title-${node.id}`}
-                compact
+              <NodeRefTag id={node.id} placement="left" />
+              <button
+                type="button"
+                id={`awaiting-title-${node.id}`}
+                className="needs-review-title"
+                title={node.title}
+                aria-current={selected ? 'true' : undefined}
+                onClick={() => jumpTo(node.id)}
+              >
+                {node.title}
+              </button>
+              <MarkdownSummary
+                text={
+                  !answered
+                    ? node.awaitingHuman!.ask
+                    : node.awaitingHuman?.response
+                      ? answerGist(node.awaitingHuman.response, t)
+                      : node.awaitingAgent!.ask
+                }
+                variant="compact"
+                className="awaiting-ask"
               />
-            )}
-          </li>
-        ))}
+              {!answered && onRespond && (
+                <AwaitingHumanForm
+                  key={node.awaitingHuman!.requestedAt}
+                  options={node.awaitingHuman!.options}
+                  onRespond={(answer) => onRespond(node.id, answer)}
+                  labelledBy={`awaiting-title-${node.id}`}
+                  compact
+                />
+              )}
+            </li>
+          );
+        })}
       </ol>
     </section>
   );
@@ -1037,7 +1137,15 @@ function PastRequestRow({ record, showNode = false, hidden = false }: { record: 
 }
 
 /** Nodes awaiting re-verification after an upstream premise change, above the takeaways. */
-function NeedsReview({ nodes, visibleIds }: { nodes: readonly GraphNode[]; visibleIds: ReadonlySet<string> }) {
+function NeedsReview({
+  nodes,
+  visibleIds,
+  selectedId,
+}: {
+  nodes: readonly GraphNode[];
+  visibleIds: ReadonlySet<string>;
+  selectedId?: string | null;
+}) {
   const { t } = useI18n();
   const { jumpTo } = useNodeRefs();
   if (nodes.length === 0) return null;
@@ -1049,17 +1157,26 @@ function NeedsReview({ nodes, visibleIds }: { nodes: readonly GraphNode[]; visib
         <span className="needs-review-count">{nodes.length}</span>
       </h3>
       <ol className="needs-review-list">
-        {nodes.map((node) => (
-          <li key={node.id} className={`needs-review-row${visibleIds.has(node.id) ? '' : ' is-hidden'}`}>
-            <NodeRefTag id={node.id} placement="left" />
-            <button type="button" className="needs-review-title" title={node.title} onClick={() => jumpTo(node.id)}>
-              {node.title}
-            </button>
-            {node.stale && node.stale.fromNodeIds.length > 0 && (
-              <span className="needs-review-from">{t.stale.fromNodes(node.stale.fromNodeIds.join(', '))}</span>
-            )}
-          </li>
-        ))}
+        {nodes.map((node) => {
+          const selected = selectedId === node.id;
+          return (
+            <li key={node.id} className={`needs-review-row${visibleIds.has(node.id) ? '' : ' is-hidden'}${selected ? ' is-selected' : ''}`}>
+              <NodeRefTag id={node.id} placement="left" />
+              <button
+                type="button"
+                className="needs-review-title"
+                title={node.title}
+                aria-current={selected ? 'true' : undefined}
+                onClick={() => jumpTo(node.id)}
+              >
+                {node.title}
+              </button>
+              {node.stale && node.stale.fromNodeIds.length > 0 && (
+                <span className="needs-review-from">{t.stale.fromNodes(node.stale.fromNodeIds.join(', '))}</span>
+              )}
+            </li>
+          );
+        })}
       </ol>
     </section>
   );
@@ -1079,7 +1196,15 @@ export function listSymptoms(graph: HypothesisGraph): SymptomNode[] {
 }
 
 /** The observed problems, so an investigation that has only just started still shows what it is about. */
-function Symptoms({ nodes, visibleIds }: { nodes: readonly SymptomNode[]; visibleIds: ReadonlySet<string> }) {
+function Symptoms({
+  nodes,
+  visibleIds,
+  selectedId,
+}: {
+  nodes: readonly SymptomNode[];
+  visibleIds: ReadonlySet<string>;
+  selectedId?: string | null;
+}) {
   const { t } = useI18n();
   if (nodes.length === 0) return null;
   const Icon = KIND_META.symptom.icon;
@@ -1092,7 +1217,7 @@ function Symptoms({ nodes, visibleIds }: { nodes: readonly SymptomNode[]; visibl
       <ol className="key-symptom-list">
         {nodes.map((node) => (
           <li key={node.id}>
-            <SymptomRow node={node} hidden={!visibleIds.has(node.id)} />
+            <SymptomRow node={node} hidden={!visibleIds.has(node.id)} selected={selectedId === node.id} />
           </li>
         ))}
       </ol>
@@ -1100,14 +1225,15 @@ function Symptoms({ nodes, visibleIds }: { nodes: readonly SymptomNode[]; visibl
   );
 }
 
-function SymptomRow({ node, hidden }: { node: SymptomNode; hidden: boolean }) {
+function SymptomRow({ node, hidden, selected }: { node: SymptomNode; hidden: boolean; selected: boolean }) {
   const { jumpTo } = useNodeRefs();
   const { triggerProps, popover, close } = useNodePreview(node.id, 'left');
   return (
     <>
       <button
         type="button"
-        className={`key-symptom${hidden ? ' is-hidden' : ''}`}
+        className={`key-symptom${hidden ? ' is-hidden' : ''}${selected ? ' is-selected' : ''}`}
+        aria-current={selected ? 'true' : undefined}
         onClick={() => {
           close();
           jumpTo(node.id);

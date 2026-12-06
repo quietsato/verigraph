@@ -131,9 +131,13 @@ export interface Messages {
     resizeLeftSidebar: string;
     resizeRightPanel: string;
     resizeDetailsColumns: string;
+    resizeOverviewSplit: string;
     resizePanelHeight: string;
     panelDock: string;
     dock: Record<'right' | 'bottom' | 'top' | 'float', string>;
+    overviewSplit: string;
+    /** Why the overview split toggle is disabled. */
+    overviewSplitTooNarrow: string;
     detailsLayout: string;
     detailsLayouts: Record<'single' | 'split' | 'tabs', string>;
     /** Why the two-column button is disabled. */
@@ -776,9 +780,12 @@ const en: Messages = {
     resizeLeftSidebar: 'Drag to resize the sidebar (double-click to reset)',
     resizeRightPanel: 'Drag to resize the panel width (double-click to reset)',
     resizeDetailsColumns: 'Drag to resize the columns (double-click to reset)',
+    resizeOverviewSplit: 'Drag to resize the overview pane (double-click to reset)',
     resizePanelHeight: 'Drag to resize the panel height (double-click to reset)',
     panelDock: 'Panel position',
     dock: { right: 'Dock to right', bottom: 'Dock to bottom', top: 'Dock to top', float: 'Float panel' },
+    overviewSplit: 'Keep overview alongside node details',
+    overviewSplitTooNarrow: 'Show overview alongside details (widen the panel or dock top/bottom)',
     detailsLayout: 'Display layout',
     detailsLayouts: { single: 'Single-column view', split: 'Two-column view', tabs: 'Tabbed view' },
     detailsLayoutTooNarrow: 'Two-column view (widen the panel to use it)',
@@ -1405,9 +1412,12 @@ const ja: Messages = {
     resizeLeftSidebar: 'サイドバー幅をドラッグで調整（ダブルクリックで初期幅）',
     resizeRightPanel: 'パネルの幅をドラッグで調整（ダブルクリックで初期幅）',
     resizeDetailsColumns: '列の幅をドラッグで調整（ダブルクリックで初期幅）',
+    resizeOverviewSplit: '概要ペインの幅をドラッグで調整（ダブルクリックで初期幅）',
     resizePanelHeight: 'パネルの高さをドラッグで調整（ダブルクリックで初期の高さ）',
     panelDock: 'パネルの位置',
     dock: { right: '右にドッキング', bottom: '下にドッキング', top: '上にドッキング', float: 'フローティング表示' },
+    overviewSplit: '概要とノード詳細を並べて表示',
+    overviewSplitTooNarrow: '概要との並置表示はパネルの幅を広げるか上下ドッキングで使えます',
     detailsLayout: '表示レイアウト',
     detailsLayouts: { single: '1 列表示', split: '2 列表示', tabs: 'タブ表示' },
     detailsLayoutTooNarrow: '2 列表示はパネルの幅を広げると使えます',

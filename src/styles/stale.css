@@ -119,6 +119,13 @@
   border-color: color-mix(in srgb, var(--sig-amber) 50%, var(--line));
 }
 
+.needs-review-row.is-selected,
+.needs-review-row.is-selected:hover,
+.needs-review-row.is-selected:focus-within {
+  background: var(--bg-active);
+  border-color: var(--line-focus);
+}
+
 .needs-review-row.is-hidden {
   border-style: dashed;
   opacity: 0.7;
