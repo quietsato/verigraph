@@ -216,6 +216,19 @@ export interface Messages {
     /** The agent sits idle while answers or requests wait for it. */
     stalled: string;
     unnamed: string;
+    /** Menu item that tells the idle agents whose turn it is to read the graph. */
+    poke: string;
+    /** Toast after a poke: how many agents were told, and why the others were not. */
+    poked: (sent: number, skipped: readonly string[]) => string;
+    /** Menu item that writes a question as a memo and nudges the agent to read it. */
+    ask: string;
+    askInput: string;
+    askPlaceholder: string;
+    askSubmit: string;
+    /** Memo text: marks it as a question, so the agent answers in the memo's note rather than adding nodes. */
+    askMemo: (question: string) => string;
+    /** Toast after a question: it is saved as a memo either way; how many agents were told. */
+    asked: (sent: number, skipped: readonly string[]) => string;
   };
   stream: {
     toolbar: string;
@@ -793,8 +806,21 @@ const en: Messages = {
   herdr: {
     status: { working: 'Working', blocked: 'Needs approval', idle: 'Idle', done: 'Done', unknown: 'Unknown' },
     badge: (status, n) => (n > 1 ? `Agent: ${status} (${n} agents)` : `Agent: ${status}`),
-    stalled: 'Not picked up: the agent is idle while it has answers to read',
+    stalled: 'Unread answers: the agent is idle',
     unnamed: 'Unnamed agent',
+    poke: 'Notify agent',
+    poked: (sent, skipped) =>
+      [sent > 0 ? `Notified ${sent} agent${sent > 1 ? 's' : ''}` : 'No agents notified', ...skipped].join(' · '),
+    ask: 'Ask agent',
+    askInput: 'Question for the agent',
+    askPlaceholder: 'e.g. How far along are you?',
+    askSubmit: 'Ask',
+    askMemo: (question) => `User question. Write your answer in this memo's resolution note: ${question}`,
+    asked: (sent, skipped) =>
+      [
+        sent > 0 ? `Saved as a memo and notified ${sent} agent${sent > 1 ? 's' : ''}` : 'Saved as a memo; no agents notified',
+        ...skipped,
+      ].join(' · '),
   },
   stream: {
     toolbar: 'Stream and playback',
@@ -1375,8 +1401,17 @@ const ja: Messages = {
   herdr: {
     status: { working: '作業中', blocked: '承認待ち', idle: '待機中', done: '完了', unknown: '不明' },
     badge: (status, n) => (n > 1 ? `エージェント: ${status} (${n} 件)` : `エージェント: ${status}`),
-    stalled: '拾われていない: 読むべき回答があるのにエージェントが止まっている',
+    stalled: '未確認: 読むべき回答がありますが、エージェントは待機中です',
     unnamed: '名前のないエージェント',
+    poke: 'エージェントに更新を知らせる',
+    poked: (sent, skipped) => [sent > 0 ? `${sent} つのエージェントに知らせました` : 'どのエージェントにも知らせられませんでした', ...skipped].join(' · '),
+    ask: 'エージェントに質問する',
+    askInput: 'エージェントへの質問',
+    askPlaceholder: '例: いまどこまで進んでいますか？',
+    askSubmit: '質問する',
+    askMemo: (question) => `ユーザーからの質問です。回答はこのメモを反映済みにするときの note に書いてください: ${question}`,
+    asked: (sent, skipped) =>
+      [sent > 0 ? `質問をメモに残し、${sent} つのエージェントに知らせました` : '質問をメモに残しました。どのエージェントにも知らせられませんでした', ...skipped].join(' · '),
   },
   stream: {
     toolbar: 'ストリームと再生操作',

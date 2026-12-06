@@ -189,6 +189,17 @@ function uniqueId(base: string, taken: (id: string) => boolean): string {
   }
 }
 
+/** A herdr agent whose turn it is; see `WorkspaceRegistry.agentTurns`. */
+export interface AgentTurn {
+  /** The agent's conversation id: herdr's `agent_session`, Verigraph's `resume.sessionId`. */
+  conversationId: string;
+  agent: HerdrAgent;
+  /** Latest time the turn went to this agent. */
+  since: Timestamp;
+  /** Last time this conversation called Verigraph on the investigation, if it is still remembered. */
+  seenAt?: Timestamp;
+}
+
 export class WorkspaceRegistry {
   readonly #projects = new Map<string, ProjectMeta>();
   readonly #investigations = new Map<string, Map<string, RuntimeEntry>>();
@@ -522,7 +533,12 @@ export class WorkspaceRegistry {
           try {
             // A demo runs on the scenario's clock; stamp the release with real time like any external write.
             runtime.scenarioController?.setClock(this.#now());
-            runtime.store.releaseWait(node.id, `The wait is over: ${ended}. Pick the work back up.\n\nWhy it waited: ${wait.reason}`);
+            runtime.store.releaseWait(
+              node.id,
+              `The wait is over: ${ended}. Pick the work back up.\n\nWhy it waited: ${wait.reason}`,
+              {},
+              wait.requestedBy,
+            );
           } catch (error) {
             this.#log(`releasing the wait on ${node.id}: ${error instanceof Error ? error.message : String(error)}`);
           }
@@ -571,6 +587,48 @@ export class WorkspaceRegistry {
   hasOtherActiveSessions(runtime: InvestigationRuntime, currentSessionId?: string): SessionPresence[] {
     const current = currentSessionId?.trim();
     return this.getActiveSessions(runtime).filter((s) => s.sessionId !== current);
+  }
+
+  /**
+   * herdr agents whose turn it is on the investigation, one per conversation,
+   * with the latest time the turn went to each and when it last called
+   * Verigraph. Answered requests go back to the agent that asked; requests
+   * from a human, memos and requests with no known asker go to the agent
+   * seen most recently. Empty while a request still waits on a human, as
+   * `agentTurnSince` is, or when no agent is running in herdr.
+   */
+  agentTurns(projectId: string, investigationId: string): AgentTurn[] {
+    const runtime = this.#requireEntry(projectId, investigationId).runtime;
+    const graph = runtime.store.getGraph();
+    const nodes = Object.values(graph.nodes);
+    if (nodes.some((node) => node.awaitingHuman && !node.awaitingHuman.response)) return [];
+    const turns: { at: Timestamp; conversationId?: string }[] = [];
+    for (const node of nodes) {
+      const answer = node.awaitingHuman?.response;
+      if (answer) turns.push({ at: answer.respondedAt, conversationId: node.awaitingHuman!.requestedBy?.resume?.sessionId });
+      if (node.awaitingAgent) turns.push({ at: node.awaitingAgent.requestedAt, conversationId: node.awaitingAgent.requestedBy?.resume?.sessionId });
+    }
+    for (const memo of Object.values(graph.memos ?? {})) {
+      if (!memo.resolution) turns.push({ at: memo.createdAt });
+    }
+    // Known sessions, most recent first; pruned ones are gone, which is fine for a fallback.
+    const sessions = [...runtime.sessions.values()].sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt));
+    const latest = sessions.find((s) => s.resume && this.#herdrAgents.has(s.resume.sessionId))?.resume?.sessionId;
+    const byConversation = new Map<string, AgentTurn>();
+    for (const turn of turns) {
+      const conversationId = turn.conversationId && this.#herdrAgents.has(turn.conversationId) ? turn.conversationId : latest;
+      if (!conversationId) continue;
+      const previous = byConversation.get(conversationId);
+      if (previous && previous.since >= turn.at) continue;
+      const seenAt = sessions.find((s) => s.resume?.sessionId === conversationId)?.lastSeenAt;
+      byConversation.set(conversationId, {
+        conversationId,
+        agent: this.#herdrAgents.get(conversationId)!,
+        since: turn.at,
+        ...(seenAt ? { seenAt } : {}),
+      });
+    }
+    return [...byConversation.values()];
   }
 
   // ── Presets ────────────────────────────────────────────────────────────
@@ -937,6 +995,7 @@ export class WorkspaceRegistry {
       const agents = [
         ...new Set(activeSessions.flatMap((s) => (s.resume ? [this.#herdrAgents.get(s.resume.sessionId)] : []))),
       ].filter((agent) => agent !== undefined);
+      const turnAgents = this.#herdrAgents.size > 0 ? this.agentTurns(runtime.meta.projectId, runtime.meta.id).map((t) => t.agent) : [];
       return {
         ...runtime.meta,
         nodeCount: nodes.length,
@@ -949,6 +1008,7 @@ export class WorkspaceRegistry {
         ...(awaitingHumanCount === 0 && agentTurnSince ? { agentTurnSince } : {}),
         activeSessions,
         ...(agents.length > 0 ? { agents } : {}),
+        ...(turnAgents.length > 0 ? { turnAgents } : {}),
         ...(runtime.scenarioController ? { isDemo: true } : {}),
       };
     });

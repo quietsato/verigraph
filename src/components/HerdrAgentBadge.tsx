@@ -1,5 +1,5 @@
 import { CircleAlert, CircleHelp, CirclePause, LoaderCircle } from 'lucide-react';
-import type { HerdrAgent, HerdrAgentStatus, InvestigationSummary } from '../domain/workspace.ts';
+import { canPoke, type HerdrAgent, type HerdrAgentStatus, type InvestigationSummary } from '../domain/workspace.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 
 /** Most in need of attention first: an approval dialog, then agents that stopped, then busy ones. */
@@ -20,7 +20,7 @@ export function primaryAgent(agents: readonly HerdrAgent[]): HerdrAgent | undefi
 
 /** Answers or requests wait for the agent, yet the agent sits idle: nothing will pick them up unless someone nudges it. */
 export function isStalled(investigation: Pick<InvestigationSummary, 'agentTurnSince'>, agent: HerdrAgent): boolean {
-  return investigation.agentTurnSince !== undefined && (agent.status === 'idle' || agent.status === 'done');
+  return investigation.agentTurnSince !== undefined && canPoke(agent);
 }
 
 /** Status of the herdr agents working on an investigation; renders nothing when herdr reports none. */
