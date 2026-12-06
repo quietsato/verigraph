@@ -17,7 +17,8 @@ import { errorMessage } from './errorMessage.ts';
  * came and is still idle after that delay. With `nextStepAfterMs` it also
  * asks the agent in charge of an investigation that needs a next step what
  * the user must decide, once until the user takes a turn. Either way only to
- * agents on a herdr server the user turned sending on for.
+ * agents on a herdr server the user turned sending on for, and never to an
+ * investigation stopped in an emergency.
  *
  * With `removeWorktree` it also closes the assignee of an archived
  * investigation once it waits for input: `herdr worktree remove` deletes its
@@ -144,7 +145,9 @@ export function createHerdrPoker({
   };
 
   return {
-    poke: (projectId, investigationId) => {
+    poke: async (projectId, investigationId) => {
+      // Stopped in an emergency: only resuming types into its agents again.
+      if (registry.getInvestigation(projectId, investigationId)?.meta.stopped) return { sent: [], skipped: [] };
       const turns = registry.agentTurns(projectId, investigationId);
       if (turns.length > 0) return send(turns.map((turn) => turn.agent), pokeText(projectId, investigationId));
       const assignee = registry.assigneeAgent(projectId, investigationId);
@@ -174,7 +177,8 @@ export function createHerdrPoker({
   async function autoOnce(afterMs: number): Promise<void> {
     for (const project of registry.listProjects().projects) {
       if (project.archived) continue;
-      for (const { id } of project.investigations) {
+      for (const { id, stopped } of project.investigations) {
+        if (stopped) continue;
         const due = registry.agentTurns(project.id, id).filter((turn) => {
           const key = `${turn.conversationId}@${turn.since}`;
           // Seen since the turn came: the agent has read the graph and needs no nudge.
@@ -195,6 +199,7 @@ export function createHerdrPoker({
     for (const project of registry.listProjects().projects) {
       if (project.archived) continue;
       for (const inv of project.investigations) {
+        if (inv.stopped) continue;
         const key = `${project.id}/${inv.id}`;
         const waiting = waitingOn(inv, at);
         if (waiting?.kind === 'human' || waiting?.kind === 'agent') nextStepAsked.delete(key);

@@ -56,6 +56,13 @@ describe('waitingOn', () => {
     expect(waitingOn(inv({ ...fresh, agentTurnSince: ago(0) }), NOW)?.kind).toBe('agent');
   });
 
+  it('does not wait on an emergency-stopped investigation unless the user has a request to answer', () => {
+    const stopped = { at: ago(STALL_AFTER_MS) };
+    expect(waitingOn(inv({ stopped }), NOW)).toBeUndefined();
+    expect(waitingOn(inv({ stopped, agentTurnSince: ago(1) }), NOW)).toBeUndefined();
+    expect(waitingOn(inv({ stopped, awaitingHumanCount: 1 }), NOW)?.kind).toBe('human');
+  });
+
   it("puts the user's turn before the agent's, whatever the time", () => {
     const answered = ago(5000);
     expect(waitingOn(inv({ updatedAt: ago(0), awaitingHumanCount: 2, agentTurnSince: answered }), NOW)?.kind).toBe('human');

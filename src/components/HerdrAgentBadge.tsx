@@ -1,4 +1,4 @@
-import { CircleAlert, CircleHelp, CirclePause, LoaderCircle } from 'lucide-react';
+import { CircleAlert, CircleHelp, CirclePause, LoaderCircle, Pause, Square } from 'lucide-react';
 import { canPoke, isArchived, type HerdrAgent, type HerdrAgentStatus, type InvestigationSummary, type ProjectSummary } from '../domain/workspace.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 
@@ -77,5 +77,17 @@ export function HerdrAgentBadge({ investigation }: { investigation: Investigatio
       {agents.length > 1 && <span aria-hidden>{agents.length}</span>}
       <span className="visually-hidden">{label}</span>
     </span>
+  );
+}
+
+/**
+ * Stopped is a bare pause, apart from the circled pause of an idle agent, in red
+ * to match the stop button; terminated is a muted filled square, as nothing runs.
+ */
+export function StopStateIcon({ terminated }: { terminated: boolean }) {
+  return terminated ? (
+    <Square className="icon-xs stop-state-icon is-terminated" strokeWidth={2.5} fill="currentColor" aria-hidden />
+  ) : (
+    <Pause className="icon-xs stop-state-icon is-stopped" strokeWidth={2.5} aria-hidden />
   );
 }

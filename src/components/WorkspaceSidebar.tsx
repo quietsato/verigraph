@@ -37,7 +37,7 @@ import {
   sortProjects,
   type WorkspaceSortOrder,
 } from '../layout/workspaceSort.ts';
-import { HerdrAgentBadge, HerdrAgentCounts, isStalled, primaryAgent } from './HerdrAgentBadge.tsx';
+import { HerdrAgentBadge, HerdrAgentCounts, StopStateIcon, isStalled, primaryAgent } from './HerdrAgentBadge.tsx';
 import { waitingOn, type WaitKind } from '../domain/waiting.ts';
 import { IconButton } from './IconButton.tsx';
 import { AwaitingCount, WaitPill, useMinuteClock } from './WaitPill.tsx';
@@ -698,14 +698,26 @@ function InvestigationNode({
         <span className="ws-tree-inv-body">
           {projectName && <span className="ws-inv-project">{projectName}</span>}
           <span className="ws-tree-inv-title">{title}</span>
-          {agent && (
+          {(agent || investigation.stopped) && (
             // The badge moves here from the row's end, so the title gets the full width.
+            // Stopped replaces the agent's own status, which no longer says whether anything will run.
             <span className="ws-inv-agent">
-              <HerdrAgentBadge investigation={investigation} />
-              <span aria-hidden>{t.herdr.status[agent.status]}</span>
-              {agent.name && <span className="ws-inv-agent-name">{agent.name}</span>}
+              {investigation.stopped ? (
+                <>
+                  <StopStateIcon terminated={investigation.stopped.terminated !== undefined} />
+                  <span aria-hidden>{investigation.stopped.terminated ? t.herdr.terminatedPill : t.herdr.stoppedPill}</span>
+                </>
+              ) : (
+                agent && (
+                  <>
+                    <HerdrAgentBadge investigation={investigation} />
+                    <span aria-hidden>{t.herdr.status[agent.status]}</span>
+                  </>
+                )
+              )}
+              {agent?.name && <span className="ws-inv-agent-name">{agent.name}</span>}
               {/* The model stays whole; a long agent name gives way first. */}
-              {agent.usage?.model && (
+              {agent?.usage?.model && (
                 <span className="ws-inv-agent-model" title={agent.usage.model}>
                   · {modelLabel(agent.usage.model)}
                 </span>

@@ -87,6 +87,24 @@ export interface InvestigationMeta {
   updatedWhileArchivedAt?: Timestamp;
   /** The agent conversation in charge, kept across restarts so a stopped agent stays on its investigation. */
   assignee?: Assignee;
+  /** Set by an emergency stop: the server types nothing into the investigation's agents until a human resumes it. */
+  stopped?: StoppedMark;
+}
+
+export interface StoppedMark {
+  at: Timestamp;
+  /** Set when the assignee's process was ended too: what it takes to start the conversation again. */
+  terminated?: TerminatedAgent;
+}
+
+/** A Claude Code ended in a herdr worktree; its checkout and conversation stay, so `claude --resume` picks it up there. */
+export interface TerminatedAgent {
+  conversationId: string;
+  target: string;
+  /** The worktree checkout the agent worked in. */
+  cwd: string;
+  /** The repository the worktree belongs to, which herdr opens it from. */
+  repoRoot: string;
 }
 
 /**
