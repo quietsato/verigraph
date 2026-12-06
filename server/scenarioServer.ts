@@ -23,6 +23,7 @@ import {
   type LaunchAgentInfo,
   type LaunchAgentRequest,
   type LaunchAgentResponse,
+  type LaunchModelSuggestion,
   type RunAllResponse,
   type ScenarioAction,
   type ScenarioStatus,
@@ -51,6 +52,7 @@ import type { EventLog } from './eventLog.ts';
 import type { AgentsListener, HerdrWatcher } from './herdrAgents.ts';
 import { createHerdrPoker, type HerdrPokerOptions } from './herdrPoke.ts';
 import { repositoryOf, type LaunchAgent } from './herdrLaunch.ts';
+import { LAUNCH_MODELS, type SuggestModel } from './modelRouter.ts';
 import { createAgentScreen, type AgentScreenOptions } from './herdrScreen.ts';
 import { createGithubLinkStatus, type GithubLinkStatusOptions } from './githubLinks.ts';
 import type { PresetExtractor } from './presetExtractor.ts';
@@ -114,6 +116,8 @@ export interface ScenarioServerOptions {
    * the herdr servers sending is on for, from this machine only. Absent: 404.
    */
   launchAgent?: LaunchAgent;
+  /** Suggests the model for the launch form's "auto" choice from the investigation's objectives. Absent: always Sonnet. */
+  suggestModel?: SuggestModel;
   /**
    * Lets the UI read the assignee's terminal through herdr, behind a password.
    * Absent: the route answers 404 AGENT_SCREEN_DISABLED.
@@ -246,6 +250,7 @@ const LAUNCH_AGENT_SCHEMA = objectSchema(
     target: z.string().regex(/^(session|machine):.+$/).max(300),
     cwd: z.string().regex(/^\/[^\n\r]*$/).max(1000).describe('Absolute path of the repository'),
     worktree: z.boolean().describe('Start in a new worktree herdr names; false starts in cwd'),
+    model: z.enum(LAUNCH_MODELS).describe("claude's --model; absent keeps claude's default"),
   },
   ['target', 'cwd', 'worktree'],
 );
@@ -273,6 +278,7 @@ type WorkspaceRouteName =
   | 'scenario'
   | 'poke'
   | 'launchAgent'
+  | 'launchModel'
   | 'agentScreen';
 
 const ID = '([^/]+)';
@@ -287,6 +293,7 @@ const WORKSPACE_ROUTES: Array<{ name: WorkspaceRouteName; pattern: RegExp }> = [
   { name: 'scenario', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/scenario/([^/]+)$`) },
   { name: 'poke', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/poke$`) },
   { name: 'launchAgent', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/launch-agent$`) },
+  { name: 'launchModel', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/launch-agent/model$`) },
   { name: 'agentScreen', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/agent-screen$`) },
 ];
 
@@ -669,6 +676,26 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
           registry.assignLaunched(projectId, investigationId, launched.conversationId);
           const response: LaunchAgentResponse = { name: launched.name, paneId: launched.paneId, blocked: launched.blocked };
           return sendJson(res, 200, response);
+        }
+        case 'launchModel': {
+          if (!options.launchAgent) return sendApiError(res, 404, 'NOT_FOUND', 'Starting agents through herdr is not enabled');
+          if (method !== 'GET') return methodNotAllowed(res, req, ['GET']);
+          if (!checkRemoteAgentAccess(req, res, 'start agents')) return;
+          const runtime = requireRuntime(projectId, investigationId);
+          // The launched agent works toward the objectives, so they are what the judge reads.
+          const objectives = Object.values(runtime.store.getGraph().nodes).filter((node) => node.kind === 'objective');
+          const request = objectives.length
+            ? objectives.map((node) => [node.title, node.detail, node.kind === 'objective' ? node.doneWhen : undefined].filter(Boolean).join('\n')).join('\n\n')
+            : runtime.meta.title;
+          let suggestion: LaunchModelSuggestion;
+          try {
+            if (!options.suggestModel) throw new Error('No judge');
+            suggestion = await options.suggestModel(request, new URL(req.url ?? '/', 'http://localhost').searchParams.get('locale') === 'en' ? 'en' : 'ja');
+          } catch (error) {
+            log(`Model suggestion failed: ${errorMessage(error)}`);
+            suggestion = { model: 'sonnet', fallback: true };
+          }
+          return sendJson(res, 200, suggestion);
         }
         case 'agentScreen': {
           if (!agentScreen) {

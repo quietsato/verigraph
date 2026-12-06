@@ -917,6 +917,27 @@ body.is-resizing-panel .ws-sidebar {
   padding: 2px 4px 6px;
 }
 
+.ws-agent-launch-field.is-model {
+  margin-top: 6px;
+}
+
+.ws-agent-launch-hint {
+  margin: 0 4px 4px;
+  font-size: var(--text-xs);
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.ws-agent-launch-hint strong {
+  color: var(--text-1);
+}
+
+.ws-agent-launch-reason {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-3);
+}
+
 .ws-agent-launch-error {
   margin: 0 4px 4px;
   color: var(--sig-rose-text);

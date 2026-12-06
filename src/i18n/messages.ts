@@ -310,6 +310,14 @@ export interface Messages {
     launchDir: string;
     /** Checkbox: start in a new git worktree herdr names, instead of the directory itself. */
     launchWorktree: string;
+    launchModel: string;
+    launchModels: Record<'auto' | 'sonnet' | 'opus', string>;
+    /** Under the model choice while "auto" waits for the judgment. */
+    launchModelJudging: string;
+    /** Under the model choice once "auto" is judged, before the judge's one-sentence reason. */
+    launchModelSuggested: (model: string) => string;
+    /** Under the model choice when the judge failed and the default model is used. */
+    launchModelFallback: (model: string) => string;
     launchSubmit: string;
     /** Button in the form's heading that goes back to the list of agents. */
     launchBack: string;
@@ -1067,6 +1075,11 @@ const en: Messages = {
     launchTarget: 'herdr server',
     launchDir: 'Repository path',
     launchWorktree: 'Create worktree',
+    launchModel: 'Model',
+    launchModels: { auto: 'Auto', sonnet: 'Sonnet', opus: 'Opus' },
+    launchModelJudging: 'Choosing a model…',
+    launchModelSuggested: (model) => `Will use ${model}.`,
+    launchModelFallback: (model) => `Couldn't auto-select a model. Will use ${model}.`,
     launchSubmit: 'Start',
     launchBack: 'Back to agents',
     launching: 'Starting…',
@@ -1818,6 +1831,11 @@ const ja: Messages = {
     launchTarget: 'herdr サーバー',
     launchDir: 'リポジトリのパス',
     launchWorktree: 'worktree を作る',
+    launchModel: 'モデル',
+    launchModels: { auto: '自動', sonnet: 'Sonnet', opus: 'Opus' },
+    launchModelJudging: 'モデルを自動選択中…',
+    launchModelSuggested: (model) => `${model} で起動します。`,
+    launchModelFallback: (model) => `自動選択できなかったため、${model} で起動します。`,
     launchSubmit: '起動',
     launchBack: 'エージェントの一覧に戻る',
     launching: '起動中…',
