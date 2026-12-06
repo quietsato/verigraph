@@ -863,6 +863,7 @@ describe('next actions over REST, MCP and CLI', () => {
     expect(result.isError).toBeFalsy();
     expect(result.structuredContent.node).toMatchObject({ id: 'A1', kind: 'next_action' });
     expect(result.structuredContent.edges[0]).toMatchObject({ source: 'C1', target: 'A1', relation: 'proposes', label: 'fix PR' });
+    expect(result.structuredContent.nextActionGuidance).toContain('verigraph_request_human');
 
     const linked = await callTool('verigraph_link_nodes', { source: 'H2', target: 'A1', relation: 'proposes' });
     expect(linked.structuredContent.edge.id).toBe('H2-proposes-A1');
