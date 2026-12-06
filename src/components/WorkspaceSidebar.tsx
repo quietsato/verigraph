@@ -33,7 +33,7 @@ import {
   RotateCcw,
   X,
 } from 'lucide-react';
-import { canSend, displayStatus, isArchived, type HerdrAgentStatus, type InvestigationStatus, type InvestigationSummary, type LinkableAgent, type PokeResult, type ProjectSummary } from '../domain/workspace.ts';
+import { type AgentUsage, canSend, displayStatus, isArchived, type HerdrAgentStatus, type InvestigationStatus, type InvestigationSummary, type LinkableAgent, type PokeResult, type ProjectSummary } from '../domain/workspace.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import type { Messages } from '../i18n/messages.ts';
 import { CopyIdsMenuItems, openMenuAt, showToast } from './CopyIdsMenu.tsx';
@@ -1090,6 +1090,7 @@ function InvestigationNode({
               {agent.name && <span className="ws-inv-agent-name">{agent.name}</span>}
             </span>
           )}
+          {agent?.usage && <AgentUsageText usage={agent.usage} />}
         </span>
         <span className="visually-hidden">{statusLabel}</span>
         {updatedWhileArchived && (
@@ -1535,5 +1536,23 @@ function InlineForm({
         <X className="icon-xs" />
       </button>
     </form>
+  );
+}
+
+/** The agent's context and tokens, on a line under its status: "コンテキスト 41% · 計 1.23M tok". */
+function AgentUsageText({ usage }: { usage: AgentUsage }) {
+  const { t, locale } = useI18n();
+  const percent = usage.contextPercent !== undefined ? Math.round(usage.contextPercent) : undefined;
+  // k and M in every locale: developers read token counts that way.
+  const tokens = usage.tokens !== undefined ? t.herdr.tokens(new Intl.NumberFormat('en', { notation: 'compact', maximumSignificantDigits: 3 }).format(usage.tokens)) : undefined;
+  const title = t.herdr.usageTitle(percent !== undefined ? `${percent}%` : '-', usage.tokens !== undefined ? new Intl.NumberFormat(locale).format(usage.tokens) : '-');
+  return (
+    <span className="ws-inv-agent-usage" title={title}>
+      {/* Only the context turns amber: the total does not run out, and the row's other amber means a wait. */}
+      {percent !== undefined && <span className={percent >= 80 ? 'is-warn' : undefined}>{t.herdr.context(percent)}</span>}
+      {percent !== undefined && tokens && ' · '}
+      {/* A narrow row moves the total to its own line rather than cutting it. */}
+      {tokens && <span>{tokens}</span>}
+    </span>
   );
 }

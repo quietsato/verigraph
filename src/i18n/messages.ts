@@ -302,6 +302,12 @@ export interface Messages {
     /** Agent's-turn pill: answers, requests or memos wait while the agent is idle or done. */
     stalled: string;
     unnamed: string;
+    /** Under the investigation's title: how full the agent's context is. */
+    context: (percent: number) => string;
+    /** After the context: the tokens the session used so far, already shortened like "1.23M". */
+    tokens: (count: string) => string;
+    /** Tooltip of the agent's usage, with the full token count. */
+    usageTitle: (percent: string, tokens: string) => string;
     /** Menu item that tells the idle agents whose turn it is to read the graph. */
     poke: string;
     /** Toast after a poke: how many agents were told, and why the others were not. */
@@ -1105,6 +1111,9 @@ const en: Messages = {
     badge: (status, n) => (n > 1 ? `Agent: ${status} (${n} agents)` : `Agent: ${status}`),
     stalled: "Unread messages: the agent isn't running",
     unnamed: 'Unnamed agent',
+    context: (percent) => `Context ${percent}%`,
+    tokens: (count) => `${count} tok`,
+    usageTitle: (percent, tokens) => `Context used: ${percent} · Session total tokens: ${tokens}`,
     poke: 'Notify agent',
     poked: (sent, skipped) =>
       [sent > 0 ? `Notified ${sent} agent${sent > 1 ? 's' : ''}` : 'No agents notified', ...skipped].join(' · '),
@@ -1891,6 +1900,9 @@ const ja: Messages = {
     badge: (status, n) => (n > 1 ? `エージェント: ${status} (${n} 件)` : `エージェント: ${status}`),
     stalled: 'メッセージが未読のまま、エージェントが止まっています',
     unnamed: '名前のないエージェント',
+    context: (percent) => `コンテキスト ${percent}%`,
+    tokens: (count) => `計 ${count} tok`,
+    usageTitle: (percent, tokens) => `コンテキスト使用率: ${percent} · セッション累計トークン: ${tokens}`,
     poke: 'エージェントに通知する',
     poked: (sent, skipped) => [sent > 1 ? `${sent} 件のエージェントに通知しました` : sent === 1 ? 'エージェントに通知しました' : 'どのエージェントにも通知できませんでした', ...skipped].join(' · '),
     ask: 'エージェントに質問する',

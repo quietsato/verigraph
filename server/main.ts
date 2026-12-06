@@ -36,6 +36,7 @@ import { createScenarioServer } from './scenarioServer.ts';
  *                       once an investigation has needed a next step this many minutes, ask the idle agent
  *                       in charge, once, what the user must decide (default 15; 0 leaves it to the button)
  *   VERIGRAPH_USAGE_DIR where Claude Code's status line writes usage limits while the display is on
+ *   VERIGRAPH_CLAUDE_PROJECTS_DIR Claude Code's session records, for the tokens each agent used (default ~/.claude/projects)
  *                       (default ~/.claude/verigraph-usage)
  *   VERIGRAPH_MODEL_JUDGE
  *                       what picks the model when the launch form says auto: `haiku` through the claude CLI
@@ -145,6 +146,7 @@ const runtime = createScenarioServer({
   watchHerdr: (onAgents, watched) => createHerdrWatcher({ onAgents, watched, log }),
   herdrTargets: () => listHerdrTargets(),
   usageDir: process.env.VERIGRAPH_USAGE_DIR?.trim() || path.join(homedir(), '.claude', 'verigraph-usage'),
+  claudeProjectsDir: process.env.VERIGRAPH_CLAUDE_PROJECTS_DIR?.trim() || path.join(homedir(), '.claude', 'projects'),
   // Without claude installed extraction stops after its first try.
   extractPresets: (registry) => createPresetExtractor({ registry, log, intervalHours: presetExtractHours() }),
   allowedHosts,

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { ScenarioController } from '../src/agent/scenarioRunner.ts';
-import { INVESTIGATION_STATUSES, type ActorMeta, type HerdrSettings, type HerdrTarget, type WorkspaceSnapshot } from '../src/domain/workspace.ts';
+import { INVESTIGATION_STATUSES, type ActorMeta, type HerdrAgent, type HerdrSettings, type HerdrTarget, type WorkspaceSnapshot } from '../src/domain/workspace.ts';
 import { PRESETS_GUIDANCE } from '../src/domain/presets.ts';
 import {
   AGENT_VIEW_PASSWORD_HEADER,
@@ -46,7 +46,7 @@ import {
 } from './assetStore.ts';
 import { GRAPH_API_PREFIX, createGraphApi, isGraphApiPath } from './graphApi.ts';
 import { buildHumanInstructionsReport, describeGraphError, objectSchema, str, validateInput, type GraphContext } from './graphOperations.ts';
-import { readUsageLimits, setUsageEnabled, usageEnabled } from './usageLimits.ts';
+import { createAgentUsageReader, readUsageLimits, setUsageEnabled, usageEnabled } from './usageLimits.ts';
 import { HttpError, isLocalOrigin, isLoopbackRequest, readActor, readBodyBuffer, readHeader, readJsonObject, readQuery, sendJson } from './http.ts';
 import { isSearchMode, SEARCH_MAX_LIMIT, SEARCH_MODES } from '../src/graph/search.ts';
 import { CLAUDE_TOOL_USE_PATH, createClaudeToolUseHandler, createClaudeToolUses } from './clientResume.ts';
@@ -109,6 +109,8 @@ export interface ScenarioServerOptions {
   herdrTargets?: () => Promise<HerdrTarget[]>;
   /** Where Claude Code's status line writes usage limits; see `usageLimits.ts`. Absent: no `/api/usage`, so tests never touch `~/.claude`. */
   usageDir?: string;
+  /** Claude Code's session records (`~/.claude/projects`), for the tokens each agent used while the usage display is on. */
+  claudeProjectsDir?: string;
   /**
    * Lets the UI tell an idle herdr agent that an investigation waits on it,
    * on the herdr servers the user turned sending on for. Absent: no poke
@@ -469,9 +471,20 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   };
   const githubLinks = options.githubLinks ? createGithubLinkStatus({ log, ...options.githubLinks }) : undefined;
   const autoPoke = poker !== undefined && (options.herdrPoke?.autoAfterMs !== undefined || options.herdrPoke?.nextStepAfterMs !== undefined);
+  const readAgentUsage = options.usageDir && options.claudeProjectsDir ? createAgentUsageReader(options.usageDir, options.claudeProjectsDir) : undefined;
+  // Only agents on this machine: the files of one on an SSH machine are there.
+  const withUsage = (agents: ReadonlyMap<string, HerdrAgent>): ReadonlyMap<string, HerdrAgent> => {
+    if (!readAgentUsage || !usageEnabled(options.usageDir!)) return agents;
+    return new Map(
+      [...agents].map(([id, agent]) => {
+        const usage = agent.target.startsWith('session:') ? readAgentUsage(id) : undefined;
+        return [id, usage ? { ...agent, usage } : agent];
+      }),
+    );
+  };
   const herdr = options.watchHerdr?.(
     (agents) => {
-      registry.setHerdrAgents(agents);
+      registry.setHerdrAgents(withUsage(agents));
       void poker?.auto();
     },
     () => registry.getHerdrSettings().watch,
