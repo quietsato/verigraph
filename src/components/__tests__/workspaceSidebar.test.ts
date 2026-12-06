@@ -88,7 +88,7 @@ describe('WorkspaceSidebar archived investigations', () => {
     // `free` may also sit in the stalled list above with the same menu.
     expect(starting.length).toBeGreaterThan(0);
     for (const m of starting) {
-      expect(m).toContain('aria-label="調査「free」を削除"');
+      expect(m).toContain('aria-label="アーカイブ"');
       expect(m).toContain('既存の herdr エージェントを紐づける…');
     }
     // Without herdr there is nothing to start an agent on.
@@ -103,6 +103,8 @@ describe('WorkspaceSidebar archived investigations', () => {
     expect(archived).toContain('アーカイブ済み (1)');
     expect(archived).toContain('title="old');
     expect(archived).toContain('aria-label="アーカイブを解除"');
+    // Investigations are only archived, never deleted.
+    expect(html).not.toContain('削除');
   });
 
   it('offers resolve or reopen, and archive, for unarchived investigations', () => {

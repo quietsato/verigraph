@@ -99,13 +99,10 @@ export interface Messages {
     investigationTitlePlaceholder: string;
     create: string;
     cancel: string;
-    deleteInvestigation: (title: string) => string;
-    deleteInvestigationShort: string;
     moreActions: (title: string) => string;
     pinnedSection: string;
     pinInvestigation: string;
     unpinInvestigation: string;
-    confirmDeleteInvestigation: (title: string) => string;
     investigationCount: (n: number) => string;
     nodeCount: (n: number) => string;
     noInvestigations: string;
@@ -859,13 +856,10 @@ const en: Messages = {
     investigationTitlePlaceholder: 'Investigation title',
     create: 'Create',
     cancel: 'Cancel',
-    deleteInvestigation: (title) => `Delete investigation “${title}”`,
-    deleteInvestigationShort: 'Delete',
     moreActions: (title) => `Actions for “${title}”`,
     pinnedSection: 'Pinned',
     pinInvestigation: 'Pin',
     unpinInvestigation: 'Unpin',
-    confirmDeleteInvestigation: (title) => `Delete investigation “${title}” and its graph?`,
     investigationCount: (n) => `${n}`,
     nodeCount: (n) => `${n} nodes`,
     noInvestigations: 'No investigations yet.',
@@ -1592,13 +1586,10 @@ const ja: Messages = {
     investigationTitlePlaceholder: '調査タイトル',
     create: '作成',
     cancel: 'キャンセル',
-    deleteInvestigation: (title) => `調査「${title}」を削除`,
-    deleteInvestigationShort: '削除',
     moreActions: (title) => `「${title}」の操作`,
     pinnedSection: 'ピン留め',
     pinInvestigation: 'ピン留め',
     unpinInvestigation: 'ピン留めを外す',
-    confirmDeleteInvestigation: (title) => `調査「${title}」とそのグラフを削除しますか？`,
     investigationCount: (n) => `${n}`,
     nodeCount: (n) => `${n} ノード`,
     noInvestigations: '調査はまだありません。',

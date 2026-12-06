@@ -400,10 +400,6 @@ body.is-resizing-panel .ws-sidebar {
   outline: none;
 }
 
-.ws-inv-menu-item.is-danger {
-  color: var(--sig-rose-text);
-}
-
 .ws-inv-menu-sep {
   margin: 4px 0;
   border: 0;

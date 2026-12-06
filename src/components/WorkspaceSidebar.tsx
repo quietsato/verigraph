@@ -31,7 +31,6 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
-  Trash2,
   X,
 } from 'lucide-react';
 import { canSend, displayStatus, type HerdrAgentStatus, type InvestigationStatus, type InvestigationSummary, type LinkableAgent, type PokeResult, type ProjectSummary } from '../domain/workspace.ts';
@@ -510,7 +509,6 @@ const togglePinned = (key: string) => {
 
 /** The pins and the row handlers shared by the sidebar and the header inbox, so their menus act the same. */
 export function useInvestigationHandlers(workspaces: WorkspacesResult, afterNavigate: () => void) {
-  const { t, content } = useI18n();
   const { snapshot, actions } = workspaces;
   const pinnedKeys = useSyncExternalStore(subscribePins, readPins, readPins);
   const handlersFor = (p: ProjectSummary, inv: InvestigationSummary): InvestigationHandlers => ({
@@ -525,11 +523,6 @@ export function useInvestigationHandlers(workspaces: WorkspacesResult, afterNavi
     onRename: (title) => actions.updateInvestigation(p.id, inv.id, { title }),
     linkableAgents: snapshot?.linkableAgents,
     onAssign: (assignee) => void actions.updateInvestigation(p.id, inv.id, { assignee }),
-    onDelete: () => {
-      if (window.confirm(t.workspace.confirmDeleteInvestigation(content(inv.title)))) {
-        void actions.deleteInvestigation(p.id, inv.id);
-      }
-    },
   });
   return { pinnedKeys, togglePinned, handlersFor };
 }
@@ -724,11 +717,6 @@ function ProjectNode({
       onRename={(title) => actions.updateInvestigation(project.id, inv.id, { title })}
       linkableAgents={linkableAgents}
       onAssign={(assignee) => void actions.updateInvestigation(project.id, inv.id, { assignee })}
-      onDelete={() => {
-        if (window.confirm(t.workspace.confirmDeleteInvestigation(content(inv.title)))) {
-          void actions.deleteInvestigation(project.id, inv.id);
-        }
-      }}
     />
   );
   return (
@@ -889,7 +877,6 @@ interface InvestigationHandlers {
   /** herdr agents no investigation has; absent without herdr, which hides the link items. */
   linkableAgents: readonly LinkableAgent[] | undefined;
   onAssign: (conversationId: string | null) => void;
-  onDelete: () => void;
 }
 
 /** A row of the waiting lists: the same investigation as in the tree below, so it opens the same menu on right-click. */
@@ -906,7 +893,6 @@ function InboxRow({
   onRename,
   linkableAgents,
   onAssign,
-  onDelete,
 }: InvestigationHandlers & {
   investigation: InvestigationSummary;
   title: string;
@@ -978,7 +964,6 @@ function InboxRow({
         menuRef={menuRef}
         menuId={menuId}
         investigation={investigation}
-        title={title}
         pinned={pinned}
         onTogglePin={onTogglePin}
         onStartRename={() => setRenaming(true)}
@@ -987,7 +972,6 @@ function InboxRow({
         onStatus={onStatus}
         linkableAgents={linkableAgents}
         onAssign={onAssign}
-        onDelete={onDelete}
       />
     </li>
   );
@@ -1006,7 +990,6 @@ function InvestigationNode({
   onRename,
   linkableAgents,
   onAssign,
-  onDelete,
 }: InvestigationHandlers & {
   investigation: InvestigationSummary;
   title: string;
@@ -1156,7 +1139,6 @@ function InvestigationNode({
         menuRef={menuRef}
         menuId={menuId}
         investigation={investigation}
-        title={title}
         pinned={pinned}
         onTogglePin={onTogglePin}
         onStartRename={() => setRenaming(true)}
@@ -1165,7 +1147,6 @@ function InvestigationNode({
         onStatus={onStatus}
         linkableAgents={linkableAgents}
         onAssign={onAssign}
-        onDelete={onDelete}
       />
     </li>
   );
@@ -1307,7 +1288,6 @@ function InvestigationMenu({
   menuRef,
   menuId,
   investigation,
-  title,
   pinned,
   onTogglePin,
   onStartRename,
@@ -1316,12 +1296,10 @@ function InvestigationMenu({
   onStatus,
   linkableAgents,
   onAssign,
-  onDelete,
 }: {
   menuRef: RefObject<HTMLDivElement | null>;
   menuId: string;
   investigation: InvestigationSummary;
-  title: string;
   pinned: boolean;
   onTogglePin: () => void;
   onStartRename: () => void;
@@ -1330,7 +1308,6 @@ function InvestigationMenu({
   onStatus: (status: InvestigationStatus) => void;
   linkableAgents: readonly LinkableAgent[] | undefined;
   onAssign: (conversationId: string | null) => void;
-  onDelete: () => void;
 }) {
   const { t } = useI18n();
   // An idle agent whose turn it is, or the assignee even with nothing new, on a herdr server the user lets Verigraph send to.
@@ -1425,16 +1402,6 @@ function InvestigationMenu({
         >
           {archived ? <ArchiveRestore className="icon-xs" aria-hidden /> : <Archive className="icon-xs" aria-hidden />}
           {archiveLabel}
-        </button>
-        <button
-          type="button"
-          role="menuitem"
-          className="ws-inv-menu-item is-danger"
-          aria-label={t.workspace.deleteInvestigation(title)}
-          onClick={runAndClose(onDelete)}
-        >
-          <Trash2 className="icon-xs" aria-hidden />
-          {t.workspace.deleteInvestigationShort}
         </button>
       </div>
       {pickerAt && linkableAgents && (
