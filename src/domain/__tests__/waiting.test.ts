@@ -98,5 +98,8 @@ describe('listWaiting', () => {
       'B/stalled-old',
       'A/stalled-new',
     ]);
+    // An archived project waits on nobody, whatever its investigations say.
+    projects[1] = { ...projects[1]!, archived: true };
+    expect(listWaiting(projects, NOW).map((w) => w.investigation.id)).toEqual(['agent', 'next', 'stalled-new']);
   });
 });

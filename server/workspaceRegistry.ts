@@ -630,7 +630,10 @@ export class WorkspaceRegistry {
 
   #waitView(target: WaitTarget) {
     const runtime = this.#investigations.get(target.projectId)?.get(target.investigationId)?.runtime;
-    return runtime ? { status: runtime.meta.status, nodes: runtime.store.getGraph().nodes } : undefined;
+    if (!runtime) return undefined;
+    const project = this.#projects.get(target.projectId);
+    // A wait on an investigation in an archived project ends as if the investigation itself were archived.
+    return { status: project?.archived ? ('archived' as const) : runtime.meta.status, nodes: runtime.store.getGraph().nodes };
   }
 
   #queueReleaseCheck(): void {

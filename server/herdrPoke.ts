@@ -119,6 +119,7 @@ export function createHerdrPoker({
 
   async function autoOnce(afterMs: number): Promise<void> {
     for (const project of registry.listProjects().projects) {
+      if (project.archived) continue;
       for (const { id } of project.investigations) {
         const due = registry.agentTurns(project.id, id).filter((turn) => {
           const key = `${turn.conversationId}@${turn.since}`;
@@ -138,6 +139,7 @@ export function createHerdrPoker({
   async function askNextStep(afterMs: number): Promise<void> {
     const at = now();
     for (const project of registry.listProjects().projects) {
+      if (project.archived) continue;
       for (const inv of project.investigations) {
         const key = `${project.id}/${inv.id}`;
         const waiting = waitingOn(inv, at);
