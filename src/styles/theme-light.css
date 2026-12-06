@@ -122,11 +122,14 @@
 }
 
 [data-theme='light'] .dag-node.kind-next_action {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--sig-violet) 6%, var(--bg-panel)) 0%, var(--bg-panel) 72%);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--sig-violet) 10%, var(--bg-panel)) 0%, var(--bg-panel) 74%);
+  border-color: color-mix(in srgb, var(--sig-violet) 56%, var(--line));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--sig-violet) 14%, transparent),
+    0 10px 22px -14px color-mix(in srgb, var(--sig-violet) 26%, transparent);
 }
 
 [data-theme='light'] .dag-node.kind-next_action.action-status-finished {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--sig-violet) 11%, var(--bg-panel)) 0%, var(--bg-panel) 74%);
+  background: var(--bg-panel);
 }
 
 [data-theme='light'] .dag-node.kind-next_action.action-status-obsolete {

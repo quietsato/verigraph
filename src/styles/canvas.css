@@ -292,6 +292,11 @@
   opacity: 0.16;
 }
 
+/* Edges into a finished next action recede with the card, arrowhead included. */
+.react-flow__edge.is-finished-target:not(.is-dimmed, .is-highlighted) {
+  opacity: 0.42;
+}
+
 .canvas-overlay {
   position: absolute;
   inset: 0;

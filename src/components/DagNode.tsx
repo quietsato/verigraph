@@ -1,6 +1,6 @@
 import { createContext, memo, useContext, type MouseEvent } from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
-import { Hand, MessageSquareReply, RefreshCw, User } from 'lucide-react';
+import { CircleCheck, Hand, MessageSquareReply, RefreshCw, User } from 'lucide-react';
 import { isHumanActor } from '../domain/workspace.ts';
 import { AwaitingAgentPill, AwaitingNodePill } from './AgentRequest.tsx';
 import type { NodeChangeKind } from '../graph/followLatest.ts';
@@ -77,12 +77,12 @@ export function StatusBadge({ status, risk = false }: { status: HypothesisNode['
   );
 }
 
-/** Execution status badge for a next action (`finished` renders as a violet pill, `obsolete` muted). */
+/** Execution status badge for a next action (`finished` shows a quiet violet check, `obsolete` muted). */
 export function ActionStatusBadge({ status }: { status: NextActionStatus }) {
   const { t } = useI18n();
   return (
     <span className={`status-badge action-status-${status}`}>
-      <span className="status-dot" />
+      {status === 'finished' ? <CircleCheck className="status-check" aria-hidden /> : <span className="status-dot" />}
       {t.actionStatus[status]}
     </span>
   );

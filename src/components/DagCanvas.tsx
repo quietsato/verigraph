@@ -16,7 +16,7 @@ import {
   type OnNodesChange,
 } from '@xyflow/react';
 import { ArrowDown, ArrowRight, CircleHelp, Layers, LocateFixed, Map as MapIcon, Turtle } from 'lucide-react';
-import type { GraphEdge, GraphNode } from '../domain/types.ts';
+import { isFinishedNextAction, type GraphEdge, type GraphNode } from '../domain/types.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { useTheme } from '../theme/ThemeContext.tsx';
 import { HANDLE_IDS, flowEndpoints, isEvidential, type LayoutDirection } from '../graph/direction.ts';
@@ -457,6 +457,8 @@ export function DagCanvas({
       const inconclusive = isInconclusiveOutgoingEdge(edge, sourceNode);
       const inconclusiveConcludes = isInconclusiveConclusionEdge(edge, sourceNode);
       const obsoleteTarget = isObsoleteNextActionEdge(edge, nodeById.get(edge.target));
+      // Edges into a finished next action keep their violet but recede, arrowhead included, with the faded card.
+      const finishedTarget = isFinishedNextAction(nodeById.get(edge.target));
       // Violet (inconclusive) wins over rose so the uncertainty warning is never lost.
       // A confirmed risk drives its conclusion in rose even when the conclusion omits `polarity`.
       const negativeTarget =
@@ -503,11 +505,11 @@ export function DagCanvas({
         animated: touchesSelection && !dashed,
         selectable: false,
         focusable: false,
-        className: `dag-edge relation-${edge.relation}${ruledOut ? ' is-ruled-out' : ''}${inconclusive ? ' is-inconclusive' : ''}${negativeTarget ? ' is-negative-conclusion' : ''}${dimmed ? ' is-dimmed' : ''}${touchesSelection ? ' is-highlighted' : ''}`,
+        className: `dag-edge relation-${edge.relation}${ruledOut ? ' is-ruled-out' : ''}${inconclusive ? ' is-inconclusive' : ''}${negativeTarget ? ' is-negative-conclusion' : ''}${finishedTarget ? ' is-finished-target' : ''}${dimmed ? ' is-dimmed' : ''}${touchesSelection ? ' is-highlighted' : ''}`,
         style: {
           stroke,
           strokeOpacity: touchesSelection ? 1 : colored ? 0.88 : 0.58,
-          strokeWidth: concludes || proposes ? (touchesSelection ? 2.5 : 2) : touchesSelection ? 2 : signal || inconclusive ? 1.5 : 1.25,
+          strokeWidth: concludes || proposes ? (touchesSelection ? 2.5 : finishedTarget ? 1.5 : 2) : touchesSelection ? 2 : signal || inconclusive ? 1.5 : 1.25,
           strokeDasharray: dashed ? '5 4' : undefined,
         },
         labelStyle: touchesSelection
