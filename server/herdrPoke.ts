@@ -1,5 +1,5 @@
-import { execFile } from 'node:child_process';
-import { canPoke, type PokeResult } from '../src/domain/workspace.ts';
+import { canPoke, canSend, type PokeResult } from '../src/domain/workspace.ts';
+import { runHerdr, targetArgs } from './herdrAgents.ts';
 import type { AgentTurn, WorkspaceRegistry } from './workspaceRegistry.ts';
 
 /**
@@ -11,11 +11,12 @@ import type { AgentTurn, WorkspaceRegistry } from './workspaceRegistry.ts';
  *
  * A human sends it from the sidebar; with `autoAfterMs` the server also sends
  * it once per turn when the agent has not called Verigraph since the turn
- * came and is still idle after that delay.
+ * came and is still idle after that delay. Either way only to agents on a
+ * herdr server the user turned sending on for.
  */
 
-/** Runs `herdr agent prompt <pane> <text>`; rejects when herdr refuses, e.g. `agent_blocked`. */
-export type RunPrompt = (paneId: string, text: string) => Promise<void>;
+/** Runs `herdr <target> agent prompt <pane> <text>`; rejects when herdr refuses, e.g. `agent_blocked`. */
+export type RunPrompt = (target: string, paneId: string, text: string) => Promise<void>;
 
 export interface HerdrPokerOptions {
   registry: WorkspaceRegistry;
@@ -33,21 +34,16 @@ export interface HerdrPoker {
   auto: () => Promise<void>;
 }
 
-const TIMEOUT_MS = 5000;
-
-const runHerdr: RunPrompt = (paneId, text) =>
-  new Promise((resolve, reject) => {
-    execFile('herdr', ['agent', 'prompt', paneId, text], { timeout: TIMEOUT_MS }, (error, _stdout, stderr) =>
-      error ? reject(new Error(stderr.trim() || error.message)) : resolve(),
-    );
-  });
+const runPrompt: RunPrompt = async (target, paneId, text) => {
+  await runHerdr([...targetArgs(target), 'agent', 'prompt', paneId, text]);
+};
 
 export const pokeText = (projectId: string, investigationId: string): string =>
   `The Verigraph investigation ${projectId}/${investigationId} is waiting on you. ` +
   `Call verigraph_get_graph with projectId '${projectId}' and investigationId '${investigationId}', ` +
   'read the responses in awaitingHumanNodes, the asks in awaitingAgentNodes and the memos, and act on them.';
 
-export function createHerdrPoker({ registry, run = runHerdr, autoAfterMs, now = Date.now, log = () => {} }: HerdrPokerOptions): HerdrPoker {
+export function createHerdrPoker({ registry, run = runPrompt, autoAfterMs, now = Date.now, log = () => {} }: HerdrPokerOptions): HerdrPoker {
   // Turns already tried automatically, as `conversation@since`, sent or not: one try each.
   // In memory only: a restart may send one more.
   const autoSent = new Set<string>();
@@ -56,13 +52,14 @@ export function createHerdrPoker({ registry, run = runHerdr, autoAfterMs, now = 
 
   const send = async (projectId: string, investigationId: string, turns: AgentTurn[]): Promise<PokeResult> => {
     const result: PokeResult = { sent: [], skipped: [] };
-    for (const { agent } of turns) {
+    // Agents on a herdr server without sending are not ours to type into, so they are not even reported.
+    for (const { agent } of turns.filter((turn) => turn.agent.send)) {
       if (!canPoke(agent)) {
         result.skipped.push({ paneId: agent.paneId, reason: agent.status });
         continue;
       }
       try {
-        await run(agent.paneId, pokeText(projectId, investigationId));
+        await run(agent.target, agent.paneId, pokeText(projectId, investigationId));
         result.sent.push(agent.paneId);
       } catch (error) {
         result.skipped.push({
@@ -94,7 +91,7 @@ export function createHerdrPoker({ registry, run = runHerdr, autoAfterMs, now = 
           const key = `${turn.conversationId}@${turn.since}`;
           // Seen since the turn came: the agent has read the graph and needs no nudge.
           if (autoSent.has(key) || (turn.seenAt && turn.seenAt > turn.since)) return false;
-          return canPoke(turn.agent) && now() - Date.parse(turn.since) >= afterMs;
+          return canSend(turn.agent) && now() - Date.parse(turn.since) >= afterMs;
         });
         if (due.length === 0) continue;
         for (const turn of due) autoSent.add(`${turn.conversationId}@${turn.since}`);

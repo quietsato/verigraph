@@ -112,16 +112,43 @@ export interface LinkableAgent extends HerdrAgent {
 
 /** A coding agent running in a herdr pane, matched to a session by its conversation id. */
 export interface HerdrAgent {
+  /** The herdr server the pane belongs to, a `HerdrTarget` id; pane ids repeat across them. */
+  target: string;
   paneId: string;
   status: HerdrAgentStatus;
   /** Name given with `herdr agent start` or `rename`; absent for unnamed agents. */
   name?: string;
   /** Terminal title the agent set, usually what it is working on. */
   title?: string;
+  /** Set when sending is turned on for its herdr server. */
+  send?: true;
 }
 
 /** Idle and done agents wait for input; a working one reads the graph on its own, a blocked one is in a dialog. */
 export const canPoke = (agent: HerdrAgent): boolean => agent.status === 'idle' || agent.status === 'done';
+
+/** Whether the server may type into the agent's pane now: its herdr server has sending turned on and it waits for input. */
+export const canSend = (agent: HerdrAgent): boolean => agent.send === true && canPoke(agent);
+
+/**
+ * A herdr server this Verigraph server can reach: a local session
+ * (`session:<name>`) or a saved SSH machine (`machine:<profile id>`).
+ */
+export interface HerdrTarget {
+  id: string;
+  kind: 'session' | 'machine';
+  /** The session name, or the machine's label. */
+  label: string;
+  /** The session is running, or the machine is enabled. */
+  available: boolean;
+}
+
+/** Which herdr servers to read agents from, and which of those the server may also type into. Nothing by default. */
+export interface HerdrSettings {
+  watch: string[];
+  /** Always a subset of `watch`. */
+  send: string[];
+}
 
 /** What a poke did: the panes told, and the agents with the turn that were not, with herdr's status or error. */
 export interface PokeResult {

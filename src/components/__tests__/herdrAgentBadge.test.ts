@@ -5,7 +5,7 @@ import type { HerdrAgent, InvestigationSummary, ProjectSummary } from '../../dom
 import { I18nProvider } from '../../i18n/I18nContext.tsx';
 import { countAgents, HerdrAgentBadge, isStalled, primaryAgent } from '../HerdrAgentBadge.tsx';
 
-const agent = (status: HerdrAgent['status']): HerdrAgent => ({ paneId: `w1:${status}`, status });
+const agent = (status: HerdrAgent['status']): HerdrAgent => ({ target: 'session:default', paneId: `w1:${status}`, status });
 
 describe('primaryAgent', () => {
   it('shows the agent most in need of attention', () => {
@@ -61,7 +61,7 @@ describe('HerdrAgentBadge', () => {
   it('names the agents and shows only their status, leaving whose turn it is to the pill beside it', () => {
     const html = render({
       agentTurnSince: '2026-12-05T12:00:00.000Z',
-      agents: [{ paneId: 'w1:p1', status: 'idle', name: 'cart', title: 'Cart errors' }, agent('working')],
+      agents: [{ target: 'session:default', paneId: 'w1:p1', status: 'idle', name: 'cart', title: 'Cart errors' }, agent('working')],
     });
     expect(html).toContain('Agent: Idle (2 agents)');
     expect(html).toContain('cart (Idle): Cart errors');

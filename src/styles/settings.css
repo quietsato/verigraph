@@ -218,6 +218,49 @@
   color: var(--text-2);
 }
 
+/* Keeps product names such as herdr in their own case. */
+.settings-section-title.is-cased {
+  text-transform: none;
+}
+
+.settings-note {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--text-3);
+}
+
+.settings-herdr-target {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.settings-herdr-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.875rem;
+  color: var(--text-2);
+}
+
+.settings-herdr-unavailable {
+  font-size: 0.75rem;
+  color: var(--text-3);
+}
+
+.settings-herdr-target .settings-segmented button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.settings-segmented button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .settings-backdrop {
     animation: none;

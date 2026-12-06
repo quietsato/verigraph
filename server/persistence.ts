@@ -6,6 +6,7 @@ import type { HypothesisGraph, Timestamp } from '../src/domain/types.ts';
 import {
   INVESTIGATION_STATUSES,
   isValidWorkspaceId,
+  type HerdrSettings,
   type InvestigationMeta,
   type ProjectMeta,
 } from '../src/domain/workspace.ts';
@@ -42,6 +43,8 @@ export interface PersistedWorkspaceState {
   investigations: PersistedInvestigation[];
   /** The user's presets; absent in files saved before presets existed. */
   presets?: PersistedPresets;
+  /** The herdr servers the user turned on; absent means none. */
+  herdr?: HerdrSettings;
 }
 
 export interface PersistedPresets {
@@ -156,6 +159,7 @@ const PersistedStateSchema = z.object({
       extractPrompts: z.record(z.string(), z.string()).optional(),
     })
     .optional(),
+  herdr: z.object({ watch: z.array(z.string()), send: z.array(z.string()) }).optional(),
 });
 
 /**

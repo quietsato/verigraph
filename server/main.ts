@@ -6,8 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { FileAssetStore } from './assetStore.ts';
 import { FileEventLog } from './eventLog.ts';
 import { FileWorkspacePersistence, resolveDataDir } from './persistence.ts';
-import { createHerdrWatcher } from './herdrAgents.ts';
-import { allowedHostNames, isAllowedHost, isLocalHostname } from './http.ts';
+import { createHerdrWatcher, listHerdrTargets } from './herdrAgents.ts';
+import { allowedHostNames, isAllowedHost } from './http.ts';
 import { createPresetExtractor } from './presetExtractor.ts';
 import { createScenarioServer } from './scenarioServer.ts';
 
@@ -24,7 +24,8 @@ import { createScenarioServer } from './scenarioServer.ts';
  *   VERIGRAPH_PRESET_EXTRACT_HOURS  hours between `claude -p` runs that propose presets from what
  *                       the user wrote (default 24; 0 turns the schedule off, the UI button still works)
  *   VERIGRAPH_HERDR_AUTO_POKE_MINUTES
- *                       tell an idle herdr agent on its own once its turn has waited this many minutes
+ *                       tell an idle herdr agent on its own once its turn has waited this many minutes,
+ *                       on the herdr servers sending is turned on for in the settings
  *                       (default: off; the sidebar button still works)
  */
 
@@ -92,7 +93,6 @@ function serveUi(req: http.IncomingMessage, res: http.ServerResponse): void {
 }
 
 const host = process.env.VERIGRAPH_HOST?.trim() || '127.0.0.1';
-const loopbackOnly = isLocalHostname(host.includes(':') ? `[${host}]` : host);
 // Any other Host is DNS rebinding.
 const allowedHosts = allowedHostNames();
 
@@ -103,13 +103,14 @@ const runtime = createScenarioServer({
   eventLog,
   assets,
   log,
-  // Without herdr installed the watcher stops after its first try.
-  watchHerdr: (onAgents) => createHerdrWatcher({ onAgents, log }),
+  // Runs herdr only for the herdr servers the user turned on in the settings.
+  watchHerdr: (onAgents, watched) => createHerdrWatcher({ onAgents, watched, log }),
+  herdrTargets: () => listHerdrTargets(),
   // Without claude installed extraction stops after its first try.
   extractPresets: (registry) => createPresetExtractor({ registry, log, intervalHours: presetExtractHours() }),
   allowedHosts,
-  // Typing into an agent's terminal is only for a server that only this machine can reach.
-  ...(loopbackOnly ? { herdrPoke: autoPokeMinutes > 0 ? { autoAfterMs: autoPokeMinutes * 60_000 } : {} } : {}),
+  // Only a page on this machine may type into an agent's terminal, whatever address the server listens on.
+  herdrPoke: autoPokeMinutes > 0 ? { autoAfterMs: autoPokeMinutes * 60_000 } : {},
 });
 
 const server = http.createServer((req, res) => {

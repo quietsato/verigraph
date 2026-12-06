@@ -1,6 +1,6 @@
 import type { InvestigationPhase, ScenarioProgress } from '../agent/scenarioRunner.ts';
 import type { GraphEvent } from '../domain/events.ts';
-import type { InvestigationStatus, InvestigationSummary, ProjectMeta } from '../domain/workspace.ts';
+import type { HerdrSettings, HerdrTarget, InvestigationStatus, InvestigationSummary, ProjectMeta } from '../domain/workspace.ts';
 
 /**
  * Wire contract between the localhost SSE server (`server/`) and the browser
@@ -37,6 +37,22 @@ export const SERVER_INFO_PATH = '/api/server';
 export interface ServerInfo {
   /** Names the server answers to besides IP addresses; a leading dot also allows the names under it. Absent when Host is not checked. */
   allowedHosts?: string[];
+}
+
+// ── herdr ────────────────────────────────────────────────────────────────
+
+/**
+ * `GET` lists the herdr servers this server can reach, with the settings;
+ * `PUT` with a `HerdrSettings` body replaces the settings. Only a request
+ * from this machine may change them.
+ */
+export const HERDR_API_PATH = '/api/herdr';
+
+export interface HerdrSettingsInfo extends HerdrSettings {
+  /** Reachable herdr servers, plus watched ones that are gone. Empty without herdr. */
+  targets: HerdrTarget[];
+  /** The request came from this machine. */
+  canEdit: boolean;
 }
 
 // ── Presets ──────────────────────────────────────────────────────────────

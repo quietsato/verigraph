@@ -24,6 +24,7 @@ import {
   type ActorMeta,
   type Assignee,
   type HerdrAgent,
+  type HerdrSettings,
   type InvestigationMeta,
   type InvestigationStatus,
   type InvestigationSummary,
@@ -217,6 +218,7 @@ export class WorkspaceRegistry {
   readonly #unrestorable: PersistedInvestigation[] = [];
   /** herdr agents keyed by their conversation id (`agent_session`). */
   #herdrAgents: ReadonlyMap<string, HerdrAgent> = new Map();
+  #herdrSettings: HerdrSettings = { watch: [], send: [] };
   #presets: Preset[] = [];
   #lastPresetNumber = 0;
   #suggestions: PresetSuggestion[] = [];
@@ -239,6 +241,7 @@ export class WorkspaceRegistry {
     this.#log = options.log ?? ((message) => console.warn(`[verigraph] ${message}`));
 
     const saved = this.#persistence.load();
+    if (saved?.herdr) this.#herdrSettings = { watch: [...saved.herdr.watch], send: [...saved.herdr.send] };
     if (saved?.presets) {
       this.#presets = saved.presets.items.map((p) => ({ ...p, projects: [...p.projects] }));
       this.#lastPresetNumber = saved.presets.lastNumber;
@@ -582,13 +585,32 @@ export class WorkspaceRegistry {
    * ones whose id matches an active session's `resume.sessionId`. Not
    * persisted: the next poll rebuilds them.
    */
-  setHerdrAgents(agents: ReadonlyMap<string, HerdrAgent>): void {
+  setHerdrAgents(reported: ReadonlyMap<string, HerdrAgent>): void {
+    // A poll that began before the settings changed may still carry agents of a herdr server no longer watched.
+    const { watch, send } = this.#herdrSettings;
+    const agents = new Map<string, HerdrAgent>();
+    for (const [id, { send: _, ...agent }] of reported) {
+      if (watch.includes(agent.target)) agents.set(id, send.includes(agent.target) ? { ...agent, send: true } : agent);
+    }
     const same =
       agents.size === this.#herdrAgents.size &&
       [...agents].every(([id, agent]) => JSON.stringify(agent) === JSON.stringify(this.#herdrAgents.get(id)));
     if (same) return;
     this.#herdrAgents = agents;
     this.#queueNotify();
+  }
+
+  getHerdrSettings(): HerdrSettings {
+    return { watch: [...this.#herdrSettings.watch], send: [...this.#herdrSettings.send] };
+  }
+
+  /** Replaces which herdr servers are watched and sent to; sending to one also watches it. Applies to the agents at once. */
+  setHerdrSettings(input: HerdrSettings): HerdrSettings {
+    const send = [...new Set(input.send)];
+    this.#herdrSettings = { watch: [...new Set([...input.watch, ...send])], send };
+    this.setHerdrAgents(this.#herdrAgents);
+    this.#changed();
+    return this.getHerdrSettings();
   }
 
   /** Marks `actor` as present on `runtime` without counting a write. */
@@ -882,6 +904,7 @@ export class WorkspaceRegistry {
         extractions: this.listExtractions(),
         extractPrompts: this.listExtractPrompts(),
       },
+      herdr: this.getHerdrSettings(),
     };
   }
 
