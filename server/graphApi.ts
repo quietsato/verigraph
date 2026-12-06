@@ -6,6 +6,7 @@ import {
   type GraphOperationName,
 } from './graphOperations.ts';
 import { readJsonObject, readQuery, sendJson } from './http.ts';
+import { errorMessage } from './errorMessage.ts';
 
 /**
  * Local Graph Mutation API, mounted at `/api/graph` (default investigation)
@@ -199,7 +200,7 @@ export function createGraphApi(resolve: GraphContext | GraphContextResolver, log
       if (mapped) {
         sendJson(res, mapped.body.error.code === hit.route.inPath ? 404 : mapped.status, mapped.body);
       } else {
-        const message = error instanceof Error ? error.message : String(error);
+        const message = errorMessage(error);
         log(`${req.method} ${pathname} failed: ${message}`);
         sendError(res, 500, 'INTERNAL_ERROR', message);
       }

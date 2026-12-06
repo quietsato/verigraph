@@ -3,6 +3,7 @@ import { dirname, isAbsolute } from 'node:path';
 import { runHerdr, targetArgs, type RunHerdr } from './herdrAgents.ts';
 import { runCommand } from './runCommand.ts';
 import type { LaunchModel } from '../src/sse/protocol.ts';
+import { errorMessage } from './errorMessage.ts';
 
 /**
  * Starts a new Claude Code in a herdr pane to take charge of an investigation:
@@ -101,7 +102,7 @@ export function createLaunchAgent({ run = runHerdr }: { run?: RunHerdr } = {}): 
         READY_TIMEOUT_MS + 10_000,
       );
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
+      const message = errorMessage(error);
       // A timeout means claude runs and has taken up the prompt.
       if (/"code":"agent_not_ready"/.test(message)) blocked = true;
       else if (!/"code":"timeout"/.test(message)) throw error;

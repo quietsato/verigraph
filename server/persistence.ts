@@ -22,6 +22,7 @@ import {
 import { AGENT_DECISION_KINDS, AUDIT_FINDING_KINDS, type AuditFinding, type DecisionAudit } from '../src/domain/audit.ts';
 import { upgradePersistedState } from './migrations/index.ts';
 import { z } from 'zod';
+import { errorMessage } from './errorMessage.ts';
 
 /**
  * Disk persistence for the whole workspace: every project, investigation and
@@ -252,8 +253,6 @@ export interface FileWorkspacePersistenceOptions {
 
 const tempPathFor = (filePath: string): string =>
   `${filePath}.tmp.${process.pid}.${Math.random().toString(36).slice(2, 10)}`;
-
-const errorMessage = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 export class FileWorkspacePersistence implements WorkspacePersistence {
   readonly filePath: string;

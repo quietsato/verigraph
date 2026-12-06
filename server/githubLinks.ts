@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import { githubLinkKey, type GithubLinkState } from '../src/sse/protocol.ts';
+import { errorMessage } from './errorMessage.ts';
 
 /**
  * States of github.com pull request and issue links, for the pills beside
@@ -131,7 +132,7 @@ export function createGithubLinkStatus(options: GithubLinkStatusOptions = {}): G
             try {
               await query(missing.slice(i, i + LINKS_PER_QUERY), auth);
             } catch (error) {
-              log(`GitHub link status failed: ${error instanceof Error ? error.message : String(error)}`);
+              log(`GitHub link status failed: ${errorMessage(error)}`);
             }
           }
         }
