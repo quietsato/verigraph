@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ExternalLink, Globe } from 'lucide-react';
 import type { NodeReference } from '../domain/types.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
+import { GithubLinkStatus } from './GithubLinkStatus.tsx';
 import { describeReferenceUrl, parseHttpUrl, resolveFaviconUrl } from './references.ts';
 
 /**
@@ -29,28 +30,26 @@ export function ReferenceCard({ reference, favicon = true }: { reference: NodeRe
   // The domain validator only admits http(s); re-check so a malformed
   // payload can never become a live `javascript:` link.
   const safeUrl = parseHttpUrl(reference.url)?.href;
-  const body = (
-    <>
+  const title = <span className="ref-card-title">{reference.title}</span>;
+  // The link covers the whole card, so the reload button beside a GitHub state sits on top of it, not inside it.
+  return (
+    <span className={`ref-card${safeUrl ? '' : ' is-disabled'}`} title={reference.url}>
       <Favicon src={favicon ? resolveFaviconUrl(reference) : null} />
       <span className="ref-card-body">
-        <span className="ref-card-title">{reference.title}</span>
-        <span className="ref-card-url">{describeReferenceUrl(reference.url)}</span>
+        {safeUrl ? (
+          <a href={safeUrl} target="_blank" rel="noopener noreferrer" className="ref-card-link" aria-label={t.inspector.openReference(reference.title)}>
+            {title}
+          </a>
+        ) : (
+          title
+        )}
+        <span className="ref-card-meta">
+          {safeUrl && <GithubLinkStatus url={reference.url} title={reference.title} />}
+          <span className="ref-card-url">{describeReferenceUrl(reference.url)}</span>
+        </span>
       </span>
       {safeUrl && <ExternalLink className="ref-card-external icon-xs" aria-hidden />}
-    </>
-  );
-  if (!safeUrl) return <span className="ref-card is-disabled">{body}</span>;
-  return (
-    <a
-      href={safeUrl}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="ref-card"
-      title={reference.url}
-      aria-label={t.inspector.openReference(reference.title)}
-    >
-      {body}
-    </a>
+    </span>
   );
 }
 
