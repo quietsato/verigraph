@@ -841,6 +841,10 @@ export interface Messages {
     sectionTitle: string;
     bannerTitle: string;
     count: (n: number) => string;
+    /** Heading over the open questions an archived investigation shows on its canvas, since the inbox leaves them out. */
+    archivedAsksTitle: (n: number) => string;
+    archivedAsksCollapse: string;
+    archivedAsksExpand: string;
     requestedBy: (who: string) => string;
     answeredBadge: string;
     /** Pill for an investigation whose answers the agent has yet to pick up, with the time since the last one. */
@@ -1688,6 +1692,9 @@ const en: Messages = {
     sectionTitle: 'Waiting on you',
     bannerTitle: 'Waiting on you',
     count: (n) => `Unanswered questions: ${n}`,
+    archivedAsksTitle: (n) => `Waiting on you · Archived (${n})`,
+    archivedAsksCollapse: 'Collapse',
+    archivedAsksExpand: 'Expand',
     requestedBy: (who) => `Asked by ${who}`,
     answeredBadge: "Agent's turn",
     agentTurnFor: (elapsed) => `Waiting on agent (${elapsed})`,
@@ -2511,6 +2518,9 @@ const ja: Messages = {
     sectionTitle: '要対応',
     bannerTitle: 'あなたの対応待ち',
     count: (n) => `未回答の質問: ${n}件`,
+    archivedAsksTitle: (n) => `アーカイブ済みの要対応 (${n}件)`,
+    archivedAsksCollapse: '畳む',
+    archivedAsksExpand: '開く',
     requestedBy: (who) => `依頼元: ${who}`,
     answeredBadge: 'エージェント待ち',
     agentTurnFor: (elapsed) => `エージェント待ち (${elapsed})`,
