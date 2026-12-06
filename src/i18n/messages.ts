@@ -3,7 +3,7 @@ import type { EdgeRelation, HumanResponseOutcome, HypothesisStatus, NextActionSt
 import type { RequestTurn } from '../domain/requestHistory.ts';
 import type { PresetReviewKind } from '../domain/presets.ts';
 import type { AgentDecisionKind, AuditFindingKind } from '../domain/audit.ts';
-import type { HerdrAgentStatus, InvestigationDisplayStatus } from '../domain/workspace.ts';
+import type { CleanUpOutcome, HerdrAgentStatus, InvestigationDisplayStatus } from '../domain/workspace.ts';
 import type { StreamConnection } from '../sse/useGraphStream.ts';
 import type { LayoutDirection } from '../graph/direction.ts';
 import type { FontScalePresetId, InputModePref, SlowModeStepMs } from '../layout/panelPrefs.ts';
@@ -329,6 +329,10 @@ export interface Messages {
     poke: string;
     /** Toast after a poke: how many agents were told, and why the others were not. */
     poked: (sent: number, skipped: readonly string[]) => string;
+    /** Menu item of a resolved investigation that closes its assignee's herdr workspace. */
+    cleanUp: string;
+    /** Toast after a clean up, by `CleanUpOutcome`. */
+    cleanedUp: Record<CleanUpOutcome, string>;
     /** Menu item that writes a question as a memo and nudges the agent to read it. */
     ask: string;
     askInput: string;
@@ -1185,6 +1189,16 @@ const en: Messages = {
     poke: 'Notify agent',
     poked: (sent, skipped) =>
       [sent > 0 ? `Notified ${sent} agent${sent > 1 ? 's' : ''}` : 'No agents notified', ...skipped].join(' · '),
+    cleanUp: 'Close agent workspace',
+    cleanedUp: {
+      closed: 'Agent workspace closed',
+      asked: 'Uncommitted changes — answer the question in this investigation',
+      later: 'Will close once the agent is idle',
+      refused: 'Could not close workspace in herdr',
+      kept: 'Workspace kept per your choice',
+      in_use: 'In use by an open investigation',
+      no_workspace: 'No workspace to close',
+    },
     ask: 'Ask agent',
     askInput: 'Question for the agent',
     askPlaceholder: 'e.g. How far along are you?',
@@ -2014,6 +2028,16 @@ const ja: Messages = {
     usageTitle: (percent, tokens, model) => `モデル: ${model} · コンテキスト使用率: ${percent} · セッション累計トークン: ${tokens}`,
     poke: 'エージェントに通知する',
     poked: (sent, skipped) => [sent > 1 ? `${sent} 件のエージェントに通知しました` : sent === 1 ? 'エージェントに通知しました' : 'どのエージェントにも通知できませんでした', ...skipped].join(' · '),
+    cleanUp: 'ワークスペースを閉じる',
+    cleanedUp: {
+      closed: 'ワークスペースを閉じました',
+      asked: '未コミットの変更があります。調査の問いに答えてください',
+      later: 'エージェントが待機中になったら閉じます',
+      refused: 'herdr でワークスペースを閉じられませんでした',
+      kept: '「残す」を選択済みのため、ワークスペースを残しています',
+      in_use: '進行中の調査で使用中のため閉じられません',
+      no_workspace: '閉じるワークスペースがありません',
+    },
     ask: 'エージェントに質問する',
     askInput: 'エージェントへの質問',
     askPlaceholder: '例: いまどこまで進んでいますか？',

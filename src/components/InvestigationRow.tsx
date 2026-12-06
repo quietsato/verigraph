@@ -1,6 +1,6 @@
 import { useId, useRef, useState, type MouseEvent, type RefObject } from 'react';
-import { Archive, ArchiveRestore, BellRing, Bot, CircleCheck, Ellipsis, MessageCircleQuestion, Pencil, Pin, PinOff, Plus, RotateCcw } from 'lucide-react';
-import { canSend, type HerdrAgentStatus, type InvestigationStatus, type InvestigationSummary, type LinkableAgent, type PokeResult } from '../domain/workspace.ts';
+import { Archive, ArchiveRestore, BellRing, Bot, CircleCheck, Ellipsis, FolderX, MessageCircleQuestion, Pencil, Pin, PinOff, Plus, RotateCcw } from 'lucide-react';
+import { canSend, type HerdrAgentStatus, type InvestigationStatus, type CleanUpOutcome, type InvestigationSummary, type LinkableAgent, type PokeResult } from '../domain/workspace.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import type { Messages } from '../i18n/messages.ts';
 import { postJson, requestJson } from '../sse/http.ts';
@@ -211,6 +211,20 @@ export function PokeButton({ investigation, className }: { investigation: Invest
   );
 }
 
+/** Closes the herdr workspace of a resolved investigation's assignee, then toasts what happened. */
+async function cleanUp(investigation: InvestigationSummary, t: Messages) {
+  try {
+    const { outcome } = await postJson<{ outcome: CleanUpOutcome }>(
+      workspacePaths.cleanUp(investigation.projectId, investigation.id),
+      undefined,
+      agentViewPasswordHeaders(storedPassword()),
+    );
+    showToast(t.herdr.cleanedUp[outcome], outcome === 'closed' ? 'closed' : outcome === 'refused' ? 'error' : 'info');
+  } catch (error) {
+    showError(error);
+  }
+}
+
 /** Right-click and ⋯ menu of an investigation, shared by the tree rows and the waiting lists above them. */
 function InvestigationMenu({
   menuRef,
@@ -317,6 +331,13 @@ function InvestigationMenu({
           onDone={() => menuRef.current?.hidePopover()}
         />
         <hr className="ws-inv-menu-sep" />
+        {/* Beside archiving, its other way to close the agent, and away from the everyday items. */}
+        {resolved && investigation.agents?.some((agent) => agent.send) && (
+          <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(() => void cleanUp(investigation, t))}>
+            <FolderX className="icon-xs" aria-hidden />
+            {t.herdr.cleanUp}
+          </button>
+        )}
         <button
           type="button"
           role="menuitem"

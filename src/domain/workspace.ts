@@ -181,6 +181,14 @@ export interface PokeResult {
   skipped: { paneId: string; reason: string }[];
 }
 
+/**
+ * What cleaning up a resolved investigation did to its assignee's workspace: closed it; asked the user on the
+ * investigation because the worktree has changes; will close it once its agents wait for input; or left it
+ * because herdr refused, the user chose to keep it, an agent in it is in charge of an open investigation, or
+ * the assignee has no workspace.
+ */
+export type CleanUpOutcome = 'closed' | 'asked' | 'later' | 'refused' | 'kept' | 'in_use' | 'no_workspace';
+
 export type InvestigationSummary = InvestigationMeta & {
   nodeCount: number;
   edgeCount: number;

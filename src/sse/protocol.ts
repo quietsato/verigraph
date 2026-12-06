@@ -283,6 +283,7 @@ export const workspacePaths = {
     `${workspacePaths.investigation(projectId, investigationId)}/mentions`,
   /** `POST` telling the idle herdr agents whose turn it is to read the graph, answering `PokeResult`. */
   poke: (projectId: string, investigationId: string): string => `${workspacePaths.investigation(projectId, investigationId)}/poke`,
+  cleanUp: (projectId: string, investigationId: string): string => `${workspacePaths.investigation(projectId, investigationId)}/clean-up`,
   /** `GET` `LaunchAgentInfo`, `POST` `LaunchAgentRequest` to start a herdr agent in charge; this machine only. */
   launchAgent: (projectId: string, investigationId: string): string =>
     `${workspacePaths.investigation(projectId, investigationId)}/launch-agent`,
