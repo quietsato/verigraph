@@ -76,6 +76,8 @@ export interface InvestigationMeta {
   status: InvestigationStatus;
   createdAt: Timestamp;
   updatedAt: Timestamp;
+  /** Latest graph write made while archived; cleared on the next status change. */
+  updatedWhileArchivedAt?: Timestamp;
 }
 
 export interface SessionPresence {
@@ -116,6 +118,11 @@ export type InvestigationSummary = InvestigationMeta & {
    * and at least one of those is still waiting for the agent to pick it up.
    */
   agentTurnSince?: Timestamp;
+  /**
+   * `project/investigation` of each investigation a node here waits on
+   * (`awaitingNode`), sorted. Absent when nothing waits.
+   */
+  waitingOn?: readonly string[];
   activeSessions: readonly SessionPresence[];
   /** herdr agents behind the active sessions; set only when herdr runs and at least one matches. */
   agents?: readonly HerdrAgent[];
@@ -130,6 +137,8 @@ export type ProjectSummary = ProjectMeta & {
 export interface WorkspaceSnapshot {
   projects: readonly ProjectSummary[];
   defaultTarget: { projectId: string; investigationId: string };
+  /** Bumped whenever presets or suggestions change, so an open UI knows to reload them. */
+  presetsRevision?: number;
 }
 
 export const WORKSPACE_ID_MAX_LENGTH = 64;

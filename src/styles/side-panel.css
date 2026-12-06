@@ -157,6 +157,59 @@ body.is-moving-panel * {
   border-radius: var(--radius-sm);
 }
 
+.panel-dock-menu {
+  position: relative;
+  flex: none;
+  margin-right: 4px;
+}
+
+.panel-dock-popover {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  min-width: 170px;
+  padding: 4px;
+  background: var(--bg-panel);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-pop);
+}
+
+.panel-dock-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  font-size: 0.8125rem;
+  color: var(--text-1);
+  text-align: left;
+  white-space: nowrap;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.panel-dock-item svg {
+  width: 14px;
+  height: 14px;
+  color: var(--text-3);
+}
+
+.panel-dock-item:hover,
+.panel-dock-item:focus-visible {
+  background: var(--bg-hover);
+}
+
+.panel-dock-item.is-active {
+  color: var(--text-0);
+  font-weight: 600;
+  background: var(--bg-active);
+}
+
 .panel-dock-btn {
   display: grid;
   place-items: center;
@@ -179,6 +232,12 @@ body.is-moving-panel * {
   color: var(--text-0);
   background: var(--bg-panel);
   box-shadow: 0 0 0 1px var(--line);
+}
+
+/* The two-column choice is kept while the panel is too narrow for it; the button only dims. */
+.panel-dock-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 /* Drag handle straddling the panel's left border; the visible rule appears on hover, focus and drag. */
@@ -264,7 +323,7 @@ body.is-moving-panel * {
 }
 
 .panel-tabs-row .panel-tab {
-  padding: 0 8px;
+  padding: 0 6px;
 }
 
 .panel-collapse-btn {

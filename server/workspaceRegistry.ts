@@ -1,9 +1,21 @@
 import { InvestigationAgent } from '../src/agent/investigationAgent.ts';
 import { ScenarioController } from '../src/agent/scenarioRunner.ts';
-import { validateActor } from '../src/domain/dagValidator.ts';
-import { isStaleMarkEvent } from '../src/domain/events.ts';
+import { DagValidationError, validateActor } from '../src/domain/dagValidator.ts';
+import { isStaleMarkEvent, type GraphEvent } from '../src/domain/events.ts';
 import { GraphStore } from '../src/domain/graphStore.ts';
-import type { Timestamp } from '../src/domain/types.ts';
+import {
+  nextPresetId,
+  presetsForProject,
+  sameInstruction,
+  type DeliveredPreset,
+  type Preset,
+  type PresetInput,
+  type PresetSuggestion,
+  type PresetExtraction,
+  type PresetSuggestionInput,
+} from '../src/domain/presets.ts';
+import { formatWaitTarget, type Timestamp, type WaitTarget } from '../src/domain/types.ts';
+import { waitTargetState } from '../src/domain/waits.ts';
 import {
   INVESTIGATION_STATUSES,
   isValidWorkspaceId,
@@ -26,6 +38,7 @@ import {
   type PersistedWorkspaceState,
   type WorkspacePersistence,
 } from './persistence.ts';
+import { MemoryEventLog, type EventLog } from './eventLog.ts';
 import { SseBroker, type SseBrokerOptions } from './sseBroker.ts';
 
 /**
@@ -74,6 +87,8 @@ export interface InvestigationRuntime {
 export interface WorkspaceRegistryOptions {
   /** Defaults to `MemoryWorkspacePersistence`, which never touches disk. */
   persistence?: WorkspacePersistence;
+  /** Defaults to `MemoryEventLog`, which never touches disk. */
+  eventLog?: EventLog;
   broker?: SseBrokerOptions;
   /** Clock for metadata and session presence. */
   now?: () => Timestamp;
@@ -127,6 +142,26 @@ interface RuntimeEntry {
 
 const defaultNow = (): Timestamp => new Date().toISOString();
 
+const readWhen = (value: unknown): string => {
+  if (value === undefined) return '';
+  if (typeof value !== 'string') throw new WorkspaceError('INVALID_INPUT', 'when must be a string');
+  return value.trim();
+};
+
+function readProjects(value: unknown): string[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || !value.every((id) => isValidWorkspaceId(id))) {
+    throw new WorkspaceError('INVALID_INPUT', 'projects must be an array of project ids');
+  }
+  return [...new Set(value as string[])];
+}
+
+const copySuggestion = (s: PresetSuggestion): PresetSuggestion => ({
+  ...s,
+  projects: [...s.projects],
+  source: { ...s.source, nodeIds: [...s.source.nodeIds] },
+});
+
 function requireText(value: unknown, field: string): string {
   if (typeof value !== 'string' || value.trim().length === 0) {
     throw new WorkspaceError('INVALID_INPUT', `${field} must be a non-empty string`);
@@ -159,6 +194,7 @@ export class WorkspaceRegistry {
   readonly #investigations = new Map<string, Map<string, RuntimeEntry>>();
   readonly #listeners = new Set<WorkspaceListener>();
   readonly #persistence: WorkspacePersistence;
+  readonly #eventLog: EventLog;
   readonly #brokerOptions: SseBrokerOptions | undefined;
   readonly #now: () => Timestamp;
   readonly #sessionWindowMs: number;
@@ -167,17 +203,33 @@ export class WorkspaceRegistry {
   readonly #unrestorable: PersistedInvestigation[] = [];
   /** herdr agents keyed by their conversation id (`agent_session`). */
   #herdrAgents: ReadonlyMap<string, HerdrAgent> = new Map();
+  #presets: Preset[] = [];
+  #lastPresetNumber = 0;
+  #suggestions: PresetSuggestion[] = [];
+  #lastSuggestionNumber = 0;
+  #presetsRevision = 0;
+  /** Per project: the last preset extraction and how far it read. */
+  #extractions = new Map<string, PresetExtraction>();
   #notifyQueued = false;
+  #releaseQueued = false;
   #disposed = false;
 
   constructor(options: WorkspaceRegistryOptions = {}) {
     this.#persistence = options.persistence ?? new MemoryWorkspacePersistence();
+    this.#eventLog = options.eventLog ?? new MemoryEventLog();
     this.#brokerOptions = options.broker;
     this.#now = options.now ?? defaultNow;
     this.#sessionWindowMs = options.sessionWindowMs ?? DEFAULT_SESSION_WINDOW_MS;
     this.#log = options.log ?? ((message) => console.warn(`[verigraph] ${message}`));
 
     const saved = this.#persistence.load();
+    if (saved?.presets) {
+      this.#presets = saved.presets.items.map((p) => ({ ...p, projects: [...p.projects] }));
+      this.#lastPresetNumber = saved.presets.lastNumber;
+      this.#suggestions = (saved.presets.suggestions ?? []).map(copySuggestion);
+      this.#lastSuggestionNumber = saved.presets.lastSuggestionNumber ?? 0;
+      for (const [projectId, extraction] of Object.entries(saved.presets.extractions ?? {})) this.#extractions.set(projectId, { ...extraction });
+    }
     if (saved && saved.projects.length > 0) {
       this.#restore(saved);
     } else {
@@ -198,6 +250,7 @@ export class WorkspaceRegistry {
       defaultTarget: fallback
         ? { projectId: fallback.meta.projectId, investigationId: fallback.meta.id }
         : { projectId: DEFAULT_PROJECT_ID, investigationId: DEFAULT_INVESTIGATION_ID },
+      presetsRevision: this.#presetsRevision,
     };
   }
 
@@ -261,6 +314,7 @@ export class WorkspaceRegistry {
       throw new WorkspaceError('CONFLICT', `Cannot delete ${projectId}: it is the last remaining project`);
     }
     for (const entry of this.#investigations.get(projectId)?.values() ?? []) this.#disposeEntry(entry);
+    this.#eventLog.remove(projectId);
     this.#investigations.delete(projectId);
     this.#projects.delete(projectId);
     this.#changed();
@@ -368,8 +422,10 @@ export class WorkspaceRegistry {
     }
     const title = input.title !== undefined ? requireText(input.title, 'title') : undefined;
     const runtime = entry.runtime;
+    // Any status change, archiving again included, counts as having seen the writes made while archived.
+    const { updatedWhileArchivedAt: _seen, ...rest } = runtime.meta;
     runtime.meta = {
-      ...runtime.meta,
+      ...(input.status !== undefined ? rest : runtime.meta),
       ...(title !== undefined ? { title } : {}),
       ...(input.status !== undefined ? { status: input.status } : {}),
       updatedAt: this.#now(),
@@ -378,10 +434,17 @@ export class WorkspaceRegistry {
     return runtime.meta;
   }
 
+  /** Every logged event of the investigation, oldest first. */
+  readHistory(projectId: string, investigationId: string): GraphEvent[] {
+    this.#requireEntry(projectId, investigationId);
+    return this.#eventLog.read(projectId, investigationId);
+  }
+
   /** Removes the investigation and disposes its broker (ending its SSE streams). */
   deleteInvestigation(projectId: string, investigationId: string): void {
     const entry = this.#requireEntry(projectId, investigationId);
     this.#disposeEntry(entry);
+    this.#eventLog.remove(projectId, investigationId);
     this.#investigations.get(projectId)!.delete(investigationId);
     this.#touchProject(projectId);
     this.#changed();
@@ -396,6 +459,76 @@ export class WorkspaceRegistry {
     const existing = this.#resolveDefault();
     if (existing) return existing;
     return this.#seedDefault();
+  }
+
+  // ── Waits across investigations ────────────────────────────────────────
+
+  /**
+   * Refuses a wait by `from` on `target` that could never end: a target that
+   * does not exist or has already settled, the node itself, its own
+   * investigation, or a chain of waits that leads back to `from`.
+   */
+  assertWaitable(from: Required<WaitTarget>, target: WaitTarget): void {
+    const fail = (message: string) =>
+      new DagValidationError('INVALID_WAIT_TARGET', `${message}: ${formatWaitTarget(target)}`, { nodeId: from.nodeId });
+    if (target.projectId === from.projectId && target.investigationId === from.investigationId) {
+      if (target.nodeId === undefined) throw fail('A node cannot wait on its own investigation');
+      if (target.nodeId === from.nodeId) throw fail('A node cannot wait on itself');
+    }
+    const state = waitTargetState(target, this.#waitView(target));
+    if (state === 'gone') throw fail('No such investigation or node');
+    if (state === 'settled') throw fail('Already settled, nothing to wait for');
+    // Follow the target's own waits; reaching `from` would deadlock both.
+    let next: WaitTarget | undefined = target;
+    for (let hops = 0; next?.nodeId !== undefined && hops < 100; hops += 1) {
+      if (next.projectId === from.projectId && next.investigationId === from.investigationId && next.nodeId === from.nodeId) {
+        throw fail('Waiting here would close a loop of waits');
+      }
+      next = this.#waitView(next)?.nodes[next.nodeId]?.awaitingNode?.target;
+    }
+  }
+
+  #waitView(target: WaitTarget) {
+    const runtime = this.#investigations.get(target.projectId)?.get(target.investigationId)?.runtime;
+    return runtime ? { status: runtime.meta.status, nodes: runtime.store.getGraph().nodes } : undefined;
+  }
+
+  #queueReleaseCheck(): void {
+    if (this.#releaseQueued || this.#disposed) return;
+    this.#releaseQueued = true;
+    // After the write that triggered it, so a release never nests inside another commit.
+    queueMicrotask(() => {
+      this.#releaseQueued = false;
+      if (!this.#disposed) this.#releaseSettledWaits();
+    });
+  }
+
+  /**
+   * Swaps every wait whose target settled for an `awaitingAgent` request, so
+   * the agent's turn shows up where answered requests already do. Releasing
+   * changes the graph, which queues one more check; that one finds nothing.
+   */
+  // ponytail: scans every node on each change; keep an index of waits if the workspace grows past a few thousand nodes.
+  #releaseSettledWaits(): void {
+    for (const project of this.#investigations.values()) {
+      for (const { runtime } of project.values()) {
+        for (const node of Object.values(runtime.store.getGraph().nodes)) {
+          const wait = node.awaitingNode;
+          if (!wait) continue;
+          const state = waitTargetState(wait.target, this.#waitView(wait.target));
+          if (state === 'open') continue;
+          const what = formatWaitTarget(wait.target);
+          const ended = state === 'gone' ? `${what} no longer exists` : `${what} has settled`;
+          try {
+            // A demo runs on the scenario's clock; stamp the release with real time like any external write.
+            runtime.scenarioController?.setClock(this.#now());
+            runtime.store.releaseWait(node.id, `The wait is over: ${ended}. Pick the work back up.\n\nWhy it waited: ${wait.reason}`);
+          } catch (error) {
+            this.#log(`releasing the wait on ${node.id}: ${error instanceof Error ? error.message : String(error)}`);
+          }
+        }
+      }
+    }
   }
 
   // ── Sessions ───────────────────────────────────────────────────────────
@@ -440,6 +573,155 @@ export class WorkspaceRegistry {
     return this.getActiveSessions(runtime).filter((s) => s.sessionId !== current);
   }
 
+  // ── Presets ────────────────────────────────────────────────────────────
+
+  listPresets(): Preset[] {
+    return this.#presets.map((p) => ({ ...p, projects: [...p.projects] }));
+  }
+
+  /** What an agent working in `projectId` should follow. */
+  presetsFor(projectId: string): DeliveredPreset[] {
+    return presetsForProject(this.#presets, projectId);
+  }
+
+  createPreset(input: PresetInput): Preset {
+    const text = requireText(input.text, 'text');
+    const { id, number } = nextPresetId(this.#lastPresetNumber);
+    const now = this.#now();
+    const preset: Preset = {
+      id,
+      text,
+      when: readWhen(input.when),
+      projects: readProjects(input.projects),
+      enabled: input.enabled ?? true,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.#lastPresetNumber = number;
+    this.#presets.push(preset);
+    this.#presetsChanged();
+    return { ...preset, projects: [...preset.projects] };
+  }
+
+  updatePreset(presetId: string, patch: PresetInput): Preset {
+    const index = this.#presets.findIndex((p) => p.id === presetId);
+    if (index < 0) throw new WorkspaceError('NOT_FOUND', `Preset ${presetId} does not exist`);
+    const next: Preset = {
+      ...this.#presets[index]!,
+      ...(patch.text !== undefined ? { text: requireText(patch.text, 'text') } : {}),
+      ...(patch.when !== undefined ? { when: readWhen(patch.when) } : {}),
+      ...(patch.projects !== undefined ? { projects: readProjects(patch.projects) } : {}),
+      ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
+      updatedAt: this.#now(),
+    };
+    this.#presets[index] = next;
+    this.#presetsChanged();
+    return { ...next, projects: [...next.projects] };
+  }
+
+  deletePreset(presetId: string): void {
+    const index = this.#presets.findIndex((p) => p.id === presetId);
+    if (index < 0) throw new WorkspaceError('NOT_FOUND', `Preset ${presetId} does not exist`);
+    this.#presets.splice(index, 1);
+    this.#presetsChanged();
+  }
+
+  /** Suggestions still waiting for the user, oldest first. */
+  listSuggestions(): PresetSuggestion[] {
+    return this.#suggestions.filter((s) => s.status === 'pending').map(copySuggestion);
+  }
+
+  /**
+   * Records an agent's proposal for the user to adopt or reject. Refuses text
+   * that is already a preset or was suggested before, rejected ones included,
+   * so the user is never asked twice.
+   */
+  suggestPreset(input: PresetSuggestionInput): PresetSuggestion {
+    const text = requireText(input.text, 'text');
+    if (this.#presets.some((p) => sameInstruction(p.text, text))) {
+      throw new WorkspaceError('CONFLICT', 'The same instruction is already a preset');
+    }
+    const earlier = this.#suggestions.find((s) => sameInstruction(s.text, text));
+    if (earlier) {
+      throw new WorkspaceError(
+        'CONFLICT',
+        earlier.status === 'rejected'
+          ? `The user rejected the same suggestion (${earlier.id}); do not propose it again`
+          : `The same suggestion is already waiting for the user (${earlier.id})`,
+      );
+    }
+    const number = this.#lastSuggestionNumber + 1;
+    const now = this.#now();
+    const suggestion: PresetSuggestion = {
+      id: `S${number}`,
+      text,
+      when: readWhen(input.when),
+      projects: [input.projectId],
+      rationale: input.rationale?.trim() ?? '',
+      source: { projectId: input.projectId, investigationId: input.investigationId, nodeIds: [...new Set(input.nodeIds ?? [])] },
+      status: 'pending',
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.#lastSuggestionNumber = number;
+    this.#suggestions.push(suggestion);
+    this.#presetsChanged();
+    return copySuggestion(suggestion);
+  }
+
+  /** Turns a pending suggestion into a preset; `edits` are the user's changes to it. */
+  acceptSuggestion(suggestionId: string, edits: PresetInput = {}): Preset {
+    const index = this.#pendingSuggestionIndex(suggestionId);
+    const suggestion = this.#suggestions[index]!;
+    const preset = this.createPreset({
+      text: edits.text ?? suggestion.text,
+      when: edits.when ?? suggestion.when,
+      projects: edits.projects ?? suggestion.projects,
+      enabled: edits.enabled ?? true,
+    });
+    this.#suggestions.splice(index, 1);
+    this.#presetsChanged();
+    return preset;
+  }
+
+  rejectSuggestion(suggestionId: string): void {
+    const index = this.#pendingSuggestionIndex(suggestionId);
+    this.#suggestions[index] = { ...this.#suggestions[index]!, status: 'rejected', updatedAt: this.#now() };
+    this.#presetsChanged();
+  }
+
+  /** Every suggested text, rejected ones included, so an extractor can avoid them. */
+  listSuggestionTexts(): string[] {
+    return this.#suggestions.map((s) => s.text);
+  }
+
+  getExtraction(projectId: string): PresetExtraction | undefined {
+    const found = this.#extractions.get(projectId);
+    return found ? { ...found } : undefined;
+  }
+
+  listExtractions(): Record<string, PresetExtraction> {
+    return Object.fromEntries([...this.#extractions].map(([id, e]) => [id, { ...e }]));
+  }
+
+  /** Records a run; `until` is the newest input read so far, where the next run starts. */
+  recordExtraction<T extends Omit<PresetExtraction, 'until'>>(projectId: string, run: T, until: string | undefined): T {
+    this.#extractions.set(projectId, { ...run, ...(until ? { until } : {}) });
+    this.#presetsChanged();
+    return run;
+  }
+
+  #pendingSuggestionIndex(suggestionId: string): number {
+    const index = this.#suggestions.findIndex((s) => s.id === suggestionId && s.status === 'pending');
+    if (index < 0) throw new WorkspaceError('NOT_FOUND', `Suggestion ${suggestionId} is not waiting for the user`);
+    return index;
+  }
+
+  #presetsChanged(): void {
+    this.#presetsRevision += 1;
+    this.#changed();
+  }
+
   // ── Change notifications & lifecycle ───────────────────────────────────
 
   /**
@@ -478,6 +760,13 @@ export class WorkspaceRegistry {
       savedAt: this.#now(),
       projects: [...this.#projects.values()],
       investigations,
+      presets: {
+        items: this.listPresets(),
+        lastNumber: this.#lastPresetNumber,
+        suggestions: this.#suggestions.map(copySuggestion),
+        lastSuggestionNumber: this.#lastSuggestionNumber,
+        extractions: this.listExtractions(),
+      },
     };
   }
 
@@ -527,6 +816,9 @@ export class WorkspaceRegistry {
       store = new GraphStore(restore ? { restoredGraph: restore.graph, initialSeq: restore.seq } : {});
       agent = new InvestigationAgent(store);
     }
+    // A new investigation starts at seq 0, so a log left under its id (e.g. by
+    // a state file that was set aside) belongs to something else.
+    if (!restore) this.#eventLog.remove(meta.projectId, meta.id);
     const runtime: InvestigationRuntime = {
       meta,
       store,
@@ -536,9 +828,16 @@ export class WorkspaceRegistry {
       sessions: new Map(),
     };
     const unsubscribe = store.subscribe((event) => {
+      this.#eventLog.append(runtime.meta.projectId, runtime.meta.id, event);
       // Downstream stale marks are side effects of the write that caused them.
       if (event.actor) this.#touchSession(runtime, event.actor, isStaleMarkEvent(event) ? 0 : 1);
-      runtime.meta = { ...runtime.meta, updatedAt: this.#now() };
+      // Every write from MCP, CLI, HTTP or the UI ends up here; an archived investigation stays archived but is flagged.
+      const now = this.#now();
+      runtime.meta = {
+        ...runtime.meta,
+        ...(runtime.meta.status === 'archived' ? { updatedWhileArchivedAt: now } : {}),
+        updatedAt: now,
+      };
       this.#changed();
     });
     return { runtime, unsubscribe };
@@ -617,12 +916,14 @@ export class WorkspaceRegistry {
       };
       const nodes = Object.values(graph.nodes);
       let awaitingHumanCount = 0;
+      const waitingOn = new Set<string>();
       // Latest time the turn went to the agent: a human answered its request, asked it something or wrote a memo.
       let agentTurnSince: Timestamp | undefined;
       for (const node of nodes) {
         if (node.kind === 'hypothesis') hypothesisStatuses[node.status]++;
         const respondedAt = node.awaitingHuman?.response?.respondedAt;
         if (node.awaitingHuman && !respondedAt) awaitingHumanCount++;
+        if (node.awaitingNode) waitingOn.add(`${node.awaitingNode.target.projectId}/${node.awaitingNode.target.investigationId}`);
         for (const at of [respondedAt, node.awaitingAgent?.requestedAt]) {
           if (at && (!agentTurnSince || at > agentTurnSince)) agentTurnSince = at;
         }
@@ -643,6 +944,7 @@ export class WorkspaceRegistry {
         graphVersion: graph.version,
         hypothesisStatuses,
         awaitingHumanCount,
+        ...(waitingOn.size > 0 ? { waitingOn: [...waitingOn].sort() } : {}),
         // Only once every request is answered: while one is open, the agent is rightly still waiting.
         ...(awaitingHumanCount === 0 && agentTurnSince ? { agentTurnSince } : {}),
         activeSessions,
@@ -709,6 +1011,7 @@ export class WorkspaceRegistry {
     if (this.#disposed) return;
     this.#persistence.scheduleSave(() => this.toPersistedState());
     this.#queueNotify();
+    this.#queueReleaseCheck();
   }
 
   #queueNotify(): void {

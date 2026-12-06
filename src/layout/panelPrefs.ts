@@ -253,6 +253,66 @@ export function saveFloatRect(rect: FloatRect, storage: PrefsStorage | undefined
   return write(PANEL_FLOAT_KEY, JSON.stringify(clampFloatRect(rect)), storage);
 }
 
+// ── Two-column node details ──────────────────────────────────────────────
+
+/** Share of a wide panel's width given to the left (header) column of the node details. */
+export const DETAILS_SPLIT_KEY = 'verigraph.detailsSplit';
+export const DEFAULT_DETAILS_SPLIT = 0.4;
+/** Neither column of the two-column details gets narrower than this. */
+export const MIN_DETAILS_COLUMN = 300;
+
+/**
+ * Keeps the left column's share within (0, 1), and, given the grid's width, leaves both columns at
+ * least `MIN_DETAILS_COLUMN` px. The CSS applies the same bounds when the panel later narrows.
+ */
+export function clampDetailsSplit(split: number, gridWidth?: number): number {
+  if (!Number.isFinite(split)) return DEFAULT_DETAILS_SPLIT;
+  let lo = 0.1;
+  let hi = 0.9;
+  if (gridWidth !== undefined && gridWidth >= MIN_DETAILS_COLUMN * 2) {
+    lo = MIN_DETAILS_COLUMN / gridWidth;
+    hi = 1 - lo;
+  }
+  return Math.round(Math.min(hi, Math.max(lo, split)) * 1000) / 1000;
+}
+
+export function loadDetailsSplit(storage: PrefsStorage | undefined = getDefaultStorage()): number {
+  const parsed = Number(read(DETAILS_SPLIT_KEY, storage) || NaN);
+  return Number.isFinite(parsed) ? clampDetailsSplit(parsed) : DEFAULT_DETAILS_SPLIT;
+}
+
+export function saveDetailsSplit(split: number, storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
+  return write(DETAILS_SPLIT_KEY, String(clampDetailsSplit(split)), storage);
+}
+
+/** How the node details are laid out: one column, two columns side by side, or the two halves as tabs. */
+export type DetailsLayout = 'single' | 'split' | 'tabs';
+export const DETAILS_LAYOUTS: readonly DetailsLayout[] = ['single', 'split', 'tabs'];
+export const DETAILS_LAYOUT_KEY = 'verigraph.detailsLayout';
+/** `split` only takes effect once the panel is wide enough, which is how the details behaved before the choice existed. */
+export const DEFAULT_DETAILS_LAYOUT: DetailsLayout = 'split';
+
+export function loadDetailsLayout(storage: PrefsStorage | undefined = getDefaultStorage()): DetailsLayout {
+  const stored = read(DETAILS_LAYOUT_KEY, storage);
+  return DETAILS_LAYOUTS.includes(stored as DetailsLayout) ? (stored as DetailsLayout) : DEFAULT_DETAILS_LAYOUT;
+}
+
+export function saveDetailsLayout(layout: DetailsLayout, storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
+  return DETAILS_LAYOUTS.includes(layout) && write(DETAILS_LAYOUT_KEY, layout, storage);
+}
+
+/** The half of the node details shown in the tabbed layout. */
+export type DetailsTab = 'overview' | 'verification';
+export const DETAILS_TAB_KEY = 'verigraph.detailsTab';
+
+export function loadDetailsTab(storage: PrefsStorage | undefined = getDefaultStorage()): DetailsTab {
+  return read(DETAILS_TAB_KEY, storage) === 'verification' ? 'verification' : 'overview';
+}
+
+export function saveDetailsTab(tab: DetailsTab, storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
+  return (tab === 'overview' || tab === 'verification') && write(DETAILS_TAB_KEY, tab, storage);
+}
+
 // ── Layout direction ─────────────────────────────────────────────────────
 
 /** Global (not per-project) DAG layout direction: `RIGHT` is LR, `DOWN` is TB. */
@@ -311,14 +371,19 @@ export function saveWorkspaceGroupByProject(
 
 export const PINNED_INVESTIGATIONS_KEY = 'verigraph.pinnedInvestigations';
 
-/** `projectId/investigationId` keys, in pin order. Anything malformed reads as no pins. */
-export function loadPinnedInvestigations(storage: PrefsStorage | undefined = getDefaultStorage()): string[] {
+/** A JSON list of strings under `key`. Anything malformed reads as an empty list. */
+function readStringList(key: string, storage: PrefsStorage | undefined): string[] {
   try {
-    const parsed: unknown = JSON.parse(read(PINNED_INVESTIGATIONS_KEY, storage) ?? '[]');
+    const parsed: unknown = JSON.parse(read(key, storage) ?? '[]');
     return Array.isArray(parsed) ? parsed.filter((k): k is string => typeof k === 'string') : [];
   } catch {
     return [];
   }
+}
+
+/** `projectId/investigationId` keys, in pin order. Anything malformed reads as no pins. */
+export function loadPinnedInvestigations(storage: PrefsStorage | undefined = getDefaultStorage()): string[] {
+  return readStringList(PINNED_INVESTIGATIONS_KEY, storage);
 }
 
 export function savePinnedInvestigations(
@@ -326,6 +391,22 @@ export function savePinnedInvestigations(
   storage: PrefsStorage | undefined = getDefaultStorage(),
 ): boolean {
   return write(PINNED_INVESTIGATIONS_KEY, JSON.stringify(keys), storage);
+}
+
+// ── Collapsed inbox sections ─────────────────────────────────────────────
+
+export const COLLAPSED_INBOX_SECTIONS_KEY = 'verigraph.collapsedInboxSections';
+
+/** Keys of the sidebar's inbox sections ("Waiting on you" and the rest) the user closed. */
+export function loadCollapsedInboxSections(storage: PrefsStorage | undefined = getDefaultStorage()): string[] {
+  return readStringList(COLLAPSED_INBOX_SECTIONS_KEY, storage);
+}
+
+export function saveCollapsedInboxSections(
+  keys: readonly string[],
+  storage: PrefsStorage | undefined = getDefaultStorage(),
+): boolean {
+  return write(COLLAPSED_INBOX_SECTIONS_KEY, JSON.stringify(keys), storage);
 }
 
 // ── Application font scale ───────────────────────────────────────────────

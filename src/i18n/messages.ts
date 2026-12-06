@@ -1,5 +1,6 @@
 import type { InvestigationPhase } from '../agent/scenarioRunner.ts';
 import type { EdgeRelation, HumanResponseOutcome, HypothesisStatus, NextActionStatus, NodeKind, Severity, StaleReason } from '../domain/types.ts';
+import type { RequestTurn } from '../domain/requestHistory.ts';
 import type { HerdrAgentStatus, InvestigationStatus } from '../domain/workspace.ts';
 import type { StreamConnection } from '../sse/useGraphStream.ts';
 import type { LayoutDirection } from '../graph/direction.ts';
@@ -81,6 +82,8 @@ export interface Messages {
     archive: string;
     unarchive: string;
     archivedInvestigations: (count: number) => string;
+    updatedWhileArchived: (relative: string) => string;
+    archivedUpdatedCount: (count: number) => string;
     demo: string;
     newInvestigationIn: (project: string) => string;
     expandProject: (name: string) => string;
@@ -88,7 +91,18 @@ export interface Messages {
     breadcrumbOpenSidebar: (project: string, investigation: string) => string;
     breadcrumbShowInSidebar: (project: string, investigation: string) => string;
     copyIds: string;
+    copyAllIds: string;
+    copyInvestigationId: string;
+    copyProjectId: string;
+    copyNodeId: string;
+    copiedAllIds: string;
+    copiedInvestigationId: (id: string) => string;
+    copiedProjectId: (id: string) => string;
+    copiedNodeId: (id: string) => string;
+    nodeMenu: (id: string) => string;
     sortLabel: string;
+    /** The "…" button and menu in the sidebar header that hold sort order, grouping and docking. */
+    viewOptions: string;
     sortOrder: Record<'updated' | 'name' | 'created', string>;
     groupByProject: string;
     lastDagUpdate: (relative: string) => string;
@@ -112,12 +126,19 @@ export interface Messages {
     closeRightPanel: string;
     resizeLeftSidebar: string;
     resizeRightPanel: string;
+    resizeDetailsColumns: string;
     resizePanelHeight: string;
     panelDock: string;
     dock: Record<'right' | 'bottom' | 'top' | 'float', string>;
+    detailsLayout: string;
+    detailsLayouts: Record<'single' | 'split' | 'tabs', string>;
+    /** Why the two-column button is disabled. */
+    detailsLayoutTooNarrow: string;
+    /** Tabs inside the node details in the tabbed layout. */
+    detailsTabs: string;
+    detailsTab: Record<'overview' | 'verification', string>;
     moveFloatingPanel: string;
     pinLeftSidebar: string;
-    unpinLeftSidebar: string;
   };
   settings: {
     open: string;
@@ -177,6 +198,9 @@ export interface Messages {
     empty: string;
     recent: string;
     reason: Record<FocusReason, string>;
+    /** Heading of the other investigations waiting on someone, shown above the card. */
+    waiting: string;
+    moreWaiting: (n: number) => string;
   };
   sessions: {
     count: (n: number) => string;
@@ -196,7 +220,20 @@ export interface Messages {
   stream: {
     toolbar: string;
     connection: Record<StreamConnection, string>;
-    clients: (n: number) => string;
+    /** The server status button in the header and the popover it opens. */
+    server: {
+      button: (state: string) => string;
+      title: string;
+      status: string;
+      serverUrl: string;
+      mcpUrl: string;
+      copyMcpUrl: string;
+      copiedMcpUrl: string;
+      graphVersion: string;
+      lastEvent: string;
+      sseConnections: string;
+      error: string;
+    };
     playback: string;
     play: string;
     replay: string;
@@ -281,8 +318,6 @@ export interface Messages {
   inspector: {
     panel: string;
     overview: string;
-    connections: string;
-    evidence: string;
     nodes: string;
     edges: string;
     distribution: string;
@@ -295,9 +330,7 @@ export interface Messages {
     selectHint: string;
     close: string;
     hidden: string;
-    status: string;
     evidenceCounts: string;
-    severity: string;
     source: string;
     updated: string;
     summary: string;
@@ -402,6 +435,81 @@ export interface Messages {
     save: string;
     emptyHint: string;
   };
+  presets: {
+    /** Side panel tab; `n` counts the enabled presets that apply to the open project. */
+    tab: (n: number) => string;
+    unsavedDraft: string;
+    serverNotice: string;
+    countSummary: (enabled: number, total: number) => string;
+    activeSummary: (active: number, total: number) => string;
+    thisProject: (name: string) => string;
+    noneForProject: string;
+    otherProjects: string;
+    expandGroup: (name: string) => string;
+    collapseGroup: (name: string) => string;
+    collapseRow: string;
+    add: string;
+    allProjects: string;
+    always: string;
+    whenLabel: string;
+    paused: string;
+    edit: string;
+    delete: string;
+    toggleLabel: (id: string) => string;
+    confirmDelete: string;
+    cancel: string;
+    deleting: string;
+    newHeading: string;
+    editHeading: (id: string) => string;
+    textLabel: string;
+    textPlaceholder: string;
+    whenFieldLabel: string;
+    optional: string;
+    whenPlaceholder: string;
+    whenHelper: string;
+    projectsLabel: string;
+    noProjectsHelper: string;
+    shortcutMac: string;
+    shortcutOther: string;
+    submitAdd: string;
+    submittingAdd: string;
+    submitEdit: string;
+    submittingEdit: string;
+    unsaved: string;
+    discard: string;
+    keepEditing: string;
+    emptyTitle: string;
+    emptyDescription: string;
+    emptyCta: string;
+    loading: string;
+    loadFailed: string;
+    retry: string;
+    textRequired: string;
+    saveFailed: string;
+    deleteFailed: string;
+    toggleFailed: string;
+    dismissError: string;
+    suggestionsGroup: string;
+    suggestionsHint: string;
+    suggestionsWaiting: string;
+    adopt: string;
+    editAndAdopt: string;
+    reject: string;
+    adoptHeading: (id: string) => string;
+    submitAdopt: string;
+    submittingAdopt: string;
+    rationaleLabel: string;
+    suggestedIn: (investigationId: string) => string;
+    adoptFailed: string;
+    rejectFailed: string;
+    extractNow: string;
+    extracting: string;
+    extractHint: string;
+    extractNever: string;
+    extractSummary: (when: string, read: number, suggested: number) => string;
+    extractError: (when: string, message: string) => string;
+    extractFailed: string;
+  };
   memo: {
     sectionTitle: string;
     pendingTitle: string;
@@ -439,6 +547,13 @@ export interface Messages {
     answeredBadge: string;
     /** Pill for an investigation whose answers the agent has yet to pick up, with the time since the last one. */
     agentTurnFor: (elapsed: string) => string;
+    /** Pill for a node or investigation waiting on another investigation (`awaitingNode`); `target` names it. */
+    waitingOn: (target: string) => string;
+    /** Short form of `waitingOn` for node cards. */
+    waiting: string;
+    /** Pill for an open investigation nobody has written to for a while, with no agent at work and nothing asked. */
+    stalledFor: (elapsed: string) => string;
+    stalledSectionTitle: string;
     answeredBannerTitle: string;
     answeredSectionTitle: string;
     answerLabel: string;
@@ -450,6 +565,14 @@ export interface Messages {
     respondedBy: (who: string) => string;
     answeredHint: string;
     clear: string;
+  };
+  requestHistory: {
+    /** Closed requests, on a node and in the overview. */
+    title: string;
+    turn: Record<RequestTurn, string>;
+    replaced: string;
+    unanswered: string;
+    ended: (time: string) => string;
   };
 }
 
@@ -550,14 +673,26 @@ const en: Messages = {
     archive: 'Archive',
     unarchive: 'Unarchive',
     archivedInvestigations: (count) => `Archived (${count})`,
+    updatedWhileArchived: (relative) => `Updated while archived ${relative}`,
+    archivedUpdatedCount: (count) => `${count} updated while archived`,
     demo: 'Demo',
     newInvestigationIn: (project) => `New investigation in “${project}”`,
     expandProject: (name) => `Expand project “${name}”`,
     collapseProject: (name) => `Collapse project “${name}”`,
     breadcrumbOpenSidebar: (project, investigation) => `${project} / ${investigation} · click to open the project sidebar`,
     breadcrumbShowInSidebar: (project, investigation) => `${project} / ${investigation} · click to show it in the sidebar`,
-    copyIds: 'Copy the project and investigation ids',
+    copyIds: 'Copy project and investigation IDs',
+    copyAllIds: 'Copy IDs',
+    copyInvestigationId: 'Copy investigation ID',
+    copyProjectId: 'Copy project ID',
+    copyNodeId: 'Copy node ID',
+    copiedAllIds: 'Copied IDs',
+    copiedInvestigationId: (id) => `Copied investigation ID (${id})`,
+    copiedProjectId: (id) => `Copied project ID (${id})`,
+    copiedNodeId: (id) => `Copied node ID (${id})`,
+    nodeMenu: (id) => `Actions for ${id}`,
     sortLabel: 'Sort',
+    viewOptions: 'View options',
     sortOrder: { updated: 'Updated', name: 'Name', created: 'Created' },
     groupByProject: 'Group by project',
     lastDagUpdate: (relative) => `Last DAG update ${relative}`,
@@ -580,13 +715,18 @@ const en: Messages = {
     openRightPanel: 'Open details panel',
     closeRightPanel: 'Close details panel',
     resizeLeftSidebar: 'Drag to resize the sidebar (double-click to reset)',
-    resizeRightPanel: 'Drag to resize the panel (double-click to reset)',
-    resizePanelHeight: 'Drag to adjust the panel height (double-click to reset)',
+    resizeRightPanel: 'Drag to resize the panel width (double-click to reset)',
+    resizeDetailsColumns: 'Drag to resize the columns (double-click to reset)',
+    resizePanelHeight: 'Drag to resize the panel height (double-click to reset)',
     panelDock: 'Panel position',
     dock: { right: 'Dock to right', bottom: 'Dock to bottom', top: 'Dock to top', float: 'Float panel' },
+    detailsLayout: 'Display layout',
+    detailsLayouts: { single: 'Single-column view', split: 'Two-column view', tabs: 'Tabbed view' },
+    detailsLayoutTooNarrow: 'Two-column view (widen the panel to use it)',
+    detailsTabs: 'Node details tabs',
+    detailsTab: { overview: 'Overview', verification: 'Verification' },
     moveFloatingPanel: 'Drag to move the panel',
     pinLeftSidebar: 'Keep sidebar open',
-    unpinLeftSidebar: 'Unpin sidebar',
   },
   settings: {
     open: 'Settings',
@@ -641,6 +781,8 @@ const en: Messages = {
     empty: 'No nodes yet',
     recent: 'Recent events',
     reason: { human: 'Waiting on you', alert: 'Needs a look', milestone: 'Milestone', latest: 'Latest' },
+    waiting: 'Other investigations not moving',
+    moreWaiting: (n) => `${n} more`,
   },
   sessions: {
     count: (n) => `${n} ${n === 1 ? 'session' : 'sessions'}`,
@@ -657,12 +799,24 @@ const en: Messages = {
   stream: {
     toolbar: 'Stream and playback',
     connection: {
-      connected: 'SSE Connected',
+      connected: 'Connected',
       connecting: 'Connecting',
       reconnecting: 'Reconnecting',
       disconnected: 'Disconnected',
     },
-    clients: (n) => `${n} SSE client(s)`,
+    server: {
+      button: (state) => `Server connection: ${state}`,
+      title: 'Server',
+      status: 'Status',
+      serverUrl: 'Server URL',
+      mcpUrl: 'MCP URL',
+      copyMcpUrl: 'Copy MCP URL',
+      copiedMcpUrl: 'Copied the MCP URL',
+      graphVersion: 'Graph version',
+      lastEvent: 'Last event',
+      sseConnections: 'SSE connections',
+      error: 'Error',
+    },
     playback: 'Playback',
     play: 'Play',
     replay: 'Replay',
@@ -742,16 +896,14 @@ const en: Messages = {
     tipsText: 'Click a node to open its details panel, click empty canvas to close it. Card hover previews can be turned on in Settings. Browser back and forward work too.',
   },
   panel: {
-    tabs: 'Side panel',
-    details: 'Details',
+    tabs: 'Details panel tabs',
+    details: 'Inspector',
     events: (n) => `Events (${n})`,
     memos: (n) => (n > 0 ? `Memos (${n})` : 'Memos'),
   },
   inspector: {
-    panel: 'Node inspector',
+    panel: 'Details panel',
     overview: 'Graph overview',
-    connections: 'Causal connections',
-    evidence: 'Technical evidence',
     nodes: 'Nodes',
     edges: 'Edges',
     distribution: 'Hypothesis status distribution',
@@ -761,17 +913,15 @@ const en: Messages = {
     concludedFrom: 'Concluded from',
     nextActions: 'Next actions',
     proposedFrom: 'Proposed from',
-    selectHint: 'Click any node to see its verification details and connections.',
-    close: 'Close inspector',
+    selectHint: 'Click any node to see its summary, verification details, and related nodes.',
+    close: 'Deselect node',
     hidden: 'Hidden by current filters',
-    status: 'Status',
     evidenceCounts: 'Recorded evidence',
-    severity: 'Severity',
     source: 'Source',
     updated: 'Updated',
     summary: 'Summary',
     references: 'References',
-    referencesEmpty: 'No source links yet. Attach primary docs, dashboards, or PR URLs to ground this node.',
+    referencesEmpty: 'No reference links yet. Attach primary docs, dashboards, or PR URLs to ground this node.',
     openReference: (title) => `Open “${title}” in a new tab`,
     detail: {
       title: 'Verification details',
@@ -887,6 +1037,80 @@ const en: Messages = {
     save: 'Save',
     emptyHint: 'Write what this investigation is for. Agents read it before planning.',
   },
+  presets: {
+    tab: (n) => (n > 0 ? `Presets (${n})` : 'Presets'),
+    unsavedDraft: 'Unsaved draft',
+    serverNotice: 'Saved in ~/.verigraph. Edits apply to running agents on next sync.',
+    countSummary: (enabled, total) => `${enabled} of ${total} enabled`,
+    activeSummary: (active, total) => `${active} active · ${total} total`,
+    thisProject: (name) => `This project · ${name}`,
+    noneForProject: 'No presets apply to this project.',
+    otherProjects: 'Other projects',
+    expandGroup: (name) => `Expand “${name}”`,
+    collapseGroup: (name) => `Collapse “${name}”`,
+    collapseRow: 'Collapse',
+    add: 'Add',
+    allProjects: 'All projects',
+    always: 'Always',
+    whenLabel: 'When',
+    paused: 'Paused',
+    edit: 'Edit',
+    delete: 'Delete',
+    toggleLabel: (id) => `Toggle ${id} enabled`,
+    confirmDelete: 'Delete preset?',
+    cancel: 'Cancel',
+    deleting: 'Deleting…',
+    newHeading: 'New preset',
+    editHeading: (id) => `Edit ${id}`,
+    textLabel: 'Instruction',
+    textPlaceholder: 'e.g. Review UI copy before opening a PR.',
+    whenFieldLabel: 'When to apply',
+    optional: 'Optional',
+    whenPlaceholder: 'Blank = always apply (e.g. When writing a PR)',
+    whenHelper: 'Plain language — the agent decides when it applies.',
+    projectsLabel: 'Projects',
+    noProjectsHelper: 'Create a project to scope presets to specific projects.',
+    shortcutMac: '⌘↵ to save',
+    shortcutOther: 'Ctrl+↵ to save',
+    submitAdd: 'Add',
+    submittingAdd: 'Adding…',
+    submitEdit: 'Save',
+    submittingEdit: 'Saving…',
+    unsaved: 'Unsaved changes',
+    discard: 'Discard',
+    keepEditing: 'Keep editing',
+    emptyTitle: 'No presets yet',
+    emptyDescription: 'Add standing rules for agents to follow across investigations — e.g. "Don\'t include node IDs in PRs."',
+    emptyCta: 'Add your first preset',
+    loading: 'Loading…',
+    loadFailed: 'Failed to load presets.',
+    retry: 'Retry',
+    textRequired: 'Please enter an instruction.',
+    saveFailed: 'Failed to save. Please try again.',
+    deleteFailed: 'Failed to delete. Please try again.',
+    toggleFailed: 'Failed to update status.',
+    dismissError: 'Dismiss error',
+    suggestionsGroup: 'Suggestions',
+    suggestionsHint: 'Suggested by agents from your instructions. They won’t apply until you adopt them.',
+    suggestionsWaiting: 'Pending suggestions',
+    adopt: 'Adopt',
+    editAndAdopt: 'Edit & adopt',
+    reject: 'Reject',
+    adoptHeading: (id) => `Adopt ${id}`,
+    submitAdopt: 'Adopt',
+    submittingAdopt: 'Adopting…',
+    rationaleLabel: 'Why',
+    suggestedIn: (investigationId) => `From ${investigationId}`,
+    adoptFailed: 'Failed to adopt. Please try again.',
+    rejectFailed: 'Failed to reject. Please try again.',
+    extractNow: 'Find suggestions',
+    extracting: 'Searching…',
+    extractHint: 'Claude reads what you wrote in this project’s investigations and suggests presets. It also runs once a day, and only when there is something new.',
+    extractNever: 'Not checked yet',
+    extractSummary: (when, read, suggested) => `Checked ${when} · ${read} read · ${suggested} suggested`,
+    extractError: (when, message) => `Check failed (${when}): ${message}`,
+    extractFailed: 'Failed to find suggestions. Please try again.',
+  },
   memo: {
     sectionTitle: 'Memos',
     pendingTitle: 'Pending memos',
@@ -923,6 +1147,10 @@ const en: Messages = {
     requestedBy: (who) => `Asked by ${who}`,
     answeredBadge: "Agent's turn",
     agentTurnFor: (elapsed) => `Waiting on agent (${elapsed})`,
+    waitingOn: (target) => `Waiting on ${target}`,
+    waiting: 'Waiting',
+    stalledFor: (elapsed) => `Stopped (${elapsed})`,
+    stalledSectionTitle: 'Stopped',
     answeredBannerTitle: 'Waiting on agent',
     answeredSectionTitle: 'Waiting on agent',
     answerLabel: 'Your answer',
@@ -934,6 +1162,13 @@ const en: Messages = {
     respondedBy: (who) => `by ${who}`,
     answeredHint: 'The agent picks this up from the graph and clears it once handled.',
     clear: 'Clear request',
+  },
+  requestHistory: {
+    title: 'Past requests',
+    turn: { human: 'Asked of you', agent: 'Asked of the agent' },
+    replaced: 'Replaced',
+    unanswered: 'No answer',
+    ended: (time) => `Closed ${time}`,
   },
 };
 
@@ -1020,6 +1255,8 @@ const ja: Messages = {
     archive: 'アーカイブ',
     unarchive: 'アーカイブを解除',
     archivedInvestigations: (count) => `アーカイブ済み (${count})`,
+    updatedWhileArchived: (relative) => `アーカイブ後に更新 ${relative}`,
+    archivedUpdatedCount: (count) => `アーカイブ後に更新された調査 ${count} 件`,
     demo: 'デモ',
     newInvestigationIn: (project) => `「${project}」に調査を追加`,
     expandProject: (name) => `プロジェクト「${name}」を展開`,
@@ -1027,7 +1264,17 @@ const ja: Messages = {
     breadcrumbOpenSidebar: (project, investigation) => `${project} / ${investigation} · クリックでサイドバーを開く`,
     breadcrumbShowInSidebar: (project, investigation) => `${project} / ${investigation} · クリックでサイドバー内の位置を表示`,
     copyIds: 'プロジェクトと調査の ID をコピー',
+    copyAllIds: 'ID をコピー',
+    copyInvestigationId: '調査 ID をコピー',
+    copyProjectId: 'プロジェクト ID をコピー',
+    copyNodeId: 'ノード ID をコピー',
+    copiedAllIds: 'ID をコピーしました',
+    copiedInvestigationId: (id) => `調査 ID をコピーしました（${id}）`,
+    copiedProjectId: (id) => `プロジェクト ID をコピーしました（${id}）`,
+    copiedNodeId: (id) => `ノード ID をコピーしました（${id}）`,
+    nodeMenu: (id) => `${id} の操作`,
     sortLabel: '並び替え',
+    viewOptions: '表示の設定',
     sortOrder: { updated: '更新順', name: '名前順', created: '作成順' },
     groupByProject: 'プロジェクトごとにまとめる',
     lastDagUpdate: (relative) => `DAG 最終更新 ${relative}`,
@@ -1050,13 +1297,18 @@ const ja: Messages = {
     openRightPanel: '詳細パネルを開く',
     closeRightPanel: '詳細パネルを閉じる',
     resizeLeftSidebar: 'サイドバー幅をドラッグで調整（ダブルクリックで初期幅）',
-    resizeRightPanel: 'パネル幅をドラッグで調整（ダブルクリックで初期幅）',
+    resizeRightPanel: 'パネルの幅をドラッグで調整（ダブルクリックで初期幅）',
+    resizeDetailsColumns: '列の幅をドラッグで調整（ダブルクリックで初期幅）',
     resizePanelHeight: 'パネルの高さをドラッグで調整（ダブルクリックで初期の高さ）',
     panelDock: 'パネルの位置',
     dock: { right: '右にドッキング', bottom: '下にドッキング', top: '上にドッキング', float: 'フローティング表示' },
+    detailsLayout: '表示レイアウト',
+    detailsLayouts: { single: '1 列表示', split: '2 列表示', tabs: 'タブ表示' },
+    detailsLayoutTooNarrow: '2 列表示はパネルの幅を広げると使えます',
+    detailsTabs: 'ノードの内容のタブ',
+    detailsTab: { overview: '概要', verification: '検証' },
     moveFloatingPanel: 'パネルをドラッグで移動',
     pinLeftSidebar: 'サイドバーを常に表示',
-    unpinLeftSidebar: 'サイドバーの固定表示を解除',
   },
   settings: {
     open: '設定',
@@ -1111,6 +1363,8 @@ const ja: Messages = {
     empty: 'ノードはまだありません',
     recent: '直近のイベント',
     reason: { human: 'あなたの対応待ち', alert: '要確認', milestone: '進展', latest: '最新' },
+    waiting: '進んでいないほかの調査',
+    moreWaiting: (n) => `ほか ${n} 件`,
   },
   sessions: {
     count: (n) => `${n} セッション`,
@@ -1127,12 +1381,24 @@ const ja: Messages = {
   stream: {
     toolbar: 'ストリームと再生操作',
     connection: {
-      connected: 'SSE 接続中',
+      connected: '接続済み',
       connecting: '接続中',
       reconnecting: '再接続中',
       disconnected: '未接続',
     },
-    clients: (n) => `接続中クライアント: ${n} 件`,
+    server: {
+      button: (state) => `サーバー接続: ${state}`,
+      title: 'サーバー',
+      status: '状態',
+      serverUrl: 'サーバー URL',
+      mcpUrl: 'MCP URL',
+      copyMcpUrl: 'MCP URL をコピー',
+      copiedMcpUrl: 'MCP URL をコピーしました',
+      graphVersion: 'グラフバージョン',
+      lastEvent: '最終受信イベント',
+      sseConnections: 'SSE 接続数',
+      error: 'エラー',
+    },
     playback: '再生操作',
     play: '再生',
     replay: '再実行',
@@ -1212,16 +1478,14 @@ const ja: Messages = {
     tipsText: 'カードをクリックすると詳細パネルが開き、余白をクリックすると閉じます。ホバープレビューは設定からオンにできます。ブラウザの戻る／進むにも対応しています。',
   },
   panel: {
-    tabs: 'サイドパネル',
-    details: '詳細',
+    tabs: '詳細パネルのタブ',
+    details: 'インスペクタ',
     events: (n) => `イベント (${n})`,
     memos: (n) => (n > 0 ? `メモ (${n})` : 'メモ'),
   },
   inspector: {
-    panel: 'ノード詳細インスペクタ',
+    panel: '詳細パネル',
     overview: 'グラフ概要',
-    connections: '因果関係',
-    evidence: '技術的根拠',
     nodes: 'ノード',
     edges: 'エッジ',
     distribution: '仮説ステータスの内訳',
@@ -1231,12 +1495,10 @@ const ja: Messages = {
     concludedFrom: '根拠となる仮説',
     nextActions: 'ネクストアクション',
     proposedFrom: '提案元',
-    selectHint: 'ノードをクリックすると、検証サマリーや検証詳細、接続を確認できます。',
-    close: 'インスペクタを閉じる',
+    selectHint: 'ノードをクリックすると、検証サマリーや検証詳細、関連ノードを確認できます。',
+    close: 'ノードの選択を解除',
     hidden: '現在のフィルタで非表示中',
-    status: 'ステータス',
     evidenceCounts: '記録された証拠',
-    severity: '重要度',
     source: '取得元',
     updated: '更新日時',
     summary: '検証サマリー',
@@ -1357,6 +1619,80 @@ const ja: Messages = {
     save: '保存',
     emptyHint: 'この調査で達成したいことを書きます。エージェントは計画の前にこれを読みます。',
   },
+  presets: {
+    tab: (n) => (n > 0 ? `プリセット (${n})` : 'プリセット'),
+    unsavedDraft: '未保存の下書きあり',
+    serverNotice: '~/.verigraph に保存され、変更は次の同期でエージェントに反映されます。',
+    countSummary: (enabled, total) => `有効 ${enabled} / ${total} 件`,
+    activeSummary: (active, total) => `適用中 ${active} / 全 ${total} 件`,
+    thisProject: (name) => `このプロジェクト · ${name}`,
+    noneForProject: 'このプロジェクトに適用されるプリセットはありません。',
+    otherProjects: '他のプロジェクト',
+    expandGroup: (name) => `「${name}」を展開`,
+    collapseGroup: (name) => `「${name}」を折りたたむ`,
+    collapseRow: '折りたたむ',
+    add: '追加',
+    allProjects: '全プロジェクト',
+    always: '常時適用',
+    whenLabel: '条件',
+    paused: '一時停止中',
+    edit: '編集',
+    delete: '削除',
+    toggleLabel: (id) => `${id} の有効・無効を切り替え`,
+    confirmDelete: '削除しますか？',
+    cancel: 'キャンセル',
+    deleting: '削除中…',
+    newHeading: '新しいプリセット',
+    editHeading: (id) => `${id} を編集`,
+    textLabel: '指示',
+    textPlaceholder: '例: UI の文言は、PR 前にレビューして反映する。',
+    whenFieldLabel: '適用条件',
+    optional: '任意',
+    whenPlaceholder: '空欄なら常時適用（例: PR やコミットを書くとき）',
+    whenHelper: '自然言語で書くと、エージェントが状況を見て判断します。',
+    projectsLabel: '対象プロジェクト',
+    noProjectsHelper: 'プロジェクトを作成すると個別指定できます。',
+    shortcutMac: '⌘↵ で保存',
+    shortcutOther: 'Ctrl+↵ で保存',
+    submitAdd: '追加',
+    submittingAdd: '追加中…',
+    submitEdit: '保存',
+    submittingEdit: '保存中…',
+    unsaved: '未保存の変更があります',
+    discard: '破棄',
+    keepEditing: '続ける',
+    emptyTitle: 'プリセットはまだありません',
+    emptyDescription: 'エージェントに毎回守ってほしいルールやレビュー観点を登録できます。例：「PR にノード ID を書かない」',
+    emptyCta: '最初のプリセットを追加',
+    loading: '読み込み中…',
+    loadFailed: 'プリセットの読み込みに失敗しました。',
+    retry: '再試行',
+    textRequired: '指示を入力してください。',
+    saveFailed: '保存に失敗しました。もう一度お試しください。',
+    deleteFailed: '削除に失敗しました。もう一度お試しください。',
+    toggleFailed: '状態の切り替えに失敗しました。',
+    dismissError: 'エラーを閉じる',
+    suggestionsGroup: '提案',
+    suggestionsHint: 'これまでの指示からエージェントが提案した候補です。採用するまで適用されません。',
+    suggestionsWaiting: '未確認の提案あり',
+    adopt: '採用',
+    editAndAdopt: '編集して採用',
+    reject: '却下',
+    adoptHeading: (id) => `${id} を採用`,
+    submitAdopt: '採用',
+    submittingAdopt: '採用中…',
+    rationaleLabel: '理由',
+    suggestedIn: (investigationId) => `調査: ${investigationId}`,
+    adoptFailed: '採用に失敗しました。もう一度お試しください。',
+    rejectFailed: '却下に失敗しました。もう一度お試しください。',
+    extractNow: '候補を探す',
+    extracting: '探しています…',
+    extractHint: 'このプロジェクトの調査であなたが書いたものを Claude が読み、プリセットの候補を出します。1 日 1 回、新しい書き込みがあるときだけ自動でも動きます。',
+    extractNever: 'まだ探していません',
+    extractSummary: (when, read, suggested) => `${read} 件を読み、${suggested} 件を提案 (${when})`,
+    extractError: (when, message) => `前回失敗 (${when}): ${message}`,
+    extractFailed: '候補を探せませんでした。もう一度お試しください。',
+  },
   memo: {
     sectionTitle: 'メモ',
     pendingTitle: '処理待ちのメモ',
@@ -1393,6 +1729,10 @@ const ja: Messages = {
     requestedBy: (who) => `依頼元: ${who}`,
     answeredBadge: 'エージェント待ち',
     agentTurnFor: (elapsed) => `エージェント待ち (${elapsed})`,
+    waitingOn: (target) => `待機中 → ${target}`,
+    waiting: '待機中',
+    stalledFor: (elapsed) => `停止 (${elapsed})`,
+    stalledSectionTitle: '止まっている調査',
     answeredBannerTitle: 'エージェントの処理待ち',
     answeredSectionTitle: 'エージェント待ち',
     answerLabel: 'あなたの回答',
@@ -1404,6 +1744,13 @@ const ja: Messages = {
     respondedBy: (who) => `対応者: ${who}`,
     answeredHint: 'エージェントがグラフから読み取り、処理が済むと消えます。',
     clear: '依頼を解除',
+  },
+  requestHistory: {
+    title: '過去の依頼',
+    turn: { human: 'あなたへの依頼', agent: 'エージェントへの依頼' },
+    replaced: '置き換え',
+    unanswered: '回答なし',
+    ended: (time) => `${time} に完了`,
   },
 };
 

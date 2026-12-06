@@ -416,7 +416,7 @@ describe('multi-session collaboration over MCP', () => {
     expect(missing.code).toBe('NOT_FOUND');
   });
 
-  it('advertises 22 tools with target, version and force arguments and no transport tools', async () => {
+  it('advertises 25 tools with target, version and force arguments and no transport tools', async () => {
     const { baseUrl } = await setup();
     const res = await fetch(`${baseUrl}/mcp`, {
       method: 'POST',
@@ -426,7 +426,7 @@ describe('multi-session collaboration over MCP', () => {
     const { tools } = ((await res.json()) as {
       result: { tools: Array<{ name: string; inputSchema: Json; annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean } }> };
     }).result;
-    expect(tools).toHaveLength(22);
+    expect(tools).toHaveLength(25);
     expect(tools.find((t) => t.name === 'verigraph_get_nodes')?.annotations).toEqual({
       readOnlyHint: true,
       destructiveHint: false,
@@ -607,6 +607,48 @@ describe('scripts with multiple projects', () => {
 
     const half = await runScript('verigraph-cli.mjs', ['get', '--project', 'payments'], { VERIGRAPH_URL: baseUrl });
     expect(half.code).toBe(64);
+  });
+
+  it('verigraph-cli.mjs wait-turn exits once a human answers or asks, and only for turns after --since', async () => {
+    const { server, baseUrl } = await setup();
+    const env = { VERIGRAPH_URL: baseUrl };
+    const agent = ['--project', 'payments', '--investigation', 'inc-7', '--session', 'child'];
+    const human = (path: string, body: unknown) =>
+      fetch(`${baseUrl}/api/projects/payments/investigations/inc-7/graph${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Verigraph-Human': '1' },
+        body: JSON.stringify(body),
+      });
+    await runScript('verigraph-cli.mjs', ['create-project', '--name', 'Payments', '--id', 'payments'], env);
+    await runScript('verigraph-cli.mjs', ['create-investigation', '--project', 'payments', '--title', 'Refunds', '--id', 'inc-7'], env);
+    await runScript('verigraph-cli.mjs', [...agent, 'add-hypothesis', '--title', 'PSP timeout'], env);
+    await runScript('verigraph-cli.mjs', [...agent, 'request-human', '--id', 'H1', '--ask', 'Retry?'], env);
+
+    const waiting = runScript('verigraph-cli.mjs', ['wait-turn', '--watch', 'payments/inc-7', '--timeout', '10s'], env);
+    expect((await human('/nodes/H1/respond-human', { outcome: 'respond', text: 'yes' })).status).toBe(200);
+    const answered = await waiting;
+    expect(answered.stderr).toBe('');
+    expect(answered.code).toBe(0);
+    const [turn] = answered.stdout.trim().split('\n').map((l) => JSON.parse(l));
+    expect(turn).toMatchObject({ project: 'payments', investigation: 'inc-7', nodeId: 'H1', kind: 'answered' });
+
+    // Waiting reads the graph without a session, so it does not look like the child read the answer.
+    const sessions = server.registry.getInvestigationSummary('payments', 'inc-7').activeSessions.map((s) => s.sessionId);
+    expect(sessions).toEqual(['child']);
+
+    const rearmed = await runScript('verigraph-cli.mjs', ['wait-turn', '--watch', 'payments/inc-7', '--since', turn.at, '--timeout', '1s'], env);
+    expect(rearmed.code).toBe(124);
+    expect(rearmed.stdout).toBe('');
+
+    expect((await human('/nodes/H1/request-agent', { ask: 'Check the logs too' })).status).toBe(200);
+    const requested = await runScript('verigraph-cli.mjs', ['wait-turn', '--watch', 'payments/inc-7', '--since', turn.at, '--timeout', '10s'], env);
+    expect(requested.code).toBe(0);
+    expect(JSON.parse(requested.stdout)).toMatchObject({ nodeId: 'H1', kind: 'requested' });
+
+    const missing = await runScript('verigraph-cli.mjs', ['wait-turn', '--watch', 'payments/nope', '--timeout', '10s'], env);
+    expect(missing.code).toBe(1);
+    expect(missing.stderr).toContain('payments/nope');
+    expect((await runScript('verigraph-cli.mjs', ['wait-turn'], env)).code).toBe(64);
   });
 });
 

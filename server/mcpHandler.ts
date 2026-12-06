@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { PRESETS_GUIDANCE, SUGGEST_PRESET_GUIDANCE } from '../src/domain/presets.ts';
 import type { ActorMeta, ClientResume } from '../src/domain/workspace.ts';
 import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
 import { ProtocolError, ProtocolErrorCode, Server, isInitializeRequest, type CallToolResult, type Tool } from '@modelcontextprotocol/server';
@@ -69,8 +70,12 @@ const INSTRUCTIONS =
   'Call verigraph_get_graph for the outline (ids, edges, staleNodes, awaitingHumanNodes, awaitingAgentNodes, memos); use verigraph_get_nodes for details. ' +
   'When work cannot continue without the user (an on-device check, a decision, an approval), call verigraph_request_human with an ask (and options for choices); keep the status as is. When awaitingHumanNodes carries a response, act on the answer, then clear it with verigraph_resolve_human. ' +
   'The user also writes in the UI: nodes marked byHuman are theirs, so do not rewrite or delete them without asking. When awaitingAgentNodes lists a node, the user asked you to act on it (a new or changed objective, a node they added, a verdict they sent back): do what its ask says, then clear it with verigraph_resolve_agent. ' +
+  'When a node cannot move until another investigation (or a node in one) settles, e.g. the user answered "wait for X", call verigraph_wait_on instead of leaving it answered; the server turns the wait into an awaitingAgentNodes entry once the target settles. ' +
   'When memos lists a memo, the user wrote it without choosing a node: decide which nodes it concerns, update them or add and link new ones, then archive it on those nodes with verigraph_resolve_memo (nodeIds you touched, a short note; nodeIds: [] with the reason in note when it needs no node). ' +
   'Build the DAG from symptoms -> hypotheses -> evidence -> conclusions -> next actions, updating hypothesis status as you learn. ' +
+  'verigraph_open_investigation returns presets: the user\'s standing preferences for this project; follow each whenever its when applies, and expect an updated list from verigraph_get_graph after the user edits them. ' +
+  SUGGEST_PRESET_GUIDANCE +
+  ' ' +
   'Objectives are roots like symptoms: they state the goal, doneWhen and constraints, often written by the user. Read every objective with verigraph_get_nodes before planning, keep its constraints, link hypotheses to it with suggests, and judge completion by doneWhen. ' +
   'Converge rather than duplicate: link multiple objectives, symptoms or parent hypotheses to one hypothesis, root-cause and mechanism hypotheses to a conclusion (multiple conclusions allowed), and multiple conclusions or hypotheses to one next action. ' +
   'Markdown detail: put queries, log excerpts, tables, and images (![alt](url)) in detail; upload images with verigraph_upload_image and embed its returned markdown. ' +
@@ -160,6 +165,23 @@ const WORKSPACE_TOOLS = [
     ),
     annotations: { readOnlyHint: false, destructiveHint: false },
   },
+  {
+    name: 'verigraph_suggest_preset',
+    description:
+      'Propose a standing preference of the user as a preset candidate for this project. It reaches no agent until the user adopts it in the UI. ' +
+      'Refused (CONFLICT) when the same text is already a preset, waiting, or was rejected. Returns { suggestion }.',
+    schema: objectSchema(
+      {
+        ...TARGET_PROPERTIES,
+        text: idText('The instruction, written as the preset itself.'),
+        when: z.string().describe('When it applies, in plain words; omit for always.'),
+        rationale: z.string().describe('What the user said or did that shows this preference.'),
+        nodeIds: z.array(idText('Node id.')).describe('Nodes where the user said it, if any.'),
+      },
+      ['projectId', 'investigationId', 'text', 'rationale'],
+    ),
+    annotations: { readOnlyHint: false, destructiveHint: false },
+  },
 ] as const;
 
 type WorkspaceToolName = (typeof WORKSPACE_TOOLS)[number]['name'];
@@ -186,6 +208,8 @@ export interface McpSession {
   sessionId: string;
   /** `clientInfo.name` from `initialize`. */
   label?: string;
+  /** JSON of the presets last handed to this session, to resend them only after they change. */
+  presetsSent?: string;
 }
 
 interface TargetSelector {
@@ -276,6 +300,23 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
     };
   };
 
+  const sessionKey = (scope: RequestScope): string | undefined => scope.mcpSessionId ?? scope.explicitSessionId;
+
+  /**
+   * The user's presets for `projectId`, when this session has not yet been
+   * given that exact list: `always` on open_investigation, else only after a
+   * change, so a routine get_graph does not repeat them.
+   */
+  const presetsDelta = (key: string | undefined, projectId: string, always: boolean): Record<string, unknown> => {
+    const presets = registry.presetsFor(projectId);
+    const json = JSON.stringify(presets);
+    const sent = key ? (sessions.get(key)?.presetsSent ?? '[]') : undefined;
+    if (!always && (sent === undefined || sent === json)) return {};
+    if (key) upsertSession(key, { presetsSent: json });
+    if (presets.length === 0 && always) return {};
+    return { presets, presetsGuidance: PRESETS_GUIDANCE };
+  };
+
   const resolveTarget = ({ projectId, investigationId }: Required<TargetSelector>): InvestigationRuntime => {
     const runtime = registry.getInvestigation(projectId, investigationId);
     if (!runtime) {
@@ -315,7 +356,20 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
           investigation: registry.getInvestigationSummary(projectId, investigationId),
           graphVersion: runtime.store.version,
           activeSessions: registry.getActiveSessions(runtime),
+          ...presetsDelta(sessionKey(scope), projectId, true),
         };
+      }
+      case 'verigraph_suggest_preset': {
+        const { projectId, id: investigationId } = resolveTarget(args as Required<TargetSelector>).meta;
+        const suggestion = registry.suggestPreset({
+          projectId,
+          investigationId,
+          text: args.text as string,
+          ...(args.when !== undefined ? { when: args.when as string } : {}),
+          rationale: args.rationale as string,
+          ...(args.nodeIds !== undefined ? { nodeIds: args.nodeIds as string[] } : {}),
+        });
+        return { suggestion };
       }
       case 'verigraph_upload_image': {
         const { data, mimeType } = decodeBase64Image(args.dataBase64 as string, args.mimeType as string);
@@ -344,7 +398,9 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
       const { projectId, investigationId, ...input } = targeted as Record<string, unknown>;
       const runtime = resolveTarget({ projectId: projectId as string, investigationId: investigationId as string });
       const actor = resolveActor(scope, resumeFromMeta(meta, claudeToolUses));
-      return toolResult(runOperation(contextFor(runtime, actor), name as GraphOperationName, input));
+      const result = runOperation(contextFor(runtime, actor), name as GraphOperationName, input);
+      if (name === 'verigraph_get_graph') Object.assign(result, presetsDelta(sessionKey(scope), runtime.meta.projectId, false));
+      return toolResult(result);
     } catch (error) {
       if (error instanceof AssetError) return toolResult({ error: { code: error.code, message: error.message } }, true);
       const mapped = describeGraphError(error);

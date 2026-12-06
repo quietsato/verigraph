@@ -1,4 +1,5 @@
 import type { InvestigationPhase, ScenarioProgress } from '../agent/scenarioRunner.ts';
+import type { GraphEvent } from '../domain/events.ts';
 import type { InvestigationStatus, InvestigationSummary, ProjectMeta } from '../domain/workspace.ts';
 
 /**
@@ -27,6 +28,18 @@ export const WORKSPACE_API_PATHS = {
   events: '/api/workspaces/events',
   projects: '/api/projects',
 } as const;
+
+// ── Presets ──────────────────────────────────────────────────────────────
+
+/** `GET` lists and `POST` adds presets; `PATCH`/`DELETE` on `/api/presets/<id>` change one. Human only. */
+export const PRESETS_API_PATH = '/api/presets';
+
+/**
+ * `POST /api/preset-suggestions/<id>/accept` turns a suggestion into a preset
+ * (the body may edit its text, when and projects); `.../reject` sets it aside.
+ * Pending suggestions come with `GET /api/presets`. Human only.
+ */
+export const PRESET_SUGGESTIONS_API_PATH = '/api/preset-suggestions';
 
 // ── Image assets ─────────────────────────────────────────────────────────
 
@@ -85,6 +98,9 @@ export const workspacePaths = {
     `${workspacePaths.investigations(projectId)}/${seg(investigationId)}`,
   events: (projectId: string, investigationId: string): string =>
     `${workspacePaths.investigation(projectId, investigationId)}/events`,
+  /** `GET` every logged event of the investigation, oldest first, as `HistoryResponse`. */
+  history: (projectId: string, investigationId: string): string =>
+    `${workspacePaths.investigation(projectId, investigationId)}/history`,
   /** `subPath` is appended as is, e.g. `/symptoms` or `/nodes/H1`. */
   graph: (projectId: string, investigationId: string, subPath = ''): string =>
     `${workspacePaths.investigation(projectId, investigationId)}/graph${subPath}`,
@@ -137,6 +153,12 @@ export interface ProjectResponse {
 
 export interface DeleteProjectResponse {
   projectId: string;
+}
+
+/** Body of `GET workspacePaths.history(...)`. */
+export interface HistoryResponse {
+  /** Oldest first. A seq jump marks events that were never logged. */
+  events: GraphEvent[];
 }
 
 export interface ListInvestigationsResponse {

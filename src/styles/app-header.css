@@ -58,11 +58,70 @@
   flex: none;
 }
 
-/* Data source selector with its connection status */
-.source-control {
+/*
+ * Connection state: the server icon's color, and its shape when disconnected. The extra class
+ * outranks `.header-icon-btn[aria-expanded='false']`, which grays out collapsed toggles.
+ */
+.header-icon-btn.server-status.tone-ok { color: var(--sig-emerald-text); }
+.header-icon-btn.server-status.tone-warn { color: var(--sig-amber-text); }
+.header-icon-btn.server-status.tone-error { color: var(--sig-rose-text); }
+
+.header-icon-btn.server-status[aria-expanded='true'] {
+  background: var(--bg-active);
+}
+
+.server-popover {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 10px 12px 12px;
+  font-size: 0.8125rem;
+  color: var(--text-1);
+  white-space: nowrap;
+  background: var(--bg-panel);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-pop);
+}
+
+.server-popover-title {
+  margin: 0 0 8px;
+  font-weight: 600;
+  color: var(--text-0);
+}
+
+.server-popover-list {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  gap: 6px 16px;
+  margin: 0;
+}
+
+.server-popover-list dt {
+  color: var(--text-3);
+}
+
+.server-popover-list dd {
   display: flex;
   align-items: center;
   gap: 6px;
+  margin: 0;
+}
+
+.server-popover-value {
+  font-family: var(--font-mono);
+  color: var(--text-0);
+}
+
+.server-popover-state.tone-ok { color: var(--sig-emerald-text); }
+.server-popover-state.tone-warn { color: var(--sig-amber-text); }
+.server-popover-state.tone-error { color: var(--sig-rose-text); }
+
+.server-popover-error {
+  max-width: 320px;
+  white-space: normal;
+  color: var(--sig-rose-text);
 }
 
 .conn-dot {
@@ -89,15 +148,6 @@
 @keyframes stream-pulse {
   0%, 100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.45); }
   50% { box-shadow: 0 0 0 4px rgba(52, 211, 153, 0); }
-}
-
-.conn-label {
-  font-size: 0.84375rem;
-  color: var(--text-2);
-}
-
-.conn-label.tone-error {
-  color: var(--sig-rose-text);
 }
 
 .stream-error {

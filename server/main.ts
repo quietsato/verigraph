@@ -4,9 +4,11 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { FileAssetStore } from './assetStore.ts';
+import { FileEventLog } from './eventLog.ts';
 import { FileWorkspacePersistence, resolveDataDir } from './persistence.ts';
 import { createHerdrWatcher } from './herdrAgents.ts';
 import { hasLocalHost, isLocalHostname } from './http.ts';
+import { createPresetExtractor } from './presetExtractor.ts';
 import { createScenarioServer } from './scenarioServer.ts';
 
 /**
@@ -16,6 +18,8 @@ import { createScenarioServer } from './scenarioServer.ts';
  *   VERIGRAPH_DATA_DIR  where state.json, assets/ and server.json live (default ~/.verigraph)
  *   VERIGRAPH_HOST      address to listen on (default 127.0.0.1)
  *   VERIGRAPH_PORT      port to listen on (default: the previous run's port, else one the OS picks)
+ *   VERIGRAPH_PRESET_EXTRACT_HOURS  hours between `claude -p` runs that propose presets from what
+ *                       the user wrote (default 24; 0 turns the schedule off, the UI button still works)
  */
 
 const log = (message: string) => process.stderr.write(`[verigraph] ${message}\n`);
@@ -47,13 +51,24 @@ process.on('exit', () => lock.close());
 
 const persistence = new FileWorkspacePersistence({ log });
 const assets = new FileAssetStore({ dir: path.join(dataDir, 'assets') });
+const eventLog = new FileEventLog({ dir: path.join(dataDir, 'events'), log });
 const runtime = createScenarioServer({
   persistence,
+  eventLog,
   assets,
   log,
   // Without herdr installed the watcher stops after its first try.
   watchHerdr: (onAgents) => createHerdrWatcher({ onAgents, log }),
+  // Without claude installed extraction stops after its first try.
+  extractPresets: (registry) => createPresetExtractor({ registry, log, intervalHours: presetExtractHours() }),
 });
+
+/** Hours between scheduled preset extractions; `VERIGRAPH_PRESET_EXTRACT_HOURS=0` turns the schedule off. */
+function presetExtractHours(): number {
+  const raw = process.env.VERIGRAPH_PRESET_EXTRACT_HOURS?.trim();
+  const hours = raw ? Number(raw) : 24;
+  return Number.isFinite(hours) && hours >= 0 ? hours : 24;
+}
 
 const distDir = fileURLToPath(new URL('../dist/', import.meta.url));
 const CONTENT_TYPES: Record<string, string> = {

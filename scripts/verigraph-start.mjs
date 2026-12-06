@@ -8,13 +8,16 @@
 //   VERIGRAPH_UPDATE_INTERVAL_MS=<ms>   Override check interval (default: 3600000 = 1h, min 10s)
 
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, renameSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { checkAndUpdate, resolveUpdateConfig, shortSha } from './autoUpdate.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const VITE_BIN = path.join(REPO_ROOT, 'node_modules', '.bin', process.platform === 'win32' ? 'vite.cmd' : 'vite');
+const DIST = path.join(REPO_ROOT, 'dist');
+const DIST_NEXT = path.join(REPO_ROOT, 'dist-next');
+const DIST_OLD = path.join(REPO_ROOT, 'dist-old');
 
 const log = (msg) => process.stdout.write(`[verigraph] ${msg}\n`);
 const logErr = (msg) => process.stderr.write(`[verigraph] ${msg}\n`);
@@ -25,16 +28,33 @@ let restarting = false;
 let updating = false;
 let timer = null;
 
-/** Builds the UI into dist/; resolves to whether the build succeeded. */
-function build() {
+/**
+ * Builds the UI into dist/; resolves to whether the build succeeded.
+ *
+ * The running server reads dist/ on every request, and `vite build` empties its output
+ * directory first. So the build goes to dist-next/ and replaces dist/ only once it succeeds;
+ * a failed build leaves the served UI as it was.
+ */
+async function build() {
   log('building the UI...');
+  const viteArgs = ['build', '--outDir', DIST_NEXT, '--emptyOutDir', '--logLevel', 'warn'];
   const cmd = existsSync(VITE_BIN) ? VITE_BIN : 'npx';
-  const args = existsSync(VITE_BIN) ? ['build', '--logLevel', 'warn'] : ['vite', 'build', '--logLevel', 'warn'];
-  return new Promise((resolve) => {
+  const args = existsSync(VITE_BIN) ? viteArgs : ['vite', ...viteArgs];
+  const ok = await new Promise((resolve) => {
     const proc = spawn(cmd, args, { cwd: REPO_ROOT, stdio: ['ignore', 'inherit', 'inherit'], env: process.env });
     proc.on('error', () => resolve(false));
     proc.on('exit', (code) => resolve(code === 0));
   });
+  if (!ok) {
+    rmSync(DIST_NEXT, { recursive: true, force: true });
+    return false;
+  }
+  // Two renames, so dist/ is missing only between them, not for the length of a delete.
+  rmSync(DIST_OLD, { recursive: true, force: true });
+  if (existsSync(DIST)) renameSync(DIST, DIST_OLD);
+  renameSync(DIST_NEXT, DIST);
+  rmSync(DIST_OLD, { recursive: true, force: true });
+  return true;
 }
 
 function spawnServer() {

@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Inbox as InboxIcon } from 'lucide-react';
+import { listWaiting } from '../domain/waiting.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import type { WorkspacesResult } from '../sse/useWorkspaces.ts';
 import { IconButton } from './IconButton.tsx';
@@ -71,7 +72,7 @@ export function HeaderInbox({ workspaces }: { workspaces: WorkspacesResult }) {
               setOpen(false);
             }}
           />
-          {waiting === 0 && !projects.some((p) => p.investigations.some((i) => i.status !== 'archived' && i.agentTurnSince)) && (
+          {listWaiting(projects, Date.now()).length === 0 && (
             <p className="header-inbox-empty">{t.header.inboxEmpty}</p>
           )}
         </div>

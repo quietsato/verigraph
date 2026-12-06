@@ -41,6 +41,7 @@ import {
   type DagNodeData,
   type EvidenceInteraction,
 } from './DagNode.tsx';
+import { CopyIdsMenuItems, openMenuAt } from './CopyIdsMenu.tsx';
 import { FitModeControl } from './FitModeControl.tsx';
 import { CANVAS_HOVER_DELAY_MS, NodePreviewPopover, usePreviewController } from './NodePreviewPopover.tsx';
 import {
@@ -124,6 +125,8 @@ interface DagCanvasProps {
   onFlushBacklog?: () => void;
   /** Cards a streamed write added or changed, keyed by node id. */
   changeMarks?: ReadonlyMap<string, NonNullable<DagNodeData['change']>>;
+  /** The open investigation; right-clicking a card then offers to copy its ids. */
+  copyScope?: { projectId: string; investigationId: string } | null;
 }
 
 /** A layout result paired with the exact inputs it was computed for. */
@@ -161,6 +164,7 @@ export function DagCanvas({
   backlog = 0,
   onFlushBacklog,
   changeMarks,
+  copyScope = null,
 }: DagCanvasProps) {
   const { fitView, setCenter, getZoom, setViewport } = useReactFlow();
   const updateNodeInternals = useUpdateNodeInternals();
@@ -534,6 +538,23 @@ export function DagCanvas({
     [canvasHoverPreview, openPreviewSoon],
   );
   const handleNodeMouseLeave = useCallback<NodeMouseHandler>(() => schedulePreviewClose(), [schedulePreviewClose]);
+  const nodeMenuRef = useRef<HTMLDivElement>(null);
+  const [menuNodeId, setMenuNodeId] = useState<string | null>(null);
+  const handleNodeContextMenu = useCallback<NodeMouseHandler>(
+    (event, node) => {
+      if (!copyScope) return;
+      event.preventDefault();
+      closePreview();
+      setMenuNodeId(node.id);
+      const { clientX, clientY } = event;
+      // Open after React renders the menu's items for this node, so its size is known.
+      requestAnimationFrame(() => {
+        if (nodeMenuRef.current) openMenuAt(nodeMenuRef.current, clientX, clientY);
+      });
+    },
+    [copyScope, closePreview],
+  );
+
   const handlePaneClick = useCallback(() => {
     closePreview();
     onSelect(null);
@@ -574,6 +595,7 @@ export function DagCanvas({
         nodeTypes={nodeTypes}
         onNodesChange={handleNodesChange}
         onNodeClick={handleNodeClick}
+        onNodeContextMenu={handleNodeContextMenu}
         onNodeMouseEnter={handleNodeMouseEnter}
         onNodeMouseLeave={handleNodeMouseLeave}
         onPaneClick={handlePaneClick}
@@ -581,6 +603,9 @@ export function DagCanvas({
         nodesDraggable={false}
         nodesConnectable={false}
         edgesFocusable={false}
+        // Dragging already pans. With Space as the pan key, React Flow cancels Space on every
+        // <summary> in the page, so the sidebar's and inspector's sections would not toggle with it.
+        panActivationKeyCode={null}
         forceColorMode={theme}
         minZoom={0.2}
         maxZoom={2}
@@ -654,6 +679,22 @@ export function DagCanvas({
           />
         )}
       </ReactFlow>
+      {copyScope && (
+        <div
+          ref={nodeMenuRef}
+          className="ws-inv-menu"
+          role="menu"
+          aria-label={menuNodeId ? t.workspace.nodeMenu(menuNodeId) : undefined}
+          popover="auto"
+        >
+          {menuNodeId && (
+            <CopyIdsMenuItems
+              target={{ ...copyScope, nodeId: menuNodeId }}
+              onDone={() => nodeMenuRef.current?.hidePopover()}
+            />
+          )}
+        </div>
+      )}
       </EvidenceInteractionContext.Provider>
       </CanvasHoverContext.Provider>
 

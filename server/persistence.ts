@@ -9,6 +9,7 @@ import {
   type InvestigationMeta,
   type ProjectMeta,
 } from '../src/domain/workspace.ts';
+import type { Preset, PresetExtraction, PresetSuggestion } from '../src/domain/presets.ts';
 import { upgradePersistedState } from './migrations/index.ts';
 import { z } from 'zod';
 
@@ -39,6 +40,20 @@ export interface PersistedWorkspaceState {
   savedAt: Timestamp;
   projects: ProjectMeta[];
   investigations: PersistedInvestigation[];
+  /** The user's presets; absent in files saved before presets existed. */
+  presets?: PersistedPresets;
+}
+
+export interface PersistedPresets {
+  items: Preset[];
+  /** Highest `P<n>` ever handed out, so a deleted preset's id is never reused. */
+  lastNumber: number;
+  /** Absent in files saved before suggestions existed. */
+  suggestions?: PresetSuggestion[];
+  /** Highest `S<n>` ever handed out. */
+  lastSuggestionNumber?: number;
+  /** Per project: the server's last extraction run. */
+  extractions?: Record<string, PresetExtraction>;
 }
 
 export interface WorkspacePersistence {
@@ -84,6 +99,7 @@ const PersistedInvestigationSchema = z.object({
     status: z.enum(INVESTIGATION_STATUSES),
     createdAt: z.string(),
     updatedAt: z.string(),
+    updatedWhileArchivedAt: z.string().optional(),
   }),
   graph: z.object({
     nodes: z.record(z.string(), z.unknown()),
@@ -96,10 +112,46 @@ const PersistedInvestigationSchema = z.object({
   scenario: z.object({ completedSteps: z.int() }).optional(),
 });
 
+const PresetSchema = z.object({
+  id: z.string().regex(/^P\d+$/),
+  text: z.string(),
+  when: z.string(),
+  projects: z.array(z.string()),
+  enabled: z.boolean(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+const PresetSuggestionSchema = z.object({
+  id: z.string().regex(/^S\d+$/),
+  text: z.string(),
+  when: z.string(),
+  projects: z.array(z.string()),
+  rationale: z.string(),
+  source: z.object({ projectId: z.string(), investigationId: z.string(), nodeIds: z.array(z.string()) }),
+  status: z.enum(['pending', 'rejected']),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
 const PersistedStateSchema = z.object({
   savedAt: z.string(),
   projects: z.array(ProjectMetaSchema),
   investigations: z.array(PersistedInvestigationSchema),
+  presets: z
+    .object({
+      items: z.array(PresetSchema),
+      lastNumber: count,
+      suggestions: z.array(PresetSuggestionSchema).optional(),
+      lastSuggestionNumber: count.optional(),
+      extractions: z
+        .record(
+          z.string(),
+          z.object({ ranAt: z.string(), read: count, suggested: count, error: z.string().optional(), until: z.string().optional() }),
+        )
+        .optional(),
+    })
+    .optional(),
 });
 
 /**
