@@ -44,6 +44,22 @@ export interface ServerInfo {
 /** Header carrying the password set with `VERIGRAPH_AGENT_VIEW_PASSWORD` on `GET .../agent-screen`. */
 export const AGENT_VIEW_PASSWORD_HEADER = 'X-Verigraph-Agent-View-Password';
 
+/**
+ * The password header, percent-encoded: a header value holds Latin-1 only, and fetch throws before
+ * sending one with a full-width letter or kana, which a phone's keyboard slips in. The server decodes it.
+ */
+export const agentViewPasswordHeaders = (password: string | undefined): Record<string, string> =>
+  password !== undefined ? { [AGENT_VIEW_PASSWORD_HEADER]: encodeURIComponent(password) } : {};
+
+/** Undoes `agentViewPasswordHeaders`; a value that is not percent-encoded is taken as it was sent. */
+export function decodeAgentViewPassword(value: string | undefined): string | undefined {
+  try {
+    return value === undefined ? undefined : decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 /** `GET .../agent-screen`: the last lines of the assignee's terminal, without colors. */
 export interface AgentScreenResponse {
   paneId: string;

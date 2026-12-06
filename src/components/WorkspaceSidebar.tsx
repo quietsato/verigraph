@@ -65,7 +65,7 @@ import { InlineRenameForm } from './InlineRenameForm.tsx';
 import { PanelResizeHandle } from './PanelResizeHandle.tsx';
 import type { WorkspaceActions, WorkspacesResult } from '../sse/useWorkspaces.ts';
 import { postJson, requestJson } from '../sse/http.ts';
-import { AGENT_VIEW_PASSWORD_HEADER, workspacePaths } from '../sse/protocol.ts';
+import { agentViewPasswordHeaders, workspacePaths } from '../sse/protocol.ts';
 import { PASSWORD_KEY } from './AgentScreenPanel.tsx';
 import { InvestigationStatusIcon } from './InvestigationStatusIcon.tsx';
 
@@ -1156,7 +1156,7 @@ type SendOutcome = 'sent' | 'password' | 'failed';
  */
 async function sendToAgents(investigation: InvestigationSummary, t: Messages, question: string | null | undefined, password: string | undefined): Promise<SendOutcome> {
   const path = workspacePaths.poke(investigation.projectId, investigation.id);
-  const headers: Record<string, string> = password !== undefined ? { [AGENT_VIEW_PASSWORD_HEADER]: password } : {};
+  const headers = agentViewPasswordHeaders(password);
   try {
     if (question !== undefined) await requestJson(path, { cache: 'no-store', headers: { Accept: 'application/json', ...headers } });
     if (password !== undefined) sessionStorage.setItem(PASSWORD_KEY, password);

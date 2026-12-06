@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { KeyRound, SquareTerminal } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext.tsx';
-import { AGENT_VIEW_PASSWORD_HEADER, workspacePaths, type AgentScreenResponse } from '../sse/protocol.ts';
+import { agentViewPasswordHeaders, workspacePaths, type AgentScreenResponse } from '../sse/protocol.ts';
 
 /** Kept for the tab's life only: closing the tab forgets it. Telling agents from another machine uses it too. */
 export const PASSWORD_KEY = 'verigraph.agentViewPassword';
@@ -21,7 +21,7 @@ const storedPassword = (): string | undefined => sessionStorage.getItem(PASSWORD
 export async function readScreen(projectId: string, investigationId: string, password: string | undefined): Promise<ScreenState> {
   const res = await fetch(workspacePaths.agentScreen(projectId, investigationId), {
     cache: 'no-store',
-    headers: { Accept: 'application/json', ...(password !== undefined ? { [AGENT_VIEW_PASSWORD_HEADER]: password } : {}) },
+    headers: { Accept: 'application/json', ...agentViewPasswordHeaders(password) },
   });
   if (res.ok) return { kind: 'screen', screen: (await res.json()) as AgentScreenResponse };
   const error = ((await res.json().catch(() => ({}))) as { error?: { code?: string; message?: string } }).error;

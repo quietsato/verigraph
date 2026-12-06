@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { WorkspaceRegistry } from '../workspaceRegistry.ts';
-import { AGENT_VIEW_PASSWORD_HEADER } from '../../src/sse/protocol.ts';
+import { AGENT_VIEW_PASSWORD_HEADER, agentViewPasswordHeaders } from '../../src/sse/protocol.ts';
 import { FAILURE_WINDOW_MS, MAX_FAILURES_PER_WINDOW, createAgentScreen } from '../herdrScreen.ts';
 import { createScenarioServer, type ScenarioServerOptions } from '../scenarioServer.ts';
 import { listen } from './sseTestClient.ts';
@@ -26,8 +26,8 @@ async function setup(options: ScenarioServerOptions) {
   const runtime = createScenarioServer({ registry, ...options });
   const http = await listen((req, res) => runtime.middleware(req, res, () => res.writeHead(404).end()));
   const url = `${http.baseUrl}/api/projects/demo/investigations/inc-4127/agent-screen`;
-  const get = (password?: string, origin?: string) =>
-    fetch(url, { headers: { ...(password !== undefined ? { [AGENT_VIEW_PASSWORD_HEADER]: password } : {}), ...(origin ? { Origin: origin } : {}) } });
+  const get = (password?: string, origin?: string, headers: Record<string, string> = {}) =>
+    fetch(url, { headers: { ...(password !== undefined ? { [AGENT_VIEW_PASSWORD_HEADER]: password } : {}), ...(origin ? { Origin: origin } : {}), ...headers } });
   return { registry, get, close: async () => (await runtime.dispose(), await http.close()) };
 }
 
@@ -62,6 +62,15 @@ describe('agent screen route', () => {
     registry.setHerdrAgents(new Map());
     expect(await code(await get('pw'))).toBe('AGENT_NOT_RUNNING');
     expect(run).toHaveBeenCalledTimes(1);
+    await close();
+  });
+
+  it('takes a password of any characters, so a typo in full-width letters is a wrong password, not a request the browser refuses', async () => {
+    const { get, close } = await setup({ agentScreen: { password: 'ぱすわーど pw' } });
+    const send = (password: string) => get(undefined, undefined, agentViewPasswordHeaders(password));
+    expect(() => new Headers({ [AGENT_VIEW_PASSWORD_HEADER]: 'ｐｗ' })).toThrow(TypeError);
+    expect(await code(await send('ｐｗ'))).toBe('PASSWORD_REQUIRED');
+    expect(await code(await send('ぱすわーど pw'))).toBe('NO_ASSIGNEE');
     await close();
   });
 
