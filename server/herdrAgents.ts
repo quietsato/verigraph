@@ -20,8 +20,8 @@ export interface HerdrWatcher {
   stop: () => void;
 }
 
-/** Runs `herdr` with `args` and resolves with its stdout. */
-export type RunHerdr = (args: string[]) => Promise<string>;
+/** Runs `herdr` with `args` and resolves with its stdout; `timeoutMs` is for commands that wait, such as starting an agent. */
+export type RunHerdr = (args: string[], timeoutMs?: number) => Promise<string>;
 
 export interface HerdrWatcherOptions {
   onAgents: AgentsListener;
@@ -35,9 +35,9 @@ export interface HerdrWatcherOptions {
 const DEFAULT_INTERVAL_MS = 3000;
 const TIMEOUT_MS = 5000;
 
-export const runHerdr: RunHerdr = (args) =>
+export const runHerdr: RunHerdr = (args, timeoutMs = TIMEOUT_MS) =>
   new Promise((resolve, reject) => {
-    execFile('herdr', args, { timeout: TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024 }, (error, stdout, stderr) =>
+    execFile('herdr', args, { timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024 }, (error, stdout, stderr) =>
       // ENOENT stays on the error: it means herdr is not installed.
       error ? reject(Object.assign(new Error(stderr.trim() || error.message), { code: error.code })) : resolve(stdout),
     );

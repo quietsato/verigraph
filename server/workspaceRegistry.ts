@@ -237,6 +237,8 @@ export class WorkspaceRegistry {
   /** herdr agents keyed by their conversation id (`agent_session`). */
   #herdrAgents: ReadonlyMap<string, HerdrAgent> = new Map();
   #herdrSettings: HerdrSettings = { watch: [], send: [] };
+  /** Per project, the repository a new herdr agent last started from. */
+  readonly #launchDirs = new Map<string, string>();
   #presets: Preset[] = [];
   #lastPresetNumber = 0;
   #suggestions: PresetSuggestion[] = [];
@@ -262,6 +264,7 @@ export class WorkspaceRegistry {
 
     const saved = this.#persistence.load();
     if (saved?.herdr) this.#herdrSettings = { watch: [...saved.herdr.watch], send: [...saved.herdr.send] };
+    for (const [projectId, dir] of Object.entries(saved?.launchDirs ?? {})) this.#launchDirs.set(projectId, dir);
     if (saved?.presets) {
       this.#presets = saved.presets.items.map((p) => ({ ...p, projects: [...p.projects] }));
       this.#lastPresetNumber = saved.presets.lastNumber;
@@ -298,7 +301,8 @@ export class WorkspaceRegistry {
       .map(([conversationId, agent]) => ({ ...agent, conversationId }));
     return {
       projects,
-      ...(this.#herdrAgents.size > 0 ? { linkableAgents } : {}),
+      // With sending on, the picker opens even without agents: it can start one.
+      ...(this.#herdrAgents.size > 0 || this.#herdrSettings.send.length > 0 ? { linkableAgents } : {}),
       defaultTarget: fallback
         ? { projectId: fallback.meta.projectId, investigationId: fallback.meta.id }
         : { projectId: DEFAULT_PROJECT_ID, investigationId: DEFAULT_INVESTIGATION_ID },
@@ -666,6 +670,41 @@ export class WorkspaceRegistry {
     this.setHerdrAgents(this.#herdrAgents);
     this.#changed();
     return this.getHerdrSettings();
+  }
+
+  /** The repository a new agent of the project last started from. */
+  getLaunchDir(projectId: string): string | undefined {
+    return this.#launchDirs.get(projectId);
+  }
+
+  setLaunchDir(projectId: string, dir: string): void {
+    if (this.#launchDirs.get(projectId) === dir) return;
+    this.#launchDirs.set(projectId, dir);
+    this.#changed();
+  }
+
+  /** Where the project's most recent agent worked, from the sessions still remembered. */
+  recentCwd(projectId: string): string | undefined {
+    let latest: { at: string; cwd: string } | undefined;
+    for (const { runtime } of this.#investigations.get(projectId)?.values() ?? []) {
+      for (const session of runtime.sessions.values()) {
+        const cwd = session.resume?.cwd;
+        if (cwd && (!latest || session.lastSeenAt > latest.at)) latest = { at: session.lastSeenAt, cwd };
+      }
+    }
+    return latest?.cwd;
+  }
+
+  /** Names of the live herdr agents on `target`, which a new agent's name must not repeat. */
+  herdrAgentNames(target: string): string[] {
+    return [...this.#herdrAgents.values()].flatMap((agent) => (agent.target === target && agent.name ? [agent.name] : []));
+  }
+
+  /** Puts an agent the server just started in charge, before herdr lists it. */
+  assignLaunched(projectId: string, investigationId: string, conversationId: string): void {
+    const runtime = this.#requireEntry(projectId, investigationId).runtime;
+    runtime.meta = { ...runtime.meta, assignee: { conversationId, linkedBy: 'human' } };
+    this.#changed();
   }
 
   /** Marks `actor` as present on `runtime` without counting a write. */
@@ -1048,6 +1087,7 @@ export class WorkspaceRegistry {
         extractPrompts: this.listExtractPrompts(),
       },
       herdr: this.getHerdrSettings(),
+      ...(this.#launchDirs.size > 0 ? { launchDirs: Object.fromEntries(this.#launchDirs) } : {}),
     };
   }
 

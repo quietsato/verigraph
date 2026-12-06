@@ -189,6 +189,43 @@ describe('herdr agents behind active sessions', () => {
     expect((await fetch(url, { method: 'POST' })).status).toBe(405);
   });
 
+  it('starts a herdr agent in charge from a local page, on a server sending is on for, and remembers the repository', async () => {
+    const local: HerdrTarget = { id: 'session:default', kind: 'session', label: 'default', available: true };
+    const launchAgent = vi.fn(async () => ({ conversationId: 'cc-new', name: 'inc-4127', paneId: 'w2:p1', blocked: false }));
+    const { baseUrl, runtime, register, addSymptom } = await setup({ herdrTargets: async () => [local], herdrPoke: {}, launchAgent });
+    const url = `${baseUrl}/api/projects/demo/investigations/inc-4127/launch-agent`;
+    const post = (body: unknown, headers: Record<string, string> = {}) =>
+      fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+
+    // Without sending on, nothing is offered and nothing starts.
+    expect(await (await fetch(url)).json()).toEqual({ targets: [], branch: 'feat/inc-4127' });
+    expect((await post({ target: 'session:default', cwd: '/work/repo' })).status).toBe(403);
+
+    runtime.registry.setHerdrSettings({ watch: ['session:default'], send: ['session:default'] });
+    // The directory is guessed from where the project's agents last worked.
+    await register({ toolUseId: 'toolu_cwd', sessionId: 'cc-old', cwd: '/' });
+    await addSymptom({ 'claudecode/toolUseId': 'toolu_cwd' });
+    expect(await (await fetch(url)).json()).toEqual({ targets: [local], cwd: '/', branch: 'feat/inc-4127' });
+
+    expect((await post({ target: 'session:default', cwd: 'repo' })).status).toBe(400);
+    expect((await post({ target: 'session:default', cwd: '/work/repo' }, { 'X-Forwarded-For': '192.0.2.10' })).status).toBe(403);
+    expect(launchAgent).not.toHaveBeenCalled();
+
+    const ok = await post({ target: 'session:default', cwd: '/work/repo', branch: 'feat/inc-4127' });
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ name: 'inc-4127', paneId: 'w2:p1', blocked: false });
+    expect(launchAgent).toHaveBeenCalledWith({
+      projectId: 'demo',
+      investigationId: 'inc-4127',
+      target: 'session:default',
+      cwd: '/work/repo',
+      branch: 'feat/inc-4127',
+      takenNames: [],
+    });
+    expect(runtime.registry.getInvestigation('demo', 'inc-4127')!.meta.assignee).toEqual({ conversationId: 'cc-new', linkedBy: 'human' });
+    expect((await (await fetch(url)).json()).cwd).toBe('/work/repo');
+  });
+
   it('has no poke route unless the server enables it', async () => {
     const { baseUrl } = await setup();
     expect((await fetch(`${baseUrl}/api/projects/demo/investigations/inc-4127/poke`, { method: 'POST' })).status).toBe(404);

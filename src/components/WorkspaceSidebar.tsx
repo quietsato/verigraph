@@ -1327,6 +1327,8 @@ function InvestigationMenu({
           agents={linkableAgents}
           assigned={investigation.assignee !== undefined}
           onAssign={onAssign}
+          launchPath={archived ? undefined : workspacePaths.launchAgent(investigation.projectId, investigation.id)}
+          onLaunched={(r) => showToast(t.herdr.launched(r.name, r.blocked))}
           onClose={() => setPickerAt(null)}
         />
       )}

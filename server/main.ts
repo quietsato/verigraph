@@ -7,6 +7,7 @@ import { FileAssetStore } from './assetStore.ts';
 import { FileEventLog } from './eventLog.ts';
 import { FileWorkspacePersistence, resolveDataDir } from './persistence.ts';
 import { createHerdrWatcher, listHerdrTargets } from './herdrAgents.ts';
+import { createLaunchAgent } from './herdrLaunch.ts';
 import { allowedHostNames, isAllowedHost, isLocalHostname } from './http.ts';
 import { createPresetExtractor } from './presetExtractor.ts';
 import { createScenarioServer } from './scenarioServer.ts';
@@ -120,6 +121,8 @@ const runtime = createScenarioServer({
   ...(agentViewPassword ? { agentScreen: { password: agentViewPassword } } : {}),
   // Only a page on this machine may type into an agent's terminal, whatever address the server listens on.
   herdrPoke: autoPokeMinutes > 0 ? { autoAfterMs: autoPokeMinutes * 60_000 } : {},
+  // Likewise only a page on this machine may start one.
+  launchAgent: createLaunchAgent({ log }),
 });
 
 const server = http.createServer((req, res) => {

@@ -45,6 +45,8 @@ export interface PersistedWorkspaceState {
   presets?: PersistedPresets;
   /** The herdr servers the user turned on; absent means none. */
   herdr?: HerdrSettings;
+  /** Per project, the repository a new herdr agent last started from; absent means none. */
+  launchDirs?: Record<string, string>;
 }
 
 export interface PersistedPresets {
@@ -179,6 +181,7 @@ const PersistedStateSchema = z.object({
     })
     .optional(),
   herdr: z.object({ watch: z.array(z.string()), send: z.array(z.string()) }).optional(),
+  launchDirs: z.record(z.string(), z.string()).optional(),
 });
 
 /**
