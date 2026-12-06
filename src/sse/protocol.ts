@@ -126,6 +126,19 @@ export interface LaunchAgentInfo {
   targets: HerdrTarget[];
   /** The repository the project's last launch used, or where its agents recently worked. */
   cwd?: string;
+  /** The Claude Code session that wrote to the graph last, which the form offers to resume. */
+  resume?: ResumeCandidate;
+}
+
+export interface ResumeCandidate {
+  sessionId: string;
+  /** Where the session ran; a resumed session starts here again. */
+  cwd: string;
+  lastWriteAt: string;
+  /** herdr still runs it, so it should be linked rather than resumed a second time. */
+  running: boolean;
+  /** `cwd` is gone from this machine, as after the worktree was removed. */
+  missing: boolean;
 }
 
 export interface LaunchAgentRequest {
@@ -135,6 +148,8 @@ export interface LaunchAgentRequest {
   worktree: boolean;
   /** claude's `--model`; absent keeps claude's default. */
   model?: LaunchModel;
+  /** `ResumeCandidate.sessionId` to resume it in its own directory; `cwd` and `worktree` are then ignored. */
+  resume?: string;
 }
 
 export type LaunchModel = 'sonnet' | 'opus';

@@ -366,6 +366,14 @@ export interface Messages {
     launchDirPlaceholder: string;
     launchLocalOnly: string;
     launchNoTarget: string;
+    launchResume: string;
+    launchNew: string;
+    /** The session to resume: a short id, its directory and when it last wrote, already formatted. */
+    launchResumeDetail: (id: string, ago: string) => string;
+    launchResumeSubmit: string;
+    launchResumeRunning: string;
+    launchResumeMissing: string;
+    launchResumeRecent: string;
     /** Toast once the agent runs; `blocked` when it waits in a startup dialog in herdr. */
     launched: (name: string, blocked: boolean) => string;
   };
@@ -1159,6 +1167,13 @@ const en: Messages = {
     launchDirPlaceholder: '/path/to/repo',
     launchLocalOnly: "Can't start agents from this device. Set VERIGRAPH_AGENT_VIEW_PASSWORD when starting the Verigraph server to allow remote access.",
     launchNoTarget: 'No herdr server is available to start agents. Choose "View & send" in herdr settings.',
+    launchResume: 'Resume the previous session',
+    launchNew: 'Start a new session',
+    launchResumeDetail: (id, ago) => `${id} · last written ${ago}`,
+    launchResumeSubmit: 'Resume',
+    launchResumeRunning: "Can't resume while this session is running in herdr. Link it from the agent list instead.",
+    launchResumeMissing: "The working directory no longer exists, so this session can't be resumed.",
+    launchResumeRecent: "This session was written to within the last 10 minutes. Make sure it isn't still running elsewhere to avoid conflicts.",
     launched: (name, blocked) => (blocked ? `Started ${name}. Action needed in herdr.` : `Started ${name} and linked it`),
   },
   stream: {
@@ -1944,6 +1959,13 @@ const ja: Messages = {
     launchDirPlaceholder: '/path/to/repo',
     launchLocalOnly: 'この端末からはエージェントを起動できません。リモートから起動するには、Verigraph サーバー起動時に環境変数 VERIGRAPH_AGENT_VIEW_PASSWORD を設定してください。',
     launchNoTarget: 'エージェントを起動できる herdr サーバーが見つかりません。herdr の設定で「表示と送信」を選んでください。',
+    launchResume: '前回のセッションを再開',
+    launchNew: '新しいセッションで始める',
+    launchResumeDetail: (id, ago) => `${id} ・ 最終書き込み ${ago}`,
+    launchResumeSubmit: '再開',
+    launchResumeRunning: 'herdr で実行中のため、再開できません。エージェント一覧から紐付けてください。',
+    launchResumeMissing: '作業ディレクトリが見つからないため、再開できません。',
+    launchResumeRecent: '直近 10 分以内に書き込みがありました。競合を防ぐため、別の場所で終了しているか確認してから再開してください。',
     launched: (name, blocked) => (blocked ? `${name} を起動しました。herdr での操作が必要です` : `${name} を起動して紐づけました`),
   },
   stream: {

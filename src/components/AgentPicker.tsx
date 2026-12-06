@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
-import { ChevronLeft, Plus, Unlink } from 'lucide-react';
+import { ChevronLeft, History, Plus, Unlink } from 'lucide-react';
 import type { LinkableAgent } from '../domain/workspace.ts';
 import { postJson, requestJson } from '../sse/http.ts';
 import {
@@ -12,6 +12,7 @@ import {
 } from '../sse/protocol.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { agentAuthRefusal, forgetPassword, rememberPassword, storedPassword } from '../sse/agentAuth.ts';
+import { formatRelativeTime } from '../i18n/relativeTime.ts';
 import { openMenuAt } from './CopyIdsMenu.tsx';
 import { HERDR_STATUS_ICONS } from './HerdrAgentBadge.tsx';
 import { isImeKey } from './keys.ts';
@@ -344,6 +345,9 @@ const MODEL_KEY = 'verigraph.launchModel';
 
 export const storedModelChoice = (stored: string | null): ModelChoice => MODEL_CHOICES.find((c) => c === stored) ?? 'auto';
 
+/** A session that wrote this recently may still be running outside herdr, where two copies would lose messages. */
+const RECENT_WRITE_MS = 10 * 60_000;
+
 function LaunchForm({
   info,
   password,
@@ -363,6 +367,10 @@ function LaunchForm({
   const [target, setTarget] = useState(info.targets[0]!.id);
   const [cwd, setCwd] = useState(info.cwd ?? '');
   const [worktree, setWorktree] = useState(true);
+  // ponytail: missing is checked on the Verigraph server's machine, so a session that ran over SSH looks missing too.
+  const candidate = info.resume;
+  const resumable = !!candidate && !candidate.running && !candidate.missing;
+  const [resume, setResume] = useState(resumable);
   const [choice, setChoice] = useState(() => storedModelChoice(localStorage.getItem(MODEL_KEY)));
   const [suggestion, setSuggestion] = useState<LaunchModelSuggestion | null>(null);
   const [busy, setBusy] = useState(false);
@@ -392,7 +400,8 @@ function LaunchForm({
     if (!model) return;
     setBusy(true);
     setError(null);
-    const body: LaunchAgentRequest = { target, cwd: cwd.trim(), worktree, model };
+    const body: LaunchAgentRequest =
+      resume && candidate ? { target, cwd: candidate.cwd, worktree: false, model, resume: candidate.sessionId } : { target, cwd: cwd.trim(), worktree, model };
     postJson<LaunchAgentResponse>(path, body, agentViewPasswordHeaders(password))
       .then(onLaunched)
       .catch((err: unknown) => {
@@ -416,25 +425,59 @@ function LaunchForm({
           </select>
         </label>
       )}
-      <label className="ws-agent-launch-field">
-        {t.herdr.launchDir}
-        {/* The form takes the popover's focus, so the first field gets it. */}
-        <input
-          className="ws-agent-picker-input"
-          required
-          pattern="/.*"
-          autoFocus
-          spellCheck={false}
-          placeholder={t.herdr.launchDirPlaceholder}
-          value={cwd}
-          onChange={(e) => setCwd(e.target.value)}
-          disabled={busy}
-        />
-      </label>
-      <label className="ws-agent-launch-check">
-        <input type="checkbox" checked={worktree} onChange={(e) => setWorktree(e.target.checked)} disabled={busy} />
-        {t.herdr.launchWorktree}
-      </label>
+      {candidate && (
+        <div className="ws-agent-launch-modes" role="radiogroup" aria-label={t.herdr.launchAgent}>
+          <label className="ws-agent-launch-mode">
+            <input type="radio" name={`${id}-mode`} checked={resume} onChange={() => setResume(true)} disabled={busy || !resumable} autoFocus={resumable} />
+            <History size={14} aria-hidden />
+            <span>
+              {t.herdr.launchResume}
+              <span className="ws-agent-launch-reason">
+                {t.herdr.launchResumeDetail(candidate.sessionId.slice(0, 8), formatRelativeTime(candidate.lastWriteAt, locale))}
+              </span>
+              <span className="ws-agent-launch-reason ws-agent-launch-cwd" title={candidate.cwd}>
+                <bdi dir="ltr">{candidate.cwd}</bdi>
+              </span>
+              {(candidate.running || candidate.missing) && (
+                <span className="ws-agent-launch-reason ws-agent-launch-warn">{candidate.running ? t.herdr.launchResumeRunning : t.herdr.launchResumeMissing}</span>
+              )}
+              {resume && Date.now() - Date.parse(candidate.lastWriteAt) < RECENT_WRITE_MS && (
+                <span className="ws-agent-launch-reason ws-agent-launch-warn" role="status">
+                  {t.herdr.launchResumeRecent}
+                </span>
+              )}
+            </span>
+          </label>
+          <label className="ws-agent-launch-mode">
+            <input type="radio" name={`${id}-mode`} checked={!resume} onChange={() => setResume(false)} disabled={busy} />
+            <Plus size={14} aria-hidden />
+            {t.herdr.launchNew}
+          </label>
+        </div>
+      )}
+      {!resume && (
+        <>
+          <label className="ws-agent-launch-field">
+            {t.herdr.launchDir}
+            {/* The form takes the popover's focus, so the first field gets it. */}
+            <input
+              className="ws-agent-picker-input"
+              required
+              pattern="/.*"
+              autoFocus
+              spellCheck={false}
+              placeholder={t.herdr.launchDirPlaceholder}
+              value={cwd}
+              onChange={(e) => setCwd(e.target.value)}
+              disabled={busy}
+            />
+          </label>
+          <label className="ws-agent-launch-check">
+            <input type="checkbox" checked={worktree} onChange={(e) => setWorktree(e.target.checked)} disabled={busy} />
+            {t.herdr.launchWorktree}
+          </label>
+        </>
+      )}
       <label className="ws-agent-launch-field is-model">
         {t.herdr.launchModel}
         <select className="ws-agent-picker-input" value={choice} onChange={(e) => pickModel(e.target.value as ModelChoice)} disabled={busy}>
@@ -465,7 +508,7 @@ function LaunchForm({
         </p>
       )}
       <button type="submit" className="btn btn-primary ws-agent-launch-submit" disabled={busy || judging}>
-        {busy ? t.herdr.launching : t.herdr.launchSubmit}
+        {busy ? t.herdr.launching : resume ? t.herdr.launchResumeSubmit : t.herdr.launchSubmit}
       </button>
     </form>
   );

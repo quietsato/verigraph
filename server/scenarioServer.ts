@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { existsSync } from 'node:fs';
 import type { ScenarioController } from '../src/agent/scenarioRunner.ts';
-import { INVESTIGATION_STATUSES, type ActorMeta, type HerdrAgent, type HerdrSettings, type HerdrTarget, type WorkspaceSnapshot } from '../src/domain/workspace.ts';
+import { INVESTIGATION_STATUSES, RESUME_SESSION_ID_PATTERN, type ActorMeta, type HerdrAgent, type HerdrSettings, type HerdrTarget, type WorkspaceSnapshot } from '../src/domain/workspace.ts';
 import { PRESETS_GUIDANCE } from '../src/domain/presets.ts';
 import {
   AGENT_VIEW_PASSWORD_HEADER,
@@ -261,6 +262,7 @@ const LAUNCH_AGENT_SCHEMA = objectSchema(
     cwd: z.string().regex(/^\/[^\n\r]*$/).max(1000).describe('Absolute path of the repository'),
     worktree: z.boolean().describe('Start in a new worktree herdr names; false starts in cwd'),
     model: z.enum(LAUNCH_MODELS).describe("claude's --model; absent keeps claude's default"),
+    resume: z.string().regex(RESUME_SESSION_ID_PATTERN).describe('Session id to resume in its own directory'),
   },
   ['target', 'cwd', 'worktree'],
 );
@@ -662,7 +664,9 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
           const targets = ((await options.herdrTargets?.()) ?? []).filter((target) => send.includes(target.id));
           const recent = registry.recentCwd(projectId);
           const cwd = registry.getLaunchDir(projectId) ?? (recent ? await repositoryOf(recent) : undefined);
-          const info: LaunchAgentInfo = { targets, ...(cwd ? { cwd } : {}) };
+          const candidate = registry.resumeCandidate(projectId, investigationId);
+          const resume = candidate && { ...candidate, missing: !existsSync(candidate.cwd) };
+          const info: LaunchAgentInfo = { targets, ...(cwd ? { cwd } : {}), ...(resume ? { resume } : {}) };
           return sendJson(res, 200, info);
         }
         const body = await readJsonBody(req);
@@ -671,14 +675,29 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
         if (!send.includes(input.target)) {
           return sendApiError(res, 403, 'FORBIDDEN', 'Sending is not turned on for that herdr server');
         }
+        // Only the session the form offered, so a client cannot run claude --resume on any id it names.
+        const candidate = input.resume ? registry.resumeCandidate(projectId, investigationId) : undefined;
+        if (input.resume && candidate?.sessionId !== input.resume) {
+          return sendApiError(res, 409, 'RESUME_NOT_CANDIDATE', 'That session is not the one to resume for this investigation');
+        }
+        if (candidate?.running) {
+          return sendApiError(res, 409, 'RESUME_RUNNING', 'That session is still running in herdr; link it instead');
+        }
         let launched;
         try {
-          launched = await launch({ projectId, investigationId, ...input, takenNames: registry.herdrAgentNames(input.target) });
+          launched = await launch({
+            projectId,
+            investigationId,
+            ...input,
+            ...(candidate ? { cwd: candidate.cwd, worktree: false } : {}),
+            takenNames: registry.herdrAgentNames(input.target),
+          });
         } catch (error) {
           log(`Starting an agent on ${input.target} failed: ${errorMessage(error)}`);
           return sendApiError(res, 502, 'HERDR_LAUNCH_FAILED', errorMessage(error));
         }
-        registry.setLaunchDir(projectId, input.cwd);
+        // A resumed session's directory is usually a worktree, not the repository to start from next time.
+        if (!candidate) registry.setLaunchDir(projectId, input.cwd);
         registry.assignLaunched(projectId, investigationId, launched.conversationId);
         const response: LaunchAgentResponse = { name: launched.name, paneId: launched.paneId, blocked: launched.blocked };
         return sendJson(res, 200, response);

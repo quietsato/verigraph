@@ -30,6 +30,8 @@ export interface LaunchInput {
   takenNames: readonly string[];
   /** claude's `--model`; absent keeps claude's default. */
   model?: LaunchModel;
+  /** A Claude Code session to resume in `cwd` rather than starting a new one; no worktree is made. */
+  resume?: string;
 }
 
 export interface LaunchResult {
@@ -76,12 +78,12 @@ const rootPane = (stdout: string): string => {
 };
 
 export function createLaunchAgent({ run = runHerdr }: { run?: RunHerdr } = {}): LaunchAgent {
-  return async ({ projectId, investigationId, target, cwd, worktree, takenNames, model }) => {
+  return async ({ projectId, investigationId, target, cwd, worktree, takenNames, model, resume }) => {
     if (!isAbsolute(cwd) || /[\n\r]/.test(cwd)) throw new Error('The directory must be an absolute path');
     const on = targetArgs(target);
     const name = agentName(investigationId, takenNames);
     let paneId: string;
-    if (worktree) {
+    if (worktree && !resume) {
       paneId = rootPane(await run([...on, 'worktree', 'create', '--cwd', cwd, '--label', name, '--no-focus'], START_TIMEOUT_MS));
       // The pane's shell is what claude inherits; the ids are validated, so they need no quoting.
       await run([...on, 'pane', 'run', paneId, `export VERIGRAPH_PROJECT=${projectId} VERIGRAPH_INVESTIGATION=${investigationId}`]);
@@ -90,14 +92,15 @@ export function createLaunchAgent({ run = runHerdr }: { run?: RunHerdr } = {}): 
         await run([...on, 'tab', 'create', '--cwd', cwd, '--label', name, '--env', `VERIGRAPH_PROJECT=${projectId}`, '--env', `VERIGRAPH_INVESTIGATION=${investigationId}`, '--no-focus'], START_TIMEOUT_MS),
       );
     }
-    const conversationId = randomUUID();
+    // A resumed session keeps its id, so it stays the one the graph already knows.
+    const conversationId = resume ?? randomUUID();
     let blocked = false;
     try {
       // The prompt goes in as claude's argument, so it still runs once a startup dialog is answered.
       await run(
         [
           ...on, 'agent', 'start', name, '--kind', 'claude', '--pane', paneId, '--timeout', String(READY_TIMEOUT_MS),
-          '--', ...(model ? ['--model', model] : []), '--session-id', conversationId, launchText(projectId, investigationId),
+          '--', ...(model ? ['--model', model] : []), resume ? '--resume' : '--session-id', conversationId, launchText(projectId, investigationId),
         ],
         READY_TIMEOUT_MS + 10_000,
       );

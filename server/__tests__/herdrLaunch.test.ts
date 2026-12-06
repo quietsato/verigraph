@@ -72,6 +72,23 @@ describe('createLaunchAgent', () => {
     ]);
   });
 
+  it('resumes a session in its own directory without a worktree, keeping its id', async () => {
+    const run = vi.fn(async (args: string[]) => (args.includes('tab') ? pane('w4:p1') : ''));
+    const launched = await createLaunchAgent({ run })({
+      projectId: 'demo',
+      investigationId: 'inc-4127',
+      target: 'session:default',
+      cwd: '/work/repo-wt',
+      worktree: true,
+      takenNames: [],
+      resume: 'abc-123',
+    });
+    expect(launched.conversationId).toBe('abc-123');
+    expect(run.mock.calls.map(([args]) => args[2])).toEqual(['tab', 'agent']);
+    expect(run.mock.calls[0]![0]).toContain('/work/repo-wt');
+    expect(run.mock.calls.at(-1)![0].slice(-3)).toEqual(['--resume', 'abc-123', launchText('demo', 'inc-4127')]);
+  });
+
   it('refuses a relative directory before running anything', async () => {
     const run = vi.fn(async () => pane('w1:p1'));
     const launch = createLaunchAgent({ run });

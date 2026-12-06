@@ -981,3 +981,46 @@ body.is-resizing-panel .ws-sidebar {
 .ws-inv-agent-usage .is-warn {
   color: var(--sig-amber-text);
 }
+
+.ws-agent-launch-modes {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 6px;
+}
+
+.ws-agent-launch-mode {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 2px 4px;
+  overflow-wrap: anywhere;
+}
+
+.ws-agent-launch-mode > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--text-2);
+}
+
+.ws-agent-launch-mode:has(input:disabled) {
+  color: var(--text-3);
+}
+
+.ws-agent-launch-mode > span {
+  min-width: 0;
+}
+
+/* The path stays on one line and is cut at its start, so the directory name stays; the full path is in the title. */
+.ws-agent-launch-cwd {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: left;
+  font-family: var(--font-mono);
+}
+
+.ws-agent-launch-warn {
+  color: var(--sig-amber-text);
+}
