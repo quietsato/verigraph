@@ -1,5 +1,6 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
+import type { AgentUsage } from '../src/domain/workspace.ts';
 import type { UsageInfo, UsageWindow } from '../src/sse/protocol.ts';
 
 /**
@@ -50,4 +51,111 @@ function toWindow(value: unknown): UsageWindow | undefined {
   const w = value as { used_percentage?: unknown; resets_at?: unknown } | null | undefined;
   if (typeof w?.used_percentage !== 'number' || typeof w.resets_at !== 'number') return undefined;
   return { usedPercentage: w.used_percentage, resetsAt: w.resets_at * 1000 };
+}
+
+interface SessionTally {
+  file: string;
+  offset: number;
+  tokens: number;
+  /** A last line the session is still writing. */
+  rest: string;
+  /** One answer is written as several lines that repeat its usage, so each message counts once. */
+  seen: Set<string>;
+}
+
+/**
+ * Reads one session's context from the status line's file in `usageDir` and
+ * its tokens from its record under `projectsDir`
+ * (`~/.claude/projects/<dir>/<session id>.jsonl`). Only the numbers in each
+ * answer's `usage` are read, never the conversation. A record is read from
+ * where the last call stopped, so a long session costs only its new lines.
+ */
+export function createAgentUsageReader(usageDir: string, projectsDir: string): (sessionId: string) => AgentUsage | undefined {
+  const tallies = new Map<string, SessionTally>();
+  // Sessions whose record was not found, such as agents on another machine, and when: looked for again only after a while.
+  const missing = new Map<string, number>();
+
+  const find = (sessionId: string): string | undefined => {
+    try {
+      for (const dir of readdirSync(projectsDir)) {
+        const file = path.join(projectsDir, dir, `${sessionId}.jsonl`);
+        if (existsSync(file)) return file;
+      }
+    } catch {
+      // No ~/.claude/projects.
+    }
+    return undefined;
+  };
+
+  const tokens = (sessionId: string): number | undefined => {
+    let tally = tallies.get(sessionId);
+    if (!tally) {
+      if (Date.now() - (missing.get(sessionId) ?? -Infinity) < MISS_RETRY_MS) return undefined;
+      const file = find(sessionId);
+      if (!file) {
+        missing.set(sessionId, Date.now());
+        return undefined;
+      }
+      missing.delete(sessionId);
+      tally = { file, offset: 0, tokens: 0, rest: '', seen: new Set() };
+      tallies.set(sessionId, tally);
+    }
+    let fd: number;
+    try {
+      fd = openSync(tally.file, 'r');
+    } catch {
+      tallies.delete(sessionId);
+      return undefined;
+    }
+    try {
+      const size = fstatSync(fd).size;
+      if (size > tally.offset) {
+        const buffer = Buffer.alloc(size - tally.offset);
+        readSync(fd, buffer, 0, buffer.length, tally.offset);
+        tally.offset = size;
+        const lines = (tally.rest + buffer.toString('utf8')).split('\n');
+        tally.rest = lines.pop() ?? '';
+        for (const line of lines) tally.tokens += answerTokens(line, tally.seen);
+      }
+    } finally {
+      closeSync(fd);
+    }
+    return tally.tokens;
+  };
+
+  return (sessionId) => {
+    if (!/^[\w-]+$/.test(sessionId)) return undefined;
+    let contextPercent: number | undefined;
+    try {
+      const raw = JSON.parse(readFileSync(path.join(usageDir, `${sessionId}.json`), 'utf8')) as { context?: { used_percentage?: unknown } };
+      if (typeof raw.context?.used_percentage === 'number') contextPercent = raw.context.used_percentage;
+    } catch {
+      // The session has not answered since the display was turned on.
+    }
+    const used = tokens(sessionId);
+    if (contextPercent === undefined && used === undefined) return undefined;
+    return { ...(contextPercent !== undefined ? { contextPercent } : {}), ...(used !== undefined ? { tokens: used } : {}) };
+  };
+}
+
+const MISS_RETRY_MS = 60_000;
+const USAGE_FIELDS = ['input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens', 'output_tokens'] as const;
+
+/** The tokens of an answer line not counted yet; 0 for any other line. */
+function answerTokens(line: string, seen: Set<string>): number {
+  // Most lines are tool output or text: skip them without parsing.
+  if (!line.includes('"usage"')) return 0;
+  try {
+    const entry = JSON.parse(line) as { type?: unknown; message?: { id?: unknown; usage?: Record<string, unknown> } };
+    const usage = entry.message?.usage;
+    if (entry.type !== 'assistant' || !usage) return 0;
+    const id = typeof entry.message?.id === 'string' ? entry.message.id : undefined;
+    if (id) {
+      if (seen.has(id)) return 0;
+      seen.add(id);
+    }
+    return USAGE_FIELDS.reduce((sum, key) => sum + (typeof usage[key] === 'number' ? usage[key] : 0), 0);
+  } catch {
+    return 0;
+  }
 }

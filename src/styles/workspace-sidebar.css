@@ -966,3 +966,18 @@ body.is-resizing-panel .ws-sidebar {
 .ws-agent-launch-head .icon-btn + .ws-menu-label {
   padding-left: 0;
 }
+
+.ws-inv-agent-usage {
+  font-size: 0.78125rem;
+  line-height: 1.25;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.ws-inv-agent-usage > span {
+  white-space: nowrap;
+}
+
+.ws-inv-agent-usage .is-warn {
+  color: var(--sig-amber-text);
+}

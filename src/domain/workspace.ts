@@ -134,6 +134,15 @@ export interface HerdrAgent {
   title?: string;
   /** Set when sending is turned on for its herdr server. */
   send?: true;
+  /** Its context and the tokens it used, while the usage display is on and the numbers are known. */
+  usage?: AgentUsage;
+}
+
+export interface AgentUsage {
+  /** How full its context window is, 0 to 100, as the status line last wrote. */
+  contextPercent?: number;
+  /** Input, cache and output tokens of its session so far. */
+  tokens?: number;
 }
 
 /** Idle and done agents wait for input; a working one reads the graph on its own, a blocked one is in a dialog. */
