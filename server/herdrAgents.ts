@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { runCommand } from './runCommand.ts';
 import { HERDR_AGENT_STATUSES, type HerdrAgent, type HerdrAgentStatus, type HerdrTarget } from '../src/domain/workspace.ts';
 
 /**
@@ -35,13 +35,7 @@ export interface HerdrWatcherOptions {
 const DEFAULT_INTERVAL_MS = 3000;
 const TIMEOUT_MS = 5000;
 
-export const runHerdr: RunHerdr = (args, timeoutMs = TIMEOUT_MS) =>
-  new Promise((resolve, reject) => {
-    execFile('herdr', args, { timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024 }, (error, stdout, stderr) =>
-      // ENOENT stays on the error: it means herdr is not installed.
-      error ? reject(Object.assign(new Error(stderr.trim() || error.message), { code: error.code })) : resolve(stdout),
-    );
-  });
+export const runHerdr: RunHerdr = (args, timeoutMs = TIMEOUT_MS) => runCommand('herdr', args, { timeoutMs, maxBuffer: 4 * 1024 * 1024 });
 
 /** A `HerdrTarget` id: `session:<name>` or `machine:<name>`. */
 export const HERDR_TARGET = /^(session|machine):(.+)$/;

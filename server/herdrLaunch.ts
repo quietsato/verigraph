@@ -1,7 +1,7 @@
-import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { dirname, isAbsolute } from 'node:path';
 import { runHerdr, targetArgs, type RunHerdr } from './herdrAgents.ts';
+import { runCommand } from './runCommand.ts';
 import type { LaunchModel } from '../src/sse/protocol.ts';
 
 /**
@@ -51,12 +51,7 @@ const START_TIMEOUT_MS = 45_000;
 const READY_TIMEOUT_MS = 5000;
 const GIT_TIMEOUT_MS = 30_000;
 
-const runGit: RunGit = (args) =>
-  new Promise((resolve, reject) => {
-    execFile('git', args, { timeout: GIT_TIMEOUT_MS }, (error, stdout, stderr) =>
-      error ? reject(new Error(stderr.trim() || error.message)) : resolve(stdout.trim()),
-    );
-  });
+const runGit: RunGit = async (args) => (await runCommand('git', args, { timeoutMs: GIT_TIMEOUT_MS })).trim();
 
 export const launchText = (projectId: string, investigationId: string): string =>
   `You are in charge of the Verigraph investigation ${projectId}/${investigationId}. ` +

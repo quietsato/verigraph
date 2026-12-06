@@ -676,6 +676,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
         try {
           launched = await launch({ projectId, investigationId, ...input, takenNames: registry.herdrAgentNames(input.target) });
         } catch (error) {
+          log(`Starting an agent on ${input.target} failed: ${errorMessage(error)}`);
           return sendApiError(res, 502, 'HERDR_LAUNCH_FAILED', errorMessage(error));
         }
         registry.setLaunchDir(projectId, input.cwd);
@@ -719,6 +720,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
         try {
           text = await agentScreen.read(agent.target, agent.paneId);
         } catch (error) {
+          log(`Reading ${agent.paneId} on ${agent.target} failed: ${errorMessage(error)}`);
           return sendApiError(res, 502, 'HERDR_READ_FAILED', errorMessage(error));
         }
         return sendJson(res, 200, { paneId: agent.paneId, text, readAt: new Date().toISOString() });
