@@ -173,7 +173,7 @@ const notBlank = (value: string) => value.trim().length > 0;
  */
 export const ASK_MAX_LENGTH = 600;
 const ASK_TOO_LONG =
-  "Keep `ask` to the question itself (use `options` for button choices). Move findings, tables, and logs into a node's detail field and refer to that node by id and title.";
+  "Keep `ask` to the question itself (use `options` for button choices). Move findings, tables, and logs into a node's detail field and reference that node by ID (IDs auto-link with titles in the UI).";
 
 /** A string field; `minLength` 1 also rejects whitespace-only values. */
 export const str = (description: string, minLength?: number): z.ZodString =>
@@ -850,7 +850,7 @@ export const GRAPH_OPERATIONS = [
       {
         id: str('Node id.', 1),
         ask: str(
-          `Question or request for the human (Markdown, max ${ASK_MAX_LENGTH} characters). Keep it brief; put supporting details in a node and refer to it by id and title.`,
+          `Question or request for the human (Markdown, max ${ASK_MAX_LENGTH} characters). Keep it brief; put supporting details in a node and reference it by ID (IDs auto-link with titles in the UI).`,
           1,
         ).max(ASK_MAX_LENGTH, ASK_TOO_LONG),
         options: z.array(str('Choice.', 1)).min(1).describe('Choices shown as buttons.'),
