@@ -79,6 +79,22 @@ describe('WorkspaceSidebar archived investigations', () => {
       },
     }) as unknown as WorkspacesResult;
 
+  it('offers starting a new agent straight from the menu only where nobody is in charge', () => {
+    const linked = { ...withInvestigations(inv('free', 'active'), { ...inv('taken', 'active'), assignee: 'c1' }, inv('old', 'archived')) };
+    (linked.snapshot as { linkableAgents?: unknown[] }).linkableAgents = [];
+    const html = render({ workspaces: linked });
+    const menus = html.match(/<div[^>]*class="ws-inv-menu" role="menu".*?<\/div>/g) ?? [];
+    const starting = menus.filter((m) => m.includes('新しいエージェントを起動…'));
+    // `free` may also sit in the stalled list above with the same menu.
+    expect(starting.length).toBeGreaterThan(0);
+    for (const m of starting) {
+      expect(m).toContain('aria-label="調査「free」を削除"');
+      expect(m).toContain('herdr エージェントを紐づける…');
+    }
+    // Without herdr there is nothing to start an agent on.
+    expect(render({ workspaces: withInvestigations(inv('free', 'active')) })).not.toContain('新しいエージェントを起動');
+  });
+
   it('moves archived investigations into a collapsed section after the others', () => {
     const html = render({ workspaces: withInvestigations(inv('live', 'active'), inv('old', 'archived')) });
     const [main, archived] = html.split('<details class="ws-archived">');

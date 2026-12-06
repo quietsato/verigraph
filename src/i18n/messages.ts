@@ -314,6 +314,10 @@ export interface Messages {
     /** Button in the form's heading that goes back to the list of agents. */
     launchBack: string;
     launching: string;
+    launchChecking: string;
+    launchPasswordSubmit: string;
+    launchLocalOnly: string;
+    launchNoTarget: string;
     /** Toast once the agent runs; `blocked` when it waits in a startup dialog in herdr. */
     launched: (name: string, blocked: boolean) => string;
   };
@@ -1040,6 +1044,10 @@ const en: Messages = {
     launchSubmit: 'Start',
     launchBack: 'Back to agents',
     launching: 'Starting…',
+    launchChecking: 'Checking…',
+    launchPasswordSubmit: 'Continue',
+    launchLocalOnly: 'Cannot start agents from this device. Start the server with VERIGRAPH_AGENT_VIEW_PASSWORD to allow remote access.',
+    launchNoTarget: 'No herdr server to start agents on. Turn on sending in the herdr settings.',
     launched: (name, blocked) => (blocked ? `Started ${name}. Action needed in herdr.` : `Started ${name} and linked it`),
   },
   stream: {
@@ -1760,6 +1768,10 @@ const ja: Messages = {
     launchSubmit: '起動',
     launchBack: 'エージェントの一覧に戻る',
     launching: '起動中…',
+    launchChecking: '確認中…',
+    launchPasswordSubmit: '続ける',
+    launchLocalOnly: 'この端末からは起動できません。サーバー起動時に環境変数 VERIGRAPH_AGENT_VIEW_PASSWORD を設定してください。',
+    launchNoTarget: 'エージェントを起動できる herdr サーバーがありません。herdr の設定で送信をオンにしてください。',
     launched: (name, blocked) => (blocked ? `${name} を起動しました。herdr での操作が必要です` : `${name} を起動して紐づけました`),
   },
   stream: {
