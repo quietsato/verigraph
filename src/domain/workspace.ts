@@ -65,6 +65,8 @@ export interface ProjectMeta {
   id: string;
   name: string;
   description?: string;
+  /** Archived projects can be restored; only they can be deleted, so one click never destroys a project. */
+  archived?: true;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }

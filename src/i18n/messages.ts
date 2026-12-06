@@ -99,14 +99,12 @@ export interface Messages {
     investigationTitlePlaceholder: string;
     create: string;
     cancel: string;
-    deleteProject: (name: string) => string;
     deleteInvestigation: (title: string) => string;
     deleteInvestigationShort: string;
     moreActions: (title: string) => string;
     pinnedSection: string;
     pinInvestigation: string;
     unpinInvestigation: string;
-    confirmDeleteProject: (name: string) => string;
     confirmDeleteInvestigation: (title: string) => string;
     investigationCount: (n: number) => string;
     nodeCount: (n: number) => string;
@@ -116,6 +114,7 @@ export interface Messages {
     archive: string;
     unarchive: string;
     archivedInvestigations: (count: number) => string;
+    archivedProjects: (count: number) => string;
     updatedWhileArchived: (relative: string) => string;
     archivedUpdatedCount: (count: number) => string;
     demo: string;
@@ -860,14 +859,12 @@ const en: Messages = {
     investigationTitlePlaceholder: 'Investigation title',
     create: 'Create',
     cancel: 'Cancel',
-    deleteProject: (name) => `Delete project “${name}”`,
     deleteInvestigation: (title) => `Delete investigation “${title}”`,
     deleteInvestigationShort: 'Delete',
     moreActions: (title) => `Actions for “${title}”`,
     pinnedSection: 'Pinned',
     pinInvestigation: 'Pin',
     unpinInvestigation: 'Unpin',
-    confirmDeleteProject: (name) => `Delete project “${name}” and all of its investigations?`,
     confirmDeleteInvestigation: (title) => `Delete investigation “${title}” and its graph?`,
     investigationCount: (n) => `${n}`,
     nodeCount: (n) => `${n} nodes`,
@@ -877,6 +874,7 @@ const en: Messages = {
     archive: 'Archive',
     unarchive: 'Unarchive',
     archivedInvestigations: (count) => `Archived (${count})`,
+    archivedProjects: (count) => `Archived projects (${count})`,
     updatedWhileArchived: (relative) => `Updated while archived ${relative}`,
     archivedUpdatedCount: (count) => `${count} updated while archived`,
     demo: 'Demo',
@@ -1594,14 +1592,12 @@ const ja: Messages = {
     investigationTitlePlaceholder: '調査タイトル',
     create: '作成',
     cancel: 'キャンセル',
-    deleteProject: (name) => `プロジェクト「${name}」を削除`,
     deleteInvestigation: (title) => `調査「${title}」を削除`,
     deleteInvestigationShort: '削除',
     moreActions: (title) => `「${title}」の操作`,
     pinnedSection: 'ピン留め',
     pinInvestigation: 'ピン留め',
     unpinInvestigation: 'ピン留めを外す',
-    confirmDeleteProject: (name) => `プロジェクト「${name}」とその調査をすべて削除しますか？`,
     confirmDeleteInvestigation: (title) => `調査「${title}」とそのグラフを削除しますか？`,
     investigationCount: (n) => `${n}`,
     nodeCount: (n) => `${n} ノード`,
@@ -1611,6 +1607,7 @@ const ja: Messages = {
     archive: 'アーカイブ',
     unarchive: 'アーカイブを解除',
     archivedInvestigations: (count) => `アーカイブ済み (${count})`,
+    archivedProjects: (count) => `アーカイブ済みのプロジェクト (${count})`,
     updatedWhileArchived: (relative) => `アーカイブ後に更新 ${relative}`,
     archivedUpdatedCount: (count) => `アーカイブ後に更新された調査 ${count} 件`,
     demo: 'デモ',

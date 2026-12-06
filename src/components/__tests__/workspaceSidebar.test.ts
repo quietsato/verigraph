@@ -182,3 +182,34 @@ describe('WorkspaceSidebar archived investigations', () => {
     expect(html).toContain('エージェントに通知する');
   });
 });
+
+describe('WorkspaceSidebar archived projects', () => {
+  const project = (id: string, archived: boolean) => ({
+    id,
+    name: id,
+    ...(archived ? { archived: true } : {}),
+    createdAt: '2026-12-01T00:00:00.000Z',
+    updatedAt: '2026-12-01T00:00:00.000Z',
+    investigations: [],
+  });
+  const html = render({
+    workspaces: {
+      ...workspaces,
+      snapshot: { projects: [project('kept', false), project('old', true)], defaultTarget: { projectId: 'kept', investigationId: 'x' } },
+    } as unknown as WorkspacesResult,
+  });
+  const projectMenus = html.match(/<div[^>]*class="ws-inv-menu ws-project-menu".*?<\/div>/g) ?? [];
+
+  it('moves archived projects to a collapsed section at the end', () => {
+    expect(html).toMatch(/アーカイブ済みのプロジェクト \(1\).*old/);
+    expect(html.indexOf('kept')).toBeLessThan(html.indexOf('アーカイブ済みのプロジェクト'));
+  });
+
+  it('offers archiving but never deletion from a project’s menu', () => {
+    expect(html).not.toContain('ws-tree-delete');
+    expect(projectMenus).toHaveLength(2);
+    expect(projectMenus[0]).toContain('アーカイブ');
+    expect(projectMenus[1]).toContain('アーカイブを解除');
+    for (const menu of projectMenus) expect(menu).not.toContain('削除');
+  });
+});

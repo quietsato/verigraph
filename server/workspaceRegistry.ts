@@ -123,6 +123,7 @@ export interface CreateProjectInput {
 export interface UpdateProjectInput {
   name?: string;
   description?: string;
+  archived?: boolean;
 }
 
 export interface CreateInvestigationInput {
@@ -337,43 +338,31 @@ export class WorkspaceRegistry {
     return project;
   }
 
-  /** Renames a project and/or replaces its description. */
+  /** Renames a project, replaces its description, and/or archives or restores it. */
   updateProject(projectId: string, patch: UpdateProjectInput): ProjectMeta {
     const project = this.#requireProject(projectId);
-    if (patch.name === undefined && patch.description === undefined) {
-      throw new WorkspaceError('INVALID_INPUT', 'Nothing to update: pass name and/or description');
+    if (patch.name === undefined && patch.description === undefined && patch.archived === undefined) {
+      throw new WorkspaceError('INVALID_INPUT', 'Nothing to update: pass name, description and/or archived');
     }
     const name = patch.name !== undefined ? requireText(patch.name, 'name') : undefined;
     if (patch.description !== undefined && typeof patch.description !== 'string') {
       throw new WorkspaceError('INVALID_INPUT', 'description must be a string');
     }
+    if (patch.archived !== undefined && typeof patch.archived !== 'boolean') {
+      throw new WorkspaceError('INVALID_INPUT', 'archived must be a boolean');
+    }
+    const { archived: _was, ...rest } = project;
+    const archived = patch.archived ?? project.archived === true;
     const next: ProjectMeta = {
-      ...project,
+      ...rest,
       ...(name !== undefined ? { name } : {}),
       ...(patch.description !== undefined ? { description: patch.description } : {}),
+      ...(archived ? { archived: true as const } : {}),
       updatedAt: this.#now(),
     };
     this.#projects.set(projectId, next);
     this.#changed();
     return next;
-  }
-
-  /**
-   * Deletes a project and every investigation in it, disposing their
-   * brokers (which ends their SSE streams). The last remaining project
-   * cannot be deleted. Deleting the default project is allowed;
-   * `getDefaultInvestigation()` then falls back to another investigation.
-   */
-  deleteProject(projectId: string): void {
-    this.#requireProject(projectId);
-    if (this.#projects.size === 1) {
-      throw new WorkspaceError('CONFLICT', `Cannot delete ${projectId}: it is the last remaining project`);
-    }
-    for (const entry of this.#investigations.get(projectId)?.values() ?? []) this.#disposeEntry(entry);
-    this.#eventLog.remove(projectId);
-    this.#investigations.delete(projectId);
-    this.#projects.delete(projectId);
-    this.#changed();
   }
 
   // ── Investigations ─────────────────────────────────────────────────────

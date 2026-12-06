@@ -38,7 +38,6 @@ export interface WorkspaceActions {
   select: (target: WorkspaceTarget) => void;
   createProject: (name: string) => Promise<ProjectSummary | null>;
   updateProject: (projectId: string, patch: UpdateProjectRequest) => Promise<void>;
-  deleteProject: (projectId: string) => Promise<void>;
   createInvestigation: (projectId: string, title: string) => Promise<InvestigationSummary | null>;
   updateInvestigation: (projectId: string, investigationId: string, patch: UpdateInvestigationRequest) => Promise<void>;
   deleteInvestigation: (projectId: string, investigationId: string) => Promise<void>;
@@ -169,11 +168,6 @@ export function useWorkspaces(): WorkspacesResult {
 
       updateProject: async (projectId, patch) => {
         await run(() => sendJson('PATCH', workspacePaths.project(projectId), patch));
-        await refresh();
-      },
-
-      deleteProject: async (projectId) => {
-        await run(() => sendJson('DELETE', workspacePaths.project(projectId)));
         await refresh();
       },
 

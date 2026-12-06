@@ -53,7 +53,7 @@
   opacity: 1;
 }
 
-[data-input='touch'] .ws-tree-inv .ws-tree-inv-more {
+[data-input='touch'] :is(.ws-tree-inv .ws-tree-inv-more, .ws-tree-project-row .ws-tree-project-more) {
   display: grid;
 }
 
