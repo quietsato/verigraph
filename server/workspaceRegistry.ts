@@ -733,6 +733,21 @@ export class WorkspaceRegistry {
     return latest?.cwd;
   }
 
+  /**
+   * The Claude Code session that wrote to the investigation last, which the
+   * launch form offers to resume. From the graph rather than the sessions in
+   * memory, so it survives unlinking and restarts.
+   */
+  resumeCandidate(projectId: string, investigationId: string): { sessionId: string; cwd: string; lastWriteAt: string; running: boolean } | undefined {
+    let latest: { sessionId: string; cwd: string; lastWriteAt: string } | undefined;
+    for (const node of Object.values(this.#requireEntry(projectId, investigationId).runtime.store.getGraph().nodes)) {
+      const resume = node.updatedBy?.resume;
+      if (resume?.client !== 'claude-code' || !resume.cwd) continue;
+      if (!latest || node.updatedAt > latest.lastWriteAt) latest = { sessionId: resume.sessionId, cwd: resume.cwd, lastWriteAt: node.updatedAt };
+    }
+    return latest && { ...latest, running: this.#herdrAgents.has(latest.sessionId) };
+  }
+
   /** Names of the live herdr agents on `target`, which a new agent's name must not repeat. */
   herdrAgentNames(target: string): string[] {
     return [...this.#herdrAgents.values()].flatMap((agent) => (agent.target === target && agent.name ? [agent.name] : []));

@@ -209,7 +209,7 @@ describe('herdr agents behind active sessions', () => {
     // The directory is guessed from where the project's agents last worked.
     await register({ toolUseId: 'toolu_cwd', sessionId: 'cc-old', cwd: '/' });
     await addSymptom({ 'claudecode/toolUseId': 'toolu_cwd' });
-    expect(await (await fetch(url)).json()).toEqual({ targets: [local], cwd: '/' });
+    expect(await (await fetch(url)).json()).toMatchObject({ targets: [local], cwd: '/' });
 
     expect((await post({ target: 'session:default', cwd: 'repo', worktree: true })).status).toBe(400);
     expect((await post({ target: 'session:default', cwd: '/work/repo', worktree: true }, { 'X-Forwarded-For': '192.0.2.10' })).status).toBe(403);
@@ -228,6 +228,38 @@ describe('herdr agents behind active sessions', () => {
     });
     expect(runtime.registry.getInvestigation('demo', 'inc-4127')!.meta.assignee).toEqual({ conversationId: 'cc-new', linkedBy: 'human' });
     expect((await (await fetch(url)).json()).cwd).toBe('/work/repo');
+  });
+
+  it('offers the last Claude Code writer to resume, and resumes only that one, in its own directory, while herdr does not run it', async () => {
+    const local: HerdrTarget = { id: 'session:default', kind: 'session', label: 'default', available: true };
+    const launchAgent = vi.fn(async () => ({ conversationId: 'cc-old', name: 'inc-4127', paneId: 'w2:p1', blocked: false }));
+    const { baseUrl, runtime, register, addSymptom } = await setup({ herdrTargets: async () => [local], herdrPoke: {}, launchAgent });
+    runtime.registry.setHerdrSettings({ watch: ['session:default'], send: ['session:default'] });
+    const url = `${baseUrl}/api/projects/demo/investigations/inc-4127/launch-agent`;
+    const post = (body: unknown) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const resumeOf = async () => (await (await fetch(url)).json()).resume;
+
+    await register({ toolUseId: 'toolu_gone', sessionId: 'cc-gone', cwd: '/nonexistent/verigraph-worktree' });
+    await addSymptom({ 'claudecode/toolUseId': 'toolu_gone' });
+    expect(await resumeOf()).toMatchObject({ sessionId: 'cc-gone', missing: true, running: false });
+
+    await register({ toolUseId: 'toolu_old', sessionId: 'cc-old', cwd: '/' });
+    await addSymptom({ 'claudecode/toolUseId': 'toolu_old' });
+    expect(await resumeOf()).toMatchObject({ sessionId: 'cc-old', cwd: '/', missing: false, running: false });
+
+    const body = { target: 'session:default', cwd: '/work/repo', worktree: true };
+    expect((await post({ ...body, resume: 'cc-gone' })).status).toBe(409);
+    runtime.registry.setHerdrAgents(new Map([['cc-old', { target: 'session:default', paneId: 'w1:p1', status: 'idle' as const }]]));
+    expect(await resumeOf()).toMatchObject({ running: true });
+    expect((await post({ ...body, resume: 'cc-old' })).status).toBe(409);
+    expect(launchAgent).not.toHaveBeenCalled();
+
+    runtime.registry.setHerdrAgents(new Map());
+    expect((await post({ ...body, resume: 'cc-old' })).status).toBe(200);
+    expect(launchAgent).toHaveBeenCalledWith(expect.objectContaining({ cwd: '/', worktree: false, resume: 'cc-old' }));
+    expect(runtime.registry.getInvestigation('demo', 'inc-4127')!.meta.assignee).toEqual({ conversationId: 'cc-old', linkedBy: 'human' });
+    // The resumed directory is not taken as the repository for the next new agent.
+    expect(runtime.registry.getLaunchDir('demo')).toBeUndefined();
   });
 
   it('passes the chosen model, and suggests one from the objectives, falling back to Sonnet when the judge fails', async () => {
