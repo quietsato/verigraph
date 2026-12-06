@@ -459,12 +459,11 @@ body.is-resizing-panel .ws-sidebar {
 
 /* Dark ink on the dark theme's light rose (7.0:1), white on the light theme's deeper rose (6.3:1). */
 .toast.is-error {
-  color: var(--sig-human-ink);
+  color: var(--sig-rose-ink);
   background: var(--sig-rose);
 }
 
 [data-theme='light'] .toast.is-error {
-  color: #fff;
   background: var(--sig-rose-text);
 }
 
@@ -721,6 +720,15 @@ body.is-resizing-panel .ws-sidebar {
   min-width: 0;
 }
 
+.ws-inv-agent-model {
+  flex-shrink: 0;
+  /* An id modelLabel does not shorten is cut rather than pushing the agent's name out. */
+  max-width: 12em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .ws-tree-inv-title {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -868,6 +876,12 @@ body.is-resizing-panel .ws-sidebar {
   outline: none;
   border-color: var(--focus-ring);
   box-shadow: 0 0 0 1px var(--focus-ring);
+}
+
+/* After the focus ring, so a wrong password stays marked while the field keeps the focus. */
+.ws-agent-picker-input[aria-invalid='true'] {
+  border-color: color-mix(in srgb, var(--sig-rose) 60%, transparent);
+  box-shadow: none;
 }
 
 .ws-agent-picker-list {
@@ -1018,4 +1032,82 @@ body.is-resizing-panel .ws-sidebar {
 .ws-stop-state {
   display: inline-flex;
   flex: none;
+}
+
+.ws-inv-agent-usage {
+  font-size: 0.78125rem;
+  line-height: 1.25;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.ws-inv-agent-usage > span {
+  white-space: nowrap;
+}
+
+.ws-inv-agent-usage .is-warn {
+  color: var(--sig-amber-text);
+}
+
+.ws-agent-launch-modes {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 6px;
+}
+
+.ws-agent-launch-mode {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 2px 4px;
+  overflow-wrap: anywhere;
+}
+
+.ws-agent-launch-mode > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--text-2);
+}
+
+.ws-agent-launch-mode:has(input:disabled) {
+  color: var(--text-3);
+}
+
+.ws-agent-launch-mode > span {
+  min-width: 0;
+}
+
+/* The path stays on one line and is cut at its start, so the directory name stays; the full path is in the title. */
+.ws-agent-launch-cwd {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: left;
+  font-family: var(--font-mono);
+}
+
+.ws-agent-launch-warn {
+  color: var(--sig-amber-text);
+}
+
+.ws-inbox-icon.is-drafts {
+  color: var(--sig-sky);
+}
+
+/* Same shape as the agent's-turn pill, in the drafts' sky. */
+.ws-draft-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  padding: 0 6px;
+  font-size: 0.78125rem;
+  font-weight: 650;
+  line-height: 1.35;
+  white-space: nowrap;
+  color: var(--sig-sky-text);
+  background: color-mix(in srgb, var(--sig-sky) 12%, transparent);
+  border-radius: var(--radius-pill);
 }

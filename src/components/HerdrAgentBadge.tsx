@@ -1,5 +1,5 @@
 import { CircleAlert, CircleHelp, CirclePause, LoaderCircle, Pause, Square } from 'lucide-react';
-import { canPoke, type HerdrAgent, type HerdrAgentStatus, type InvestigationSummary, type ProjectSummary } from '../domain/workspace.ts';
+import { canPoke, isArchived, type HerdrAgent, type HerdrAgentStatus, type InvestigationSummary, type ProjectSummary } from '../domain/workspace.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 
 /** Most in need of attention first: an approval dialog, then agents that stopped, then busy ones. */
@@ -34,7 +34,7 @@ const COUNTED: readonly HerdrAgentStatus[] = ['blocked', 'working'];
 export function countAgents(project: ProjectSummary): Partial<Record<HerdrAgentStatus, number>> {
   const counts: Partial<Record<HerdrAgentStatus, number>> = {};
   for (const inv of project.investigations) {
-    if (inv.status === 'archived') continue;
+    if (isArchived(project, inv)) continue;
     for (const { status } of inv.agents ?? []) {
       if (COUNTED.includes(status)) counts[status] = (counts[status] ?? 0) + 1;
     }

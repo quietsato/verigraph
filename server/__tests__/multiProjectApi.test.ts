@@ -632,6 +632,18 @@ describe('scripts with multiple projects', () => {
     expect(requested.code).toBe(0);
     expect(JSON.parse(requested.stdout)).toMatchObject({ nodeId: 'H1', kind: 'requested' });
 
+    // An answer waits while another request is still open; a memo does not.
+    await runScript('verigraph-cli.mjs', [...agent, 'add-hypothesis', '--id', 'H2', '--title', 'Queue'], env);
+    await runScript('verigraph-cli.mjs', [...agent, 'request-human', '--id', 'H2', '--ask', 'Drain?'], env);
+    const later = requested.stdout && JSON.parse(requested.stdout).at;
+    expect((await human('/nodes/H1/respond-human', { outcome: 'respond', text: 'no' })).status).toBe(200);
+    const held = await runScript('verigraph-cli.mjs', ['wait-turn', '--watch', 'payments/inc-7', '--since', later, '--timeout', '1s'], env);
+    expect(held.code).toBe(124);
+    expect((await human('/memos', { text: 'Also check retries' })).status).toBe(201);
+    const memo = await runScript('verigraph-cli.mjs', ['wait-turn', '--watch', 'payments/inc-7', '--since', later, '--timeout', '10s'], env);
+    expect(memo.code).toBe(0);
+    expect(JSON.parse(memo.stdout)).toMatchObject({ kind: 'memo', memoId: expect.any(String) });
+
     const missing = await runScript('verigraph-cli.mjs', ['wait-turn', '--watch', 'payments/nope', '--timeout', '10s'], env);
     expect(missing.code).toBe(1);
     expect(missing.stderr).toContain('payments/nope');
@@ -672,6 +684,24 @@ describe('stale nodes in scoped investigations', () => {
     expect(cleared.body.node).not.toHaveProperty('stale');
     expect((await request('GET', graph(''))).body).not.toHaveProperty('staleNodes');
     expect((await request('POST', workspacePaths.graphNodeClearStale('checkout', 'inc-1', 'H9'))).status).toBe(404);
+  });
+});
+
+describe('mentions across investigations', () => {
+  it('reports them over /mentions and as mentionedBy from verigraph_get_nodes', async () => {
+    const { request, mcpClient } = await setup();
+    await request('POST', workspacePaths.investigations('payments'), { title: 'Refunds', id: 'inc-1', createProjectIfMissing: true });
+    await request('POST', workspacePaths.investigations('payments'), { title: 'Follow-up', id: 'inc-2' });
+    await request('POST', workspacePaths.graph('payments', 'inc-1', '/hypotheses'), { id: 'H1', title: 'PSP rejects the refund' });
+    await request('POST', workspacePaths.graph('payments', 'inc-2', '/symptoms'), { id: 'S1', title: 'Picks up payments/inc-1 の H1' });
+
+    const mentions = await request('GET', workspacePaths.mentions('payments', 'inc-1'));
+    expect(mentions.body).toEqual({ mentionedBy: [{ from: 'payments/inc-2/S1', to: 'payments/inc-1', toNodeId: 'H1' }], mentions: [] });
+
+    const client = mcpClient();
+    await client.initialize('agent');
+    const nodes = await client.call('verigraph_get_nodes', { ids: ['H1'], projectId: 'payments', investigationId: 'inc-1' });
+    expect(nodes.structuredContent.mentionedBy).toEqual({ H1: ['payments/inc-2/S1'] });
   });
 });
 

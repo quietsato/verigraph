@@ -749,3 +749,35 @@
   vertical-align: -1px;
   color: var(--text-2);
 }
+
+/* Related investigations in the overview: one row per investigation, which way the mentions go on the right. */
+.related-investigations {
+  padding: 20px 22px 22px;
+  border-bottom: 1px solid var(--line);
+}
+
+.related-investigation-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.related-investigation {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.related-investigation-dir {
+  flex-shrink: 0;
+  padding: 0 6px;
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius);
+  color: var(--text-2);
+  font-size: 0.71875rem;
+}

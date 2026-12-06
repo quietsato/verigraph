@@ -27,9 +27,19 @@ import type {
   NodeStaleInfo,
   Severity,
 } from '../src/domain/types.ts';
-import { HUMAN_RESPONSE_OUTCOMES, formatWaitTarget, isPendingMemo, type WaitTarget } from '../src/domain/types.ts';
+import {
+  CONCLUSION_POLARITIES,
+  EDGE_RELATIONS,
+  HUMAN_RESPONSE_OUTCOMES,
+  HYPOTHESIS_STATUSES,
+  NEXT_ACTION_STATUSES,
+  SEVERITIES,
+  countDrafts, formatWaitTarget, isPendingMemo, type WaitTarget } from '../src/domain/types.ts';
+import type { CrossMention } from '../src/domain/crossMentions.ts';
 import { isHumanActor, type ActorMeta, type SessionPresence } from '../src/domain/workspace.ts';
 import { WorkspaceError } from './workspaceRegistry.ts';
+import { AssetError } from './assetStore.ts';
+import { HttpError } from './http.ts';
 
 /**
  * Domain-only operations exposed to external investigation agents through
@@ -139,11 +149,6 @@ export function toJsonSchema(schema: InputSchema): Record<string, unknown> {
 
 // ── Shared schema fragments ──────────────────────────────────────────────
 
-const STATUSES = ['pending', 'investigating', 'validated', 'invalidated', 'inconclusive'] as const;
-const NEXT_ACTION_STATUSES = ['pending', 'in_progress', 'finished', 'obsolete'] as const;
-const SEVERITIES = ['low', 'medium', 'high', 'critical'] as const;
-const CONCLUSION_POLARITIES = ['positive', 'negative'] as const;
-const RELATIONS = ['suggests', 'derives', 'supports', 'refutes', 'concludes', 'proposes'] as const;
 const GRAPH_VIEWS = ['outline', 'full'] as const;
 
 const notBlank = (value: string) => value.trim().length > 0;
@@ -169,7 +174,7 @@ const FIELDS = {
   doneWhen: str('When the objective is met (Markdown).'),
   constraints: z.array(str('Constraint.', 1)).describe('Conditions every proposal must keep.'),
   polarity: z.enum(CONCLUSION_POLARITIES).describe("Tone: 'positive' (default) or 'negative' (rose/red)."),
-  status: z.enum(STATUSES).describe('pending -> investigating -> validated|invalidated|inconclusive.'),
+  status: z.enum(HYPOTHESIS_STATUSES).describe('pending -> investigating -> validated|invalidated|inconclusive.'),
   nextActionStatus: z.enum(NEXT_ACTION_STATUSES).describe('pending (default) -> in_progress -> finished|obsolete.'),
   risk: z.boolean().describe('Flag as adverse risk (red if validated).'),
   expectedVersion: z.int().min(0).describe('Expected version.'),
@@ -363,6 +368,27 @@ export function buildHumanInstructionsReport(
   return { humanInstructions: { objectives, archivedMemos }, humanInstructionsGuidance: HUMAN_INSTRUCTIONS_GUIDANCE };
 }
 
+// ── Drafts ───────────────────────────────────────────────────────────────
+
+/**
+ * The graph as agents see it: requests and memos the user has not sent yet
+ * are left out, so nothing reaches an agent before the user sends it.
+ */
+export function withoutDrafts(graph: HypothesisGraph): HypothesisGraph {
+  if (countDrafts(graph) === 0) return graph;
+  const nodes: Record<string, GraphNode> = {};
+  for (const [id, node] of Object.entries(graph.nodes)) {
+    if (!node.awaitingAgent?.draft) {
+      nodes[id] = node;
+      continue;
+    }
+    const { awaitingAgent: _draft, ...rest } = node;
+    nodes[id] = rest as GraphNode;
+  }
+  const memos = Object.fromEntries(Object.entries(graph.memos ?? {}).filter(([, memo]) => !memo.draft));
+  return { ...graph, nodes, memos };
+}
+
 // ── Outline & edge views ─────────────────────────────────────────────────
 
 export interface OutlineNode {
@@ -449,6 +475,8 @@ export interface GraphContext {
   recordActivity?: () => void;
   /** Throws when `nodeId` may not wait on `target` (missing, settled, itself, a loop). Waits are refused without it. */
   assertWaitable?: (nodeId: string, target: WaitTarget) => void;
+  /** Mentions of this investigation in other investigations' nodes; get_nodes reports none without it. */
+  mentionedBy?: () => readonly CrossMention[];
 }
 
 export interface GraphOperation {
@@ -498,7 +526,7 @@ export const GRAPH_OPERATIONS = [
     }),
     write: false,
     run: ({ store }, input) => {
-      const graph = store.getGraph();
+      const graph = withoutDrafts(store.getGraph());
       const stale = buildStaleReport(graph);
       const awaiting = buildAwaitingHumanReport(graph);
       const awaitingAgent = buildAwaitingAgentReport(graph);
@@ -534,7 +562,7 @@ export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_get_nodes',
     description:
-      'Get full node fields and incident edges for given ids. Pass all needed ids together in one call. Returns { version, nodes, edges, archivedMemos?, missingIds? }.',
+      'Get full node fields and incident edges for given ids. Pass all needed ids together in one call. Returns { version, nodes, edges, archivedMemos?, mentionedBy?, missingIds? }; mentionedBy maps a node id to the project/investigation/nodeId of nodes in other investigations that mention it.',
     inputSchema: objectSchema(
       {
         ids: z.array(str('Node id.', 1)).min(1).describe('Node ids to read together.'),
@@ -542,8 +570,8 @@ export const GRAPH_OPERATIONS = [
       ['ids'],
     ),
     write: false,
-    run: ({ store }, input) => {
-      const graph = store.getGraph();
+    run: ({ store, mentionedBy: listMentions }, input) => {
+      const graph = withoutDrafts(store.getGraph());
       const seen = new Set<string>();
       const nodes: GraphNode[] = [];
       const missingIds: string[] = [];
@@ -565,11 +593,16 @@ export const GRAPH_OPERATIONS = [
       const archivedMemos = Object.values(graph.memos ?? {})
         .filter((m) => m.resolution?.nodeIds.some((id) => foundIds.has(id)))
         .sort(compareById);
+      const mentionedBy: Record<string, string[]> = {};
+      for (const m of listMentions?.() ?? []) {
+        if (m.toNodeId && foundIds.has(m.toNodeId)) (mentionedBy[m.toNodeId] ??= []).push(m.from);
+      }
       return {
         version: store.version,
         nodes,
         edges,
         ...(archivedMemos.length > 0 ? { archivedMemos } : {}),
+        ...(Object.keys(mentionedBy).length > 0 ? { mentionedBy } : {}),
         ...(missingIds.length > 0 ? { missingIds } : {}),
       };
     },
@@ -803,7 +836,7 @@ export const GRAPH_OPERATIONS = [
       {
         source: str('Upstream node id.', 1),
         target: str('Downstream node id.', 1),
-        relation: z.enum(RELATIONS).describe('Relation for endpoint kinds.'),
+        relation: z.enum(EDGE_RELATIONS).describe('Relation for endpoint kinds.'),
         label: str('Edge label.'),
         id: str('Edge id (default "<source>-<relation>-<target>").', 1),
         expectedVersion: FIELDS.expectedVersion,
@@ -914,15 +947,20 @@ export const GRAPH_OPERATIONS = [
   {
     // The human's side: the UI asks an agent to act on a node. Never offered to agents.
     name: 'verigraph_request_agent',
-    description: 'Ask an agent to act on a node. Replaces any earlier request. Returns { node, version }.',
+    description: 'Ask an agent to act on a node. Replaces any earlier request. With draft, it waits for verigraph_send_drafts. Returns { node, version }.',
     inputSchema: objectSchema(
-      { id: str('Node id.', 1), ask: str('What the agent should do (Markdown).', 1), expectedVersion: FIELDS.expectedVersion },
+      {
+        id: str('Node id.', 1),
+        ask: str('What the agent should do (Markdown).', 1),
+        draft: z.boolean().describe('Keep it from agents until the drafts are sent.'),
+        expectedVersion: FIELDS.expectedVersion,
+      },
       ['id', 'ask'],
     ),
     write: true,
     mcp: false,
     run: (ctx, input) => ({
-      node: agentOf(ctx).requestAgent(input.id as string, input.ask as string, versionGuard(input)),
+      node: agentOf(ctx).requestAgent(input.id as string, input.ask as string, versionGuard(input), input.draft === true),
       version: ctx.store.version,
     }),
   },
@@ -931,10 +969,33 @@ export const GRAPH_OPERATIONS = [
     description: "Clear a human's awaitingAgent request once you have acted on it. Returns { node, version }.",
     inputSchema: objectSchema({ id: str('Node id.', 1), expectedVersion: FIELDS.expectedVersion }, ['id']),
     write: true,
+    run: (ctx, input) => {
+      // A draft is the user's until they send it; agents cannot see it, so they cannot clear it either.
+      const node = ctx.store.getNode(input.id as string);
+      if (node?.awaitingAgent?.draft) return { node: withoutDrafts(ctx.store.getGraph()).nodes[node.id], version: ctx.store.version };
+      return { node: agentOf(ctx).resolveAgent(input.id as string, versionGuard(input)), version: ctx.store.version };
+    },
+  },
+  {
+    // The human's side: takes back a request, sent or still a draft. Never offered to agents.
+    name: 'verigraph_withdraw_request',
+    description: 'Withdraw the request on a node. Returns { node, version }.',
+    inputSchema: objectSchema({ id: str('Node id.', 1), expectedVersion: FIELDS.expectedVersion }, ['id']),
+    write: true,
+    mcp: false,
     run: (ctx, input) => ({
       node: agentOf(ctx).resolveAgent(input.id as string, versionGuard(input)),
       version: ctx.store.version,
     }),
+  },
+  {
+    // The human's side: sends every draft request and memo at once. Never offered to agents.
+    name: 'verigraph_send_drafts',
+    description: 'Send every draft request and memo to the agents. Returns { sent, version }.',
+    inputSchema: objectSchema({ expectedVersion: FIELDS.expectedVersion }),
+    write: true,
+    mcp: false,
+    run: (ctx, input) => ({ sent: agentOf(ctx).sendDrafts(versionGuard(input)), version: ctx.store.version }),
   },
   {
     name: 'verigraph_wait_on',
@@ -972,12 +1033,19 @@ export const GRAPH_OPERATIONS = [
   {
     // The human's side: the UI drops a memo in the inbox. Never offered to agents.
     name: 'verigraph_add_memo',
-    description: 'Add a memo for an agent to turn into nodes. Returns { memo, version }.',
-    inputSchema: objectSchema({ text: str('The memo (Markdown).', 1), expectedVersion: FIELDS.expectedVersion }, ['text']),
+    description: 'Add a memo for an agent to turn into nodes. With draft, it waits for verigraph_send_drafts. Returns { memo, version }.',
+    inputSchema: objectSchema(
+      {
+        text: str('The memo (Markdown).', 1),
+        draft: z.boolean().describe('Keep it from agents until the drafts are sent.'),
+        expectedVersion: FIELDS.expectedVersion,
+      },
+      ['text'],
+    ),
     write: true,
     mcp: false,
     run: (ctx, input) => ({
-      memo: agentOf(ctx).addMemo(input.text as string, versionGuard(input)),
+      memo: agentOf(ctx).addMemo(input.text as string, versionGuard(input), input.draft === true),
       version: ctx.store.version,
     }),
   },
@@ -1007,7 +1075,11 @@ export const GRAPH_OPERATIONS = [
       ['id', 'nodeIds'],
     ),
     write: true,
-    precheck: (_ctx, input) => {
+    precheck: (ctx, input) => {
+      // Agents do not see drafts, so a draft memo is as good as missing to them.
+      if (ctx.store.getGraph().memos?.[input.id as string]?.draft) {
+        throw new DagValidationError('MEMO_NOT_FOUND', `Memo ${String(input.id)} does not exist`, { value: input.id });
+      }
       const note = typeof input.note === 'string' ? input.note.trim() : '';
       if ((input.nodeIds as string[]).length === 0 && note.length === 0) {
         throw new InvalidRequestError('input.note is required when nodeIds is empty: say why the memo needs no node');
@@ -1103,4 +1175,13 @@ export function describeGraphError(error: unknown): { status: number; body: Grap
     return { status: WORKSPACE_ERROR_STATUS[error.code], body: { error: { code: error.code, message: error.message } } };
   }
   return null;
+}
+
+/** The response for an error a REST handler lets through: the graph's own, or one of reading the request. Null means a bug, answered with 500. */
+export function describeRequestError(error: unknown): { status: number; body: GraphErrorBody } | null {
+  const fail = (status: number, code: string, message: string) => ({ status, body: { error: { code, message } } });
+  if (error instanceof AssetError) return fail(error.status, error.code, error.message);
+  if (error instanceof URIError) return fail(400, 'INVALID_REQUEST', 'Malformed path');
+  if (error instanceof HttpError) return fail(error.status, error.status === 413 ? 'PAYLOAD_TOO_LARGE' : 'INVALID_REQUEST', error.message);
+  return describeGraphError(error);
 }

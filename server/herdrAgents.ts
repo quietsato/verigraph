@@ -1,5 +1,6 @@
-import { execFile } from 'node:child_process';
+import { runCommand } from './runCommand.ts';
 import { HERDR_AGENT_STATUSES, type HerdrAgent, type HerdrAgentStatus, type HerdrTarget } from '../src/domain/workspace.ts';
+import { errorMessage } from './errorMessage.ts';
 
 /**
  * Reads the agents running in herdr panes (https://herdr.dev) so the sidebar
@@ -35,17 +36,14 @@ export interface HerdrWatcherOptions {
 const DEFAULT_INTERVAL_MS = 3000;
 const TIMEOUT_MS = 5000;
 
-export const runHerdr: RunHerdr = (args, timeoutMs = TIMEOUT_MS) =>
-  new Promise((resolve, reject) => {
-    execFile('herdr', args, { timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024 }, (error, stdout, stderr) =>
-      // ENOENT stays on the error: it means herdr is not installed.
-      error ? reject(Object.assign(new Error(stderr.trim() || error.message), { code: error.code })) : resolve(stdout),
-    );
-  });
+export const runHerdr: RunHerdr = (args, timeoutMs = TIMEOUT_MS) => runCommand('herdr', args, { timeoutMs, maxBuffer: 4 * 1024 * 1024 });
+
+/** A `HerdrTarget` id: `session:<name>` or `machine:<name>`. */
+export const HERDR_TARGET = /^(session|machine):(.+)$/;
 
 /** The global option that points a herdr command at `target`, a `HerdrTarget` id. */
 export function targetArgs(target: string): string[] {
-  const [, kind, name] = /^(session|machine):(.+)$/.exec(target) ?? [];
+  const [, kind, name] = HERDR_TARGET.exec(target) ?? [];
   if (!kind || !name) throw new Error(`Not a herdr target: ${target}`);
   return [`--${kind}`, name];
 }
@@ -87,9 +85,11 @@ export function parseAgentList(stdout: string, target: string): Map<string, Herd
     if (!sessionId || !paneId) continue;
     const name = text(entry.name);
     const title = text(entry.terminal_title_stripped);
+    const workspaceId = text(entry.workspace_id);
     agents.set(sessionId, {
       target,
       paneId,
+      ...(workspaceId ? { workspaceId } : {}),
       status: isStatus(entry.agent_status) ? entry.agent_status : 'unknown',
       ...(name ? { name } : {}),
       ...(title ? { title } : {}),
@@ -125,7 +125,7 @@ export function createHerdrWatcher({ onAgents, watched, intervalMs = DEFAULT_INT
           return;
         }
         // Usually that herdr server is not running: its agents drop out, the others stay.
-        const message = error instanceof Error ? error.message : String(error);
+        const message = errorMessage(error);
         if (message !== lastErrors.get(target)) log(`herdr agent list on ${target} failed: ${message}`);
         lastErrors.set(target, message);
       }

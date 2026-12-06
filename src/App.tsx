@@ -25,12 +25,16 @@ import {
 } from './graph/followLatest.ts';
 import { HeaderUsage } from './components/HeaderUsage.tsx';
 import { HeaderInbox } from './components/HeaderInbox.tsx';
+import { DraftTray } from './components/DraftTray.tsx';
 import { SearchDialog } from './components/SearchDialog.tsx';
 import { IconButton } from './components/IconButton.tsx';
 import { DagCanvas, type FocusRequest } from './components/DagCanvas.tsx';
 import { FilterBar } from './components/FilterBar.tsx';
 import { GithubLinkStatusProvider } from './components/GithubLinkStatus.tsx';
 import { InspectorPanel, type SidePanelTab } from './components/InspectorPanel.tsx';
+import { CanvasAsks } from './components/CanvasAsks.tsx';
+import { listAwaitingHumanNodes } from './graph/inspectorSelectors.ts';
+import { isArchived } from './domain/workspace.ts';
 import { usePresets } from './sse/usePresets.ts';
 import { NodeRefProvider } from './components/NodeRefContext.tsx';
 import { CodeHighlightContext } from './components/MarkdownSummary.tsx';
@@ -38,10 +42,13 @@ import { PlaybackDock } from './components/PlaybackDock.tsx';
 import { SessionPresence } from './components/SessionPresence.tsx';
 import { SettingsModal } from './components/SettingsModal.tsx';
 import { SourceControl } from './components/StreamBar.tsx';
+import { NetworkBanner } from './components/TrustedNetworks.tsx';
 import { StreamEmptyState } from './components/StreamEmptyState.tsx';
 import { WorkspaceBreadcrumb } from './components/WorkspaceBreadcrumb.tsx';
 import { StopStateIcon } from './components/HerdrAgentBadge.tsx';
-import { PokeButton, WorkspaceSidebar, WORKSPACE_SIDEBAR_ID, focusCurrentInvestigation } from './components/WorkspaceSidebar.tsx';
+import { WorkspaceSidebar, WORKSPACE_SIDEBAR_ID, focusCurrentInvestigation } from './components/WorkspaceSidebar.tsx';
+import { AwaitingCount } from './components/WaitPill.tsx';
+import { PokeButton } from './components/InvestigationRow.tsx';
 import { localizeEdge, localizeGraph, localizeNode, localizedSearchText } from './i18n/demoContent.ts';
 import { LanguageToggle, useI18n } from './i18n/I18nContext.tsx';
 import { useGraphStream, type StreamTarget } from './sse/useGraphStream.ts';
@@ -56,6 +63,7 @@ import { PipHud } from './pip/PipHud.tsx';
 import { ToastHost } from './components/CopyIdsMenu.tsx';
 import { usePipWindow } from './pip/usePipWindow.ts';
 import { usePopoutWindow } from './pip/usePopoutWindow.ts';
+import { useCrossMentions } from './components/useCrossMentions.ts';
 import {
   applyFontFamily,
   applyFontScale,
@@ -103,6 +111,9 @@ function Workbench() {
     [targetProjectId, targetInvestigationId, hasScenario],
   );
   const targetKey = streamTarget ? `${streamTarget.projectId}/${streamTarget.investigationId}` : null;
+  // A mention may be written in any investigation, so any graph's change refetches them.
+  const graphRevision = (workspaces.snapshot?.projects ?? []).flatMap((p) => p.investigations.map((i) => i.graphVersion)).join(',');
+  const crossMentions = useCrossMentions(targetProjectId, targetInvestigationId, graphRevision);
   const [slowMode, setSlowModeState] = useState<boolean>(() => loadSlowMode());
   const setSlowMode = useCallback((next: boolean) => {
     setSlowModeState(next);
@@ -136,6 +147,7 @@ function Workbench() {
     resolveAgent,
     addMemo,
     withdrawMemo,
+    sendDrafts,
   } = useGraphStream(streamTarget, slowMode, slowModeStepMs);
   const requests = useRequestHistory(streamTarget, stream.lastSeq);
 
@@ -501,6 +513,7 @@ function Workbench() {
 
   return (
     <div className="app">
+      <div className="app-top">
       <header className="app-header">
         <div className="header-lead">
           <div className="brand" title={t.header.brandSub}>
@@ -528,6 +541,13 @@ function Workbench() {
         </div>
 
         <SearchDialog onOpen={openSearchHit} />
+        <DraftTray
+          graph={graph}
+          onSend={sendDrafts}
+          onDiscardRequest={resolveAgent}
+          onDiscardMemo={withdrawMemo}
+          onSelectNode={selectNode}
+        />
         <HeaderInbox workspaces={workspaces} />
         <SourceControl
           connection={connection}
@@ -574,6 +594,8 @@ function Workbench() {
           </IconButton>
         )}
       </header>
+      <NetworkBanner />
+      </div>
 
       <CodeHighlightContext value={codeHighlight}>
       <NodeRefProvider
@@ -633,6 +655,11 @@ function Workbench() {
               onFilterChange={setFilter}
               onReset={() => setFilter(createDefaultFilter())}
             />
+            <CanvasAsks
+              archived={!!investigation && isArchived(workspaces.project ?? {}, investigation)}
+              nodes={listAwaitingHumanNodes(displayGraph)}
+              onRespond={respondHuman}
+            />
             {showEmptyState && (
               <StreamEmptyState
                 ready={ready}
@@ -680,6 +707,7 @@ function Workbench() {
               floatRect={panels.floatRect}
               onFloatRectChange={panels.setFloatRect}
               requests={requests}
+              crossMentions={crossMentions}
               overviewSplitOpen={panels.overviewSplitOpen}
               onOverviewSplitOpenChange={panels.setOverviewSplitOpen}
               overviewSplit={panels.overviewSplit}
@@ -758,11 +786,7 @@ function Workbench() {
           >
             <LayoutList aria-hidden />
             {t.layout.compactOverview}
-            {awaitingHumanCount > 0 && (
-              <span className="ws-awaiting-pill" aria-label={t.awaitingHuman.count(awaitingHumanCount)}>
-                {awaitingHumanCount}
-              </span>
-            )}
+            <AwaitingCount count={awaitingHumanCount} />
           </button>
           <button
             type="button"

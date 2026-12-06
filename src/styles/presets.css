@@ -535,14 +535,14 @@
 }
 
 .btn.presets-danger {
-  color: #fff;
+  color: var(--sig-rose-ink);
   background: var(--sig-rose);
   border-color: transparent;
   font-weight: 600;
 }
 
 .btn.presets-danger:hover:not(:disabled) {
-  color: #fff;
+  color: var(--sig-rose-ink);
   background: color-mix(in srgb, var(--sig-rose) 85%, black);
 }
 

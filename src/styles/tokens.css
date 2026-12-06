@@ -45,6 +45,8 @@
   --sig-human: #fb923c;
   --sig-human-text: #fdba74;
   --sig-human-ink: #1c0d02;
+  /* Text on a solid rose fill: the danger button and the error toast. */
+  --sig-rose-ink: #1c0d02;
 
   /* Links */
   --link: #7cc8fb;

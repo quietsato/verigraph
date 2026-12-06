@@ -148,7 +148,7 @@ describe('/api/graph REST API', () => {
     }
   });
 
-  it('returns structured 400s for invalid requests and domain errors', async () => {
+  it('returns structured 400s for invalid requests and domain errors, and 404s for what the path names', async () => {
     const { api, baseUrl } = await setup();
     const badJson = await api<{ error: { code: string } }>('POST', '/symptoms', '{nope');
     expect(badJson).toMatchObject({ status: 400, body: { error: { code: 'INVALID_REQUEST' } } });
@@ -161,7 +161,9 @@ describe('/api/graph REST API', () => {
     expect(unknownField.body.error.code).toBe('INVALID_REQUEST');
 
     const notFound = await api<{ error: { code: string; details: unknown } }>('PATCH', '/hypotheses/H9/status', { status: 'validated' });
-    expect(notFound).toMatchObject({ status: 400, body: { error: { code: 'NODE_NOT_FOUND', details: { nodeId: 'H9' } } } });
+    expect(notFound).toMatchObject({ status: 404, body: { error: { code: 'NODE_NOT_FOUND', details: { nodeId: 'H9' } } } });
+    expect(await api('PATCH', '/nodes/H9', { title: 'x' })).toMatchObject({ status: 404, body: { error: { code: 'NODE_NOT_FOUND' } } });
+    expect(await api('DELETE', '/edges/nope')).toMatchObject({ status: 404, body: { error: { code: 'EDGE_NOT_FOUND' } } });
 
     const wrongMethod = await fetch(`${baseUrl}/api/graph/symptoms`);
     expect(wrongMethod.status).toBe(405);
@@ -1159,6 +1161,45 @@ describe('stale propagation over REST, MCP and CLI', () => {
     expect(out.stderr).toBe('');
     expect(out.code).toBe(0);
     expect((await callTool('verigraph_get_graph')).structuredContent).not.toHaveProperty('memos');
+  });
+
+  it('keeps draft requests and memos from agents until the user sends them all at once', async () => {
+    const { api, callTool, rpc, baseUrl } = await setup();
+    await seedChain(api);
+    const { tools } = (await rpc('tools/list')).result as { tools: Array<{ name: string }> };
+    expect(tools.map((t) => t.name)).not.toContain('verigraph_send_drafts');
+    expect(tools.map((t) => t.name)).not.toContain('verigraph_withdraw_request');
+
+    const human = (path: string, body: unknown = {}) =>
+      fetch(`${baseUrl}/api/graph${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Verigraph-Human': '1' },
+        body: JSON.stringify(body),
+      }).then(async (res) => ({ status: res.status, body: (await res.json()) as any }));
+
+    expect((await human('/nodes/H1/request-agent', { ask: 'Recheck the pool', draft: true })).status).toBe(200);
+    expect((await human('/nodes/H2/request-agent', { ask: 'Drop this one', draft: true })).status).toBe(200);
+    const memo = (await human('/memos', { text: 'Look at the deploy too', draft: true })).body.memo;
+    expect(memo.draft).toBe(true);
+
+    // Agents see none of it, and cannot clear or resolve what they cannot see.
+    const before = (await callTool('verigraph_get_graph')).structuredContent;
+    expect(before).not.toHaveProperty('awaitingAgentNodes');
+    expect(before).not.toHaveProperty('memos');
+    expect((await callTool('verigraph_get_nodes', { ids: ['H1'] })).structuredContent.nodes[0]).not.toHaveProperty('awaitingAgent');
+    expect((await callTool('verigraph_resolve_agent', { id: 'H1' })).isError).toBeUndefined();
+    expect((await callTool('verigraph_resolve_memo', { id: memo.id, nodeIds: ['H1'], note: 'x' })).isError).toBe(true);
+
+    // The user discards one draft and sends the rest together.
+    expect((await human('/nodes/H2/withdraw-request')).status).toBe(200);
+    const sent = await human('/drafts/send');
+    expect(sent.body.sent).toBe(2);
+    expect((await human('/drafts/send')).body.sent).toBe(0);
+
+    const after = (await callTool('verigraph_get_graph')).structuredContent;
+    expect(after.awaitingAgentNodes).toEqual([expect.objectContaining({ id: 'H1', ask: 'Recheck the pool' })]);
+    expect(after.memos).toEqual([expect.objectContaining({ id: memo.id })]);
+    expect(after.memos[0]).not.toHaveProperty('draft');
   });
 
   it('carries a human answer back to the agent until the agent clears it', async () => {

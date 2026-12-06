@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useId, useRef, useState } from 'react';
 import { ChevronDown, EyeOff, RotateCcw, Search, SlidersHorizontal, Users, X } from 'lucide-react';
 import {
   HYPOTHESIS_STATUSES,
@@ -19,7 +19,7 @@ import {
 } from '../graph/filter.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { KIND_META } from './presentation.ts';
-import { isImeKey } from './keys.ts';
+import { useDismiss } from './keys.ts';
 
 interface FilterBarProps {
   filter: GraphFilter;
@@ -196,24 +196,7 @@ function FilterPopover({ id, filter, stats, sessions, filtered, onFilterChange, 
   const { t } = useI18n();
   const ref = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      // Ignore Escape that cancels an IME conversion, e.g. in the search box.
-      if (e.key === 'Escape' && !isImeKey(e)) onClose();
-    };
-    const onPointerDown = (e: PointerEvent) => {
-      const target = e.target;
-      if (!(target instanceof Element)) return;
-      if (ref.current?.contains(target) || target.closest(`.${FILTER_TOGGLE_CLASS}`)) return;
-      onClose();
-    };
-    document.addEventListener('keydown', onKey);
-    document.addEventListener('pointerdown', onPointerDown, true);
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.removeEventListener('pointerdown', onPointerDown, true);
-    };
-  }, [onClose]);
+  useDismiss(ref, onClose, { ignore: `.${FILTER_TOGGLE_CLASS}` });
 
   const selectKind = (kind: NodeKind, e: ClickModifiers) =>
     onFilterChange({ ...filter, kinds: selectFilterOption(filter.kinds, kind, additive(e)) });

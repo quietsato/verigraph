@@ -1,18 +1,22 @@
 import { z } from 'zod';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { existsSync } from 'node:fs';
 import type { ScenarioController } from '../src/agent/scenarioRunner.ts';
-import type { ActorMeta, HerdrSettings, HerdrTarget, WorkspaceSnapshot } from '../src/domain/workspace.ts';
+import { INVESTIGATION_STATUSES, RESUME_SESSION_ID_PATTERN, type ActorMeta, type HerdrAgent, type HerdrSettings, type HerdrTarget, type WorkspaceSnapshot } from '../src/domain/workspace.ts';
 import { PRESETS_GUIDANCE } from '../src/domain/presets.ts';
 import {
-  AGENT_VIEW_PASSWORD_HEADER,
-  decodeAgentViewPassword,
+  AGENT_LOGIN_API_PATH,
+  AGENT_LOGIN_COOKIE,
   API_PATHS,
   DEFAULT_PLAYBACK_INTERVAL_MS,
   GITHUB_LINK_STATUS_PATH,
   MAX_GITHUB_LINKS_PER_REQUEST,
   HERDR_API_PATH,
+  NETWORK_API_PATH,
   USAGE_API_PATH,
   type UsageInfo,
+  MODEL_JUDGE_API_PATH,
+  type ModelJudgeInfo,
   PRESETS_API_PATH,
   PRESET_SUGGESTIONS_API_PATH,
   PRESET_REVIEWS_API_PATH,
@@ -21,6 +25,8 @@ import {
   SERVER_INFO_PATH,
   WORKSPACE_API_PATHS,
   WORKSPACE_SSE_EVENT,
+  type CreateInvestigationRequest,
+  type CreateProjectRequest,
   type HerdrSettingsInfo,
   type LaunchAgentInfo,
   type LaunchAgentRequest,
@@ -32,6 +38,8 @@ import {
   type ServerInfo,
   type StartRequest,
   type StepResponse,
+  type UpdateInvestigationRequest,
+  type UpdateProjectRequest,
 } from '../src/sse/protocol.ts';
 import {
   ASSET_URL_PREFIX,
@@ -45,24 +53,26 @@ import {
   type AssetStore,
 } from './assetStore.ts';
 import { GRAPH_API_PREFIX, createGraphApi, isGraphApiPath } from './graphApi.ts';
-import { buildHumanInstructionsReport, describeGraphError, objectSchema, str, validateInput, type GraphContext } from './graphOperations.ts';
-import { readUsageLimits, setUsageEnabled, usageEnabled } from './usageLimits.ts';
-import { HttpError, isLocalOrigin, isLoopbackRequest, readActor, readBodyBuffer, readHeader, readJsonObject, readQuery, sendJson } from './http.ts';
+import { buildHumanInstructionsReport, describeRequestError, objectSchema, str, validateInput, type GraphContext } from './graphOperations.ts';
+import { createAgentUsageReader, readUsageLimits, setUsageEnabled, usageEnabled } from './usageLimits.ts';
+import type { TrustedNetworks } from './trustedNetworks.ts';
+import { HttpError, isLocalOrigin, isLoopbackRequest, readActor, readBodyBuffer, readCookie, readJsonObject, readQuery, sendJson } from './http.ts';
 import { isSearchMode, SEARCH_MAX_LIMIT, SEARCH_MODES } from '../src/graph/search.ts';
 import { CLAUDE_TOOL_USE_PATH, createClaudeToolUseHandler, createClaudeToolUses } from './clientResume.ts';
 import { MCP_PATH, createMcpHandler, sendMcpForbidden, type McpHandler } from './mcpHandler.ts';
 import type { EventLog } from './eventLog.ts';
-import type { AgentsListener, HerdrWatcher } from './herdrAgents.ts';
+import { HERDR_TARGET, type AgentsListener, type HerdrWatcher } from './herdrAgents.ts';
 import { createHerdrPoker, type HerdrPokerOptions } from './herdrPoke.ts';
 import { createHerdrStopper, type HerdrStopperOptions } from './herdrStop.ts';
 import { repositoryOf, type LaunchAgent } from './herdrLaunch.ts';
 import { LAUNCH_MODELS, type SuggestModel } from './modelRouter.ts';
-import { createAgentScreen, type AgentScreenOptions } from './herdrScreen.ts';
+import { createAgentScreen, LOGIN_TTL_MS, type AgentScreenOptions } from './herdrScreen.ts';
 import { createGithubLinkStatus, type GithubLinkStatusOptions } from './githubLinks.ts';
 import type { PresetExtractor } from './presetExtractor.ts';
 import type { WorkspacePersistence } from './persistence.ts';
 import { SSE_HEADERS, type SseBroker, type SseBrokerOptions } from './sseBroker.ts';
 import { WorkspaceRegistry, type InvestigationRuntime } from './workspaceRegistry.ts';
+import { errorMessage } from './errorMessage.ts';
 
 /**
  * Localhost runtime behind one endpoint: owns a `WorkspaceRegistry` (every
@@ -110,6 +120,8 @@ export interface ScenarioServerOptions {
   herdrTargets?: () => Promise<HerdrTarget[]>;
   /** Where Claude Code's status line writes usage limits; see `usageLimits.ts`. Absent: no `/api/usage`, so tests never touch `~/.claude`. */
   usageDir?: string;
+  /** Claude Code's session records (`~/.claude/projects`), for the tokens each agent used while the usage display is on. */
+  claudeProjectsDir?: string;
   /**
    * Lets the UI tell an idle herdr agent that an investigation waits on it,
    * on the herdr servers the user turned sending on for. Absent: no poke
@@ -129,6 +141,8 @@ export interface ScenarioServerOptions {
   herdrStop?: Omit<HerdrStopperOptions, 'registry'>;
   /** Suggests the model for the launch form's "auto" choice from the investigation's objectives. Absent: always Sonnet. */
   suggestModel?: SuggestModel;
+  /** TypeSafe's Jev, used instead of `suggestModel` while the settings choose it. Absent without an API key. */
+  jevSuggestModel?: SuggestModel;
   /**
    * Lets the UI read the assignee's terminal through herdr, behind a password.
    * Absent: the route answers 404 AGENT_SCREEN_DISABLED.
@@ -144,6 +158,12 @@ export interface ScenarioServerOptions {
    * default, so tests never run `claude`; then extraction requests get 404.
    */
   extractPresets?: (registry: WorkspaceRegistry) => PresetExtractor;
+  /**
+   * The networks other machines may connect on, for a server listening beyond loopback. Elsewhere
+   * the server answers them 403 NETWORK_NOT_TRUSTED, its UI included. Absent: no check, and
+   * `/api/network` answers 404.
+   */
+  trustedNetworks?: TrustedNetworks;
   /** Host names the server checks requests against, shown in the UI. Absent: not checked. */
   allowedHosts?: string[];
   /** The code the server runs, such as `git describe` output, shown in the UI. Absent: not shown. */
@@ -183,8 +203,6 @@ const clampInterval = (ms: number): number => Math.min(MAX_INTERVAL_MS, Math.max
 const readJsonBody = (req: IncomingMessage) => readJsonObject(req, MAX_BODY_BYTES);
 
 const keyOf = (runtime: InvestigationRuntime): string => `${runtime.meta.projectId}/${runtime.meta.id}`;
-
-const errorMessage = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 /** A demo-backed investigation; scenario endpoints reject anything else. */
 class NoScenarioError extends Error {
@@ -240,7 +258,7 @@ const PRESET_FIELDS = {
 const CREATE_PRESET_SCHEMA = objectSchema(PRESET_FIELDS, ['text']);
 const UPDATE_PRESET_SCHEMA = objectSchema(PRESET_FIELDS, [], { minProperties: 1 });
 const PRESET_PATH = new RegExp(`^${PRESETS_API_PATH}/([^/]+)$`);
-const HERDR_TARGET_IDS = z.array(z.string().regex(/^(session|machine):.+$/).max(300)).max(100);
+const HERDR_TARGET_IDS = z.array(z.string().regex(HERDR_TARGET).max(300)).max(100);
 const HERDR_SETTINGS_SCHEMA = objectSchema({ watch: HERDR_TARGET_IDS, send: HERDR_TARGET_IDS }, ['watch', 'send']);
 const SUGGESTION_PATH = new RegExp(`^${PRESET_SUGGESTIONS_API_PATH}/([^/]+)/(accept|reject)$`);
 const ACCEPT_SUGGESTION_SCHEMA = objectSchema(PRESET_FIELDS, []);
@@ -258,10 +276,11 @@ const EXTRACT_PROMPT_SCHEMA = objectSchema(
 
 const LAUNCH_AGENT_SCHEMA = objectSchema(
   {
-    target: z.string().regex(/^(session|machine):.+$/).max(300),
+    target: z.string().regex(HERDR_TARGET).max(300),
     cwd: z.string().regex(/^\/[^\n\r]*$/).max(1000).describe('Absolute path of the repository'),
     worktree: z.boolean().describe('Start in a new worktree herdr names; false starts in cwd'),
     model: z.enum(LAUNCH_MODELS).describe("claude's --model; absent keeps claude's default"),
+    resume: z.string().regex(RESUME_SESSION_ID_PATTERN).describe('Session id to resume in its own directory'),
   },
   ['target', 'cwd', 'worktree'],
 );
@@ -269,7 +288,7 @@ const LAUNCH_AGENT_SCHEMA = objectSchema(
 const UPDATE_INVESTIGATION_SCHEMA = objectSchema(
   {
     title: text('Investigation title'),
-    status: z.enum(['active', 'resolved', 'archived']),
+    status: z.enum(INVESTIGATION_STATUSES),
     assignee: z.string().min(1).max(200).nullable(),
   },
   [],
@@ -285,9 +304,11 @@ type WorkspaceRouteName =
   | 'investigation'
   | 'events'
   | 'history'
+  | 'mentions'
   | 'graph'
   | 'scenario'
   | 'poke'
+  | 'cleanUp'
   | 'launchAgent'
   | 'launchModel'
   | 'agentScreen'
@@ -301,9 +322,11 @@ const WORKSPACE_ROUTES: Array<{ name: WorkspaceRouteName; pattern: RegExp }> = [
   { name: 'investigation', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/?$`) },
   { name: 'events', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/events$`) },
   { name: 'history', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/history$`) },
+  { name: 'mentions', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/mentions$`) },
   { name: 'graph', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/graph(/.*)?$`) },
   { name: 'scenario', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/scenario/([^/]+)$`) },
   { name: 'poke', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/poke$`) },
+  { name: 'cleanUp', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/clean-up$`) },
   { name: 'launchAgent', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/launch-agent$`) },
   { name: 'launchModel', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/launch-agent/model$`) },
   { name: 'agentScreen', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/agent-screen$`) },
@@ -357,18 +380,6 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
 
   const pause = (runtime: InvestigationRuntime): void => stopTimer(keyOf(runtime));
 
-  /** Stops timers of investigations that no longer exist (or were replaced). */
-  const pruneTimers = (): void => {
-    for (const key of [...timers.keys()]) {
-      const [projectId, investigationId] = key.split('/') as [string, string];
-      if (!registry.getInvestigation(projectId, investigationId)?.scenarioController) stopTimer(key);
-    }
-    for (const key of [...intervals.keys()]) {
-      const [projectId, investigationId] = key.split('/') as [string, string];
-      if (!registry.getInvestigation(projectId, investigationId)) intervals.delete(key);
-    }
-  };
-
   const start = (runtime: InvestigationRuntime, request: StartRequest): void => {
     const controller = requireController(runtime);
     const key = keyOf(runtime);
@@ -379,11 +390,6 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     }
     if (timers.has(key)) return;
     const timer = setInterval(() => {
-      // The investigation may have been deleted (or replaced under the same id).
-      if (registry.getInvestigation(runtime.meta.projectId, runtime.meta.id) !== runtime) {
-        stopTimer(key);
-        return;
-      }
       try {
         controller.step();
       } catch (error) {
@@ -452,6 +458,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     recordActivity: () => registry.recordSessionActivity(runtime, actor),
     assertWaitable: (nodeId, target) =>
       registry.assertWaitable({ projectId: runtime.meta.projectId, investigationId: runtime.meta.id, nodeId }, target),
+    mentionedBy: () => registry.crossMentions(runtime.meta.projectId, runtime.meta.id).mentionedBy,
   });
 
   const defaultGraphApi = createGraphApi((req) => contextFor(registry.getDefaultInvestigation(), readActor(req)), log);
@@ -469,16 +476,38 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   const stopper = options.herdrStop ? createHerdrStopper({ ...options.herdrStop, registry }) : undefined;
   const agentScreen = options.agentScreen ? createAgentScreen(options.agentScreen) : undefined;
 
-  /** Answers 401 or 429 and returns false unless the request carries the agent view password. One limit counts wrong tries for every route. */
+  const loggedIn = (req: IncomingMessage): boolean => agentScreen!.verify(readCookie(req, AGENT_LOGIN_COOKIE));
+
+  /** Answers 401 and returns false unless this browser logged in with the agent view password. */
   const checkAgentViewPassword = (req: IncomingMessage, res: ServerResponse): boolean => {
-    const checked = agentScreen!.check(decodeAgentViewPassword(readHeader(req, AGENT_VIEW_PASSWORD_HEADER)));
-    if (checked.ok) return true;
-    if (checked.retryAfterSec !== undefined) {
-      sendApiError(res, 429, 'TOO_MANY_ATTEMPTS', 'Too many wrong passwords; try again later', { 'Retry-After': String(checked.retryAfterSec) });
-    } else {
-      sendApiError(res, 401, 'PASSWORD_REQUIRED', 'Wrong or missing agent view password');
-    }
+    if (loggedIn(req)) return true;
+    sendApiError(res, 401, 'PASSWORD_REQUIRED', 'Log in with the agent view password first');
     return false;
+  };
+
+  /**
+   * Trades the agent view password for a login cookie. Not Secure: the server is reached over plain http on the LAN.
+   * HttpOnly keeps it from scripts, SameSite=Strict from other sites' requests; isLocalOrigin already refuses those too.
+   */
+  const handleAgentLogin = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const method = req.method ?? 'GET';
+    if (method !== 'POST' && method !== 'DELETE') return methodNotAllowed(res, req, ['POST', 'DELETE']);
+    if (!agentScreen) return sendApiError(res, 404, 'AGENT_SCREEN_DISABLED', 'The server has no agent view password');
+    const cookie = (value: string, maxAgeSec: number) => `${AGENT_LOGIN_COOKIE}=${value}; Path=/api; Max-Age=${maxAgeSec}; HttpOnly; SameSite=Strict`;
+    if (method === 'DELETE') {
+      res.setHeader('Set-Cookie', cookie('', 0));
+      return sendJson(res, 200, {});
+    }
+    const body = await readJsonBody(req);
+    const checked = agentScreen.check(typeof body.password === 'string' ? body.password : undefined);
+    if (!checked.ok) {
+      if (checked.retryAfterSec !== undefined) {
+        return sendApiError(res, 429, 'TOO_MANY_ATTEMPTS', 'Too many wrong passwords; try again later', { 'Retry-After': String(checked.retryAfterSec) });
+      }
+      return sendApiError(res, 401, 'PASSWORD_REQUIRED', 'Wrong agent view password');
+    }
+    res.setHeader('Set-Cookie', cookie(agentScreen.issue(), LOGIN_TTL_MS / 1000));
+    sendJson(res, 200, {});
   };
 
   /** Another machine needs the agent view password to reach an agent: a phone on the LAN may, a stranger on it may not. */
@@ -491,10 +520,23 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     return checkAgentViewPassword(req, res);
   };
   const githubLinks = options.githubLinks ? createGithubLinkStatus({ log, ...options.githubLinks }) : undefined;
-  const autoPoke = poker !== undefined && (options.herdrPoke?.autoAfterMs !== undefined || options.herdrPoke?.nextStepAfterMs !== undefined);
+  const autoPoke =
+    poker !== undefined &&
+    (options.herdrPoke?.autoAfterMs !== undefined || options.herdrPoke?.nextStepAfterMs !== undefined || options.herdrPoke?.removeWorktree !== undefined);
+  const readAgentUsage = options.usageDir && options.claudeProjectsDir ? createAgentUsageReader(options.usageDir, options.claudeProjectsDir) : undefined;
+  // Only agents on this machine: the files of one on an SSH machine are there.
+  const withUsage = (agents: ReadonlyMap<string, HerdrAgent>): ReadonlyMap<string, HerdrAgent> => {
+    if (!readAgentUsage || !usageEnabled(options.usageDir!)) return agents;
+    return new Map(
+      [...agents].map(([id, agent]) => {
+        const usage = agent.target.startsWith('session:') ? readAgentUsage(id) : undefined;
+        return [id, usage ? { ...agent, usage } : agent];
+      }),
+    );
+  };
   const herdr = options.watchHerdr?.(
     (agents) => {
-      registry.setHerdrAgents(agents);
+      registry.setHerdrAgents(withUsage(agents));
       void poker?.auto();
     },
     () => registry.getHerdrSettings().watch,
@@ -545,7 +587,6 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     herdr?.start();
     if (!unsubscribeWorkspace) {
       unsubscribeWorkspace = registry.subscribeWorkspaceChanges((snapshot) => {
-        pruneTimers();
         broadcastWorkspace(snapshot);
       });
     }
@@ -562,12 +603,6 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
 
   // ── Workspace REST ────────────────────────────────────────────────────
 
-  const requireRuntime = (projectId: string, investigationId: string): InvestigationRuntime => {
-    // Throws WorkspaceError NOT_FOUND for a missing project or investigation.
-    registry.getInvestigationSummary(projectId, investigationId);
-    return registry.getInvestigation(projectId, investigationId)!;
-  };
-
   const methodNotAllowed = (res: ServerResponse, req: IncomingMessage, allowed: string[]): void =>
     sendApiError(res, 405, 'METHOD_NOT_ALLOWED', `Method ${req.method ?? '?'} not allowed`, { Allow: allowed.join(', ') });
 
@@ -579,185 +614,208 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     }
     const [, rawProject, rawInvestigation, rawRest] = hit.match!;
     const method = req.method ?? 'GET';
-    try {
-      const projectId = rawProject !== undefined ? decodeURIComponent(rawProject) : '';
-      const investigationId = rawInvestigation !== undefined ? decodeURIComponent(rawInvestigation) : '';
-      switch (hit.route.name) {
-        case 'projects': {
-          if (method === 'GET') return sendJson(res, 200, registry.listProjects());
-          if (method !== 'POST') return methodNotAllowed(res, req, ['GET', 'POST']);
-          const body = await readJsonBody(req);
-          validateInput(CREATE_PROJECT_SCHEMA, body, 'body');
-          const project = registry.createProject(body as { id?: string; name: string; description?: string });
-          return sendJson(res, 201, { project });
-        }
-        case 'project': {
-          if (method === 'GET') {
-            const investigations = registry.listInvestigations(projectId);
-            return sendJson(res, 200, { project: registry.getProject(projectId), investigations });
-          }
-          if (method === 'PATCH') {
-            const body = await readJsonBody(req);
-            validateInput(UPDATE_PROJECT_SCHEMA, body, 'body');
-            const project = registry.updateProject(projectId, body as { name?: string; description?: string; archived?: boolean });
-            return sendJson(res, 200, { project });
-          }
-          return methodNotAllowed(res, req, ['GET', 'PATCH']);
-        }
-        case 'investigations': {
-          if (method === 'GET') {
-            const investigations = registry.listInvestigations(projectId);
-            return sendJson(res, 200, { project: registry.getProject(projectId), investigations });
-          }
-          if (method !== 'POST') return methodNotAllowed(res, req, ['GET', 'POST']);
-          const body = await readJsonBody(req);
-          validateInput(CREATE_INVESTIGATION_SCHEMA, body, 'body');
-          const runtime = registry.createInvestigation(projectId, body as { title: string });
-          const investigation = registry.getInvestigationSummary(runtime.meta.projectId, runtime.meta.id);
-          return sendJson(res, 201, { investigation });
-        }
-        case 'investigation': {
-          if (method === 'GET') {
-            return sendJson(res, 200, { investigation: registry.getInvestigationSummary(projectId, investigationId) });
-          }
-          if (method === 'PATCH') {
-            const body = await readJsonBody(req);
-            validateInput(UPDATE_INVESTIGATION_SCHEMA, body, 'body');
-            registry.updateInvestigation(projectId, investigationId, body);
-            return sendJson(res, 200, { investigation: registry.getInvestigationSummary(projectId, investigationId) });
-          }
-          // Investigations are archived, never deleted.
-          return methodNotAllowed(res, req, ['GET', 'PATCH']);
-        }
-        case 'events': {
-          if (method !== 'GET') return methodNotAllowed(res, req, ['GET']);
-          requireRuntime(projectId, investigationId).broker.handleStreamRequest(req, res);
-          return;
-        }
-        case 'history': {
-          if (method !== 'GET') return methodNotAllowed(res, req, ['GET']);
-          return sendJson(res, 200, { events: registry.readHistory(projectId, investigationId) });
-        }
-        case 'graph': {
-          scopedTargets.set(req, requireRuntime(projectId, investigationId));
-          await scopedGraphApi(req, res, pathname, rawRest ?? '');
-          return;
-        }
-        case 'scenario': {
-          const action = decodeURIComponent(rawRest!) as ScenarioAction;
-          if (!Object.hasOwn(SCENARIO_ACTIONS, action)) {
-            return sendApiError(res, 404, 'NOT_FOUND', `Unknown scenario action: ${action}`);
-          }
-          if (method !== SCENARIO_ACTIONS[action]) return methodNotAllowed(res, req, [SCENARIO_ACTIONS[action]]);
-          return sendJson(res, 200, await runScenarioAction(requireRuntime(projectId, investigationId), action, req));
-        }
-        case 'poke': {
-          if (!poker) return sendApiError(res, 404, 'NOT_FOUND', 'Telling agents through herdr is not enabled');
-          // GET only checks, so a question is not saved as a memo when the agents cannot be told about it.
-          if (method !== 'POST' && method !== 'GET') return methodNotAllowed(res, req, ['GET', 'POST']);
-          if (!checkRemoteAgentAccess(req, res, 'tell agents')) return;
-          requireRuntime(projectId, investigationId);
-          if (method === 'GET') return sendJson(res, 200, { ok: true });
-          return sendJson(res, 200, await poker.poke(projectId, investigationId));
-        }
-        case 'launchAgent': {
-          const launch = options.launchAgent;
-          if (!launch) return sendApiError(res, 404, 'NOT_FOUND', 'Starting agents through herdr is not enabled');
-          if (method !== 'GET' && method !== 'POST') return methodNotAllowed(res, req, ['GET', 'POST']);
-          if (!checkRemoteAgentAccess(req, res, 'start agents')) return;
-          requireRuntime(projectId, investigationId);
-          const send = registry.getHerdrSettings().send;
-          if (method === 'GET') {
-            const targets = ((await options.herdrTargets?.()) ?? []).filter((target) => send.includes(target.id));
-            const recent = registry.recentCwd(projectId);
-            const cwd = registry.getLaunchDir(projectId) ?? (recent ? await repositoryOf(recent) : undefined);
-            const info: LaunchAgentInfo = { targets, ...(cwd ? { cwd } : {}) };
-            return sendJson(res, 200, info);
-          }
-          const body = await readJsonBody(req);
-          validateInput(LAUNCH_AGENT_SCHEMA, body, 'body');
-          const input = body as unknown as LaunchAgentRequest;
-          if (!send.includes(input.target)) {
-            return sendApiError(res, 403, 'FORBIDDEN', 'Sending is not turned on for that herdr server');
-          }
-          let launched;
-          try {
-            launched = await launch({ projectId, investigationId, ...input, takenNames: registry.herdrAgentNames(input.target) });
-          } catch (error) {
-            return sendApiError(res, 502, 'HERDR_LAUNCH_FAILED', errorMessage(error));
-          }
-          registry.setLaunchDir(projectId, input.cwd);
-          registry.assignLaunched(projectId, investigationId, launched.conversationId);
-          const response: LaunchAgentResponse = { name: launched.name, paneId: launched.paneId, blocked: launched.blocked };
-          return sendJson(res, 200, response);
-        }
-        case 'launchModel': {
-          if (!options.launchAgent) return sendApiError(res, 404, 'NOT_FOUND', 'Starting agents through herdr is not enabled');
-          if (method !== 'GET') return methodNotAllowed(res, req, ['GET']);
-          if (!checkRemoteAgentAccess(req, res, 'start agents')) return;
-          const runtime = requireRuntime(projectId, investigationId);
-          // The launched agent works toward the objectives, so they are what the judge reads.
-          const objectives = Object.values(runtime.store.getGraph().nodes).filter((node) => node.kind === 'objective');
-          const request = objectives.length
-            ? objectives.map((node) => [node.title, node.detail, node.kind === 'objective' ? node.doneWhen : undefined].filter(Boolean).join('\n')).join('\n\n')
-            : runtime.meta.title;
-          let suggestion: LaunchModelSuggestion;
-          try {
-            if (!options.suggestModel) throw new Error('No judge');
-            suggestion = await options.suggestModel(request, new URL(req.url ?? '/', 'http://localhost').searchParams.get('locale') === 'en' ? 'en' : 'ja');
-          } catch (error) {
-            log(`Model suggestion failed: ${errorMessage(error)}`);
-            suggestion = { model: 'sonnet', fallback: true };
-          }
-          return sendJson(res, 200, suggestion);
-        }
-        case 'agentStop': {
-          if (!stopper) return sendApiError(res, 404, 'NOT_FOUND', 'Stopping agents through herdr is not enabled');
-          if (method !== 'POST') return methodNotAllowed(res, req, ['POST']);
-          if (!checkRemoteAgentAccess(req, res, 'stop agents')) return;
-          requireRuntime(projectId, investigationId);
-          if (rawRest === 'stop') return sendJson(res, 200, await stopper.stop(projectId, investigationId));
-          if (rawRest === 'terminate') return sendJson(res, 200, await stopper.terminate(projectId, investigationId));
-          let restarted: boolean;
-          try {
-            ({ restarted } = await stopper.resume(projectId, investigationId));
-          } catch (error) {
-            return sendApiError(res, 502, 'HERDR_RESUME_FAILED', errorMessage(error));
-          }
-          // A restarted agent got the turn with its first prompt; one only interrupted is told once, as the poke button would.
-          const told = restarted || !poker ? { sent: [], skipped: [] } : await poker.poke(projectId, investigationId);
-          return sendJson(res, 200, { restarted, ...told });
-        }
-        case 'agentScreen': {
-          if (!agentScreen) {
-            return sendApiError(res, 404, 'AGENT_SCREEN_DISABLED', 'Start the server with VERIGRAPH_AGENT_VIEW_PASSWORD to read agent screens');
-          }
-          if (method !== 'GET') return methodNotAllowed(res, req, ['GET']);
-          // Before anything about the investigation, so a wrong password learns nothing.
-          if (!checkAgentViewPassword(req, res)) return;
-          // Only the assignee's pane: the client never names a pane, so this cannot read any other terminal.
-          const assignee = requireRuntime(projectId, investigationId).meta.assignee;
-          if (!assignee) return sendApiError(res, 404, 'NO_ASSIGNEE', 'The investigation has no assigned agent');
-          const agent = registry.herdrAgent(assignee.conversationId);
-          if (!agent) return sendApiError(res, 404, 'AGENT_NOT_RUNNING', 'The assigned agent is not running in herdr');
-          let text: string;
-          try {
-            text = await agentScreen.read(agent.target, agent.paneId);
-          } catch (error) {
-            return sendApiError(res, 502, 'HERDR_READ_FAILED', errorMessage(error));
-          }
-          return sendJson(res, 200, { paneId: agent.paneId, text, readAt: new Date().toISOString() });
-        }
+    const projectId = rawProject !== undefined ? decodeURIComponent(rawProject) : '';
+    const investigationId = rawInvestigation !== undefined ? decodeURIComponent(rawInvestigation) : '';
+    switch (hit.route.name) {
+      case 'projects': {
+        if (method === 'GET') return sendJson(res, 200, registry.listProjects());
+        if (method !== 'POST') return methodNotAllowed(res, req, ['GET', 'POST']);
+        const body = await readJsonBody(req);
+        validateInput(CREATE_PROJECT_SCHEMA, body, 'body');
+        const project = registry.createProject(body as unknown as CreateProjectRequest);
+        return sendJson(res, 201, { project });
       }
-    } catch (error) {
-      const mapped = describeGraphError(error);
-      if (mapped) return sendJson(res, mapped.status, mapped.body);
-      if (error instanceof NoScenarioError) return sendApiError(res, error.status, error.code, error.message);
-      if (error instanceof URIError) return sendApiError(res, 400, 'INVALID_REQUEST', `Malformed path: ${pathname}`);
-      if (error instanceof HttpError) {
-        return sendApiError(res, error.status, error.status === 413 ? 'PAYLOAD_TOO_LARGE' : 'INVALID_REQUEST', error.message);
+      case 'project': {
+        if (method === 'GET') {
+          const investigations = registry.listInvestigations(projectId);
+          return sendJson(res, 200, { project: registry.getProject(projectId), investigations });
+        }
+        if (method === 'PATCH') {
+          const body = await readJsonBody(req);
+          validateInput(UPDATE_PROJECT_SCHEMA, body, 'body');
+          const project = registry.updateProject(projectId, body as UpdateProjectRequest);
+          return sendJson(res, 200, { project });
+        }
+        return methodNotAllowed(res, req, ['GET', 'PATCH']);
       }
-      throw error;
+      case 'investigations': {
+        if (method === 'GET') {
+          const investigations = registry.listInvestigations(projectId);
+          return sendJson(res, 200, { project: registry.getProject(projectId), investigations });
+        }
+        if (method !== 'POST') return methodNotAllowed(res, req, ['GET', 'POST']);
+        const body = await readJsonBody(req);
+        validateInput(CREATE_INVESTIGATION_SCHEMA, body, 'body');
+        const runtime = registry.createInvestigation(projectId, body as unknown as CreateInvestigationRequest);
+        const investigation = registry.getInvestigationSummary(runtime.meta.projectId, runtime.meta.id);
+        return sendJson(res, 201, { investigation });
+      }
+      case 'investigation': {
+        if (method === 'GET') {
+          return sendJson(res, 200, { investigation: registry.getInvestigationSummary(projectId, investigationId) });
+        }
+        if (method === 'PATCH') {
+          const body = await readJsonBody(req);
+          validateInput(UPDATE_INVESTIGATION_SCHEMA, body, 'body');
+          registry.updateInvestigation(projectId, investigationId, body as UpdateInvestigationRequest);
+          return sendJson(res, 200, { investigation: registry.getInvestigationSummary(projectId, investigationId) });
+        }
+        // Investigations are archived, never deleted.
+        return methodNotAllowed(res, req, ['GET', 'PATCH']);
+      }
+      case 'events': {
+        if (method !== 'GET') return methodNotAllowed(res, req, ['GET']);
+        registry.requireInvestigation(projectId, investigationId).broker.handleStreamRequest(req, res);
+        return;
+      }
+      case 'history': {
+        if (method !== 'GET') return methodNotAllowed(res, req, ['GET']);
+        return sendJson(res, 200, { events: registry.readHistory(projectId, investigationId) });
+      }
+      case 'mentions': {
+        if (method !== 'GET') return methodNotAllowed(res, req, ['GET']);
+        return sendJson(res, 200, registry.crossMentions(projectId, investigationId));
+      }
+      case 'graph': {
+        scopedTargets.set(req, registry.requireInvestigation(projectId, investigationId));
+        await scopedGraphApi(req, res, pathname, rawRest ?? '');
+        return;
+      }
+      case 'scenario': {
+        const action = decodeURIComponent(rawRest!) as ScenarioAction;
+        if (!Object.hasOwn(SCENARIO_ACTIONS, action)) {
+          return sendApiError(res, 404, 'NOT_FOUND', `Unknown scenario action: ${action}`);
+        }
+        if (method !== SCENARIO_ACTIONS[action]) return methodNotAllowed(res, req, [SCENARIO_ACTIONS[action]]);
+        return sendJson(res, 200, await runScenarioAction(registry.requireInvestigation(projectId, investigationId), action, req));
+      }
+      case 'poke': {
+        if (!poker) return sendApiError(res, 404, 'NOT_FOUND', 'Telling agents through herdr is not enabled');
+        // GET only checks, so a question is not saved as a memo when the agents cannot be told about it.
+        if (method !== 'POST' && method !== 'GET') return methodNotAllowed(res, req, ['GET', 'POST']);
+        if (!checkRemoteAgentAccess(req, res, 'tell agents')) return;
+        registry.requireInvestigation(projectId, investigationId);
+        if (method === 'GET') return sendJson(res, 200, { ok: true });
+        return sendJson(res, 200, await poker.poke(projectId, investigationId));
+      }
+      case 'cleanUp': {
+        if (!poker || !options.herdrPoke?.removeWorktree) return sendApiError(res, 404, 'NOT_FOUND', 'Closing workspaces through herdr is not enabled');
+        if (method !== 'POST') return methodNotAllowed(res, req, ['POST']);
+        if (!checkRemoteAgentAccess(req, res, 'close agents')) return;
+        const { meta } = registry.requireInvestigation(projectId, investigationId);
+        if (meta.status !== 'resolved') return sendApiError(res, 409, 'NOT_RESOLVED', 'Only a resolved investigation is cleaned up by hand; archiving closes its agent on its own');
+        return sendJson(res, 200, { outcome: await poker.cleanUp(projectId, investigationId) });
+      }
+      case 'launchAgent': {
+        const launch = options.launchAgent;
+        if (!launch) return sendApiError(res, 404, 'NOT_FOUND', 'Starting agents through herdr is not enabled');
+        if (method !== 'GET' && method !== 'POST') return methodNotAllowed(res, req, ['GET', 'POST']);
+        if (!checkRemoteAgentAccess(req, res, 'start agents')) return;
+        registry.requireInvestigation(projectId, investigationId);
+        const send = registry.getHerdrSettings().send;
+        if (method === 'GET') {
+          const targets = ((await options.herdrTargets?.()) ?? []).filter((target) => send.includes(target.id));
+          const recent = registry.recentCwd(projectId);
+          const saved = registry.getLaunchDir(projectId);
+          const cwd = (saved && existsSync(saved) ? saved : undefined) ?? (recent ? await repositoryOf(recent) : undefined);
+          const candidate = registry.resumeCandidate(projectId, investigationId);
+          const resume = candidate && { ...candidate, missing: !existsSync(candidate.cwd) };
+          const info: LaunchAgentInfo = { targets, ...(cwd ? { cwd } : {}), ...(resume ? { resume } : {}) };
+          return sendJson(res, 200, info);
+        }
+        const body = await readJsonBody(req);
+        validateInput(LAUNCH_AGENT_SCHEMA, body, 'body');
+        const input = body as unknown as LaunchAgentRequest;
+        if (!send.includes(input.target)) {
+          return sendApiError(res, 403, 'FORBIDDEN', 'Sending is not turned on for that herdr server');
+        }
+        // Only the session the form offered, so a client cannot run claude --resume on any id it names.
+        const candidate = input.resume ? registry.resumeCandidate(projectId, investigationId) : undefined;
+        if (input.resume && candidate?.sessionId !== input.resume) {
+          return sendApiError(res, 409, 'RESUME_NOT_CANDIDATE', 'That session is not the one to resume for this investigation');
+        }
+        if (candidate?.running) {
+          return sendApiError(res, 409, 'RESUME_RUNNING', 'That session is still running in herdr; link it instead');
+        }
+        let launched;
+        try {
+          launched = await launch({
+            projectId,
+            investigationId,
+            ...input,
+            ...(candidate ? { cwd: candidate.cwd, worktree: false } : {}),
+            takenNames: registry.herdrAgentNames(input.target),
+          });
+        } catch (error) {
+          log(`Starting an agent on ${input.target} failed: ${errorMessage(error)}`);
+          return sendApiError(res, 502, 'HERDR_LAUNCH_FAILED', errorMessage(error));
+        }
+        // A resumed session's directory is usually a worktree, not the repository to start from next time.
+        if (!candidate) registry.setLaunchDir(projectId, input.cwd);
+        registry.assignLaunched(projectId, investigationId, launched.conversationId);
+        const response: LaunchAgentResponse = { name: launched.name, paneId: launched.paneId, blocked: launched.blocked };
+        return sendJson(res, 200, response);
+      }
+      case 'launchModel': {
+        if (!options.launchAgent) return sendApiError(res, 404, 'NOT_FOUND', 'Starting agents through herdr is not enabled');
+        if (method !== 'GET') return methodNotAllowed(res, req, ['GET']);
+        if (!checkRemoteAgentAccess(req, res, 'start agents')) return;
+        const runtime = registry.requireInvestigation(projectId, investigationId);
+        // The launched agent works toward the objectives, so they are what the judge reads.
+        const objectives = Object.values(runtime.store.getGraph().nodes).filter((node) => node.kind === 'objective');
+        const request = objectives.length
+          ? objectives.map((node) => [node.title, node.detail, node.kind === 'objective' ? node.doneWhen : undefined].filter(Boolean).join('\n')).join('\n\n')
+          : runtime.meta.title;
+        let suggestion: LaunchModelSuggestion;
+        try {
+          // Read on every judgment, so a change in the settings applies to the next one.
+          const judge = registry.getModelJudge() === 'jev' && options.jevSuggestModel ? options.jevSuggestModel : options.suggestModel;
+          if (!judge) throw new Error('No judge');
+          suggestion = await judge(request, new URL(req.url ?? '/', 'http://localhost').searchParams.get('locale') === 'en' ? 'en' : 'ja');
+        } catch (error) {
+          log(`Model suggestion failed: ${errorMessage(error)}`);
+          suggestion = { model: 'sonnet', fallback: true };
+        }
+        return sendJson(res, 200, suggestion);
+      }
+      case 'agentStop': {
+        if (!stopper) return sendApiError(res, 404, 'NOT_FOUND', 'Stopping agents through herdr is not enabled');
+        if (method !== 'POST') return methodNotAllowed(res, req, ['POST']);
+        if (!checkRemoteAgentAccess(req, res, 'stop agents')) return;
+        registry.requireInvestigation(projectId, investigationId);
+        if (rawRest === 'stop') return sendJson(res, 200, await stopper.stop(projectId, investigationId));
+        if (rawRest === 'terminate') return sendJson(res, 200, await stopper.terminate(projectId, investigationId));
+        let restarted: boolean;
+        try {
+          ({ restarted } = await stopper.resume(projectId, investigationId));
+        } catch (error) {
+          return sendApiError(res, 502, 'HERDR_RESUME_FAILED', errorMessage(error));
+        }
+        // A restarted agent got the turn with its first prompt; one only interrupted is told once, as the poke button would.
+        const told = restarted || !poker ? { sent: [], skipped: [] } : await poker.poke(projectId, investigationId);
+        return sendJson(res, 200, { restarted, ...told });
+      }
+      case 'agentScreen': {
+        if (!agentScreen) {
+          return sendApiError(res, 404, 'AGENT_SCREEN_DISABLED', 'Start the server with VERIGRAPH_AGENT_VIEW_PASSWORD to read agent screens');
+        }
+        if (method !== 'GET') return methodNotAllowed(res, req, ['GET']);
+        // Before anything about the investigation, so a wrong password learns nothing.
+        if (!checkAgentViewPassword(req, res)) return;
+        // Only the assignee's pane: the client never names a pane, so this cannot read any other terminal.
+        const assignee = registry.requireInvestigation(projectId, investigationId).meta.assignee;
+        if (!assignee) return sendApiError(res, 404, 'NO_ASSIGNEE', 'The investigation has no assigned agent');
+        const agent = registry.herdrAgent(assignee.conversationId);
+        if (!agent) return sendApiError(res, 404, 'AGENT_NOT_RUNNING', 'The assigned agent is not running in herdr');
+        let text: string;
+        try {
+          text = await agentScreen.read(agent.target, agent.paneId);
+        } catch (error) {
+          log(`Reading ${agent.paneId} on ${agent.target} failed: ${errorMessage(error)}`);
+          return sendApiError(res, 502, 'HERDR_READ_FAILED', errorMessage(error));
+        }
+        return sendJson(res, 200, { paneId: agent.paneId, text, readAt: new Date().toISOString() });
+      }
     }
   };
 
@@ -768,27 +826,47 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     const method = req.method ?? 'GET';
     if (method !== 'GET' && method !== 'PUT') return methodNotAllowed(res, req, ['GET', 'PUT']);
     const canEdit = isLoopbackRequest(req);
+    if (method === 'PUT') {
+      if (!canEdit) return sendApiError(res, 403, 'FORBIDDEN', 'herdr settings can only be changed on the machine the server runs on');
+      const body = await readJsonBody(req);
+      validateInput(HERDR_SETTINGS_SCHEMA, body, 'body');
+      registry.setHerdrSettings(body as unknown as HerdrSettings);
+    }
+    const settings = registry.getHerdrSettings();
+    const targets = (await options.herdrTargets?.()) ?? [];
+    // A watched herdr server that is gone stays listed, so it can be turned off.
+    for (const id of settings.watch) {
+      if (!targets.some((target) => target.id === id)) {
+        const [kind, label] = [id.slice(0, id.indexOf(':')), id.slice(id.indexOf(':') + 1)];
+        targets.push({ id, kind: kind as HerdrTarget['kind'], label, available: false });
+      }
+    }
+    const info: HerdrSettingsInfo = { ...settings, targets, canEdit };
+    return sendJson(res, 200, info);
+  };
+
+  /** Only this machine may trust a network: a machine on an untrusted one cannot reach the server at all. */
+  const handleNetwork = async (req: IncomingMessage, res: ServerResponse, networks: TrustedNetworks): Promise<void> => {
+    const method = req.method ?? 'GET';
+    if (method !== 'GET' && method !== 'POST' && method !== 'DELETE') return methodNotAllowed(res, req, ['GET', 'POST', 'DELETE']);
+    const canEdit = isLoopbackRequest(req);
     try {
-      if (method === 'PUT') {
-        if (!canEdit) return sendApiError(res, 403, 'FORBIDDEN', 'herdr settings can only be changed on the machine the server runs on');
+      if (method !== 'GET' && !canEdit) return sendApiError(res, 403, 'FORBIDDEN', 'Trusted networks can only be changed on the machine the server runs on');
+      if (method === 'POST') {
         const body = await readJsonBody(req);
-        validateInput(HERDR_SETTINGS_SCHEMA, body, 'body');
-        registry.setHerdrSettings(body as unknown as HerdrSettings);
+        const name = typeof body.name === 'string' ? body.name.trim() : '';
+        if (!name || name.length > 100) return sendApiError(res, 400, 'INVALID_INPUT', 'body.name must be 1 to 100 characters');
+        await networks.refresh();
+        if (!networks.info(canEdit).identified) return sendApiError(res, 409, 'NETWORK_UNIDENTIFIED', 'The current network cannot be told apart');
+        networks.add(name);
       }
-      const settings = registry.getHerdrSettings();
-      const targets = (await options.herdrTargets?.()) ?? [];
-      // A watched herdr server that is gone stays listed, so it can be turned off.
-      for (const id of settings.watch) {
-        if (!targets.some((target) => target.id === id)) {
-          const [kind, label] = [id.slice(0, id.indexOf(':')), id.slice(id.indexOf(':') + 1)];
-          targets.push({ id, kind: kind as HerdrTarget['kind'], label, available: false });
-        }
+      if (method === 'DELETE') {
+        const id = readQuery(req, 'id');
+        if (!id) return sendApiError(res, 400, 'INVALID_INPUT', 'id is required');
+        networks.remove(id);
       }
-      const info: HerdrSettingsInfo = { ...settings, targets, canEdit };
-      return sendJson(res, 200, info);
+      return sendJson(res, 200, networks.info(canEdit));
     } catch (error) {
-      const mapped = describeGraphError(error);
-      if (mapped) return sendJson(res, mapped.status, mapped.body);
       if (error instanceof HttpError) return sendApiError(res, error.status, 'INVALID_REQUEST', error.message);
       throw error;
     }
@@ -798,191 +876,139 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     const method = req.method ?? 'GET';
     if (method !== 'GET' && method !== 'PUT') return methodNotAllowed(res, req, ['GET', 'PUT']);
     const canEdit = isLoopbackRequest(req);
-    try {
-      if (method === 'PUT') {
-        if (!canEdit) return sendApiError(res, 403, 'FORBIDDEN', 'The usage display can only be turned on or off on the machine the server runs on');
-        const body = await readJsonBody(req);
-        if (typeof body.enabled !== 'boolean') return sendApiError(res, 400, 'INVALID_INPUT', 'body.enabled must be a boolean');
-        setUsageEnabled(dir, body.enabled);
-      }
-      const enabled = usageEnabled(dir);
-      const info: UsageInfo = { enabled, canEdit, ...(enabled ? readUsageLimits(dir) : {}) };
-      return sendJson(res, 200, info);
-    } catch (error) {
-      if (error instanceof HttpError) return sendApiError(res, error.status, 'INVALID_REQUEST', error.message);
-      throw error;
+    if (method === 'PUT') {
+      if (!canEdit) return sendApiError(res, 403, 'FORBIDDEN', 'The usage display can only be turned on or off on the machine the server runs on');
+      const body = await readJsonBody(req);
+      if (typeof body.enabled !== 'boolean') return sendApiError(res, 400, 'INVALID_INPUT', 'body.enabled must be a boolean');
+      setUsageEnabled(dir, body.enabled);
     }
+    const enabled = usageEnabled(dir);
+    const info: UsageInfo = { enabled, canEdit, ...(enabled ? readUsageLimits(dir) : {}) };
+    return sendJson(res, 200, info);
+  };
+
+  /** Jev sends the objectives to TypeSafe, so only this machine may turn it on. */
+  const handleModelJudge = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const method = req.method ?? 'GET';
+    if (method !== 'GET' && method !== 'PUT') return methodNotAllowed(res, req, ['GET', 'PUT']);
+    const canEdit = isLoopbackRequest(req);
+    const jevAvailable = options.jevSuggestModel !== undefined;
+    if (method === 'PUT') {
+      if (!canEdit) return sendApiError(res, 403, 'FORBIDDEN', 'The model judge can only be changed on the machine the server runs on');
+      const body = await readJsonBody(req);
+      if (body.judge !== 'haiku' && body.judge !== 'jev') return sendApiError(res, 400, 'INVALID_INPUT', "body.judge must be 'haiku' or 'jev'");
+      if (body.judge === 'jev' && !jevAvailable) return sendApiError(res, 409, 'JEV_UNAVAILABLE', 'Start the server with TYPESAFE_API_KEY to judge with Jev');
+      registry.setModelJudge(body.judge);
+    }
+    const info: ModelJudgeInfo = { judge: registry.getModelJudge(), jevAvailable, canEdit };
+    return sendJson(res, 200, info);
   };
 
   // ── Presets ───────────────────────────────────────────────────────────
 
   /** Only the UI writes presets: agents can only read them, and propose new ones with verigraph_suggest_preset. */
   const handlePresets = async (req: IncomingMessage, res: ServerResponse, rawId: string | undefined): Promise<void> => {
-    if (!isLocalOrigin(req)) return sendApiError(res, 403, 'FORBIDDEN_ORIGIN', 'Cross-origin requests are not allowed');
     const method = req.method ?? 'GET';
-    try {
-      if (rawId === undefined) {
-        if (method === 'GET') {
-          // `?project=` gives what an agent in that project receives, for the SessionStart hook,
-          // and `&investigation=` adds what the user asked for in the investigation it was launched for.
-          const params = new URL(req.url ?? '/', 'http://localhost').searchParams;
-          const projectId = params.get('project');
-          const investigationId = params.get('investigation');
-          if (projectId) {
-            const runtime = investigationId ? registry.getInvestigation(projectId, investigationId) : undefined;
-            return sendJson(res, 200, {
-              presets: registry.presetsFor(projectId),
-              presetsGuidance: PRESETS_GUIDANCE,
-              ...(runtime ? buildHumanInstructionsReport(runtime.store.getGraph()) : {}),
-            });
-          }
+    if (rawId === undefined) {
+      if (method === 'GET') {
+        // `?project=` gives what an agent in that project receives, for the SessionStart hook,
+        // and `&investigation=` adds what the user asked for in the investigation it was launched for.
+        const params = new URL(req.url ?? '/', 'http://localhost').searchParams;
+        const projectId = params.get('project');
+        const investigationId = params.get('investigation');
+        if (projectId) {
+          const runtime = investigationId ? registry.getInvestigation(projectId, investigationId) : undefined;
           return sendJson(res, 200, {
-            presets: registry.listPresets(),
-            suggestions: registry.listSuggestions(),
-            reviews: registry.listReviews(),
-            ...(extractor
-              ? { extractions: registry.listExtractions(), extractPrompts: registry.listExtractPrompts(), audits: registry.listAudits(), findings: registry.listFindings() }
-              : {}),
+            presets: registry.presetsFor(projectId),
+            presetsGuidance: PRESETS_GUIDANCE,
+            ...(runtime ? buildHumanInstructionsReport(runtime.store.getGraph()) : {}),
           });
         }
-        if (method !== 'POST') return methodNotAllowed(res, req, ['GET', 'POST']);
-        const body = await readJsonBody(req);
-        validateInput(CREATE_PRESET_SCHEMA, body, 'body');
-        return sendJson(res, 201, { preset: registry.createPreset(body) });
+        return sendJson(res, 200, {
+          presets: registry.listPresets(),
+          suggestions: registry.listSuggestions(),
+          reviews: registry.listReviews(),
+          ...(extractor
+            ? { extractions: registry.listExtractions(), extractPrompts: registry.listExtractPrompts(), audits: registry.listAudits(), findings: registry.listFindings() }
+            : {}),
+        });
       }
-      const id = decodeURIComponent(rawId);
-      if (method === 'PATCH') {
-        const body = await readJsonBody(req);
-        validateInput(UPDATE_PRESET_SCHEMA, body, 'body');
-        return sendJson(res, 200, { preset: registry.updatePreset(id, body) });
-      }
-      if (method !== 'DELETE') return methodNotAllowed(res, req, ['PATCH', 'DELETE']);
-      registry.deletePreset(id);
-      return sendJson(res, 200, { presetId: id });
-    } catch (error) {
-      const mapped = describeGraphError(error);
-      if (mapped) return sendJson(res, mapped.status, mapped.body);
-      if (error instanceof URIError) return sendApiError(res, 400, 'INVALID_REQUEST', 'Malformed preset id');
-      if (error instanceof HttpError) {
-        return sendApiError(res, error.status, error.status === 413 ? 'PAYLOAD_TOO_LARGE' : 'INVALID_REQUEST', error.message);
-      }
-      throw error;
+      if (method !== 'POST') return methodNotAllowed(res, req, ['GET', 'POST']);
+      const body = await readJsonBody(req);
+      validateInput(CREATE_PRESET_SCHEMA, body, 'body');
+      return sendJson(res, 201, { preset: registry.createPreset(body) });
     }
+    const id = decodeURIComponent(rawId);
+    if (method === 'PATCH') {
+      const body = await readJsonBody(req);
+      validateInput(UPDATE_PRESET_SCHEMA, body, 'body');
+      return sendJson(res, 200, { preset: registry.updatePreset(id, body) });
+    }
+    if (method !== 'DELETE') return methodNotAllowed(res, req, ['PATCH', 'DELETE']);
+    registry.deletePreset(id);
+    return sendJson(res, 200, { presetId: id });
   };
 
   /** Reads what the user wrote in one project now and proposes presets from it; resolves when the run ends. */
   const handleExtract = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
-    if (!isLocalOrigin(req)) return sendApiError(res, 403, 'FORBIDDEN_ORIGIN', 'Cross-origin requests are not allowed');
     if (!extractor) return sendApiError(res, 404, 'NOT_FOUND', 'Preset extraction is not enabled on this server');
     if (req.method !== 'POST') return methodNotAllowed(res, req, ['POST']);
-    try {
-      const body = await readJsonBody(req);
-      validateInput(EXTRACT_SCHEMA, body, 'body');
-      return sendJson(res, 200, { run: await extractor.extract((body as { projectId: string }).projectId) });
-    } catch (error) {
-      const mapped = describeGraphError(error);
-      if (mapped) return sendJson(res, mapped.status, mapped.body);
-      if (error instanceof HttpError) return sendApiError(res, error.status, 'INVALID_REQUEST', error.message);
-      throw error;
-    }
+    const body = await readJsonBody(req);
+    validateInput(EXTRACT_SCHEMA, body, 'body');
+    return sendJson(res, 200, { run: await extractor.extract((body as { projectId: string }).projectId) });
   };
 
   /** Has claude review the presets, or audit agents' decisions, in one project; resolves when the run ends. */
   const handleRun =
     (action: 'review' | 'audit') =>
     async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
-      if (!isLocalOrigin(req)) return sendApiError(res, 403, 'FORBIDDEN_ORIGIN', 'Cross-origin requests are not allowed');
       if (!extractor) return sendApiError(res, 404, 'NOT_FOUND', `Preset ${action} is not enabled on this server`);
       if (req.method !== 'POST') return methodNotAllowed(res, req, ['POST']);
-      try {
-        const body = await readJsonBody(req);
-        validateInput(EXTRACT_SCHEMA, body, 'body');
-        return sendJson(res, 200, { run: await extractor[action]((body as { projectId: string }).projectId) });
-      } catch (error) {
-        const mapped = describeGraphError(error);
-        if (mapped) return sendJson(res, mapped.status, mapped.body);
-        if (error instanceof HttpError) return sendApiError(res, error.status, 'INVALID_REQUEST', error.message);
-        throw error;
-      }
+      const body = await readJsonBody(req);
+      validateInput(EXTRACT_SCHEMA, body, 'body');
+      return sendJson(res, 200, { run: await extractor[action]((body as { projectId: string }).projectId) });
     };
 
   /** The user has seen an audit finding and clears it. */
   const handleDismissFinding = (req: IncomingMessage, res: ServerResponse, rawId: string): void => {
-    if (!isLocalOrigin(req)) return sendApiError(res, 403, 'FORBIDDEN_ORIGIN', 'Cross-origin requests are not allowed');
     if (req.method !== 'POST') return methodNotAllowed(res, req, ['POST']);
-    try {
-      const id = decodeURIComponent(rawId);
-      registry.dismissFinding(id);
-      return sendJson(res, 200, { findingId: id });
-    } catch (error) {
-      const mapped = describeGraphError(error);
-      if (mapped) return sendJson(res, mapped.status, mapped.body);
-      if (error instanceof URIError) return sendApiError(res, 400, 'INVALID_REQUEST', 'Malformed finding id');
-      throw error;
-    }
+    const id = decodeURIComponent(rawId);
+    registry.dismissFinding(id);
+    return sendJson(res, 200, { findingId: id });
   };
 
   /** The user adopts or rejects a review proposal. */
   const handleReview = (req: IncomingMessage, res: ServerResponse, rawId: string, action: string): void => {
-    if (!isLocalOrigin(req)) return sendApiError(res, 403, 'FORBIDDEN_ORIGIN', 'Cross-origin requests are not allowed');
     if (req.method !== 'POST') return methodNotAllowed(res, req, ['POST']);
-    try {
-      const id = decodeURIComponent(rawId);
-      if (action === 'reject') {
-        registry.rejectReview(id);
-        return sendJson(res, 200, { reviewId: id });
-      }
-      return sendJson(res, 200, { presets: registry.adoptReview(id) });
-    } catch (error) {
-      const mapped = describeGraphError(error);
-      if (mapped) return sendJson(res, mapped.status, mapped.body);
-      if (error instanceof URIError) return sendApiError(res, 400, 'INVALID_REQUEST', 'Malformed review id');
-      throw error;
+    const id = decodeURIComponent(rawId);
+    if (action === 'reject') {
+      registry.rejectReview(id);
+      return sendJson(res, 200, { reviewId: id });
     }
+    return sendJson(res, 200, { presets: registry.adoptReview(id) });
   };
 
   /** Sets what the user adds to the extractor's built-in instructions for one project. */
   const handleExtractPrompt = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
-    if (!isLocalOrigin(req)) return sendApiError(res, 403, 'FORBIDDEN_ORIGIN', 'Cross-origin requests are not allowed');
     if (!extractor) return sendApiError(res, 404, 'NOT_FOUND', 'Preset extraction is not enabled on this server');
     if (req.method !== 'PUT') return methodNotAllowed(res, req, ['PUT']);
-    try {
-      const body = await readJsonBody(req);
-      validateInput(EXTRACT_PROMPT_SCHEMA, body, 'body');
-      const { projectId, text } = body as { projectId: string; text: string };
-      return sendJson(res, 200, { prompt: registry.setExtractPrompt(projectId, text) ?? null });
-    } catch (error) {
-      const mapped = describeGraphError(error);
-      if (mapped) return sendJson(res, mapped.status, mapped.body);
-      if (error instanceof HttpError) {
-        return sendApiError(res, error.status, error.status === 413 ? 'PAYLOAD_TOO_LARGE' : 'INVALID_REQUEST', error.message);
-      }
-      throw error;
-    }
+    const body = await readJsonBody(req);
+    validateInput(EXTRACT_PROMPT_SCHEMA, body, 'body');
+    const { projectId, text } = body as { projectId: string; text: string };
+    return sendJson(res, 200, { prompt: registry.setExtractPrompt(projectId, text) ?? null });
   };
 
   /** The user adopts or rejects what an agent proposed with verigraph_suggest_preset. */
   const handleSuggestion = async (req: IncomingMessage, res: ServerResponse, rawId: string, action: string): Promise<void> => {
-    if (!isLocalOrigin(req)) return sendApiError(res, 403, 'FORBIDDEN_ORIGIN', 'Cross-origin requests are not allowed');
     if (req.method !== 'POST') return methodNotAllowed(res, req, ['POST']);
-    try {
-      const id = decodeURIComponent(rawId);
-      if (action === 'reject') {
-        registry.rejectSuggestion(id);
-        return sendJson(res, 200, { suggestionId: id });
-      }
-      const body = await readJsonBody(req);
-      validateInput(ACCEPT_SUGGESTION_SCHEMA, body, 'body');
-      return sendJson(res, 201, { preset: registry.acceptSuggestion(id, body) });
-    } catch (error) {
-      const mapped = describeGraphError(error);
-      if (mapped) return sendJson(res, mapped.status, mapped.body);
-      if (error instanceof URIError) return sendApiError(res, 400, 'INVALID_REQUEST', 'Malformed suggestion id');
-      if (error instanceof HttpError) {
-        return sendApiError(res, error.status, error.status === 413 ? 'PAYLOAD_TOO_LARGE' : 'INVALID_REQUEST', error.message);
-      }
-      throw error;
+    const id = decodeURIComponent(rawId);
+    if (action === 'reject') {
+      registry.rejectSuggestion(id);
+      return sendJson(res, 200, { suggestionId: id });
     }
+    const body = await readJsonBody(req);
+    validateInput(ACCEPT_SUGGESTION_SCHEMA, body, 'body');
+    return sendJson(res, 201, { preset: registry.acceptSuggestion(id, body) });
   };
 
   // ── Assets ────────────────────────────────────────────────────────────
@@ -1013,11 +1039,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
       const stored = assets.save(upload.data, upload.mimeType);
       sendJson(res, 201, describeUpload(stored, upload.alt));
     } catch (error) {
-      if (error instanceof AssetError) return sendApiError(res, error.status, error.code, error.message);
-      if (error instanceof HttpError) {
-        const tooLarge = error.status === 413;
-        return sendApiError(res, error.status, tooLarge ? 'PAYLOAD_TOO_LARGE' : 'INVALID_INPUT', tooLarge ? `Image exceeds ${MAX_ASSET_BYTES} bytes` : error.message);
-      }
+      if (error instanceof HttpError && error.status === 413) throw new AssetError('PAYLOAD_TOO_LARGE', `Image exceeds ${MAX_ASSET_BYTES} bytes`);
       throw error;
     }
   };
@@ -1089,6 +1111,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
       startedAt,
       ...(options.version ? { version: options.version } : {}),
       ...(options.allowedHosts ? { allowedHosts: options.allowedHosts } : {}),
+      ...(agentScreen ? { agentLogin: { loggedIn: loggedIn(req) } } : {}),
     };
     sendJson(res, 200, info);
   };
@@ -1105,41 +1128,36 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     const mode = readQuery(req, 'mode') ?? 'exact';
     if (!isSearchMode(mode)) return sendApiError(res, 400, 'INVALID_REQUEST', `mode must be one of ${SEARCH_MODES.join(', ')}`);
     const projectId = readQuery(req, 'projectId');
-    try {
-      sendJson(res, 200, await registry.search(query, { mode, ...(projectId ? { projectId } : {}), ...(limit ? { limit } : {}) }));
-    } catch (error) {
-      const mapped = describeGraphError(error);
-      if (mapped) return sendJson(res, mapped.status, mapped.body);
-      throw error;
-    }
+    sendJson(res, 200, await registry.search(query, { mode, ...(projectId ? { projectId } : {}), ...(limit ? { limit } : {}) }));
   };
 
   const handleGithubLinkStatus = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     if (req.method !== 'POST') return methodNotAllowed(res, req, ['POST']);
     if (!githubLinks) return sendApiError(res, 404, 'GITHUB_LINKS_DISABLED', 'GitHub link states are not enabled on this server');
-    try {
-      const body = await readJsonObject(req, 256 * 1024);
-      const urls = body.urls;
-      if (!Array.isArray(urls) || urls.length > MAX_GITHUB_LINKS_PER_REQUEST || !urls.every((u) => typeof u === 'string')) {
-        return sendApiError(res, 400, 'INVALID_INPUT', `body.urls must be at most ${MAX_GITHUB_LINKS_PER_REQUEST} strings`);
-      }
-      sendJson(res, 200, { states: await githubLinks.lookup(urls, { refresh: body.refresh === true }) });
-    } catch (error) {
-      if (error instanceof HttpError) return sendApiError(res, error.status, 'INVALID_INPUT', error.message);
-      throw error;
+    const body = await readJsonObject(req, 256 * 1024);
+    const urls = body.urls;
+    if (!Array.isArray(urls) || urls.length > MAX_GITHUB_LINKS_PER_REQUEST || !urls.every((u) => typeof u === 'string')) {
+      return sendApiError(res, 400, 'INVALID_INPUT', `body.urls must be at most ${MAX_GITHUB_LINKS_PER_REQUEST} strings`);
     }
+    sendJson(res, 200, { states: await githubLinks.lookup(urls, { refresh: body.refresh === true }) });
   };
 
   const route = (pathname: string): ((req: IncomingMessage, res: ServerResponse) => Promise<void> | void) | null => {
     if (pathname === MCP_PATH) return mcp;
     if (pathname === SERVER_INFO_PATH) return handleServerInfo;
+    if (pathname === AGENT_LOGIN_API_PATH) return handleAgentLogin;
     if (pathname === SEARCH_API_PATH) return handleSearch;
     if (pathname === CLAUDE_TOOL_USE_PATH) return handleClaudeToolUse;
     if (pathname === HERDR_API_PATH) return handleHerdr;
+    if (pathname === NETWORK_API_PATH && options.trustedNetworks) {
+      const networks = options.trustedNetworks;
+      return (req, res) => handleNetwork(req, res, networks);
+    }
     if (pathname === USAGE_API_PATH && options.usageDir) {
       const dir = options.usageDir;
       return (req, res) => handleUsage(req, res, dir);
     }
+    if (pathname === MODEL_JUDGE_API_PATH && options.suggestModel) return handleModelJudge;
     if (pathname === GITHUB_LINK_STATUS_PATH) return handleGithubLinkStatus;
     if (pathname === PRESETS_API_PATH) return (req, res) => handlePresets(req, res, undefined);
     const preset = PRESET_PATH.exec(pathname);
@@ -1167,6 +1185,11 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   };
 
   const middleware: ScenarioServer['middleware'] = (req, res, next) => {
+    // Before routing, so the UI's files are refused too.
+    if (options.trustedNetworks && !isLoopbackRequest(req) && !options.trustedNetworks.trusted()) {
+      sendApiError(res, 403, 'NETWORK_NOT_TRUSTED', 'This server accepts other machines only on networks its user trusts');
+      return;
+    }
     const pathname = new URL(req.url ?? '/', 'http://localhost').pathname;
     const handler = route(pathname);
     if (!handler) {
@@ -1182,6 +1205,11 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     Promise.resolve()
       .then(() => handler(req, res))
       .catch((error: unknown) => {
+        const mapped =
+          error instanceof NoScenarioError
+            ? { status: error.status, body: { error: { code: error.code, message: error.message } } }
+            : describeRequestError(error);
+        if (mapped && !res.headersSent) return sendJson(res, mapped.status, mapped.body);
         log(`${req.method} ${pathname} failed: ${errorMessage(error)}`);
         if (!res.headersSent) sendJson(res, 500, { error: { code: 'INTERNAL_ERROR', message: errorMessage(error) } });
         else if (!res.writableEnded) res.end();
@@ -1209,6 +1237,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
       extractor?.stop();
       stopWorkspaceFeed();
       herdr?.stop();
+      options.trustedNetworks?.stop();
       for (const client of workspaceClients) client.end();
       workspaceClients.clear();
       await registry.dispose();

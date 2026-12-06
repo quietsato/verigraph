@@ -41,28 +41,48 @@ export interface ServerInfo {
   startedAt: string;
   /** Names the server answers to besides IP addresses; a leading dot also allows the names under it. Absent when Host is not checked. */
   allowedHosts?: string[];
+  /** Whether this browser is logged in to reach agents. Absent when the server has no agent view password. */
+  agentLogin?: { loggedIn: boolean };
+}
+
+// ── Trusted networks ─────────────────────────────────────────────────────
+
+/**
+ * Networks a server listening beyond loopback accepts other machines on. `GET` returns
+ * `NetworkInfo`, 404 on a server that listens on loopback only. From this machine only:
+ * `POST { name }` trusts the current network, `DELETE ?id=` stops trusting one.
+ */
+export const NETWORK_API_PATH = '/api/network';
+
+export interface TrustedNetwork {
+  /** SHA-256 of the router's IP and MAC address. */
+  id: string;
+  /** What the user calls it, e.g. "Home". */
+  name: string;
+  addedAt: string;
+}
+
+export interface NetworkInfo {
+  /** Whether other machines may connect now. */
+  trusted: boolean;
+  /** False when the current network cannot be told apart, e.g. offline: it cannot be trusted then. */
+  identified: boolean;
+  /** Id of the current network, when identified. */
+  current?: string;
+  networks: TrustedNetwork[];
+  /** Whether this page may change the list: only a page on the server's machine may. */
+  canEdit: boolean;
 }
 
 // ── Agent screen ─────────────────────────────────────────────────────────
 
-/** Header carrying the password set with `VERIGRAPH_AGENT_VIEW_PASSWORD` on `GET .../agent-screen`. */
-export const AGENT_VIEW_PASSWORD_HEADER = 'X-Verigraph-Agent-View-Password';
-
 /**
- * The password header, percent-encoded: a header value holds Latin-1 only, and fetch throws before
- * sending one with a full-width letter or kana, which a phone's keyboard slips in. The server decodes it.
+ * Logging in to reach agents from another machine. `POST { password }` checks the password set with
+ * `VERIGRAPH_AGENT_VIEW_PASSWORD` and sets `AGENT_LOGIN_COOKIE` for 30 days; `DELETE` clears it.
+ * 401 PASSWORD_REQUIRED on a wrong password, 429 TOO_MANY_ATTEMPTS after too many, 404 AGENT_SCREEN_DISABLED without one.
  */
-export const agentViewPasswordHeaders = (password: string | undefined): Record<string, string> =>
-  password !== undefined ? { [AGENT_VIEW_PASSWORD_HEADER]: encodeURIComponent(password) } : {};
-
-/** Undoes `agentViewPasswordHeaders`; a value that is not percent-encoded is taken as it was sent. */
-export function decodeAgentViewPassword(value: string | undefined): string | undefined {
-  try {
-    return value === undefined ? undefined : decodeURIComponent(value);
-  } catch {
-    return value;
-  }
-}
+export const AGENT_LOGIN_API_PATH = '/api/agent-login';
+export const AGENT_LOGIN_COOKIE = 'verigraph_agent_login';
 
 /** `GET .../agent-screen`: the last lines of the assignee's terminal, without colors. */
 export interface AgentScreenResponse {
@@ -121,11 +141,44 @@ export interface UsageInfo {
   sevenDay?: UsageWindow;
 }
 
+// ── Model judge ──────────────────────────────────────────────────────────
+
+/**
+ * `GET` which judge picks the model when the launch form says auto; `PUT`
+ * `{ judge }` changes it for the next judgment. Only a request from this
+ * machine may change it. Absent on a server without a judge.
+ */
+export const MODEL_JUDGE_API_PATH = '/api/model-judge';
+
+export type ModelJudge = 'haiku' | 'jev';
+
+export interface ModelJudgeInfo {
+  /** The saved choice; with `jev` but no key the server judges with Haiku. */
+  judge: ModelJudge;
+  /** The server has TYPESAFE_API_KEY. The key itself is never sent. */
+  jevAvailable: boolean;
+  /** The request came from this machine. */
+  canEdit: boolean;
+}
+
 /** What the launch dialog starts from: the herdr servers sending is on for, and the project's last repository. */
 export interface LaunchAgentInfo {
   targets: HerdrTarget[];
   /** The repository the project's last launch used, or where its agents recently worked. */
   cwd?: string;
+  /** The Claude Code session that wrote to the graph last, which the form offers to resume. */
+  resume?: ResumeCandidate;
+}
+
+export interface ResumeCandidate {
+  sessionId: string;
+  /** Where the session ran; a resumed session starts here again. */
+  cwd: string;
+  lastWriteAt: string;
+  /** herdr still runs it, so it should be linked rather than resumed a second time. */
+  running: boolean;
+  /** `cwd` is gone from this machine, as after the worktree was removed. */
+  missing: boolean;
 }
 
 export interface LaunchAgentRequest {
@@ -135,6 +188,8 @@ export interface LaunchAgentRequest {
   worktree: boolean;
   /** claude's `--model`; absent keeps claude's default. */
   model?: LaunchModel;
+  /** `ResumeCandidate.sessionId` to resume it in its own directory; `cwd` and `worktree` are then ignored. */
+  resume?: string;
 }
 
 export type LaunchModel = 'sonnet' | 'opus';
@@ -243,15 +298,19 @@ export const workspacePaths = {
   /** `GET` every logged event of the investigation, oldest first, as `HistoryResponse`. */
   history: (projectId: string, investigationId: string): string =>
     `${workspacePaths.investigation(projectId, investigationId)}/history`,
+  /** `GET` the investigation's `CrossMention`s both ways, as `{ mentionedBy, mentions }`. */
+  mentions: (projectId: string, investigationId: string): string =>
+    `${workspacePaths.investigation(projectId, investigationId)}/mentions`,
   /** `POST` telling the idle herdr agents whose turn it is to read the graph, answering `PokeResult`. */
   poke: (projectId: string, investigationId: string): string => `${workspacePaths.investigation(projectId, investigationId)}/poke`,
+  cleanUp: (projectId: string, investigationId: string): string => `${workspacePaths.investigation(projectId, investigationId)}/clean-up`,
   /** `POST` emergency stop (`stop`, `terminate`) or `resume` of the investigation's herdr agents. */
   agentControl: (projectId: string, investigationId: string, action: 'stop' | 'terminate' | 'resume'): string =>
     `${workspacePaths.investigation(projectId, investigationId)}/${action}`,
   /** `GET` `LaunchAgentInfo`, `POST` `LaunchAgentRequest` to start a herdr agent in charge; this machine only. */
   launchAgent: (projectId: string, investigationId: string): string =>
     `${workspacePaths.investigation(projectId, investigationId)}/launch-agent`,
-  /** `GET` the assignee's terminal as `AgentScreenResponse`, with `AGENT_VIEW_PASSWORD_HEADER`. */
+  /** `GET` the assignee's terminal as `AgentScreenResponse`, with the `AGENT_LOGIN_COOKIE`. */
   agentScreen: (projectId: string, investigationId: string): string =>
     `${workspacePaths.investigation(projectId, investigationId)}/agent-screen`,
   /** `subPath` is appended as is, e.g. `/symptoms` or `/nodes/H1`. */
@@ -275,6 +334,11 @@ export const workspacePaths = {
   /** `POST` target clearing the user's request once handled or withdrawn. */
   graphNodeResolveAgent: (projectId: string, investigationId: string, nodeId: string): string =>
     `${workspacePaths.graphNode(projectId, investigationId, nodeId)}/resolve-agent`,
+  /** `POST` target taking back the user's request on a node, sent or still a draft. */
+  graphNodeWithdrawRequest: (projectId: string, investigationId: string, nodeId: string): string =>
+    `${workspacePaths.graphNode(projectId, investigationId, nodeId)}/withdraw-request`,
+  /** `POST` target sending every draft request and memo at once. */
+  graphSendDrafts: (projectId: string, investigationId: string): string => workspacePaths.graph(projectId, investigationId, '/drafts/send'),
   /** `POST` target taking back a memo no agent has handled yet. */
   graphMemoWithdraw: (projectId: string, investigationId: string, memoId: string): string =>
     workspacePaths.graph(projectId, investigationId, `/memos/${seg(memoId)}/withdraw`),
@@ -301,23 +365,10 @@ export interface UpdateProjectRequest {
   archived?: boolean;
 }
 
-export interface ProjectResponse {
-  project: ProjectMeta;
-}
-
-export interface DeleteProjectResponse {
-  projectId: string;
-}
-
 /** Body of `GET workspacePaths.history(...)`. */
 export interface HistoryResponse {
   /** Oldest first. A seq jump marks events that were never logged. */
   events: GraphEvent[];
-}
-
-export interface ListInvestigationsResponse {
-  project: ProjectMeta;
-  investigations: InvestigationSummary[];
 }
 
 export interface CreateInvestigationRequest {
@@ -338,11 +389,6 @@ export interface UpdateInvestigationRequest {
 
 export interface InvestigationResponse {
   investigation: InvestigationSummary;
-}
-
-export interface DeleteInvestigationResponse {
-  projectId: string;
-  investigationId: string;
 }
 
 /** Body of every non-2xx response from the workspace and graph APIs. */

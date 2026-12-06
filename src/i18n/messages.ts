@@ -3,7 +3,7 @@ import type { EdgeRelation, HumanResponseOutcome, HypothesisStatus, NextActionSt
 import type { RequestTurn } from '../domain/requestHistory.ts';
 import type { PresetReviewKind } from '../domain/presets.ts';
 import type { AgentDecisionKind, AuditFindingKind } from '../domain/audit.ts';
-import type { HerdrAgentStatus, InvestigationDisplayStatus } from '../domain/workspace.ts';
+import type { CleanUpOutcome, HerdrAgentStatus, InvestigationDisplayStatus } from '../domain/workspace.ts';
 import type { StreamConnection } from '../sse/useGraphStream.ts';
 import type { LayoutDirection } from '../graph/direction.ts';
 import type { FontScalePresetId, InputModePref, SlowModeStepMs } from '../layout/panelPrefs.ts';
@@ -44,6 +44,23 @@ export interface Messages {
     reset: string;
     /** When the status line wrote the values, as a relative time. */
     measured: (ago: string) => string;
+  };
+  network: {
+    /** Banner on this machine's page while other machines are refused. */
+    untrusted: string;
+    /** The same, when the network cannot be told apart, e.g. offline: it cannot be trusted then. */
+    unidentified: string;
+    nameLabel: string;
+    namePlaceholder: string;
+    trust: string;
+    trustFailed: string;
+    /** Server popover. */
+    title: string;
+    stateTrusted: string;
+    stateUntrusted: string;
+    none: string;
+    current: string;
+    remove: (name: string) => string;
   };
   search: {
     /** Header button; the shortcut is part of the tooltip. */
@@ -253,6 +270,22 @@ export interface Messages {
       section: string;
       description: string;
       label: string;
+      /** On, but no session has written values yet. */
+      waiting: string;
+      readOnly: string;
+      saveFailed: string;
+    };
+    /** What picks the model when the launch form says auto. */
+    modelJudge: {
+      section: string;
+      description: string;
+      label: string;
+      judges: Record<'haiku' | 'jev', string>;
+      /** Always shown: choosing Jev sends text off this machine. */
+      external: string;
+      noKey: string;
+      /** Jev is saved but the server has no key, so it judges with Haiku. */
+      fallback: string;
       readOnly: string;
       saveFailed: string;
     };
@@ -300,10 +333,20 @@ export interface Messages {
     /** Agent's-turn pill: answers, requests or memos wait while the agent is idle or done. */
     stalled: string;
     unnamed: string;
+    /** Under the investigation's title: how full the agent's context is. */
+    context: (percent: number) => string;
+    /** After the context: the tokens the session used so far, already shortened like "1.23M". */
+    tokens: (count: string) => string;
+    /** Tooltip of the agent's usage: the model id, the context in words and the full token count. */
+    usageTitle: (percent: string, tokens: string, model: string) => string;
     /** Menu item that tells the idle agents whose turn it is to read the graph. */
     poke: string;
     /** Toast after a poke: how many agents were told, and why the others were not. */
     poked: (sent: number, skipped: readonly string[]) => string;
+    /** Menu item of a resolved investigation that removes its assignee's herdr worktree and workspace. */
+    cleanUp: string;
+    /** Toast after a clean up, by `CleanUpOutcome`. */
+    cleanedUp: Record<CleanUpOutcome, string>;
     /** Menu item that writes a question as a memo and nudges the agent to read it. */
     ask: string;
     askInput: string;
@@ -313,10 +356,6 @@ export interface Messages {
     askMemo: (question: string) => string;
     /** Toast after a question: it is saved as a memo either way; how many agents were told. */
     asked: (sent: number, skipped: readonly string[]) => string;
-    /** Asked on another machine before telling agents: the agent view password. */
-    sendPassword: string;
-    sendWrongPassword: string;
-    sendPasswordSubmit: string;
     /** Another machine, and the server has no agent view password. */
     sendLocalOnly: string;
     /** Menu item for the emergency stop: Esc in the agents, and nothing sent to them until resumed. */
@@ -366,13 +405,17 @@ export interface Messages {
     launchBack: string;
     launching: string;
     launchChecking: string;
-    launchPassword: string;
-    launchPasswordPlaceholder: string;
-    launchPasswordSubmit: string;
-    launchWrongPassword: string;
     launchDirPlaceholder: string;
     launchLocalOnly: string;
     launchNoTarget: string;
+    launchResume: string;
+    launchNew: string;
+    /** The session to resume: a short id, its directory and when it last wrote, already formatted. */
+    launchResumeDetail: (id: string, ago: string) => string;
+    launchResumeSubmit: string;
+    launchResumeRunning: string;
+    launchResumeMissing: string;
+    launchResumeRecent: string;
     /** Toast once the agent runs; `blocked` when it waits in a startup dialog in herdr. */
     launched: (name: string, blocked: boolean) => string;
   };
@@ -534,6 +577,12 @@ export interface Messages {
     symptoms: string;
     /** Overview section listing every link the nodes cite, from references and Markdown bodies. */
     citedLinks: string;
+    /** Overview section listing investigations linked to this one by mentions in node text. */
+    relatedInvestigations: string;
+    /** Which way the mentions go between this investigation and a related one. */
+    mentionDirection: { in: string; out: string; both: string };
+    /** Node details section listing nodes of other investigations that mention this node. */
+    mentionedFrom: string;
     /** Accessible label for the node tags under one cited link. */
     citedBy: string;
     none: string;
@@ -584,6 +633,8 @@ export interface Messages {
     snapshot: (nodes: number, edges: number, version: number) => string;
     updated: string;
     memoAdded: (memoId: string, firstLine: string) => string;
+    memoDrafted: (memoId: string, firstLine: string) => string;
+    draftsSent: (n: number) => string;
     memoResolved: (memoId: string, nodeIds: readonly string[]) => string;
     memoWithdrawn: (memoId: string) => string;
     memoDropped: (memoId: string, note: string) => string;
@@ -743,15 +794,25 @@ export interface Messages {
     readOnly: string;
     loading: string;
     needPassword: string;
-    wrongPassword: string;
-    passwordLabel: string;
-    submit: string;
     /** The server was started without `VERIGRAPH_AGENT_VIEW_PASSWORD`. */
     disabled: string;
     /** The assignee is not running in herdr, or the investigation lost its assignee. */
     noAgent: string;
     locked: (seconds: number) => string;
     failed: (message: string) => string;
+  };
+  /** The one form another machine logs in with before it reaches agents. */
+  agentLogin: {
+    /** The server popover's row for this browser's login. */
+    title: string;
+    label: string;
+    placeholder: string;
+    note: string;
+    wrong: string;
+    submit: string;
+    /** In the server popover, while this browser is logged in. */
+    logOut: string;
+    loggedOut: string;
   };
   memo: {
     sectionTitle: string;
@@ -761,6 +822,8 @@ export interface Messages {
     submit: string;
     withdraw: string;
     hint: string;
+    /** Mark on a memo the user has not sent yet. */
+    draftBadge: string;
     archiveTitle: string;
     archivedNote: (note: string) => string;
     archiveEmpty: string;
@@ -775,6 +838,11 @@ export interface Messages {
     cancel: string;
     withdraw: string;
     handledHint: string;
+    draftTitle: string;
+    draftHint: string;
+    /** Mark on a node whose request the user has not sent yet. */
+    draftBadge: string;
+    discard: string;
     requestedBy: (label: string) => string;
     you: string;
     byHuman: string;
@@ -782,17 +850,36 @@ export interface Messages {
     objectiveFromTextAsk: string;
     objectiveChangedAsk: string;
   };
+  /** Requests and memos the user wrote but has not sent: the header's tray and the sidebar's mark. */
+  drafts: {
+    title: string;
+    /** Label of the header button; n counts unsent requests and memos. */
+    button: (n: number) => string;
+    hint: string;
+    sendAll: (n: number) => string;
+    discard: string;
+    memo: string;
+    /** Inbox section of investigations with drafts left unsent. */
+    sectionTitle: string;
+    /** Pill on an investigation in the list, so drafts left unsent stand out. */
+    pill: (n: number) => string;
+  };
   crossRef: {
     /** Tooltip on a mention of another investigation, naming the node when the mention has one. */
     open: (title: string, nodeId?: string) => string;
     /** Second tooltip line when the mentioned investigation is archived. */
     archived: string;
+    openHint: string;
   };
   awaitingHuman: {
     badge: string;
     sectionTitle: string;
     bannerTitle: string;
     count: (n: number) => string;
+    /** Heading over the open questions an archived investigation shows on its canvas, since the inbox leaves them out. */
+    archivedAsksTitle: string;
+    asksCollapse: string;
+    asksExpand: string;
     requestedBy: (who: string) => string;
     answeredBadge: string;
     /** Pill for an investigation whose answers the agent has yet to pick up, with the time since the last one. */
@@ -839,13 +926,13 @@ const en: Messages = {
     inbox: 'Inbox',
     inboxWithCount: (n) => `Inbox (${n} waiting on you)`,
     inboxScope: 'All projects',
-    inboxEmpty: 'Nothing is waiting on you or an agent.',
+    inboxEmpty: 'Inbox is empty',
   },
   usage: {
     title: 'Claude Code usage',
     fiveHour: '5h',
     sevenDay: '7d',
-    duration: (hours, minutes) => (hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`),
+    duration: (hours, minutes) => (hours >= 24 ? `${Math.floor(hours / 24)}d ${hours % 24}h` : hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`),
     remaining: (time) => `resets in ${time}`,
     resetsAt: (clock, remaining) => `Resets ${clock}${remaining ? ` · in ${remaining}` : ''}`,
     fullAt: (clock) => `At this pace, hits limit ${clock}`,
@@ -853,6 +940,20 @@ const en: Messages = {
     reached: 'Limit reached',
     reset: 'Already reset',
     measured: (ago) => `Updated ${ago}`,
+  },
+  network: {
+    untrusted: 'This network is not trusted, so other machines cannot connect.',
+    unidentified: 'Current network cannot be identified, so other machines cannot connect.',
+    nameLabel: 'Network name',
+    namePlaceholder: 'Network name (e.g. Home)',
+    trust: 'Trust this network',
+    trustFailed: 'Could not trust this network',
+    title: 'Trusted networks',
+    stateTrusted: 'Other machines can connect',
+    stateUntrusted: 'Other machines cannot connect',
+    none: 'None yet',
+    current: 'Current',
+    remove: (name) => `Stop trusting “${name}”`,
   },
   search: {
     open: 'Search investigations (⌘K / Ctrl+K)',
@@ -1072,8 +1173,20 @@ const en: Messages = {
       description:
         "Displays Claude Code's usage, reset times, and burn rate in the header. Turning this on creates the ~/.claude/verigraph-usage directory; turning it off removes it and its contents. Values are written by your status line script while the directory exists. See the README for setup.",
       label: 'Show in the header',
+      waiting: 'No values yet. They appear once a Claude Code session replies. If they never do, add the status line lines from the README.',
       readOnly: 'This setting can only be changed from a browser on the machine running the server.',
       saveFailed: 'Could not save the usage limits setting',
+    },
+    modelJudge: {
+      section: 'Auto model selection',
+      description: 'Switches how the model is chosen when the agent launch form is set to Auto. Changes apply from the next selection.',
+      label: 'Method',
+      judges: { haiku: 'Haiku', jev: 'Jev' },
+      external: "Using Jev sends the text of the investigation's objectives to the external service TypeSafe.",
+      noKey: 'To use Jev, set the TYPESAFE_API_KEY environment variable and restart the server.',
+      fallback: 'Jev is selected, but the TYPESAFE_API_KEY environment variable is not set on the server, so Haiku is choosing the model for now.',
+      readOnly: 'This setting can only be changed from a browser on the machine running the server.',
+      saveFailed: 'Could not save the auto model selection setting',
     },
   },
   follow: {
@@ -1110,9 +1223,22 @@ const en: Messages = {
     badge: (status, n) => (n > 1 ? `Agent: ${status} (${n} agents)` : `Agent: ${status}`),
     stalled: "Unread messages: the agent isn't running",
     unnamed: 'Unnamed agent',
+    context: (percent) => `ctx ${percent}%`,
+    tokens: (count) => `${count} tok`,
+    usageTitle: (percent, tokens, model) => `Model: ${model} · Context used: ${percent} · Session total tokens: ${tokens}`,
     poke: 'Notify agent',
     poked: (sent, skipped) =>
       [sent > 0 ? `Notified ${sent} agent${sent > 1 ? 's' : ''}` : 'No agents notified', ...skipped].join(' · '),
+    cleanUp: 'Remove herdr worktree',
+    cleanedUp: {
+      closed: 'Removed herdr workspace and worktree; branch kept',
+      asked: 'Uncommitted changes — not removed; answer the question in this investigation',
+      later: 'Will remove herdr worktree once the agent is idle',
+      refused: 'Could not remove worktree in herdr',
+      kept: 'Kept herdr worktree per your choice',
+      in_use: 'Cannot remove — in use by an open investigation',
+      no_workspace: 'No herdr worktree to remove',
+    },
     ask: 'Ask agent',
     askInput: 'Question for the agent',
     askPlaceholder: 'e.g. How far along are you?',
@@ -1123,9 +1249,6 @@ const en: Messages = {
         sent > 0 ? `Saved as a memo and notified ${sent} agent${sent > 1 ? 's' : ''}` : 'Saved as a memo; no agents notified',
         ...skipped,
       ].join(' · '),
-    sendPassword: 'Password set when the server started',
-    sendWrongPassword: 'Wrong password. Enter the password set when the server started.',
-    sendPasswordSubmit: 'Send',
     sendLocalOnly: 'Cannot send from this device. Start the server with VERIGRAPH_AGENT_VIEW_PASSWORD to allow remote access.',
     stop: 'Emergency stop',
     stopped: (sent, skipped) =>
@@ -1160,13 +1283,16 @@ const en: Messages = {
     launchBack: 'Back to agents',
     launching: 'Starting…',
     launchChecking: 'Checking…',
-    launchPassword: 'Verigraph server password',
-    launchPasswordPlaceholder: 'Password set at startup',
-    launchPasswordSubmit: 'Continue',
-    launchWrongPassword: 'Incorrect password. Please try again.',
     launchDirPlaceholder: '/path/to/repo',
     launchLocalOnly: "Can't start agents from this device. Set VERIGRAPH_AGENT_VIEW_PASSWORD when starting the Verigraph server to allow remote access.",
     launchNoTarget: 'No herdr server is available to start agents. Choose "View & send" in herdr settings.',
+    launchResume: 'Resume the previous session',
+    launchNew: 'Start a new session',
+    launchResumeDetail: (id, ago) => `${id} · last written ${ago}`,
+    launchResumeSubmit: 'Resume',
+    launchResumeRunning: "Can't resume while this session is running in herdr. Link it from the agent list instead.",
+    launchResumeMissing: "The working directory no longer exists, so this session can't be resumed.",
+    launchResumeRecent: "This session was written to within the last 10 minutes. Make sure it isn't still running elsewhere to avoid conflicts.",
     launched: (name, blocked) => (blocked ? `Started ${name}. Action needed in herdr.` : `Started ${name} and linked it`),
   },
   stream: {
@@ -1344,6 +1470,9 @@ const en: Messages = {
     breakdown: 'Breakdown',
     symptoms: 'Symptoms',
     citedLinks: 'Referenced links',
+    relatedInvestigations: 'Related investigations',
+    mentionDirection: { in: 'Mentions this', out: 'Mentioned here', both: 'Both ways' },
+    mentionedFrom: 'Mentioned in other investigations',
     citedBy: 'Referenced by',
     none: 'None',
     createdBy: (label) => `Created by ${label}`,
@@ -1393,6 +1522,8 @@ const en: Messages = {
     snapshot: (nodes, edges, version) => `${nodes} nodes · ${edges} edges · v${version}`,
     updated: 'updated',
     memoAdded: (memoId, firstLine) => `${memoId} sent · ${firstLine}`,
+    memoDrafted: (memoId, firstLine) => `${memoId} drafted · ${firstLine}`,
+    draftsSent: (n) => `Sent ${n} drafts`,
     memoResolved: (memoId, nodeIds) => `${memoId} applied to ${nodeIds.join(', ')}`,
     memoWithdrawn: (memoId) => `${memoId} withdrawn`,
     memoDropped: (memoId, note) => `${memoId} handled · ${note}`,
@@ -1558,22 +1689,30 @@ const en: Messages = {
     textLabel: 'Assigned agent terminal output',
     readOnly: 'Read only',
     loading: 'Loading terminal…',
-    needPassword: 'To view the terminal, enter the password set at server startup.',
-    wrongPassword: 'Incorrect password.',
-    passwordLabel: 'Password',
-    submit: 'View terminal',
+    needPassword: 'Log in to view the terminal.',
     disabled: 'Terminal viewing is disabled. To enable it, set a password in VERIGRAPH_AGENT_VIEW_PASSWORD when starting the server.',
     noAgent: 'The assigned agent is not running in herdr.',
     locked: (seconds) => `Too many incorrect attempts. Try again in ${seconds}s.`,
     failed: (message) => `Could not load terminal: ${message}`,
+  },
+  agentLogin: {
+    title: 'Agent login',
+    label: 'Verigraph server password',
+    placeholder: 'Password set when the server started',
+    note: "You'll stay signed in on this browser for 30 days.",
+    wrong: 'Incorrect password.',
+    submit: 'Log in',
+    logOut: 'Log out of this browser',
+    loggedOut: 'Logged out',
   },
   memo: {
     sectionTitle: 'Memos',
     pendingTitle: 'Pending memos',
     label: 'Memo to the agent',
     placeholder: 'Anything: a hunch, something you noticed, a request. The agent decides where it belongs.',
-    submit: 'Send memo',
+    submit: 'Add to drafts',
     withdraw: 'Withdraw',
+    draftBadge: 'Not sent',
     hint: 'The agent applies each memo by updating or adding nodes, then moves it to Applied memos below. It also appears in the details of those nodes.',
     archiveTitle: 'Applied memos',
     archivedNote: (note) => `Agent: ${note}`,
@@ -1585,10 +1724,14 @@ const en: Messages = {
     open: 'Ask the agent',
     askLabel: 'What should the agent do?',
     askPlaceholder: 'e.g. This was ruled out too early: check the pool size in production',
-    submit: 'Send request',
+    submit: 'Add to drafts',
     cancel: 'Cancel',
     withdraw: 'Withdraw',
     handledHint: 'The agent reads it from the graph and clears it once handled.',
+    draftTitle: 'Draft request',
+    draftHint: 'Not sent · Send it to the agent from the drafts tray in the header.',
+    draftBadge: 'Request not sent',
+    discard: 'Discard',
     requestedBy: (label) => `Requested by ${label}`,
     you: 'you',
     byHuman: 'Written by you',
@@ -1597,15 +1740,29 @@ const en: Messages = {
       'I started this investigation with this objective. Read it, propose and confirm any unclear completion criteria or constraints, and plan hypotheses toward it.',
     objectiveChangedAsk: 'I changed this objective. Review the nodes downstream of it against the new goal and constraints.',
   },
+  drafts: {
+    title: 'Drafts',
+    sectionTitle: 'Has drafts',
+    button: (n) => (n > 0 ? `Drafts (${n} not sent)` : 'Drafts'),
+    hint: 'Memos and requests you add collect here until you send them. Sending delivers them to the agent together.',
+    sendAll: (n) => `Send all ${n}`,
+    discard: 'Discard',
+    memo: 'Memo',
+    pill: (n) => `${n}`,
+  },
   crossRef: {
     open: (title, nodeId) => (nodeId ? `Open ${nodeId} in “${title}”` : `Open “${title}”`),
     archived: 'Archived investigation',
+    openHint: 'Click to open investigation and jump',
   },
   awaitingHuman: {
     badge: 'Your turn',
     sectionTitle: 'Waiting on you',
     bannerTitle: 'Waiting on you',
     count: (n) => `Unanswered questions: ${n}`,
+    archivedAsksTitle: 'Waiting on you · Archived',
+    asksCollapse: 'Collapse',
+    asksExpand: 'Expand',
     requestedBy: (who) => `Asked by ${who}`,
     answeredBadge: "Agent's turn",
     agentTurnFor: (elapsed) => `Waiting on agent (${elapsed})`,
@@ -1646,13 +1803,13 @@ const ja: Messages = {
     inbox: 'インボックス',
     inboxWithCount: (n) => `インボックス（要対応 ${n}件）`,
     inboxScope: '全プロジェクト',
-    inboxEmpty: '要対応・エージェント待ちはありません',
+    inboxEmpty: 'インボックスは空です',
   },
   usage: {
     title: 'Claude Code 利用枠',
     fiveHour: '5h',
     sevenDay: '7d',
-    duration: (hours, minutes) => (hours > 0 ? `${hours} 時間 ${minutes} 分` : `${minutes} 分`),
+    duration: (hours, minutes) => (hours >= 24 ? `${Math.floor(hours / 24)} 日 ${hours % 24} 時間` : hours > 0 ? `${hours} 時間 ${minutes} 分` : `${minutes} 分`),
     remaining: (time) => `リセットまで ${time}`,
     resetsAt: (clock, remaining) => `${clock} にリセット${remaining ? ` · あと ${remaining}` : ''}`,
     fullAt: (clock) => `今のペースだと ${clock} に上限に達します`,
@@ -1660,6 +1817,20 @@ const ja: Messages = {
     reached: '上限に達しています',
     reset: 'リセット済み',
     measured: (ago) => `更新: ${ago}`,
+  },
+  network: {
+    untrusted: 'このネットワークは未許可のため、別のマシンからは接続できません。',
+    unidentified: '現在のネットワークを特定できないため、別のマシンからは接続できません。',
+    nameLabel: 'ネットワーク名',
+    namePlaceholder: 'ネットワーク名（例: 自宅）',
+    trust: 'このネットワークを許可',
+    trustFailed: 'ネットワークを許可できませんでした',
+    title: '許可ネットワーク',
+    stateTrusted: '別のマシンから接続できます',
+    stateUntrusted: '別のマシンからは接続できません',
+    none: 'まだありません',
+    current: '現在',
+    remove: (name) => `「${name}」の許可を解除`,
   },
   search: {
     open: '調査を検索 (⌘K / Ctrl+K)',
@@ -1865,8 +2036,20 @@ const ja: Messages = {
       description:
         'Claude Code の利用枠の使用率、リセット時刻、消費のペースをヘッダーに表示します。オンにすると ~/.claude/verigraph-usage ディレクトリを作成し、オフにすると中身ごと削除します。値はステータスラインのスクリプトから書き出されます。追記するコードは README を参照してください。',
       label: 'ヘッダーに表示',
+      waiting: 'まだ値が届いていません。Claude Code のセッションが一度応答すると、ヘッダーに表示されます。届かないときは、README のとおりステータスラインに行を足してください。',
       readOnly: 'この設定は、サーバーが動いているマシンのブラウザからだけ変えられます。',
       saveFailed: '利用枠の表示設定を保存できませんでした',
+    },
+    modelJudge: {
+      section: 'モデルの自動判定',
+      description: 'エージェントの起動フォームでモデルを「自動」にしたとき、モデルを選ぶ仕組みを切り替えます。変更は次の判定から反映されます。',
+      label: '判定方法',
+      judges: { haiku: 'Haiku', jev: 'Jev' },
+      external: 'Jev を使うと、調査の目的の文章を外部サービスの TypeSafe に送って判定します。',
+      noKey: 'Jev を使うには、環境変数 TYPESAFE_API_KEY を設定してサーバーを再起動してください。',
+      fallback: 'Jev が選択されていますが、サーバーに環境変数 TYPESAFE_API_KEY が設定されていないため、現在は Haiku で判定しています。',
+      readOnly: 'この設定は、サーバーが動いているマシンのブラウザからのみ変更できます。',
+      saveFailed: 'モデルの自動判定の設定を保存できませんでした',
     },
   },
   follow: {
@@ -1903,8 +2086,21 @@ const ja: Messages = {
     badge: (status, n) => (n > 1 ? `エージェント: ${status} (${n} 件)` : `エージェント: ${status}`),
     stalled: 'メッセージが未読のまま、エージェントが止まっています',
     unnamed: '名前のないエージェント',
+    context: (percent) => `ctx ${percent}%`,
+    tokens: (count) => `計 ${count} tok`,
+    usageTitle: (percent, tokens, model) => `モデル: ${model} · コンテキスト使用率: ${percent} · セッション累計トークン: ${tokens}`,
     poke: 'エージェントに通知する',
     poked: (sent, skipped) => [sent > 1 ? `${sent} 件のエージェントに通知しました` : sent === 1 ? 'エージェントに通知しました' : 'どのエージェントにも通知できませんでした', ...skipped].join(' · '),
+    cleanUp: 'herdr worktree を削除',
+    cleanedUp: {
+      closed: 'herdr ワークスペースと worktree を削除しました。ブランチは残っています',
+      asked: '未コミットの変更があるため削除していません。調査の問いに答えてください',
+      later: 'エージェントが待機中になったら herdr worktree を削除します',
+      refused: 'herdr で worktree を削除できませんでした',
+      kept: '「残す」を選択済みのため、herdr worktree を残しています',
+      in_use: '進行中の調査で使用中のため削除できません',
+      no_workspace: '削除する herdr worktree がありません',
+    },
     ask: 'エージェントに質問する',
     askInput: 'エージェントへの質問',
     askPlaceholder: '例: いまどこまで進んでいますか？',
@@ -1912,9 +2108,6 @@ const ja: Messages = {
     askMemo: (question) => `ユーザーからの質問です。回答はこのメモを反映済みにするときの note に書いてください: ${question}`,
     asked: (sent, skipped) =>
       [sent > 0 ? `質問をメモに残し、${sent} 件のエージェントに通知しました` : '質問をメモに残しましたが、どのエージェントにも通知できませんでした', ...skipped].join(' · '),
-    sendPassword: 'サーバー起動時に設定したパスワード',
-    sendWrongPassword: 'パスワードが違います。サーバー起動時に設定したパスワードを入力してください。',
-    sendPasswordSubmit: '送信',
     sendLocalOnly: 'この端末からは送信できません。サーバー起動時に環境変数 VERIGRAPH_AGENT_VIEW_PASSWORD を設定してください。',
     stop: '緊急停止',
     stopped: (sent, skipped) => [sent > 0 ? `${sent} つのエージェントを停止しました` : '停止状態にしました。実行中のエージェントはありませんでした', ...skipped].join(' · '),
@@ -1950,13 +2143,16 @@ const ja: Messages = {
     launchBack: 'エージェントの一覧に戻る',
     launching: '起動中…',
     launchChecking: '確認中…',
-    launchPassword: 'Verigraph サーバーのパスワード',
-    launchPasswordPlaceholder: '起動時に設定したパスワード',
-    launchPasswordSubmit: '次へ',
-    launchWrongPassword: 'パスワードが違います。もう一度入力してください。',
     launchDirPlaceholder: '/path/to/repo',
     launchLocalOnly: 'この端末からはエージェントを起動できません。リモートから起動するには、Verigraph サーバー起動時に環境変数 VERIGRAPH_AGENT_VIEW_PASSWORD を設定してください。',
     launchNoTarget: 'エージェントを起動できる herdr サーバーが見つかりません。herdr の設定で「表示と送信」を選んでください。',
+    launchResume: '前回のセッションを再開',
+    launchNew: '新しいセッションで始める',
+    launchResumeDetail: (id, ago) => `${id} ・ 最終書き込み ${ago}`,
+    launchResumeSubmit: '再開',
+    launchResumeRunning: 'herdr で実行中のため、再開できません。エージェント一覧から紐付けてください。',
+    launchResumeMissing: '作業ディレクトリが見つからないため、再開できません。',
+    launchResumeRecent: '直近 10 分以内に書き込みがありました。競合を防ぐため、別の場所で終了しているか確認してから再開してください。',
     launched: (name, blocked) => (blocked ? `${name} を起動しました。herdr での操作が必要です` : `${name} を起動して紐づけました`),
   },
   stream: {
@@ -2134,6 +2330,9 @@ const ja: Messages = {
     breakdown: '内訳',
     symptoms: '事象',
     citedLinks: '参照リンク',
+    relatedInvestigations: '関連する調査',
+    mentionDirection: { in: '相手から言及', out: 'こちらから言及', both: '相互に言及' },
+    mentionedFrom: '他の調査からの言及',
     citedBy: '参照しているノード',
     none: 'なし',
     createdBy: (label) => `作成: ${label}`,
@@ -2183,6 +2382,8 @@ const ja: Messages = {
     snapshot: (nodes, edges, version) => `${nodes} ノード · ${edges} エッジ · v${version}`,
     updated: '更新',
     memoAdded: (memoId, firstLine) => `${memoId} を送信 · ${firstLine}`,
+    memoDrafted: (memoId, firstLine) => `${memoId} を下書きに追加 · ${firstLine}`,
+    draftsSent: (n) => `下書き ${n} 件を送信`,
     memoResolved: (memoId, nodeIds) => `${memoId} を ${nodeIds.join('、')} に反映`,
     memoWithdrawn: (memoId) => `${memoId} を取り下げ`,
     memoDropped: (memoId, note) => `${memoId} を処理 · ${note}`,
@@ -2348,22 +2549,30 @@ const ja: Messages = {
     textLabel: '担当エージェントのターミナル出力',
     readOnly: '閲覧専用',
     loading: 'ターミナルを読み込んでいます…',
-    needPassword: 'ターミナルを表示するには、サーバー起動時に設定したパスワードを入力してください。',
-    wrongPassword: 'パスワードが違います。',
-    passwordLabel: 'パスワード',
-    submit: 'ターミナルを表示',
+    needPassword: 'ターミナルを表示するには、ログインしてください。',
     disabled: 'ターミナル表示は無効になっています。有効にするには、環境変数 VERIGRAPH_AGENT_VIEW_PASSWORD にパスワードを設定してサーバーを起動してください。',
     noAgent: '担当エージェントは herdr で動いていません。',
     locked: (seconds) => `パスワードの試行回数が上限に達しました。${seconds} 秒後にもう一度お試しください。`,
     failed: (message) => `ターミナルを読み込めませんでした: ${message}`,
+  },
+  agentLogin: {
+    title: 'エージェントログイン',
+    label: 'Verigraph サーバーのパスワード',
+    placeholder: 'サーバー起動時に設定したパスワード',
+    note: 'このブラウザでは 30 日間ログイン状態が保たれます。',
+    wrong: 'パスワードが違います。',
+    submit: 'ログイン',
+    logOut: 'このブラウザからログアウト',
+    loggedOut: 'ログアウトしました',
   },
   memo: {
     sectionTitle: 'メモ',
     pendingTitle: '処理待ちのメモ',
     label: 'エージェントへのメモ',
     placeholder: '思いつき、気づいたこと、頼みたいことなど何でも。どこに反映するかはエージェントが決めます。',
-    submit: 'メモを送る',
+    submit: '下書きに追加',
     withdraw: '取り下げる',
+    draftBadge: '未送信',
     hint: 'エージェントがメモをもとにノードを更新・追加すると、下の「反映済みメモ」に移ります。反映先のノードの詳細にも残ります。',
     archiveTitle: '反映済みメモ',
     archivedNote: (note) => `エージェント: ${note}`,
@@ -2375,10 +2584,14 @@ const ja: Messages = {
     open: 'エージェントに依頼',
     askLabel: 'エージェントにしてほしいこと',
     askPlaceholder: '例: 棄却が早い。本番のプールサイズを確かめてほしい',
-    submit: '依頼する',
+    submit: '下書きに追加',
     cancel: '取り消し',
     withdraw: '依頼を取り下げる',
     handledHint: 'エージェントがグラフから読み取り、対応が済むと消えます。',
+    draftTitle: '依頼の下書き',
+    draftHint: '未送信 · ヘッダーの下書きトレイからエージェントへ送信できます。',
+    draftBadge: '依頼未送信',
+    discard: '破棄',
     requestedBy: (label) => `依頼: ${label}`,
     you: 'あなた',
     byHuman: 'あなたが書いたノード',
@@ -2387,15 +2600,29 @@ const ja: Messages = {
       'この目的で調査を始めました。内容を読み、完了条件や制約がはっきりしない点があれば案を出して確認してください。そのうえで、この目的に向けた仮説を立ててください。',
     objectiveChangedAsk: '目的を書き換えました。新しい目的と制約に照らして、下流のノードを見直してください。',
   },
+  drafts: {
+    title: '下書き',
+    sectionTitle: '下書きあり',
+    button: (n) => (n > 0 ? `下書き (未送信 ${n} 件)` : '下書き'),
+    hint: '追加したメモと依頼は、送信するまでここに溜まります。送信すると、エージェントへまとめて届きます。',
+    sendAll: (n) => `${n} 件をまとめて送信`,
+    discard: '破棄',
+    memo: 'メモ',
+    pill: (n) => `${n} 件`,
+  },
   crossRef: {
     open: (title, nodeId) => (nodeId ? `「${title}」の ${nodeId} を開く` : `「${title}」を開く`),
     archived: 'アーカイブ済みの調査',
+    openHint: 'クリックで調査を開いて移動',
   },
   awaitingHuman: {
     badge: '要対応',
     sectionTitle: '要対応',
     bannerTitle: 'あなたの対応待ち',
     count: (n) => `未回答の質問: ${n}件`,
+    archivedAsksTitle: 'アーカイブ済みの要対応',
+    asksCollapse: '畳む',
+    asksExpand: '開く',
     requestedBy: (who) => `依頼元: ${who}`,
     answeredBadge: 'エージェント待ち',
     agentTurnFor: (elapsed) => `エージェント待ち (${elapsed})`,

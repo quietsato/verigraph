@@ -10,17 +10,21 @@ import { FileEventLog } from './eventLog.ts';
 import { FileWorkspacePersistence, resolveDataDir } from './persistence.ts';
 import { createHerdrWatcher, listHerdrTargets } from './herdrAgents.ts';
 import { createLaunchAgent } from './herdrLaunch.ts';
-import { createSuggestModel } from './modelRouter.ts';
+import { removeHerdrWorktree } from './herdrPoke.ts';
+import { createJevSuggestModel, createSuggestModel } from './modelRouter.ts';
 import { allowedHostNames, isAllowedHost, isLocalHostname } from './http.ts';
 import { createPresetExtractor } from './presetExtractor.ts';
 import { createScenarioServer } from './scenarioServer.ts';
+import { createTrustedNetworks } from './trustedNetworks.ts';
 
 /**
  * The Verigraph server: the workspace runtime plus the built UI in `dist/`.
  *
  * Environment variables:
  *   VERIGRAPH_DATA_DIR  where state.json, assets/ and server.json live (default ~/.verigraph)
- *   VERIGRAPH_HOST      address to listen on (default 127.0.0.1)
+ *   VERIGRAPH_HOST      address to listen on (default 127.0.0.1); on any other than loopback, other
+ *                       machines may connect only on the networks trusted in the UI, which
+ *                       trusted-networks.json in the data dir keeps
  *   VERIGRAPH_PORT      port to listen on (default: the previous run's port, else one the OS picks)
  *   VERIGRAPH_ALLOWED_HOSTS
  *                       comma-separated names the server answers to besides IP addresses, localhost,
@@ -36,7 +40,10 @@ import { createScenarioServer } from './scenarioServer.ts';
  *                       once an investigation has needed a next step this many minutes, ask the idle agent
  *                       in charge, once, what the user must decide (default 15; 0 leaves it to the button)
  *   VERIGRAPH_USAGE_DIR where Claude Code's status line writes usage limits while the display is on
+ *   VERIGRAPH_CLAUDE_PROJECTS_DIR Claude Code's session records, for the tokens each agent used (default ~/.claude/projects)
  *                       (default ~/.claude/verigraph-usage)
+ *   TYPESAFE_API_KEY    lets the settings choose TypeSafe's Jev instead of Haiku for the launch form's auto
+ *                       model; Jev sends the investigation's objectives to TypeSafe (default: unset, Haiku only)
  *   VERIGRAPH_AGENT_VIEW_PASSWORD
  *                       password the UI asks for before it shows an agent's terminal (default: unset,
  *                       which turns the terminal view off)
@@ -115,6 +122,7 @@ const allowedHosts = allowedHostNames();
 const agentViewPassword = process.env.VERIGRAPH_AGENT_VIEW_PASSWORD || undefined;
 const autoPokeMinutes = Number(process.env.VERIGRAPH_HERDR_AUTO_POKE_MINUTES) || 0;
 const nextStepAskMinutes = Number(process.env.VERIGRAPH_HERDR_NEXT_STEP_ASK_MINUTES ?? 15) || 0;
+const typesafeApiKey = process.env.TYPESAFE_API_KEY?.trim();
 // Read once: the code never changes under a running server, and `npm start` restarts it after an update.
 function gitVersion(): string | undefined {
   try {
@@ -134,8 +142,10 @@ const runtime = createScenarioServer({
   watchHerdr: (onAgents, watched) => createHerdrWatcher({ onAgents, watched, log }),
   herdrTargets: () => listHerdrTargets(),
   usageDir: process.env.VERIGRAPH_USAGE_DIR?.trim() || path.join(homedir(), '.claude', 'verigraph-usage'),
+  claudeProjectsDir: process.env.VERIGRAPH_CLAUDE_PROJECTS_DIR?.trim() || path.join(homedir(), '.claude', 'projects'),
   // Without claude installed extraction stops after its first try.
   extractPresets: (registry) => createPresetExtractor({ registry, log, intervalHours: presetExtractHours() }),
+  ...(loopbackOnly ? {} : { trustedNetworks: createTrustedNetworks({ file: path.join(dataDir, 'trusted-networks.json'), log }) }),
   allowedHosts,
   version: gitVersion(),
   // The lookup runs with this machine's GitHub token, so only a server that only this machine can reach offers it. Without a token or gh, links simply show no state.
@@ -145,6 +155,8 @@ const runtime = createScenarioServer({
   herdrPoke: {
     ...(autoPokeMinutes > 0 ? { autoAfterMs: autoPokeMinutes * 60_000 } : {}),
     ...(nextStepAskMinutes > 0 ? { nextStepAfterMs: nextStepAskMinutes * 60_000 } : {}),
+    // Archiving says the work is over; a clean worktree loses nothing, as its branch stays.
+    removeWorktree: removeHerdrWorktree,
   },
   // Likewise only a page on this machine may start one.
   launchAgent: createLaunchAgent(),
@@ -152,6 +164,8 @@ const runtime = createScenarioServer({
   herdrStop: process.env.HERDR_WORKSPACE_ID ? { ownWorkspace: process.env.HERDR_WORKSPACE_ID } : {},
   // Haiku through the claude CLI, like preset extraction; without claude the form falls back to Sonnet.
   suggestModel: createSuggestModel(),
+  // The settings switch to Jev only while the server has the key.
+  ...(typesafeApiKey ? { jevSuggestModel: createJevSuggestModel(typesafeApiKey) } : {}),
 });
 
 const server = http.createServer((req, res) => {

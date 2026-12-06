@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { objectiveFromText, type InvestigationSummary, type ProjectSummary, type WorkspaceSnapshot } from '../domain/workspace.ts';
 import { requestJson, sendJson } from './http.ts';
+import { reconnectDelay } from './useGraphStream.ts';
 import {
   WORKSPACE_API_PATHS,
   WORKSPACE_SSE_EVENT,
@@ -28,7 +29,7 @@ import {
  * by MCP / CLI agents appear without a reload.
  *
  * The selected investigation is mirrored into `?project=&investigation=`.
- * When those params are absent or name a deleted investigation, the
+ * When those params are absent or name an investigation that does not exist, the
  * server's default target is shown instead.
  */
 
@@ -88,7 +89,7 @@ export function useWorkspaces(): WorkspacesResult {
     }
   }, []);
 
-  // Initial fetch plus the live meta stream. EventSource reconnects on its own.
+  // Initial fetch plus the live meta stream. Every connect starts with a snapshot, so reopening catches up.
   useEffect(() => {
     let disposed = false;
     setState((prev) => (prev === 'ready' ? prev : 'loading'));
@@ -102,17 +103,35 @@ export function useWorkspaces(): WorkspacesResult {
         if (!disposed) setState((prev) => (prev === 'ready' ? prev : 'error'));
       });
 
-    const source = new EventSource(WORKSPACE_API_PATHS.events);
+    let source: EventSource | null = null;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    let attempt = 0;
     const onFrame = (message: MessageEvent<unknown>) => {
       const next = parseSnapshot(message.data);
       if (!next || disposed) return;
+      attempt = 0;
       setSnapshot(next);
       setState('ready');
     };
-    source.addEventListener(WORKSPACE_SSE_EVENT, onFrame as EventListener);
+    const open = () => {
+      if (disposed) return;
+      const es = new EventSource(WORKSPACE_API_PATHS.events);
+      source = es;
+      es.addEventListener(WORKSPACE_SSE_EVENT, onFrame as EventListener);
+      es.onerror = () => {
+        // The browser retries a dropped connection itself, but gives up for good on an error response such as a proxy's 502.
+        if (disposed || source !== es || es.readyState !== EventSource.CLOSED) return;
+        es.close();
+        source = null;
+        retryTimer = setTimeout(open, reconnectDelay(attempt));
+        attempt += 1;
+      };
+    };
+    open();
     return () => {
       disposed = true;
-      source.close();
+      source?.close();
+      clearTimeout(retryTimer);
     };
   }, []);
 
@@ -128,7 +147,7 @@ export function useWorkspaces(): WorkspacesResult {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  // Mirror the shown investigation into the URL, replacing params that named a deleted one.
+  // Mirror the shown investigation into the URL, replacing params that named one that does not exist.
   useEffect(() => {
     if (!target) return;
     if (sameTarget(readUrlTarget(), target)) return;

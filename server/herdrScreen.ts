@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { runHerdr, targetArgs } from './herdrAgents.ts';
 
 /**
@@ -8,6 +8,10 @@ import { runHerdr, targetArgs } from './herdrAgents.ts';
  * `VERIGRAPH_AGENT_VIEW_PASSWORD`. The server may listen on the LAN, so wrong
  * passwords are limited per minute across all clients: a guesser can lock the
  * user out for a minute, but cannot try more than a few thousand a day.
+ *
+ * A right password buys a login token for LOGIN_TTL_MS, kept by the browser as
+ * a cookie: its expiry signed with the password, so the server keeps no state,
+ * a restart keeps every login, and a new password ends them all.
  */
 
 /** Runs `herdr agent read <pane>` on the herdr server `target` and resolves with the terminal text. */
@@ -24,12 +28,17 @@ export type PasswordCheck = { ok: true } | { ok: false; retryAfterSec?: number }
 export interface AgentScreen {
   /** Whether `presented` matches; refuses every try while too many wrong ones were sent this minute. */
   check: (presented: string | undefined) => PasswordCheck;
+  /** A token proving a login until LOGIN_TTL_MS from now. */
+  issue: () => string;
+  /** Whether `token` came from `issue` with this password and has not expired. */
+  verify: (token: string | undefined) => boolean;
   read: RunRead;
 }
 
 export const SCREEN_LINES = 200;
 export const MAX_FAILURES_PER_WINDOW = 10;
 export const FAILURE_WINDOW_MS = 60_000;
+export const LOGIN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 const runRead: RunRead = (target, paneId) =>
   runHerdr([...targetArgs(target), 'agent', 'read', paneId, '--source', 'recent-unwrapped', '--lines', String(SCREEN_LINES), '--format', 'text']);
@@ -39,6 +48,7 @@ const digest = (text: string): Buffer => createHash('sha256').update(text).diges
 export function createAgentScreen({ password, run = runRead, now = Date.now }: AgentScreenOptions): AgentScreen {
   const expected = digest(password);
   let failures: number[] = [];
+  const sign = (expiresAt: string): Buffer => createHmac('sha256', password).update(`verigraph-agent-login:${expiresAt}`).digest();
   return {
     check: (presented) => {
       const at = now();
@@ -51,6 +61,17 @@ export function createAgentScreen({ password, run = runRead, now = Date.now }: A
       // A missing header is the panel asking whether it needs one, not a guess.
       if (presented !== undefined) failures.push(at);
       return { ok: false };
+    },
+    issue: () => {
+      const expiresAt = String(now() + LOGIN_TTL_MS);
+      return `${expiresAt}.${sign(expiresAt).toString('base64url')}`;
+    },
+    verify: (token) => {
+      const [expiresAt = '', mac = ''] = token?.split('.') ?? [];
+      if (!/^\d+$/.test(expiresAt) || Number(expiresAt) <= now()) return false;
+      const presented = Buffer.from(mac, 'base64url');
+      const expectedMac = sign(expiresAt);
+      return presented.length === expectedMac.length && timingSafeEqual(presented, expectedMac);
     },
     read: run,
   };

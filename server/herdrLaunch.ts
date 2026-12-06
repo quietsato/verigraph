@@ -1,8 +1,9 @@
-import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { dirname, isAbsolute } from 'node:path';
 import { runHerdr, targetArgs, type RunHerdr } from './herdrAgents.ts';
+import { runCommand } from './runCommand.ts';
 import type { LaunchModel } from '../src/sse/protocol.ts';
+import { errorMessage } from './errorMessage.ts';
 
 /**
  * Starts a new Claude Code in a herdr pane to take charge of an investigation:
@@ -29,6 +30,8 @@ export interface LaunchInput {
   takenNames: readonly string[];
   /** claude's `--model`; absent keeps claude's default. */
   model?: LaunchModel;
+  /** A Claude Code session to resume in `cwd` rather than starting a new one; no worktree is made. */
+  resume?: string;
 }
 
 export interface LaunchResult {
@@ -51,12 +54,11 @@ export const START_TIMEOUT_MS = 45_000;
 const READY_TIMEOUT_MS = 5000;
 const GIT_TIMEOUT_MS = 30_000;
 
-const runGit: RunGit = (args) =>
-  new Promise((resolve, reject) => {
-    execFile('git', args, { timeout: GIT_TIMEOUT_MS }, (error, stdout, stderr) =>
-      error ? reject(new Error(stderr.trim() || error.message)) : resolve(stdout.trim()),
-    );
-  });
+// Run in the new worktree's shell, so it works on another machine too. A file already there is left alone.
+export const REMOTE_CONTROL_OFF =
+  "[ -e .claude/settings.local.json ] || { mkdir -p .claude && echo '{\"remoteControlAtStartup\":false}' > .claude/settings.local.json; }";
+
+const runGit: RunGit = async (args) => (await runCommand('git', args, { timeoutMs: GIT_TIMEOUT_MS })).trim();
 
 export const launchText = (projectId: string, investigationId: string): string =>
   `You are in charge of the Verigraph investigation ${projectId}/${investigationId}. ` +
@@ -91,7 +93,7 @@ export async function startClaude(run: RunHerdr, on: string[], name: string, pan
       READY_TIMEOUT_MS + 10_000,
     );
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorMessage(error);
     // A timeout means claude runs and has taken up the prompt.
     if (/"code":"agent_not_ready"/.test(message)) return true;
     if (!/"code":"timeout"/.test(message)) throw error;
@@ -100,23 +102,26 @@ export async function startClaude(run: RunHerdr, on: string[], name: string, pan
 }
 
 export function createLaunchAgent({ run = runHerdr }: { run?: RunHerdr } = {}): LaunchAgent {
-  return async ({ projectId, investigationId, target, cwd, worktree, takenNames, model }) => {
+  return async ({ projectId, investigationId, target, cwd, worktree, takenNames, model, resume }) => {
     if (!isAbsolute(cwd) || /[\n\r]/.test(cwd)) throw new Error('The directory must be an absolute path');
     const on = targetArgs(target);
     const name = agentName(investigationId, takenNames);
     let paneId: string;
-    if (worktree) {
+    if (worktree && !resume) {
       paneId = rootPane(await run([...on, 'worktree', 'create', '--cwd', cwd, '--label', name, '--no-focus'], START_TIMEOUT_MS));
       // The pane's shell is what claude inherits; the ids are validated, so they need no quoting.
-      await run([...on, 'pane', 'run', paneId, `export VERIGRAPH_PROJECT=${projectId} VERIGRAPH_INVESTIGATION=${investigationId}`]);
+      // The setting keeps the child out of Remote Control even when the user turns it on for every session,
+      // and, unlike a flag, survives herdr restarting claude with only `--resume`.
+      await run([...on, 'pane', 'run', paneId, `export VERIGRAPH_PROJECT=${projectId} VERIGRAPH_INVESTIGATION=${investigationId}; ${REMOTE_CONTROL_OFF}`]);
     } else {
       paneId = rootPane(
         await run([...on, 'tab', 'create', '--cwd', cwd, '--label', name, '--env', `VERIGRAPH_PROJECT=${projectId}`, '--env', `VERIGRAPH_INVESTIGATION=${investigationId}`, '--no-focus'], START_TIMEOUT_MS),
       );
     }
-    const conversationId = randomUUID();
+    // A resumed session keeps its id, so it stays the one the graph already knows.
+    const conversationId = resume ?? randomUUID();
     const blocked = await startClaude(run, on, name, paneId, [
-      ...(model ? ['--model', model] : []), '--session-id', conversationId, launchText(projectId, investigationId),
+      ...(model ? ['--model', model] : []), resume ? '--resume' : '--session-id', conversationId, launchText(projectId, investigationId),
     ]);
     return { conversationId, name, paneId, blocked };
   };

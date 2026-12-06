@@ -7,8 +7,12 @@ import type { Timestamp } from './types.ts';
  */
 export type AuditFindingKind = 'doubtful' | 'violation' | 'overturned';
 
+export const AUDIT_FINDING_KINDS: readonly AuditFindingKind[] = ['doubtful', 'violation', 'overturned'];
+
 /** The kind of decision an agent made without asking the user. */
 export type AgentDecisionKind = 'status' | 'conclusion' | 'action' | 'memo';
+
+export const AGENT_DECISION_KINDS: readonly AgentDecisionKind[] = ['status', 'conclusion', 'action', 'memo'];
 
 export interface AuditFinding {
   /** `F1`, `F2`, ...; never reused. */

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { CircleCheck, Gauge, RotateCcw, TrendingUp } from 'lucide-react';
+import { CircleAlert, CircleCheck, Gauge, RotateCcw, TrendingUp } from 'lucide-react';
 import { FIVE_HOURS_MS, SEVEN_DAYS_MS, STALE_AFTER_MS, projectFullAt } from '../domain/usage.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import type { Locale } from '../i18n/locale.ts';
@@ -25,7 +25,11 @@ function clockText(time: number, locale: Locale, withDate: boolean): string {
   }).format(time);
 }
 
-function Bar({ percent, tone }: { percent: number; tone: 'ok' | 'warn' | 'stale' }) {
+type Tone = 'ok' | 'warn' | 'full' | 'stale';
+/** How much a window needs attention, to pick the one the header shows. */
+const URGENCY: Record<Tone, number> = { stale: 0, ok: 1, warn: 2, full: 3 };
+
+function Bar({ percent, tone }: { percent: number; tone: Tone }) {
   return (
     <span className={`usage-bar is-${tone}`} aria-hidden>
       <i style={{ width: `${Math.min(100, Math.max(0, percent))}%` }} />
@@ -89,11 +93,14 @@ export function HeaderUsage() {
   const describe = (window: UsageWindow, lengthMs: number) => {
     const reset = now >= window.resetsAt;
     const fullAt = reset ? null : projectFullAt(window, lengthMs, at);
-    const tone: 'ok' | 'warn' | 'stale' = stale || reset ? 'stale' : fullAt !== null || window.usedPercentage >= 100 ? 'warn' : 'ok';
+    const tone: Tone = stale || reset ? 'stale' : window.usedPercentage >= 100 ? 'full' : fullAt !== null ? 'warn' : 'ok';
     return { reset, fullAt, tone };
   };
 
-  const pill = info.fiveHour ? { label: u.fiveHour, window: info.fiveHour, ...describe(info.fiveHour, FIVE_HOURS_MS) } : null;
+  // The 5-hour window, unless the 7-day one needs more attention: a 7-day limit about to run out would otherwise hide in the popover.
+  const five = info.fiveHour ? { label: u.fiveHour, window: info.fiveHour, ...describe(info.fiveHour, FIVE_HOURS_MS) } : null;
+  const seven = info.sevenDay ? { label: u.sevenDay, window: info.sevenDay, ...describe(info.sevenDay, SEVEN_DAYS_MS) } : null;
+  const pill = seven && (!five || URGENCY[seven.tone] > URGENCY[five.tone]) ? seven : five;
 
   const row = (label: string, window: UsageWindow | undefined, lengthMs: number, withDate: boolean) => {
     if (!window) return null;
@@ -111,8 +118,8 @@ export function HeaderUsage() {
               <RotateCcw className="icon-xs" aria-hidden />
               {withDate ? u.resetsAt(clockText(window.resetsAt, locale, true)) : u.resetsAt(clockText(window.resetsAt, locale, false), untilText(window.resetsAt, now, u.duration))}
             </p>
-            <p className={`usage-line${tone === 'warn' ? ' is-warn' : ''}`}>
-              {fullAt === null && window.usedPercentage < 100 ? <CircleCheck className="icon-xs" aria-hidden /> : <TrendingUp className="icon-xs" aria-hidden />}
+            <p className={`usage-line${tone === 'warn' || tone === 'full' ? ` is-${tone}` : ''}`}>
+              {window.usedPercentage >= 100 ? <CircleAlert className="icon-xs" aria-hidden /> : fullAt === null ? <CircleCheck className="icon-xs" aria-hidden /> : <TrendingUp className="icon-xs" aria-hidden />}
               {window.usedPercentage >= 100 ? u.reached : fullAt !== null ? u.fullAt(clockText(fullAt, locale, withDate)) : u.lasts}
             </p>
           </>

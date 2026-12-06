@@ -103,8 +103,11 @@ export interface AwaitingNodeInfo {
 export interface AwaitingAgentInfo {
   /** What the agent should do, as Markdown. */
   ask: string;
+  /** When it was sent, or written while it is still a draft. */
   requestedAt: Timestamp;
   requestedBy?: ActorMeta;
+  /** Written but not sent yet: agents do not see it until the user sends the drafts together. */
+  draft?: true;
 }
 
 /** What a node is waiting for a human to do. */
@@ -233,8 +236,11 @@ export interface Memo {
   id: string;
   /** The note, as Markdown. */
   text: string;
+  /** When it was sent, or written while it is still a draft. */
   createdAt: Timestamp;
   createdBy?: ActorMeta;
+  /** Written but not sent yet: agents do not see it until the user sends the drafts together. */
+  draft?: true;
   /** Set once an agent handled the memo; absent while it waits in the inbox. */
   resolution?: MemoResolutionInfo;
 }
@@ -254,6 +260,24 @@ export function isPendingMemo(memo: Memo): boolean {
   return memo.resolution === undefined;
 }
 
+/** True for a memo that was sent and waits for an agent; a draft is not the agent's yet. */
+export function isSentMemo(memo: Memo): boolean {
+  return isPendingMemo(memo) && !memo.draft;
+}
+
+/** The request an agent should act on: a draft one is still the user's. */
+export function sentRequest(node: GraphNode): AwaitingAgentInfo | undefined {
+  return node.awaitingAgent?.draft ? undefined : node.awaitingAgent;
+}
+
+/** How many requests and memos the user wrote but has not sent. */
+export function countDrafts(graph: HypothesisGraph): number {
+  let count = 0;
+  for (const node of Object.values(graph.nodes)) if (node.awaitingAgent?.draft) count++;
+  for (const memo of Object.values(graph.memos ?? {})) if (memo.draft && isPendingMemo(memo)) count++;
+  return count;
+}
+
 export interface HypothesisGraph {
   nodes: Record<string, GraphNode>;
   edges: Record<string, GraphEdge>;
@@ -264,6 +288,8 @@ export interface HypothesisGraph {
 }
 
 export const NODE_KINDS: readonly NodeKind[] = ['objective', 'symptom', 'hypothesis', 'evidence', 'conclusion', 'next_action'];
+
+export const SEVERITIES: readonly Severity[] = ['low', 'medium', 'high', 'critical'];
 
 export const CONCLUSION_POLARITIES: readonly ConclusionPolarity[] = ['positive', 'negative'];
 
@@ -360,9 +386,9 @@ export function isAwaitingHuman(node: GraphNode | undefined): boolean {
   return node?.awaitingHuman !== undefined && node.awaitingHuman.response === undefined;
 }
 
-/** True while a human's request on the node waits for an agent. */
+/** True while a human's request on the node waits for an agent; a draft does not until it is sent. */
 export function isAwaitingAgent(node: GraphNode | undefined): boolean {
-  return node?.awaitingAgent !== undefined;
+  return node !== undefined && sentRequest(node) !== undefined;
 }
 
 /** True while the node waits on another investigation. */

@@ -1,11 +1,12 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
-  describeGraphError,
+  describeRequestError,
   runOperation,
   type GraphContext,
   type GraphOperationName,
 } from './graphOperations.ts';
-import { HttpError, readJsonObject, readQuery, sendJson } from './http.ts';
+import { readJsonObject, readQuery, sendJson } from './http.ts';
+import { errorMessage } from './errorMessage.ts';
 
 /**
  * Local Graph Mutation API, mounted at `/api/graph` (default investigation)
@@ -29,10 +30,8 @@ interface Route {
   status: number;
   /** Builds the operation input from path params and the JSON body. */
   input: (params: string[], body: Record<string, unknown>) => Record<string, unknown>;
-  /** Answer 404 instead of 400 when the node named in the path does not exist. */
-  nodeInPath?: boolean;
-  /** Answer 404 instead of 400 when the memo named in the path does not exist. */
-  memoInPath?: boolean;
+  /** The error code that means the node, memo or edge named in the path does not exist: answered with 404, not 400. */
+  inPath?: 'NODE_NOT_FOUND' | 'MEMO_NOT_FOUND' | 'EDGE_NOT_FOUND';
 }
 
 const bodyOnly = (_: string[], body: Record<string, unknown>) => body;
@@ -52,6 +51,7 @@ const ROUTES: Route[] = [
     operation: 'verigraph_update_hypothesis_status',
     status: 200,
     input: ([id], body) => ({ ...body, id }),
+    inPath: 'NODE_NOT_FOUND',
   },
   {
     method: 'PATCH',
@@ -59,6 +59,7 @@ const ROUTES: Route[] = [
     operation: 'verigraph_update_node',
     status: 200,
     input: ([id], body) => ({ ...body, id }),
+    inPath: 'NODE_NOT_FOUND',
   },
   {
     method: 'POST',
@@ -66,7 +67,7 @@ const ROUTES: Route[] = [
     operation: 'verigraph_clear_stale',
     status: 200,
     input: ([id], body) => ({ ...body, id }),
-    nodeInPath: true,
+    inPath: 'NODE_NOT_FOUND',
   },
   {
     method: 'POST',
@@ -74,7 +75,7 @@ const ROUTES: Route[] = [
     operation: 'verigraph_request_human',
     status: 200,
     input: ([id], body) => ({ ...body, id }),
-    nodeInPath: true,
+    inPath: 'NODE_NOT_FOUND',
   },
   {
     method: 'POST',
@@ -82,7 +83,7 @@ const ROUTES: Route[] = [
     operation: 'verigraph_respond_human',
     status: 200,
     input: ([id], body) => ({ ...body, id }),
-    nodeInPath: true,
+    inPath: 'NODE_NOT_FOUND',
   },
   {
     method: 'POST',
@@ -90,7 +91,7 @@ const ROUTES: Route[] = [
     operation: 'verigraph_resolve_human',
     status: 200,
     input: ([id], body) => ({ ...body, id }),
-    nodeInPath: true,
+    inPath: 'NODE_NOT_FOUND',
   },
   {
     method: 'POST',
@@ -98,7 +99,7 @@ const ROUTES: Route[] = [
     operation: 'verigraph_request_agent',
     status: 200,
     input: ([id], body) => ({ ...body, id }),
-    nodeInPath: true,
+    inPath: 'NODE_NOT_FOUND',
   },
   {
     method: 'POST',
@@ -106,15 +107,24 @@ const ROUTES: Route[] = [
     operation: 'verigraph_resolve_agent',
     status: 200,
     input: ([id], body) => ({ ...body, id }),
-    nodeInPath: true,
+    inPath: 'NODE_NOT_FOUND',
   },
+  {
+    method: 'POST',
+    pattern: /^\/nodes\/([^/]+)\/withdraw-request$/,
+    operation: 'verigraph_withdraw_request',
+    status: 200,
+    input: ([id], body) => ({ ...body, id }),
+    inPath: 'NODE_NOT_FOUND',
+  },
+  { method: 'POST', pattern: /^\/drafts\/send$/, operation: 'verigraph_send_drafts', status: 200, input: bodyOnly },
   {
     method: 'POST',
     pattern: /^\/nodes\/([^/]+)\/wait-on$/,
     operation: 'verigraph_wait_on',
     status: 200,
     input: ([id], body) => ({ ...body, id }),
-    nodeInPath: true,
+    inPath: 'NODE_NOT_FOUND',
   },
   {
     method: 'POST',
@@ -122,7 +132,7 @@ const ROUTES: Route[] = [
     operation: 'verigraph_cancel_wait',
     status: 200,
     input: ([id], body) => ({ ...body, id }),
-    nodeInPath: true,
+    inPath: 'NODE_NOT_FOUND',
   },
   { method: 'POST', pattern: /^\/memos$/, operation: 'verigraph_add_memo', status: 201, input: bodyOnly },
   {
@@ -131,7 +141,7 @@ const ROUTES: Route[] = [
     operation: 'verigraph_withdraw_memo',
     status: 200,
     input: ([id], body) => ({ ...body, id }),
-    memoInPath: true,
+    inPath: 'MEMO_NOT_FOUND',
   },
   {
     method: 'POST',
@@ -139,7 +149,7 @@ const ROUTES: Route[] = [
     operation: 'verigraph_resolve_memo',
     status: 200,
     input: ([id], body) => ({ ...body, id }),
-    memoInPath: true,
+    inPath: 'MEMO_NOT_FOUND',
   },
   { method: 'POST', pattern: /^\/edges$/, operation: 'verigraph_link_nodes', status: 201, input: bodyOnly },
   {
@@ -148,6 +158,7 @@ const ROUTES: Route[] = [
     operation: 'verigraph_unlink_nodes',
     status: 200,
     input: ([edgeId], body) => ({ ...body, edgeId }),
+    inPath: 'EDGE_NOT_FOUND',
   },
 ];
 
@@ -194,18 +205,11 @@ export function createGraphApi(resolve: GraphContext | GraphContextResolver, log
       const result = runOperation(resolveContext(req), hit.route.operation, hit.route.input(params, body));
       sendJson(res, hit.route.status, result);
     } catch (error) {
-      const mapped = describeGraphError(error);
+      const mapped = describeRequestError(error);
       if (mapped) {
-        const { code } = mapped.body.error;
-        const missingNode =
-          (hit.route.nodeInPath && code === 'NODE_NOT_FOUND') || (hit.route.memoInPath && code === 'MEMO_NOT_FOUND');
-        sendJson(res, missingNode ? 404 : mapped.status, mapped.body);
-      } else if (error instanceof URIError) {
-        sendError(res, 400, 'INVALID_REQUEST', `Malformed path: ${pathname}`);
-      } else if (error instanceof HttpError) {
-        sendError(res, error.status, error.status === 413 ? 'PAYLOAD_TOO_LARGE' : 'INVALID_REQUEST', error.message);
+        sendJson(res, mapped.body.error.code === hit.route.inPath ? 404 : mapped.status, mapped.body);
       } else {
-        const message = error instanceof Error ? error.message : String(error);
+        const message = errorMessage(error);
         log(`${req.method} ${pathname} failed: ${message}`);
         sendError(res, 500, 'INTERNAL_ERROR', message);
       }

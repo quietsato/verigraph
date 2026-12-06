@@ -1,11 +1,12 @@
-import { execFile } from 'node:child_process';
 import { tmpdir } from 'node:os';
+import { runCommand } from './runCommand.ts';
 import type { GraphEvent } from '../src/domain/events.ts';
 import { PRESET_REVIEW_KINDS, type Preset, type PresetExtraction, type PresetReview, type PresetReviewProposal, type PresetReviewRun } from '../src/domain/presets.ts';
 import type { GraphNode } from '../src/domain/types.ts';
 import type { AuditFinding, DecisionAudit } from '../src/domain/audit.ts';
 import { claudeJudge, collectAgentDecisions, type DecisionJudge } from './decisionAuditor.ts';
 import { WorkspaceError, type WorkspaceRegistry } from './workspaceRegistry.ts';
+import { errorMessage } from './errorMessage.ts';
 
 /**
  * Proposes presets from what the user wrote in a project's investigations,
@@ -180,38 +181,34 @@ export class ClaudeUnavailableError extends Error {}
 /** A `RunClaude` that calls the claude CLI with haiku, under the given system prompt. */
 export const createRunClaude =
   (systemPrompt: string): RunClaude =>
-  (prompt, schema = PROPOSALS_SCHEMA) =>
-  new Promise((resolve, reject) => {
-    const child = execFile(
-      'claude',
-      [
-        '-p',
-        '--output-format=json',
-        `--json-schema=${JSON.stringify(schema)}`,
-        '--tools=',
-        // No user or project settings: their hooks would add thousands of tokens to every run.
-        '--setting-sources=',
-        '--no-session-persistence',
-        '--model=haiku',
-        '--max-budget-usd=0.5',
-        `--system-prompt=${systemPrompt}`,
-      ],
-      // Outside any repository, so no project CLAUDE.md is read.
-      { cwd: tmpdir(), timeout: CLAUDE_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 },
-      (error, stdout) => {
-        if ((error as NodeJS.ErrnoException | null)?.code === 'ENOENT') return reject(new ClaudeUnavailableError('claude is not installed'));
-        if (error) return reject(error);
-        try {
-          const result = JSON.parse(stdout) as { is_error?: boolean; result?: string; structured_output?: unknown };
-          if (result.is_error || result.structured_output === undefined) throw new Error(result.result || 'claude returned no structured output');
-          resolve(result.structured_output);
-        } catch (parseError) {
-          reject(parseError);
-        }
-      },
-    );
-    child.stdin?.end(prompt);
-  });
+  async (prompt, schema = PROPOSALS_SCHEMA) => {
+    let stdout: string;
+    try {
+      stdout = await runCommand(
+        'claude',
+        [
+          '-p',
+          '--output-format=json',
+          `--json-schema=${JSON.stringify(schema)}`,
+          '--tools=',
+          // No user or project settings: their hooks would add thousands of tokens to every run.
+          '--setting-sources=',
+          '--no-session-persistence',
+          '--model=haiku',
+          '--max-budget-usd=0.5',
+          `--system-prompt=${systemPrompt}`,
+        ],
+        // Outside any repository, so no project CLAUDE.md is read.
+        { cwd: tmpdir(), timeoutMs: CLAUDE_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024, input: prompt },
+      );
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new ClaudeUnavailableError('claude is not installed');
+      throw error;
+    }
+    const result = JSON.parse(stdout) as { is_error?: boolean; result?: string; structured_output?: unknown };
+    if (result.is_error || result.structured_output === undefined) throw new Error(result.result || 'claude returned no structured output');
+    return result.structured_output;
+  };
 
 export const runClaude = createRunClaude(SYSTEM_PROMPT);
 
@@ -304,7 +301,7 @@ export function createPresetExtractor({
       return registry.recordExtraction(projectId, { ranAt, read, suggested }, until);
     } catch (error) {
       if (error instanceof ClaudeUnavailableError) unavailable = true;
-      const message = error instanceof Error ? error.message : String(error);
+      const message = errorMessage(error);
       log(`preset extraction for ${projectId} failed: ${message}`);
       // The read position stays where it was, so the next run tries the same input again.
       return registry.recordExtraction(projectId, { ranAt, read, suggested: 0, error: message }, since);
@@ -334,7 +331,7 @@ export function createPresetExtractor({
         .map(({ condition, ...r }) => ({ ...r, when: condition }));
       return { ranAt, reviewed: presets.length, proposed: registry.replaceReviews(projectId, proposals) };
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
+      const message = errorMessage(error);
       log(`preset review for ${projectId} failed: ${message}`);
       return { ranAt, reviewed: presets.length, proposed: 0, error: message };
     } finally {
@@ -396,7 +393,7 @@ export function createPresetExtractor({
       return registry.recordAudit(projectId, { ranAt, judged, found: findings.length }, until, findings);
     } catch (error) {
       if (error instanceof ClaudeUnavailableError) unavailable = true;
-      const message = error instanceof Error ? error.message : String(error);
+      const message = errorMessage(error);
       log(`decision audit for ${projectId} failed: ${message}`);
       // The read position stays where it was, so the next run tries the same decisions again.
       return registry.recordAudit(projectId, { ranAt, judged, found: 0, error: message }, since);

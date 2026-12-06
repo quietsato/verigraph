@@ -1,0 +1,118 @@
+import { useEffect, useState } from 'react';
+import { ShieldAlert, ShieldCheck, Trash2 } from 'lucide-react';
+import { useI18n } from '../i18n/I18nContext.tsx';
+import { NETWORK_API_PATH, type NetworkInfo } from '../sse/protocol.ts';
+import { requestJson, sendJson } from '../sse/http.ts';
+import { IconButton } from './IconButton.tsx';
+import { showToast } from './CopyIdsMenu.tsx';
+
+const NETWORK_CHANGED_EVENT = 'verigraph:network-changed';
+/** As often as the server reads the network again. */
+const POLL_MS = 30_000;
+
+/** The server's trusted networks; undefined on a server that listens on loopback only (404). */
+function useNetworkInfo(): [NetworkInfo | undefined, (next: NetworkInfo) => void] {
+  const [info, setInfo] = useState<NetworkInfo>();
+  useEffect(() => {
+    let live = true;
+    const load = () =>
+      requestJson<NetworkInfo>(NETWORK_API_PATH)
+        .then((next) => live && setInfo(next))
+        .catch(() => live && setInfo(undefined));
+    void load();
+    const timer = setInterval(() => void load(), POLL_MS);
+    const onChanged = (e: Event) => setInfo((e as CustomEvent<NetworkInfo>).detail);
+    window.addEventListener(NETWORK_CHANGED_EVENT, onChanged);
+    return () => {
+      live = false;
+      clearInterval(timer);
+      window.removeEventListener(NETWORK_CHANGED_EVENT, onChanged);
+    };
+  }, []);
+  const publish = (next: NetworkInfo) => window.dispatchEvent(new CustomEvent(NETWORK_CHANGED_EVENT, { detail: next }));
+  return [info, publish];
+}
+
+/** On this machine's page, while the server refuses other machines: says so and offers to trust the network. */
+export function NetworkBanner() {
+  const { t } = useI18n();
+  const [info, publish] = useNetworkInfo();
+  const [name, setName] = useState('');
+  if (!info?.canEdit || info.trusted) return null;
+
+  const trust = () =>
+    sendJson<NetworkInfo>('POST', NETWORK_API_PATH, { name: name.trim() })
+      .then((next) => {
+        setName('');
+        publish(next);
+      })
+      .catch((error: unknown) => showToast(`${t.network.trustFailed}: ${error instanceof Error ? error.message : String(error)}`, 'error'));
+
+  return (
+    <div className="network-banner" role="status">
+      <ShieldAlert aria-hidden />
+      <span className="network-banner-text">{info.identified ? t.network.untrusted : t.network.unidentified}</span>
+      {info.identified && (
+        <form
+          className="network-banner-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void trust();
+          }}
+        >
+          <input
+            className="objective-input"
+            aria-label={t.network.nameLabel}
+            placeholder={t.network.namePlaceholder}
+            maxLength={100}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <button type="submit" className="btn btn-primary" disabled={!name.trim()}>
+            <ShieldCheck className="icon-xs" aria-hidden />
+            {t.network.trust}
+          </button>
+        </form>
+      )}
+    </div>
+  );
+}
+
+/** The server popover's rows: whether other machines may connect now, and the trusted networks. */
+export function TrustedNetworkRows() {
+  const { t } = useI18n();
+  const [info, publish] = useNetworkInfo();
+  if (!info) return null;
+
+  const remove = (id: string) =>
+    sendJson<NetworkInfo>('DELETE', `${NETWORK_API_PATH}?id=${encodeURIComponent(id)}`)
+      .then(publish)
+      .catch((error: unknown) => showToast(error instanceof Error ? error.message : String(error), 'error'));
+
+  return (
+    <>
+      <dt>{t.network.title}</dt>
+      <dd className="server-popover-value">
+        <ul className="server-popover-hosts">
+          <li className={`server-popover-hosts-note server-popover-state tone-${info.trusted ? 'ok' : 'warn'}`}>
+            {info.trusted ? t.network.stateTrusted : t.network.stateUntrusted}
+          </li>
+          {info.networks.length === 0 && <li className="server-popover-hosts-note server-popover-network-empty">{t.network.none}</li>}
+          {info.networks.map((network) => (
+            <li key={network.id} className="server-popover-network">
+              <span className="server-popover-network-name" title={network.name}>
+                {network.name}
+              </span>
+              {network.id === info.current && <span className="server-popover-network-current">{t.network.current}</span>}
+              {info.canEdit && (
+                <IconButton className="header-icon-btn server-popover-network-remove" size="xs" label={t.network.remove(network.name)} onClick={() => void remove(network.id)}>
+                  <Trash2 className="icon-xs" />
+                </IconButton>
+              )}
+            </li>
+          ))}
+        </ul>
+      </dd>
+    </>
+  );
+}

@@ -149,8 +149,8 @@ describe('ScenarioController (INC-4127)', () => {
 
     const graph = controller.agent.getSnapshot();
     expect(validateGraph(graph)).toEqual({ valid: true, errors: [] });
-    // Memos come from the user, never from the scenario.
-    expect(new Set(events.map((e) => e.type))).toEqual(new Set(GRAPH_EVENT_TYPES.filter((type) => !type.startsWith('memo_'))));
+    // Memos and drafts come from the user, never from the scenario.
+    expect(new Set(events.map((e) => e.type))).toEqual(new Set(GRAPH_EVENT_TYPES.filter((type) => !type.startsWith('memo_') && type !== 'drafts_sent')));
     expect(events.map((e) => e.seq)).toEqual(events.map((_, i) => i + 1));
 
     // Every status appears over the run.

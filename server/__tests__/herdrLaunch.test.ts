@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { agentName, createLaunchAgent, launchText } from '../herdrLaunch.ts';
+import { agentName, createLaunchAgent, launchText, REMOTE_CONTROL_OFF } from '../herdrLaunch.ts';
 
 const pane = (paneId: string) => JSON.stringify({ result: { root_pane: { pane_id: paneId } } });
 
@@ -18,7 +18,7 @@ describe('createLaunchAgent', () => {
     expect(run.mock.calls.map(([args]) => args)).toEqual([
       // herdr names the branch and the checkout, and branches from the repository's HEAD.
       ['--session', 'default', 'worktree', 'create', '--cwd', '/work/repo', '--label', 'inc-4127-2', '--no-focus'],
-      ['--session', 'default', 'pane', 'run', 'w2:p1', 'export VERIGRAPH_PROJECT=demo VERIGRAPH_INVESTIGATION=inc-4127'],
+      ['--session', 'default', 'pane', 'run', 'w2:p1', `export VERIGRAPH_PROJECT=demo VERIGRAPH_INVESTIGATION=inc-4127; ${REMOTE_CONTROL_OFF}`],
       ['--session', 'default', 'agent', 'start', 'inc-4127-2', '--kind', 'claude', '--pane', 'w2:p1', '--timeout', '5000', '--', '--session-id', launched.conversationId, launchText('demo', 'inc-4127')],
     ]);
   });
@@ -70,6 +70,23 @@ describe('createLaunchAgent', () => {
       '--session', 'default', 'agent', 'start', 'inc-4127', '--kind', 'claude', '--pane', 'w3:p1', '--timeout', '5000',
       '--', '--model', 'sonnet', '--session-id', launched.conversationId, launchText('demo', 'inc-4127'),
     ]);
+  });
+
+  it('resumes a session in its own directory without a worktree, keeping its id', async () => {
+    const run = vi.fn(async (args: string[]) => (args.includes('tab') ? pane('w4:p1') : ''));
+    const launched = await createLaunchAgent({ run })({
+      projectId: 'demo',
+      investigationId: 'inc-4127',
+      target: 'session:default',
+      cwd: '/work/repo-wt',
+      worktree: true,
+      takenNames: [],
+      resume: 'abc-123',
+    });
+    expect(launched.conversationId).toBe('abc-123');
+    expect(run.mock.calls.map(([args]) => args[2])).toEqual(['tab', 'agent']);
+    expect(run.mock.calls[0]![0]).toContain('/work/repo-wt');
+    expect(run.mock.calls.at(-1)![0].slice(-3)).toEqual(['--resume', 'abc-123', launchText('demo', 'inc-4127')]);
   });
 
   it('refuses a relative directory before running anything', async () => {

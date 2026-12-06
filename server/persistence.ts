@@ -4,16 +4,25 @@ import os from 'node:os';
 import path from 'node:path';
 import type { HypothesisGraph, Timestamp } from '../src/domain/types.ts';
 import {
+  ASSIGNEE_LINKS,
   INVESTIGATION_STATUSES,
   isValidWorkspaceId,
   type HerdrSettings,
   type InvestigationMeta,
   type ProjectMeta,
 } from '../src/domain/workspace.ts';
-import type { Preset, PresetExtraction, PresetReview, PresetSuggestion } from '../src/domain/presets.ts';
-import type { AuditFinding, DecisionAudit } from '../src/domain/audit.ts';
+import {
+  PRESET_REVIEW_KINDS,
+  PROPOSAL_STATUSES,
+  type Preset,
+  type PresetExtraction,
+  type PresetReview,
+  type PresetSuggestion,
+} from '../src/domain/presets.ts';
+import { AGENT_DECISION_KINDS, AUDIT_FINDING_KINDS, type AuditFinding, type DecisionAudit } from '../src/domain/audit.ts';
 import { upgradePersistedState } from './migrations/index.ts';
 import { z } from 'zod';
+import { errorMessage } from './errorMessage.ts';
 
 /**
  * Disk persistence for the whole workspace: every project, investigation and
@@ -48,6 +57,8 @@ export interface PersistedWorkspaceState {
   herdr?: HerdrSettings;
   /** Per project, the repository a new herdr agent last started from; absent means none. */
   launchDirs?: Record<string, string>;
+  /** What picks the model when the launch form says auto; absent means Haiku. */
+  modelJudge?: 'haiku' | 'jev';
 }
 
 export interface PersistedPresets {
@@ -119,7 +130,7 @@ const PersistedInvestigationSchema = z.object({
     createdAt: z.string(),
     updatedAt: z.string(),
     updatedWhileArchivedAt: z.string().optional(),
-    assignee: z.object({ conversationId: z.string(), linkedBy: z.enum(['auto', 'human']) }).optional(),
+    assignee: z.object({ conversationId: z.string(), linkedBy: z.enum(ASSIGNEE_LINKS) }).optional(),
     stopped: z
       .object({
         at: z.string(),
@@ -155,7 +166,7 @@ const PresetSuggestionSchema = z.object({
   projects: z.array(z.string()),
   rationale: z.string(),
   source: z.object({ projectId: z.string(), investigationId: z.string(), nodeIds: z.array(z.string()) }),
-  status: z.enum(['pending', 'rejected']),
+  status: z.enum(PROPOSAL_STATUSES),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -163,12 +174,12 @@ const PresetSuggestionSchema = z.object({
 const PresetReviewSchema = z.object({
   id: z.string().regex(/^R\d+$/),
   projectId: z.string(),
-  kind: z.enum(['merge', 'conflict', 'narrow', 'disable']),
+  kind: z.enum(PRESET_REVIEW_KINDS),
   presetIds: z.array(z.string()),
   text: z.string(),
   when: z.string(),
   rationale: z.string(),
-  status: z.enum(['pending', 'rejected']),
+  status: z.enum(PROPOSAL_STATUSES),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -178,8 +189,8 @@ const AuditFindingSchema = z.object({
   projectId: z.string(),
   investigationId: z.string(),
   nodeId: z.string().optional(),
-  kind: z.enum(['doubtful', 'violation', 'overturned']),
-  decisionKind: z.enum(['status', 'conclusion', 'action', 'memo']),
+  kind: z.enum(AUDIT_FINDING_KINDS),
+  decisionKind: z.enum(AGENT_DECISION_KINDS),
   decision: z.string(),
   agent: z.string().optional(),
   decidedAt: z.string(),
@@ -217,6 +228,7 @@ const PersistedStateSchema = z.object({
     .optional(),
   herdr: z.object({ watch: z.array(z.string()), send: z.array(z.string()) }).optional(),
   launchDirs: z.record(z.string(), z.string()).optional(),
+  modelJudge: z.enum(['haiku', 'jev']).optional(),
 });
 
 /**
@@ -250,8 +262,6 @@ export interface FileWorkspacePersistenceOptions {
 
 const tempPathFor = (filePath: string): string =>
   `${filePath}.tmp.${process.pid}.${Math.random().toString(36).slice(2, 10)}`;
-
-const errorMessage = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 export class FileWorkspacePersistence implements WorkspacePersistence {
   readonly filePath: string;

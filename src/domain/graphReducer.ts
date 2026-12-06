@@ -70,6 +70,14 @@ function reduceGraphContent(
       return { ...unchanged, memos };
     }
 
+    case 'drafts_sent': {
+      const nodes = { ...graph.nodes };
+      for (const node of event.payload.nodes) if (Object.hasOwn(nodes, node.id)) nodes[node.id] = node;
+      const memos = { ...unchanged.memos };
+      for (const memo of event.payload.memos) if (Object.hasOwn(memos, memo.id)) memos[memo.id] = memo;
+      return { ...unchanged, nodes, memos };
+    }
+
     case 'node_added': {
       const { node } = event.payload;
       return { ...unchanged, nodes: { ...graph.nodes, [node.id]: node } };

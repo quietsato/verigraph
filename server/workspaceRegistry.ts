@@ -1,4 +1,5 @@
 import { InvestigationAgent } from '../src/agent/investigationAgent.ts';
+import { existsSync } from 'node:fs';
 import { ScenarioController } from '../src/agent/scenarioRunner.ts';
 import { DagValidationError, validateActor } from '../src/domain/dagValidator.ts';
 import { isStaleMarkEvent, type GraphEvent } from '../src/domain/events.ts';
@@ -18,7 +19,7 @@ import {
   PRESET_REVIEW_KINDS,
   sameReview,
 } from '../src/domain/presets.ts';
-import { formatWaitTarget, type Timestamp, type WaitTarget } from '../src/domain/types.ts';
+import { countDrafts, formatWaitTarget, isSentMemo, sentRequest, type Timestamp, type WaitTarget } from '../src/domain/types.ts';
 import type { AuditFinding, DecisionAudit } from '../src/domain/audit.ts';
 import { waitTargetState } from '../src/domain/waits.ts';
 import { Worker } from 'node:worker_threads';
@@ -32,6 +33,7 @@ import {
 } from '../src/graph/search.ts';
 import {
   INVESTIGATION_STATUSES,
+  isArchived,
   isValidWorkspaceId,
   isHumanActor,
   slugifyId,
@@ -41,7 +43,6 @@ import {
   type HerdrAgent,
   type HerdrSettings,
   type InvestigationMeta,
-  type InvestigationStatus,
   type InvestigationSummary,
   type ProjectMeta,
   type ProjectSummary,
@@ -55,8 +56,11 @@ import {
   type PersistedWorkspaceState,
   type WorkspacePersistence,
 } from './persistence.ts';
+import { collectCrossMentions, type CrossMention, type MentionSource } from '../src/domain/crossMentions.ts';
+import type { CreateInvestigationRequest, CreateProjectRequest, UpdateInvestigationRequest, UpdateProjectRequest } from '../src/sse/protocol.ts';
 import { MemoryEventLog, type EventLog } from './eventLog.ts';
 import { SseBroker, type SseBrokerOptions } from './sseBroker.ts';
+import { errorMessage } from './errorMessage.ts';
 
 /**
  * Server-side owner of every project and investigation behind one endpoint.
@@ -116,26 +120,12 @@ export interface WorkspaceRegistryOptions {
   log?: (message: string) => void;
 }
 
-export interface CreateProjectInput {
-  id?: string;
-  name: string;
-  description?: string;
-}
+export type CreateProjectInput = CreateProjectRequest;
+export type UpdateProjectInput = UpdateProjectRequest;
 
-export interface UpdateProjectInput {
-  name?: string;
-  description?: string;
-  archived?: boolean;
-}
-
-export interface CreateInvestigationInput {
-  id?: string;
-  title: string;
-  /** Back the investigation with the scripted INC-4127 scenario. */
-  seedDemo?: boolean;
-  createProjectIfMissing?: boolean;
-  /** Name for a project created through `createProjectIfMissing`. */
-  projectName?: string;
+export interface CreateInvestigationInput extends CreateInvestigationRequest {
+  /** Who asked for it, recorded in the workspace log. */
+  actor?: ActorMeta;
 }
 
 export interface OpenInvestigationInput {
@@ -149,12 +139,7 @@ export interface OpenInvestigationInput {
   actor?: ActorMeta;
 }
 
-export interface UpdateInvestigationInput {
-  title?: string;
-  status?: InvestigationStatus;
-  /** Conversation id of a herdr agent to put in charge, or null to clear the assignee. */
-  assignee?: string | null;
-}
+export type UpdateInvestigationInput = UpdateInvestigationRequest;
 
 export type WorkspaceListener = (snapshot: WorkspaceSnapshot) => void;
 
@@ -243,6 +228,7 @@ export class WorkspaceRegistry {
   #herdrSettings: HerdrSettings = { watch: [], send: [] };
   /** Per project, the repository a new herdr agent last started from. */
   readonly #launchDirs = new Map<string, string>();
+  #modelJudge: 'haiku' | 'jev' = 'haiku';
   #presets: Preset[] = [];
   #lastPresetNumber = 0;
   #suggestions: PresetSuggestion[] = [];
@@ -274,6 +260,7 @@ export class WorkspaceRegistry {
     const saved = this.#persistence.load();
     if (saved?.herdr) this.#herdrSettings = { watch: [...saved.herdr.watch], send: [...saved.herdr.send] };
     for (const [projectId, dir] of Object.entries(saved?.launchDirs ?? {})) this.#launchDirs.set(projectId, dir);
+    if (saved?.modelJudge) this.#modelJudge = saved.modelJudge;
     if (saved?.presets) {
       this.#presets = saved.presets.items.map((p) => ({ ...p, projects: [...p.projects] }));
       this.#lastPresetNumber = saved.presets.lastNumber;
@@ -346,6 +333,7 @@ export class WorkspaceRegistry {
     this.#projects.set(id, project);
     this.#investigations.set(id, new Map());
     this.#changed();
+    this.#eventLog.appendWorkspace({ type: 'project_created', at: now, projectId: id, name });
     return project;
   }
 
@@ -373,6 +361,14 @@ export class WorkspaceRegistry {
     };
     this.#projects.set(projectId, next);
     this.#changed();
+    this.#eventLog.appendWorkspace({
+      type: 'project_updated',
+      at: next.updatedAt,
+      projectId,
+      ...(name !== undefined ? { name } : {}),
+      ...(patch.description !== undefined ? { description: patch.description } : {}),
+      ...(patch.archived !== undefined ? { archived } : {}),
+    });
     return next;
   }
 
@@ -385,6 +381,11 @@ export class WorkspaceRegistry {
 
   getInvestigation(projectId: string, investigationId: string): InvestigationRuntime | undefined {
     return this.#investigations.get(projectId)?.get(investigationId)?.runtime;
+  }
+
+  /** Like getInvestigation, but throws WorkspaceError NOT_FOUND, naming the project when it is the project that is missing. */
+  requireInvestigation(projectId: string, investigationId: string): InvestigationRuntime {
+    return this.#requireEntry(projectId, investigationId).runtime;
   }
 
   /** Summary (counts, version, active sessions) of one investigation. */
@@ -421,6 +422,30 @@ export class WorkspaceRegistry {
     return searchInWorker(sources, query, searchOptions);
   }
 
+  /**
+   * Mentions of other investigations in node text, both ways for one investigation:
+   * `mentionedBy` from other investigations into it, `mentions` from it to others that exist.
+   * ponytail: scans every graph on each call, as search does; keep the mentions per investigation once that shows up.
+   */
+  crossMentions(projectId: string, investigationId: string): { mentionedBy: CrossMention[]; mentions: CrossMention[] } {
+    this.#requireEntry(projectId, investigationId);
+    const sources: MentionSource[] = [];
+    for (const [pid, entries] of this.#investigations) {
+      for (const { runtime } of entries.values()) sources.push({ projectId: pid, investigationId: runtime.meta.id, graph: runtime.store.getGraph() });
+    }
+    const self = `${projectId}/${investigationId}`;
+    const all = collectCrossMentions(sources, this.#projects.keys());
+    return {
+      mentionedBy: all.filter((m) => m.to === self),
+      mentions: all.filter((m) => m.from.startsWith(`${self}/`) && this.#exists(m.to)),
+    };
+  }
+
+  #exists(target: string): boolean {
+    const [pid, iid] = target.split('/');
+    return this.getInvestigation(pid!, iid!) !== undefined;
+  }
+
   createInvestigation(projectId: string, input: CreateInvestigationInput): InvestigationRuntime {
     const title = requireText(input.title, 'title');
     if (!this.#projects.has(projectId)) {
@@ -431,9 +456,9 @@ export class WorkspaceRegistry {
     let id: string;
     if (input.id !== undefined) {
       id = requireId(input.id, 'investigation id');
-      if (siblings.has(id)) throw new WorkspaceError('CONFLICT', `Investigation ${projectId}/${id} already exists`);
+      if (this.#investigationIdTaken(projectId, id)) throw new WorkspaceError('CONFLICT', `Investigation ${projectId}/${id} already exists or existed`);
     } else {
-      id = uniqueId(slugifyId(title, 'inv'), (candidate) => siblings.has(candidate));
+      id = uniqueId(slugifyId(title, 'inv'), (candidate) => this.#investigationIdTaken(projectId, candidate));
     }
     const now = this.#now();
     const meta: InvestigationMeta = { id, projectId, title, status: 'active', createdAt: now, updatedAt: now };
@@ -441,6 +466,14 @@ export class WorkspaceRegistry {
     siblings.set(id, entry);
     this.#touchProject(projectId);
     this.#changed();
+    this.#eventLog.appendWorkspace({
+      type: 'investigation_created',
+      at: now,
+      projectId,
+      investigationId: id,
+      title,
+      ...(input.actor ? { actor: input.actor } : {}),
+    });
     return entry.runtime;
   }
 
@@ -486,6 +519,7 @@ export class WorkspaceRegistry {
         title: input.title?.trim() || input.investigationId || '',
         createProjectIfMissing: true,
         ...(input.projectName !== undefined ? { projectName: input.projectName } : {}),
+        ...(input.actor ? { actor: input.actor } : {}),
       });
       created = true;
     }
@@ -509,6 +543,7 @@ export class WorkspaceRegistry {
     }
     const title = input.title !== undefined ? requireText(input.title, 'title') : undefined;
     const runtime = entry.runtime;
+    const before = runtime.meta.assignee;
     // Any status change, archiving again included, counts as having seen the writes made while archived.
     const { updatedWhileArchivedAt: _seen, ...rest } = runtime.meta;
     const { assignee: _old, ...base } = input.status !== undefined ? rest : runtime.meta;
@@ -527,6 +562,15 @@ export class WorkspaceRegistry {
       updatedAt: title !== undefined || input.status !== undefined ? this.#now() : runtime.meta.updatedAt,
     };
     this.#changed();
+    this.#eventLog.appendWorkspace({
+      type: 'investigation_updated',
+      at: this.#now(),
+      projectId,
+      investigationId,
+      ...(title !== undefined ? { title } : {}),
+      ...(input.status !== undefined ? { status: input.status } : {}),
+      ...(before?.conversationId !== runtime.meta.assignee?.conversationId ? { assignee: runtime.meta.assignee ?? null } : {}),
+    });
     return runtime.meta;
   }
 
@@ -538,8 +582,8 @@ export class WorkspaceRegistry {
 
   /**
    * `demo / inc-4127` when present, otherwise the first investigation of the
-   * first project that has one. When no investigation is left at all, the
-   * demo investigation is seeded again so callers always get a target.
+   * first project that has one. When no project has an investigation yet,
+   * the demo investigation is seeded so callers always get a target.
    */
   getDefaultInvestigation(): InvestigationRuntime {
     const existing = this.#resolveDefault();
@@ -576,7 +620,10 @@ export class WorkspaceRegistry {
 
   #waitView(target: WaitTarget) {
     const runtime = this.#investigations.get(target.projectId)?.get(target.investigationId)?.runtime;
-    return runtime ? { status: runtime.meta.status, nodes: runtime.store.getGraph().nodes } : undefined;
+    if (!runtime) return undefined;
+    const project = this.#projects.get(target.projectId);
+    // A wait on an investigation in an archived project ends as if the investigation itself were archived.
+    return { status: project?.archived ? ('archived' as const) : runtime.meta.status, nodes: runtime.store.getGraph().nodes };
   }
 
   #queueReleaseCheck(): void {
@@ -615,7 +662,7 @@ export class WorkspaceRegistry {
               wait.requestedBy,
             );
           } catch (error) {
-            this.#log(`releasing the wait on ${node.id}: ${error instanceof Error ? error.message : String(error)}`);
+            this.#log(`releasing the wait on ${node.id}: ${errorMessage(error)}`);
           }
         }
       }
@@ -644,6 +691,11 @@ export class WorkspaceRegistry {
     this.#queueNotify();
   }
 
+  /** The herdr agents by conversation id, as the last poll listed them. */
+  herdrAgents(): ReadonlyMap<string, HerdrAgent> {
+    return this.#herdrAgents;
+  }
+
   /** The herdr agent with this conversation id, as the last poll listed it. */
   herdrAgent(conversationId: string): HerdrAgent | undefined {
     return this.#herdrAgents.get(conversationId);
@@ -662,6 +714,16 @@ export class WorkspaceRegistry {
     return this.getHerdrSettings();
   }
 
+  getModelJudge(): 'haiku' | 'jev' {
+    return this.#modelJudge;
+  }
+
+  setModelJudge(judge: 'haiku' | 'jev'): void {
+    if (this.#modelJudge === judge) return;
+    this.#modelJudge = judge;
+    this.#changed();
+  }
+
   /** The repository a new agent of the project last started from. */
   getLaunchDir(projectId: string): string | undefined {
     return this.#launchDirs.get(projectId);
@@ -673,16 +735,31 @@ export class WorkspaceRegistry {
     this.#changed();
   }
 
-  /** Where the project's most recent agent worked, from the sessions still remembered. */
+  /** Where the project's most recent agent worked, from the sessions still remembered whose directory still exists. */
   recentCwd(projectId: string): string | undefined {
     let latest: { at: string; cwd: string } | undefined;
     for (const { runtime } of this.#investigations.get(projectId)?.values() ?? []) {
       for (const session of runtime.sessions.values()) {
         const cwd = session.resume?.cwd;
-        if (cwd && (!latest || session.lastSeenAt > latest.at)) latest = { at: session.lastSeenAt, cwd };
+        if (cwd && existsSync(cwd) && (!latest || session.lastSeenAt > latest.at)) latest = { at: session.lastSeenAt, cwd };
       }
     }
     return latest?.cwd;
+  }
+
+  /**
+   * The Claude Code session that wrote to the investigation last, which the
+   * launch form offers to resume. From the graph rather than the sessions in
+   * memory, so it survives unlinking and restarts.
+   */
+  resumeCandidate(projectId: string, investigationId: string): { sessionId: string; cwd: string; lastWriteAt: string; running: boolean } | undefined {
+    let latest: { sessionId: string; cwd: string; lastWriteAt: string } | undefined;
+    for (const node of Object.values(this.#requireEntry(projectId, investigationId).runtime.store.getGraph().nodes)) {
+      const resume = node.updatedBy?.resume;
+      if (resume?.client !== 'claude-code' || !resume.cwd) continue;
+      if (!latest || node.updatedAt > latest.lastWriteAt) latest = { sessionId: resume.sessionId, cwd: resume.cwd, lastWriteAt: node.updatedAt };
+    }
+    return latest && { ...latest, running: this.#herdrAgents.has(latest.sessionId) };
   }
 
   /** Names of the live herdr agents on `target`, which a new agent's name must not repeat. */
@@ -693,8 +770,10 @@ export class WorkspaceRegistry {
   /** Puts an agent the server just started in charge, before herdr lists it. */
   assignLaunched(projectId: string, investigationId: string, conversationId: string): void {
     const runtime = this.#requireEntry(projectId, investigationId).runtime;
+    const changed = runtime.meta.assignee?.conversationId !== conversationId;
     runtime.meta = { ...runtime.meta, assignee: { conversationId, linkedBy: 'human' } };
     this.#changed();
+    if (changed) this.#logAssignee(runtime);
   }
 
   /** Sets or, with undefined, clears the emergency stop of the investigation. */
@@ -721,6 +800,12 @@ export class WorkspaceRegistry {
       .sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt));
   }
 
+  /** The assignee's herdr agent, while herdr lists it. */
+  assigneeAgent(projectId: string, investigationId: string): HerdrAgent | undefined {
+    const assignee = this.#requireEntry(projectId, investigationId).runtime.meta.assignee;
+    return assignee ? this.#herdrAgents.get(assignee.conversationId) : undefined;
+  }
+
   /**
    * herdr agents whose turn it is on the investigation, one per conversation,
    * with the latest time the turn went to each and when it last called
@@ -731,12 +816,6 @@ export class WorkspaceRegistry {
    * agent is rightly waiting on its answer, but a memo is about something
    * else. Empty when no agent is running in herdr.
    */
-  /** The assignee's herdr agent, while herdr lists it. */
-  assigneeAgent(projectId: string, investigationId: string): HerdrAgent | undefined {
-    const assignee = this.#requireEntry(projectId, investigationId).runtime.meta.assignee;
-    return assignee ? this.#herdrAgents.get(assignee.conversationId) : undefined;
-  }
-
   agentTurns(projectId: string, investigationId: string): AgentTurn[] {
     const runtime = this.#requireEntry(projectId, investigationId).runtime;
     const graph = runtime.store.getGraph();
@@ -746,10 +825,11 @@ export class WorkspaceRegistry {
     for (const node of asking ? [] : nodes) {
       const answer = node.awaitingHuman?.response;
       if (answer) turns.push({ at: answer.respondedAt, conversationId: node.awaitingHuman!.requestedBy?.resume?.sessionId });
-      if (node.awaitingAgent) turns.push({ at: node.awaitingAgent.requestedAt, conversationId: node.awaitingAgent.requestedBy?.resume?.sessionId });
+      const request = sentRequest(node);
+      if (request) turns.push({ at: request.requestedAt, conversationId: request.requestedBy?.resume?.sessionId });
     }
     for (const memo of Object.values(graph.memos ?? {})) {
-      if (!memo.resolution) turns.push({ at: memo.createdAt });
+      if (isSentMemo(memo)) turns.push({ at: memo.createdAt });
     }
     // Known sessions, most recent first; pruned ones are gone, which only loses seenAt.
     const sessions = [...runtime.sessions.values()].sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt));
@@ -1124,6 +1204,7 @@ export class WorkspaceRegistry {
       },
       herdr: this.getHerdrSettings(),
       ...(this.#launchDirs.size > 0 ? { launchDirs: Object.fromEntries(this.#launchDirs) } : {}),
+      ...(this.#modelJudge !== 'haiku' ? { modelJudge: this.#modelJudge } : {}),
     };
   }
 
@@ -1173,9 +1254,6 @@ export class WorkspaceRegistry {
       store = new GraphStore(restore ? { restoredGraph: restore.graph, initialSeq: restore.seq } : {});
       agent = new InvestigationAgent(store);
     }
-    // A new investigation starts at seq 0, so a log left under its id (e.g. by
-    // a state file that was set aside) belongs to something else.
-    if (!restore) this.#eventLog.remove(meta.projectId, meta.id);
     const runtime: InvestigationRuntime = {
       meta,
       store,
@@ -1189,9 +1267,12 @@ export class WorkspaceRegistry {
       // Downstream stale marks are side effects of the write that caused them.
       const writes = isStaleMarkEvent(event) ? 0 : 1;
       if (event.actor) this.#touchSession(runtime, event.actor, writes);
-      // The latest agent to write takes charge, unless a human picked one.
+      // The latest agent to write takes charge, unless a human picked one or the work is over:
+      // the assignee of an archived investigation gets its workspace closed, so a late writer must not become it.
       const conversationId = event.actor && writes > 0 ? runtime.sessions.get(event.actor.sessionId.trim())?.resume?.sessionId : undefined;
-      const takeOver = conversationId && runtime.meta.assignee?.linkedBy !== 'human';
+      const archived = isArchived(this.#projects.get(runtime.meta.projectId) ?? {}, runtime.meta);
+      const takeOver = conversationId && runtime.meta.assignee?.linkedBy !== 'human' && !archived;
+      const handedOver = takeOver && runtime.meta.assignee?.conversationId !== conversationId;
       // Every write from MCP, CLI, HTTP or the UI ends up here; an archived investigation stays archived but is flagged.
       const now = this.#now();
       runtime.meta = {
@@ -1201,6 +1282,7 @@ export class WorkspaceRegistry {
         updatedAt: now,
       };
       this.#changed();
+      if (handedOver) this.#logAssignee(runtime);
     });
     return { runtime, unsubscribe };
   }
@@ -1237,7 +1319,7 @@ export class WorkspaceRegistry {
         // Kept verbatim and written back on the next save, so a graph this
         // build rejects is not lost.
         this.#unrestorable.push(saved);
-        this.#log(`could not restore ${label}: ${error instanceof Error ? error.message : String(error)}`);
+        this.#log(`could not restore ${label}: ${errorMessage(error)}`);
       }
     }
   }
@@ -1249,11 +1331,17 @@ export class WorkspaceRegistry {
     return (
       this.getInvestigation(DEFAULT_PROJECT_ID, DEFAULT_INVESTIGATION_ID) ??
       this.createInvestigation(DEFAULT_PROJECT_ID, {
-        id: DEFAULT_INVESTIGATION_ID,
+        // The default id is taken when a state file was set aside but its logs were kept.
+        id: uniqueId(DEFAULT_INVESTIGATION_ID, (candidate) => this.#investigationIdTaken(DEFAULT_PROJECT_ID, candidate)),
         title: DEFAULT_INVESTIGATION_TITLE,
         seedDemo: true,
       })
     );
+  }
+
+  /** Live, or once logged: a reused id would inherit the old log and the links to it. */
+  #investigationIdTaken(projectId: string, id: string): boolean {
+    return this.#investigations.get(projectId)?.has(id) === true || this.#eventLog.has(projectId, id);
   }
 
   #resolveDefault(): InvestigationRuntime | undefined {
@@ -1290,15 +1378,16 @@ export class WorkspaceRegistry {
         const respondedAt = node.awaitingHuman?.response?.respondedAt;
         if (node.awaitingHuman && !respondedAt) awaitingHumanCount++;
         if (node.awaitingNode) waitingOn.add(`${node.awaitingNode.target.projectId}/${node.awaitingNode.target.investigationId}`);
-        for (const at of [respondedAt, node.awaitingAgent?.requestedAt]) {
+        for (const at of [respondedAt, sentRequest(node)?.requestedAt]) {
           if (at && (!agentTurnSince || at > agentTurnSince)) agentTurnSince = at;
         }
       }
       // A memo the user wrote is a request too: the agent has yet to place it.
       for (const memo of Object.values(graph.memos ?? {})) {
-        if (memo.resolution) continue;
+        if (!isSentMemo(memo)) continue;
         if (!agentTurnSince || memo.createdAt > agentTurnSince) agentTurnSince = memo.createdAt;
       }
+      const drafts = countDrafts(graph);
       const activeSessions = this.getActiveSessions(runtime);
       const assigned = runtime.meta.assignee && this.#herdrAgents.get(runtime.meta.assignee.conversationId);
       const agents = assigned ? [assigned] : [];
@@ -1310,6 +1399,7 @@ export class WorkspaceRegistry {
         graphVersion: graph.version,
         hypothesisStatuses,
         awaitingHumanCount,
+        ...(drafts > 0 ? { draftCount: drafts } : {}),
         ...(waitingOn.size > 0 ? { waitingOn: [...waitingOn].sort() } : {}),
         // Settled: concluded, nothing left to do, nobody's turn and the agent in charge not at work. Not saved, so new work turns it active again.
         ...(conclusions > 0 &&
@@ -1378,6 +1468,11 @@ export class WorkspaceRegistry {
     if (project) this.#projects.set(projectId, { ...project, updatedAt: this.#now() });
   }
 
+  #logAssignee(runtime: InvestigationRuntime): void {
+    const { projectId, id, assignee } = runtime.meta;
+    this.#eventLog.appendWorkspace({ type: 'investigation_updated', at: this.#now(), projectId, investigationId: id, assignee: assignee ?? null });
+  }
+
   #changed(): void {
     if (this.#disposed) return;
     this.#persistence.scheduleSave(() => this.toPersistedState());
@@ -1396,7 +1491,7 @@ export class WorkspaceRegistry {
         try {
           listener(snapshot);
         } catch (error) {
-          this.#log(`workspace listener failed: ${error instanceof Error ? error.message : String(error)}`);
+          this.#log(`workspace listener failed: ${errorMessage(error)}`);
         }
       }
     });

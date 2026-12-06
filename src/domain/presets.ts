@@ -52,6 +52,11 @@ export function nextPresetId(lastNumber: number): { id: string; number: number }
 export const PRESETS_GUIDANCE =
   "The user's standing preferences for agents in this project (presets[]). Follow each one whenever its `when` applies (always when absent), alongside the objective's constraints; the user edits them in the UI, so do not copy them into nodes.";
 
+/** A suggestion or review waits for the user until accepted, which removes it, or rejected. */
+export type ProposalStatus = 'pending' | 'rejected';
+
+export const PROPOSAL_STATUSES: readonly ProposalStatus[] = ['pending', 'rejected'];
+
 /**
  * A preset an agent proposed from what the user said while it worked. It
  * reaches no agent until the user adopts it, which turns it into a `Preset`
@@ -69,7 +74,7 @@ export interface PresetSuggestion {
   rationale: string;
   /** Where the user said it: the investigation and, when there are any, its nodes. */
   source: { projectId: string; investigationId: string; nodeIds: string[] };
-  status: 'pending' | 'rejected';
+  status: ProposalStatus;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }
@@ -130,7 +135,7 @@ export interface PresetReview {
   text: string;
   when: string;
   rationale: string;
-  status: 'pending' | 'rejected';
+  status: ProposalStatus;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }

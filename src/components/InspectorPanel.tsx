@@ -7,6 +7,7 @@ import {
   EyeOff,
   LayoutList,
   Link2,
+  Waypoints,
   MousePointerClick,
   Network,
   AppWindow,
@@ -35,32 +36,39 @@ import {
   NODE_KINDS,
   type AwaitingHumanInfo,
   type HumanResponse,
-  isAwaitingHuman,
-  isAwaitingAgent,
-  isHumanAnswered,
-  isConclusion,
   isNegativeConclusion,
-  isNextAction,
   isRiskHypothesis,
   nextActionStatus,
   type ConclusionNode,
-  type EdgeRelation,
-  type EvidenceNode,
   type GraphEdge,
   type GraphNode,
   type HypothesisGraph,
   type HypothesisNode,
-  type HypothesisStatus,
   type Memo,
   type NextActionNode,
   type NodeStaleInfo,
-  type ObjectiveNode,
   type SymptomNode,
 } from '../domain/types.ts';
 import type { GraphEvent } from '../domain/events.ts';
 import type { RequestRecord } from '../domain/requestHistory.ts';
 import { resumeCommand, type ActorMeta } from '../domain/workspace.ts';
 import { actorLabel, computeEvidenceCounts, evidenceCountsOf, type EvidenceCounts, type GraphStats } from '../graph/filter.ts';
+import {
+  rankKeyHypotheses,
+  byNumericId,
+  listConclusions,
+  listNextActions,
+  listStaleNodes,
+  listAwaitingHumanNodes,
+  listAnsweredNodes,
+  pastRequests,
+  listObjectives,
+  listSymptoms,
+  type AttachedEvidenceItem,
+  listAttachedEvidence,
+  groupRelatedEdges,
+  sortEdgesByNeighbour,
+} from '../graph/inspectorSelectors.ts';
 import { ActionStatusBadge, AwaitingHumanPill, EvidenceCountPills, SeverityBadge, StatusBadge } from './DagNode.tsx';
 import type { HumanAnswer, ObjectiveDraft } from '../domain/graphStore.ts';
 import type { Messages } from '../i18n/messages.ts';
@@ -112,6 +120,8 @@ import {
   type PanelDock,
 } from '../layout/panelPrefs.ts';
 import { VerificationDetailSection } from './VerificationDetailSection.tsx';
+import { CrossRefLink } from './CrossRefLink.tsx';
+import type { CrossMentions } from './useCrossMentions.ts';
 import { hasVerificationDetail, verificationDetailText } from '../domain/verificationDetail.ts';
 
 export type SidePanelTab = 'details' | 'screen' | 'events' | 'memos' | 'presets';
@@ -196,6 +206,8 @@ interface InspectorPanelProps {
   overviewAction?: ReactNode;
   /** Requests rebuilt from the event log, oldest first; null hides past requests. */
   requests?: readonly RequestRecord[] | null;
+  /** Mentions between this investigation and others; null while loading or without one. */
+  crossMentions?: CrossMentions | null;
   /** The investigation whose assignee's terminal the screen tab reads; absent hides the tab. */
   agentScreen?: { projectId: string; investigationId: string };
   /** Moving the panel to its own window and back; omit to hide the button. */
@@ -252,6 +264,7 @@ export function InspectorPanel({
   projectName,
   overviewAction,
   requests = null,
+  crossMentions = null,
   agentScreen,
   popout,
 }: InspectorPanelProps) {
@@ -517,6 +530,7 @@ export function InspectorPanel({
               <KeyTakeaways kind="next_action" nodes={listNextActions(graph)} visibleIds={visibleIds} selectedId={selectedId} />
               <KeyHypotheses graph={graph} visibleIds={visibleIds} selectedId={selectedId} />
               <Symptoms nodes={listSymptoms(graph)} visibleIds={visibleIds} selectedId={selectedId} />
+              <RelatedInvestigations mentions={crossMentions} />
               <CitedLinks graph={graph} visibleIds={visibleIds} />
               {!node && <EmptyState />}
             </div>
@@ -547,6 +561,7 @@ export function InspectorPanel({
                   {...(onRequestAgent ? { onRequestAgent } : {})}
                   {...(onResolveAgent ? { onResolveAgent } : {})}
                   pastRequests={pastRequests(requests, node.id)}
+                  mentionedBy={crossMentions?.mentionedBy.filter((m) => m.toNodeId === node.id).map((m) => m.from) ?? []}
                 />
               </div>
             </div>
@@ -721,44 +736,6 @@ function useFloatingPanel(rect: FloatRect, onChange: (rect: FloatRect, commit: b
   return { asideRef, moveProps, resizeProps };
 }
 
-const STATUS_PRIORITY: Record<HypothesisStatus, number> = {
-  validated: 0,
-  investigating: 1,
-  inconclusive: 2,
-  pending: 3,
-  invalidated: 4,
-};
-
-const KEY_HYPOTHESES_LIMIT = 5;
-
-export interface RankedHypothesis {
-  node: HypothesisNode;
-  evidence: EvidenceCounts;
-}
-
-/**
- * Visible, still-relevant hypotheses: concluded first, then active, then by
- * the net weight of recorded evidence (supports minus refutes), then by how
- * much support was recorded at all.
- */
-export function rankKeyHypotheses(
-  graph: HypothesisGraph,
-  visibleIds: ReadonlySet<string>,
-  limit = KEY_HYPOTHESES_LIMIT,
-): RankedHypothesis[] {
-  const counts = computeEvidenceCounts(graph);
-  return Object.values(graph.nodes)
-    .filter((n): n is HypothesisNode => n.kind === 'hypothesis' && n.status !== 'invalidated' && visibleIds.has(n.id))
-    .map((node) => ({ node, evidence: evidenceCountsOf(counts, node.id) }))
-    .sort(
-      (a, b) =>
-        STATUS_PRIORITY[a.node.status] - STATUS_PRIORITY[b.node.status] ||
-        b.evidence.supports - b.evidence.refutes - (a.evidence.supports - a.evidence.refutes) ||
-        b.evidence.supports - a.evidence.supports,
-    )
-    .slice(0, limit);
-}
-
 function KeyHypotheses({
   graph,
   visibleIds,
@@ -832,51 +809,6 @@ function KeyHypothesisRow({ node, evidence, selected }: { node: HypothesisNode; 
       {popover}
     </>
   );
-}
-
-const byNumericId = (a: GraphNode, b: GraphNode) => a.id.localeCompare(b.id, undefined, { numeric: true });
-
-/** Conclusion nodes in id order (`C1`, `C2`, ...). */
-export function listConclusions(graph: HypothesisGraph): ConclusionNode[] {
-  return Object.values(graph.nodes).filter(isConclusion).sort(byNumericId);
-}
-
-const isSettledAction = (node: NextActionNode) => node.status === 'finished' || node.status === 'obsolete';
-
-/** Next action nodes in id order (`A1`, `A2`, ...), finished and obsolete ones after the open ones. */
-export function listNextActions(graph: HypothesisGraph): NextActionNode[] {
-  return Object.values(graph.nodes)
-    .filter(isNextAction)
-    .sort((a, b) => Number(isSettledAction(a)) - Number(isSettledAction(b)) || byNumericId(a, b));
-}
-
-/** Nodes awaiting re-verification after an upstream premise change, in id order. */
-export function listStaleNodes(graph: HypothesisGraph): GraphNode[] {
-  return Object.values(graph.nodes)
-    .filter((node) => node.stale !== undefined)
-    .sort(byNumericId);
-}
-
-/** Nodes that cannot progress until the user acts, oldest request first. */
-export function listAwaitingHumanNodes(graph: HypothesisGraph): GraphNode[] {
-  return Object.values(graph.nodes)
-    .filter(isAwaitingHuman)
-    .sort((a, b) => a.awaitingHuman!.requestedAt.localeCompare(b.awaitingHuman!.requestedAt) || byNumericId(a, b));
-}
-
-/** When the agent's turn on a node began: the human's answer, else the human's request. */
-function agentTurnSince(node: GraphNode): string {
-  return node.awaitingHuman?.response?.respondedAt ?? node.awaitingAgent!.requestedAt;
-}
-
-/**
- * Nodes the agent has yet to act on, oldest first: answers to its requests
- * and requests the user made in the UI.
- */
-export function listAnsweredNodes(graph: HypothesisGraph): GraphNode[] {
-  return Object.values(graph.nodes)
-    .filter((n) => isHumanAnswered(n) || isAwaitingAgent(n))
-    .sort((a, b) => agentTurnSince(a).localeCompare(agentTurnSince(b)) || byNumericId(a, b));
 }
 
 /** One-line gist of an answer for lists: outcome, picked option, then the text. */
@@ -1129,13 +1061,6 @@ function AwaitingHumanList({
   );
 }
 
-/** Closed requests, newest first, optionally only those on `nodeId`. */
-export function pastRequests(requests: readonly RequestRecord[] | null, nodeId?: string): RequestRecord[] {
-  return (requests ?? [])
-    .filter((r) => r.endedAt !== undefined && (nodeId === undefined || r.nodeId === nodeId))
-    .sort((a, b) => b.endedAt!.localeCompare(a.endedAt!));
-}
-
 /** The investigation's closed requests in the overview, so answers stay visible after the agent clears them. */
 function PastRequestList({ records, visibleIds }: { records: readonly RequestRecord[]; visibleIds: ReadonlySet<string> }) {
   const { t } = useI18n();
@@ -1230,19 +1155,6 @@ function NeedsReview({
   );
 }
 
-/** Symptom nodes in id order (`S1`, `S2`, ...). */
-export function listObjectives(graph: HypothesisGraph): ObjectiveNode[] {
-  return Object.values(graph.nodes)
-    .filter((n): n is ObjectiveNode => n.kind === 'objective')
-    .sort(byNumericId);
-}
-
-export function listSymptoms(graph: HypothesisGraph): SymptomNode[] {
-  return Object.values(graph.nodes)
-    .filter((n): n is SymptomNode => n.kind === 'symptom')
-    .sort(byNumericId);
-}
-
 /** The observed problems, so an investigation that has only just started still shows what it is about. */
 function Symptoms({
   nodes,
@@ -1332,6 +1244,8 @@ function CopyNodeIdsButton({ target }: { target: IdTarget }) {
 
 interface NodeDetailsProps {
   graph: HypothesisGraph;
+  /** `project/investigation/node` of each node elsewhere that mentions this one. */
+  mentionedBy: readonly string[];
   copyScope: { projectId: string; investigationId: string } | null;
   node: GraphNode;
   hidden: boolean;
@@ -1368,6 +1282,7 @@ function NodeDetails({
   onRequestAgent,
   onResolveAgent,
   pastRequests: past,
+  mentionedBy,
 }: NodeDetailsProps) {
   const { t } = useI18n();
   const Icon = nodeIcon(node);
@@ -1555,6 +1470,7 @@ function NodeDetails({
             saveRelatedNodeSort(next);
           }}
         />
+        <MentionedFrom from={mentionedBy} />
         {/* 5. Requests already closed: the banners above only show the open one */}
         {past.length > 0 && (
           <Section icon={<History className="icon-xs" />} title={`${t.requestHistory.title} (${past.length})`} className="inspector-past-requests">
@@ -1858,7 +1774,7 @@ function AwaitingHumanBanner({
 }
 
 /** The answer form of a request: the offered choices, a free-text answer and the answer / decline buttons. */
-function AwaitingHumanForm({
+export function AwaitingHumanForm({
   options,
   onRespond,
   labelledBy,
@@ -1975,41 +1891,6 @@ function StaleBanner({ stale }: { stale: NodeStaleInfo }) {
   );
 }
 
-export interface AttachedEvidenceItem {
-  edge: GraphEdge;
-  evidence: EvidenceNode;
-  relation: 'supports' | 'refutes';
-}
-
-/** True for an incoming `supports` / `refutes` edge from an evidence node onto a hypothesis or next action. */
-function isAttachedEvidenceEdge(graph: HypothesisGraph, node: GraphNode, edge: GraphEdge): boolean {
-  return (
-    (node.kind === 'hypothesis' || node.kind === 'next_action') &&
-    edge.target === node.id &&
-    (edge.relation === 'supports' || edge.relation === 'refutes') &&
-    graph.nodes[edge.source]?.kind === 'evidence'
-  );
-}
-
-/**
- * Evidence bearing on a hypothesis or next action, supports first, then by
- * numeric id: the same order as the rows folded into its canvas card.
- */
-export function listAttachedEvidence(graph: HypothesisGraph, node: GraphNode): AttachedEvidenceItem[] {
-  return Object.values(graph.edges)
-    .filter((edge) => isAttachedEvidenceEdge(graph, node, edge))
-    .map((edge) => ({
-      edge,
-      evidence: graph.nodes[edge.source] as EvidenceNode,
-      relation: edge.relation as 'supports' | 'refutes',
-    }))
-    .sort(
-      (a, b) =>
-        (a.relation === b.relation ? 0 : a.relation === 'supports' ? -1 : 1) ||
-        a.evidence.id.localeCompare(b.evidence.id, undefined, { numeric: true }),
-    );
-}
-
 /**
  * The evidence behind a hypothesis or next action, one readable card each:
  * relation, full title, summary, verification details and references, so the
@@ -2084,60 +1965,6 @@ function EvidenceDetailCard({ item }: { item: AttachedEvidenceItem }) {
       )}
     </article>
   );
-}
-
-const RELATION_ORDER: readonly EdgeRelation[] = ['supports', 'refutes', 'suggests', 'derives', 'concludes', 'proposes'];
-
-export type RelatedDirection = 'in' | 'out';
-
-export interface RelatedGroup {
-  relation: EdgeRelation;
-  direction: RelatedDirection;
-  edges: GraphEdge[];
-}
-
-/**
- * The selected node's neighbours, grouped by relation and direction in a
- * fixed order. Edges listed above are left out: incoming `concludes` on a
- * conclusion, incoming `proposes` on a next action, and the evidence a
- * hypothesis or next action shows in full in its evidence section.
- * Within a group, neighbours follow `order`; ties and missing times fall back to the id.
- */
-export function groupRelatedEdges(graph: HypothesisGraph, node: GraphNode, order: RelatedNodeSort = 'id'): RelatedGroup[] {
-  const edges = Object.values(graph.edges);
-  const groups: RelatedGroup[] = [];
-  for (const relation of RELATION_ORDER) {
-    for (const direction of ['in', 'out'] as const) {
-      if (direction === 'in' && node.kind === 'conclusion' && relation === 'concludes') continue;
-      if (direction === 'in' && node.kind === 'next_action' && relation === 'proposes') continue;
-      const matched = edges.filter((e) =>
-        e.relation !== relation
-          ? false
-          : direction === 'in'
-            ? e.target === node.id && graph.nodes[e.source] !== undefined && !isAttachedEvidenceEdge(graph, node, e)
-            : e.source === node.id && graph.nodes[e.target] !== undefined,
-      );
-      if (matched.length > 0) {
-        groups.push({ relation, direction, edges: sortEdgesByNeighbour(graph, matched, direction === 'in' ? 'source' : 'target', order) });
-      }
-    }
-  }
-  return groups;
-}
-
-/**
- * Edges ordered by the node at their `side` end: numeric id, or the most recently updated first.
- * Ties and missing times fall back to the id. Every neighbour list in the panel goes through this.
- */
-export function sortEdgesByNeighbour(
-  graph: HypothesisGraph,
-  edges: readonly GraphEdge[],
-  side: 'source' | 'target',
-  order: RelatedNodeSort,
-): GraphEdge[] {
-  const other = (e: GraphEdge) => graph.nodes[e[side]]!;
-  const updatedMs = (e: GraphEdge) => Date.parse(other(e).updatedAt) || 0;
-  return [...edges].sort((a, b) => (order === 'updated' ? updatedMs(b) - updatedMs(a) : 0) || byNumericId(other(a), other(b)));
 }
 
 /** Collapsible neighbour list: one row of wrapping chips per relation group. Omitted when there is nothing to show. */
@@ -2230,6 +2057,66 @@ function RelatedChip({ graph, edge, otherId }: { graph: HypothesisGraph; edge: G
         </span>
       )}
     </li>
+  );
+}
+
+/** Nodes of other investigations whose text mentions this node, as tags that open them. */
+function MentionedFrom({ from }: { from: readonly string[] }) {
+  const { t } = useI18n();
+  if (from.length === 0) return null;
+  return (
+    <Section icon={<Waypoints className="icon-xs" />} title={`${t.inspector.mentionedFrom} (${from.length})`} className="inspector-mentioned-from">
+      <ul className="related-chips">
+        {from.map((ref) => {
+          const [projectId, investigationId, nodeId] = ref.split('/') as [string, string, string];
+          return (
+            <li key={ref} className="related-chip">
+              <CrossRefLink text={ref} projectId={projectId} investigationId={investigationId} nodeId={nodeId} showTitle />
+            </li>
+          );
+        })}
+      </ul>
+    </Section>
+  );
+}
+
+/** Investigations this one mentions or is mentioned by, each once, with which way the mentions go. */
+function RelatedInvestigations({ mentions }: { mentions: CrossMentions | null }) {
+  const { t, content } = useI18n();
+  const { findInvestigation } = useNodeRefs();
+  if (!mentions) return null;
+  const related = new Map<string, { in: boolean; out: boolean }>();
+  const mark = (target: string, dir: 'in' | 'out') => {
+    const entry = related.get(target) ?? { in: false, out: false };
+    entry[dir] = true;
+    related.set(target, entry);
+  };
+  for (const m of mentions.mentionedBy) mark(m.from.split('/').slice(0, 2).join('/'), 'in');
+  for (const m of mentions.mentions) mark(m.to, 'out');
+  const rows = [...related].flatMap(([target, dirs]) => {
+    const [projectId, investigationId] = target.split('/') as [string, string];
+    const investigation = findInvestigation(projectId, investigationId);
+    return investigation ? [{ target, projectId, investigationId, title: content(investigation.title) || investigationId, dirs }] : [];
+  });
+  if (rows.length === 0) return null;
+  return (
+    <section className="related-investigations" aria-label={t.inspector.relatedInvestigations}>
+      <h3 className="panel-eyebrow">
+        <Waypoints className="icon-xs" />
+        {t.inspector.relatedInvestigations}
+        <span className="related-nodes-count">{rows.length}</span>
+      </h3>
+      <ul className="related-investigation-list">
+        {rows.map((row) => (
+          <li key={row.target} className="related-investigation">
+            <CrossRefLink text={row.title} projectId={row.projectId} investigationId={row.investigationId} />
+            <span className="related-investigation-dir">
+              {t.inspector.mentionDirection[row.dirs.in && row.dirs.out ? 'both' : row.dirs.in ? 'in' : 'out']}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

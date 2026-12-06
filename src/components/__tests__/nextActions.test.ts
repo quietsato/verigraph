@@ -11,7 +11,7 @@ import {
 } from '../../domain/types.ts';
 import { MESSAGES } from '../../i18n/messages.ts';
 import { summarizeEvent } from '../eventSummary.ts';
-import { listNextActions } from '../InspectorPanel.tsx';
+import { listNextActions } from '../../graph/inspectorSelectors.ts';
 import {
   ACTION_STATUS_META,
   CANVAS_PALETTE,

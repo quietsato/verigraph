@@ -148,6 +148,38 @@ describe('WorkspaceRegistry', () => {
     expect(since()).toBeUndefined();
   });
 
+  it('collects mentions between investigations both ways, leaving out ones that name no investigation', () => {
+    const registry = createRegistry();
+    const project = registry.createProject({ name: 'P' }).id;
+    const a = registry.createInvestigation(project, { id: 'a', title: 'A' });
+    const b = registry.createInvestigation(project, { id: 'b', title: 'B' });
+    a.agent.addSymptom({ title: 'a' });
+    b.agent.addSymptom({ title: `follows ${project}/a/S1`, summary: `and ${project}/gone` });
+    a.agent.addSymptom({ title: `handed to ${project}/b` });
+    expect(registry.crossMentions(project, 'a')).toEqual({
+      mentionedBy: [{ from: `${project}/b/S1`, to: `${project}/a`, toNodeId: 'S1' }],
+      mentions: [{ from: `${project}/a/S2`, to: `${project}/b` }],
+    });
+  });
+
+  it('leaves drafts out of the agent turn until they are sent, and counts them for the list', () => {
+    vi.useFakeTimers({ now: Date.UTC(2026, 10, 30, 10, 0, 0) });
+    cleanups.push(() => vi.useRealTimers());
+    const registry = createRegistry();
+    const inv = registry.createInvestigation(registry.createProject({ name: 'P' }).id, { title: 'T' });
+    const summary = () => registry.listInvestigations(inv.meta.projectId)[0]!;
+    inv.agent.addSymptom({ title: 'a' });
+    inv.agent.requestAgent('S1', 'look again', undefined, true);
+    inv.agent.addMemo('also this', undefined, true);
+    expect(summary().agentTurnSince).toBeUndefined();
+    expect(summary().draftCount).toBe(2);
+
+    vi.advanceTimersByTime(60_000);
+    expect(inv.agent.sendDrafts()).toBe(2);
+    expect(summary().agentTurnSince).toBe('2026-11-30T10:01:00.000Z');
+    expect(summary()).not.toHaveProperty('draftCount');
+  });
+
   it('counts a request a human made to the agent as the turn passing to it', () => {
     vi.useFakeTimers({ now: Date.UTC(2026, 10, 30, 10, 0, 0) });
     cleanups.push(() => vi.useRealTimers());
@@ -344,6 +376,15 @@ describe('WorkspaceRegistry', () => {
     registry.updateInvestigation('shop', 'inc-9001', { assignee: null });
     expect(summary()).not.toHaveProperty('assignee');
     runtime.agent.withActor(child).updateNode('H1', { summary: 'back on it' });
+    expect(summary().assignee).toEqual({ conversationId: 'cc-child', linkedBy: 'auto' });
+
+    // Once archived, in itself or with its project, a late writer does not take over: archiving closes the assignee's workspace.
+    registry.updateInvestigation('shop', 'inc-9001', { status: 'archived' });
+    runtime.agent.withActor(parent).updateNode('H1', { summary: 'a late note' });
+    expect(summary().assignee).toEqual({ conversationId: 'cc-child', linkedBy: 'auto' });
+    registry.updateInvestigation('shop', 'inc-9001', { status: 'active' });
+    registry.updateProject('shop', { archived: true });
+    runtime.agent.withActor(parent).updateNode('H1', { summary: 'another late note' });
     expect(summary().assignee).toEqual({ conversationId: 'cc-child', linkedBy: 'auto' });
   });
 

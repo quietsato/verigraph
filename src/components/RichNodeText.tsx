@@ -29,6 +29,7 @@ export function NodeRefText({
             projectId={token.projectId}
             investigationId={token.investigationId}
             showTitle={showTitle}
+            placement={placement}
             {...(token.nodeId ? { nodeId: token.nodeId } : {})}
           />
         ) : (

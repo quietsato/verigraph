@@ -181,8 +181,8 @@
 }
 
 @keyframes stream-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.45); }
-  50% { box-shadow: 0 0 0 4px rgba(52, 211, 153, 0); }
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--sig-emerald) 45%, transparent); }
+  50% { box-shadow: 0 0 0 4px transparent; }
 }
 
 .stream-error {
@@ -216,4 +216,99 @@
   .ws-slash {
     display: none;
   }
+}
+
+/* ── Trusted networks ──────────────────────────────────────────────────── */
+
+/* Shown under the header on this machine's page while the server refuses other machines. */
+.network-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 6px 16px;
+  font-size: 0.8125rem;
+  color: var(--sig-amber-text);
+  background: color-mix(in srgb, var(--sig-amber) 11%, var(--bg-panel));
+  border-bottom: 1px solid color-mix(in srgb, var(--sig-amber) 30%, transparent);
+}
+
+/* The light theme's amber text needs a paler ground to stay readable. */
+[data-theme='light'] .network-banner {
+  background: color-mix(in srgb, var(--sig-amber) 8%, var(--bg-panel));
+}
+
+@media (max-width: 600px) {
+  .network-banner {
+    padding: 6px 10px;
+  }
+}
+
+.network-banner-text {
+  flex: 0 1 auto;
+}
+
+.network-banner-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.network-banner-form .objective-input {
+  width: 16em;
+  min-width: 11em;
+  min-height: var(--control-h-sm);
+  padding: 2px 8px;
+  font-size: 0.8125rem;
+}
+
+.network-banner-form .btn {
+  min-height: var(--control-h-sm);
+  padding: 0 9px;
+  font-size: 0.8125rem;
+}
+
+/* Quiet until a name is typed, so the button stands out only once it can be pressed. */
+.network-banner-form .btn-primary:disabled {
+  color: var(--text-3);
+  background: transparent;
+  border-color: color-mix(in srgb, var(--sig-amber) 32%, var(--line));
+  opacity: 1;
+}
+
+.server-popover-hosts > .server-popover-state {
+  margin-bottom: 4px;
+}
+
+.server-popover-network-empty {
+  color: var(--text-3);
+}
+
+.server-popover-network {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-sans);
+}
+
+.server-popover-network-name {
+  max-width: 18em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.server-popover-network-current {
+  flex: none;
+  padding: 0 5px;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--sig-emerald-text);
+  background: color-mix(in srgb, var(--sig-emerald) 12%, transparent);
+  border-radius: var(--radius-pill);
+}
+
+.server-popover-network-remove {
+  margin-left: auto;
 }

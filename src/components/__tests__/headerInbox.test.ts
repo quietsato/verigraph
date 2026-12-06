@@ -64,4 +64,12 @@ describe('HeaderInbox', () => {
     expect(html).not.toContain('ws-herdr-agent');
     expect(html).not.toContain('止まっている調査');
   });
+
+  it('says nothing waits only when no section has a row, so drafts alone hide the empty line', () => {
+    const fresh = { ...inv('a', 'active'), updatedAt: new Date().toISOString() };
+    expect(render([fresh], 'ja', true)).toContain('class="header-inbox-empty"');
+    const html = render([{ ...fresh, draftCount: 2 }], 'ja', true);
+    expect(html).toContain('ws-draft-pill');
+    expect(html).not.toContain('header-inbox-empty');
+  });
 });

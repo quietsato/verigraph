@@ -291,9 +291,10 @@ export function validateAwaitingAgent(awaiting: unknown, nodeId?: string): DagVa
   if (typeof awaiting !== 'object' || awaiting === null || Array.isArray(awaiting)) {
     return fail('awaitingAgent must be an object with ask and requestedAt', awaiting);
   }
-  const { ask, requestedAt, requestedBy } = awaiting as Record<string, unknown>;
+  const { ask, requestedAt, requestedBy, draft } = awaiting as Record<string, unknown>;
   if (typeof ask !== 'string' || ask.trim().length === 0) return fail('awaitingAgent.ask must be a non-blank string', ask);
   if (typeof requestedAt !== 'string') return fail('awaitingAgent.requestedAt must be a timestamp string', requestedAt);
+  if (draft !== undefined && draft !== true) return fail('awaitingAgent.draft must be true when present', draft);
   return validateActor(requestedBy, 'awaitingAgent.requestedBy', nodeId ? { nodeId } : {});
 }
 
@@ -741,11 +742,12 @@ export function validateGraph(graph: HypothesisGraph): GraphValidationResult {
 export function validateMemo(memo: unknown, key?: string): DagValidationError | null {
   const fail = (message: string, value: unknown) => new DagValidationError('INVALID_MEMO', message, { value });
   if (typeof memo !== 'object' || memo === null || Array.isArray(memo)) return fail(`memo ${key ?? ''} must be an object`, memo);
-  const { id, text, createdAt, createdBy, resolution } = memo as Record<string, unknown>;
+  const { id, text, createdAt, createdBy, resolution, draft } = memo as Record<string, unknown>;
   if (typeof id !== 'string' || id.trim().length === 0) return fail('memo.id must be a non-empty string', id);
   if (key !== undefined && key !== id) return fail(`Memo stored under "${key}" has id "${id}"`, key);
   if (typeof text !== 'string' || text.trim().length === 0) return fail(`memo.text must be a non-blank string on ${id}`, text);
   if (typeof createdAt !== 'string') return fail(`memo.createdAt must be a timestamp string on ${id}`, createdAt);
+  if (draft !== undefined && draft !== true) return fail(`memo.draft must be true when present on ${id}`, draft);
   if (resolution !== undefined) {
     if (typeof resolution !== 'object' || resolution === null || Array.isArray(resolution)) {
       return fail(`memo.resolution must be an object on ${id}`, resolution);

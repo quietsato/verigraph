@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { EyeOff, MousePointerClick } from 'lucide-react';
-import { isNegativeConclusion, isRiskHypothesis, nextActionStatus } from '../domain/types.ts';
+import { Archive, EyeOff, MousePointerClick } from 'lucide-react';
+import { isNegativeConclusion, isRiskHypothesis, nextActionStatus, type HypothesisGraph } from '../domain/types.ts';
+import { localizeGraph } from '../i18n/demoContent.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { countHypothesisEvidence } from '../graph/filter.ts';
 import { ActionStatusBadge, EvidenceCountPills, SeverityBadge, StatusBadge } from './DagNode.tsx';
@@ -25,6 +26,13 @@ const BOUNDARY_SELECTOR = '.side-panel, .inspector';
 /** The open side panel, which a right-placed canvas popover must not cover. */
 const SIDE_PANEL_SELECTOR = '.side-panel:not([hidden])';
 
+/** A node of another investigation: its graph, already fetched, and that investigation's ID. */
+export interface ForeignPreview {
+  graph: HypothesisGraph;
+  investigationId: string;
+  archived?: boolean;
+}
+
 export interface PreviewTarget {
   nodeId: string;
   anchor: HTMLElement;
@@ -46,6 +54,8 @@ interface NodePreviewPopoverProps extends PopoverHoverProps {
   placement: PreviewPlacement;
   /** Footer hint; canvas cards select on click instead of jumping. */
   hint?: 'jump' | 'select';
+  /** Preview a node of another investigation instead of this one. */
+  foreign?: ForeignPreview;
 }
 
 /**
@@ -58,12 +68,15 @@ export function NodePreviewPopover({
   anchor,
   placement,
   hint = 'jump',
+  foreign,
   onMouseEnter,
   onMouseLeave,
   popoverRef,
 }: NodePreviewPopoverProps) {
-  const { t } = useI18n();
-  const { graph, visibleIds } = useNodeRefs();
+  const { t, locale } = useI18n();
+  const refs = useNodeRefs();
+  const foreignGraph = useMemo(() => foreign && localizeGraph(foreign.graph, locale), [foreign, locale]);
+  const graph = foreignGraph ?? refs.graph;
   const ref = useRef<HTMLDivElement | null>(null);
   const [position, setPosition] = useState<PopoverPosition | null>(null);
   const node = graph.nodes[nodeId];
@@ -118,7 +131,7 @@ export function NodePreviewPopover({
   if (!node) return null;
   const Icon = nodeIcon(node);
   const source = nodeSource(node);
-  const hidden = !visibleIds.has(node.id);
+  const hidden = !foreign && !refs.visibleIds.has(node.id);
   const risk = isRiskHypothesis(node);
 
   const style: CSSProperties = position
@@ -153,7 +166,10 @@ export function NodePreviewPopover({
           <Icon className="icon-xs" strokeWidth={2} />
           {nodeKindLabel(node, t)}
         </span>
-        <code className="node-preview-id">{node.id}</code>
+        <code className="node-preview-id">
+          {foreign && <span className="cross-ref-prefix">{foreign.investigationId}</span>}
+          {node.id}
+        </code>
         <span className="dag-node-spacer" />
         {node.kind === 'symptom' && node.severity && <SeverityBadge severity={node.severity} />}
         {node.kind === 'hypothesis' && <StatusBadge status={node.status} risk={risk} />}
@@ -180,10 +196,17 @@ export function NodePreviewPopover({
         </p>
       )}
 
+      {foreign?.archived && (
+        <p className="node-preview-hidden">
+          <Archive className="icon-xs" /> {t.crossRef.archived}
+        </p>
+      )}
+
       <div className="node-preview-footer">
         <span>{t.nodeRef.edgeCount(inCount, outCount)}</span>
         <span className="node-preview-hint">
-          <MousePointerClick className="icon-xs" /> {hint === 'select' ? t.nodeRef.selectHint : t.nodeRef.jumpHint}
+          <MousePointerClick className="icon-xs" />{' '}
+          {foreign ? t.crossRef.openHint : hint === 'select' ? t.nodeRef.selectHint : t.nodeRef.jumpHint}
         </span>
       </div>
     </div>,
@@ -311,7 +334,7 @@ export function usePreviewController(openDelay: number = OPEN_DELAY_MS) {
  * Hover/focus preview wiring for any element that refers to a node.
  * Spread `triggerProps` onto the trigger and render `popover` next to it.
  */
-export function useNodePreview(nodeId: string, placement: PreviewPlacement) {
+export function useNodePreview(nodeId: string, placement: PreviewPlacement, foreign?: ForeignPreview) {
   const popoverId = useId();
   const triggerRef = useRef<HTMLElement | null>(null);
   const { target, show, openSoon, scheduleClose, close, closeOnBlur, popoverProps } = usePreviewController(OPEN_DELAY_MS);
@@ -340,6 +363,7 @@ export function useNodePreview(nodeId: string, placement: PreviewPlacement) {
         nodeId={target.nodeId}
         anchor={target.anchor}
         placement={placement}
+        foreign={foreign}
         {...popoverProps}
       />
     ) : null,

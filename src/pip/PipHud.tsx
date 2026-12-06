@@ -17,14 +17,8 @@ import { pickFocusNode } from './focusNode.ts';
 import { MarkdownSummary } from '../components/MarkdownSummary.tsx';
 import { IconButton } from '../components/IconButton.tsx';
 import { HerdrAgentBadge } from '../components/HerdrAgentBadge.tsx';
-import { WaitPill } from '../components/WaitPill.tsx';
-
-const TONE: Record<StreamConnection, string> = {
-  connected: 'ok',
-  connecting: 'warn',
-  reconnecting: 'warn',
-  disconnected: 'error',
-};
+import { AwaitingCount, WaitPill } from '../components/WaitPill.tsx';
+import { CONNECTION_TONE } from '../components/StreamBar.tsx';
 
 const RECENT_ROWS = 3;
 /** Rows of other waiting investigations; the rest fold into "N more" so the card keeps its room. */
@@ -132,9 +126,7 @@ export function PipHud({
                     </span>
                     {w.kind !== 'next' && <HerdrAgentBadge investigation={w.investigation} />}
                     {w.kind === 'human' ? (
-                      <span className="ws-awaiting-pill" aria-label={t.awaitingHuman.count(w.investigation.awaitingHumanCount ?? 0)}>
-                        {w.investigation.awaitingHumanCount}
-                      </span>
+                      <AwaitingCount count={w.investigation.awaitingHumanCount ?? 0} />
                     ) : (
                       <WaitPill kind={w.kind} since={w.since} now={Math.max(now, Date.parse(w.since))} compact />
                     )}
@@ -148,15 +140,11 @@ export function PipHud({
       )}
 
       <header className="pip-head">
-        <span className={`conn-dot tone-${TONE[connection]}`} title={t.stream.connection[connection]} aria-hidden />
+        <span className={`conn-dot tone-${CONNECTION_TONE[connection]}`} title={t.stream.connection[connection]} aria-hidden />
         <span className="pip-title" title={title}>
           {title}
         </span>
-        {awaitingCount > 0 && (
-          <span className="ws-awaiting-pill" aria-label={t.awaitingHuman.count(awaitingCount)}>
-            {awaitingCount}
-          </span>
-        )}
+        <AwaitingCount count={awaitingCount} />
         {sessionCount > 0 && <span className="pip-sessions">{t.sessions.count(sessionCount)}</span>}
         <IconButton className="header-icon-btn" label={t.pip.backToTab} onClick={() => window.focus()}>
           <ArrowUpRight />

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HUMAN_ACTOR, type HerdrAgent } from '../../src/domain/workspace.ts';
-import { createHerdrPoker, nextStepText, pokeText } from '../herdrPoke.ts';
+import { DISCARD_AND_CLOSE, KEEP_WORKSPACE, closeAskTitle, createHerdrPoker, nextStepText, pokeText } from '../herdrPoke.ts';
 import { WorkspaceRegistry } from '../workspaceRegistry.ts';
 
 const cleanups: (() => unknown)[] = [];
@@ -140,7 +140,12 @@ describe('createHerdrPoker', () => {
 
     await poker.auto();
     expect(run).not.toHaveBeenCalled();
+    // Nothing goes to the agents of an archived project.
+    registry.updateProject('shop', { archived: true });
     now += 60_000;
+    await poker.auto();
+    expect(run).not.toHaveBeenCalled();
+    registry.updateProject('shop', { archived: false });
     await poker.auto();
     await poker.auto();
     expect(run).toHaveBeenCalledTimes(1);
@@ -173,6 +178,10 @@ describe('createHerdrPoker', () => {
     await poker.auto();
     expect(run).not.toHaveBeenCalled();
     now += 60_000;
+    registry.updateProject('shop', { archived: true });
+    await poker.auto();
+    expect(run).not.toHaveBeenCalled();
+    registry.updateProject('shop', { archived: false });
     await poker.auto();
     await poker.auto();
     expect(run).toHaveBeenCalledTimes(1);
@@ -192,5 +201,135 @@ describe('createHerdrPoker', () => {
     now += 15 * 60_000;
     await poker.auto();
     expect(run).toHaveBeenCalledTimes(2);
+  });
+
+  it('closes the assignee of an archived investigation once it waits for input, unless it is in charge of an open one', async () => {
+    const { registry } = await setup();
+    const agent = (status: HerdrAgent['status']): HerdrAgent => ({ target: 'session:default', paneId: 'w9:p1', workspaceId: 'w9', status });
+    registry.setHerdrAgents(new Map([['a', agent('working')]]));
+    registry.updateInvestigation('shop', 'cart', { assignee: 'a', status: 'archived' });
+    registry.openInvestigation({ projectId: 'shop', investigationId: 'login', title: 'Login' });
+    registry.updateInvestigation('shop', 'login', { assignee: 'a' });
+    const remove = vi.fn(async () => {});
+    const log = vi.fn();
+    const poker = createHerdrPoker({ registry, run: async () => {}, removeWorktree: remove, log });
+
+    // Still working, and still in charge of the open login investigation.
+    await poker.auto();
+    registry.setHerdrAgents(new Map([['a', agent('idle')]]));
+    await poker.auto();
+    expect(remove).not.toHaveBeenCalled();
+
+    registry.updateInvestigation('shop', 'login', { status: 'archived' });
+    remove.mockRejectedValueOnce(new Error('dirty_worktree_requires_force'));
+    await poker.auto();
+    await poker.auto();
+    // Refused once, it is not retried every poll.
+    expect(remove).toHaveBeenCalledTimes(1);
+    expect(remove).toHaveBeenCalledWith('session:default', 'w9');
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('left w9, in charge of the archived shop/cart open: dirty_worktree_requires_force'));
+    // The user is asked on the investigation instead, once.
+    const cart = registry.requireInvestigation('shop', 'cart');
+    const asks = () => Object.values(cart.store.getGraph().nodes).filter((n) => n.title === closeAskTitle('w9'));
+    expect(asks()).toHaveLength(1);
+    expect(asks()[0]!.awaitingHuman?.options).toEqual([KEEP_WORKSPACE, DISCARD_AND_CLOSE]);
+
+    // An investigation in an archived project counts as archived.
+    registry.setHerdrAgents(new Map([['a', agent('idle')], ['b', { ...agent('idle'), paneId: 'w8:p1', workspaceId: 'w8' }]]));
+    registry.openInvestigation({ projectId: 'shop', investigationId: 'search', title: 'Search' });
+    registry.updateInvestigation('shop', 'search', { assignee: 'b' });
+    await poker.auto();
+    expect(remove).toHaveBeenCalledTimes(1);
+    registry.updateProject('shop', { archived: true });
+    await poker.auto();
+    expect(remove).toHaveBeenLastCalledWith('session:default', 'w8');
+
+    // Nor while another agent in the same workspace is working.
+    registry.updateProject('shop', { archived: false });
+    registry.setHerdrAgents(new Map([['c', { ...agent('idle'), paneId: 'w7:p1', workspaceId: 'w7' }], ['d', { ...agent('working'), paneId: 'w7:p2', workspaceId: 'w7' }]]));
+    registry.openInvestigation({ projectId: 'shop', investigationId: 'pay', title: 'Pay' });
+    registry.updateInvestigation('shop', 'pay', { assignee: 'c', status: 'archived' });
+    await poker.auto();
+    expect(remove).toHaveBeenCalledTimes(2);
+
+    // Without removeWorktree, archiving closes nothing.
+    const plain = vi.fn(async () => {});
+    await createHerdrPoker({ registry, run: plain }).auto();
+    expect(plain).not.toHaveBeenCalled();
+  });
+
+  it('forces a dirty worktree closed only when the user chose to discard its changes, and never retries one kept', async () => {
+    const { registry } = await setup();
+    const agent = (paneId: string, workspaceId: string): HerdrAgent => ({ target: 'session:default', paneId, workspaceId, status: 'idle' });
+    registry.setHerdrAgents(new Map([['a', agent('w9:p1', 'w9')], ['b', agent('w8:p1', 'w8')]]));
+    registry.updateInvestigation('shop', 'cart', { assignee: 'a', status: 'archived' });
+    registry.openInvestigation({ projectId: 'shop', investigationId: 'login', title: 'Login' });
+    registry.updateInvestigation('shop', 'login', { assignee: 'b', status: 'archived' });
+    const remove = vi.fn(async (_target: string, _workspace: string, force?: boolean) => {
+      if (!force) throw new Error('dirty_worktree_requires_force');
+    });
+    const poker = createHerdrPoker({ registry, run: async () => {}, removeWorktree: remove });
+    await poker.auto();
+    const ask = (inv: string, ws: string) => Object.values(registry.requireInvestigation('shop', inv).store.getGraph().nodes).find((n) => n.title === closeAskTitle(ws))!;
+
+    // Unanswered, nothing is forced however many polls pass.
+    await poker.auto();
+    expect(remove).toHaveBeenCalledTimes(2);
+    expect(remove.mock.calls.some(([, , force]) => force)).toBe(false);
+
+    registry.requireInvestigation('shop', 'cart').store.respondHuman(ask('cart', 'w9').id, { outcome: 'respond', option: DISCARD_AND_CLOSE });
+    registry.requireInvestigation('shop', 'login').store.respondHuman(ask('login', 'w8').id, { outcome: 'respond', option: KEEP_WORKSPACE });
+    await poker.auto();
+    expect(remove).toHaveBeenCalledWith('session:default', 'w9', true);
+    expect(remove).not.toHaveBeenCalledWith('session:default', 'w8', true);
+    expect(ask('cart', 'w9')).toMatchObject({ status: 'finished' });
+    expect(ask('login', 'w8')).toMatchObject({ status: 'obsolete' });
+    expect(ask('login', 'w8').awaitingHuman).toBeUndefined();
+
+    // A restart forgets what it tried, but the settled question keeps the kept workspace open.
+    const calls = remove.mock.calls.length;
+    await createHerdrPoker({ registry, run: async () => {}, removeWorktree: remove }).auto();
+    expect(remove.mock.calls.slice(calls).some(([, ws]) => ws === 'w8')).toBe(false);
+  });
+
+  it('closes the assignee of a resolved investigation only when the user asks, and once it waits if it is working', async () => {
+    const { registry } = await setup();
+    const agent = (status: HerdrAgent['status']): HerdrAgent => ({ target: 'session:default', paneId: 'w9:p1', workspaceId: 'w9', status });
+    registry.setHerdrAgents(new Map([['a', agent('working')]]));
+    registry.updateInvestigation('shop', 'cart', { assignee: 'a', status: 'resolved' });
+    const remove = vi.fn(async () => {});
+    const log = vi.fn();
+    const poker = createHerdrPoker({ registry, run: async () => {}, removeWorktree: remove, log });
+
+    // Resolved alone closes nothing: review fixes may still need the agent.
+    registry.setHerdrAgents(new Map([['a', agent('idle')]]));
+    await poker.auto();
+    expect(remove).not.toHaveBeenCalled();
+
+    // Asked while the agent works, it is closed on the first poll after it waits.
+    registry.setHerdrAgents(new Map([['a', agent('working')]]));
+    expect(await poker.cleanUp('shop', 'cart')).toBe('later');
+    await poker.auto();
+    expect(remove).not.toHaveBeenCalled();
+    registry.setHerdrAgents(new Map([['a', agent('idle')]]));
+    await poker.auto();
+    expect(remove).toHaveBeenCalledWith('session:default', 'w9');
+    expect(log).toHaveBeenCalledWith('closed w9, in charge of the resolved shop/cart');
+
+    // Pressed again after herdr refused, it tries again; a dirty worktree is asked about on the investigation.
+    remove.mockRejectedValue(new Error('dirty_worktree_requires_force'));
+    expect(await poker.cleanUp('shop', 'cart')).toBe('asked');
+    expect(await poker.cleanUp('shop', 'cart')).toBe('asked');
+    const asks = Object.values(registry.requireInvestigation('shop', 'cart').store.getGraph().nodes).filter((n) => n.title === closeAskTitle('w9'));
+    expect(asks).toHaveLength(1);
+
+    // An agent in charge of an open investigation is left alone.
+    registry.openInvestigation({ projectId: 'shop', investigationId: 'login', title: 'Login' });
+    registry.updateInvestigation('shop', 'login', { assignee: 'a' });
+    registry.openInvestigation({ projectId: 'shop', investigationId: 'pay', title: 'Pay' });
+    registry.updateInvestigation('shop', 'pay', { assignee: 'a', status: 'resolved' });
+    expect(await poker.cleanUp('shop', 'pay')).toBe('in_use');
+
+    await expect(createHerdrPoker({ registry, run: async () => {} }).cleanUp('shop', 'pay')).rejects.toThrow('not enabled');
   });
 });

@@ -1,8 +1,8 @@
-import { mkdtempSync, utimesSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { readUsageLimits, setUsageEnabled, usageEnabled } from '../usageLimits.ts';
+import { createAgentUsageReader, readUsageLimits, setUsageEnabled, usageEnabled } from '../usageLimits.ts';
 
 function write(dir: string, name: string, body: unknown, mtimeSec: number) {
   const file = path.join(dir, name);
@@ -38,5 +38,25 @@ describe('usage limits', () => {
 
   it('reads nothing from a missing directory', () => {
     expect(readUsageLimits(path.join(tmpdir(), 'vg-usage-missing-dir'))).toEqual({});
+  });
+
+  it("reads an agent's context and adds up its tokens, each answer once and only the new lines on later reads", () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'vg-agent-usage-'));
+    const usageDir = path.join(root, 'usage');
+    const projectsDir = path.join(root, 'projects');
+    mkdirSync(usageDir);
+    mkdirSync(path.join(projectsDir, '-src-demo'), { recursive: true });
+    const record = path.join(projectsDir, '-src-demo', 's1.jsonl');
+    const answer = (id: string, input: number, output: number) =>
+      JSON.stringify({ type: 'assistant', message: { id, model: 'claude-opus-5-5', usage: { input_tokens: input, cache_creation_input_tokens: 10, cache_read_input_tokens: 100, output_tokens: output } } });
+    // The same answer split over two lines, a user line, and an answer still being written.
+    writeFileSync(record, [answer('m1', 1, 5), answer('m1', 1, 5), JSON.stringify({ type: 'user', message: { content: 'usage' } }), ''].join('\n') + answer('m2', 2, 6).slice(0, 20));
+    writeFileSync(path.join(usageDir, 's1.json'), JSON.stringify({ at: 1, context: { used_percentage: 41 } }));
+    const read = createAgentUsageReader(usageDir, projectsDir);
+    expect(read('s1')).toEqual({ contextPercent: 41, tokens: 116, model: 'claude-opus-5-5' });
+    appendFileSync(record, answer('m2', 2, 6).slice(20) + '\n');
+    expect(read('s1')).toEqual({ contextPercent: 41, tokens: 116 + 118, model: 'claude-opus-5-5' });
+    expect(read('unknown')).toBeUndefined();
+    expect(read('../s1')).toBeUndefined();
   });
 });

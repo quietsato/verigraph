@@ -5,6 +5,7 @@
 
 import { readFileSync } from 'node:fs';
 import { extname } from 'node:path';
+import { serverUrl, unreachable } from './serverUrl.mjs';
 
 const HELP = `Usage: verigraph-cli <command> [options]
 
@@ -97,9 +98,10 @@ or the default investigation when neither is set):
 Wait commands:
   wait-turn      --watch <project>/<investigation>[,...]... [--since <ISO time>] [--timeout 30m]
                  Block until the turn goes to an agent in one of the watched investigations:
-                 a human answered a request (awaitingHuman.response) or asked for something
-                 (awaitingAgent), later than --since. Prints one JSON line per such node,
-                 {project, investigation, nodeId, kind: answered|requested, at}, and exits 0.
+                 a human answered a request (awaitingHuman.response), asked for something
+                 (awaitingAgent) or left an open memo, later than --since. Answers wait until
+                 no request is still open. Prints one JSON line per turn,
+                 {project, investigation, nodeId|memoId, kind: answered|requested|memo, at}, and exits 0.
                  Nodes already waiting are reported at once. Exits 124 on --timeout and 1 when
                  the server goes away. Run it in the background; re-arm with --since set to the
                  largest "at" printed. Reads only: it never counts as a session's activity.
@@ -126,7 +128,7 @@ Global options:
   --actor <label>        Human-readable session label (default: $VERIGRAPH_ACTOR)
   --json '<payload>'     JSON request body merged under the flags (use --json - to read stdin,
                          --json @file.json to read a file). Handy for multi-line detail.
-  --url <base>           Verigraph base URL (default: $VERIGRAPH_URL or http://127.0.0.1:5173)
+  --url <base>           Verigraph base URL (default: $VERIGRAPH_URL, else the URL in $VERIGRAPH_DATA_DIR/server.json)
   -h, --help             Show this help
 
 Examples:
@@ -481,9 +483,8 @@ function graphBase(target) {
   return `/api/projects/${encodeURIComponent(target.project)}/investigations/${encodeURIComponent(target.investigation)}/graph`;
 }
 
-function baseUrls(flags) {
-  const explicitUrl = flags.url ?? process.env.VERIGRAPH_URL;
-  return explicitUrl ? [explicitUrl.replace(/\/+$/, '')] : ['http://127.0.0.1:5173', 'http://localhost:5173'];
+function baseUrl(flags) {
+  return flags.url?.replace(/\/+$/, '') ?? serverUrl();
 }
 
 /** `90`, `30s`, `10m`, `1h` -> milliseconds; a bare number is seconds, as in `gh event listen`. */
@@ -493,17 +494,23 @@ function parseDuration(value) {
   return Number(match[1]) * { ms: 1, s: 1000, m: 60_000, h: 3_600_000 }[match[2] ?? 's'];
 }
 
-/** Nodes whose turn went to the agent after `since`: a human answered, or asked for something. */
+/**
+ * Turns that went to the agent after `since`: a human answered, asked for something, or left a memo.
+ * Same rule as WorkspaceRegistry.agentTurns: answers do not count while another ask is still open.
+ */
 function agentTurns(graph, project, investigation, since) {
   const turns = [];
-  for (const node of Object.values(graph.nodes ?? {})) {
-    const candidates = [
-      ['answered', node.awaitingHuman?.response?.respondedAt],
-      ['requested', node.awaitingAgent?.requestedAt],
-    ];
-    for (const [kind, at] of candidates) {
-      if (at && (!since || at > since)) turns.push({ project, investigation, nodeId: node.id, kind, at });
-    }
+  const push = (turn) => {
+    if (turn.at && (!since || turn.at > since)) turns.push({ project, investigation, ...turn });
+  };
+  const nodes = Object.values(graph.nodes ?? {});
+  const asking = nodes.some((node) => node.awaitingHuman && !node.awaitingHuman.response);
+  for (const node of asking ? [] : nodes) {
+    push({ nodeId: node.id, kind: 'answered', at: node.awaitingHuman?.response?.respondedAt });
+    push({ nodeId: node.id, kind: 'requested', at: node.awaitingAgent?.requestedAt });
+  }
+  for (const memo of Object.values(graph.memos ?? {})) {
+    if (!memo.resolution) push({ memoId: memo.id, kind: 'memo', at: memo.createdAt });
   }
   return turns;
 }
@@ -515,7 +522,7 @@ function agentTurns(graph, project, investigation, since) {
  * graphs themselves are read without session headers, so waiting does not look like a session
  * reading them.
  */
-async function waitTurn(flags, bases) {
+async function waitTurn(flags, base) {
   for (const name of Object.keys(flags)) {
     if (!['watch', 'since', 'timeout', 'url', 'help'].includes(name)) throw new UsageError(`Unknown option --${name} for wait-turn`);
   }
@@ -551,19 +558,14 @@ async function waitTurn(flags, bases) {
     controller.abort();
   };
 
-  let base;
   let res;
-  for (const candidate of bases) {
-    try {
-      res = await fetch(`${candidate}/api/workspaces/events`, { headers: { Accept: 'text/event-stream' }, signal: controller.signal });
-      base = candidate;
-      break;
-    } catch (error) {
-      if (timedOut) return finish(124);
-    }
+  try {
+    if (base) res = await fetch(`${base}/api/workspaces/events`, { headers: { Accept: 'text/event-stream' }, signal: controller.signal });
+  } catch {
+    if (timedOut) return finish(124);
   }
   if (!res || !res.ok || !res.body) {
-    process.stderr.write(`Cannot listen at ${bases.join(' or ')}${res ? ` (HTTP ${res.status})` : ''}. Start Verigraph or set VERIGRAPH_URL.\n`);
+    process.stderr.write(`${unreachable(base)}${res ? ` (HTTP ${res.status})` : ''}. Start Verigraph or set VERIGRAPH_URL.\n`);
     return finish(1);
   }
 
@@ -624,7 +626,7 @@ async function main() {
     process.stdout.write(HELP);
     return;
   }
-  if (command === 'wait-turn') return waitTurn(flags, baseUrls(flags));
+  if (command === 'wait-turn') return waitTurn(flags, baseUrl(flags));
   if (!Object.hasOwn(COMMANDS, command)) throw new UsageError(`Unknown command: ${command}`);
 
   const spec = COMMANDS[command];
@@ -643,7 +645,7 @@ async function main() {
     : spec.api === 'workspace'
       ? spec.path(body, target, positionals)
       : `${graphBase(target)}${spec.path(body, target)}`;
-  const bases = baseUrls(flags);
+  const base = baseUrl(flags);
   const hasBody = spec.method === 'POST' || spec.method === 'PATCH';
   const headers = upload ? { 'Content-Type': upload.mimeType } : hasBody ? { 'Content-Type': 'application/json' } : {};
   // Header values must be Latin-1; the server decodes percent-encoded labels.
@@ -652,21 +654,20 @@ async function main() {
 
   let res;
   let lastError;
-  for (const base of bases) {
-    try {
+  try {
+    if (base) {
       res = await fetch(`${base}${path}`, {
         method: spec.method,
         headers,
         body: upload ? upload.data : hasBody ? JSON.stringify(body) : undefined,
       });
-      break;
-    } catch (error) {
-      lastError = error;
     }
+  } catch (error) {
+    lastError = error;
   }
   if (!res) {
     process.stderr.write(
-      `Verigraph is not reachable at ${bases.join(' or ')} (${lastError?.cause?.code ?? lastError?.message}).\n` +
+      `${unreachable(base)}${lastError ? ` (${lastError.cause?.code ?? lastError.message})` : ''}.\n` +
         'Start it with `npm start` (or set VERIGRAPH_URL).\n',
     );
     process.exitCode = 2;

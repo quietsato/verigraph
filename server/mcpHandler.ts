@@ -31,6 +31,7 @@ import {
 import { SEARCH_DEFAULT_LIMIT, SEARCH_MAX_LIMIT, SEARCH_MODES, type SearchHit, type SearchMode } from '../src/graph/search.ts';
 import { HttpError, decodeHeaderText, readBodyText, readHeader, sendJson } from './http.ts';
 import { WorkspaceError, type InvestigationRuntime, type WorkspaceRegistry } from './workspaceRegistry.ts';
+import { errorMessage } from './errorMessage.ts';
 
 /**
  * MCP Streamable HTTP endpoint (`POST /mcp`), JSON-only.
@@ -328,14 +329,15 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
   };
 
   const resolveTarget = ({ projectId, investigationId }: Required<TargetSelector>): InvestigationRuntime => {
-    const runtime = registry.getInvestigation(projectId, investigationId);
-    if (!runtime) {
+    try {
+      return registry.requireInvestigation(projectId, investigationId);
+    } catch (error) {
+      if (!(error instanceof WorkspaceError)) throw error;
       throw new WorkspaceError(
-        'NOT_FOUND',
-        `Investigation ${projectId}/${investigationId} does not exist (list ids with verigraph_list_projects or create it with verigraph_open_investigation, then retry with both ids)`,
+        error.code,
+        `${error.message} (list ids with verigraph_list_projects or create it with verigraph_open_investigation, then retry with both ids)`,
       );
     }
-    return runtime;
   };
 
   const runWorkspaceTool = async (scope: RequestScope, name: WorkspaceToolName, args: Record<string, unknown>): Promise<Record<string, unknown>> => {
@@ -441,7 +443,7 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
       try {
         return await callTool(readScope(ctx.http?.req, ctx.sessionId), request.params);
       } catch (error) {
-        if (!(error instanceof ProtocolError)) log(`MCP tools/call ${request.params.name} failed: ${error instanceof Error ? error.message : String(error)}`);
+        if (!(error instanceof ProtocolError)) log(`MCP tools/call ${request.params.name} failed: ${errorMessage(error)}`);
         throw error;
       }
     });

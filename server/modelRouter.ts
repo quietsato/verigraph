@@ -44,3 +44,41 @@ export function createSuggestModel(run: RunClaude = createRunClaude(SYSTEM_PROMP
     return { model, ...(typeof out.reason === 'string' && out.reason ? { reason: out.reason } : {}) };
   };
 }
+
+const JEV_URL = 'https://api.typesafe.ai/v1/systemone';
+const JEV_INSTRUCTIONS =
+  'Pick the model a coding agent should run on for this task. Choose sonnet unless the task clearly needs deep open-ended reasoning. A short or vague text alone is not a reason for opus.';
+const JEV_CRITERIA = {
+  sonnet: 'Bug hunts with logs or a reproduction, scoped features, UI and wording changes, chores, and most investigations.',
+  opus: 'Redesigning an architecture or protocol across many parts, a root cause nobody can reproduce with no clue where to look, or weighing several competing designs with no clear goal.',
+};
+
+/**
+ * Judges with TypeSafe's Jev classifier instead of Haiku: as accurate on a
+ * trial set, far faster, but it gives no reason, so the reason is its
+ * confidence. The request text leaves for TypeSafe, which is why the server
+ * uses it only when its settings ask for it.
+ */
+export function createJevSuggestModel(apiKey: string, fetchImpl: typeof fetch = fetch): SuggestModel {
+  return async (request, locale) => {
+    const res = await fetchImpl(JEV_URL, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'jev-latest',
+        state: request.slice(0, MAX_REQUEST_CHARS),
+        questions: { model: { type: 'choice', instructions: JEV_INSTRUCTIONS, criteria: JEV_CRITERIA } },
+      }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    // Only the status: the body is not ours to put in the server log.
+    if (!res.ok) throw new Error(`Jev answered ${res.status}`);
+    const answer = ((await res.json()) as { answers?: { model?: { choice?: unknown; probabilities?: Record<string, unknown> } } }).answers?.model;
+    const model = LAUNCH_MODELS.find((m) => m === answer?.choice);
+    if (!model) throw new Error('Jev returned no model');
+    const p = answer?.probabilities?.[model];
+    if (typeof p !== 'number') return { model };
+    const pct = Math.round(p * 100);
+    return { model, reason: locale === 'ja' ? `Jev が ${pct}% の確度で選択しました。` : `Selected by Jev with ${pct}% confidence.` };
+  };
+}

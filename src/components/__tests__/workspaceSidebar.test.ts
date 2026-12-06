@@ -3,7 +3,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { I18nProvider } from '../../i18n/I18nContext.tsx';
 import type { WorkspacesResult } from '../../sse/useWorkspaces.ts';
-import { PokeButton, WorkspaceSidebar } from '../WorkspaceSidebar.tsx';
+import { PokeButton } from '../InvestigationRow.tsx';
+import { modelLabel, WorkspaceSidebar } from '../WorkspaceSidebar.tsx';
 
 const workspaces = {
   snapshot: null,
@@ -189,6 +190,15 @@ describe('WorkspaceSidebar archived investigations', () => {
     const button = createElement(PokeButton, { investigation: { ...inv('mine', 'active'), agents: [{ target: 'session:default', paneId: 'p1', status: 'working', send: true }] } as never, className: 'x' });
     expect(renderToStaticMarkup(createElement(I18nProvider, { initialLocale: 'ja', children: button }))).toContain('aria-label="エージェントに通知する"');
   });
+
+  it('offers removing the agent’s herdr worktree only for a resolved investigation whose agent this page may send to', () => {
+    const agents = [{ target: 'session:default', paneId: 'p1', status: 'idle', send: true }];
+    const offered = (status: 'active' | 'resolved', list: unknown[]) =>
+      render({ workspaces: withInvestigations({ ...inv('mine', status), agents: list }) }).includes('herdr worktree を削除');
+    expect(offered('resolved', agents)).toBe(true);
+    expect(offered('active', agents)).toBe(false);
+    expect(offered('resolved', [{ ...agents[0], send: undefined }])).toBe(false);
+  });
 });
 
 describe('WorkspaceSidebar archived projects', () => {
@@ -219,5 +229,14 @@ describe('WorkspaceSidebar archived projects', () => {
     expect(projectMenus[0]).toContain('アーカイブ');
     expect(projectMenus[1]).toContain('アーカイブを解除');
     for (const menu of projectMenus) expect(menu).not.toContain('削除');
+  });
+});
+
+describe('modelLabel', () => {
+  it('names Claude models the way Claude Code does and keeps other ids', () => {
+    expect(modelLabel('claude-opus-5-5')).toBe('Opus 5.5');
+    expect(modelLabel('claude-sonnet-4-5-20250929')).toBe('Sonnet 4.5');
+    expect(modelLabel('claude-opus-4-20250514')).toBe('Opus 4');
+    expect(modelLabel('gpt-5')).toBe('gpt-5');
   });
 });

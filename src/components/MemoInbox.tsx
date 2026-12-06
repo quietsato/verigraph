@@ -116,6 +116,7 @@ function MemoRow({
     <li className="memo-row">
       <div className="memo-row-head">
         <span className="node-ref-tag variant-inline">{memo.id}</span>
+        {memo.draft && <span className="draft-badge">{t.memo.draftBadge}</span>}
         <time className="inspector-time" dateTime={memo.createdAt}>
           {formatTime(memo.createdAt)}
         </time>
@@ -130,7 +131,7 @@ function MemoRow({
               void onWithdraw(memo.id).finally(() => setBusy(false));
             }}
           >
-            {t.memo.withdraw}
+            {memo.draft ? t.drafts.discard : t.memo.withdraw}
           </button>
         )}
       </div>

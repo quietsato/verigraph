@@ -1,13 +1,16 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Copy, RotateCw, Server, ServerOff } from 'lucide-react';
+import { Copy, LogOut, RotateCw, Server, ServerOff } from 'lucide-react';
 import { SERVER_INFO_PATH, type ScenarioStatus, type ServerInfo } from '../sse/protocol.ts';
 import { requestJson } from '../sse/http.ts';
+import { logOut } from '../sse/agentAuth.ts';
 import type { StreamConnection } from '../sse/useGraphStream.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { IconButton } from './IconButton.tsx';
 import { openMenuAt, showToast } from './CopyIdsMenu.tsx';
+import { TrustedNetworkRows } from './TrustedNetworks.tsx';
 
-const CONNECTION_TONE: Record<StreamConnection, 'ok' | 'warn' | 'error'> = {
+/** The `tone-*` class that colors a connection state, in the header and the picture-in-picture window alike. */
+export const CONNECTION_TONE: Record<StreamConnection, 'ok' | 'warn' | 'error'> = {
   connected: 'ok',
   connecting: 'warn',
   reconnecting: 'warn',
@@ -151,6 +154,27 @@ export function SourceControl({ connection, status, error, version, lastSeq }: S
                     <li key={name}>{name.startsWith('.') ? `*${name}` : name}</li>
                   ))}
                 </ul>
+              </dd>
+            </>
+          )}
+          {open && <TrustedNetworkRows />}
+          {info?.agentLogin?.loggedIn && (
+            <>
+              <dt>{t.agentLogin.title}</dt>
+              <dd className="server-popover-value">
+                <button
+                  type="button"
+                  className="btn btn-quiet"
+                  onClick={() =>
+                    void logOut()
+                      .then(() => showToast(t.agentLogin.loggedOut))
+                      .catch((failure: unknown) => showToast(failure instanceof Error ? failure.message : String(failure), 'error'))
+                      .finally(() => void fetchInfo())
+                  }
+                >
+                  <LogOut className="icon-xs" aria-hidden />
+                  {t.agentLogin.logOut}
+                </button>
               </dd>
             </>
           )}

@@ -61,11 +61,16 @@ export type InvestigationStatus = 'active' | 'resolved' | 'archived';
 
 export const INVESTIGATION_STATUSES: readonly InvestigationStatus[] = ['active', 'resolved', 'archived'];
 
+/** An investigation in an archived project counts as archived, whatever its own status. */
+export function isArchived(project: { archived?: true }, investigation: { status: InvestigationStatus }): boolean {
+  return project.archived === true || investigation.status === 'archived';
+}
+
 export interface ProjectMeta {
   id: string;
   name: string;
   description?: string;
-  /** Archived projects can be restored; only they can be deleted, so one click never destroys a project. */
+  /** Archived projects are hidden but kept, and can be restored. Nothing is ever deleted. */
   archived?: true;
   createdAt: Timestamp;
   updatedAt: Timestamp;
@@ -108,8 +113,13 @@ export interface TerminatedAgent {
  */
 export interface Assignee {
   conversationId: string;
-  linkedBy: 'auto' | 'human';
+  linkedBy: AssigneeLink;
 }
+
+/** Whether the latest writer took charge on its own or a human picked the agent. */
+export type AssigneeLink = 'auto' | 'human';
+
+export const ASSIGNEE_LINKS: readonly AssigneeLink[] = ['auto', 'human'];
 
 export interface SessionPresence {
   sessionId: string;
@@ -135,6 +145,8 @@ export interface HerdrAgent {
   /** The herdr server the pane belongs to, a `HerdrTarget` id; pane ids repeat across them. */
   target: string;
   paneId: string;
+  /** The herdr workspace holding the pane; absent from older herdr. */
+  workspaceId?: string;
   status: HerdrAgentStatus;
   /** Name given with `herdr agent start` or `rename`; absent for unnamed agents. */
   name?: string;
@@ -142,6 +154,17 @@ export interface HerdrAgent {
   title?: string;
   /** Set when sending is turned on for its herdr server. */
   send?: true;
+  /** Its context and the tokens it used, while the usage display is on and the numbers are known. */
+  usage?: AgentUsage;
+}
+
+export interface AgentUsage {
+  /** How full its context window is, 0 to 100, as the status line last wrote. */
+  contextPercent?: number;
+  /** Input, cache and output tokens of its session so far. */
+  tokens?: number;
+  /** The model id of its latest answer, such as `claude-opus-5-5`. */
+  model?: string;
 }
 
 /** Idle and done agents wait for input; a working one reads the graph on its own, a blocked one is in a dialog. */
@@ -176,6 +199,14 @@ export interface PokeResult {
   skipped: { paneId: string; reason: string }[];
 }
 
+/**
+ * What cleaning up a resolved investigation did to its assignee's workspace: closed it; asked the user on the
+ * investigation because the worktree has changes; will close it once its agents wait for input; or left it
+ * because herdr refused, the user chose to keep it, an agent in it is in charge of an open investigation, or
+ * the assignee has no workspace.
+ */
+export type CleanUpOutcome = 'closed' | 'asked' | 'later' | 'refused' | 'kept' | 'in_use' | 'no_workspace';
+
 export type InvestigationSummary = InvestigationMeta & {
   nodeCount: number;
   edgeCount: number;
@@ -190,6 +221,8 @@ export type InvestigationSummary = InvestigationMeta & {
    * and at least one of those is still waiting for the agent to pick it up.
    */
   agentTurnSince?: Timestamp;
+  /** Requests and memos the user wrote but has not sent; absent when there are none. */
+  draftCount?: number;
   /**
    * `project/investigation` of each investigation a node here waits on
    * (`awaitingNode`), sorted. Absent when nothing waits.
