@@ -41,8 +41,11 @@ export type LaunchAgent = (input: LaunchInput) => Promise<LaunchResult>;
 /** Runs `git` with `args` and resolves with its trimmed stdout. */
 export type RunGit = (args: string[]) => Promise<string>;
 
-// Starting waits for the agent to be ready, which herdr caps at 30 seconds by default.
+// Creating a worktree runs git, which can take a while on a large repository.
 const START_TIMEOUT_MS = 45_000;
+// herdr's shortest wait for an agent to be ready. Given its first prompt, claude starts
+// working at once and is never ready for input, so herdr always waits this long.
+const READY_TIMEOUT_MS = 5000;
 const GIT_TIMEOUT_MS = 30_000;
 
 const runGit: RunGit = (args) =>
@@ -92,12 +95,17 @@ export function createLaunchAgent({ run = runHerdr }: { run?: RunHerdr } = {}): 
     try {
       // The prompt goes in as claude's argument, so it still runs once a startup dialog is answered.
       await run(
-        [...on, 'agent', 'start', name, '--kind', 'claude', '--pane', paneId, '--', '--session-id', conversationId, launchText(projectId, investigationId)],
-        START_TIMEOUT_MS,
+        [
+          ...on, 'agent', 'start', name, '--kind', 'claude', '--pane', paneId, '--timeout', String(READY_TIMEOUT_MS),
+          '--', '--session-id', conversationId, launchText(projectId, investigationId),
+        ],
+        READY_TIMEOUT_MS + 10_000,
       );
     } catch (error) {
-      if (!/agent_not_ready/.test(error instanceof Error ? error.message : String(error))) throw error;
-      blocked = true;
+      const message = error instanceof Error ? error.message : String(error);
+      // A timeout means claude runs and has taken up the prompt.
+      if (/"code":"agent_not_ready"/.test(message)) blocked = true;
+      else if (!/"code":"timeout"/.test(message)) throw error;
     }
     return { conversationId, name, paneId, blocked };
   };
