@@ -22,6 +22,7 @@ import {
   Hand,
   Hourglass,
   MessageCircleQuestion,
+  MessageSquareMore,
   MessageSquareReply,
   Pencil,
   Pin,
@@ -56,7 +57,7 @@ import {
   type WorkspaceSortOrder,
 } from '../layout/workspaceSort.ts';
 import { HERDR_STATUS_ICONS, HerdrAgentBadge, HerdrAgentCounts, isStalled, primaryAgent } from './HerdrAgentBadge.tsx';
-import { waitingOn } from '../domain/waiting.ts';
+import { waitingOn, type WaitKind } from '../domain/waiting.ts';
 import { IconButton } from './IconButton.tsx';
 import { WaitPill, useMinuteClock } from './WaitPill.tsx';
 import { InlineRenameForm } from './InlineRenameForm.tsx';
@@ -463,9 +464,9 @@ function ArchivedSection({
   );
 }
 
-/** Earliest start of an agent's turn and of a stall among the project's investigations: the longest each has gone on. */
-function projectOldestWaits(project: ProjectSummary, now: number): { agent?: string; stalled?: string } {
-  const oldest: { agent?: string; stalled?: string } = {};
+/** Earliest start of each kind of wait among the project's investigations but the user's turn: the longest each has gone on. */
+function projectOldestWaits(project: ProjectSummary, now: number): Partial<Record<Exclude<WaitKind, 'human'>, string>> {
+  const oldest: Partial<Record<Exclude<WaitKind, 'human'>, string>> = {};
   for (const inv of project.investigations) {
     const waiting = waitingOn(inv, now);
     if (!waiting || waiting.kind === 'human') continue;
@@ -552,6 +553,7 @@ export function Inbox({
   const yourTurn: InboxEntry[] = [];
   const agentTurn: InboxEntry[] = [];
   const stalled: (InboxEntry & { since: string })[] = [];
+  const nextStep: (InboxEntry & { since: string })[] = [];
   const pinned = new Map<string, InboxEntry>();
   for (const project of projects) {
     for (const investigation of project.investigations) {
@@ -560,18 +562,20 @@ export function Inbox({
       if (investigation.agentTurnSince) agentTurn.push({ project, investigation });
       const waiting = waitingOn(investigation, now);
       if (waiting?.kind === 'stalled') stalled.push({ project, investigation, since: waiting.since });
+      if (waiting?.kind === 'next') nextStep.push({ project, investigation, since: waiting.since });
       const key = investigationKey(project.id, investigation.id);
       if (pinnedKeys.includes(key)) pinned.set(key, { project, investigation });
     }
   }
   agentTurn.sort((a, b) => a.investigation.agentTurnSince!.localeCompare(b.investigation.agentTurnSince!));
   stalled.sort((a, b) => a.since.localeCompare(b.since));
-  const stalledSince = new Map(stalled.map((e) => [e.investigation, e.since]));
+  nextStep.sort((a, b) => a.since.localeCompare(b.since));
+  const since = new Map([...stalled, ...nextStep].map((e) => [e.investigation, e.since]));
   // Pin order, not tree order: the user decides what comes first.
   const pinnedEntries = pinnedKeys.flatMap((key) => pinned.get(key) ?? []);
-  if (yourTurn.length === 0 && agentTurn.length === 0 && stalled.length === 0 && pinnedEntries.length === 0) return null;
+  if (yourTurn.length + agentTurn.length + nextStep.length + stalled.length + pinnedEntries.length === 0) return null;
 
-  // The icons match the node pills: a hand for the user's turn, a reply for the agent's, an hourglass for a stall.
+  // The icons match the node pills: a hand for the user's turn, a reply for the agent's, an ellipsis for the next step, an hourglass for a stall.
   const section = (
     key: string,
     title: string,
@@ -630,6 +634,14 @@ export function Inbox({
         ),
       )}
       {section(
+        'next',
+        t.awaitingHuman.nextStepSectionTitle,
+        <MessageSquareMore className="icon-xs ws-inbox-icon is-next-step" strokeWidth={2.5} aria-hidden />,
+        nextStep,
+        // No agent badge: every row here has a finished agent, and the pill says so.
+        (inv) => <WaitPill kind="next" since={since.get(inv)!} now={now} compact />,
+      )}
+      {section(
         'stalled',
         t.awaitingHuman.stalledSectionTitle,
         <Hourglass className="icon-xs ws-inbox-icon" strokeWidth={2.5} aria-hidden />,
@@ -637,7 +649,7 @@ export function Inbox({
         (inv) => (
           <>
             <HerdrAgentBadge investigation={inv} />
-            <WaitPill kind="stalled" since={stalledSince.get(inv)!} now={now} compact />
+            <WaitPill kind="stalled" since={since.get(inv)!} now={now} compact />
           </>
         ),
       )}
@@ -745,6 +757,7 @@ function ProjectNode({
                 unread={project.investigations.some((inv) => inv.status !== 'archived' && isStalled(inv))}
               />
             )}
+            {oldestWaits.next && <WaitPill kind="next" since={oldestWaits.next} now={now} iconOnly />}
             {oldestWaits.stalled && <WaitPill kind="stalled" since={oldestWaits.stalled} now={now} iconOnly />}
             <HerdrAgentCounts project={project} />
             <span className="ws-tree-count">{project.investigations.length}</span>
@@ -1095,7 +1108,7 @@ function InvestigationNode({
             {awaiting}
           </span>
         )}
-        {(waiting?.kind === 'agent' || waiting?.kind === 'stalled') && (
+        {waiting && waiting.kind !== 'human' && (
           <WaitPill
             kind={waiting.kind}
             since={waiting.since}

@@ -773,3 +773,7 @@ body.is-resizing-panel .ws-sidebar {
     transition: none;
   }
 }
+
+.ws-inbox-icon.is-next-step {
+  color: var(--sig-amber-text);
+}

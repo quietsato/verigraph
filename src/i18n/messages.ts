@@ -679,6 +679,9 @@ export interface Messages {
     /** Pill for an open investigation nobody has written to for a while, with no agent at work and nothing asked. */
     stalledFor: (elapsed: string) => string;
     stalledSectionTitle: string;
+    /** Pill for an open investigation whose agent finished with next actions still open, so it waits for the user's next step. */
+    nextStepFor: (elapsed: string) => string;
+    nextStepSectionTitle: string;
     answeredBannerTitle: string;
     answeredSectionTitle: string;
     answerLabel: string;
@@ -1383,6 +1386,8 @@ const en: Messages = {
     waiting: 'Waiting',
     stalledFor: (elapsed) => `Stopped (${elapsed})`,
     stalledSectionTitle: 'Stopped',
+    nextStepFor: (elapsed) => `Needs next step: Agent is idle while the investigation is still open (${elapsed})`,
+    nextStepSectionTitle: 'Needs next step',
     answeredBannerTitle: 'Waiting on agent',
     answeredSectionTitle: 'Waiting on agent',
     answerLabel: 'Your answer',
@@ -2068,6 +2073,8 @@ const ja: Messages = {
     waiting: '待機中',
     stalledFor: (elapsed) => `停止 (${elapsed})`,
     stalledSectionTitle: '止まっている調査',
+    nextStepFor: (elapsed) => `次の指示が必要: エージェントは手を止めていますが、調査はまだ進行中です (${elapsed})`,
+    nextStepSectionTitle: '次の指示が必要',
     answeredBannerTitle: 'エージェントの処理待ち',
     answeredSectionTitle: 'エージェント待ち',
     answerLabel: 'あなたの回答',

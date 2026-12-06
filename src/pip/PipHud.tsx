@@ -130,7 +130,7 @@ export function PipHud({
                     <span className="ws-inbox-row-title">
                       <span className="pip-waiting-project">{w.projectName}</span> {name}
                     </span>
-                    <HerdrAgentBadge investigation={w.investigation} />
+                    {w.kind !== 'next' && <HerdrAgentBadge investigation={w.investigation} />}
                     {w.kind === 'human' ? (
                       <span className="ws-awaiting-pill" aria-label={t.awaitingHuman.count(w.investigation.awaitingHumanCount ?? 0)}>
                         {w.investigation.awaitingHumanCount}

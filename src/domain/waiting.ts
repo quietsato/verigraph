@@ -1,14 +1,15 @@
 import type { Timestamp } from './types.ts';
-import type { InvestigationSummary, ProjectSummary } from './workspace.ts';
+import { canPoke, type InvestigationSummary, type ProjectSummary } from './workspace.ts';
 
 /** An open investigation nobody has written to for this long, with no agent present, counts as stalled. */
 export const STALL_AFTER_MS = 30 * 60 * 1000;
 
 /**
  * Who an open investigation is waiting on: the user, an agent that has not
- * picked up an answer, or nobody, because its agent stopped without asking.
+ * picked up an answer, the user's next instruction to an agent that finished
+ * with work still open, or nobody, because it went quiet without asking.
  */
-export type WaitKind = 'human' | 'agent' | 'stalled';
+export type WaitKind = 'human' | 'agent' | 'next' | 'stalled';
 
 export interface Waiting {
   kind: WaitKind;
@@ -25,11 +26,16 @@ export function waitingOn(inv: InvestigationSummary, now: number): Waiting | und
   if (inv.status === 'archived') return undefined;
   if ((inv.awaitingHumanCount ?? 0) > 0) return { kind: 'human', since: inv.updatedAt };
   if (inv.agentTurnSince) return { kind: 'agent', since: inv.agentTurnSince };
-  if (inv.status !== 'active' || inv.activeSessions.length > 0) return undefined;
-  // A herdr agent that works or waits for an approval is not stalled, even without writing to the graph.
-  if (inv.agents?.some((a) => a.status === 'working' || a.status === 'blocked')) return undefined;
+  if (inv.status !== 'active') return undefined;
   // Waiting on another investigation is expected, not a stall.
   if (inv.waitingOn && inv.waitingOn.length > 0) return undefined;
+  // Its agent finished its turn with next actions still open: only the user can move it, so it shows at once.
+  if (!inv.actionsDone && inv.agents?.some(canPoke) && !inv.agents.some((a) => a.status === 'working' || a.status === 'blocked')) {
+    return { kind: 'next', since: inv.updatedAt };
+  }
+  if (inv.activeSessions.length > 0) return undefined;
+  // A herdr agent that works or waits for an approval is not stalled, even without writing to the graph.
+  if (inv.agents?.some((a) => a.status === 'working' || a.status === 'blocked')) return undefined;
   if (now - Date.parse(inv.updatedAt) < STALL_AFTER_MS) return undefined;
   return { kind: 'stalled', since: inv.updatedAt };
 }
@@ -40,7 +46,7 @@ export interface WaitingInvestigation extends Waiting {
   investigation: InvestigationSummary;
 }
 
-const ORDER: Record<WaitKind, number> = { human: 0, agent: 1, stalled: 2 };
+const ORDER: Record<WaitKind, number> = { human: 0, agent: 1, next: 2, stalled: 3 };
 
 /** Every waiting investigation across projects: the user's turn first, then the longest waits. */
 export function listWaiting(projects: readonly ProjectSummary[], now: number): WaitingInvestigation[] {

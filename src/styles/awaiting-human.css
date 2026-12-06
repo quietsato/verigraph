@@ -202,3 +202,24 @@
   order: 1;
   margin-left: auto;
 }
+
+/* A finished agent waits for the user's next step: outlined amber, a step below the filled orange count and the filled violet. */
+.ws-agent-turn-pill.is-next {
+  gap: 2px;
+  padding: 0 5px;
+  font-weight: 500;
+  color: var(--sig-amber-text);
+  background: transparent;
+  /* An inset ring, not a border, so the pill stays as tall as the violet one. */
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sig-amber) 45%, transparent);
+}
+
+.ws-agent-turn-pill.is-next.is-icon-only {
+  padding: 1px 4px;
+}
+
+/* On white the amber ring fades and the text drops below 4.5:1 on the current row's blue band: a darker ring and a panel fill keep both. */
+[data-theme='light'] .ws-agent-turn-pill.is-next {
+  background: color-mix(in srgb, var(--bg-panel) 80%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sig-amber-text) 65%, transparent);
+}
