@@ -55,6 +55,21 @@
   color: var(--text-1);
 }
 
+/* A row with its answer form: the title and the whole question show, and they and the form span the row. */
+.needs-review-row.has-form .needs-review-title {
+  white-space: normal;
+}
+
+.needs-review-row.has-form .awaiting-ask {
+  display: block;
+  grid-column: 1 / -1;
+}
+
+.needs-review-row.has-form .awaiting-form {
+  grid-column: 1 / -1;
+  margin-top: 6px;
+}
+
 .awaiting-banner {
   display: flex;
   flex-direction: column;

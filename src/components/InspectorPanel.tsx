@@ -421,7 +421,11 @@ export function InspectorPanel({
                 {...(onAddObjective ? { onAdd: (draft: ObjectiveDraft) => onAddObjective(draft, t.agentRequest.objectiveAddedAsk) } : {})}
               />
               <StatsStrip stats={stats} />
-              <AwaitingHumanList nodes={listAwaitingHumanNodes(graph)} visibleIds={visibleIds} />
+              <AwaitingHumanList
+                nodes={listAwaitingHumanNodes(graph)}
+                visibleIds={visibleIds}
+                {...(onRespondHuman ? { onRespond: onRespondHuman } : {})}
+              />
               <AwaitingHumanList nodes={listAnsweredNodes(graph)} memos={pendingMemos} visibleIds={visibleIds} answered />
               <PastRequestList records={pastRequests(requests)} visibleIds={visibleIds} />
               <NeedsReview nodes={listStaleNodes(graph)} visibleIds={visibleIds} />
@@ -888,7 +892,7 @@ function StatsStrip({ stats }: { stats: GraphStats }) {
 
 /**
  * Nodes waiting on the user, at the very top of the overview with what each
- * one asks; with `answered`, the ones the user already answered, with the
+ * one asks and, given `onRespond`, the form to answer it; with `answered`, the ones the user already answered, with the
  * answer, until the agent acts on them, followed by the user's pending `memos`.
  */
 function AwaitingHumanList({
@@ -896,11 +900,14 @@ function AwaitingHumanList({
   memos = [],
   visibleIds,
   answered = false,
+  onRespond,
 }: {
   nodes: readonly GraphNode[];
   memos?: readonly Memo[];
   visibleIds: ReadonlySet<string>;
   answered?: boolean;
+  /** Puts the answer form in each row, so the user can answer without opening the node. */
+  onRespond?: (nodeId: string, answer: HumanAnswer) => Promise<boolean>;
 }) {
   const { t } = useI18n();
   const { jumpTo } = useNodeRefs();
@@ -922,9 +929,18 @@ function AwaitingHumanList({
           </li>
         ))}
         {nodes.map((node) => (
-          <li key={node.id} className={`needs-review-row${visibleIds.has(node.id) ? '' : ' is-hidden'}`}>
+          <li
+            key={node.id}
+            className={`needs-review-row${visibleIds.has(node.id) ? '' : ' is-hidden'}${!answered && onRespond ? ' has-form' : ''}`}
+          >
             <NodeRefTag id={node.id} placement="left" />
-            <button type="button" className="needs-review-title" title={node.title} onClick={() => jumpTo(node.id)}>
+            <button
+              type="button"
+              id={`awaiting-title-${node.id}`}
+              className="needs-review-title"
+              title={node.title}
+              onClick={() => jumpTo(node.id)}
+            >
               {node.title}
             </button>
             <MarkdownSummary
@@ -938,6 +954,15 @@ function AwaitingHumanList({
               variant="compact"
               className="awaiting-ask"
             />
+            {!answered && onRespond && (
+              <AwaitingHumanForm
+                key={node.awaitingHuman!.requestedAt}
+                options={node.awaitingHuman!.options}
+                onRespond={(answer) => onRespond(node.id, answer)}
+                labelledBy={`awaiting-title-${node.id}`}
+                compact
+              />
+            )}
           </li>
         ))}
       </ol>
@@ -1554,18 +1579,10 @@ function AwaitingHumanBanner({
 }) {
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
-  const [option, setOption] = useState<string | null>(null);
-  const radioName = useId();
-  const [text, setText] = useState('');
   const run = (action: () => Promise<boolean>) => {
     setBusy(true);
     void action().finally(() => setBusy(false));
   };
-  const answer = (outcome: HumanAnswer['outcome']): HumanAnswer => ({
-    outcome,
-    ...(text.trim() ? { text: text.trim() } : {}),
-    ...(outcome === 'respond' && option !== null ? { option } : {}),
-  });
   const { response } = awaiting;
 
   return (
@@ -1605,66 +1622,106 @@ function AwaitingHumanBanner({
           </div>
         </div>
       ) : (
-        onRespond && (
-          <form
-            className="awaiting-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!busy) run(() => onRespond(answer('respond')));
-            }}
-            onKeyDown={(e) => {
-              // Cmd/Ctrl+Enter answers from the text box or a focused choice, like the submit button.
-              if (isSubmitChord(e)) {
-                e.preventDefault();
-                e.currentTarget.requestSubmit();
-              }
-            }}
-          >
-            {awaiting.options && (
-              // Native radios: arrow keys move between choices, and the last row lets the user answer in text only.
-              <fieldset className="awaiting-options">
-                <legend className="visually-hidden">{t.awaitingHuman.answerLabel}</legend>
-                {[...awaiting.options, null].map((choice) => (
-                  <label key={choice ?? ''} className={`awaiting-option-row${choice === null ? ' is-none' : ''}`}>
-                    <input
-                      type="radio"
-                      name={radioName}
-                      checked={option === choice}
-                      onChange={() => setOption(choice)}
-                    />
-                    <span>{choice ?? t.awaitingHuman.noOption}</span>
-                  </label>
-                ))}
-              </fieldset>
-            )}
-            <textarea
-              className="awaiting-text"
-              aria-label={t.awaitingHuman.answerLabel}
-              placeholder={t.awaitingHuman.answerPlaceholder}
-              rows={3}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-            />
-            <div className="awaiting-banner-foot">
-              <button
-                type="button"
-                className="awaiting-secondary"
-                disabled={busy}
-                onClick={() => run(() => onRespond(answer('decline')))}
-              >
-                {t.awaitingHuman.decline}
-              </button>
-              <span className="dag-node-spacer" />
-              <span className="submit-hint">{t.submitHint}</span>
-              <button type="submit" className="awaiting-resolve" disabled={busy}>
-                <Check className="icon-xs" aria-hidden />
-                {t.awaitingHuman.respond}
-              </button>
-            </div>
-          </form>
-        )
+        onRespond && <AwaitingHumanForm options={awaiting.options} onRespond={onRespond} />
       )}
     </div>
+  );
+}
+
+/** The answer form of a request: the offered choices, a free-text answer and the answer / decline buttons. */
+function AwaitingHumanForm({
+  options,
+  onRespond,
+  labelledBy,
+  compact = false,
+}: {
+  options: readonly string[] | undefined;
+  onRespond: (answer: HumanAnswer) => Promise<boolean>;
+  /** Names the form after its node when several forms share the overview. */
+  labelledBy?: string;
+  /** A shorter text box, for a form inside the overview. */
+  compact?: boolean;
+}) {
+  const { t } = useI18n();
+  const hasOptions = options !== undefined && options.length > 0;
+  const [busy, setBusy] = useState(false);
+  // With choices, nothing is picked at first, so the text-only row does not outshine the offered choices.
+  const [option, setOption] = useState<string | null | undefined>(hasOptions ? undefined : null);
+  const radioName = useId();
+  const [text, setText] = useState('');
+  // Answering needs a choice or some text; without choices an empty answer still acknowledges the ask.
+  const canRespond = option !== undefined || text.trim() !== '';
+  const run = (action: () => Promise<boolean>) => {
+    if (busy) return;
+    setBusy(true);
+    void action().finally(() => setBusy(false));
+  };
+  const answer = (outcome: HumanAnswer['outcome']): HumanAnswer => ({
+    outcome,
+    ...(text.trim() ? { text: text.trim() } : {}),
+    ...(outcome === 'respond' && typeof option === 'string' ? { option } : {}),
+  });
+  return (
+    <form
+      className="awaiting-form"
+      aria-labelledby={labelledBy}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (canRespond) run(() => onRespond(answer('respond')));
+      }}
+      onKeyDown={(e) => {
+        // Cmd/Ctrl+Enter answers from the text box or a focused choice, like the submit button.
+        if (isSubmitChord(e)) {
+          e.preventDefault();
+          e.currentTarget.requestSubmit();
+        }
+      }}
+    >
+      {hasOptions && (
+        // Native radios: arrow keys move between choices, and the last row lets the user answer in text only.
+        <fieldset className="awaiting-options" disabled={busy}>
+          <legend className="visually-hidden">{t.awaitingHuman.answerLabel}</legend>
+          {[...options, null].map((choice) => (
+            <label key={choice ?? ''} className={`awaiting-option-row${choice === null ? ' is-none' : ''}`}>
+              <input
+                type="radio"
+                name={radioName}
+                checked={option === choice}
+                onChange={() => setOption(choice)}
+              />
+              <span>{choice ?? t.awaitingHuman.noOption}</span>
+            </label>
+          ))}
+        </fieldset>
+      )}
+      <textarea
+        className="awaiting-text"
+        aria-label={t.awaitingHuman.answerLabel}
+        placeholder={t.awaitingHuman.answerPlaceholder}
+        rows={compact ? 2 : 3}
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          if (option === undefined && e.target.value.trim() !== '') setOption(null);
+        }}
+      />
+      <div className="awaiting-banner-foot">
+        <button
+          type="button"
+          className="awaiting-secondary"
+          disabled={busy}
+          onClick={() => run(() => onRespond(answer('decline')))}
+        >
+          {t.awaitingHuman.decline}
+        </button>
+        <span className="dag-node-spacer" />
+        <span className="submit-hint">{t.submitHint}</span>
+        <button type="submit" className="awaiting-resolve" disabled={busy || !canRespond}>
+          <Check className="icon-xs" aria-hidden />
+          {t.awaitingHuman.respond}
+        </button>
+      </div>
+    </form>
   );
 }
 
