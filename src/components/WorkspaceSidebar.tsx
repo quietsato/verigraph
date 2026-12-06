@@ -4,11 +4,7 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
   type CSSProperties,
-  type FormEvent,
-  type KeyboardEvent,
-  type MouseEvent,
   type ReactNode,
   type RefObject,
 } from 'react';
@@ -16,37 +12,21 @@ import {
   Archive,
   ArchiveRestore,
   BellRing,
-  Bot,
   Check,
   ChevronRight,
-  CircleCheck,
   Ellipsis,
-  Hand,
   Hourglass,
-  MessageCircleQuestion,
-  MessageSquareMore,
-  MessageSquareReply,
   Pencil,
-  Pin,
-  PinOff,
   Plus,
   RefreshCw,
-  RotateCcw,
-  Send,
-  X,
 } from 'lucide-react';
-import { type AgentUsage, canSend, displayStatus, isArchived, type HerdrAgentStatus, type InvestigationStatus, type InvestigationSummary, type LinkableAgent, type PokeResult, type ProjectSummary } from '../domain/workspace.ts';
+import { type AgentUsage, displayStatus, isArchived, type InvestigationSummary, type ProjectSummary } from '../domain/workspace.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
-import type { Messages } from '../i18n/messages.ts';
-import { CopyIdsMenuItems, openMenuAt, showToast } from './CopyIdsMenu.tsx';
+import { openMenuAt } from './CopyIdsMenu.tsx';
 import { formatRelativeTime } from '../i18n/relativeTime.ts';
 import {
-  loadCollapsedInboxSections,
-  loadPinnedInvestigations,
   loadWorkspaceGroupByProject,
   loadWorkspaceSort,
-  saveCollapsedInboxSections,
-  savePinnedInvestigations,
   saveWorkspaceGroupByProject,
   saveWorkspaceSort,
 } from '../layout/panelPrefs.ts';
@@ -57,19 +37,17 @@ import {
   sortProjects,
   type WorkspaceSortOrder,
 } from '../layout/workspaceSort.ts';
-import { AgentPicker } from './AgentPicker.tsx';
 import { HerdrAgentBadge, HerdrAgentCounts, isStalled, primaryAgent } from './HerdrAgentBadge.tsx';
 import { waitingOn, type WaitKind } from '../domain/waiting.ts';
 import { IconButton } from './IconButton.tsx';
 import { WaitPill, useMinuteClock } from './WaitPill.tsx';
 import { InlineRenameForm } from './InlineRenameForm.tsx';
 import { PanelResizeHandle } from './PanelResizeHandle.tsx';
-import type { WorkspaceActions, WorkspacesResult } from '../sse/useWorkspaces.ts';
-import { postJson, requestJson } from '../sse/http.ts';
-import { agentViewPasswordHeaders, workspacePaths } from '../sse/protocol.ts';
-import { agentAuthRefusal, forgetPassword, rememberPassword, storedPassword } from '../sse/agentAuth.ts';
+import type { WorkspacesResult } from '../sse/useWorkspaces.ts';
 import { InvestigationStatusIcon } from './InvestigationStatusIcon.tsx';
-import { isImeKey, isSubmitChord } from './keys.ts';
+import { Inbox, useInvestigationHandlers } from './Inbox.tsx';
+import { InlineForm } from './InlineForm.tsx';
+import { closeMenuThen, isPokeable, useInvestigationRow, type InvestigationHandlers } from './InvestigationRow.tsx';
 
 export const WORKSPACE_SIDEBAR_ID = 'workspace-sidebar';
 
@@ -91,12 +69,6 @@ interface SidebarViewMenuProps {
   /** Absent where the sidebar cannot be docked; the menu then leaves the item out. */
   onTogglePin?: () => void;
 }
-
-/** A menu item's click: closes the popover menu, then acts. */
-const closeMenuThen = (menuRef: RefObject<HTMLDivElement | null>, action: () => void) => () => {
-  menuRef.current?.hidePopover();
-  action();
-};
 
 /**
  * View settings that are set once and rarely changed: sort order, grouping, and docking.
@@ -495,190 +467,6 @@ function projectOldestWaits(project: ProjectSummary, now: number): Partial<Recor
   return oldest;
 }
 
-// One copy of the pins for every list that shows investigations, so a pin set from the header inbox shows in the sidebar at once.
-let pinnedKeysCache: readonly string[] | undefined;
-const pinListeners = new Set<() => void>();
-const subscribePins = (listener: () => void) => {
-  pinListeners.add(listener);
-  return () => void pinListeners.delete(listener);
-};
-const readPins = () => (pinnedKeysCache ??= loadPinnedInvestigations());
-const togglePinned = (key: string) => {
-  const prev = readPins();
-  pinnedKeysCache = prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key];
-  savePinnedInvestigations(pinnedKeysCache);
-  for (const listener of pinListeners) listener();
-};
-
-/** The pins and the row handlers shared by the sidebar and the header inbox, so their menus act the same. */
-export function useInvestigationHandlers(workspaces: WorkspacesResult, afterNavigate: () => void) {
-  const { snapshot, actions } = workspaces;
-  const pinnedKeys = useSyncExternalStore(subscribePins, readPins, readPins);
-  const handlersFor = (p: ProjectSummary, inv: InvestigationSummary): InvestigationHandlers => ({
-    pinned: pinnedKeys.includes(investigationKey(p.id, inv.id)),
-    onTogglePin: () => togglePinned(investigationKey(p.id, inv.id)),
-    onSelect: () => {
-      actions.select({ projectId: p.id, investigationId: inv.id });
-      afterNavigate();
-    },
-    onOpenWaitTarget: (ref) => selectWaitRef(actions, ref, afterNavigate),
-    onStatus: (status) => void actions.updateInvestigation(p.id, inv.id, { status }),
-    onRename: (title) => actions.updateInvestigation(p.id, inv.id, { title }),
-    linkableAgents: snapshot?.linkableAgents,
-    onAssign: (assignee) => void actions.updateInvestigation(p.id, inv.id, { assignee }),
-  });
-  return { pinnedKeys, handlersFor };
-}
-
-/** Key of a pinned investigation in localStorage. Ids cannot contain `/`, so it is unambiguous. */
-const investigationKey = (projectId: string, investigationId: string) => `${projectId}/${investigationId}`;
-
-type InboxEntry = { project: ProjectSummary; investigation: InvestigationSummary };
-
-/**
- * What is waiting, across every project: first what waits on the user, then
- * answers the agent has not picked up yet, oldest first. The list below stays
- * quiet, so these are the only badges in the sidebar.
- */
-export function Inbox({
-  projects,
-  pinnedKeys,
-  currentProjectId,
-  currentInvestigationId,
-  handlersFor,
-}: {
-  projects: readonly ProjectSummary[];
-  pinnedKeys: readonly string[];
-  currentProjectId: string | null;
-  currentInvestigationId: string | null;
-  handlersFor: (project: ProjectSummary, investigation: InvestigationSummary) => InvestigationHandlers;
-}) {
-  const { t, content } = useI18n();
-  const now = useMinuteClock();
-  const [collapsed, setCollapsed] = useState<readonly string[]>(loadCollapsedInboxSections);
-  const setSectionOpen = (key: string, open: boolean) =>
-    setCollapsed((prev) => {
-      if (prev.includes(key) !== open) return prev;
-      const next = open ? prev.filter((k) => k !== key) : [...prev, key];
-      saveCollapsedInboxSections(next);
-      return next;
-    });
-  const yourTurn: InboxEntry[] = [];
-  const agentTurn: InboxEntry[] = [];
-  const unsent: InboxEntry[] = [];
-  const stalled: (InboxEntry & { since: string })[] = [];
-  const nextStep: (InboxEntry & { since: string })[] = [];
-  const pinned = new Map<string, InboxEntry>();
-  for (const project of projects) {
-    for (const investigation of project.investigations) {
-      if (isArchived(project, investigation)) continue;
-      if ((investigation.awaitingHumanCount ?? 0) > 0) yourTurn.push({ project, investigation });
-      if (investigation.agentTurnSince) agentTurn.push({ project, investigation });
-      if ((investigation.draftCount ?? 0) > 0) unsent.push({ project, investigation });
-      const waiting = waitingOn(investigation, now);
-      if (waiting?.kind === 'stalled') stalled.push({ project, investigation, since: waiting.since });
-      if (waiting?.kind === 'next') nextStep.push({ project, investigation, since: waiting.since });
-      const key = investigationKey(project.id, investigation.id);
-      if (pinnedKeys.includes(key)) pinned.set(key, { project, investigation });
-    }
-  }
-  agentTurn.sort((a, b) => a.investigation.agentTurnSince!.localeCompare(b.investigation.agentTurnSince!));
-  stalled.sort((a, b) => a.since.localeCompare(b.since));
-  nextStep.sort((a, b) => a.since.localeCompare(b.since));
-  const since = new Map([...stalled, ...nextStep].map((e) => [e.investigation, e.since]));
-  // Pin order, not tree order: the user decides what comes first.
-  const pinnedEntries = pinnedKeys.flatMap((key) => pinned.get(key) ?? []);
-  if (yourTurn.length + unsent.length + agentTurn.length + nextStep.length + stalled.length + pinnedEntries.length === 0) return null;
-
-  // The icons match the node pills: a hand for the user's turn, a reply for the agent's, an ellipsis for the next step, an hourglass for a stall.
-  const section = (
-    key: string,
-    title: string,
-    icon: ReactNode,
-    entries: InboxEntry[],
-    badge: (inv: InvestigationSummary) => ReactNode,
-  ) =>
-    entries.length > 0 && (
-      <details
-        className="ws-inbox-section"
-        aria-label={title}
-        open={!collapsed.includes(key)}
-        onToggle={(e) => setSectionOpen(key, e.currentTarget.open)}
-      >
-        <summary className="ws-inbox-summary">
-          <ChevronRight className="ws-tree-chevron icon-xs" aria-hidden />
-          <h3 className="ws-inbox-title">
-            {icon}
-            {title}
-            <span className="ws-inbox-count">{entries.length}</span>
-          </h3>
-        </summary>
-        <ul className="ws-inbox-list">
-          {entries.map(({ project, investigation: inv }) => (
-            <InboxRow
-              key={`${project.id}/${inv.id}`}
-              investigation={inv}
-              title={content(inv.title)}
-              projectName={project.name}
-              current={project.id === currentProjectId && inv.id === currentInvestigationId}
-              badge={badge(inv)}
-              {...handlersFor(project, inv)}
-            />
-          ))}
-        </ul>
-      </details>
-    );
-
-  return (
-    <div className="ws-inbox">
-      {section('human', t.awaitingHuman.sectionTitle, <Hand className="icon-xs ws-inbox-icon is-your-turn" strokeWidth={2.5} aria-hidden />, yourTurn, (inv) => (
-        <span className="ws-awaiting-pill" aria-label={t.awaitingHuman.count(inv.awaitingHumanCount!)}>
-          {inv.awaitingHumanCount}
-        </span>
-      ))}
-      {section('drafts', t.drafts.sectionTitle, <Send className="icon-xs ws-inbox-icon is-drafts" strokeWidth={2.5} aria-hidden />, unsent, (inv) => (
-        <span className="ws-draft-pill" title={t.drafts.button(inv.draftCount!)}>
-          <Send className="icon-xs" strokeWidth={2.5} aria-hidden />
-          {t.drafts.pill(inv.draftCount!)}
-        </span>
-      ))}
-      {section(
-        'agent',
-        t.awaitingHuman.answeredSectionTitle,
-        <MessageSquareReply className="icon-xs ws-inbox-icon is-agent-turn" strokeWidth={2.5} aria-hidden />,
-        agentTurn,
-        (inv) => (
-          <>
-            <HerdrAgentBadge investigation={inv} />
-            <WaitPill kind="agent" since={inv.agentTurnSince!} now={now} compact unread={isStalled(inv)} />
-          </>
-        ),
-      )}
-      {section(
-        'next',
-        t.awaitingHuman.nextStepSectionTitle,
-        <MessageSquareMore className="icon-xs ws-inbox-icon is-next-step" strokeWidth={2.5} aria-hidden />,
-        nextStep,
-        // No agent badge: every row here has a finished agent, and the pill says so.
-        (inv) => <WaitPill kind="next" since={since.get(inv)!} now={now} compact />,
-      )}
-      {section(
-        'stalled',
-        t.awaitingHuman.stalledSectionTitle,
-        <Hourglass className="icon-xs ws-inbox-icon" strokeWidth={2.5} aria-hidden />,
-        stalled,
-        (inv) => (
-          <>
-            <HerdrAgentBadge investigation={inv} />
-            <WaitPill kind="stalled" since={since.get(inv)!} now={now} compact />
-          </>
-        ),
-      )}
-      {section('pinned', t.workspace.pinnedSection, <Pin className="icon-xs ws-inbox-icon" strokeWidth={2.5} aria-hidden />, pinnedEntries, () => null)}
-    </div>
-  );
-}
-
 /** Sum of unanswered requests in the project's investigations, none of them while the project is archived. */
 function projectAwaitingHumanCount(project: ProjectSummary): number {
   let count = 0;
@@ -858,147 +646,6 @@ function ProjectNode({
   );
 }
 
-/** Opens a `project/investigation` from a summary's `waitingOn`. */
-function selectWaitRef(actions: WorkspaceActions, ref: string, afterNavigate: () => void) {
-  const [projectId, investigationId] = ref.split('/');
-  if (!projectId || !investigationId) return;
-  actions.select({ projectId, investigationId });
-  afterNavigate();
-}
-
-/** What a row can do to its investigation: open it, and everything its menu offers. */
-interface InvestigationHandlers {
-  pinned: boolean;
-  onTogglePin: () => void;
-  onSelect: () => void;
-  /** Opens an investigation this one waits on, given as `project/investigation`. */
-  onOpenWaitTarget: (ref: string) => void;
-  onStatus: (status: InvestigationStatus) => void;
-  onRename: (title: string) => Promise<void>;
-  /** herdr agents no investigation has; absent without herdr, which hides the link items. */
-  linkableAgents: readonly LinkableAgent[] | undefined;
-  onAssign: (conversationId: string | null) => void;
-}
-
-/** A row of the waiting lists: the same investigation as in the tree below, so it opens the same menu on right-click. */
-/**
- * What the waiting lists and the tree rows share: the rename and question forms that take the row's place,
- * and the menu behind right-click and ⋯.
- */
-function useInvestigationRow(investigation: InvestigationSummary, title: string, handlers: InvestigationHandlers) {
-  const { t } = useI18n();
-  const [renaming, setRenaming] = useState(false);
-  const agentSend = useAgentSend(investigation);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const menuId = useId();
-  /** Opens the menu at (x, y): under the ⋯ button, or at the pointer on right-click. */
-  const openMenu = (x: number, y: number) => {
-    if (menuRef.current) openMenuAt(menuRef.current, x, y);
-  };
-
-  const form = renaming ? (
-    <InlineRenameForm
-      initialValue={title}
-      label={t.rename.investigationInput}
-      maxLength={120}
-      onCancel={() => setRenaming(false)}
-      onSubmit={async (nextTitle) => {
-        // Failures surface in the sidebar error banner.
-        await handlers.onRename(nextTitle);
-        setRenaming(false);
-        return true;
-      }}
-    />
-  ) : (
-    agentSend.form
-  );
-
-  return {
-    form,
-    startRename: () => setRenaming(true),
-    poke: agentSend.poke,
-    onContextMenu: (e: MouseEvent) => {
-      e.preventDefault();
-      openMenu(e.clientX, e.clientY);
-    },
-    moreButton: (className: string) => (
-      <button
-        type="button"
-        className={className}
-        aria-label={t.workspace.moreActions(title)}
-        title={t.workspace.moreActions(title)}
-        aria-haspopup="menu"
-        aria-controls={menuId}
-        onClick={(e) => {
-          const r = e.currentTarget.getBoundingClientRect();
-          openMenu(r.left, r.bottom + 2);
-        }}
-      >
-        <Ellipsis className="icon-xs" />
-      </button>
-    ),
-    menu: (
-      <InvestigationMenu
-        menuRef={menuRef}
-        menuId={menuId}
-        investigation={investigation}
-        pinned={handlers.pinned}
-        onTogglePin={handlers.onTogglePin}
-        onStartRename={() => setRenaming(true)}
-        onStartAsk={agentSend.startAsk}
-        onPoke={agentSend.poke}
-        onStatus={handlers.onStatus}
-        linkableAgents={handlers.linkableAgents}
-        onAssign={handlers.onAssign}
-      />
-    ),
-  };
-}
-
-/** A row of the waiting lists: the same investigation as in the tree below, so it opens the same menu on right-click. */
-function InboxRow({
-  investigation,
-  title,
-  projectName,
-  current,
-  badge,
-  ...handlers
-}: InvestigationHandlers & {
-  investigation: InvestigationSummary;
-  title: string;
-  projectName: string;
-  current: boolean;
-  badge: ReactNode;
-}) {
-  const { t } = useI18n();
-  const row = useInvestigationRow(investigation, title, handlers);
-
-  if (row.form) return <li>{row.form}</li>;
-
-  return (
-    <li className="ws-inbox-item" onContextMenu={row.onContextMenu}>
-      <button
-        type="button"
-        className={`ws-inbox-row${current ? ' is-current' : ''}`}
-        aria-current={current ? 'true' : undefined}
-        title={`${projectName} / ${title}`}
-        onClick={handlers.onSelect}
-      >
-        <span className="ws-inbox-row-title">{title}</span>
-        {badge}
-      </button>
-      {isPokeable(investigation) && (
-        <button type="button" className="ws-icon-btn ws-inbox-poke" aria-label={t.herdr.poke} title={t.herdr.poke} onClick={row.poke}>
-          <BellRing className="icon-xs" aria-hidden />
-        </button>
-      )}
-      {/* Only the touch stylesheet shows it: a tap has no right-click, so the menu needs its own button. */}
-      {row.moreButton('ws-icon-btn ws-inbox-more')}
-      {row.menu}
-    </li>
-  );
-}
-
 function InvestigationNode({
   investigation,
   title,
@@ -1116,103 +763,6 @@ function InvestigationNode({
   );
 }
 
-function showError(error: unknown) {
-  showToast(error instanceof Error ? error.message : String(error), 'error');
-}
-
-type SendOutcome = 'sent' | 'password' | 'failed';
-
-/**
- * Tells the agents whose turn it is to read the graph, then toasts how many got it. A `question` is saved as
- * a memo first; null only checks that this page may send, which the question form does before it opens.
- * Another machine sends the agent view password, kept for the tab once the server accepts it; without a
- * right one the outcome is 'password'. Sending is checked before the memo, so a refused page saves none.
- */
-async function sendToAgents(investigation: InvestigationSummary, t: Messages, question: string | null | undefined, password: string | undefined): Promise<SendOutcome> {
-  const path = workspacePaths.poke(investigation.projectId, investigation.id);
-  const headers = agentViewPasswordHeaders(password);
-  try {
-    if (question !== undefined) await requestJson(path, { cache: 'no-store', headers: { Accept: 'application/json', ...headers } });
-    rememberPassword(password);
-    if (question === null) return 'sent';
-    if (question !== undefined) {
-      await postJson(workspacePaths.graph(investigation.projectId, investigation.id, '/memos'), { text: t.herdr.askMemo(question) });
-    }
-    const r = await postJson<PokeResult>(path, undefined, headers);
-    const message = question !== undefined ? t.herdr.asked : t.herdr.poked;
-    showToast(message(r.sent.length, r.skipped.map((s) => t.herdr.status[s.reason as HerdrAgentStatus] ?? s.reason)), r.sent.length > 0 ? 'sent' : 'unsent');
-    return 'sent';
-  } catch (error) {
-    const refusal = agentAuthRefusal(error);
-    switch (refusal?.kind) {
-      case 'password':
-        forgetPassword();
-        if (password !== undefined) showToast(t.herdr.sendWrongPassword, 'error');
-        return 'password';
-      case 'locked':
-        showToast(t.agentScreen.locked(refusal.retryAfterSec), 'error');
-        return 'failed';
-      case 'disabled':
-        showToast(t.herdr.sendLocalOnly, 'error');
-        return 'failed';
-      default:
-        showError(error);
-        return 'failed';
-    }
-  }
-}
-
-/** The row's question form, or its password form when another machine has to send the password first. */
-function useAgentSend(investigation: InvestigationSummary) {
-  const { t } = useI18n();
-  // The question being written, null while the form is closed; kept when the password form cancels back to it.
-  const [draft, setDraft] = useState<string | null>(null);
-  // What waits for the password: a question, null to open the question form, undefined for a plain poke.
-  // Each try remounts an empty field.
-  const [awaitingPassword, setAwaitingPassword] = useState<{ question: string | null | undefined; tries: number } | null>(null);
-
-  const send = async (question: string | null | undefined, password = storedPassword()): Promise<boolean> => {
-    const outcome = await sendToAgents(investigation, t, question, password);
-    if (outcome === 'password') {
-      setDraft(null);
-      setAwaitingPassword((prev) => ({ question, tries: (prev?.tries ?? 0) + 1 }));
-    } else if (outcome === 'sent') {
-      setAwaitingPassword(null);
-      setDraft(question === null ? '' : null);
-    }
-    return outcome === 'sent';
-  };
-
-  const form = awaitingPassword ? (
-    <InlineForm
-      key={`password-${awaitingPassword.tries}`}
-      type="password"
-      label={t.herdr.sendPassword}
-      placeholder={t.agentScreen.passwordLabel}
-      submitLabel={t.herdr.sendPasswordSubmit}
-      invalid={awaitingPassword.tries > 1}
-      onCancel={() => {
-        setAwaitingPassword(null);
-        if (typeof awaitingPassword.question === 'string') setDraft(awaitingPassword.question);
-      }}
-      onSubmit={(password) => send(awaitingPassword.question, password)}
-    />
-  ) : draft !== null ? (
-    <InlineForm
-      key="ask"
-      label={t.herdr.askInput}
-      placeholder={t.herdr.askPlaceholder}
-      submitLabel={t.herdr.askSubmit}
-      maxLength={2000}
-      initialValue={draft}
-      onCancel={() => setDraft(null)}
-      onSubmit={(question) => send(question)}
-    />
-  ) : null;
-
-  return { form, startAsk: () => void send(null), poke: () => void send(undefined) };
-}
-
 /** Projects are only archived, never deleted, so no click loses an investigation. */
 function ProjectMenu({
   menuRef,
@@ -1241,243 +791,6 @@ function ProjectMenu({
         {archived ? t.workspace.unarchive : t.workspace.archive}
       </button>
     </div>
-  );
-}
-
-/** An idle agent whose turn it is, or the assignee even with nothing new, on a herdr server the user lets Verigraph send to. */
-function isPokeable(investigation: InvestigationSummary): boolean {
-  return (investigation.turnAgents?.some(canSend) ?? false) || (investigation.agents?.some((agent) => agent.send) ?? false);
-}
-
-/** The menu's notify item as a button of its own, with its password form in its place while one is needed. */
-export function PokeButton({ investigation, className }: { investigation: InvestigationSummary; className: string }) {
-  const { t } = useI18n();
-  const agentSend = useAgentSend(investigation);
-  if (agentSend.form) return agentSend.form;
-  if (!isPokeable(investigation)) return null;
-  return (
-    <button type="button" className={className} aria-label={t.herdr.poke} title={t.herdr.poke} onClick={agentSend.poke}>
-      <BellRing className="icon-xs" aria-hidden />
-    </button>
-  );
-}
-
-/** Right-click and ⋯ menu of an investigation, shared by the tree rows and the waiting lists above them. */
-function InvestigationMenu({
-  menuRef,
-  menuId,
-  investigation,
-  pinned,
-  onTogglePin,
-  onStartRename,
-  onStartAsk,
-  onPoke,
-  onStatus,
-  linkableAgents,
-  onAssign,
-}: {
-  menuRef: RefObject<HTMLDivElement | null>;
-  menuId: string;
-  investigation: InvestigationSummary;
-  pinned: boolean;
-  onTogglePin: () => void;
-  onStartRename: () => void;
-  onStartAsk: () => void;
-  onPoke: () => void;
-  onStatus: (status: InvestigationStatus) => void;
-  linkableAgents: readonly LinkableAgent[] | undefined;
-  onAssign: (conversationId: string | null) => void;
-}) {
-  const { t } = useI18n();
-  const pokeable = isPokeable(investigation);
-  const archived = investigation.status === 'archived';
-  const resolved = investigation.status === 'resolved';
-  const toggleLabel = t.workspace.changeStatus(t.workspace.status[resolved ? 'active' : 'resolved']);
-  const archiveLabel = archived ? t.workspace.unarchive : t.workspace.archive;
-  const runAndClose = (action: () => void) => closeMenuThen(menuRef, action);
-  // Where the agent picker opens, at the menu's own corner, and whether on the start form; null while it is closed.
-  const [pickerAt, setPickerAt] = useState<{ x: number; y: number; launch: boolean } | null>(null);
-  const openPicker = (launch: boolean) => () => {
-    const r = menuRef.current?.getBoundingClientRect();
-    menuRef.current?.hidePopover();
-    if (r) setPickerAt({ x: r.left, y: r.top, launch });
-  };
-  const assigneeName = investigation.assignee ? primaryAgent(investigation.agents ?? [])?.name : undefined;
-  return (
-    <>
-      <div ref={menuRef} id={menuId} className="ws-inv-menu" role="menu" popover="auto">
-        {!archived && (
-          <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(onTogglePin)}>
-            {pinned ? <PinOff className="icon-xs" aria-hidden /> : <Pin className="icon-xs" aria-hidden />}
-            {pinned ? t.workspace.unpinInvestigation : t.workspace.pinInvestigation}
-          </button>
-        )}
-        {pokeable && (
-          <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(onPoke)}>
-            <BellRing className="icon-xs" aria-hidden />
-            {t.herdr.poke}
-          </button>
-        )}
-        {investigation.agents?.some((agent) => agent.send) && (
-          <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(onStartAsk)}>
-            <MessageCircleQuestion className="icon-xs" aria-hidden />
-            {t.herdr.ask}
-          </button>
-        )}
-        <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(onStartRename)}>
-          <Pencil className="icon-xs" aria-hidden />
-          {t.rename.investigation}
-        </button>
-        {!archived && (
-          <button
-            type="button"
-            role="menuitem"
-            className="ws-inv-menu-item"
-            aria-label={toggleLabel}
-            onClick={runAndClose(() => onStatus(resolved ? 'active' : 'resolved'))}
-          >
-            {resolved ? <RotateCcw className="icon-xs" aria-hidden /> : <CircleCheck className="icon-xs" aria-hidden />}
-            {toggleLabel}
-          </button>
-        )}
-        {/* Nobody in charge: starting one is a step, not a detour through the picker. The server decides on open whether this page may. */}
-        {linkableAgents && !archived && !investigation.assignee && (
-          <button type="button" role="menuitem" className="ws-inv-menu-item" aria-haspopup="dialog" onClick={openPicker(true)}>
-            <Plus className="icon-xs" aria-hidden />
-            {`${t.herdr.launchAgent}…`}
-          </button>
-        )}
-        {linkableAgents && !archived && (
-          <button
-            type="button"
-            role="menuitem"
-            className={`ws-inv-menu-item${assigneeName ? ' has-value' : ''}`}
-            aria-haspopup="listbox"
-            onClick={openPicker(false)}
-          >
-            <Bot className="icon-xs" aria-hidden />
-            <span className="ws-inv-menu-text">
-              {`${investigation.assignee ? t.herdr.switchAgent : t.herdr.linkAgent}…`}
-              {assigneeName && <span className="ws-inv-menu-value is-prose">{t.herdr.currentAgent(assigneeName)}</span>}
-            </span>
-          </button>
-        )}
-        <hr className="ws-inv-menu-sep" />
-        <CopyIdsMenuItems
-          target={{ projectId: investigation.projectId, investigationId: investigation.id }}
-          onDone={() => menuRef.current?.hidePopover()}
-        />
-        <hr className="ws-inv-menu-sep" />
-        <button
-          type="button"
-          role="menuitem"
-          className="ws-inv-menu-item"
-          aria-label={archiveLabel}
-          onClick={runAndClose(() => onStatus(archived ? 'active' : 'archived'))}
-        >
-          {archived ? <ArchiveRestore className="icon-xs" aria-hidden /> : <Archive className="icon-xs" aria-hidden />}
-          {archiveLabel}
-        </button>
-      </div>
-      {pickerAt && linkableAgents && (
-        <AgentPicker
-          at={pickerAt}
-          agents={linkableAgents}
-          assigned={investigation.assignee !== undefined}
-          onAssign={onAssign}
-          launchPath={archived ? undefined : workspacePaths.launchAgent(investigation.projectId, investigation.id)}
-          onLaunched={(r) => showToast(t.herdr.launched(r.name, r.blocked))}
-          startLaunching={pickerAt.launch}
-          onClose={() => setPickerAt(null)}
-        />
-      )}
-    </>
-  );
-}
-
-/** One-line create form: Enter submits, Escape cancels. A multiline one keeps its text on Escape, so only the cancel button drops what was written. */
-function InlineForm({
-  label,
-  placeholder,
-  submitLabel,
-  maxLength = 120,
-  type = 'text',
-  initialValue = '',
-  invalid = false,
-  multiline = false,
-  onSubmit,
-  onCancel,
-}: {
-  label: string;
-  /** A text area for a few sentences: Enter adds a line, and Cmd/Ctrl+Enter submits. */
-  multiline?: boolean;
-  type?: 'text' | 'password';
-  initialValue?: string;
-  /** The last try was refused, as a wrong password is. */
-  invalid?: boolean;
-  placeholder: string;
-  submitLabel?: string;
-  maxLength?: number;
-  onSubmit: (value: string) => Promise<boolean>;
-  onCancel: () => void;
-}) {
-  const { t } = useI18n();
-  const [value, setValue] = useState(initialValue);
-  const [pending, setPending] = useState(false);
-
-  const submit = async (e: Pick<FormEvent, 'preventDefault'>) => {
-    e.preventDefault();
-    // A password's spaces are part of it.
-    const trimmed = type === 'password' ? value : value.trim();
-    if (!trimmed || pending) return;
-    setPending(true);
-    const ok = await onSubmit(trimmed);
-    setPending(false);
-    if (ok) setValue('');
-  };
-
-  const onKeyDown = (e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-    if (isImeKey(e)) return;
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      e.stopPropagation();
-      if (!multiline || !value.trim()) onCancel();
-    } else if (multiline && isSubmitChord(e)) {
-      void submit(e);
-    }
-  };
-  const fieldProps = {
-    autoFocus: true,
-    value,
-    placeholder,
-    'aria-label': label,
-    'aria-invalid': invalid || undefined,
-    spellCheck: multiline,
-    disabled: pending,
-    onKeyDown,
-  };
-
-  return (
-    <form className={`ws-create${multiline ? ' is-multiline' : ''}`} onSubmit={(e) => void submit(e)}>
-      {multiline ? (
-        <textarea {...fieldProps} maxLength={4000} onChange={(e) => setValue(e.target.value)} />
-      ) : (
-        <input
-          {...fieldProps}
-          type={type}
-          maxLength={maxLength}
-          autoComplete={type === 'password' ? 'current-password' : 'off'}
-          onChange={(e) => setValue(e.target.value)}
-        />
-      )}
-      {multiline && <span className="submit-hint">{t.submitHint}</span>}
-      <button type="submit" className="btn btn-primary ws-create-submit" disabled={!value.trim() || pending}>
-        {submitLabel ?? t.workspace.create}
-      </button>
-      <button type="button" className="ws-icon-btn" aria-label={t.workspace.cancel} title={t.workspace.cancel} onClick={onCancel}>
-        <X className="icon-xs" />
-      </button>
-    </form>
   );
 }
 

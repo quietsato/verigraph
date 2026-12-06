@@ -5,7 +5,7 @@ import { isArchived } from '../domain/workspace.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import type { WorkspacesResult } from '../sse/useWorkspaces.ts';
 import { IconButton } from './IconButton.tsx';
-import { Inbox, useInvestigationHandlers } from './WorkspaceSidebar.tsx';
+import { Inbox, useInvestigationHandlers } from './Inbox.tsx';
 import { useDismiss } from './keys.ts';
 
 /**
