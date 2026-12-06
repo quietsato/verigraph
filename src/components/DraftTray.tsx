@@ -1,17 +1,36 @@
 import { useCallback, useId, useRef, useState } from 'react';
 import { Send, Trash2 } from 'lucide-react';
-import { isPendingMemo, type HypothesisGraph } from '../domain/types.ts';
+import { isPendingMemo, type HumanResponseOutcome, type HypothesisGraph } from '../domain/types.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { IconButton } from './IconButton.tsx';
 import { useDismiss } from './keys.ts';
+import { isPokeable, sendToAgents } from './InvestigationRow.tsx';
+import type { InvestigationSummary } from '../domain/workspace.ts';
 
-type DraftItem = { key: string; tag?: string; title: string; text: string; nodeId?: string; memoId?: string };
+const NOTIFY_KEY = 'verigraph.notifyAfterSend';
 
-function listDrafts(graph: HypothesisGraph, memoLabel: string): DraftItem[] {
+function storedNotify(): boolean {
+  try {
+    return localStorage.getItem(NOTIFY_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+type DraftItem = { key: string; tag?: string; title: string; text: string; nodeId?: string; memoId?: string; answer?: true };
+
+function listDrafts(graph: HypothesisGraph, memoLabel: string, outcomeLabel: Record<HumanResponseOutcome, string>): DraftItem[] {
   const items: DraftItem[] = [];
   for (const node of Object.values(graph.nodes)) {
     if (node.awaitingAgent?.draft) {
       items.push({ key: `n:${node.id}`, tag: node.id, title: node.title, text: node.awaitingAgent.ask, nodeId: node.id });
+    }
+  }
+  for (const node of Object.values(graph.nodes)) {
+    const response = node.awaitingHuman?.response;
+    if (response?.draft) {
+      const text = response.text || response.option || outcomeLabel[response.outcome];
+      items.push({ key: `a:${node.id}`, tag: node.id, title: node.title, text, nodeId: node.id, answer: true });
     }
   }
   for (const memo of Object.values(graph.memos ?? {})) {
@@ -26,24 +45,30 @@ function listDrafts(graph: HypothesisGraph, memoLabel: string): DraftItem[] {
  */
 export function DraftTray({
   graph,
+  investigation,
   onSend,
   onDiscardRequest,
+  onDiscardResponse,
   onDiscardMemo,
   onSelectNode,
 }: {
   graph: HypothesisGraph;
+  /** The investigation the drafts belong to; its agents can be told after sending. */
+  investigation?: InvestigationSummary | undefined;
   onSend: () => Promise<boolean>;
   onDiscardRequest: (nodeId: string) => Promise<boolean>;
+  onDiscardResponse: (nodeId: string) => Promise<boolean>;
   onDiscardMemo: (memoId: string) => Promise<boolean>;
   onSelectNode: (nodeId: string) => void;
 }) {
   const { t, content } = useI18n();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [notify, setNotify] = useState(storedNotify);
   const ref = useRef<HTMLDivElement>(null);
   const popoverId = useId();
   const close = useCallback(() => setOpen(false), []);
-  const items = listDrafts(graph, t.drafts.memo);
+  const items = listDrafts(graph, t.drafts.memo, t.awaitingHuman.outcome);
 
   useDismiss(ref, close, { enabled: open });
 
@@ -96,7 +121,7 @@ export function DraftTray({
                   className="draft-tray-discard"
                   label={t.drafts.discard}
                   disabled={busy}
-                  onClick={() => run(() => (item.nodeId ? onDiscardRequest(item.nodeId) : onDiscardMemo(item.memoId!)))}
+                  onClick={() => run(() => (item.answer ? onDiscardResponse(item.nodeId!) : item.nodeId ? onDiscardRequest(item.nodeId) : onDiscardMemo(item.memoId!)))}
                 >
                   <Trash2 />
                 </IconButton>
@@ -104,7 +129,36 @@ export function DraftTray({
             ))}
           </ul>
           <div className="draft-tray-foot">
-            <button type="button" className="awaiting-resolve" disabled={busy} onClick={() => run(onSend)}>
+            {investigation && isPokeable(investigation) && (
+              <label className="draft-tray-notify">
+                <input
+                  type="checkbox"
+                  checked={notify}
+                  onChange={(e) => {
+                    setNotify(e.target.checked);
+                    try {
+                      localStorage.setItem(NOTIFY_KEY, e.target.checked ? '1' : '0');
+                    } catch {
+                      // The choice only lasts until the page closes.
+                    }
+                  }}
+                />
+                {t.drafts.notifyAfterSend}
+              </label>
+            )}
+            <button
+              type="button"
+              className="awaiting-resolve"
+              disabled={busy}
+              onClick={() =>
+                run(async () => {
+                  const sent = await onSend();
+                  // A refused page (another machine not logged in) is left to the poke button, which asks for the password.
+                  if (sent && notify && investigation) await sendToAgents(investigation, t, { question: undefined });
+                  return sent;
+                })
+              }
+            >
               <Send size={12} aria-hidden />
               {t.drafts.sendAll(items.length)}
             </button>

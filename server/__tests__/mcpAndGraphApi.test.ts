@@ -1202,6 +1202,36 @@ describe('stale propagation over REST, MCP and CLI', () => {
     expect(after.memos[0]).not.toHaveProperty('draft');
   });
 
+  it('keeps a draft answer from agents until the user sends it with the other drafts', async () => {
+    const { api, callTool, baseUrl } = await setup();
+    await seedChain(api);
+    const human = (path: string, body: unknown = {}) =>
+      fetch(`${baseUrl}/api/graph${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Verigraph-Human': '1' },
+        body: JSON.stringify(body),
+      }).then(async (res) => ({ status: res.status, body: (await res.json()) as any }));
+    await callTool('verigraph_request_human', { id: 'H1', ask: 'Which pool?' });
+    await callTool('verigraph_request_human', { id: 'H2', ask: 'Which region?' });
+
+    expect((await human('/nodes/H1/respond-human', { outcome: 'respond', text: 'pool-a', draft: true })).status).toBe(200);
+    expect((await human('/nodes/H2/respond-human', { outcome: 'respond', text: 'eu', draft: true })).status).toBe(200);
+
+    // The agent still sees both questions as open, and cannot clear a flag over a draft answer.
+    const before = (await callTool('verigraph_get_graph')).structuredContent;
+    expect(before.awaitingHumanNodes.map((n: any) => n.response)).toEqual([undefined, undefined]);
+    await callTool('verigraph_resolve_human', { id: 'H1' });
+
+    // Discarding one reopens the question; sending delivers the rest.
+    expect((await human('/nodes/H2/discard-response')).status).toBe(200);
+    expect((await human('/drafts/send')).body.sent).toBe(1);
+    const after = (await callTool('verigraph_get_graph')).structuredContent;
+    const byId = Object.fromEntries(after.awaitingHumanNodes.map((n: any) => [n.id, n]));
+    expect(byId.H1.response).toEqual(expect.objectContaining({ text: 'pool-a' }));
+    expect(byId.H1.response).not.toHaveProperty('draft');
+    expect(byId.H2.response).toBeUndefined();
+  });
+
   it('carries a human answer back to the agent until the agent clears it', async () => {
     const { api, callTool, rpc } = await setup();
     await seedChain(api);

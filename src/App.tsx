@@ -142,6 +142,7 @@ function Workbench() {
     backlog,
     flushBacklog,
     respondHuman,
+    discardResponse,
     addObjective,
     updateObjective,
     requestAgent,
@@ -544,8 +545,10 @@ function Workbench() {
         <SearchDialog onOpen={openSearchHit} />
         <DraftTray
           graph={graph}
+          investigation={investigation ?? undefined}
           onSend={sendDrafts}
           onDiscardRequest={resolveAgent}
+          onDiscardResponse={discardResponse}
           onDiscardMemo={withdrawMemo}
           onSelectNode={selectNode}
         />
@@ -684,6 +687,7 @@ function Workbench() {
               onSelect={selectNode}
               onRenameNode={updateNodeTitle}
               onResolveHuman={resolveHuman}
+              onDiscardResponse={discardResponse}
               onRespondHuman={respondHuman}
               onAddObjective={addObjective}
               onUpdateObjective={updateObjective}

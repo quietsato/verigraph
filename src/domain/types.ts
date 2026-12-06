@@ -141,6 +141,8 @@ export interface HumanResponse {
   option?: string;
   respondedAt: Timestamp;
   respondedBy?: ActorMeta;
+  /** Set while the user has not sent the answer; agents do not see it until `sendDrafts`. */
+  draft?: true;
 }
 
 /** Kind of upstream change that marked a node stale. */
@@ -270,10 +272,18 @@ export function sentRequest(node: GraphNode): AwaitingAgentInfo | undefined {
   return node.awaitingAgent?.draft ? undefined : node.awaitingAgent;
 }
 
-/** How many requests and memos the user wrote but has not sent. */
+/** The answer an agent should act on: a draft one is still the user's. */
+export function sentResponse(node: GraphNode): HumanResponse | undefined {
+  return node.awaitingHuman?.response?.draft ? undefined : node.awaitingHuman?.response;
+}
+
+/** How many requests, answers and memos the user wrote but has not sent. */
 export function countDrafts(graph: HypothesisGraph): number {
   let count = 0;
-  for (const node of Object.values(graph.nodes)) if (node.awaitingAgent?.draft) count++;
+  for (const node of Object.values(graph.nodes)) {
+    if (node.awaitingAgent?.draft) count++;
+    if (node.awaitingHuman?.response?.draft) count++;
+  }
   for (const memo of Object.values(graph.memos ?? {})) if (memo.draft && isPendingMemo(memo)) count++;
   return count;
 }
@@ -403,7 +413,7 @@ export function formatWaitTarget(target: WaitTarget): string {
 
 /** True once the human answered and the agent has yet to pick the answer up. */
 export function isHumanAnswered(node: GraphNode | undefined): boolean {
-  return node?.awaitingHuman?.response !== undefined;
+  return node !== undefined && sentResponse(node) !== undefined;
 }
 
 /** A hypothesis whose verdict is settled, i.e. no longer pending or investigating. */

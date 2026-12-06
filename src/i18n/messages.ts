@@ -887,6 +887,8 @@ export interface Messages {
     button: (n: number) => string;
     hint: string;
     sendAll: (n: number) => string;
+    /** Checkbox beside the send button: tell the agents to read what was sent. */
+    notifyAfterSend: string;
     discard: string;
     memo: string;
     /** Inbox section of investigations with drafts left unsent. */
@@ -935,6 +937,12 @@ export interface Messages {
     respondedBy: (who: string) => string;
     answeredHint: string;
     clear: string;
+    /** Banner of an answer the user has not sent yet. */
+    draftTitle: string;
+    draftHint: string;
+    /** Mark on a node whose answer the user has not sent yet. */
+    draftBadge: string;
+    discard: string;
   };
   requestHistory: {
     /** Closed requests, on a node and in the overview. */
@@ -1805,8 +1813,9 @@ const en: Messages = {
     title: 'Drafts',
     sectionTitle: 'Has drafts',
     button: (n) => (n > 0 ? `Drafts (${n} not sent)` : 'Drafts'),
-    hint: 'Memos and requests you add collect here until you send them. Sending delivers them to the agent together.',
+    hint: 'Memos, requests and answers are kept here until you send them. Sending delivers them to the agent together.',
     sendAll: (n) => `Send all ${n}`,
+    notifyAfterSend: 'Notify agent',
     discard: 'Discard',
     memo: 'Memo',
     pill: (n) => `${n}`,
@@ -1838,12 +1847,16 @@ const en: Messages = {
     answerLabel: 'Your answer',
     noOption: 'Reply in text',
     answerPlaceholder: 'Answer or note (Markdown, optional)',
-    respond: 'Send answer',
+    respond: 'Answer',
     decline: 'Decline',
     outcome: { respond: 'Answered', decline: 'Declined' },
     respondedBy: (who) => `by ${who}`,
     answeredHint: 'The agent picks this up from the graph and clears it once handled.',
     clear: 'Clear request',
+    draftTitle: 'Unsent answer',
+    draftHint: 'Send it to the agent from Drafts in the header.',
+    draftBadge: 'Answer draft',
+    discard: 'Discard answer',
   },
   requestHistory: {
     title: 'Past requests',
@@ -2696,8 +2709,9 @@ const ja: Messages = {
     title: '下書き',
     sectionTitle: '下書きあり',
     button: (n) => (n > 0 ? `下書き (未送信 ${n} 件)` : '下書き'),
-    hint: '追加したメモと依頼は、送信するまでここに溜まります。送信すると、エージェントへまとめて届きます。',
+    hint: 'メモ・依頼・回答は、送信するまでここに一時保存されます。送信するとエージェントへまとめて届きます。',
     sendAll: (n) => `${n} 件をまとめて送信`,
+    notifyAfterSend: 'エージェントに通知',
     discard: '破棄',
     memo: 'メモ',
     pill: (n) => `${n} 件`,
@@ -2735,6 +2749,10 @@ const ja: Messages = {
     respondedBy: (who) => `対応者: ${who}`,
     answeredHint: 'エージェントがグラフから読み取り、処理が済むと消えます。',
     clear: '依頼を解除',
+    draftTitle: '未送信の回答',
+    draftHint: 'ヘッダーの「下書き」からエージェントへまとめて送信できます。',
+    draftBadge: '回答下書き',
+    discard: '回答を破棄',
   },
   requestHistory: {
     title: '過去の依頼',

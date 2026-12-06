@@ -116,7 +116,8 @@ export type GraphMutation =
   | { type: 'removeEdge'; edgeId: string }
   | { type: 'clearStale'; nodeId: string }
   | { type: 'requestHuman'; nodeId: string; ask: string; options?: readonly string[] }
-  | { type: 'respondHuman'; nodeId: string; answer: HumanAnswer }
+  | { type: 'respondHuman'; nodeId: string; answer: HumanAnswer; draft?: boolean }
+  | { type: 'discardResponse'; nodeId: string }
   | { type: 'resolveHuman'; nodeId: string }
   | { type: 'requestAgent'; nodeId: string; ask: string; draft?: boolean }
   | { type: 'resolveAgent'; nodeId: string }
@@ -369,9 +370,16 @@ export class GraphStore {
    * any later session can still read the answer. Answering again replaces
    * the earlier answer. Fails with `NOT_AWAITING_HUMAN` when nothing was asked.
    */
-  respondHuman(nodeId: string, answer: HumanAnswer, options: MutationOptions = {}): GraphNode {
-    this.commit([{ type: 'respondHuman', nodeId, answer }], options);
+  respondHuman(nodeId: string, answer: HumanAnswer, options: MutationOptions & { draft?: boolean } = {}): GraphNode {
+    const { draft, ...rest } = options;
+    this.commit([{ type: 'respondHuman', nodeId, answer, ...(draft ? { draft } : {}) }], rest);
     return this.#graph.nodes[nodeId]!;
+  }
+
+  /** Takes back an answer that was not sent yet, so the request is open again. Null (emitting nothing) when there is no draft answer. */
+  discardResponse(nodeId: string, options: MutationOptions = {}): GraphNode | null {
+    const events = this.commit([{ type: 'discardResponse', nodeId }], options);
+    return events.length > 0 ? this.#graph.nodes[nodeId]! : null;
   }
 
   /**
@@ -445,7 +453,7 @@ export class GraphStore {
   }
 
   /**
-   * Sends every draft request and memo at once: drops their `draft` mark and
+   * Sends every draft request, answer and memo at once: drops their `draft` mark and
    * stamps the send time, so the agent's turn starts now. Returns how many
    * were sent; emits nothing when there were none.
    */
@@ -812,6 +820,7 @@ function applyMutation(
         ...(option !== undefined ? { option } : {}),
         respondedAt: timestamp,
         ...(actor ? { respondedBy: actor } : {}),
+        ...(mutation.draft ? { draft: true as const } : {}),
       });
       const awaitingHuman = Object.freeze({ ...current.awaitingHuman, response });
       const node = Object.freeze({ ...current, awaitingHuman });
@@ -819,6 +828,16 @@ function applyMutation(
       draft.nodes[node.id] = node;
       draft.version += 1;
       return [{ type: 'node_updated', payload: { nodeId: node.id, patch: { awaitingHuman }, node }, version: draft.version }];
+    }
+
+    case 'discardResponse': {
+      const current = requireNode(draft, mutation.nodeId);
+      if (!current.awaitingHuman?.response?.draft) return [];
+      const { response: _discarded, ...awaitingHuman } = current.awaitingHuman;
+      const node = Object.freeze({ ...current, awaitingHuman: Object.freeze(awaitingHuman) }) as GraphNode;
+      draft.nodes[node.id] = node;
+      draft.version += 1;
+      return [{ type: 'node_updated', payload: { nodeId: node.id, patch: { awaitingHuman: node.awaitingHuman }, node }, version: draft.version }];
     }
 
     case 'resolveHuman': {
@@ -898,9 +917,17 @@ function applyMutation(
     case 'sendDrafts': {
       const nodes: GraphNode[] = [];
       for (const current of Object.values(draft.nodes)) {
-        if (!current.awaitingAgent?.draft) continue;
-        const { draft: _draft, ...request } = current.awaitingAgent;
-        const node = Object.freeze({ ...current, awaitingAgent: Object.freeze({ ...request, requestedAt: timestamp }) }) as GraphNode;
+        let node = current;
+        if (node.awaitingAgent?.draft) {
+          const { draft: _draft, ...request } = node.awaitingAgent;
+          node = Object.freeze({ ...node, awaitingAgent: Object.freeze({ ...request, requestedAt: timestamp }) }) as GraphNode;
+        }
+        if (node.awaitingHuman?.response?.draft) {
+          const { draft: _draft, ...response } = node.awaitingHuman.response;
+          const awaitingHuman = Object.freeze({ ...node.awaitingHuman, response: Object.freeze({ ...response, respondedAt: timestamp }) });
+          node = Object.freeze({ ...node, awaitingHuman }) as GraphNode;
+        }
+        if (node === current) continue;
         draft.nodes[node.id] = node;
         nodes.push(node);
       }

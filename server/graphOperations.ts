@@ -371,19 +371,23 @@ export function buildHumanInstructionsReport(
 // ── Drafts ───────────────────────────────────────────────────────────────
 
 /**
- * The graph as agents see it: requests and memos the user has not sent yet
- * are left out, so nothing reaches an agent before the user sends it.
+ * The graph as agents see it: requests, answers and memos the user has not
+ * sent yet are left out, so nothing reaches an agent before the user sends it.
  */
 export function withoutDrafts(graph: HypothesisGraph): HypothesisGraph {
   if (countDrafts(graph) === 0) return graph;
   const nodes: Record<string, GraphNode> = {};
   for (const [id, node] of Object.entries(graph.nodes)) {
-    if (!node.awaitingAgent?.draft) {
-      nodes[id] = node;
-      continue;
+    let next: GraphNode = node;
+    if (next.awaitingAgent?.draft) {
+      const { awaitingAgent: _draft, ...rest } = next;
+      next = rest as GraphNode;
     }
-    const { awaitingAgent: _draft, ...rest } = node;
-    nodes[id] = rest as GraphNode;
+    if (next.awaitingHuman?.response?.draft) {
+      const { response: _draft, ...awaitingHuman } = next.awaitingHuman;
+      next = { ...next, awaitingHuman } as GraphNode;
+    }
+    nodes[id] = next;
   }
   const memos = Object.fromEntries(Object.entries(graph.memos ?? {}).filter(([, memo]) => !memo.draft));
   return { ...graph, nodes, memos };
@@ -915,6 +919,7 @@ export const GRAPH_OPERATIONS = [
         outcome: z.enum(HUMAN_RESPONSE_OUTCOMES).describe('respond or decline.'),
         text: z.string().describe('Answer or reason (Markdown).'),
         option: str('One of the request options.', 1),
+        draft: z.boolean().describe('Keep the answer from agents until the drafts are sent.'),
         expectedVersion: FIELDS.expectedVersion,
       },
       ['id', 'outcome'],
@@ -930,7 +935,20 @@ export const GRAPH_OPERATIONS = [
           ...(typeof input.option === 'string' ? { option: input.option } : {}),
         },
         versionGuard(input),
+        input.draft === true,
       ),
+      version: ctx.store.version,
+    }),
+  },
+  {
+    // The human's side: takes back an answer that was not sent yet. Never offered to agents.
+    name: 'verigraph_discard_response',
+    description: 'Discard a draft answer on a node. Returns { node, version }.',
+    inputSchema: objectSchema({ id: str('Node id.', 1), expectedVersion: FIELDS.expectedVersion }, ['id']),
+    write: true,
+    mcp: false,
+    run: (ctx, input) => ({
+      node: agentOf(ctx).discardResponse(input.id as string, versionGuard(input)),
       version: ctx.store.version,
     }),
   },
@@ -939,10 +957,12 @@ export const GRAPH_OPERATIONS = [
     description: 'Clear the awaitingHuman flag once the human has acted. Returns { node, version }.',
     inputSchema: objectSchema({ id: str('Node id.', 1), expectedVersion: FIELDS.expectedVersion }, ['id']),
     write: true,
-    run: (ctx, input) => ({
-      node: agentOf(ctx).resolveHuman(input.id as string, versionGuard(input)),
-      version: ctx.store.version,
-    }),
+    run: (ctx, input) => {
+      // The agent sees a draft answer as no answer, so it cannot clear the flag over it.
+      const node = ctx.store.getNode(input.id as string);
+      if (node?.awaitingHuman?.response?.draft) return { node: withoutDrafts(ctx.store.getGraph()).nodes[node.id], version: ctx.store.version };
+      return { node: agentOf(ctx).resolveHuman(input.id as string, versionGuard(input)), version: ctx.store.version };
+    },
   },
   {
     // The human's side: the UI asks an agent to act on a node. Never offered to agents.
@@ -991,7 +1011,7 @@ export const GRAPH_OPERATIONS = [
   {
     // The human's side: sends every draft request and memo at once. Never offered to agents.
     name: 'verigraph_send_drafts',
-    description: 'Send every draft request and memo to the agents. Returns { sent, version }.',
+    description: 'Send every draft request, answer and memo to the agents. Returns { sent, version }.',
     inputSchema: objectSchema({ expectedVersion: FIELDS.expectedVersion }),
     write: true,
     mcp: false,

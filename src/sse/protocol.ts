@@ -363,6 +363,9 @@ export const workspacePaths = {
   /** `POST` target carrying the human's answer to the node's request. */
   graphNodeRespondHuman: (projectId: string, investigationId: string, nodeId: string): string =>
     `${workspacePaths.graphNode(projectId, investigationId, nodeId)}/respond-human`,
+  /** `POST` target taking back an answer the user has not sent yet. */
+  graphNodeDiscardResponse: (projectId: string, investigationId: string, nodeId: string): string =>
+    `${workspacePaths.graphNode(projectId, investigationId, nodeId)}/discard-response`,
   /** `POST` target recording that the human did what the node was waiting for. */
   graphNodeResolveHuman: (projectId: string, investigationId: string, nodeId: string): string =>
     `${workspacePaths.graphNode(projectId, investigationId, nodeId)}/resolve-human`,

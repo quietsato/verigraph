@@ -148,6 +148,7 @@ interface InspectorPanelProps {
   onRenameNode?: (nodeId: string, title: string) => Promise<boolean>;
   /** Clears a node's `awaitingHuman` flag; omit to hide the button. */
   onResolveHuman?: (nodeId: string) => Promise<boolean>;
+  onDiscardResponse?: (nodeId: string) => Promise<boolean>;
   /** Sends the user's answer to a node's request; omit to make the banner read-only. */
   onRespondHuman?: (nodeId: string, answer: HumanAnswer) => Promise<boolean>;
   /** Adds an objective written by the user and asks an agent to act on it; omit to hide the add button. */
@@ -224,6 +225,7 @@ export function InspectorPanel({
   onSelect,
   onRenameNode,
   onResolveHuman,
+  onDiscardResponse,
   onRespondHuman,
   onAddObjective,
   onUpdateObjective,
@@ -554,6 +556,7 @@ export function InspectorPanel({
                   splitHandle={<DetailsSplitHandle split={detailsSplit} onResize={onDetailsSplitChange} onReset={onResetDetailsSplit} />}
                   {...(onRenameNode ? { onRename: onRenameNode } : {})}
                   {...(onResolveHuman ? { onResolveHuman } : {})}
+                  {...(onDiscardResponse ? { onDiscardResponse } : {})}
                   {...(onRespondHuman ? { onRespondHuman } : {})}
                   {...(onUpdateObjective
                     ? { onUpdateObjective: (id: string, draft: ObjectiveDraft) => onUpdateObjective(id, draft, t.agentRequest.objectiveChangedAsk) }
@@ -1258,6 +1261,7 @@ interface NodeDetailsProps {
   splitHandle?: ReactNode;
   onRename?: (nodeId: string, title: string) => Promise<boolean>;
   onResolveHuman?: (nodeId: string) => Promise<boolean>;
+  onDiscardResponse?: (nodeId: string) => Promise<boolean>;
   onRespondHuman?: (nodeId: string, answer: HumanAnswer) => Promise<boolean>;
   onUpdateObjective?: (nodeId: string, draft: ObjectiveDraft) => Promise<boolean>;
   onRequestAgent?: (nodeId: string, ask: string) => Promise<boolean>;
@@ -1277,6 +1281,7 @@ function NodeDetails({
   splitHandle,
   onRename,
   onResolveHuman,
+  onDiscardResponse,
   onRespondHuman,
   onUpdateObjective,
   onRequestAgent,
@@ -1379,6 +1384,7 @@ function NodeDetails({
             key={node.awaitingHuman.requestedAt}
             awaiting={node.awaitingHuman}
             {...(onResolveHuman ? { onResolve: () => onResolveHuman(node.id) } : {})}
+            {...(onDiscardResponse ? { onDiscard: () => onDiscardResponse(node.id) } : {})}
             {...(onRespondHuman ? { onRespond: (answer: HumanAnswer) => onRespondHuman(node.id, answer) } : {})}
           />
         )}
@@ -1716,10 +1722,12 @@ function Section({
 function AwaitingHumanBanner({
   awaiting,
   onResolve,
+  onDiscard,
   onRespond,
 }: {
   awaiting: AwaitingHumanInfo;
   onResolve?: () => Promise<boolean>;
+  onDiscard?: () => Promise<boolean>;
   onRespond?: (answer: HumanAnswer) => Promise<boolean>;
 }) {
   const { t } = useI18n();
@@ -1731,10 +1739,10 @@ function AwaitingHumanBanner({
   const { response } = awaiting;
 
   return (
-    <div className={`awaiting-banner${response ? ' is-answered' : ''}`} role="status">
+    <div className={`awaiting-banner${response ? (response.draft ? ' is-draft' : ' is-answered') : ''}`} role="status">
       <div className="stale-banner-head">
         {response ? <MessageSquareReply className="icon-xs" strokeWidth={2.5} aria-hidden /> : <Hand className="icon-xs" strokeWidth={2.5} aria-hidden />}
-        <span className="stale-banner-title">{response ? t.awaitingHuman.answeredBannerTitle : t.awaitingHuman.bannerTitle}</span>
+        <span className="stale-banner-title">{response ? (response.draft ? t.awaitingHuman.draftTitle : t.awaitingHuman.answeredBannerTitle) : t.awaitingHuman.bannerTitle}</span>
         <span className="dag-node-spacer" />
         <time className="inspector-time" dateTime={awaiting.requestedAt}>
           {formatTime(awaiting.requestedAt)}
@@ -1757,9 +1765,14 @@ function AwaitingHumanBanner({
           </div>
           {response.text && <MarkdownSummary text={response.text} placement="left" className="awaiting-answer-text" />}
           <div className="awaiting-banner-foot">
-            <span className="awaiting-by">{t.awaitingHuman.answeredHint}</span>
+            <span className="awaiting-by">{response.draft ? t.awaitingHuman.draftHint : t.awaitingHuman.answeredHint}</span>
             <span className="dag-node-spacer" />
-            {onResolve && (
+            {response.draft && onDiscard && (
+              <button type="button" className="awaiting-secondary" disabled={busy} onClick={() => run(onDiscard)}>
+                {t.awaitingHuman.discard}
+              </button>
+            )}
+            {!response.draft && onResolve && (
               <button type="button" className="awaiting-secondary" disabled={busy} onClick={() => run(onResolve)}>
                 {t.awaitingHuman.clear}
               </button>

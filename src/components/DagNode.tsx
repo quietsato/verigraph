@@ -208,6 +208,13 @@ function OutdatedPill({ stale }: { stale: NodeStaleInfo }) {
  */
 export function AwaitingHumanPill({ awaiting }: { awaiting: AwaitingHumanInfo }) {
   const { t } = useI18n();
+  if (awaiting.response?.draft) {
+    return (
+      <span className="draft-badge" title={awaiting.response.text ?? awaiting.response.option ?? awaiting.ask}>
+        {t.awaitingHuman.draftBadge}
+      </span>
+    );
+  }
   if (awaiting.response) {
     return (
       <span className="answered-pill" title={awaiting.response.text ?? awaiting.response.option ?? awaiting.ask}>

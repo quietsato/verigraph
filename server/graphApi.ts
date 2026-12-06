@@ -117,6 +117,14 @@ const ROUTES: Route[] = [
     input: ([id], body) => ({ ...body, id }),
     inPath: 'NODE_NOT_FOUND',
   },
+  {
+    method: 'POST',
+    pattern: /^\/nodes\/([^/]+)\/discard-response$/,
+    operation: 'verigraph_discard_response',
+    status: 200,
+    input: ([id], body) => ({ ...body, id }),
+    inPath: 'NODE_NOT_FOUND',
+  },
   { method: 'POST', pattern: /^\/drafts\/send$/, operation: 'verigraph_send_drafts', status: 200, input: bodyOnly },
   {
     method: 'POST',
