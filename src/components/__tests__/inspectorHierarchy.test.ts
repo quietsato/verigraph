@@ -222,6 +222,37 @@ describe('selected node inspector hierarchy', () => {
   });
 });
 
+describe('related node order', () => {
+  // S1 links H10, H2 and H3 in that order; H2 is the most recently updated.
+  const hyp = (id: string, updatedAt: string): GraphNode => ({ id, kind: 'hypothesis', title: id, status: 'pending', createdAt: TS, updatedAt });
+  const g: HypothesisGraph = {
+    nodes: {
+      S1: { id: 'S1', kind: 'symptom', title: 'S1', createdAt: TS, updatedAt: TS },
+      H10: hyp('H10', '2026-01-02T00:00:00Z'),
+      H2: hyp('H2', '2026-01-05T00:00:00Z'),
+      H3: hyp('H3', '2026-01-03T00:00:00Z'),
+    },
+    edges: Object.fromEntries(
+      ['H10', 'H2', 'H3'].map((h) => [`S1-${h}`, edge(`S1-${h}`, 'S1', h, 'suggests')]),
+    ),
+    memos: {},
+    version: 1,
+  };
+  const order = (sort?: 'id' | 'updated') =>
+    groupRelatedEdges(g, g.nodes.S1!, sort).flatMap((group) => group.edges.map((e) => e.target));
+
+  it('lists neighbours in numeric id order by default, not in the order the edges were added', () => {
+    expect(order()).toEqual(['H2', 'H3', 'H10']);
+  });
+
+  it('lists the most recently updated neighbour first when sorted by update', () => {
+    expect(order('updated')).toEqual(['H2', 'H3', 'H10']);
+    g.nodes.H10 = hyp('H10', '2026-01-09T00:00:00Z');
+    expect(order('updated')).toEqual(['H10', 'H2', 'H3']);
+    expect(order('id')).toEqual(['H2', 'H3', 'H10']);
+  });
+});
+
 describe('investigation overview', () => {
   it('shows a slim stats strip with the breakdown folded away', () => {
     const html = render(null);
