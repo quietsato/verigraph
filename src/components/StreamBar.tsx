@@ -31,7 +31,7 @@ interface SourceControlProps {
  * the follow and slow toggles in the canvas controls, events in the side panel.
  */
 export function SourceControl({ connection, status, error, version, lastSeq }: SourceControlProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const tone = CONNECTION_TONE[connection];
   const state = t.stream.connection[connection];
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -118,7 +118,7 @@ export function SourceControl({ connection, status, error, version, lastSeq }: S
             <>
               <dt>{t.stream.server.startedAt}</dt>
               <dd className="server-popover-value">
-                <time dateTime={info.startedAt}>{new Date(info.startedAt).toLocaleString()}</time>
+                <time dateTime={info.startedAt}>{new Date(info.startedAt).toLocaleString(locale)}</time>
               </dd>
             </>
           )}
