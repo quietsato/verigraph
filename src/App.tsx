@@ -698,7 +698,10 @@ function Workbench() {
                 ? {
                     investigationTitle: content(investigation.title),
                     overviewAction: <PokeButton key={`${investigation.projectId}/${investigation.id}`} investigation={investigation} className="ws-icon-btn overview-poke" />,
-                    ...(workspaces.project ? { projectName: workspaces.project.name } : {}),
+                    // Stopped is said in words beside the project, so the title keeps its width and the header its height.
+                    ...(workspaces.project
+                      ? { projectName: investigation.stopped ? `${workspaces.project.name} · ${t.herdr.stoppedPill}` : workspaces.project.name }
+                      : {}),
                   }
                 : {})}
               {...(compact

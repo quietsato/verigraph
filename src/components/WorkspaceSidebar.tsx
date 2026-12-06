@@ -1132,7 +1132,6 @@ function InvestigationNode({
             )}
           </span>
         )}
-        <StoppedPill investigation={investigation} />
       </button>
       {/* Shown and hidden with the ⋯ beside it. */}
       {isPokeable(investigation) && (
@@ -1385,33 +1384,18 @@ function canStop(investigation: InvestigationSummary): boolean {
   return (investigation.turnAgents?.some((agent) => agent.send) ?? false) || (investigation.agents?.some((agent) => agent.send) ?? false);
 }
 
-/** Shown on a stopped investigation, in the row and over its graph; an icon alone, so the title keeps the width. */
-function StoppedPill({ investigation }: { investigation: InvestigationSummary }) {
-  const { t } = useI18n();
-  if (!investigation.stopped) return null;
-  return (
-    <span className="ws-agent-turn-pill is-stopped is-icon-only" title={t.herdr.stoppedTitle(investigation.stopped.terminated !== undefined)}>
-      <OctagonX className="icon-xs" strokeWidth={2.5} aria-hidden />
-      <span className="visually-hidden">{t.herdr.stoppedPill}</span>
-    </span>
-  );
-}
-
 /** The menu's notify and stop items as buttons of their own, or resume while stopped, with a form in their place while one is needed. */
 export function PokeButton({ investigation, className }: { investigation: InvestigationSummary; className: string }) {
   const { t } = useI18n();
   const agentSend = useAgentSend(investigation);
   if (agentSend.form) return agentSend.form;
   if (investigation.stopped) {
+    // Where the stop button was, at its size; the line above the title says it is stopped.
+    const label = `${t.herdr.stoppedTitle(investigation.stopped.terminated !== undefined)} ${t.herdr.resume}`;
     return (
-      <>
-        <StoppedPill investigation={investigation} />
-        {/* With its word, so it reads as the way back and not as the replay control under the graph. */}
-        <button type="button" className="btn overview-resume" onClick={agentSend.resume}>
-          <Play className="icon-xs" aria-hidden />
-          {t.herdr.resume}
-        </button>
-      </>
+      <button type="button" className={className} aria-label={label} title={label} onClick={agentSend.resume}>
+        <Play className="icon-xs" aria-hidden />
+      </button>
     );
   }
   return (
@@ -1479,6 +1463,19 @@ function InvestigationMenu({
   return (
     <>
       <div ref={menuRef} id={menuId} className="ws-inv-menu" role="menu" popover="auto">
+        {/* The row shows no mark, so the menu says it first: the way back, with what the stop holds back under it. */}
+        {investigation.stopped && (
+          <>
+            <button type="button" role="menuitem" className="ws-inv-menu-item has-value" onClick={runAndClose(agentSend.resume)}>
+              <Play className="icon-xs" aria-hidden />
+              <span className="ws-inv-menu-text">
+                {t.herdr.resume}
+                <span className="ws-inv-menu-value is-prose">{t.herdr.stoppedTitle(investigation.stopped.terminated !== undefined)}</span>
+              </span>
+            </button>
+            <hr className="ws-inv-menu-sep" />
+          </>
+        )}
         {!archived && (
           <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(onTogglePin)}>
             {pinned ? <PinOff className="icon-xs" aria-hidden /> : <Pin className="icon-xs" aria-hidden />}
@@ -1491,19 +1488,13 @@ function InvestigationMenu({
             {t.herdr.poke}
           </button>
         )}
-        {investigation.stopped ? (
-          <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(agentSend.resume)}>
-            <Play className="icon-xs" aria-hidden />
-            {t.herdr.resume}
-          </button>
-        ) : (
+        {!investigation.stopped &&
           canStop(investigation) && (
             <button type="button" role="menuitem" className="ws-inv-menu-item is-danger" onClick={runAndClose(agentSend.stop)}>
               <OctagonX className="icon-xs" aria-hidden />
               {t.herdr.stop}
             </button>
-          )
-        )}
+          )}
         {/* Only the assignee's process is ended, so the item needs it on a server Verigraph types into. */}
         {!investigation.stopped?.terminated && investigation.assignee && investigation.agents?.some((agent) => agent.send) && (
           <button type="button" role="menuitem" className="ws-inv-menu-item is-danger" onClick={runAndClose(agentSend.startTerminate)}>
