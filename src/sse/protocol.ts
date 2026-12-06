@@ -262,3 +262,39 @@ export interface StartRequest {
   restart?: boolean;
   intervalMs?: number;
 }
+
+// ── GitHub link states ───────────────────────────────────────────────────
+
+/**
+ * `POST { urls, refresh? }` answers `{ states }` keyed by the URLs sent, for
+ * github.com pull request and issue links only. `refresh` skips the server's
+ * cache. 404 when the server has no GitHub lookup.
+ */
+export const GITHUB_LINK_STATUS_PATH = '/api/github/link-status';
+export const MAX_GITHUB_LINKS_PER_REQUEST = 500;
+
+export interface GithubLinkState {
+  kind: 'pull' | 'issue';
+  state: 'open' | 'draft' | 'merged' | 'closed';
+}
+
+export interface GithubLinkStatusResponse {
+  states: Record<string, GithubLinkState>;
+}
+
+/**
+ * `owner/name#number` for a github.com pull request or issue link, lowercased
+ * so one item has one key; null for anything else. The server looks only
+ * these up, and the UI sends only these, so other hosts never leave the page.
+ */
+export function githubLinkKey(raw: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(raw.trim());
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'https:' || url.hostname.toLowerCase() !== 'github.com') return null;
+  const m = /^\/([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)\/(?:pull|issues)\/(\d{1,9})(?:\/|$)/.exec(url.pathname);
+  return m ? `${m[1]!.toLowerCase()}/${m[2]!.toLowerCase()}#${Number(m[3])}` : null;
+}
