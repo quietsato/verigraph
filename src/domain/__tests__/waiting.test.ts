@@ -33,10 +33,10 @@ describe('waitingOn', () => {
     expect(waitingOn(inv({ status: 'resolved', agentTurnSince: ago(0) }), NOW)?.kind).toBe('agent');
     expect(waitingOn(inv({ status: 'archived', awaitingHumanCount: 1 }), NOW)).toBeUndefined();
     expect(waitingOn(inv({ activeSessions: [{ sessionId: 's', lastSeenAt: ago(0), writes: 1 }] }), NOW)).toBeUndefined();
-    expect(waitingOn(inv({ agents: [{ paneId: 'p', status: 'working' }] }), NOW)).toBeUndefined();
-    expect(waitingOn(inv({ agents: [{ paneId: 'p', status: 'blocked' }] }), NOW)).toBeUndefined();
+    expect(waitingOn(inv({ agents: [{ target: 'session:default', paneId: 'p', status: 'working' }] }), NOW)).toBeUndefined();
+    expect(waitingOn(inv({ agents: [{ target: 'session:default', paneId: 'p', status: 'blocked' }] }), NOW)).toBeUndefined();
     // An idle agent is just as stopped as no agent.
-    expect(waitingOn(inv({ agents: [{ paneId: 'p', status: 'idle' }] }), NOW)?.kind).toBe('stalled');
+    expect(waitingOn(inv({ agents: [{ target: 'session:default', paneId: 'p', status: 'idle' }] }), NOW)?.kind).toBe('stalled');
   });
 
   it("puts the user's turn before the agent's, whatever the time", () => {

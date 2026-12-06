@@ -1,5 +1,5 @@
-import { execFile } from 'node:child_process';
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { runHerdr, targetArgs } from './herdrAgents.ts';
 
 /**
  * Reads what a herdr agent's terminal shows, with `herdr agent read`, for the
@@ -10,8 +10,8 @@ import { createHash, timingSafeEqual } from 'node:crypto';
  * user out for a minute, but cannot try more than a few thousand a day.
  */
 
-/** Runs `herdr agent read <pane>` and resolves with the terminal text. */
-export type RunRead = (paneId: string) => Promise<string>;
+/** Runs `herdr agent read <pane>` on the herdr server `target` and resolves with the terminal text. */
+export type RunRead = (target: string, paneId: string) => Promise<string>;
 
 export interface AgentScreenOptions {
   password: string;
@@ -27,25 +27,16 @@ export interface AgentScreen {
   read: RunRead;
 }
 
-const TIMEOUT_MS = 5000;
 export const SCREEN_LINES = 200;
 export const MAX_FAILURES_PER_WINDOW = 10;
 export const FAILURE_WINDOW_MS = 60_000;
 
-const runHerdr: RunRead = (paneId) =>
-  new Promise((resolve, reject) => {
-    execFile(
-      'herdr',
-      ['agent', 'read', paneId, '--source', 'recent-unwrapped', '--lines', String(SCREEN_LINES), '--format', 'text'],
-      { timeout: TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024 },
-      // herdr prints its error as JSON on stdout.
-      (error, stdout, stderr) => (error ? reject(new Error(stderr.trim() || stdout.trim() || error.message)) : resolve(stdout)),
-    );
-  });
+const runRead: RunRead = (target, paneId) =>
+  runHerdr([...targetArgs(target), 'agent', 'read', paneId, '--source', 'recent-unwrapped', '--lines', String(SCREEN_LINES), '--format', 'text']);
 
 const digest = (text: string): Buffer => createHash('sha256').update(text).digest();
 
-export function createAgentScreen({ password, run = runHerdr, now = Date.now }: AgentScreenOptions): AgentScreen {
+export function createAgentScreen({ password, run = runRead, now = Date.now }: AgentScreenOptions): AgentScreen {
   const expected = digest(password);
   let failures: number[] = [];
   return {

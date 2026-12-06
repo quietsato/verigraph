@@ -33,7 +33,7 @@ import {
   Unlink,
   X,
 } from 'lucide-react';
-import { canPoke, displayStatus, type HerdrAgentStatus, type InvestigationStatus, type InvestigationSummary, type LinkableAgent, type PokeResult, type ProjectSummary } from '../domain/workspace.ts';
+import { canSend, displayStatus, type HerdrAgentStatus, type InvestigationStatus, type InvestigationSummary, type LinkableAgent, type PokeResult, type ProjectSummary } from '../domain/workspace.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import type { Messages } from '../i18n/messages.ts';
 import { CopyIdsMenuItems, openMenuAt, showToast } from './CopyIdsMenu.tsx';
@@ -1184,8 +1184,8 @@ function InvestigationMenu({
   onDelete: () => void;
 }) {
   const { t } = useI18n();
-  // herdr reports an idle agent whose turn it is: the server can tell it to read the graph.
-  const pokeable = investigation.turnAgents?.some(canPoke) ?? false;
+  // herdr reports an idle agent whose turn it is, on a session the user lets Verigraph send to.
+  const pokeable = investigation.turnAgents?.some(canSend) ?? false;
   const archived = investigation.status === 'archived';
   const resolved = investigation.status === 'resolved';
   const toggleLabel = t.workspace.changeStatus(t.workspace.status[resolved ? 'active' : 'resolved']);
@@ -1208,7 +1208,7 @@ function InvestigationMenu({
           {t.herdr.poke}
         </button>
       )}
-      {(investigation.agents?.length ?? 0) > 0 && (
+      {investigation.agents?.some((agent) => agent.send) && (
         <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(onStartAsk)}>
           <MessageCircleQuestion className="icon-xs" aria-hidden />
           {t.herdr.ask}

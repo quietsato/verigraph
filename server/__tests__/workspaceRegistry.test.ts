@@ -257,10 +257,11 @@ describe('WorkspaceRegistry', () => {
     const summary = () => registry.listInvestigations('shop')[0]!;
     expect(summary()).not.toHaveProperty('agents');
 
+    registry.setHerdrSettings({ watch: ['session:default'], send: [] });
     const snapshots: WorkspaceSnapshot[] = [];
     registry.subscribeWorkspaceChanges((snapshot) => snapshots.push(snapshot));
-    const agent: HerdrAgent = { paneId: 'w1:p1', status: 'idle', name: 'cart' };
-    const other: HerdrAgent = { paneId: 'w2:p1', status: 'working' };
+    const agent: HerdrAgent = { target: 'session:default', paneId: 'w1:p1', status: 'idle', name: 'cart' };
+    const other: HerdrAgent = { target: 'session:default', paneId: 'w2:p1', status: 'working' };
     registry.setHerdrAgents(new Map([['cc-1', agent], ['someone-else', other]]));
     expect(summary().agents).toEqual([agent]);
     await Promise.resolve();
@@ -281,11 +282,12 @@ describe('WorkspaceRegistry', () => {
     const { runtime } = registry.openInvestigation({ projectId: 'shop', investigationId: 'inc-9001', title: 'Cart errors' });
     const parent = { ...APP, resume: { client: 'claude-code' as const, sessionId: 'cc-parent', cwd: '/repo' } };
     const child = { ...DB, resume: { client: 'claude-code' as const, sessionId: 'cc-child', cwd: '/wt' } };
-    const childAgent: HerdrAgent = { paneId: 'w2:p1', status: 'idle', name: 'inc-9001' };
-    const spare: HerdrAgent = { paneId: 'w3:p1', status: 'done' };
+    const childAgent: HerdrAgent = { target: 'session:default', paneId: 'w2:p1', status: 'idle', name: 'inc-9001' };
+    const spare: HerdrAgent = { target: 'session:default', paneId: 'w3:p1', status: 'done' };
+    registry.setHerdrSettings({ watch: ['session:default'], send: [] });
     registry.setHerdrAgents(
       new Map([
-        ['cc-parent', { paneId: 'w1:p1', status: 'done' }],
+        ['cc-parent', { target: 'session:default', paneId: 'w1:p1', status: 'done' }],
         ['cc-child', childAgent],
         ['cc-spare', spare],
       ]),
@@ -480,6 +482,21 @@ describe('WorkspaceRegistry', () => {
 
     const second = createRegistry({ persistence });
     expect(second.getProject(DEFAULT_PROJECT_ID)?.name).toBe('Renamed demo');
+  });
+
+  it('watches and sends to no herdr server until the user turns one on, and keeps the choice across a reload', async () => {
+    const persistence = new MemoryWorkspacePersistence();
+    const first = new WorkspaceRegistry({ persistence, log: () => {} });
+    expect(first.getHerdrSettings()).toEqual({ watch: [], send: [] });
+    // Sending to a herdr server also watches it.
+    expect(first.setHerdrSettings({ watch: ['session:default', 'session:default'], send: ['machine:m1'] })).toEqual({
+      watch: ['session:default', 'machine:m1'],
+      send: ['machine:m1'],
+    });
+    await first.dispose();
+
+    const second = createRegistry({ persistence });
+    expect(second.getHerdrSettings()).toEqual({ watch: ['session:default', 'machine:m1'], send: ['machine:m1'] });
   });
 
   it('restores from MemoryWorkspacePersistence without touching disk', async () => {

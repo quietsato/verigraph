@@ -202,6 +202,17 @@ export interface Messages {
     codeWrapLabel: string;
     codeHighlightLabel: string;
     toggle: Record<'on' | 'off', string>;
+    /** The herdr section: per herdr session, whether Verigraph reads its agents and may type into them. */
+    herdr: {
+      section: string;
+      description: string;
+      mode: Record<'off' | 'watch' | 'send', string>;
+      kind: Record<'session' | 'machine', string>;
+      /** A session that is not running, or a machine that is disabled. */
+      unavailable: Record<'session' | 'machine', string>;
+      readOnly: string;
+      saveFailed: string;
+    };
   };
   /** Auto-follow of the most recently updated node, shared by the canvas toggle and the settings. */
   follow: {
@@ -874,6 +885,16 @@ const en: Messages = {
     codeWrapLabel: 'Wrap code blocks',
     codeHighlightLabel: 'Code syntax highlighting',
     toggle: { off: 'Off', on: 'On' },
+    herdr: {
+      section: 'herdr integration',
+      description:
+        'Verigraph only shows agents from herdr sessions and SSH machines set to View only or View & send. With View & send, it can also send them a message when an investigation is waiting on them.',
+      mode: { off: 'Off', watch: 'View only', send: 'View & send' },
+      kind: { session: 'Local session', machine: 'SSH machine' },
+      unavailable: { session: 'Stopped', machine: 'Disabled' },
+      readOnly: 'These settings can only be changed from a browser on the machine running the server.',
+      saveFailed: 'Could not save herdr integration settings',
+    },
   },
   follow: {
     ariaLabel: 'Auto-follow the latest updated node',
@@ -1528,6 +1549,16 @@ const ja: Messages = {
     codeWrapLabel: 'コードブロックの折り返し',
     codeHighlightLabel: 'コードのシンタックスハイライト',
     toggle: { off: 'オフ', on: 'オン' },
+    herdr: {
+      section: 'herdr 連携',
+      description:
+        'herdr のセッションと SSH マシンのうち、「表示のみ」か「表示と送信」にしたものだけ Verigraph にエージェントを表示します。「表示と送信」にすると、調査が待っているときにそのエージェントへメッセージを送ることもできます。',
+      mode: { off: 'オフ', watch: '表示のみ', send: '表示と送信' },
+      kind: { session: 'ローカルセッション', machine: 'SSH マシン' },
+      unavailable: { session: '停止中', machine: '無効' },
+      readOnly: 'この設定は、サーバーが動いているマシンのブラウザからだけ変えられます。',
+      saveFailed: 'herdr 連携の設定を保存できませんでした',
+    },
   },
   follow: {
     ariaLabel: '直近更新ノードを自動追従',

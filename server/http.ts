@@ -109,6 +109,17 @@ export function isLocalHostname(hostname: string): boolean {
 }
 
 /**
+ * Whether the request came from this machine: from a loopback socket, with no proxy headers. A proxy
+ * on this machine, such as `tailscale serve`, connects from loopback on behalf of other machines and
+ * names them in these headers. One that adds none, such as Vite's dev server, still passes.
+ */
+export function isLoopbackRequest(req: IncomingMessage): boolean {
+  if (req.headers['x-forwarded-for'] || req.headers.forwarded || req.headers.via) return false;
+  const address = req.socket.remoteAddress?.replace(/^::ffff:/, '') ?? '';
+  return address === '::1' || address.startsWith('127.');
+}
+
+/**
  * Names a `Host` header may carry besides IP addresses: localhost, `*.localhost`, this machine's
  * mDNS name and the comma-separated `extra` (`VERIGRAPH_ALLOWED_HOSTS`). A leading dot matches
  * the name and every name under it, as in Vite's `server.allowedHosts`.
