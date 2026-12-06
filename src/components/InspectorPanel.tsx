@@ -670,8 +670,9 @@ function useFloatingPanel(rect: FloatRect, onChange: (rect: FloatRect, commit: b
     e.currentTarget.setPointerCapture(e.pointerId);
     const start = latest.current.rect;
     drag.current = { pointerId: e.pointerId, edge, sx: e.clientX, sy: e.clientY, start, last: start };
-    if (edge) document.body.dataset.floatResize = edge;
-    else document.body.classList.add('is-moving-panel');
+    const { body } = e.currentTarget.ownerDocument;
+    if (edge) body.dataset.floatResize = edge;
+    else body.classList.add('is-moving-panel');
   };
 
   const move = (e: PointerEvent<HTMLElement>) => {
@@ -690,8 +691,9 @@ function useFloatingPanel(rect: FloatRect, onChange: (rect: FloatRect, commit: b
     const current = drag.current;
     if (!current || current.pointerId !== e.pointerId) return;
     drag.current = null;
-    document.body.classList.remove('is-moving-panel');
-    delete document.body.dataset.floatResize;
+    const { body } = e.currentTarget.ownerDocument;
+    body.classList.remove('is-moving-panel');
+    delete body.dataset.floatResize;
     latest.current.onChange(current.last, true);
   };
 
