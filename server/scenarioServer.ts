@@ -279,6 +279,7 @@ type WorkspaceRouteName =
   | 'investigation'
   | 'events'
   | 'history'
+  | 'mentions'
   | 'graph'
   | 'scenario'
   | 'poke'
@@ -294,6 +295,7 @@ const WORKSPACE_ROUTES: Array<{ name: WorkspaceRouteName; pattern: RegExp }> = [
   { name: 'investigation', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/?$`) },
   { name: 'events', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/events$`) },
   { name: 'history', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/history$`) },
+  { name: 'mentions', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/mentions$`) },
   { name: 'graph', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/graph(/.*)?$`) },
   { name: 'scenario', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/scenario/([^/]+)$`) },
   { name: 'poke', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/poke$`) },
@@ -427,6 +429,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     recordActivity: () => registry.recordSessionActivity(runtime, actor),
     assertWaitable: (nodeId, target) =>
       registry.assertWaitable({ projectId: runtime.meta.projectId, investigationId: runtime.meta.id, nodeId }, target),
+    mentionedBy: () => registry.crossMentions(runtime.meta.projectId, runtime.meta.id).mentionedBy,
   });
 
   const defaultGraphApi = createGraphApi((req) => contextFor(registry.getDefaultInvestigation(), readActor(req)), log);
@@ -610,6 +613,10 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
         case 'history': {
           if (method !== 'GET') return methodNotAllowed(res, req, ['GET']);
           return sendJson(res, 200, { events: registry.readHistory(projectId, investigationId) });
+        }
+        case 'mentions': {
+          if (method !== 'GET') return methodNotAllowed(res, req, ['GET']);
+          return sendJson(res, 200, registry.crossMentions(projectId, investigationId));
         }
         case 'graph': {
           scopedTargets.set(req, requireRuntime(projectId, investigationId));

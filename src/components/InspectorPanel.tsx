@@ -7,6 +7,7 @@ import {
   EyeOff,
   LayoutList,
   Link2,
+  Waypoints,
   MousePointerClick,
   Network,
   AppWindow,
@@ -112,6 +113,8 @@ import {
   type PanelDock,
 } from '../layout/panelPrefs.ts';
 import { VerificationDetailSection } from './VerificationDetailSection.tsx';
+import { CrossRefLink } from './CrossRefLink.tsx';
+import type { CrossMentions } from './useCrossMentions.ts';
 import { hasVerificationDetail, verificationDetailText } from '../domain/verificationDetail.ts';
 
 export type SidePanelTab = 'details' | 'screen' | 'events' | 'memos' | 'presets';
@@ -196,6 +199,8 @@ interface InspectorPanelProps {
   overviewAction?: ReactNode;
   /** Requests rebuilt from the event log, oldest first; null hides past requests. */
   requests?: readonly RequestRecord[] | null;
+  /** Mentions between this investigation and others; null while loading or without one. */
+  crossMentions?: CrossMentions | null;
   /** The investigation whose assignee's terminal the screen tab reads; absent hides the tab. */
   agentScreen?: { projectId: string; investigationId: string };
   /** Moving the panel to its own window and back; omit to hide the button. */
@@ -252,6 +257,7 @@ export function InspectorPanel({
   projectName,
   overviewAction,
   requests = null,
+  crossMentions = null,
   agentScreen,
   popout,
 }: InspectorPanelProps) {
@@ -517,6 +523,7 @@ export function InspectorPanel({
               <KeyTakeaways kind="next_action" nodes={listNextActions(graph)} visibleIds={visibleIds} selectedId={selectedId} />
               <KeyHypotheses graph={graph} visibleIds={visibleIds} selectedId={selectedId} />
               <Symptoms nodes={listSymptoms(graph)} visibleIds={visibleIds} selectedId={selectedId} />
+              <RelatedInvestigations mentions={crossMentions} />
               <CitedLinks graph={graph} visibleIds={visibleIds} />
               {!node && <EmptyState />}
             </div>
@@ -547,6 +554,7 @@ export function InspectorPanel({
                   {...(onRequestAgent ? { onRequestAgent } : {})}
                   {...(onResolveAgent ? { onResolveAgent } : {})}
                   pastRequests={pastRequests(requests, node.id)}
+                  mentionedBy={crossMentions?.mentionedBy.filter((m) => m.toNodeId === node.id).map((m) => m.from) ?? []}
                 />
               </div>
             </div>
@@ -1332,6 +1340,8 @@ function CopyNodeIdsButton({ target }: { target: IdTarget }) {
 
 interface NodeDetailsProps {
   graph: HypothesisGraph;
+  /** `project/investigation/node` of each node elsewhere that mentions this one. */
+  mentionedBy: readonly string[];
   copyScope: { projectId: string; investigationId: string } | null;
   node: GraphNode;
   hidden: boolean;
@@ -1368,6 +1378,7 @@ function NodeDetails({
   onRequestAgent,
   onResolveAgent,
   pastRequests: past,
+  mentionedBy,
 }: NodeDetailsProps) {
   const { t } = useI18n();
   const Icon = nodeIcon(node);
@@ -1555,6 +1566,7 @@ function NodeDetails({
             saveRelatedNodeSort(next);
           }}
         />
+        <MentionedFrom from={mentionedBy} />
         {/* 5. Requests already closed: the banners above only show the open one */}
         {past.length > 0 && (
           <Section icon={<History className="icon-xs" />} title={`${t.requestHistory.title} (${past.length})`} className="inspector-past-requests">
@@ -2230,6 +2242,66 @@ function RelatedChip({ graph, edge, otherId }: { graph: HypothesisGraph; edge: G
         </span>
       )}
     </li>
+  );
+}
+
+/** Nodes of other investigations whose text mentions this node, as tags that open them. */
+function MentionedFrom({ from }: { from: readonly string[] }) {
+  const { t } = useI18n();
+  if (from.length === 0) return null;
+  return (
+    <Section icon={<Waypoints className="icon-xs" />} title={`${t.inspector.mentionedFrom} (${from.length})`} className="inspector-mentioned-from">
+      <ul className="related-chips">
+        {from.map((ref) => {
+          const [projectId, investigationId, nodeId] = ref.split('/') as [string, string, string];
+          return (
+            <li key={ref} className="related-chip">
+              <CrossRefLink text={ref} projectId={projectId} investigationId={investigationId} nodeId={nodeId} showTitle />
+            </li>
+          );
+        })}
+      </ul>
+    </Section>
+  );
+}
+
+/** Investigations this one mentions or is mentioned by, each once, with which way the mentions go. */
+function RelatedInvestigations({ mentions }: { mentions: CrossMentions | null }) {
+  const { t, content } = useI18n();
+  const { findInvestigation } = useNodeRefs();
+  if (!mentions) return null;
+  const related = new Map<string, { in: boolean; out: boolean }>();
+  const mark = (target: string, dir: 'in' | 'out') => {
+    const entry = related.get(target) ?? { in: false, out: false };
+    entry[dir] = true;
+    related.set(target, entry);
+  };
+  for (const m of mentions.mentionedBy) mark(m.from.split('/').slice(0, 2).join('/'), 'in');
+  for (const m of mentions.mentions) mark(m.to, 'out');
+  const rows = [...related].flatMap(([target, dirs]) => {
+    const [projectId, investigationId] = target.split('/') as [string, string];
+    const investigation = findInvestigation(projectId, investigationId);
+    return investigation ? [{ target, projectId, investigationId, title: content(investigation.title) || investigationId, dirs }] : [];
+  });
+  if (rows.length === 0) return null;
+  return (
+    <section className="related-investigations" aria-label={t.inspector.relatedInvestigations}>
+      <h3 className="panel-eyebrow">
+        <Waypoints className="icon-xs" />
+        {t.inspector.relatedInvestigations}
+        <span className="related-nodes-count">{rows.length}</span>
+      </h3>
+      <ul className="related-investigation-list">
+        {rows.map((row) => (
+          <li key={row.target} className="related-investigation">
+            <CrossRefLink text={row.title} projectId={row.projectId} investigationId={row.investigationId} />
+            <span className="related-investigation-dir">
+              {t.inspector.mentionDirection[row.dirs.in && row.dirs.out ? 'both' : row.dirs.in ? 'in' : 'out']}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

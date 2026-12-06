@@ -243,6 +243,9 @@ export const workspacePaths = {
   /** `GET` every logged event of the investigation, oldest first, as `HistoryResponse`. */
   history: (projectId: string, investigationId: string): string =>
     `${workspacePaths.investigation(projectId, investigationId)}/history`,
+  /** `GET` the investigation's `CrossMention`s both ways, as `{ mentionedBy, mentions }`. */
+  mentions: (projectId: string, investigationId: string): string =>
+    `${workspacePaths.investigation(projectId, investigationId)}/mentions`,
   /** `POST` telling the idle herdr agents whose turn it is to read the graph, answering `PokeResult`. */
   poke: (projectId: string, investigationId: string): string => `${workspacePaths.investigation(projectId, investigationId)}/poke`,
   /** `GET` `LaunchAgentInfo`, `POST` `LaunchAgentRequest` to start a herdr agent in charge; this machine only. */

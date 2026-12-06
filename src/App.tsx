@@ -55,6 +55,7 @@ import { PipHud } from './pip/PipHud.tsx';
 import { ToastHost } from './components/CopyIdsMenu.tsx';
 import { usePipWindow } from './pip/usePipWindow.ts';
 import { usePopoutWindow } from './pip/usePopoutWindow.ts';
+import { useCrossMentions } from './components/useCrossMentions.ts';
 import {
   applyFontFamily,
   applyFontScale,
@@ -102,6 +103,9 @@ function Workbench() {
     [targetProjectId, targetInvestigationId, hasScenario],
   );
   const targetKey = streamTarget ? `${streamTarget.projectId}/${streamTarget.investigationId}` : null;
+  // A mention may be written in any investigation, so any graph's change refetches them.
+  const graphRevision = (workspaces.snapshot?.projects ?? []).flatMap((p) => p.investigations.map((i) => i.graphVersion)).join(',');
+  const crossMentions = useCrossMentions(targetProjectId, targetInvestigationId, graphRevision);
   const [slowMode, setSlowModeState] = useState<boolean>(() => loadSlowMode());
   const setSlowMode = useCallback((next: boolean) => {
     setSlowModeState(next);
@@ -679,6 +683,7 @@ function Workbench() {
               floatRect={panels.floatRect}
               onFloatRectChange={panels.setFloatRect}
               requests={requests}
+              crossMentions={crossMentions}
               overviewSplitOpen={panels.overviewSplitOpen}
               onOverviewSplitOpenChange={panels.setOverviewSplitOpen}
               overviewSplit={panels.overviewSplit}

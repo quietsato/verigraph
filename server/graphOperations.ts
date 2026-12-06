@@ -28,6 +28,7 @@ import type {
   Severity,
 } from '../src/domain/types.ts';
 import { HUMAN_RESPONSE_OUTCOMES, formatWaitTarget, isPendingMemo, type WaitTarget } from '../src/domain/types.ts';
+import type { CrossMention } from '../src/domain/crossMentions.ts';
 import { isHumanActor, type ActorMeta, type SessionPresence } from '../src/domain/workspace.ts';
 import { WorkspaceError } from './workspaceRegistry.ts';
 
@@ -449,6 +450,8 @@ export interface GraphContext {
   recordActivity?: () => void;
   /** Throws when `nodeId` may not wait on `target` (missing, settled, itself, a loop). Waits are refused without it. */
   assertWaitable?: (nodeId: string, target: WaitTarget) => void;
+  /** Mentions of this investigation in other investigations' nodes; get_nodes reports none without it. */
+  mentionedBy?: () => readonly CrossMention[];
 }
 
 export interface GraphOperation {
@@ -534,7 +537,7 @@ export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_get_nodes',
     description:
-      'Get full node fields and incident edges for given ids. Pass all needed ids together in one call. Returns { version, nodes, edges, archivedMemos?, missingIds? }.',
+      'Get full node fields and incident edges for given ids. Pass all needed ids together in one call. Returns { version, nodes, edges, archivedMemos?, mentionedBy?, missingIds? }; mentionedBy maps a node id to the project/investigation/nodeId of nodes in other investigations that mention it.',
     inputSchema: objectSchema(
       {
         ids: z.array(str('Node id.', 1)).min(1).describe('Node ids to read together.'),
@@ -542,7 +545,7 @@ export const GRAPH_OPERATIONS = [
       ['ids'],
     ),
     write: false,
-    run: ({ store }, input) => {
+    run: ({ store, mentionedBy: listMentions }, input) => {
       const graph = store.getGraph();
       const seen = new Set<string>();
       const nodes: GraphNode[] = [];
@@ -565,11 +568,16 @@ export const GRAPH_OPERATIONS = [
       const archivedMemos = Object.values(graph.memos ?? {})
         .filter((m) => m.resolution?.nodeIds.some((id) => foundIds.has(id)))
         .sort(compareById);
+      const mentionedBy: Record<string, string[]> = {};
+      for (const m of listMentions?.() ?? []) {
+        if (m.toNodeId && foundIds.has(m.toNodeId)) (mentionedBy[m.toNodeId] ??= []).push(m.from);
+      }
       return {
         version: store.version,
         nodes,
         edges,
         ...(archivedMemos.length > 0 ? { archivedMemos } : {}),
+        ...(Object.keys(mentionedBy).length > 0 ? { mentionedBy } : {}),
         ...(missingIds.length > 0 ? { missingIds } : {}),
       };
     },
