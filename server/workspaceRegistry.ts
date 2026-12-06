@@ -136,6 +136,8 @@ export interface CreateInvestigationInput {
   createProjectIfMissing?: boolean;
   /** Name for a project created through `createProjectIfMissing`. */
   projectName?: string;
+  /** Who asked for it, recorded in the workspace log. */
+  actor?: ActorMeta;
 }
 
 export interface OpenInvestigationInput {
@@ -346,6 +348,7 @@ export class WorkspaceRegistry {
     this.#projects.set(id, project);
     this.#investigations.set(id, new Map());
     this.#changed();
+    this.#eventLog.appendWorkspace({ type: 'project_created', at: now, projectId: id, name });
     return project;
   }
 
@@ -373,6 +376,14 @@ export class WorkspaceRegistry {
     };
     this.#projects.set(projectId, next);
     this.#changed();
+    this.#eventLog.appendWorkspace({
+      type: 'project_updated',
+      at: next.updatedAt,
+      projectId,
+      ...(name !== undefined ? { name } : {}),
+      ...(patch.description !== undefined ? { description: patch.description } : {}),
+      ...(patch.archived !== undefined ? { archived } : {}),
+    });
     return next;
   }
 
@@ -465,6 +476,14 @@ export class WorkspaceRegistry {
     siblings.set(id, entry);
     this.#touchProject(projectId);
     this.#changed();
+    this.#eventLog.appendWorkspace({
+      type: 'investigation_created',
+      at: now,
+      projectId,
+      investigationId: id,
+      title,
+      ...(input.actor ? { actor: input.actor } : {}),
+    });
     return entry.runtime;
   }
 
@@ -510,6 +529,7 @@ export class WorkspaceRegistry {
         title: input.title?.trim() || input.investigationId || '',
         createProjectIfMissing: true,
         ...(input.projectName !== undefined ? { projectName: input.projectName } : {}),
+        ...(input.actor ? { actor: input.actor } : {}),
       });
       created = true;
     }
@@ -533,6 +553,7 @@ export class WorkspaceRegistry {
     }
     const title = input.title !== undefined ? requireText(input.title, 'title') : undefined;
     const runtime = entry.runtime;
+    const before = runtime.meta.assignee;
     // Any status change, archiving again included, counts as having seen the writes made while archived.
     const { updatedWhileArchivedAt: _seen, ...rest } = runtime.meta;
     const { assignee: _old, ...base } = input.status !== undefined ? rest : runtime.meta;
@@ -551,6 +572,15 @@ export class WorkspaceRegistry {
       updatedAt: title !== undefined || input.status !== undefined ? this.#now() : runtime.meta.updatedAt,
     };
     this.#changed();
+    this.#eventLog.appendWorkspace({
+      type: 'investigation_updated',
+      at: this.#now(),
+      projectId,
+      investigationId,
+      ...(title !== undefined ? { title } : {}),
+      ...(input.status !== undefined ? { status: input.status } : {}),
+      ...(before?.conversationId !== runtime.meta.assignee?.conversationId ? { assignee: runtime.meta.assignee ?? null } : {}),
+    });
     return runtime.meta;
   }
 
@@ -717,8 +747,10 @@ export class WorkspaceRegistry {
   /** Puts an agent the server just started in charge, before herdr lists it. */
   assignLaunched(projectId: string, investigationId: string, conversationId: string): void {
     const runtime = this.#requireEntry(projectId, investigationId).runtime;
+    const changed = runtime.meta.assignee?.conversationId !== conversationId;
     runtime.meta = { ...runtime.meta, assignee: { conversationId, linkedBy: 'human' } };
     this.#changed();
+    if (changed) this.#logAssignee(runtime);
   }
 
   /** Marks `actor` as present on `runtime` without counting a write. */
@@ -1205,6 +1237,7 @@ export class WorkspaceRegistry {
       // The latest agent to write takes charge, unless a human picked one.
       const conversationId = event.actor && writes > 0 ? runtime.sessions.get(event.actor.sessionId.trim())?.resume?.sessionId : undefined;
       const takeOver = conversationId && runtime.meta.assignee?.linkedBy !== 'human';
+      const handedOver = takeOver && runtime.meta.assignee?.conversationId !== conversationId;
       // Every write from MCP, CLI, HTTP or the UI ends up here; an archived investigation stays archived but is flagged.
       const now = this.#now();
       runtime.meta = {
@@ -1214,6 +1247,7 @@ export class WorkspaceRegistry {
         updatedAt: now,
       };
       this.#changed();
+      if (handedOver) this.#logAssignee(runtime);
     });
     return { runtime, unsubscribe };
   }
@@ -1395,6 +1429,11 @@ export class WorkspaceRegistry {
   #touchProject(projectId: string): void {
     const project = this.#projects.get(projectId);
     if (project) this.#projects.set(projectId, { ...project, updatedAt: this.#now() });
+  }
+
+  #logAssignee(runtime: InvestigationRuntime): void {
+    const { projectId, id, assignee } = runtime.meta;
+    this.#eventLog.appendWorkspace({ type: 'investigation_updated', at: this.#now(), projectId, investigationId: id, assignee: assignee ?? null });
   }
 
   #changed(): void {

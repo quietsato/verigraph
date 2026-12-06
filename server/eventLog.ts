@@ -1,6 +1,27 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { GraphEvent } from '../src/domain/events.ts';
+import type { Timestamp } from '../src/domain/types.ts';
+import type { ActorMeta, Assignee, InvestigationStatus } from '../src/domain/workspace.ts';
+
+/**
+ * A change to a project or an investigation itself, as opposed to its graph.
+ * `state.json` keeps only the current state, so this is what tells who
+ * archived what and when, and how the assignee moved. Each update event
+ * carries only the fields it changed; `assignee: null` means it was cleared.
+ */
+export type WorkspaceEvent = { at: Timestamp; projectId: string; actor?: ActorMeta } & (
+  | { type: 'project_created'; name: string }
+  | { type: 'project_updated'; name?: string; description?: string; archived?: boolean }
+  | { type: 'investigation_created'; investigationId: string; title: string }
+  | {
+      type: 'investigation_updated';
+      investigationId: string;
+      title?: string;
+      status?: InvestigationStatus;
+      assignee?: Assignee | null;
+    }
+);
 
 /**
  * Every `GraphEvent` of every investigation, kept beside `state.json` as one
@@ -25,6 +46,10 @@ export interface EventLog {
   read(projectId: string, investigationId: string): GraphEvent[];
   /** Whether anything was ever logged under this id. */
   has(projectId: string, investigationId: string): boolean;
+  /** Logs a project or investigation change to the one workspace log. Never throws. */
+  appendWorkspace(event: WorkspaceEvent): void;
+  /** Every logged workspace event, oldest first. */
+  readWorkspace(): WorkspaceEvent[];
 }
 
 export interface FileEventLogOptions {
@@ -50,35 +75,55 @@ export class FileEventLog implements EventLog {
     return path.join(this.#dir, projectId, `${investigationId}.jsonl`);
   }
 
-  append(projectId: string, investigationId: string, event: GraphEvent): void {
-    const file = this.#file(projectId, investigationId);
+  // A file beside the project folders; its name cannot clash with a project folder.
+  get #workspaceFile(): string {
+    return path.join(this.#dir, '_workspace.jsonl');
+  }
+
+  #appendLine(file: string, value: unknown, what: string): void {
     try {
       // ponytail: one synchronous append per event keeps order trivially; batch per commit if writes get slow.
       mkdirSync(path.dirname(file), { recursive: true });
-      appendFileSync(file, `${JSON.stringify(event)}\n`, 'utf8');
+      appendFileSync(file, `${JSON.stringify(value)}\n`, 'utf8');
     } catch (error) {
-      this.#log(`could not log event ${event.id} to ${file}: ${errorMessage(error)}`);
+      this.#log(`could not log ${what} to ${file}: ${errorMessage(error)}`);
     }
   }
 
-  read(projectId: string, investigationId: string): GraphEvent[] {
+  #readLines<T>(file: string): T[] {
     let text: string;
     try {
-      text = readFileSync(this.#file(projectId, investigationId), 'utf8');
+      text = readFileSync(file, 'utf8');
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
       throw error;
     }
-    const events: GraphEvent[] = [];
+    const values: T[] = [];
     for (const line of text.split('\n')) {
       if (!line) continue;
       try {
-        events.push(JSON.parse(line) as GraphEvent);
+        values.push(JSON.parse(line) as T);
       } catch {
         // A crash mid-append leaves at most one torn line; the rest still reads.
       }
     }
-    return events;
+    return values;
+  }
+
+  append(projectId: string, investigationId: string, event: GraphEvent): void {
+    this.#appendLine(this.#file(projectId, investigationId), event, `event ${event.id}`);
+  }
+
+  read(projectId: string, investigationId: string): GraphEvent[] {
+    return this.#readLines<GraphEvent>(this.#file(projectId, investigationId));
+  }
+
+  appendWorkspace(event: WorkspaceEvent): void {
+    this.#appendLine(this.#workspaceFile, event, event.type);
+  }
+
+  readWorkspace(): WorkspaceEvent[] {
+    return this.#readLines<WorkspaceEvent>(this.#workspaceFile);
   }
 
   has(projectId: string, investigationId: string): boolean {
@@ -89,6 +134,7 @@ export class FileEventLog implements EventLog {
 /** Keeps the log in memory only. The default for `WorkspaceRegistry`, so tests never touch disk. */
 export class MemoryEventLog implements EventLog {
   readonly #logs = new Map<string, GraphEvent[]>();
+  readonly #workspace: WorkspaceEvent[] = [];
 
   append(projectId: string, investigationId: string, event: GraphEvent): void {
     const key = `${projectId}/${investigationId}`;
@@ -103,5 +149,13 @@ export class MemoryEventLog implements EventLog {
 
   has(projectId: string, investigationId: string): boolean {
     return this.#logs.has(`${projectId}/${investigationId}`);
+  }
+
+  appendWorkspace(event: WorkspaceEvent): void {
+    this.#workspace.push(structuredClone(event));
+  }
+
+  readWorkspace(): WorkspaceEvent[] {
+    return structuredClone(this.#workspace);
   }
 }
