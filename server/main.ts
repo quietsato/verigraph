@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
+import { homedir } from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
@@ -31,6 +32,8 @@ import { createScenarioServer } from './scenarioServer.ts';
  *                       tell an idle herdr agent on its own once its turn has waited this many minutes,
  *                       on the herdr servers sending is turned on for in the settings
  *                       (default: off; the sidebar button still works)
+ *   VERIGRAPH_USAGE_DIR where Claude Code's status line writes usage limits while the display is on
+ *                       (default ~/.claude/verigraph-usage)
  *   VERIGRAPH_AGENT_VIEW_PASSWORD
  *                       password the UI asks for before it shows an agent's terminal (default: unset,
  *                       which turns the terminal view off)
@@ -126,6 +129,7 @@ const runtime = createScenarioServer({
   // Runs herdr only for the herdr servers the user turned on in the settings.
   watchHerdr: (onAgents, watched) => createHerdrWatcher({ onAgents, watched, log }),
   herdrTargets: () => listHerdrTargets(),
+  usageDir: process.env.VERIGRAPH_USAGE_DIR?.trim() || path.join(homedir(), '.claude', 'verigraph-usage'),
   // Without claude installed extraction stops after its first try.
   extractPresets: (registry) => createPresetExtractor({ registry, log, intervalHours: presetExtractHours() }),
   allowedHosts,

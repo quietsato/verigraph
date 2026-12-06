@@ -11,3 +11,21 @@
 ![エージェントからの確認を待つ調査がサイドバーの要対応に並び、詳細パネルから回答できる画面](docs/images/03-awaiting-human.png)
 
 スクリーンショットは `npm run screenshots` で撮り直せます。空の一時データでサーバーを起動し、デモの調査だけを写します。インストール済みの Google Chrome を使います。
+
+## 利用枠の表示
+
+Claude Code の利用枠の使用率とリセット時刻、消費のペースをヘッダーに表示できます。既定ではオフです。設定の「Claude Code 利用枠」でオンにすると `~/.claude/verigraph-usage` ができ、オフにすると中身ごと消えます。
+
+値は Claude Code のステータスラインのスクリプトが書き出します。スクリプトが標準入力を `INPUT=$(cat)` のように読んだ後に、次の行を足してください。ディレクトリがある間だけ書き、書くのはセッションごとの数と時刻だけです。
+
+```bash
+# Verigraph の設定で利用枠の表示をオンにしている間だけ、数を書き出す。
+_vg_dir="$HOME/.claude/verigraph-usage"
+_vg_sid=$(echo "$INPUT" | jq -r '.session_id // empty')
+if [ -d "$_vg_dir" ] && [ -n "$_vg_sid" ]; then
+  echo "$INPUT" | jq -c '{at: (now|floor), rate_limits, context: {used_percentage: .context_window.used_percentage, tokens: .context_window.total_input_tokens, size: .context_window.context_window_size}}' \
+    > "$_vg_dir/$_vg_sid.json" 2>/dev/null || true
+fi
+```
+
+利用枠の値が届くのは Pro と Max のプランで、セッションの最初の応答の後からです。ステータスラインはセッションが動いているときだけ実行されるので、どのセッションも動いていない間は値が止まります。最後の更新から 10 分を過ぎると、ヘッダーの表示が薄くなり、何分前の値かを添えます。

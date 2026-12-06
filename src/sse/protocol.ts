@@ -92,6 +92,35 @@ export interface HerdrSettingsInfo extends HerdrSettings {
   canEdit: boolean;
 }
 
+// ── Usage limits ─────────────────────────────────────────────────────────
+
+/**
+ * `GET` the Claude Code usage limits the status line last wrote, while the
+ * user has turned the display on; `PUT` `{ enabled }` turns it on or off.
+ * Only a request from this machine may change it. Absent on a server not
+ * started from `server/main.ts`.
+ */
+export const USAGE_API_PATH = '/api/usage';
+
+/** One usage-limit window as Claude Code's status line reports it. */
+export interface UsageWindow {
+  /** 0 to 100. */
+  usedPercentage: number;
+  /** Epoch milliseconds. */
+  resetsAt: number;
+}
+
+export interface UsageInfo {
+  /** The user turned the display on, so the status line writes the numbers. */
+  enabled: boolean;
+  /** The request came from this machine. */
+  canEdit: boolean;
+  /** When the status line wrote the values, in epoch milliseconds; absent until it has. */
+  at?: number;
+  fiveHour?: UsageWindow;
+  sevenDay?: UsageWindow;
+}
+
 /** What the launch dialog starts from: the herdr servers sending is on for, and the project's last repository. */
 export interface LaunchAgentInfo {
   targets: HerdrTarget[];

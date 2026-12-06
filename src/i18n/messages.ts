@@ -25,6 +25,26 @@ export interface Messages {
     inboxScope: string;
     inboxEmpty: string;
   };
+  /** The header's gauge of Claude Code's usage limits and its popover. */
+  usage: {
+    title: string;
+    fiveHour: string;
+    sevenDay: string;
+    /** A time span, as "1 時間 48 分": a colon would read as a clock time next to the reset time. */
+    duration: (hours: number, minutes: number) => string;
+    /** Time left until the reset, in the header gauge. Names the reset, or it reads as time left until the limit. */
+    remaining: (time: string) => string;
+    /** `remaining` is left out for the 7-day window, whose date says enough. */
+    resetsAt: (clock: string, remaining?: string) => string;
+    /** When the limit runs out at the current pace, before the reset. */
+    fullAt: (clock: string) => string;
+    lasts: string;
+    reached: string;
+    /** The reset time has passed, so the value no longer holds. */
+    reset: string;
+    /** When the status line wrote the values, as a relative time. */
+    measured: (ago: string) => string;
+  };
   search: {
     /** Header button; the shortcut is part of the tooltip. */
     open: string;
@@ -225,6 +245,14 @@ export interface Messages {
       kind: Record<'session' | 'machine', string>;
       /** A session that is not running, or a machine that is disabled. */
       unavailable: Record<'session' | 'machine', string>;
+      readOnly: string;
+      saveFailed: string;
+    };
+    /** Whether the header shows Claude Code's usage limits, which the status line writes only while this is on. */
+    usage: {
+      section: string;
+      description: string;
+      label: string;
       readOnly: string;
       saveFailed: string;
     };
@@ -798,6 +826,19 @@ const en: Messages = {
     inboxScope: 'All projects',
     inboxEmpty: 'Nothing is waiting on you or an agent.',
   },
+  usage: {
+    title: 'Claude Code usage',
+    fiveHour: '5h',
+    sevenDay: '7d',
+    duration: (hours, minutes) => (hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`),
+    remaining: (time) => `resets in ${time}`,
+    resetsAt: (clock, remaining) => `Resets ${clock}${remaining ? ` · in ${remaining}` : ''}`,
+    fullAt: (clock) => `At this pace, hits limit ${clock}`,
+    lasts: 'On pace to last until reset',
+    reached: 'Limit reached',
+    reset: 'Already reset',
+    measured: (ago) => `Updated ${ago}`,
+  },
   search: {
     open: 'Search investigations (⌘K / Ctrl+K)',
     title: 'Search investigations',
@@ -1010,6 +1051,14 @@ const en: Messages = {
       unavailable: { session: 'Stopped', machine: 'Disabled' },
       readOnly: 'These settings can only be changed from a browser on the machine running the server.',
       saveFailed: 'Could not save herdr integration settings',
+    },
+    usage: {
+      section: 'Claude Code usage',
+      description:
+        "Displays Claude Code's usage, reset times, and burn rate in the header. Turning this on creates the ~/.claude/verigraph-usage directory; turning it off removes it and its contents. Values are written by your status line script while the directory exists. See the README for setup.",
+      label: 'Show in the header',
+      readOnly: 'This setting can only be changed from a browser on the machine running the server.',
+      saveFailed: 'Could not save the usage limits setting',
     },
   },
   follow: {
@@ -1572,6 +1621,19 @@ const ja: Messages = {
     inboxScope: '全プロジェクト',
     inboxEmpty: '要対応・エージェント待ちはありません',
   },
+  usage: {
+    title: 'Claude Code 利用枠',
+    fiveHour: '5h',
+    sevenDay: '7d',
+    duration: (hours, minutes) => (hours > 0 ? `${hours} 時間 ${minutes} 分` : `${minutes} 分`),
+    remaining: (time) => `リセットまで ${time}`,
+    resetsAt: (clock, remaining) => `${clock} にリセット${remaining ? ` · あと ${remaining}` : ''}`,
+    fullAt: (clock) => `今のペースだと ${clock} に上限に達します`,
+    lasts: '今のペースならリセットまで持ちます',
+    reached: '上限に達しています',
+    reset: 'リセット済み',
+    measured: (ago) => `更新: ${ago}`,
+  },
   search: {
     open: '調査を検索 (⌘K / Ctrl+K)',
     title: '調査を検索',
@@ -1770,6 +1832,14 @@ const ja: Messages = {
       unavailable: { session: '停止中', machine: '無効' },
       readOnly: 'この設定は、サーバーが動いているマシンのブラウザからだけ変えられます。',
       saveFailed: 'herdr 連携の設定を保存できませんでした',
+    },
+    usage: {
+      section: 'Claude Code 利用枠',
+      description:
+        'Claude Code の利用枠の使用率、リセット時刻、消費のペースをヘッダーに表示します。オンにすると ~/.claude/verigraph-usage ディレクトリを作成し、オフにすると中身ごと削除します。値はステータスラインのスクリプトから書き出されます。追記するコードは README を参照してください。',
+      label: 'ヘッダーに表示',
+      readOnly: 'この設定は、サーバーが動いているマシンのブラウザからだけ変えられます。',
+      saveFailed: '利用枠の表示設定を保存できませんでした',
     },
   },
   follow: {
