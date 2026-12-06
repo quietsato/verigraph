@@ -1,4 +1,4 @@
-import type { NextActionNode } from '../src/domain/types.ts';
+import { sentResponse, type NextActionNode } from '../src/domain/types.ts';
 import { waitingOn } from '../src/domain/waiting.ts';
 import { canPoke, canSend, isArchived, type CleanUpOutcome, type HerdrAgent, type InvestigationSummary, type PokeResult } from '../src/domain/workspace.ts';
 import { runHerdr, targetArgs } from './herdrAgents.ts';
@@ -258,7 +258,7 @@ export function createHerdrPoker({
     if (asked) {
       // Unanswered, the question stays; answered, it is settled for good, closed or kept.
       if (!asked.awaitingHuman) return asked.status === 'finished' ? 'closed' : 'kept';
-      const response = asked.awaitingHuman.response;
+      const response = sentResponse(asked);
       if (!response) return 'asked';
       let closed = false;
       if (response.outcome === 'respond' && response.option === DISCARD_AND_CLOSE) {

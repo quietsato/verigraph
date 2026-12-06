@@ -364,8 +364,14 @@ export class InvestigationAgent {
     return this.#store.requestHuman(nodeId, ask, choices, this.#options(options));
   }
 
-  respondHuman(nodeId: string, answer: HumanAnswer, options?: AgentCallOptions): GraphNode {
-    return this.#store.respondHuman(nodeId, answer, this.#options(options));
+  /** `draft`: keep the answer from agents until `sendDrafts`. */
+  respondHuman(nodeId: string, answer: HumanAnswer, options?: AgentCallOptions, draft = false): GraphNode {
+    return this.#store.respondHuman(nodeId, answer, { ...this.#options(options), draft });
+  }
+
+  /** Takes back an answer that was not sent yet. */
+  discardResponse(nodeId: string, options?: AgentCallOptions): GraphNode {
+    return this.#store.discardResponse(nodeId, this.#options(options)) ?? this.#store.getNode(nodeId)!;
   }
 
   resolveHuman(nodeId: string, options?: AgentCallOptions): GraphNode {
@@ -394,7 +400,7 @@ export class InvestigationAgent {
     return this.#store.addMemo(text, { ...this.#options(options), draft });
   }
 
-  /** Sends every draft request and memo at once; returns how many were sent. */
+  /** Sends every draft request, answer and memo at once; returns how many were sent. */
   sendDrafts(options?: AgentCallOptions): number {
     return this.#store.sendDrafts(this.#options(options));
   }

@@ -19,7 +19,7 @@ import {
   PRESET_REVIEW_KINDS,
   sameReview,
 } from '../src/domain/presets.ts';
-import { countDrafts, formatWaitTarget, isSentMemo, sentRequest, type Timestamp, type WaitTarget } from '../src/domain/types.ts';
+import { countDrafts, formatWaitTarget, isSentMemo, sentRequest, sentResponse, type Timestamp, type WaitTarget } from '../src/domain/types.ts';
 import type { AuditFinding, DecisionAudit } from '../src/domain/audit.ts';
 import { waitTargetState } from '../src/domain/waits.ts';
 import { Worker } from 'node:worker_threads';
@@ -820,10 +820,10 @@ export class WorkspaceRegistry {
     const runtime = this.#requireEntry(projectId, investigationId).runtime;
     const graph = runtime.store.getGraph();
     const nodes = Object.values(graph.nodes);
-    const asking = nodes.some((node) => node.awaitingHuman && !node.awaitingHuman.response);
+    const asking = nodes.some((node) => node.awaitingHuman && !sentResponse(node));
     const turns: { at: Timestamp; conversationId?: string }[] = [];
     for (const node of asking ? [] : nodes) {
-      const answer = node.awaitingHuman?.response;
+      const answer = sentResponse(node);
       if (answer) turns.push({ at: answer.respondedAt, conversationId: node.awaitingHuman!.requestedBy?.resume?.sessionId });
       const request = sentRequest(node);
       if (request) turns.push({ at: request.requestedAt, conversationId: request.requestedBy?.resume?.sessionId });
@@ -1375,7 +1375,7 @@ export class WorkspaceRegistry {
         if (node.kind === 'hypothesis') hypothesisStatuses[node.status]++;
         if (node.kind === 'conclusion') conclusions++;
         if (node.kind === 'next_action' && node.status !== 'finished' && node.status !== 'obsolete') openNextActions++;
-        const respondedAt = node.awaitingHuman?.response?.respondedAt;
+        const respondedAt = sentResponse(node)?.respondedAt;
         if (node.awaitingHuman && !respondedAt) awaitingHumanCount++;
         if (node.awaitingNode) waitingOn.add(`${node.awaitingNode.target.projectId}/${node.awaitingNode.target.investigationId}`);
         for (const at of [respondedAt, sentRequest(node)?.requestedAt]) {

@@ -75,6 +75,7 @@ export interface GraphStreamResult {
   flushBacklog: () => void;
   /** Sends the user's answer to a node's request. */
   respondHuman: (nodeId: string, answer: HumanAnswer) => Promise<boolean>;
+  discardResponse: (nodeId: string) => Promise<boolean>;
   /** Adds an objective the user wrote and asks an agent to act on it with `ask`. */
   addObjective: (draft: ObjectiveDraft, ask: string) => Promise<boolean>;
   /** Saves the user's edit of an objective and asks an agent to act on it with `ask`. */
@@ -418,7 +419,12 @@ export function useGraphStream(
 
   const respondHuman = useCallback(
     (nodeId: string, answer: HumanAnswer) =>
-      writeGraph((pid, iid) => postJson(workspacePaths.graphNodeRespondHuman(pid, iid, nodeId), answer)),
+      writeGraph((pid, iid) => postJson(workspacePaths.graphNodeRespondHuman(pid, iid, nodeId), { ...answer, draft: true })),
+    [writeGraph],
+  );
+
+  const discardResponse = useCallback(
+    (nodeId: string) => writeGraph((pid, iid) => postJson(workspacePaths.graphNodeDiscardResponse(pid, iid, nodeId))),
     [writeGraph],
   );
 
@@ -488,6 +494,7 @@ export function useGraphStream(
     backlog,
     flushBacklog,
     respondHuman,
+    discardResponse,
     addObjective,
     updateObjective,
     requestAgent,

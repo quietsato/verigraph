@@ -126,7 +126,7 @@ type AgentAction = 'stop' | 'terminate' | 'resume';
  * Another machine has to log in first; until it has, the outcome is 'password'. Sending is checked before
  * the memo, so a refused page saves none.
  */
-async function sendToAgents(investigation: InvestigationSummary, t: Messages, request: AgentRequest): Promise<SendOutcome> {
+export async function sendToAgents(investigation: InvestigationSummary, t: Messages, request: AgentRequest): Promise<SendOutcome> {
   try {
     if ('action' in request) {
       const r = await postJson<Partial<PokeResult> & { restarted?: boolean }>(
