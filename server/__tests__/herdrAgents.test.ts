@@ -14,6 +14,7 @@ const LIST = JSON.stringify({
         agent_status: 'working',
         name: 'herdr-integration',
         pane_id: 'w1M:p1',
+        workspace_id: 'w1M',
         terminal_title_stripped: 'herdr 連携',
       },
       { agent: 'claude', agent_session: { value: '28ad2880' }, agent_status: 'something-new', pane_id: 'w1D:p1' },
@@ -29,7 +30,7 @@ afterEach(() => {
 describe('parseAgentList', () => {
   it('keys agents by their conversation id and skips those without one', () => {
     expect([...parseAgentList(LIST, 'session:default')]).toEqual([
-      ['80b2d172-d1aa-4d27-bfe7-595ba431d579', { target: 'session:default', paneId: 'w1M:p1', status: 'working', name: 'herdr-integration', title: 'herdr 連携' }],
+      ['80b2d172-d1aa-4d27-bfe7-595ba431d579', { target: 'session:default', paneId: 'w1M:p1', workspaceId: 'w1M', status: 'working', name: 'herdr-integration', title: 'herdr 連携' }],
       ['28ad2880', { target: 'session:default', paneId: 'w1D:p1', status: 'unknown' }],
     ]);
     expect(parseAgentList('{"result":{}}', 'session:default').size).toBe(0);

@@ -87,9 +87,11 @@ export function parseAgentList(stdout: string, target: string): Map<string, Herd
     if (!sessionId || !paneId) continue;
     const name = text(entry.name);
     const title = text(entry.terminal_title_stripped);
+    const workspaceId = text(entry.workspace_id);
     agents.set(sessionId, {
       target,
       paneId,
+      ...(workspaceId ? { workspaceId } : {}),
       status: isStatus(entry.agent_status) ? entry.agent_status : 'unknown',
       ...(name ? { name } : {}),
       ...(title ? { title } : {}),

@@ -202,4 +202,46 @@ describe('createHerdrPoker', () => {
     await poker.auto();
     expect(run).toHaveBeenCalledTimes(2);
   });
+
+  it('closes the assignee of an archived investigation once it waits for input, unless it is in charge of an open one', async () => {
+    const { registry } = await setup();
+    const agent = (status: HerdrAgent['status']): HerdrAgent => ({ target: 'session:default', paneId: 'w9:p1', workspaceId: 'w9', status });
+    registry.setHerdrAgents(new Map([['a', agent('working')]]));
+    registry.updateInvestigation('shop', 'cart', { assignee: 'a', status: 'archived' });
+    registry.openInvestigation({ projectId: 'shop', investigationId: 'login', title: 'Login' });
+    registry.updateInvestigation('shop', 'login', { assignee: 'a' });
+    const remove = vi.fn(async () => {});
+    const log = vi.fn();
+    const poker = createHerdrPoker({ registry, run: async () => {}, removeWorktree: remove, log });
+
+    // Still working, and still in charge of the open login investigation.
+    await poker.auto();
+    registry.setHerdrAgents(new Map([['a', agent('idle')]]));
+    await poker.auto();
+    expect(remove).not.toHaveBeenCalled();
+
+    registry.updateInvestigation('shop', 'login', { status: 'archived' });
+    remove.mockRejectedValueOnce(new Error('dirty_worktree_requires_force'));
+    await poker.auto();
+    await poker.auto();
+    // Refused once, it is not retried every poll.
+    expect(remove).toHaveBeenCalledTimes(1);
+    expect(remove).toHaveBeenCalledWith('session:default', 'w9');
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('left w9, in charge of the archived shop/cart open: dirty_worktree_requires_force'));
+
+    // An investigation in an archived project counts as archived.
+    registry.setHerdrAgents(new Map([['a', agent('idle')], ['b', { ...agent('idle'), paneId: 'w8:p1', workspaceId: 'w8' }]]));
+    registry.openInvestigation({ projectId: 'shop', investigationId: 'search', title: 'Search' });
+    registry.updateInvestigation('shop', 'search', { assignee: 'b' });
+    await poker.auto();
+    expect(remove).toHaveBeenCalledTimes(1);
+    registry.updateProject('shop', { archived: true });
+    await poker.auto();
+    expect(remove).toHaveBeenLastCalledWith('session:default', 'w8');
+
+    // Without removeWorktree, archiving closes nothing.
+    const plain = vi.fn(async () => {});
+    await createHerdrPoker({ registry, run: plain }).auto();
+    expect(plain).not.toHaveBeenCalled();
+  });
 });
