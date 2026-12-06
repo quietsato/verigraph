@@ -48,6 +48,6 @@ describe('HerdrAgentBadge', () => {
     expect(html).toContain('is-stalled');
     expect(html).toContain('Agent: Idle (2 agents)');
     expect(html).toContain('cart (Idle): Cart errors');
-    expect(html).toContain('Not picked up');
+    expect(html).toContain('Unread answers');
   });
 });
