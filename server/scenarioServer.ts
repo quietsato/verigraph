@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { ScenarioController } from '../src/agent/scenarioRunner.ts';
 import type { MutationOptions } from '../src/domain/graphStore.ts';
-import type { ActorMeta, WorkspaceSnapshot } from '../src/domain/workspace.ts';
+import type { ActorMeta, HerdrSettings, HerdrTarget, WorkspaceSnapshot } from '../src/domain/workspace.ts';
 import { PRESETS_GUIDANCE } from '../src/domain/presets.ts';
 import {
   AGENT_VIEW_PASSWORD_HEADER,
@@ -10,12 +10,14 @@ import {
   DEFAULT_PLAYBACK_INTERVAL_MS,
   GITHUB_LINK_STATUS_PATH,
   MAX_GITHUB_LINKS_PER_REQUEST,
+  HERDR_API_PATH,
   PRESETS_API_PATH,
   PRESET_SUGGESTIONS_API_PATH,
   SEARCH_API_PATH,
   SERVER_INFO_PATH,
   WORKSPACE_API_PATHS,
   WORKSPACE_SSE_EVENT,
+  type HerdrSettingsInfo,
   type RunAllResponse,
   type ScenarioAction,
   type ScenarioStatus,
@@ -36,7 +38,7 @@ import {
 } from './assetStore.ts';
 import { GRAPH_API_PREFIX, createGraphApi, isGraphApiPath } from './graphApi.ts';
 import { describeGraphError, objectSchema, str, validateInput, type GraphContext } from './graphOperations.ts';
-import { HttpError, isLocalOrigin, readActor, readBodyBuffer, readHeader, readJsonObject, readQuery, sendJson } from './http.ts';
+import { HttpError, isLocalOrigin, isLoopbackRequest, readActor, readBodyBuffer, readHeader, readJsonObject, readQuery, sendJson } from './http.ts';
 import { SEARCH_MAX_LIMIT } from '../src/graph/search.ts';
 import { CLAUDE_TOOL_USE_PATH, createClaudeToolUseHandler, createClaudeToolUses } from './clientResume.ts';
 import { MCP_PATH, createMcpHandler, sendMcpForbidden, type McpHandler } from './mcpHandler.ts';
@@ -91,10 +93,13 @@ export interface ScenarioServerOptions {
    * Creates the watcher that reads herdr's agents while a browser follows the
    * workspace stream. Absent by default, so tests never run `herdr`.
    */
-  watchHerdr?: (onAgents: AgentsListener) => HerdrWatcher;
+  watchHerdr?: (onAgents: AgentsListener, watched: () => readonly string[]) => HerdrWatcher;
+  /** Lists the herdr servers the user may turn on in the settings. Absent: none, as without herdr. */
+  herdrTargets?: () => Promise<HerdrTarget[]>;
   /**
-   * Lets the UI tell an idle herdr agent that an investigation waits on it.
-   * Absent: no poke route. With `autoAfterMs` the server also tells it on its
+   * Lets the UI tell an idle herdr agent that an investigation waits on it,
+   * on the herdr servers the user turned sending on for. Absent: no poke
+   * route, and sending cannot be turned on. With `autoAfterMs` the server also tells it on its
    * own, and keeps reading herdr's agents while no browser is open.
    */
   herdrPoke?: Omit<HerdrPokerOptions, 'registry' | 'log'>;
@@ -207,6 +212,8 @@ const PRESET_FIELDS = {
 const CREATE_PRESET_SCHEMA = objectSchema(PRESET_FIELDS, ['text']);
 const UPDATE_PRESET_SCHEMA = objectSchema(PRESET_FIELDS, [], { minProperties: 1 });
 const PRESET_PATH = new RegExp(`^${PRESETS_API_PATH}/([^/]+)$`);
+const HERDR_TARGET_IDS = z.array(z.string().regex(/^(session|machine):.+$/).max(300)).max(100);
+const HERDR_SETTINGS_SCHEMA = objectSchema({ watch: HERDR_TARGET_IDS, send: HERDR_TARGET_IDS }, ['watch', 'send']);
 const SUGGESTION_PATH = new RegExp(`^${PRESET_SUGGESTIONS_API_PATH}/([^/]+)/(accept|reject)$`);
 const ACCEPT_SUGGESTION_SCHEMA = objectSchema(PRESET_FIELDS, []);
 const EXTRACT_PATH = `${PRESET_SUGGESTIONS_API_PATH}/extract`;
@@ -420,10 +427,13 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   const agentScreen = options.agentScreen ? createAgentScreen(options.agentScreen) : undefined;
   const githubLinks = options.githubLinks ? createGithubLinkStatus({ log, ...options.githubLinks }) : undefined;
   const autoPoke = poker !== undefined && options.herdrPoke?.autoAfterMs !== undefined;
-  const herdr = options.watchHerdr?.((agents) => {
-    registry.setHerdrAgents(agents);
-    void poker?.auto();
-  });
+  const herdr = options.watchHerdr?.(
+    (agents) => {
+      registry.setHerdrAgents(agents);
+      void poker?.auto();
+    },
+    () => registry.getHerdrSettings().watch,
+  );
   // Sending on its own needs herdr's agents even while no browser is open.
   if (autoPoke) herdr?.start();
   const extractor = options.extractPresets?.(registry);
@@ -586,6 +596,9 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
         case 'poke': {
           if (!poker) return sendApiError(res, 404, 'NOT_FOUND', 'Telling agents through herdr is not enabled');
           if (method !== 'POST') return methodNotAllowed(res, req, ['POST']);
+          if (!isLoopbackRequest(req)) {
+            return sendApiError(res, 403, 'FORBIDDEN', 'Agents can only be told from the machine the server runs on');
+          }
           requireRuntime(projectId, investigationId);
           return sendJson(res, 200, await poker.poke(projectId, investigationId));
         }
@@ -608,7 +621,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
           if (!agent) return sendApiError(res, 404, 'AGENT_NOT_RUNNING', 'The assigned agent is not running in herdr');
           let text: string;
           try {
-            text = await agentScreen.read(agent.paneId);
+            text = await agentScreen.read(agent.target, agent.paneId);
           } catch (error) {
             return sendApiError(res, 502, 'HERDR_READ_FAILED', errorMessage(error));
           }
@@ -623,6 +636,39 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
       if (error instanceof HttpError) {
         return sendApiError(res, error.status, error.status === 413 ? 'PAYLOAD_TOO_LARGE' : 'INVALID_REQUEST', error.message);
       }
+      throw error;
+    }
+  };
+
+  // ── herdr ─────────────────────────────────────────────────────────────
+
+  /** Watching and sending are the user's choice, made on this machine: a page opened over the network may only look. */
+  const handleHerdr = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const method = req.method ?? 'GET';
+    if (method !== 'GET' && method !== 'PUT') return methodNotAllowed(res, req, ['GET', 'PUT']);
+    const canEdit = isLoopbackRequest(req);
+    try {
+      if (method === 'PUT') {
+        if (!canEdit) return sendApiError(res, 403, 'FORBIDDEN', 'herdr settings can only be changed on the machine the server runs on');
+        const body = await readJsonBody(req);
+        validateInput(HERDR_SETTINGS_SCHEMA, body, 'body');
+        registry.setHerdrSettings(body as unknown as HerdrSettings);
+      }
+      const settings = registry.getHerdrSettings();
+      const targets = (await options.herdrTargets?.()) ?? [];
+      // A watched herdr server that is gone stays listed, so it can be turned off.
+      for (const id of settings.watch) {
+        if (!targets.some((target) => target.id === id)) {
+          const [kind, label] = [id.slice(0, id.indexOf(':')), id.slice(id.indexOf(':') + 1)];
+          targets.push({ id, kind: kind as HerdrTarget['kind'], label, available: false });
+        }
+      }
+      const info: HerdrSettingsInfo = { ...settings, targets, canEdit };
+      return sendJson(res, 200, info);
+    } catch (error) {
+      const mapped = describeGraphError(error);
+      if (mapped) return sendJson(res, mapped.status, mapped.body);
+      if (error instanceof HttpError) return sendApiError(res, error.status, 'INVALID_REQUEST', error.message);
       throw error;
     }
   };
@@ -874,6 +920,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     if (pathname === SERVER_INFO_PATH) return handleServerInfo;
     if (pathname === SEARCH_API_PATH) return handleSearch;
     if (pathname === CLAUDE_TOOL_USE_PATH) return handleClaudeToolUse;
+    if (pathname === HERDR_API_PATH) return handleHerdr;
     if (pathname === GITHUB_LINK_STATUS_PATH) return handleGithubLinkStatus;
     if (pathname === PRESETS_API_PATH) return (req, res) => handlePresets(req, res, undefined);
     const preset = PRESET_PATH.exec(pathname);

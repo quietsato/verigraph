@@ -43,7 +43,7 @@ describe('agent screen route', () => {
   });
 
   it("reads only the assignee's pane, after the password", async () => {
-    const run = vi.fn(async (paneId: string) => `screen of ${paneId}\n`);
+    const run = vi.fn(async (_target: string, paneId: string) => `screen of ${paneId}\n`);
     const { registry, get, close } = await setup({ agentScreen: { password: 'pw', run } });
 
     expect(await code(await get())).toBe('PASSWORD_REQUIRED');
@@ -51,12 +51,13 @@ describe('agent screen route', () => {
     expect((await get('pw', 'http://evil.example')).status).toBe(403);
     expect(await code(await get('pw'))).toBe('NO_ASSIGNEE');
 
-    registry.setHerdrAgents(new Map([['cc-1', { paneId: 'w1:p2', status: 'working' }]]));
+    registry.setHerdrSettings({ watch: ['session:default'], send: [] });
+    registry.setHerdrAgents(new Map([['cc-1', { paneId: 'w1:p2', status: 'working', target: 'session:default' }]]));
     registry.updateInvestigation('demo', 'inc-4127', { assignee: 'cc-1' });
     const ok = await get('pw');
     expect(ok.status).toBe(200);
     expect(await ok.json()).toMatchObject({ paneId: 'w1:p2', text: 'screen of w1:p2\n' });
-    expect(run).toHaveBeenCalledWith('w1:p2');
+    expect(run).toHaveBeenCalledWith('session:default', 'w1:p2');
 
     registry.setHerdrAgents(new Map());
     expect(await code(await get('pw'))).toBe('AGENT_NOT_RUNNING');
@@ -69,7 +70,8 @@ describe('agent screen route', () => {
       throw new Error('agent target w1:p2 not found');
     });
     const { registry, get, close } = await setup({ agentScreen: { password: 'pw', run } });
-    registry.setHerdrAgents(new Map([['cc-1', { paneId: 'w1:p2', status: 'idle' }]]));
+    registry.setHerdrSettings({ watch: ['session:default'], send: [] });
+    registry.setHerdrAgents(new Map([['cc-1', { paneId: 'w1:p2', status: 'idle', target: 'session:default' }]]));
     registry.updateInvestigation('demo', 'inc-4127', { assignee: 'cc-1' });
     const failed = await get('pw');
     expect(failed.status).toBe(502);

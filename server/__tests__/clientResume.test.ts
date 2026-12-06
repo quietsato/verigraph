@@ -2,8 +2,8 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GraphNode } from '../../src/domain/types.ts';
-import { HUMAN_ACTOR, type HerdrAgent, type WorkspaceSnapshot } from '../../src/domain/workspace.ts';
-import { WORKSPACE_API_PATHS, WORKSPACE_SSE_EVENT } from '../../src/sse/protocol.ts';
+import { HUMAN_ACTOR, type HerdrAgent, type HerdrTarget, type WorkspaceSnapshot } from '../../src/domain/workspace.ts';
+import { HERDR_API_PATH, WORKSPACE_API_PATHS, WORKSPACE_SSE_EVENT } from '../../src/sse/protocol.ts';
 import type { AgentsListener } from '../herdrAgents.ts';
 import { createScenarioServer, type ScenarioServerOptions } from '../scenarioServer.ts';
 import { connectSse, listen, waitUntil } from './sseTestClient.ts';
@@ -96,7 +96,7 @@ describe('herdr agents behind active sessions', () => {
   it('watches herdr only while a browser follows the workspace and lists the agent of a Claude Code session', async () => {
     let report: AgentsListener = () => {};
     const watcher = { start: vi.fn(), stop: vi.fn() };
-    const { baseUrl, addSymptom, register } = await setup({
+    const { baseUrl, runtime, addSymptom, register } = await setup({
       watchHerdr: (onAgents) => {
         report = onAgents;
         return watcher;
@@ -109,7 +109,8 @@ describe('herdr agents behind active sessions', () => {
     await register({ toolUseId: 'toolu_herdr', sessionId: 'cc-herdr', cwd: '/work/repo' });
     await addSymptom({ 'claudecode/toolUseId': 'toolu_herdr' });
 
-    const agent: HerdrAgent = { paneId: 'w1:p1', status: 'idle', name: 'cart', title: 'Cart errors' };
+    runtime.registry.setHerdrSettings({ watch: ['session:default'], send: [] });
+    const agent: HerdrAgent = { target: 'session:default', paneId: 'w1:p1', status: 'idle', name: 'cart', title: 'Cart errors' };
     report(new Map([['cc-herdr', agent]]));
     const demo = () =>
       conn
@@ -143,7 +144,8 @@ describe('herdr agents behind active sessions', () => {
     await register({ toolUseId: 'toolu_poke', sessionId: 'cc-poke', cwd: '/work/repo' });
     const node = await addSymptom({ 'claudecode/toolUseId': 'toolu_poke' });
     runtime.registry.getInvestigation('demo', 'inc-4127')!.agent.withActor(HUMAN_ACTOR).requestAgent(node.id, 'How far along are you?');
-    report(new Map([['cc-poke', { paneId: 'w1:p1', status: 'idle' }]]));
+    runtime.registry.setHerdrSettings({ watch: ['session:default'], send: ['session:default'] });
+    report(new Map([['cc-poke', { target: 'session:default', paneId: 'w1:p1', status: 'idle' }]]));
 
     const url = `${baseUrl}/api/projects/demo/investigations/inc-4127/poke`;
     const poke = await fetch(url, { method: 'POST' });
@@ -153,7 +155,38 @@ describe('herdr agents behind active sessions', () => {
 
     expect((await fetch(url)).status).toBe(405);
     expect((await fetch(url, { method: 'POST', headers: { Origin: 'https://evil.example' } })).status).toBe(403);
+    // A proxy on this machine connects from loopback on behalf of other machines.
+    expect((await fetch(url, { method: 'POST', headers: { 'X-Forwarded-For': '192.0.2.10' } })).status).toBe(403);
     expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it('lists the herdr servers with the settings, and saves which to watch and send to', async () => {
+    const local: HerdrTarget = { id: 'session:default', kind: 'session', label: 'default', available: true };
+    const { baseUrl, runtime } = await setup({ herdrTargets: async () => [local], herdrPoke: {} });
+    const url = `${baseUrl}${HERDR_API_PATH}`;
+    const put = (body: unknown, headers: Record<string, string> = {}) =>
+      fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+
+    expect(await (await fetch(url)).json()).toEqual({ watch: [], send: [], targets: [local], canEdit: true });
+
+    // A machine that is gone stays listed while it is watched, so it can be turned off.
+    const saved = await put({ watch: ['session:default'], send: ['machine:m1'] });
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toEqual({
+      watch: ['session:default', 'machine:m1'],
+      send: ['machine:m1'],
+      targets: [local, { id: 'machine:m1', kind: 'machine', label: 'm1', available: false }],
+      canEdit: true,
+    });
+    expect(runtime.registry.getHerdrSettings().send).toEqual(['machine:m1']);
+
+    expect((await put({ watch: ['default'], send: [] })).status).toBe(400);
+    expect((await put({ watch: [], send: [] }, { Origin: 'https://evil.example' })).status).toBe(403);
+    // A proxy on this machine connects from loopback on behalf of other machines.
+    expect((await put({ watch: [], send: [] }, { 'X-Forwarded-For': '192.0.2.10' })).status).toBe(403);
+    expect((await put({ watch: [], send: [] }, { Via: '1.1 proxy.example.local' })).status).toBe(403);
+    expect(await (await fetch(url, { headers: { Forwarded: 'for=192.0.2.10' } })).json()).toMatchObject({ canEdit: false });
+    expect((await fetch(url, { method: 'POST' })).status).toBe(405);
   });
 
   it('has no poke route unless the server enables it', async () => {

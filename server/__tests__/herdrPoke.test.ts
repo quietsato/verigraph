@@ -24,7 +24,8 @@ async function setup(agents: Record<string, HerdrAgent['status']> = { a: 'idle',
   runtime.agent.withActor(asker('a')).requestHuman('S1', 'Can you reproduce it?');
   await tick();
   runtime.agent.withActor(asker('b')).addSymptom({ id: 'S2', title: 'Slow checkout' });
-  registry.setHerdrAgents(new Map(Object.entries(agents).map(([id, status]) => [id, { paneId: `pane-${id}`, status }])));
+  registry.setHerdrSettings({ watch: ['session:default'], send: ['session:default'] });
+  registry.setHerdrAgents(new Map(Object.entries(agents).map(([id, status]) => [id, { target: 'session:default', paneId: `pane-${id}`, status }])));
   const panes = () => registry.agentTurns('shop', 'cart').map((t) => t.agent.paneId);
   return { registry, runtime, panes };
 }
@@ -37,14 +38,14 @@ describe('agentTurns', () => {
 
     runtime.agent.withActor(HUMAN_ACTOR).respondHuman('S1', { outcome: 'respond', text: 'yes' });
     expect(panes()).toEqual(['pane-a']);
-    expect(registry.listInvestigations('shop')[0]!.turnAgents).toEqual([{ paneId: 'pane-a', status: 'idle' }]);
+    expect(registry.listInvestigations('shop')[0]!.turnAgents).toEqual([{ target: 'session:default', paneId: 'pane-a', status: 'idle', send: true }]);
 
     runtime.agent.withActor(HUMAN_ACTOR).requestAgent('S2', 'How far along are you?');
     runtime.agent.withActor(HUMAN_ACTOR).addMemo('Check the CDN too');
     expect(panes().sort()).toEqual(['pane-a', 'pane-b']);
 
     // An agent that left herdr is skipped; the fallback is the next one still there.
-    registry.setHerdrAgents(new Map([['a', { paneId: 'pane-a', status: 'idle' }]]));
+    registry.setHerdrAgents(new Map([['a', { target: 'session:default', paneId: 'pane-a', status: 'idle' }]]));
     expect(panes()).toEqual(['pane-a']);
     registry.setHerdrAgents(new Map());
     expect(panes()).toEqual([]);
@@ -81,12 +82,33 @@ describe('createHerdrPoker', () => {
 
     const result = await poker.poke('shop', 'cart');
     expect(result).toEqual({ sent: ['pane-a'], skipped: [{ paneId: 'pane-b', reason: 'working' }] });
-    expect(run).toHaveBeenCalledWith('pane-a', pokeText('shop', 'cart'));
+    expect(run).toHaveBeenCalledWith('session:default', 'pane-a', pokeText('shop', 'cart'));
     expect(pokeText('shop', 'cart')).not.toMatch(/ignore|far along/);
 
     // herdr refusing, e.g. a dialog opened meanwhile, is reported rather than thrown.
     run.mockRejectedValueOnce(new Error('agent_blocked'));
     expect((await poker.poke('shop', 'cart')).skipped).toContainEqual({ paneId: 'pane-a', reason: 'agent_blocked' });
+  });
+
+  it('sends nothing to a herdr server the user only watches, and drops agents of one no longer watched', async () => {
+    const { registry, runtime, panes } = await setup();
+    runtime.agent.withActor(HUMAN_ACTOR).respondHuman('S1', { outcome: 'respond', text: 'yes' });
+    const run = vi.fn(async () => {});
+    let now = Date.now();
+    const poker = createHerdrPoker({ registry, run, autoAfterMs: 60_000, now: () => now });
+
+    registry.setHerdrSettings({ watch: ['session:default'], send: [] });
+    expect(panes()).toEqual(['pane-a']);
+    expect(await poker.poke('shop', 'cart')).toEqual({ sent: [], skipped: [] });
+    now += 60_000;
+    await poker.auto();
+    expect(run).not.toHaveBeenCalled();
+
+    registry.setHerdrSettings({ watch: [], send: [] });
+    expect(panes()).toEqual([]);
+    // A poll that started before the change cannot bring them back.
+    registry.setHerdrAgents(new Map([['a', { target: 'session:default', paneId: 'pane-a', status: 'idle' }]]));
+    expect(panes()).toEqual([]);
   });
 
   it('tells on its own once per turn, after the delay, unless the agent has read the graph since', async () => {

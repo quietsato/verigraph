@@ -131,8 +131,8 @@ describe('WorkspaceSidebar archived investigations', () => {
         {
           ...inv('theirs', 'resolved'),
           agentTurnSince: '2026-12-01T01:00:00.000Z',
-          agents: [{ paneId: 'p1', status: 'idle' }],
-          turnAgents: [{ paneId: 'p1', status: 'idle' }],
+          agents: [{ target: 'session:default', paneId: 'p1', status: 'idle', send: true }],
+          turnAgents: [{ target: 'session:default', paneId: 'p1', status: 'idle', send: true }],
         },
       ),
     });
@@ -143,5 +143,19 @@ describe('WorkspaceSidebar archived investigations', () => {
     expect(menus(inbox)).toEqual(menus(tree));
     expect(inbox).toContain('エージェントに更新を知らせる');
     expect(inbox).toContain('エージェントに質問する');
+  });
+
+  it('offers no poke or ask for an agent on a herdr session that is only watched', () => {
+    const watched = { target: 'session:default', paneId: 'p1', status: 'idle' } as const;
+    const html = render({
+      workspaces: withInvestigations({
+        ...inv('theirs', 'active'),
+        agentTurnSince: '2026-12-01T01:00:00.000Z',
+        agents: [watched],
+        turnAgents: [watched],
+      }),
+    });
+    expect(html).not.toContain('エージェントに更新を知らせる');
+    expect(html).not.toContain('エージェントに質問する');
   });
 });
