@@ -583,12 +583,6 @@ a.ref-card:focus-visible .ref-card-external {
   background: var(--bg-recessed);
 }
 
-.cited-link-by {
-  margin-bottom: 2px;
-  font-size: 0.71875rem;
-  color: var(--text-3);
-}
-
 /* Same one-line chip as the related nodes in the node details; the hover preview shows the full title. */
 .cited-link-nodes .node-ref-tag.has-title {
   display: inline-flex;
