@@ -193,7 +193,7 @@
   white-space: nowrap;
   color: var(--text-1);
   background: transparent;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--line);
   border-radius: var(--radius-pill);
   cursor: pointer;
 }
@@ -204,7 +204,7 @@
 }
 
 .usage-pill.is-stale > :not(.usage-ago) {
-  opacity: 0.55;
+  opacity: 0.7;
 }
 
 .usage-ago {
@@ -236,6 +236,10 @@
 
 .usage-bar.is-warn > i {
   background: var(--sig-amber);
+}
+
+.usage-bar.is-full > i {
+  background: var(--sig-rose);
 }
 
 .usage-bar.is-stale > i {
@@ -278,7 +282,7 @@
 
 .usage-window-head {
   display: grid;
-  grid-template-columns: 28px 1fr 40px;
+  grid-template-columns: 28px 1fr 48px;
   gap: 8px;
   align-items: center;
 }
@@ -293,17 +297,27 @@
 
 .usage-percent {
   text-align: right;
+  white-space: nowrap;
 }
 
 .usage-line {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
   margin: 4px 0 0 36px;
   font-size: 0.75rem;
   color: var(--text-3);
 }
 
+.usage-line > svg {
+  flex: none;
+  margin-top: 0.2em;
+}
+
 .usage-line.is-warn {
   color: var(--sig-amber-text);
+}
+
+.usage-line.is-full {
+  color: var(--sig-rose-text);
 }

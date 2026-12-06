@@ -138,6 +138,7 @@
 .settings-segmented button.is-on {
   color: var(--text-0);
   background: var(--bg-active);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
 }
 
 .settings-slider-row {

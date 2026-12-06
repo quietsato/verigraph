@@ -253,6 +253,8 @@ export interface Messages {
       section: string;
       description: string;
       label: string;
+      /** On, but no session has written values yet. */
+      waiting: string;
       readOnly: string;
       saveFailed: string;
     };
@@ -837,7 +839,7 @@ const en: Messages = {
     title: 'Claude Code usage',
     fiveHour: '5h',
     sevenDay: '7d',
-    duration: (hours, minutes) => (hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`),
+    duration: (hours, minutes) => (hours >= 24 ? `${Math.floor(hours / 24)}d ${hours % 24}h` : hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`),
     remaining: (time) => `resets in ${time}`,
     resetsAt: (clock, remaining) => `Resets ${clock}${remaining ? ` · in ${remaining}` : ''}`,
     fullAt: (clock) => `At this pace, hits limit ${clock}`,
@@ -1064,6 +1066,7 @@ const en: Messages = {
       description:
         "Displays Claude Code's usage, reset times, and burn rate in the header. Turning this on creates the ~/.claude/verigraph-usage directory; turning it off removes it and its contents. Values are written by your status line script while the directory exists. See the README for setup.",
       label: 'Show in the header',
+      waiting: 'No values yet. They appear once a Claude Code session replies. If they never do, add the status line lines from the README.',
       readOnly: 'This setting can only be changed from a browser on the machine running the server.',
       saveFailed: 'Could not save the usage limits setting',
     },
@@ -1636,7 +1639,7 @@ const ja: Messages = {
     title: 'Claude Code 利用枠',
     fiveHour: '5h',
     sevenDay: '7d',
-    duration: (hours, minutes) => (hours > 0 ? `${hours} 時間 ${minutes} 分` : `${minutes} 分`),
+    duration: (hours, minutes) => (hours >= 24 ? `${Math.floor(hours / 24)} 日 ${hours % 24} 時間` : hours > 0 ? `${hours} 時間 ${minutes} 分` : `${minutes} 分`),
     remaining: (time) => `リセットまで ${time}`,
     resetsAt: (clock, remaining) => `${clock} にリセット${remaining ? ` · あと ${remaining}` : ''}`,
     fullAt: (clock) => `今のペースだと ${clock} に上限に達します`,
@@ -1849,6 +1852,7 @@ const ja: Messages = {
       description:
         'Claude Code の利用枠の使用率、リセット時刻、消費のペースをヘッダーに表示します。オンにすると ~/.claude/verigraph-usage ディレクトリを作成し、オフにすると中身ごと削除します。値はステータスラインのスクリプトから書き出されます。追記するコードは README を参照してください。',
       label: 'ヘッダーに表示',
+      waiting: 'まだ値が届いていません。Claude Code のセッションが一度応答すると、ヘッダーに表示されます。届かないときは、README のとおりステータスラインに行を足してください。',
       readOnly: 'この設定は、サーバーが動いているマシンのブラウザからだけ変えられます。',
       saveFailed: '利用枠の表示設定を保存できませんでした',
     },
