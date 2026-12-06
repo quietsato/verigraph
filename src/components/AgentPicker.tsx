@@ -14,6 +14,7 @@ import { useI18n } from '../i18n/I18nContext.tsx';
 import { PASSWORD_KEY } from './AgentScreenPanel.tsx';
 import { openMenuAt } from './CopyIdsMenu.tsx';
 import { HERDR_STATUS_ICONS } from './HerdrAgentBadge.tsx';
+import { isImeKey } from './keys.ts';
 
 /** Agents waiting for input come first: they are the ones free to take an investigation. */
 const free = (agent: LinkableAgent) => agent.status === 'idle' || agent.status === 'done';
@@ -117,6 +118,7 @@ export function AgentPicker({
   };
 
   const onKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (isImeKey(e)) return;
     if (options.length > 0 && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
       e.preventDefault();
       const step = e.key === 'ArrowDown' ? 1 : -1;

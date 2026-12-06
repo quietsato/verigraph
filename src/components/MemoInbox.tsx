@@ -4,7 +4,7 @@ import { isPendingMemo, type HypothesisGraph, type Memo } from '../domain/types.
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { MarkdownSummary } from './MarkdownSummary.tsx';
 import { NodeRefTag } from './NodeRefTag.tsx';
-import { isSubmitChord } from './ObjectiveEditor.tsx';
+import { isSubmitChord } from './keys.ts';
 
 /** Memos still waiting for an agent, newest first. */
 export function listMemos(graph: HypothesisGraph): Memo[] {

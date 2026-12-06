@@ -67,7 +67,7 @@ import { postJson, requestJson } from '../sse/http.ts';
 import { agentViewPasswordHeaders, workspacePaths } from '../sse/protocol.ts';
 import { PASSWORD_KEY } from './AgentScreenPanel.tsx';
 import { InvestigationStatusIcon } from './InvestigationStatusIcon.tsx';
-import { isSubmitChord } from './ObjectiveEditor.tsx';
+import { isImeKey, isSubmitChord } from './keys.ts';
 
 export const WORKSPACE_SIDEBAR_ID = 'workspace-sidebar';
 
@@ -1493,8 +1493,7 @@ function InlineForm({
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-    // Keys during IME composition belong to the conversion, not the form. keyCode 229 covers Safari.
-    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+    if (isImeKey(e)) return;
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();

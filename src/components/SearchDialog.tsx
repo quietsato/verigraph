@@ -10,6 +10,7 @@ import type { WorkspaceTarget } from '../sse/workspaceTarget.ts';
 import { IconButton } from './IconButton.tsx';
 import { InvestigationStatusIcon } from './InvestigationStatusIcon.tsx';
 import { KIND_META } from './presentation.ts';
+import { isImeKey } from './keys.ts';
 
 const DEBOUNCE_MS = 150;
 
@@ -137,7 +138,7 @@ function SearchPanel({ onClose, onOpen }: { onClose: () => void; onOpen: (target
   });
 
   const onKeyDown = (e: ReactKeyboardEvent) => {
-    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+    if (isImeKey(e)) return;
     const onInput = e.target instanceof HTMLInputElement;
     if (e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey && (e.code === 'KeyF' || e.code === 'KeyR')) {
       // `code`, not `key`: Option+F types `ƒ` on a Mac.

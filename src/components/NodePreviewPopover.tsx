@@ -9,6 +9,7 @@ import { MarkdownSummary } from './MarkdownSummary.tsx';
 import { useNodeRefs } from './NodeRefContext.tsx';
 import { nodeIcon, nodeKindLabel, nodeSource } from './presentation.ts';
 import { computePopoverPosition, type PopoverPosition, type PreviewPlacement } from './popoverPosition.ts';
+import { isImeKey } from './keys.ts';
 
 export type { PreviewPlacement } from './popoverPosition.ts';
 
@@ -261,7 +262,7 @@ export function usePreviewController(openDelay: number = OPEN_DELAY_MS) {
     if (!view) return;
     const onKey = (e: KeyboardEvent) => {
       // Ignore Escape that cancels an IME conversion, e.g. in the search box.
-      if (e.key === 'Escape' && !e.isComposing && e.keyCode !== 229) close();
+      if (e.key === 'Escape' && !isImeKey(e)) close();
     };
     // A scroll or resize moves the anchor; closing is simpler and less jumpy than tracking it.
     // Scrolling inside a long popover is the exception.
