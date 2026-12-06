@@ -215,6 +215,15 @@ export interface Messages {
     poke: string;
     /** Toast after a poke: how many agents were told, and why the others were not. */
     poked: (sent: number, skipped: readonly string[]) => string;
+    /** Menu item that writes a question as a memo and nudges the agent to read it. */
+    ask: string;
+    askInput: string;
+    askPlaceholder: string;
+    askSubmit: string;
+    /** Memo text: marks it as a question, so the agent answers in the memo's note rather than adding nodes. */
+    askMemo: (question: string) => string;
+    /** Toast after a question: it is saved as a memo either way; how many agents were told. */
+    asked: (sent: number, skipped: readonly string[]) => string;
   };
   stream: {
     toolbar: string;
@@ -760,6 +769,16 @@ const en: Messages = {
     poke: 'Nudge the agent',
     poked: (sent, skipped) =>
       [sent > 0 ? `Told ${sent} agent${sent > 1 ? 's' : ''} to read the graph` : 'No agent was told', ...skipped].join(' · '),
+    ask: 'Ask the agent',
+    askInput: 'Question for the agent',
+    askPlaceholder: 'e.g. How far along are you?',
+    askSubmit: 'Ask',
+    askMemo: (question) => `Question from the user (answer it in this memo's resolution note): ${question}`,
+    asked: (sent, skipped) =>
+      [
+        sent > 0 ? `Saved as a memo and told ${sent} agent${sent > 1 ? 's' : ''}` : 'Saved as a memo; no agent was told for now',
+        ...skipped,
+      ].join(' · '),
   },
   stream: {
     toolbar: 'Stream and playback',
@@ -1308,6 +1327,13 @@ const ja: Messages = {
     unnamed: '名前のないエージェント',
     poke: 'エージェントをつつく',
     poked: (sent, skipped) => [sent > 0 ? `${sent} 件のエージェントに知らせました` : 'どのエージェントにも知らせていません', ...skipped].join(' · '),
+    ask: 'エージェントに質問する',
+    askInput: 'エージェントへの質問',
+    askPlaceholder: '例: いまどこまで進んでいますか',
+    askSubmit: '質問する',
+    askMemo: (question) => `ユーザーからの質問です。答えはこのメモを片付けるときの note に書いてください: ${question}`,
+    asked: (sent, skipped) =>
+      [sent > 0 ? `質問をメモに残し、${sent} 件のエージェントに知らせました` : '質問をメモに残しました。いまはどのエージェントにも知らせていません', ...skipped].join(' · '),
   },
   stream: {
     toolbar: 'ストリームと再生操作',

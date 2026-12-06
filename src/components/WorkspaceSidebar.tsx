@@ -18,6 +18,7 @@ import {
   CircleCheck,
   Ellipsis,
   Hourglass,
+  MessageCircleQuestion,
   Pencil,
   Pin,
   PinOff,
@@ -776,6 +777,7 @@ function InvestigationNode({
 }) {
   const { t, locale } = useI18n();
   const [renaming, setRenaming] = useState(false);
+  const [asking, setAsking] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
   const sessions = investigation.activeSessions.length;
@@ -789,12 +791,27 @@ function InvestigationNode({
   const archiveLabel = archived ? t.workspace.unarchive : t.workspace.archive;
   // herdr reports an idle agent whose turn it is: the server can tell it to read the graph.
   const pokeable = investigation.turnAgents?.some(canPoke) ?? false;
+  const skippedReasons = (r: PokeResult) => r.skipped.map((s) => t.herdr.status[s.reason as HerdrAgentStatus] ?? s.reason);
+  const showError = (error: unknown) => showToast(error instanceof Error ? error.message : String(error));
+  const pokePath = workspacePaths.poke(investigation.projectId, investigation.id);
   const poke = () => {
-    postJson<PokeResult>(workspacePaths.poke(investigation.projectId, investigation.id))
-      .then((r) =>
-        showToast(t.herdr.poked(r.sent.length, r.skipped.map((s) => t.herdr.status[s.reason as HerdrAgentStatus] ?? s.reason))),
-      )
-      .catch((error: unknown) => showToast(error instanceof Error ? error.message : String(error)));
+    postJson<PokeResult>(pokePath)
+      .then((r) => showToast(t.herdr.poked(r.sent.length, skippedReasons(r))))
+      .catch(showError);
+  };
+  /** The question goes into Verigraph as a memo; herdr only carries the fixed nudge to read it. */
+  const ask = async (question: string): Promise<boolean> => {
+    try {
+      await postJson(workspacePaths.graph(investigation.projectId, investigation.id, '/memos'), { text: t.herdr.askMemo(question) });
+    } catch (error) {
+      showError(error);
+      return false;
+    }
+    setAsking(false);
+    postJson<PokeResult>(pokePath)
+      .then((r) => showToast(t.herdr.asked(r.sent.length, skippedReasons(r))))
+      .catch(showError);
+    return true;
   };
   const updatedRelative = formatRelativeTime(investigation.updatedAt, locale);
   const updatedWhileArchived =
@@ -828,6 +845,21 @@ function InvestigationNode({
             setRenaming(false);
             return true;
           }}
+        />
+      </li>
+    );
+  }
+
+  if (asking) {
+    return (
+      <li className={`ws-tree-inv is-renaming ${current ? 'is-current' : ''}`}>
+        <InlineForm
+          label={t.herdr.askInput}
+          placeholder={t.herdr.askPlaceholder}
+          submitLabel={t.herdr.askSubmit}
+          maxLength={2000}
+          onCancel={() => setAsking(false)}
+          onSubmit={ask}
         />
       </li>
     );
@@ -914,6 +946,12 @@ function InvestigationNode({
             {t.herdr.poke}
           </button>
         )}
+        {(investigation.agents?.length ?? 0) > 0 && (
+          <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(() => setAsking(true))}>
+            <MessageCircleQuestion className="icon-xs" aria-hidden />
+            {t.herdr.ask}
+          </button>
+        )}
         <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(() => setRenaming(true))}>
           <Pencil className="icon-xs" aria-hidden />
           {t.rename.investigation}
@@ -965,11 +1003,15 @@ function InvestigationNode({
 function InlineForm({
   label,
   placeholder,
+  submitLabel,
+  maxLength = 120,
   onSubmit,
   onCancel,
 }: {
   label: string;
   placeholder: string;
+  submitLabel?: string;
+  maxLength?: number;
   onSubmit: (value: string) => Promise<boolean>;
   onCancel: () => void;
 }) {
@@ -1004,7 +1046,7 @@ function InlineForm({
         value={value}
         placeholder={placeholder}
         aria-label={label}
-        maxLength={120}
+        maxLength={maxLength}
         spellCheck={false}
         autoComplete="off"
         disabled={pending}
@@ -1012,7 +1054,7 @@ function InlineForm({
         onKeyDown={onKeyDown}
       />
       <button type="submit" className="btn btn-primary ws-create-submit" disabled={!value.trim() || pending}>
-        {t.workspace.create}
+        {submitLabel ?? t.workspace.create}
       </button>
       <button type="button" className="ws-icon-btn" aria-label={t.workspace.cancel} title={t.workspace.cancel} onClick={onCancel}>
         <X className="icon-xs" />
