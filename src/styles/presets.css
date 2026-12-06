@@ -790,3 +790,29 @@
 .panel-tab-dot.is-suggestion {
   background: var(--sig-violet);
 }
+
+.presets-extract {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 2px 8px;
+}
+
+.presets-extract-status {
+  min-width: 0;
+  font-size: 0.75rem;
+  color: var(--text-3);
+}
+
+.presets-extract-status.is-error {
+  color: var(--sig-rose-text);
+}
+
+.presets-extract-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}

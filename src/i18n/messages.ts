@@ -497,6 +497,13 @@ export interface Messages {
     suggestedIn: (investigationId: string) => string;
     adoptFailed: string;
     rejectFailed: string;
+    extractNow: string;
+    extracting: string;
+    extractHint: string;
+    extractNever: string;
+    extractSummary: (when: string, read: number, suggested: number) => string;
+    extractError: (when: string, message: string) => string;
+    extractFailed: string;
   };
   memo: {
     sectionTitle: string;
@@ -1087,6 +1094,13 @@ const en: Messages = {
     suggestedIn: (investigationId) => `From ${investigationId}`,
     adoptFailed: 'Failed to adopt. Please try again.',
     rejectFailed: 'Failed to reject. Please try again.',
+    extractNow: 'Find suggestions',
+    extracting: 'Searching…',
+    extractHint: 'Claude reads what you wrote in this project’s investigations and suggests presets. It also runs once a day, and only when there is something new.',
+    extractNever: 'Not checked yet',
+    extractSummary: (when, read, suggested) => `Checked ${when} · ${read} read · ${suggested} suggested`,
+    extractError: (when, message) => `Check failed (${when}): ${message}`,
+    extractFailed: 'Failed to find suggestions. Please try again.',
   },
   memo: {
     sectionTitle: 'Memos',
@@ -1658,6 +1672,13 @@ const ja: Messages = {
     suggestedIn: (investigationId) => `調査: ${investigationId}`,
     adoptFailed: '採用に失敗しました。もう一度お試しください。',
     rejectFailed: '却下に失敗しました。もう一度お試しください。',
+    extractNow: '候補を探す',
+    extracting: '探しています…',
+    extractHint: 'このプロジェクトの調査であなたが書いたものを Claude が読み、プリセットの候補を出します。1 日 1 回、新しい書き込みがあるときだけ自動でも動きます。',
+    extractNever: 'まだ探していません',
+    extractSummary: (when, read, suggested) => `${read} 件を読み、${suggested} 件を提案 (${when})`,
+    extractError: (when, message) => `前回失敗 (${when}): ${message}`,
+    extractFailed: '候補を探せませんでした。もう一度お試しください。',
   },
   memo: {
     sectionTitle: 'メモ',

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { AlertCircle, Bot, Check, ChevronRight, Clock, Pencil, Plus, ScrollText, Sparkles, Trash2, X } from 'lucide-react';
-import type { Preset, PresetInput, PresetSuggestion } from '../domain/presets.ts';
+import { AlertCircle, Bot, Check, ChevronRight, Clock, Pencil, Plus, ScrollText, Search, Sparkles, Trash2, X } from 'lucide-react';
+import type { Preset, PresetExtraction, PresetInput, PresetSuggestion } from '../domain/presets.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
+import { formatRelativeTime } from '../i18n/relativeTime.ts';
 import type { PresetsState } from '../sse/usePresets.ts';
 import { isSubmitChord } from './ObjectiveEditor.tsx';
 
@@ -285,6 +286,14 @@ export function PresetsPanel({
 
       <div className={`presets-tree ${split ? '' : 'is-flat'}`}>
         {draft?.mode === 'add' && <div className="presets-create">{formFor(draft)}</div>}
+        {state.extractions && currentProject && (
+          <ExtractBar
+            last={state.extractions[currentProject.id]}
+            onExtract={async () => {
+              if (!(await state.extract(currentProject.id))) setBanner(p.extractFailed);
+            }}
+          />
+        )}
         {suggestionSection}
         {empty ? (
           <div className="presets-empty">
@@ -486,6 +495,32 @@ function PresetRow({
         </div>
       )}
     </li>
+  );
+}
+
+/** When Claude last looked for suggestions in the open project, and a button to look now. */
+function ExtractBar({ last, onExtract }: { last: PresetExtraction | undefined; onExtract: () => Promise<void> }) {
+  const { t, locale } = useI18n();
+  const p = t.presets;
+  const [busy, setBusy] = useState(false);
+  const when = last && formatRelativeTime(last.ranAt, locale);
+  const status = !last ? p.extractNever : last.error ? p.extractError(when!, last.error) : p.extractSummary(when!, last.read, last.suggested);
+  return (
+    <div className="presets-extract" title={p.extractHint}>
+      <span className={`presets-extract-status ${last?.error ? 'is-error' : ''}`}>{status}</span>
+      <button
+        type="button"
+        className="btn presets-extract-btn"
+        disabled={busy}
+        onClick={() => {
+          setBusy(true);
+          void onExtract().finally(() => setBusy(false));
+        }}
+      >
+        <Search size={12} aria-hidden />
+        {busy ? p.extracting : p.extractNow}
+      </button>
+    </div>
   );
 }
 

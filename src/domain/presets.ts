@@ -83,6 +83,17 @@ export interface PresetSuggestionInput {
   nodeIds?: string[];
 }
 
+/** The last time presets were extracted from a project's investigations by the server. */
+export interface PresetExtraction {
+  ranAt: Timestamp;
+  /** How many things the user wrote were read. */
+  read: number;
+  suggested: number;
+  error?: string;
+  /** When the newest input read was written; the next run reads only later ones. */
+  until?: Timestamp;
+}
+
 /** Compares instructions loosely, so case and spacing alone never make a new suggestion. */
 export const sameInstruction = (a: string, b: string): boolean =>
   a.replace(/\s+/g, ' ').trim().toLowerCase() === b.replace(/\s+/g, ' ').trim().toLowerCase();

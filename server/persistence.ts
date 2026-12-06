@@ -9,7 +9,7 @@ import {
   type InvestigationMeta,
   type ProjectMeta,
 } from '../src/domain/workspace.ts';
-import type { Preset, PresetSuggestion } from '../src/domain/presets.ts';
+import type { Preset, PresetExtraction, PresetSuggestion } from '../src/domain/presets.ts';
 import { upgradePersistedState } from './migrations/index.ts';
 import { z } from 'zod';
 
@@ -52,6 +52,8 @@ export interface PersistedPresets {
   suggestions?: PresetSuggestion[];
   /** Highest `S<n>` ever handed out. */
   lastSuggestionNumber?: number;
+  /** Per project: the server's last extraction run. */
+  extractions?: Record<string, PresetExtraction>;
 }
 
 export interface WorkspacePersistence {
@@ -142,6 +144,12 @@ const PersistedStateSchema = z.object({
       lastNumber: count,
       suggestions: z.array(PresetSuggestionSchema).optional(),
       lastSuggestionNumber: count.optional(),
+      extractions: z
+        .record(
+          z.string(),
+          z.object({ ranAt: z.string(), read: count, suggested: count, error: z.string().optional(), until: z.string().optional() }),
+        )
+        .optional(),
     })
     .optional(),
 });
