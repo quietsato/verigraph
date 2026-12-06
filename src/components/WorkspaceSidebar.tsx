@@ -234,7 +234,6 @@ export function WorkspaceSidebar({
       expanded={!collapsed.has(p.id)}
       isCurrentProject={p.id === project?.id}
       currentInvestigationId={p.id === project?.id ? (investigation?.id ?? null) : null}
-      deletable={projects.length > 1}
       adding={addingTo === p.id}
       actions={actions}
       linkableAgents={snapshot?.linkableAgents}
@@ -426,7 +425,6 @@ interface ProjectNodeProps {
   expanded: boolean;
   isCurrentProject: boolean;
   currentInvestigationId: string | null;
-  deletable: boolean;
   adding: boolean;
   actions: WorkspacesResult['actions'];
   linkableAgents: readonly LinkableAgent[] | undefined;
@@ -689,7 +687,6 @@ function ProjectNode({
   expanded,
   isCurrentProject,
   currentInvestigationId,
-  deletable,
   adding,
   actions,
   linkableAgents,
@@ -829,12 +826,8 @@ function ProjectNode({
             menuRef={menuRef}
             menuId={menuId}
             project={project}
-            deletable={deletable}
             onStartRename={() => setRenaming(true)}
             onArchive={(archived) => void actions.updateProject(project.id, { archived })}
-            onDelete={() => {
-              if (window.confirm(t.workspace.confirmDeleteProject(project.name))) void actions.deleteProject(project.id);
-            }}
           />
         </div>
       )}
@@ -1275,25 +1268,19 @@ function useAgentSend(investigation: InvestigationSummary) {
   return { form, startAsk: () => void send(null), poke: () => void send(undefined) };
 }
 
-/** Right-click and ⋯ menu of an investigation, shared by the tree rows and the waiting lists above them. */
-/** Archiving is the only way out of the list; a project is deleted for good only once it is archived. */
+/** Projects are only archived, never deleted, so no click loses an investigation. */
 function ProjectMenu({
   menuRef,
   menuId,
   project,
-  deletable,
   onStartRename,
   onArchive,
-  onDelete,
 }: {
   menuRef: RefObject<HTMLDivElement | null>;
   menuId: string;
   project: ProjectSummary;
-  /** False for the last project, which the server keeps. */
-  deletable: boolean;
   onStartRename: () => void;
   onArchive: (archived: boolean) => void;
-  onDelete: () => void;
 }) {
   const { t } = useI18n();
   const archived = project.archived === true;
@@ -1311,25 +1298,11 @@ function ProjectMenu({
         {archived ? <ArchiveRestore className="icon-xs" aria-hidden /> : <Archive className="icon-xs" aria-hidden />}
         {archived ? t.workspace.unarchive : t.workspace.archive}
       </button>
-      {archived && deletable && (
-        <>
-          <hr className="ws-inv-menu-sep" />
-          <button
-            type="button"
-            role="menuitem"
-            className="ws-inv-menu-item is-danger"
-            aria-label={t.workspace.deleteProject(project.name)}
-            onClick={runAndClose(onDelete)}
-          >
-            <Trash2 className="icon-xs" aria-hidden />
-            {t.workspace.deleteProjectPermanently}
-          </button>
-        </>
-      )}
     </div>
   );
 }
 
+/** Right-click and ⋯ menu of an investigation, shared by the tree rows and the waiting lists above them. */
 function InvestigationMenu({
   menuRef,
   menuId,

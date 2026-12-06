@@ -205,12 +205,11 @@ describe('WorkspaceSidebar archived projects', () => {
     expect(html.indexOf('kept')).toBeLessThan(html.indexOf('アーカイブ済みのプロジェクト'));
   });
 
-  it('offers permanent deletion only from an archived project’s menu', () => {
+  it('offers archiving but never deletion from a project’s menu', () => {
     expect(html).not.toContain('ws-tree-delete');
     expect(projectMenus).toHaveLength(2);
     expect(projectMenus[0]).toContain('アーカイブ');
-    expect(projectMenus[0]).not.toContain('完全に削除');
     expect(projectMenus[1]).toContain('アーカイブを解除');
-    expect(projectMenus[1]).toContain('完全に削除');
+    for (const menu of projectMenus) expect(menu).not.toContain('削除');
   });
 });

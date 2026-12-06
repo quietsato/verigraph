@@ -99,15 +99,12 @@ export interface Messages {
     investigationTitlePlaceholder: string;
     create: string;
     cancel: string;
-    deleteProject: (name: string) => string;
-    deleteProjectPermanently: string;
     deleteInvestigation: (title: string) => string;
     deleteInvestigationShort: string;
     moreActions: (title: string) => string;
     pinnedSection: string;
     pinInvestigation: string;
     unpinInvestigation: string;
-    confirmDeleteProject: (name: string) => string;
     confirmDeleteInvestigation: (title: string) => string;
     investigationCount: (n: number) => string;
     nodeCount: (n: number) => string;
@@ -862,15 +859,12 @@ const en: Messages = {
     investigationTitlePlaceholder: 'Investigation title',
     create: 'Create',
     cancel: 'Cancel',
-    deleteProject: (name) => `Delete project “${name}”`,
-    deleteProjectPermanently: 'Delete permanently',
     deleteInvestigation: (title) => `Delete investigation “${title}”`,
     deleteInvestigationShort: 'Delete',
     moreActions: (title) => `Actions for “${title}”`,
     pinnedSection: 'Pinned',
     pinInvestigation: 'Pin',
     unpinInvestigation: 'Unpin',
-    confirmDeleteProject: (name) => `Permanently delete project “${name}” and all of its investigations? This cannot be undone.`,
     confirmDeleteInvestigation: (title) => `Delete investigation “${title}” and its graph?`,
     investigationCount: (n) => `${n}`,
     nodeCount: (n) => `${n} nodes`,
@@ -1598,15 +1592,12 @@ const ja: Messages = {
     investigationTitlePlaceholder: '調査タイトル',
     create: '作成',
     cancel: 'キャンセル',
-    deleteProject: (name) => `プロジェクト「${name}」を削除`,
-    deleteProjectPermanently: '完全に削除',
     deleteInvestigation: (title) => `調査「${title}」を削除`,
     deleteInvestigationShort: '削除',
     moreActions: (title) => `「${title}」の操作`,
     pinnedSection: 'ピン留め',
     pinInvestigation: 'ピン留め',
     unpinInvestigation: 'ピン留めを外す',
-    confirmDeleteProject: (name) => `プロジェクト「${name}」と含まれるすべての調査を完全に削除しますか？この操作は元に戻せません。`,
     confirmDeleteInvestigation: (title) => `調査「${title}」とそのグラフを削除しますか？`,
     investigationCount: (n) => `${n}`,
     nodeCount: (n) => `${n} ノード`,

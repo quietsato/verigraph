@@ -365,27 +365,6 @@ export class WorkspaceRegistry {
     return next;
   }
 
-  /**
-   * Deletes a project and every investigation in it, disposing their
-   * brokers (which ends their SSE streams). Only an archived project can be
-   * deleted, and never the last remaining one. Deleting the default project is allowed;
-   * `getDefaultInvestigation()` then falls back to another investigation.
-   */
-  deleteProject(projectId: string): void {
-    const project = this.#requireProject(projectId);
-    if (!project.archived) {
-      throw new WorkspaceError('CONFLICT', `Cannot delete ${projectId}: archive it first`);
-    }
-    if (this.#projects.size === 1) {
-      throw new WorkspaceError('CONFLICT', `Cannot delete ${projectId}: it is the last remaining project`);
-    }
-    for (const entry of this.#investigations.get(projectId)?.values() ?? []) this.#disposeEntry(entry);
-    this.#eventLog.remove(projectId);
-    this.#investigations.delete(projectId);
-    this.#projects.delete(projectId);
-    this.#changed();
-  }
-
   // ── Investigations ─────────────────────────────────────────────────────
 
   listInvestigations(projectId: string): InvestigationSummary[] {
@@ -437,7 +416,6 @@ export class WorkspaceRegistry {
       if (!input.createProjectIfMissing) throw new WorkspaceError('NOT_FOUND', `Project ${projectId} does not exist`);
       this.createProject({ id: requireId(projectId, 'project id'), name: input.projectName?.trim() || projectId });
     }
-    this.#unarchiveProject(projectId);
     const siblings = this.#investigations.get(projectId)!;
     let id: string;
     if (input.id !== undefined) {
@@ -1181,8 +1159,6 @@ export class WorkspaceRegistry {
         ...(runtime.meta.status === 'archived' ? { updatedWhileArchivedAt: now } : {}),
         updatedAt: now,
       };
-      // New work must not stay in a project that is one step away from deletion.
-      this.#unarchiveProject(runtime.meta.projectId);
       this.#changed();
     });
     return { runtime, unsubscribe };
@@ -1354,13 +1330,6 @@ export class WorkspaceRegistry {
     const entry = this.#investigations.get(projectId)?.get(investigationId);
     if (!entry) throw new WorkspaceError('NOT_FOUND', `Investigation ${projectId}/${investigationId} does not exist`);
     return entry;
-  }
-
-  #unarchiveProject(projectId: string): void {
-    const project = this.#projects.get(projectId);
-    if (!project?.archived) return;
-    const { archived: _was, ...rest } = project;
-    this.#projects.set(projectId, { ...rest, updatedAt: this.#now() });
   }
 
   #touchProject(projectId: string): void {

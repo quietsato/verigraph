@@ -583,10 +583,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
             const project = registry.updateProject(projectId, body as { name?: string; description?: string; archived?: boolean });
             return sendJson(res, 200, { project });
           }
-          if (method !== 'DELETE') return methodNotAllowed(res, req, ['GET', 'PATCH', 'DELETE']);
-          registry.deleteProject(projectId);
-          pruneTimers();
-          return sendJson(res, 200, { projectId });
+          return methodNotAllowed(res, req, ['GET', 'PATCH']);
         }
         case 'investigations': {
           if (method === 'GET') {
