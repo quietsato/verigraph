@@ -24,14 +24,14 @@ export function ReferenceList({ references }: { references: readonly NodeReferen
   );
 }
 
-function ReferenceCard({ reference }: { reference: NodeReference }) {
+export function ReferenceCard({ reference, favicon = true }: { reference: NodeReference; favicon?: boolean }) {
   const { t } = useI18n();
   // The domain validator only admits http(s); re-check so a malformed
   // payload can never become a live `javascript:` link.
   const safeUrl = parseHttpUrl(reference.url)?.href;
   const body = (
     <>
-      <Favicon src={resolveFaviconUrl(reference)} />
+      <Favicon src={favicon ? resolveFaviconUrl(reference) : null} />
       <span className="ref-card-body">
         <span className="ref-card-title">{reference.title}</span>
         <span className="ref-card-url">{describeReferenceUrl(reference.url)}</span>
