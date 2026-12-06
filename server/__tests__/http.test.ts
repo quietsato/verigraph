@@ -55,19 +55,18 @@ describe('allowedHostNames', () => {
 describe('isLoopbackRequest', () => {
   const from = (remoteAddress: string, headers: Record<string, string>) => ({ headers, socket: { remoteAddress } }) as unknown as IncomingMessage;
 
-  it('accepts a loopback socket addressed to a loopback name', () => {
-    for (const host of ['127.0.0.1:5174', 'localhost:5174', '[::1]:5174', 'verigraph.localhost']) {
+  it('accepts a loopback socket under any name', () => {
+    for (const host of ['127.0.0.1:5174', 'localhost:5174', '[::1]:5174', 'example.local:5174']) {
       expect(isLoopbackRequest(from('127.0.0.1', { host })), host).toBe(true);
     }
     expect(isLoopbackRequest(from('::ffff:127.0.0.1', { host: 'localhost' }))).toBe(true);
+    expect(isLoopbackRequest(from('::1', { host: 'localhost' }))).toBe(true);
   });
 
-  it('rejects other machines and proxies on this one', () => {
+  it('rejects other machines and proxies that name them', () => {
     expect(isLoopbackRequest(from('192.0.2.10', { host: 'localhost' }))).toBe(false);
-    // A proxy that adds no headers still passes on the address other machines opened.
-    expect(isLoopbackRequest(from('127.0.0.1', { host: '192.0.2.5:5173' }))).toBe(false);
-    expect(isLoopbackRequest(from('127.0.0.1', { host: 'example.local:5173' }))).toBe(false);
     expect(isLoopbackRequest(from('127.0.0.1', { host: 'localhost', 'x-forwarded-for': '192.0.2.10' }))).toBe(false);
-    expect(isLoopbackRequest(from('127.0.0.1', {}))).toBe(false);
+    expect(isLoopbackRequest(from('127.0.0.1', { host: 'localhost', forwarded: 'for=192.0.2.10' }))).toBe(false);
+    expect(isLoopbackRequest(from('127.0.0.1', { host: 'localhost', via: '1.1 proxy' }))).toBe(false);
   });
 });

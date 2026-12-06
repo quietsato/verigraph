@@ -3,7 +3,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
-import type { ProxyOptions } from 'vite';
 
 // The dev server only serves the UI and forwards the API to the running Verigraph server
 // (`npm start` or `npm run dev:server`). Nothing under server/ is imported here, so editing
@@ -17,19 +16,6 @@ function serverUrl(): string | undefined {
   }
 }
 
-// The proxy reaches the server from loopback, so it names a client on another machine, which the
-// server then does not take for this one. Vite's xfwd would mark local clients too.
-function proxyTo(target: string): ProxyOptions {
-  return {
-    target,
-    configure: (proxy) =>
-      proxy.on('proxyReq', (proxyReq, req) => {
-        const address = req.socket.remoteAddress?.replace(/^::ffff:/, '') ?? '';
-        if (address !== '::1' && !address.startsWith('127.')) proxyReq.setHeader('X-Forwarded-For', address);
-      }),
-  };
-}
-
 export default defineConfig(({ command }) => {
   const devServer = command === 'serve' && !process.env.VITEST;
   const target = devServer ? serverUrl() : undefined;
@@ -38,7 +24,7 @@ export default defineConfig(({ command }) => {
   }
   return {
     plugins: [react()],
-    server: target ? { proxy: { '/api': proxyTo(target), '/mcp': proxyTo(target) } } : {},
+    server: target ? { proxy: { '/api': target, '/mcp': target } } : {},
     build: {
       // The lazily loaded elkjs chunk is ~1.4 MB on its own; the app chunk stays small.
       chunkSizeWarningLimit: 1600,

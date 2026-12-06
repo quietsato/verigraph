@@ -109,20 +109,14 @@ export function isLocalHostname(hostname: string): boolean {
 }
 
 /**
- * Whether the request came from this machine: from a loopback socket, addressed to a loopback name.
- * A proxy on this machine, such as `tailscale serve`, connects from loopback on behalf of other
- * machines, so a request carrying proxy headers, or one sent to the address other machines use, does not count.
+ * Whether the request came from this machine: from a loopback socket, with no proxy headers. A proxy
+ * on this machine, such as `tailscale serve`, connects from loopback on behalf of other machines and
+ * names them in these headers. One that adds none, such as Vite's dev server, still passes.
  */
 export function isLoopbackRequest(req: IncomingMessage): boolean {
   if (req.headers['x-forwarded-for'] || req.headers.forwarded || req.headers.via) return false;
-  let hostname: string;
-  try {
-    hostname = new URL(`http://${req.headers.host ?? ''}`).hostname;
-  } catch {
-    return false;
-  }
   const address = req.socket.remoteAddress?.replace(/^::ffff:/, '') ?? '';
-  return isLocalHostname(hostname) && (address === '::1' || address.startsWith('127.'));
+  return address === '::1' || address.startsWith('127.');
 }
 
 /**
