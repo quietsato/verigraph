@@ -367,6 +367,22 @@ describe('WorkspaceRegistry', () => {
     );
   });
 
+  it('restores an archived project, and any new work in it restores it too', () => {
+    const registry = createRegistry();
+    const inv = registry.createInvestigation('team', { title: 'Flaky deploys', createProjectIfMissing: true });
+    registry.updateProject('team', { archived: true });
+    expect(registry.updateProject('team', { archived: false })).not.toHaveProperty('archived');
+
+    registry.updateProject('team', { archived: true });
+    inv.agent.addSymptom({ title: 'Deploy hangs' });
+    expect(registry.getProject('team')).not.toHaveProperty('archived');
+
+    registry.updateProject('team', { archived: true });
+    registry.createInvestigation('team', { title: 'Another' });
+    expect(registry.getProject('team')).not.toHaveProperty('archived');
+    expect(() => registry.updateProject('team', { archived: 'yes' as never })).toThrow(WorkspaceError);
+  });
+
   it('updates and deletes investigations and projects, guarding the edge cases', () => {
     const registry = createRegistry();
     const inv = registry.createInvestigation('team', { title: 'Flaky deploys', createProjectIfMissing: true, projectName: 'Team' });
@@ -386,11 +402,15 @@ describe('WorkspaceRegistry', () => {
 
     // Deleting the default project falls back to another investigation.
     const other = registry.createInvestigation('team', { title: 'Other' });
+    // Only an archived project can be deleted.
+    expect(() => registry.deleteProject(DEFAULT_PROJECT_ID)).toThrow(expect.objectContaining({ code: 'CONFLICT' }));
+    expect(registry.updateProject(DEFAULT_PROJECT_ID, { archived: true }).archived).toBe(true);
     registry.deleteProject(DEFAULT_PROJECT_ID);
     expect(registry.getDefaultInvestigation()).toBe(other);
     expect(registry.listProjects().defaultTarget).toEqual({ projectId: 'team', investigationId: other.meta.id });
 
     // The last project cannot be deleted.
+    registry.updateProject('team', { archived: true });
     expect(() => registry.deleteProject('team')).toThrow(expect.objectContaining({ code: 'CONFLICT' }));
 
     // With no investigation left anywhere, the demo is seeded again.

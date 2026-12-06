@@ -225,7 +225,27 @@ export function WorkspaceSidebar({
     () => (groupByProject ? [] : flattenInvestigations(rawProjects, sortOrder, locale)),
     [groupByProject, rawProjects, sortOrder, locale],
   );
-  const [flatLive, flatArchived] = splitArchived(flatInvestigations, (e) => e.investigation);
+  const [flatLive, flatArchived] = splitArchived(flatInvestigations, (e) => e.investigation.status === 'archived' || e.project.archived === true);
+  const [liveProjects, archivedProjects] = splitArchived(projects, (p) => p.archived === true);
+  const renderProject = (p: ProjectSummary) => (
+    <ProjectNode
+      key={p.id}
+      project={p}
+      expanded={!collapsed.has(p.id)}
+      isCurrentProject={p.id === project?.id}
+      currentInvestigationId={p.id === project?.id ? (investigation?.id ?? null) : null}
+      deletable={projects.length > 1}
+      adding={addingTo === p.id}
+      actions={actions}
+      linkableAgents={snapshot?.linkableAgents}
+      pinnedKeys={pinnedKeys}
+      onTogglePinned={togglePinned}
+      onToggle={() => toggleProject(p.id)}
+      onStartAdding={() => startInvestigation(p.id)}
+      onStopAdding={() => setAddingTo(null)}
+      onNavigate={afterNavigate}
+    />
+  );
   const renderFlat = ({ project: p, investigation: inv }: (typeof flatInvestigations)[number]) => (
     <InvestigationNode
       key={`${p.id}/${inv.id}`}
@@ -366,27 +386,17 @@ export function WorkspaceSidebar({
           {!snapshot ? (
             <p className="ws-empty">{state === 'error' ? t.workspace.unavailable : t.workspace.loading}</p>
           ) : groupByProject ? (
-            <ul className="ws-tree-projects">
-              {projects.map((p) => (
-                <ProjectNode
-                  key={p.id}
-                  project={p}
-                  expanded={!collapsed.has(p.id)}
-                  isCurrentProject={p.id === project?.id}
-                  currentInvestigationId={p.id === project?.id ? (investigation?.id ?? null) : null}
-                  deletable={projects.length > 1}
-                  adding={addingTo === p.id}
-                  actions={actions}
-                  linkableAgents={snapshot.linkableAgents}
-                  pinnedKeys={pinnedKeys}
-                  onTogglePinned={togglePinned}
-                  onToggle={() => toggleProject(p.id)}
-                  onStartAdding={() => startInvestigation(p.id)}
-                  onStopAdding={() => setAddingTo(null)}
-                  onNavigate={afterNavigate}
-                />
-              ))}
-            </ul>
+            <>
+              <ul className="ws-tree-projects">{liveProjects.map(renderProject)}</ul>
+              <ArchivedSection
+                count={archivedProjects.length}
+                updated={0}
+                open={archivedProjects.some((p) => p.id === project?.id)}
+                projects
+              >
+                {archivedProjects.map(renderProject)}
+              </ArchivedSection>
+            </>
           ) : flatInvestigations.length === 0 ? (
             <p className="ws-empty">{t.workspace.noInvestigations}</p>
           ) : (
@@ -428,11 +438,11 @@ interface ProjectNodeProps {
   onNavigate: () => void;
 }
 
-/** Archived investigations leave the list for a collapsed section at its end. */
-function splitArchived<T>(items: readonly T[], investigationOf: (item: T) => InvestigationSummary) {
+/** Archived items leave the list for a collapsed section at its end. */
+function splitArchived<T>(items: readonly T[], isArchived: (item: T) => boolean) {
   const live: T[] = [];
   const archived: T[] = [];
-  for (const item of items) (investigationOf(item).status === 'archived' ? archived : live).push(item);
+  for (const item of items) (isArchived(item) ? archived : live).push(item);
   return [live, archived] as const;
 }
 
@@ -441,9 +451,12 @@ function ArchivedSection({
   updated,
   open,
   flat = false,
+  projects = false,
   children,
 }: {
   count: number;
+  /** Holds project rows instead of investigation rows. */
+  projects?: boolean;
   /** Archived investigations written to since they were archived. */
   updated: number;
   open: boolean;
@@ -456,7 +469,7 @@ function ArchivedSection({
     <details className="ws-archived" open={open || undefined}>
       <summary className="ws-archived-summary">
         <ChevronRight className="ws-tree-chevron icon-xs" aria-hidden />
-        {t.workspace.archivedInvestigations(count)}
+        {projects ? t.workspace.archivedProjects(count) : t.workspace.archivedInvestigations(count)}
         {updated > 0 && (
           <span className="ws-archived-updated" title={t.workspace.archivedUpdatedCount(updated)}>
             <RefreshCw className="icon-xs" strokeWidth={2.5} aria-hidden />
@@ -465,7 +478,7 @@ function ArchivedSection({
           </span>
         )}
       </summary>
-      <ul className={`ws-tree-investigations${flat ? ' ws-tree-flat' : ''}`}>{children}</ul>
+      <ul className={projects ? 'ws-tree-projects' : `ws-tree-investigations${flat ? ' ws-tree-flat' : ''}`}>{children}</ul>
     </details>
   );
 }
@@ -690,11 +703,13 @@ function ProjectNode({
   const { t, content, locale } = useI18n();
   const [renaming, setRenaming] = useState(false);
   const listId = `ws-tree-project-${project.id}`;
+  const menuRef = useRef<HTMLDivElement>(null);
+  const menuId = `ws-project-menu-${project.id}`;
   const updatedRelative = formatRelativeTime(projectDagUpdatedAt(project), locale);
   const now = useMinuteClock();
   const oldestWaits = projectOldestWaits(project, now);
   const awaitingHumanCount = projectAwaitingHumanCount(project);
-  const [live, archived] = splitArchived(project.investigations, (inv) => inv);
+  const [live, archived] = splitArchived(project.investigations, (inv) => inv.status === 'archived');
   const renderInvestigation = (inv: InvestigationSummary) => (
     <InvestigationNode
       key={inv.id}
@@ -737,7 +752,13 @@ function ProjectNode({
           />
         </div>
       ) : (
-        <div className="ws-tree-project-row">
+        <div
+          className="ws-tree-project-row"
+          onContextMenu={(e) => {
+            e.preventDefault();
+            if (menuRef.current) openMenuAt(menuRef.current, e.clientX, e.clientY);
+          }}
+        >
           <button
             type="button"
             className="ws-tree-project-btn"
@@ -777,29 +798,44 @@ function ProjectNode({
           >
             <Pencil className="icon-xs" />
           </button>
-          <button
-            type="button"
-            className={`ws-icon-btn ws-tree-add ${adding ? 'is-active' : ''}`}
-            aria-label={t.workspace.newInvestigationIn(project.name)}
-            title={t.workspace.newInvestigationIn(project.name)}
-            aria-pressed={adding}
-            onClick={onStartAdding}
-          >
-            <Plus />
-          </button>
-          {deletable && (
+          {/* Adding would quietly restore the project; restoring is the menu's job. */}
+          {!project.archived && (
             <button
               type="button"
-              className="ws-icon-btn ws-tree-delete"
-              aria-label={t.workspace.deleteProject(project.name)}
-              title={t.workspace.deleteProject(project.name)}
-              onClick={() => {
-                if (window.confirm(t.workspace.confirmDeleteProject(project.name))) void actions.deleteProject(project.id);
-              }}
+              className={`ws-icon-btn ws-tree-add ${adding ? 'is-active' : ''}`}
+              aria-label={t.workspace.newInvestigationIn(project.name)}
+              title={t.workspace.newInvestigationIn(project.name)}
+              aria-pressed={adding}
+              onClick={onStartAdding}
             >
-              <Trash2 className="icon-xs" />
+              <Plus />
             </button>
           )}
+          <button
+            type="button"
+            className="ws-icon-btn ws-tree-project-more"
+            aria-label={t.workspace.moreActions(project.name)}
+            title={t.workspace.moreActions(project.name)}
+            aria-haspopup="menu"
+            aria-controls={menuId}
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              if (menuRef.current) openMenuAt(menuRef.current, r.left, r.bottom + 2);
+            }}
+          >
+            <Ellipsis className="icon-xs" />
+          </button>
+          <ProjectMenu
+            menuRef={menuRef}
+            menuId={menuId}
+            project={project}
+            deletable={deletable}
+            onStartRename={() => setRenaming(true)}
+            onArchive={(archived) => void actions.updateProject(project.id, { archived })}
+            onDelete={() => {
+              if (window.confirm(t.workspace.confirmDeleteProject(project.name))) void actions.deleteProject(project.id);
+            }}
+          />
         </div>
       )}
 
@@ -1240,6 +1276,60 @@ function useAgentSend(investigation: InvestigationSummary) {
 }
 
 /** Right-click and ⋯ menu of an investigation, shared by the tree rows and the waiting lists above them. */
+/** Archiving is the only way out of the list; a project is deleted for good only once it is archived. */
+function ProjectMenu({
+  menuRef,
+  menuId,
+  project,
+  deletable,
+  onStartRename,
+  onArchive,
+  onDelete,
+}: {
+  menuRef: RefObject<HTMLDivElement | null>;
+  menuId: string;
+  project: ProjectSummary;
+  /** False for the last project, which the server keeps. */
+  deletable: boolean;
+  onStartRename: () => void;
+  onArchive: (archived: boolean) => void;
+  onDelete: () => void;
+}) {
+  const { t } = useI18n();
+  const archived = project.archived === true;
+  const runAndClose = (action: () => void) => () => {
+    menuRef.current?.hidePopover();
+    action();
+  };
+  return (
+    <div ref={menuRef} id={menuId} className="ws-inv-menu ws-project-menu" role="menu" popover="auto">
+      <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(onStartRename)}>
+        <Pencil className="icon-xs" aria-hidden />
+        {t.rename.investigation}
+      </button>
+      <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(() => onArchive(!archived))}>
+        {archived ? <ArchiveRestore className="icon-xs" aria-hidden /> : <Archive className="icon-xs" aria-hidden />}
+        {archived ? t.workspace.unarchive : t.workspace.archive}
+      </button>
+      {archived && deletable && (
+        <>
+          <hr className="ws-inv-menu-sep" />
+          <button
+            type="button"
+            role="menuitem"
+            className="ws-inv-menu-item is-danger"
+            aria-label={t.workspace.deleteProject(project.name)}
+            onClick={runAndClose(onDelete)}
+          >
+            <Trash2 className="icon-xs" aria-hidden />
+            {t.workspace.deleteProjectPermanently}
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
 function InvestigationMenu({
   menuRef,
   menuId,

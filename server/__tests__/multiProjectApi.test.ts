@@ -184,6 +184,9 @@ describe('project & investigation REST API', () => {
     expect(deleted.body).toEqual({ projectId: 'payments', investigationId: 'demo-copy' });
     expect((await request('GET', workspacePaths.graph('payments', 'demo-copy'))).status).toBe(404);
 
+    expect((await request('DELETE', workspacePaths.project('payments'))).status).toBe(409);
+    const archived = await request('PATCH', workspacePaths.project('payments'), { archived: true });
+    expect(archived.body.project.archived).toBe(true);
     const dropped = await request('DELETE', workspacePaths.project('payments'));
     expect(dropped.body).toEqual({ projectId: 'payments' });
     expect(server.registry.getProject('payments')).toBeUndefined();
@@ -260,6 +263,7 @@ describe('/api/workspaces/events', () => {
 
     await request('DELETE', workspacePaths.investigation('payments', 'inc-1'));
     await waitUntil(() => snapshots(conn).at(-1)!.projects.find((p) => p.id === 'payments')?.investigations.length === 0);
+    await request('PATCH', workspacePaths.project('payments'), { archived: true });
     await request('DELETE', workspacePaths.project('payments'));
     await waitUntil(() => snapshots(conn).at(-1)!.projects.every((p) => p.id !== 'payments'));
   });

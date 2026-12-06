@@ -123,6 +123,7 @@ export interface CreateProjectInput {
 export interface UpdateProjectInput {
   name?: string;
   description?: string;
+  archived?: boolean;
 }
 
 export interface CreateInvestigationInput {
@@ -337,20 +338,26 @@ export class WorkspaceRegistry {
     return project;
   }
 
-  /** Renames a project and/or replaces its description. */
+  /** Renames a project, replaces its description, and/or archives or restores it. */
   updateProject(projectId: string, patch: UpdateProjectInput): ProjectMeta {
     const project = this.#requireProject(projectId);
-    if (patch.name === undefined && patch.description === undefined) {
-      throw new WorkspaceError('INVALID_INPUT', 'Nothing to update: pass name and/or description');
+    if (patch.name === undefined && patch.description === undefined && patch.archived === undefined) {
+      throw new WorkspaceError('INVALID_INPUT', 'Nothing to update: pass name, description and/or archived');
     }
     const name = patch.name !== undefined ? requireText(patch.name, 'name') : undefined;
     if (patch.description !== undefined && typeof patch.description !== 'string') {
       throw new WorkspaceError('INVALID_INPUT', 'description must be a string');
     }
+    if (patch.archived !== undefined && typeof patch.archived !== 'boolean') {
+      throw new WorkspaceError('INVALID_INPUT', 'archived must be a boolean');
+    }
+    const { archived: _was, ...rest } = project;
+    const archived = patch.archived ?? project.archived === true;
     const next: ProjectMeta = {
-      ...project,
+      ...rest,
       ...(name !== undefined ? { name } : {}),
       ...(patch.description !== undefined ? { description: patch.description } : {}),
+      ...(archived ? { archived: true as const } : {}),
       updatedAt: this.#now(),
     };
     this.#projects.set(projectId, next);
@@ -360,12 +367,15 @@ export class WorkspaceRegistry {
 
   /**
    * Deletes a project and every investigation in it, disposing their
-   * brokers (which ends their SSE streams). The last remaining project
-   * cannot be deleted. Deleting the default project is allowed;
+   * brokers (which ends their SSE streams). Only an archived project can be
+   * deleted, and never the last remaining one. Deleting the default project is allowed;
    * `getDefaultInvestigation()` then falls back to another investigation.
    */
   deleteProject(projectId: string): void {
-    this.#requireProject(projectId);
+    const project = this.#requireProject(projectId);
+    if (!project.archived) {
+      throw new WorkspaceError('CONFLICT', `Cannot delete ${projectId}: archive it first`);
+    }
     if (this.#projects.size === 1) {
       throw new WorkspaceError('CONFLICT', `Cannot delete ${projectId}: it is the last remaining project`);
     }
@@ -427,6 +437,7 @@ export class WorkspaceRegistry {
       if (!input.createProjectIfMissing) throw new WorkspaceError('NOT_FOUND', `Project ${projectId} does not exist`);
       this.createProject({ id: requireId(projectId, 'project id'), name: input.projectName?.trim() || projectId });
     }
+    this.#unarchiveProject(projectId);
     const siblings = this.#investigations.get(projectId)!;
     let id: string;
     if (input.id !== undefined) {
@@ -1170,6 +1181,8 @@ export class WorkspaceRegistry {
         ...(runtime.meta.status === 'archived' ? { updatedWhileArchivedAt: now } : {}),
         updatedAt: now,
       };
+      // New work must not stay in a project that is one step away from deletion.
+      this.#unarchiveProject(runtime.meta.projectId);
       this.#changed();
     });
     return { runtime, unsubscribe };
@@ -1341,6 +1354,13 @@ export class WorkspaceRegistry {
     const entry = this.#investigations.get(projectId)?.get(investigationId);
     if (!entry) throw new WorkspaceError('NOT_FOUND', `Investigation ${projectId}/${investigationId} does not exist`);
     return entry;
+  }
+
+  #unarchiveProject(projectId: string): void {
+    const project = this.#projects.get(projectId);
+    if (!project?.archived) return;
+    const { archived: _was, ...rest } = project;
+    this.#projects.set(projectId, { ...rest, updatedAt: this.#now() });
   }
 
   #touchProject(projectId: string): void {

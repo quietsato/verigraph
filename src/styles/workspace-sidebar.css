@@ -288,19 +288,15 @@ body.is-resizing-panel .ws-sidebar {
 }
 
 /* Hidden buttons take no room, so the project name gets the whole row until the pointer arrives. */
-.ws-tree-project-row :is(.ws-tree-rename, .ws-tree-add, .ws-tree-delete) {
+.ws-tree-project-row :is(.ws-tree-rename, .ws-tree-add, .ws-tree-project-more) {
   display: none;
   width: 22px;
   height: 22px;
 }
 
-.ws-tree-project-row:is(:hover, :focus-within) :is(.ws-tree-rename, .ws-tree-add, .ws-tree-delete),
+.ws-tree-project-row:is(:hover, :focus-within) :is(.ws-tree-rename, .ws-tree-add, .ws-tree-project-more),
 .ws-tree-add.is-active {
   display: grid;
-}
-
-.ws-tree-delete:hover {
-  color: var(--sig-rose-text);
 }
 
 .ws-tree-children {

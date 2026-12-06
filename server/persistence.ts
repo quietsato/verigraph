@@ -98,6 +98,7 @@ const ProjectMetaSchema = z.object({
   id: workspaceId,
   name: z.string(),
   description: z.string().optional(),
+  archived: z.literal(true).optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
