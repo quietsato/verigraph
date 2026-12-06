@@ -50,6 +50,16 @@ describe('agentTurns', () => {
     expect(panes()).toEqual([]);
     expect(registry.listInvestigations('shop')[0]).not.toHaveProperty('turnAgents');
   });
+  it('sends a memo even while a request waits on the human, and after a restart to the agent that wrote last', async () => {
+    const { runtime, panes } = await setup();
+    runtime.agent.withActor(HUMAN_ACTOR).addMemo('Check the CDN too');
+    // S1 still waits on the human, but the memo is about something else.
+    expect(panes()).toEqual(['pane-b']);
+
+    // A restart forgets the sessions; the graph still says b wrote last.
+    runtime.sessions.clear();
+    expect(panes()).toEqual(['pane-b']);
+  });
 });
 
 describe('createHerdrPoker', () => {

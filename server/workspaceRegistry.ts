@@ -594,16 +594,18 @@ export class WorkspaceRegistry {
    * with the latest time the turn went to each and when it last called
    * Verigraph. Answered requests go back to the agent that asked; requests
    * from a human, memos and requests with no known asker go to the agent
-   * seen most recently. Empty while a request still waits on a human, as
-   * `agentTurnSince` is, or when no agent is running in herdr.
+   * seen most recently, or after a restart to the one that wrote to the graph
+   * last. While a request still waits on a human, only memos count: the
+   * agent is rightly waiting on its answer, but a memo is about something
+   * else. Empty when no agent is running in herdr.
    */
   agentTurns(projectId: string, investigationId: string): AgentTurn[] {
     const runtime = this.#requireEntry(projectId, investigationId).runtime;
     const graph = runtime.store.getGraph();
     const nodes = Object.values(graph.nodes);
-    if (nodes.some((node) => node.awaitingHuman && !node.awaitingHuman.response)) return [];
+    const asking = nodes.some((node) => node.awaitingHuman && !node.awaitingHuman.response);
     const turns: { at: Timestamp; conversationId?: string }[] = [];
-    for (const node of nodes) {
+    for (const node of asking ? [] : nodes) {
       const answer = node.awaitingHuman?.response;
       if (answer) turns.push({ at: answer.respondedAt, conversationId: node.awaitingHuman!.requestedBy?.resume?.sessionId });
       if (node.awaitingAgent) turns.push({ at: node.awaitingAgent.requestedAt, conversationId: node.awaitingAgent.requestedBy?.resume?.sessionId });
@@ -613,7 +615,14 @@ export class WorkspaceRegistry {
     }
     // Known sessions, most recent first; pruned ones are gone, which is fine for a fallback.
     const sessions = [...runtime.sessions.values()].sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt));
-    const latest = sessions.find((s) => s.resume && this.#herdrAgents.has(s.resume.sessionId))?.resume?.sessionId;
+    // Sessions live in memory only; after a restart, the graph still names who wrote last.
+    const writers = nodes
+      .filter((node) => node.updatedBy?.resume)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      .map((node) => node.updatedBy!.resume!.sessionId);
+    const latest = [...sessions.flatMap((s) => (s.resume ? [s.resume.sessionId] : [])), ...writers].find((id) =>
+      this.#herdrAgents.has(id),
+    );
     const byConversation = new Map<string, AgentTurn>();
     for (const turn of turns) {
       const conversationId = turn.conversationId && this.#herdrAgents.has(turn.conversationId) ? turn.conversationId : latest;
