@@ -823,19 +823,6 @@ function ProjectNode({
 
       {expanded && (
         <div id={listId} className="ws-tree-children">
-          {project.investigations.length === 0 && !adding ? (
-            <p className="ws-empty ws-tree-empty">{t.workspace.noInvestigations}</p>
-          ) : (
-            <>
-              <ul className="ws-tree-investigations">{live.map(renderInvestigation)}</ul>
-              <ArchivedSection
-                count={archived.length}
-                updated={archived.filter((inv) => inv.updatedWhileArchivedAt).length}
-                open={archived.some((inv) => inv.id === currentInvestigationId)}>
-                {archived.map(renderInvestigation)}
-              </ArchivedSection>
-            </>
-          )}
           {adding && (
             <div className="ws-tree-create">
               <InlineForm
@@ -853,6 +840,19 @@ function ProjectNode({
                 }}
               />
             </div>
+          )}
+          {project.investigations.length === 0 && !adding ? (
+            <p className="ws-empty ws-tree-empty">{t.workspace.noInvestigations}</p>
+          ) : (
+            <>
+              <ul className="ws-tree-investigations">{live.map(renderInvestigation)}</ul>
+              <ArchivedSection
+                count={archived.length}
+                updated={archived.filter((inv) => inv.updatedWhileArchivedAt).length}
+                open={archived.some((inv) => inv.id === currentInvestigationId)}>
+                {archived.map(renderInvestigation)}
+              </ArchivedSection>
+            </>
           )}
         </div>
       )}
