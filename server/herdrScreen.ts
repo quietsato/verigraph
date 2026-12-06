@@ -14,8 +14,16 @@ import { runHerdr, targetArgs } from './herdrAgents.ts';
  * a restart keeps every login, and a new password ends them all.
  */
 
-/** Runs `herdr agent read <pane>` on the herdr server `target` and resolves with the terminal text. */
-export type RunRead = (target: string, paneId: string) => Promise<string>;
+/** Runs `herdr agent read <pane> --source <source>` on the herdr server `target` and resolves with the terminal text. */
+export type RunRead = (target: string, paneId: string, source: ScreenSource) => Promise<string>;
+
+/** `recent-unwrapped` keeps SCREEN_LINES of history; `visible` is only what fits on the screen now. */
+export type ScreenSource = 'recent-unwrapped' | 'visible';
+
+export interface ScreenRead {
+  text: string;
+  source: ScreenSource;
+}
 
 export interface AgentScreenOptions {
   password: string;
@@ -32,7 +40,8 @@ export interface AgentScreen {
   issue: () => string;
   /** Whether `token` came from `issue` with this password and has not expired. */
   verify: (token: string | undefined) => boolean;
-  read: RunRead;
+  /** Reads with history, or only the visible screen while herdr refuses history because the agent is working. */
+  read: (target: string, paneId: string) => Promise<ScreenRead>;
 }
 
 export const SCREEN_LINES = 200;
@@ -40,8 +49,33 @@ export const MAX_FAILURES_PER_WINDOW = 10;
 export const FAILURE_WINDOW_MS = 60_000;
 export const LOGIN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
-const runRead: RunRead = (target, paneId) =>
-  runHerdr([...targetArgs(target), 'agent', 'read', paneId, '--source', 'recent-unwrapped', '--lines', String(SCREEN_LINES), '--format', 'text']);
+const runRead: RunRead = (target, paneId, source) =>
+  runHerdr([
+    ...targetArgs(target),
+    'agent',
+    'read',
+    paneId,
+    '--source',
+    source,
+    ...(source === 'visible' ? [] : ['--lines', String(SCREEN_LINES)]),
+    '--format',
+    'text',
+  ]);
+
+/**
+ * herdr can capture an alternate-screen app's history only by scrolling it,
+ * so it refuses while the agent works, with code `agent_not_idle`.
+ */
+const isNotIdle = (error: unknown): boolean => error instanceof Error && error.message.includes('"agent_not_idle"');
+
+async function readScreen(run: RunRead, target: string, paneId: string): Promise<ScreenRead> {
+  try {
+    return { text: await run(target, paneId, 'recent-unwrapped'), source: 'recent-unwrapped' };
+  } catch (error) {
+    if (!isNotIdle(error)) throw error;
+    return { text: await run(target, paneId, 'visible'), source: 'visible' };
+  }
+}
 
 const digest = (text: string): Buffer => createHash('sha256').update(text).digest();
 
@@ -73,6 +107,6 @@ export function createAgentScreen({ password, run = runRead, now = Date.now }: A
       const expectedMac = sign(expiresAt);
       return presented.length === expectedMac.length && timingSafeEqual(presented, expectedMac);
     },
-    read: run,
+    read: (target, paneId) => readScreen(run, target, paneId),
   };
 }
