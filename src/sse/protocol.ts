@@ -35,6 +35,10 @@ export const WORKSPACE_API_PATHS = {
 export const SERVER_INFO_PATH = '/api/server';
 
 export interface ServerInfo {
+  /** The code the server runs, e.g. `b49cc5d` or `b49cc5d-dirty`. Absent when git could not tell. */
+  version?: string;
+  /** When the server started, as an ISO 8601 time. */
+  startedAt: string;
   /** Names the server answers to besides IP addresses; a leading dot also allows the names under it. Absent when Host is not checked. */
   allowedHosts?: string[];
 }

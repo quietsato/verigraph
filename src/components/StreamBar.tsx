@@ -1,5 +1,5 @@
-import { useId, useRef, useState } from 'react';
-import { Copy, Server, ServerOff } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { Copy, RotateCw, Server, ServerOff } from 'lucide-react';
 import { SERVER_INFO_PATH, type ScenarioStatus, type ServerInfo } from '../sse/protocol.ts';
 import { requestJson } from '../sse/http.ts';
 import type { StreamConnection } from '../sse/useGraphStream.ts';
@@ -13,6 +13,9 @@ const CONNECTION_TONE: Record<StreamConnection, 'ok' | 'warn' | 'error'> = {
   reconnecting: 'warn',
   disconnected: 'error',
 };
+
+/** The `git describe` of the code this page was built from; empty in the dev server. */
+const PAGE_VERSION: string = import.meta.env.VITE_APP_VERSION ?? '';
 
 interface SourceControlProps {
   connection: StreamConnection;
@@ -28,16 +31,25 @@ interface SourceControlProps {
  * the follow and slow toggles in the canvas controls, events in the side panel.
  */
 export function SourceControl({ connection, status, error, version, lastSeq }: SourceControlProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const tone = CONNECTION_TONE[connection];
   const state = t.stream.connection[connection];
   const popoverRef = useRef<HTMLDivElement>(null);
   const popoverId = useId();
   const [open, setOpen] = useState(false);
-  const [allowedHosts, setAllowedHosts] = useState<string[]>();
+  const [info, setInfo] = useState<ServerInfo>();
   // The UI is served by the same server that takes MCP requests, so the page origin is the server URL.
   const serverUrl = typeof window === 'undefined' ? '' : window.location.origin;
   const mcpUrl = `${serverUrl}/mcp`;
+  const fetchInfo = () =>
+    requestJson<ServerInfo>(SERVER_INFO_PATH)
+      .then(setInfo)
+      .catch(() => setInfo(undefined));
+  // A restarted server, e.g. after `npm start` pulled an update, reconnects the stream, so this catches a new version.
+  useEffect(() => {
+    if (connection === 'connected') void fetchInfo();
+  }, [connection]);
+  const stale = Boolean(PAGE_VERSION && info?.version && PAGE_VERSION !== info.version);
 
   const copyMcpUrl = async () => {
     try {
@@ -51,8 +63,8 @@ export function SourceControl({ connection, status, error, version, lastSeq }: S
   return (
     <div className="header-controls">
       <IconButton
-        className={`header-icon-btn server-status tone-${tone}`}
-        label={t.stream.server.button(state)}
+        className={`header-icon-btn server-status tone-${tone}${stale ? ' is-stale' : ''}`}
+        label={stale ? t.stream.server.staleButton(state) : t.stream.server.button(state)}
         aria-haspopup="dialog"
         aria-controls={popoverId}
         aria-expanded={open}
@@ -75,11 +87,7 @@ export function SourceControl({ connection, status, error, version, lastSeq }: S
         popover="auto"
         onToggle={(e) => {
           setOpen(e.newState === 'open');
-          if (e.newState === 'open') {
-            requestJson<ServerInfo>(SERVER_INFO_PATH)
-              .then((info) => setAllowedHosts(info.allowedHosts))
-              .catch(() => setAllowedHosts(undefined));
-          }
+          if (e.newState === 'open') void fetchInfo();
         }}
       >
         <p className="server-popover-title">{t.stream.server.title}</p>
@@ -89,6 +97,31 @@ export function SourceControl({ connection, status, error, version, lastSeq }: S
             <span className={`conn-dot tone-${tone} ${status?.playing ? 'is-pulsing' : ''}`} aria-hidden />
             {state}
           </dd>
+          {info?.version && (
+            <>
+              <dt>{t.stream.server.version}</dt>
+              <dd className="server-popover-value">{info.version}</dd>
+            </>
+          )}
+          {stale && (
+            <>
+              <dt>{t.stream.server.pageVersion}</dt>
+              <dd className="server-popover-value server-popover-stale">
+                {PAGE_VERSION}
+                <IconButton className="header-icon-btn" size="xs" label={t.stream.server.reload} onClick={() => window.location.reload()}>
+                  <RotateCw className="icon-xs" />
+                </IconButton>
+              </dd>
+            </>
+          )}
+          {info && (
+            <>
+              <dt>{t.stream.server.startedAt}</dt>
+              <dd className="server-popover-value">
+                <time dateTime={info.startedAt}>{new Date(info.startedAt).toLocaleString(locale)}</time>
+              </dd>
+            </>
+          )}
           <dt>{t.stream.server.serverUrl}</dt>
           <dd className="server-popover-value">{serverUrl}</dd>
           <dt>{t.stream.server.mcpUrl}</dt>
@@ -108,13 +141,13 @@ export function SourceControl({ connection, status, error, version, lastSeq }: S
               <dd className="server-popover-value">{status.clients}</dd>
             </>
           )}
-          {allowedHosts && (
+          {info?.allowedHosts && (
             <>
               <dt>{t.stream.server.allowedHosts}</dt>
               <dd className="server-popover-value">
                 <ul className="server-popover-hosts">
                   <li className="server-popover-hosts-note">{t.stream.server.anyIpAddress}</li>
-                  {allowedHosts.map((name) => (
+                  {info.allowedHosts.map((name) => (
                     <li key={name}>{name.startsWith('.') ? `*${name}` : name}</li>
                   ))}
                 </ul>
