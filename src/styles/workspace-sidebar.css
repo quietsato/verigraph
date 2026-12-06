@@ -851,3 +851,56 @@ body.is-resizing-panel .ws-sidebar {
 .ws-agent-picker-list .ws-inv-menu-item.is-active {
   background: var(--bg-hover);
 }
+
+.ws-agent-launch {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 4px;
+}
+
+.ws-agent-launch-field {
+  display: flex;
+  flex-direction: column;
+  padding: 0 4px;
+  font-size: var(--text-xs);
+  color: var(--text-2);
+}
+
+.ws-agent-launch-field .ws-agent-picker-input {
+  margin: 2px 0 4px;
+  font-size: var(--text-sm);
+  color: var(--text-1);
+}
+
+.ws-agent-launch-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px 6px;
+}
+
+.ws-agent-launch-error {
+  margin: 0 4px 4px;
+  color: var(--sig-rose-text);
+  overflow-wrap: anywhere;
+}
+
+.ws-agent-launch-submit {
+  align-self: flex-end;
+  margin: 2px 4px 0;
+}
+
+.ws-agent-launch-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-bottom: 6px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.ws-agent-launch-head .ws-menu-label {
+  padding-left: 0;
+  font-weight: 600;
+}

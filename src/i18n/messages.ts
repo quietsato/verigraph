@@ -298,6 +298,18 @@ export interface Messages {
     noMatchingAgents: string;
     /** Under the row menu's link item: the agent in charge now. */
     currentAgent: (name: string) => string;
+    /** Agent picker item and the heading of its form: start a new claude in herdr in charge of the investigation. */
+    launchAgent: string;
+    launchTarget: string;
+    launchDir: string;
+    /** Checkbox: start in a new git worktree herdr names, instead of the directory itself. */
+    launchWorktree: string;
+    launchSubmit: string;
+    /** Button in the form's heading that goes back to the list of agents. */
+    launchBack: string;
+    launching: string;
+    /** Toast once the agent runs; `blocked` when it waits in a startup dialog in herdr. */
+    launched: (name: string, blocked: boolean) => string;
   };
   stream: {
     toolbar: string;
@@ -1011,6 +1023,14 @@ const en: Messages = {
     searchAgents: 'Search by name or task',
     noMatchingAgents: 'No matching agents',
     currentAgent: (name) => `Current: ${name}`,
+    launchAgent: 'Start new agent',
+    launchTarget: 'herdr server',
+    launchDir: 'Repository path',
+    launchWorktree: 'Create worktree',
+    launchSubmit: 'Start',
+    launchBack: 'Back to agents',
+    launching: 'Starting…',
+    launched: (name, blocked) => (blocked ? `Started ${name}. Action needed in herdr.` : `Started ${name} and linked it`),
   },
   stream: {
     toolbar: 'Stream and playback',
@@ -1719,6 +1739,14 @@ const ja: Messages = {
     searchAgents: '名前や作業内容で検索',
     noMatchingAgents: '一致するエージェントがありません',
     currentAgent: (name) => `現在: ${name}`,
+    launchAgent: '新しいエージェントを起動',
+    launchTarget: 'herdr サーバー',
+    launchDir: 'リポジトリのパス',
+    launchWorktree: 'worktree を作る',
+    launchSubmit: '起動',
+    launchBack: 'エージェントの一覧に戻る',
+    launching: '起動中…',
+    launched: (name, blocked) => (blocked ? `${name} を起動しました。herdr での操作が必要です` : `${name} を起動して紐づけました`),
   },
   stream: {
     toolbar: 'ストリームと再生操作',

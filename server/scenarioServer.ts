@@ -19,6 +19,9 @@ import {
   WORKSPACE_API_PATHS,
   WORKSPACE_SSE_EVENT,
   type HerdrSettingsInfo,
+  type LaunchAgentInfo,
+  type LaunchAgentRequest,
+  type LaunchAgentResponse,
   type RunAllResponse,
   type ScenarioAction,
   type ScenarioStatus,
@@ -46,6 +49,7 @@ import { MCP_PATH, createMcpHandler, sendMcpForbidden, type McpHandler } from '.
 import type { EventLog } from './eventLog.ts';
 import type { AgentsListener, HerdrWatcher } from './herdrAgents.ts';
 import { createHerdrPoker, type HerdrPokerOptions } from './herdrPoke.ts';
+import { repositoryOf, type LaunchAgent } from './herdrLaunch.ts';
 import { createAgentScreen, type AgentScreenOptions } from './herdrScreen.ts';
 import { createGithubLinkStatus, type GithubLinkStatusOptions } from './githubLinks.ts';
 import type { PresetExtractor } from './presetExtractor.ts';
@@ -104,6 +108,11 @@ export interface ScenarioServerOptions {
    * own, and keeps reading herdr's agents while no browser is open.
    */
   herdrPoke?: Omit<HerdrPokerOptions, 'registry' | 'log'>;
+  /**
+   * Lets the UI start a new claude in herdr in charge of an investigation, on
+   * the herdr servers sending is on for, from this machine only. Absent: 404.
+   */
+  launchAgent?: LaunchAgent;
   /**
    * Lets the UI read the assignee's terminal through herdr, behind a password.
    * Absent: the route answers 404 AGENT_SCREEN_DISABLED.
@@ -227,6 +236,15 @@ const EXTRACT_PROMPT_SCHEMA = objectSchema(
   ['projectId', 'text'],
 );
 
+const LAUNCH_AGENT_SCHEMA = objectSchema(
+  {
+    target: z.string().regex(/^(session|machine):.+$/).max(300),
+    cwd: z.string().regex(/^\/[^\n\r]*$/).max(1000).describe('Absolute path of the repository'),
+    worktree: z.boolean().describe('Start in a new worktree herdr names; false starts in cwd'),
+  },
+  ['target', 'cwd', 'worktree'],
+);
+
 const UPDATE_INVESTIGATION_SCHEMA = objectSchema(
   {
     title: text('Investigation title'),
@@ -249,6 +267,7 @@ type WorkspaceRouteName =
   | 'graph'
   | 'scenario'
   | 'poke'
+  | 'launchAgent'
   | 'agentScreen';
 
 const ID = '([^/]+)';
@@ -262,6 +281,7 @@ const WORKSPACE_ROUTES: Array<{ name: WorkspaceRouteName; pattern: RegExp }> = [
   { name: 'graph', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/graph(/.*)?$`) },
   { name: 'scenario', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/scenario/([^/]+)$`) },
   { name: 'poke', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/poke$`) },
+  { name: 'launchAgent', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/launch-agent$`) },
   { name: 'agentScreen', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/agent-screen$`) },
 ];
 
@@ -604,6 +624,40 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
           }
           requireRuntime(projectId, investigationId);
           return sendJson(res, 200, await poker.poke(projectId, investigationId));
+        }
+        case 'launchAgent': {
+          const launch = options.launchAgent;
+          if (!launch) return sendApiError(res, 404, 'NOT_FOUND', 'Starting agents through herdr is not enabled');
+          if (method !== 'GET' && method !== 'POST') return methodNotAllowed(res, req, ['GET', 'POST']);
+          // Starting a program on this machine is the user's act: a page opened over the network cannot.
+          if (!isLoopbackRequest(req)) {
+            return sendApiError(res, 403, 'FORBIDDEN', 'Agents can only be started from the machine the server runs on');
+          }
+          requireRuntime(projectId, investigationId);
+          const send = registry.getHerdrSettings().send;
+          if (method === 'GET') {
+            const targets = ((await options.herdrTargets?.()) ?? []).filter((target) => send.includes(target.id));
+            const recent = registry.recentCwd(projectId);
+            const cwd = registry.getLaunchDir(projectId) ?? (recent ? await repositoryOf(recent) : undefined);
+            const info: LaunchAgentInfo = { targets, ...(cwd ? { cwd } : {}) };
+            return sendJson(res, 200, info);
+          }
+          const body = await readJsonBody(req);
+          validateInput(LAUNCH_AGENT_SCHEMA, body, 'body');
+          const input = body as unknown as LaunchAgentRequest;
+          if (!send.includes(input.target)) {
+            return sendApiError(res, 403, 'FORBIDDEN', 'Sending is not turned on for that herdr server');
+          }
+          let launched;
+          try {
+            launched = await launch({ projectId, investigationId, ...input, takenNames: registry.herdrAgentNames(input.target) });
+          } catch (error) {
+            return sendApiError(res, 502, 'HERDR_LAUNCH_FAILED', errorMessage(error));
+          }
+          registry.setLaunchDir(projectId, input.cwd);
+          registry.assignLaunched(projectId, investigationId, launched.conversationId);
+          const response: LaunchAgentResponse = { name: launched.name, paneId: launched.paneId, blocked: launched.blocked };
+          return sendJson(res, 200, response);
         }
         case 'agentScreen': {
           if (!agentScreen) {

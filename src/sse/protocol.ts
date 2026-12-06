@@ -72,6 +72,27 @@ export interface HerdrSettingsInfo extends HerdrSettings {
   canEdit: boolean;
 }
 
+/** What the launch dialog starts from: the herdr servers sending is on for, and the project's last repository. */
+export interface LaunchAgentInfo {
+  targets: HerdrTarget[];
+  /** The repository the project's last launch used, or where its agents recently worked. */
+  cwd?: string;
+}
+
+export interface LaunchAgentRequest {
+  target: string;
+  cwd: string;
+  /** Start in a new worktree whose branch and path herdr picks; false starts in `cwd` itself. */
+  worktree: boolean;
+}
+
+export interface LaunchAgentResponse {
+  name: string;
+  paneId: string;
+  /** The agent waits in a startup dialog, such as trusting the folder, and needs the user in herdr. */
+  blocked: boolean;
+}
+
 // ── Presets ──────────────────────────────────────────────────────────────
 
 /** `GET` lists and `POST` adds presets; `PATCH`/`DELETE` on `/api/presets/<id>` change one. Human only. */
@@ -154,6 +175,9 @@ export const workspacePaths = {
     `${workspacePaths.investigation(projectId, investigationId)}/history`,
   /** `POST` telling the idle herdr agents whose turn it is to read the graph, answering `PokeResult`. */
   poke: (projectId: string, investigationId: string): string => `${workspacePaths.investigation(projectId, investigationId)}/poke`,
+  /** `GET` `LaunchAgentInfo`, `POST` `LaunchAgentRequest` to start a herdr agent in charge; this machine only. */
+  launchAgent: (projectId: string, investigationId: string): string =>
+    `${workspacePaths.investigation(projectId, investigationId)}/launch-agent`,
   /** `GET` the assignee's terminal as `AgentScreenResponse`, with `AGENT_VIEW_PASSWORD_HEADER`. */
   agentScreen: (projectId: string, investigationId: string): string =>
     `${workspacePaths.investigation(projectId, investigationId)}/agent-screen`,
