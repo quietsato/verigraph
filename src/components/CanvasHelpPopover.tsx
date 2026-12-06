@@ -1,9 +1,9 @@
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import { MousePointerClick } from 'lucide-react';
 import { NODE_KINDS, type EdgeRelation, type HypothesisStatus } from '../domain/types.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { KIND_META, RELATION_META } from './presentation.ts';
-import { isImeKey } from './keys.ts';
+import { useDismiss } from './keys.ts';
 
 /** Class on the `?` control button, so a click on it toggles instead of counting as an outside click. */
 export const HELP_TOGGLE_CLASS = 'help-toggle';
@@ -23,24 +23,7 @@ export function CanvasHelpPopover({ id, onClose }: CanvasHelpPopoverProps) {
   const { t } = useI18n();
   const ref = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      // Ignore Escape that cancels an IME conversion, e.g. in the search box.
-      if (e.key === 'Escape' && !isImeKey(e)) onClose();
-    };
-    const onPointerDown = (e: PointerEvent) => {
-      const target = e.target;
-      if (!(target instanceof Element)) return;
-      if (ref.current?.contains(target) || target.closest(`.${HELP_TOGGLE_CLASS}`)) return;
-      onClose();
-    };
-    document.addEventListener('keydown', onKey);
-    document.addEventListener('pointerdown', onPointerDown, true);
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.removeEventListener('pointerdown', onPointerDown, true);
-    };
-  }, [onClose]);
+  useDismiss(ref, onClose, { ignore: `.${HELP_TOGGLE_CLASS}` });
 
   return (
     <div ref={ref} id={id} className="canvas-help" role="dialog" aria-modal="false" aria-label={t.canvas.help}>
