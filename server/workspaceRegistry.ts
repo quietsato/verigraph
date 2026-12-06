@@ -54,6 +54,7 @@ import {
   type PersistedWorkspaceState,
   type WorkspacePersistence,
 } from './persistence.ts';
+import { collectCrossMentions, type CrossMention, type MentionSource } from '../src/domain/crossMentions.ts';
 import { MemoryEventLog, type EventLog } from './eventLog.ts';
 import { SseBroker, type SseBrokerOptions } from './sseBroker.ts';
 
@@ -418,6 +419,30 @@ export class WorkspaceRegistry {
     }
     if (options.mode !== 'regex') return searchInvestigations(sources, query, searchOptions);
     return searchInWorker(sources, query, searchOptions);
+  }
+
+  /**
+   * Mentions of other investigations in node text, both ways for one investigation:
+   * `mentionedBy` from other investigations into it, `mentions` from it to others that exist.
+   * ponytail: scans every graph on each call, as search does; keep the mentions per investigation once that shows up.
+   */
+  crossMentions(projectId: string, investigationId: string): { mentionedBy: CrossMention[]; mentions: CrossMention[] } {
+    this.#requireEntry(projectId, investigationId);
+    const sources: MentionSource[] = [];
+    for (const [pid, entries] of this.#investigations) {
+      for (const { runtime } of entries.values()) sources.push({ projectId: pid, investigationId: runtime.meta.id, graph: runtime.store.getGraph() });
+    }
+    const self = `${projectId}/${investigationId}`;
+    const all = collectCrossMentions(sources, this.#projects.keys());
+    return {
+      mentionedBy: all.filter((m) => m.to === self),
+      mentions: all.filter((m) => m.from.startsWith(`${self}/`) && this.#exists(m.to)),
+    };
+  }
+
+  #exists(target: string): boolean {
+    const [pid, iid] = target.split('/');
+    return this.getInvestigation(pid!, iid!) !== undefined;
   }
 
   createInvestigation(projectId: string, input: CreateInvestigationInput): InvestigationRuntime {

@@ -148,6 +148,20 @@ describe('WorkspaceRegistry', () => {
     expect(since()).toBeUndefined();
   });
 
+  it('collects mentions between investigations both ways, leaving out ones that name no investigation', () => {
+    const registry = createRegistry();
+    const project = registry.createProject({ name: 'P' }).id;
+    const a = registry.createInvestigation(project, { id: 'a', title: 'A' });
+    const b = registry.createInvestigation(project, { id: 'b', title: 'B' });
+    a.agent.addSymptom({ title: 'a' });
+    b.agent.addSymptom({ title: `follows ${project}/a/S1`, summary: `and ${project}/gone` });
+    a.agent.addSymptom({ title: `handed to ${project}/b` });
+    expect(registry.crossMentions(project, 'a')).toEqual({
+      mentionedBy: [{ from: `${project}/b/S1`, to: `${project}/a`, toNodeId: 'S1' }],
+      mentions: [{ from: `${project}/a/S2`, to: `${project}/b` }],
+    });
+  });
+
   it('counts a request a human made to the agent as the turn passing to it', () => {
     vi.useFakeTimers({ now: Date.UTC(2026, 10, 30, 10, 0, 0) });
     cleanups.push(() => vi.useRealTimers());

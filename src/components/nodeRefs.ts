@@ -1,15 +1,10 @@
+import { WORD_CHAR, createCrossRefPattern, escapeRegExp } from '../domain/crossMentions.ts';
+
 /** A run of plain text, a mention of an existing node ID, or a mention of another investigation. */
 export type NodeRefToken =
   | { type: 'text'; text: string }
   | { type: 'ref'; id: string }
   | { type: 'cross'; text: string; projectId: string; investigationId: string; nodeId?: string };
-
-/** Characters that continue an ASCII identifier. A match must not touch one on either side. */
-const WORD_CHAR = 'A-Za-z0-9_';
-
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\\-/]/g, '\\$&');
-}
 
 /**
  * Builds a matcher for the given node IDs, or `null` when there is nothing to match.
@@ -50,24 +45,6 @@ export function tokenizeNodeRefs(
   }
   if (cursor < text.length) tokens.push(...tokenizeLocalRefs(text.slice(cursor), nodeIds));
   return tokens;
-}
-
-/**
- * Matches `<project>/<investigation>`, optionally followed by `/<node>` or
- * `の <node>`, for the given project IDs. The node after `の` must look like a
- * generated ID (`C2`, `H10`) so ordinary prose after `の` is left alone.
- * Swallowing the trailing node keeps `verigraph/herdr の C2` from linking the
- * current investigation's own `C2`.
- */
-export function createCrossRefPattern(projectIds: Iterable<string>): RegExp | null {
-  const ids = [...new Set(projectIds)].filter((id) => id.length > 0);
-  if (ids.length === 0) return null;
-  ids.sort((a, b) => b.length - a.length || a.localeCompare(b));
-  const alternation = ids.map(escapeRegExp).join('|');
-  return new RegExp(
-    `(?<![${WORD_CHAR}./-])(${alternation})/([a-z0-9_-]{1,64})(?:/([${WORD_CHAR}-]+)|\\s*の\\s*([A-Za-z]+[0-9]+))?(?![${WORD_CHAR}])`,
-    'g',
-  );
 }
 
 function tokenizeLocalRefs(text: string, nodeIds: Iterable<string>): NodeRefToken[] {

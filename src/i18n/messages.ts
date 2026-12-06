@@ -519,6 +519,12 @@ export interface Messages {
     symptoms: string;
     /** Overview section listing every link the nodes cite, from references and Markdown bodies. */
     citedLinks: string;
+    /** Overview section listing investigations linked to this one by mentions in node text. */
+    relatedInvestigations: string;
+    /** Which way the mentions go between this investigation and a related one. */
+    mentionDirection: { in: string; out: string; both: string };
+    /** Node details section listing nodes of other investigations that mention this node. */
+    mentionedFrom: string;
     /** Accessible label for the node tags under one cited link. */
     citedBy: string;
     none: string;
@@ -1318,6 +1324,9 @@ const en: Messages = {
     breakdown: 'Breakdown',
     symptoms: 'Symptoms',
     citedLinks: 'Referenced links',
+    relatedInvestigations: 'Related investigations',
+    mentionDirection: { in: 'Mentions this', out: 'Mentioned here', both: 'Both ways' },
+    mentionedFrom: 'Mentioned in other investigations',
     citedBy: 'Referenced by',
     none: 'None',
     createdBy: (label) => `Created by ${label}`,
@@ -2096,6 +2105,9 @@ const ja: Messages = {
     breakdown: '内訳',
     symptoms: '事象',
     citedLinks: '参照リンク',
+    relatedInvestigations: '関連する調査',
+    mentionDirection: { in: '相手から言及', out: 'こちらから言及', both: '相互に言及' },
+    mentionedFrom: '他の調査からの言及',
     citedBy: '参照しているノード',
     none: 'なし',
     createdBy: (label) => `作成: ${label}`,

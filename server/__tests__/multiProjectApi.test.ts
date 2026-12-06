@@ -675,6 +675,24 @@ describe('stale nodes in scoped investigations', () => {
   });
 });
 
+describe('mentions across investigations', () => {
+  it('reports them over /mentions and as mentionedBy from verigraph_get_nodes', async () => {
+    const { request, mcpClient } = await setup();
+    await request('POST', workspacePaths.investigations('payments'), { title: 'Refunds', id: 'inc-1', createProjectIfMissing: true });
+    await request('POST', workspacePaths.investigations('payments'), { title: 'Follow-up', id: 'inc-2' });
+    await request('POST', workspacePaths.graph('payments', 'inc-1', '/hypotheses'), { id: 'H1', title: 'PSP rejects the refund' });
+    await request('POST', workspacePaths.graph('payments', 'inc-2', '/symptoms'), { id: 'S1', title: 'Picks up payments/inc-1 の H1' });
+
+    const mentions = await request('GET', workspacePaths.mentions('payments', 'inc-1'));
+    expect(mentions.body).toEqual({ mentionedBy: [{ from: 'payments/inc-2/S1', to: 'payments/inc-1', toNodeId: 'H1' }], mentions: [] });
+
+    const client = mcpClient();
+    await client.initialize('agent');
+    const nodes = await client.call('verigraph_get_nodes', { ids: ['H1'], projectId: 'payments', investigationId: 'inc-1' });
+    expect(nodes.structuredContent.mentionedBy).toEqual({ H1: ['payments/inc-2/S1'] });
+  });
+});
+
 describe('search across investigations', () => {
   it('searches over /api/search, MCP list_investigations and verigraph-cli search, leaving the demo out', { timeout: SCRIPT_TIMEOUT_MS }, async () => {
     const { baseUrl, request, mcpClient } = await setup();
