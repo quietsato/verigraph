@@ -743,6 +743,12 @@ export class WorkspaceRegistry {
    * agent is rightly waiting on its answer, but a memo is about something
    * else. Empty when no agent is running in herdr.
    */
+  /** The assignee's herdr agent, while herdr lists it. */
+  assigneeAgent(projectId: string, investigationId: string): HerdrAgent | undefined {
+    const assignee = this.#requireEntry(projectId, investigationId).runtime.meta.assignee;
+    return assignee ? this.#herdrAgents.get(assignee.conversationId) : undefined;
+  }
+
   agentTurns(projectId: string, investigationId: string): AgentTurn[] {
     const runtime = this.#requireEntry(projectId, investigationId).runtime;
     const graph = runtime.store.getGraph();
