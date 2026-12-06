@@ -1014,3 +1014,8 @@ body.is-resizing-panel .ws-sidebar {
   margin: 0 4px 0 2px;
   vertical-align: -2px;
 }
+
+.ws-stop-state {
+  display: inline-flex;
+  flex: none;
+}

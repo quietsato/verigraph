@@ -669,7 +669,12 @@ export function Inbox({
           </>
         ),
       )}
-      {section('stopped', t.herdr.stoppedPill, <StopStateIcon terminated={false} />, stoppedEntries, () => null)}
+      {section('stopped', t.herdr.stoppedPill, <StopStateIcon terminated={false} />, stoppedEntries, (inv) => (
+        // The section holds terminated ones too, so each row says which.
+        <span className="ws-stop-state" aria-label={inv.stopped?.terminated ? t.herdr.terminatedPill : t.herdr.stoppedPill}>
+          <StopStateIcon terminated={inv.stopped?.terminated !== undefined} />
+        </span>
+      ))}
       {section('pinned', t.workspace.pinnedSection, <Pin className="icon-xs ws-inbox-icon" strokeWidth={2.5} aria-hidden />, pinnedEntries, () => null)}
     </div>
   );
