@@ -2,6 +2,7 @@ import type { InvestigationPhase } from '../agent/scenarioRunner.ts';
 import type { EdgeRelation, HumanResponseOutcome, HypothesisStatus, NextActionStatus, NodeKind, Severity, StaleReason } from '../domain/types.ts';
 import type { RequestTurn } from '../domain/requestHistory.ts';
 import type { PresetReviewKind } from '../domain/presets.ts';
+import type { AgentDecisionKind, AuditFindingKind } from '../domain/audit.ts';
 import type { HerdrAgentStatus, InvestigationDisplayStatus } from '../domain/workspace.ts';
 import type { StreamConnection } from '../sse/useGraphStream.ts';
 import type { LayoutDirection } from '../graph/direction.ts';
@@ -660,6 +661,22 @@ export interface Messages {
     reviewEffect: (kind: PresetReviewKind, ids: string[]) => string;
     reviewAfter: string;
     reviewAdoptFailed: string;
+    auditNow: string;
+    auditing: string;
+    auditHint: string;
+    auditNever: string;
+    auditSummary: (when: string, judged: number, found: number) => string;
+    auditError: (when: string, message: string) => string;
+    auditFailed: string;
+    findingsGroup: string;
+    findingsHint: string;
+    findingKind: Record<AuditFindingKind, string>;
+    decisionKind: Record<AgentDecisionKind, string>;
+    findingWhere: (investigationId: string, nodeId: string | undefined) => string;
+    findingDecision: string;
+    findingOverturned: string;
+    findingDismiss: string;
+    findingDismissFailed: string;
   };
   agentScreen: {
     title: string;
@@ -1415,6 +1432,23 @@ const en: Messages = {
           : `Updates ${ids[0]}'s text and condition.`,
     reviewAfter: 'After',
     reviewAdoptFailed: 'Could not adopt this proposal. Presets may have changed. Please review again.',
+    auditNow: 'Audit now',
+    auditing: 'Auditing…',
+    auditHint:
+      'Claude checks the decisions agents made on their own in this project against your presets: settled hypotheses, conclusions, closed actions and handled memos. It also runs once a day, and only when there is something new.',
+    auditNever: 'Not audited yet',
+    auditSummary: (when, judged, found) => `Checked ${judged} decisions, ${found} flagged (${when})`,
+    auditError: (when, message) => `Last audit failed (${when}): ${message}`,
+    auditFailed: 'Could not audit decisions. Please try again.',
+    findingsGroup: 'Audit findings',
+    findingsHint: 'What the daily check of agent decisions found. Nothing is undone automatically.',
+    findingKind: { violation: 'Breaks a preset', doubtful: 'Questionable', overturned: 'Changed by you' },
+    decisionKind: { status: 'Hypothesis verdict', conclusion: 'Conclusion', action: 'Closed action', memo: 'Memo' },
+    findingWhere: (investigationId, nodeId) => (nodeId ? `${investigationId} / ${nodeId}` : investigationId),
+    findingDecision: 'Decision',
+    findingOverturned: 'You changed this decision after the agent made it.',
+    findingDismiss: 'Mark as seen',
+    findingDismissFailed: 'Could not update this finding. Please try again.',
   },
   agentScreen: {
     title: 'Agent terminal',
@@ -2141,6 +2175,23 @@ const ja: Messages = {
           : `${ids[0]} の文面と条件を書き換えます。`,
     reviewAfter: '変更後',
     reviewAdoptFailed: '採用できませんでした。プリセットが変更された可能性があるため、棚卸しをやり直してください。',
+    auditNow: '今すぐ監査',
+    auditing: '監査中…',
+    auditHint:
+      'このプロジェクトでエージェントが自分で下した判断を、Claude がプリセットに照らして確かめます。対象は仮説の判定、結論、次のアクションの完了と取り下げ、メモの処理です。1 日 1 回、新しい判断があるときだけ自動でも動きます。',
+    auditNever: 'まだ監査していません',
+    auditSummary: (when, judged, found) => `${judged} 件の判断を確かめ、${found} 件を指摘 (${when})`,
+    auditError: (when, message) => `前回の監査に失敗 (${when}): ${message}`,
+    auditFailed: '監査できませんでした。もう一度お試しください。',
+    findingsGroup: '監査の指摘',
+    findingsHint: 'エージェントの判断を毎日確かめた結果です。自動では何も元に戻しません。',
+    findingKind: { violation: 'プリセットに反する', doubtful: '疑わしい', overturned: 'あなたが変更' },
+    decisionKind: { status: '仮説の判定', conclusion: '結論', action: 'アクションの完了', memo: 'メモの処理' },
+    findingWhere: (investigationId, nodeId) => (nodeId ? `${investigationId} / ${nodeId}` : investigationId),
+    findingDecision: '判断',
+    findingOverturned: 'エージェントが下した後に、あなたがこの判断を変更しました。',
+    findingDismiss: '確認済みにする',
+    findingDismissFailed: '指摘を更新できませんでした。もう一度お試しください。',
   },
   agentScreen: {
     title: 'エージェントのターミナル',

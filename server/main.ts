@@ -23,7 +23,8 @@ import { createScenarioServer } from './scenarioServer.ts';
  *                       comma-separated names the server answers to besides IP addresses, localhost,
  *                       *.localhost and this machine's mDNS name; `.example.test` also allows names under it
  *   VERIGRAPH_PRESET_EXTRACT_HOURS  hours between `claude -p` runs that propose presets from what
- *                       the user wrote (default 24; 0 turns the schedule off, the UI button still works)
+ *                       the user wrote and audit the decisions agents made (default 24; 0 turns the
+ *                       schedule off, the UI buttons still work)
  *   VERIGRAPH_HERDR_AUTO_POKE_MINUTES
  *                       tell an idle herdr agent on its own once its turn has waited this many minutes,
  *                       on the herdr servers sending is turned on for in the settings

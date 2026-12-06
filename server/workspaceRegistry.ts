@@ -19,6 +19,7 @@ import {
   sameReview,
 } from '../src/domain/presets.ts';
 import { formatWaitTarget, type Timestamp, type WaitTarget } from '../src/domain/types.ts';
+import type { AuditFinding, DecisionAudit } from '../src/domain/audit.ts';
 import { waitTargetState } from '../src/domain/waits.ts';
 import { Worker } from 'node:worker_threads';
 import {
@@ -178,6 +179,7 @@ function readProjects(value: unknown): string[] {
 }
 
 const copyReview = (r: PresetReview): PresetReview => ({ ...r, presetIds: [...r.presetIds] });
+const copyFinding = (f: AuditFinding): AuditFinding => ({ ...f, presetIds: [...f.presetIds] });
 
 const copySuggestion = (s: PresetSuggestion): PresetSuggestion => ({
   ...s,
@@ -251,6 +253,11 @@ export class WorkspaceRegistry {
   #extractions = new Map<string, PresetExtraction>();
   /** Per project: what the user added to the extractor's built-in instructions. */
   #extractPrompts = new Map<string, string>();
+  /** Per project: the last decision audit and how far it read. */
+  #audits = new Map<string, DecisionAudit>();
+  /** Audit findings the user has not dismissed yet, oldest first. */
+  #findings: AuditFinding[] = [];
+  #lastFindingNumber = 0;
   #notifyQueued = false;
   #releaseQueued = false;
   #disposed = false;
@@ -275,6 +282,9 @@ export class WorkspaceRegistry {
       this.#lastReviewNumber = saved.presets.lastReviewNumber ?? 0;
       for (const [projectId, extraction] of Object.entries(saved.presets.extractions ?? {})) this.#extractions.set(projectId, { ...extraction });
       for (const [projectId, prompt] of Object.entries(saved.presets.extractPrompts ?? {})) this.#extractPrompts.set(projectId, prompt);
+      for (const [projectId, audit] of Object.entries(saved.presets.audits ?? {})) this.#audits.set(projectId, { ...audit });
+      this.#findings = (saved.presets.findings ?? []).map(copyFinding);
+      this.#lastFindingNumber = saved.presets.lastFindingNumber ?? 0;
     }
     if (saved && saved.projects.length > 0) {
       this.#restore(saved);
@@ -926,6 +936,45 @@ export class WorkspaceRegistry {
     return trimmed || undefined;
   }
 
+  getAudit(projectId: string): DecisionAudit | undefined {
+    const found = this.#audits.get(projectId);
+    return found ? { ...found } : undefined;
+  }
+
+  listAudits(): Record<string, DecisionAudit> {
+    return Object.fromEntries([...this.#audits].map(([id, a]) => [id, { ...a }]));
+  }
+
+  /** Records an audit run and its findings; `until` is where the next run starts. */
+  recordAudit<T extends Omit<DecisionAudit, 'until'>>(
+    projectId: string,
+    run: T,
+    until: string | undefined,
+    findings: readonly Omit<AuditFinding, 'id' | 'projectId' | 'createdAt'>[] = [],
+  ): T {
+    const createdAt = this.#now();
+    for (const finding of findings) {
+      this.#lastFindingNumber += 1;
+      this.#findings.push({ ...finding, presetIds: [...finding.presetIds], id: `F${this.#lastFindingNumber}`, projectId, createdAt });
+    }
+    this.#audits.set(projectId, { ...run, ...(until ? { until } : {}) });
+    this.#presetsChanged();
+    return run;
+  }
+
+  /** Findings the user has not dismissed, every project's, oldest first. */
+  listFindings(): AuditFinding[] {
+    return this.#findings.map(copyFinding);
+  }
+
+  /** The user has seen a finding and needs nothing more from it. */
+  dismissFinding(findingId: string): void {
+    const index = this.#findings.findIndex((f) => f.id === findingId);
+    if (index < 0) throw new WorkspaceError('NOT_FOUND', `Finding ${findingId} does not exist`);
+    this.#findings.splice(index, 1);
+    this.#presetsChanged();
+  }
+
   /** Review proposals still waiting for the user, oldest first. */
   listReviews(): PresetReview[] {
     return this.#reviews.filter((r) => r.status === 'pending').map(copyReview);
@@ -1070,6 +1119,9 @@ export class WorkspaceRegistry {
         lastReviewNumber: this.#lastReviewNumber,
         extractions: this.listExtractions(),
         extractPrompts: this.listExtractPrompts(),
+        audits: this.listAudits(),
+        findings: this.#findings.map(copyFinding),
+        lastFindingNumber: this.#lastFindingNumber,
       },
       herdr: this.getHerdrSettings(),
       ...(this.#launchDirs.size > 0 ? { launchDirs: Object.fromEntries(this.#launchDirs) } : {}),

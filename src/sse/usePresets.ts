@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
+import type { AuditFinding, DecisionAudit } from '../domain/audit.ts';
 import type { Preset, PresetExtraction, PresetInput, PresetReview, PresetReviewRun, PresetSuggestion } from '../domain/presets.ts';
-import { PRESET_REVIEWS_API_PATH, PRESET_SUGGESTIONS_API_PATH, PRESETS_API_PATH } from './protocol.ts';
+import { DECISION_AUDITS_API_PATH, PRESET_REVIEWS_API_PATH, PRESET_SUGGESTIONS_API_PATH, PRESETS_API_PATH } from './protocol.ts';
 import { requestJson, sendJson } from './http.ts';
 
 const presetPath = (id: string) => `${PRESETS_API_PATH}/${encodeURIComponent(id)}`;
@@ -36,6 +37,13 @@ export interface PresetsState {
   review: (projectId: string) => Promise<PresetReviewRun | null>;
   adoptReview: (id: string) => Promise<boolean>;
   rejectReview: (id: string) => Promise<boolean>;
+  /** The server's last decision audit per project; empty until the first load. */
+  audits: Record<string, DecisionAudit>;
+  /** Audit findings the user has not dismissed, every project's. */
+  findings: AuditFinding[];
+  /** Has the server audit the project's agent decisions now; false when the request failed. */
+  audit: (projectId: string) => Promise<boolean>;
+  dismissFinding: (id: string) => Promise<boolean>;
 }
 
 /**
@@ -49,6 +57,8 @@ export function usePresets(revision?: number): PresetsState {
   const [reviews, setReviews] = useState<PresetReview[]>([]);
   const [extractions, setExtractions] = useState<Record<string, PresetExtraction> | null>(null);
   const [extractPrompts, setExtractPrompts] = useState<Record<string, string>>({});
+  const [audits, setAudits] = useState<Record<string, DecisionAudit>>({});
+  const [findings, setFindings] = useState<AuditFinding[]>([]);
   const [loadFailed, setLoadFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
@@ -56,7 +66,7 @@ export function usePresets(revision?: number): PresetsState {
     let live = true;
     setLoadFailed(false);
     requestJson<{ presets: Preset[]; suggestions?: PresetSuggestion[]; reviews?: PresetReview[]; extractions?: Record<string, PresetExtraction>;
-      extractPrompts?: Record<string, string>;
+      extractPrompts?: Record<string, string>; audits?: Record<string, DecisionAudit>; findings?: AuditFinding[];
     }>(PRESETS_API_PATH)
       .then((body) => {
         if (!live) return;
@@ -65,6 +75,8 @@ export function usePresets(revision?: number): PresetsState {
         setReviews(body.reviews ?? []);
         setExtractions(body.extractions ?? null);
         setExtractPrompts(body.extractPrompts ?? {});
+        setAudits(body.audits ?? {});
+        setFindings(body.findings ?? []);
       })
       .catch(() => live && setLoadFailed(true));
     return () => {
@@ -177,6 +189,26 @@ export function usePresets(revision?: number): PresetsState {
     }
   }, []);
 
+  // The run's findings and status arrive through `revision`, which the run bumps.
+  const audit = useCallback(async (projectId: string) => {
+    try {
+      await sendJson('POST', `${DECISION_AUDITS_API_PATH}/run`, { projectId });
+      return true;
+    } catch {
+      return false;
+    }
+  }, []);
+
+  const dismissFinding = useCallback(async (id: string) => {
+    try {
+      await sendJson('POST', `${DECISION_AUDITS_API_PATH}/findings/${encodeURIComponent(id)}/dismiss`, {});
+      setFindings((list) => list.filter((f) => f.id !== id));
+      return true;
+    } catch {
+      return false;
+    }
+  }, []);
+
   return {
     presets,
     loadFailed,
@@ -196,5 +228,9 @@ export function usePresets(revision?: number): PresetsState {
     review,
     adoptReview: (id) => decideReview(id, 'adopt'),
     rejectReview: (id) => decideReview(id, 'reject'),
+    audits,
+    findings,
+    audit,
+    dismissFinding,
   };
 }
