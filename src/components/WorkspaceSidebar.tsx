@@ -64,8 +64,9 @@ import { WaitPill, useMinuteClock } from './WaitPill.tsx';
 import { InlineRenameForm } from './InlineRenameForm.tsx';
 import { PanelResizeHandle } from './PanelResizeHandle.tsx';
 import type { WorkspaceActions, WorkspacesResult } from '../sse/useWorkspaces.ts';
-import { postJson } from '../sse/http.ts';
-import { workspacePaths } from '../sse/protocol.ts';
+import { postJson, requestJson } from '../sse/http.ts';
+import { AGENT_VIEW_PASSWORD_HEADER, workspacePaths } from '../sse/protocol.ts';
+import { PASSWORD_KEY } from './AgentScreenPanel.tsx';
 import { InvestigationStatusIcon } from './InvestigationStatusIcon.tsx';
 
 export const WORKSPACE_SIDEBAR_ID = 'workspace-sidebar';
@@ -886,28 +887,11 @@ function InboxRow({
 }) {
   const { t } = useI18n();
   const [renaming, setRenaming] = useState(false);
-  const [asking, setAsking] = useState(false);
+  const agentSend = useAgentSend(investigation);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
 
-  if (asking) {
-    return (
-      <li>
-        <InlineForm
-          label={t.herdr.askInput}
-          placeholder={t.herdr.askPlaceholder}
-          submitLabel={t.herdr.askSubmit}
-          maxLength={2000}
-          onCancel={() => setAsking(false)}
-          onSubmit={async (question) => {
-            const ok = await askAgent(investigation, t, question);
-            if (ok) setAsking(false);
-            return ok;
-          }}
-        />
-      </li>
-    );
-  }
+  if (agentSend.form) return <li>{agentSend.form}</li>;
 
   if (renaming) {
     return (
@@ -969,7 +953,8 @@ function InboxRow({
         pinned={pinned}
         onTogglePin={onTogglePin}
         onStartRename={() => setRenaming(true)}
-        onStartAsk={() => setAsking(true)}
+        onStartAsk={agentSend.startAsk}
+        onPoke={agentSend.poke}
         onStatus={onStatus}
         linkableAgents={linkableAgents}
         onAssign={onAssign}
@@ -1001,7 +986,7 @@ function InvestigationNode({
 }) {
   const { t, locale } = useI18n();
   const [renaming, setRenaming] = useState(false);
-  const [asking, setAsking] = useState(false);
+  const agentSend = useAgentSend(investigation);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
   const sessions = investigation.activeSessions.length;
@@ -1049,24 +1034,7 @@ function InvestigationNode({
     );
   }
 
-  if (asking) {
-    return (
-      <li className={`ws-tree-inv is-renaming ${current ? 'is-current' : ''}`}>
-        <InlineForm
-          label={t.herdr.askInput}
-          placeholder={t.herdr.askPlaceholder}
-          submitLabel={t.herdr.askSubmit}
-          maxLength={2000}
-          onCancel={() => setAsking(false)}
-          onSubmit={async (question) => {
-            const ok = await askAgent(investigation, t, question);
-            if (ok) setAsking(false);
-            return ok;
-          }}
-        />
-      </li>
-    );
-  }
+  if (agentSend.form) return <li className={`ws-tree-inv is-renaming ${current ? 'is-current' : ''}`}>{agentSend.form}</li>;
 
   /** Opens the menu at (x, y): under the ⋯ button, or at the pointer on right-click. */
   const openMenu = (x: number, y: number) => {
@@ -1163,7 +1131,8 @@ function InvestigationNode({
         pinned={pinned}
         onTogglePin={onTogglePin}
         onStartRename={() => setRenaming(true)}
-        onStartAsk={() => setAsking(true)}
+        onStartAsk={agentSend.startAsk}
+        onPoke={agentSend.poke}
         onStatus={onStatus}
         linkableAgents={linkableAgents}
         onAssign={onAssign}
@@ -1177,23 +1146,97 @@ function showError(error: unknown) {
   showToast(error instanceof Error ? error.message : String(error), 'error');
 }
 
-/** Tells the agents whose turn it is to read the graph, then toasts `message` with how many got it. */
-function pokeAgents(investigation: InvestigationSummary, t: Messages, message: (sent: number, skipped: string[]) => string) {
-  postJson<PokeResult>(workspacePaths.poke(investigation.projectId, investigation.id))
-    .then((r) => showToast(message(r.sent.length, r.skipped.map((s) => t.herdr.status[s.reason as HerdrAgentStatus] ?? s.reason)), r.sent.length > 0 ? 'sent' : 'unsent'))
-    .catch(showError);
+type SendOutcome = 'sent' | 'password' | 'failed';
+
+/**
+ * Tells the agents whose turn it is to read the graph, then toasts how many got it. A `question` is saved as
+ * a memo first; null only checks that this page may send, which the question form does before it opens.
+ * Another machine sends the agent view password, kept for the tab once the server accepts it; without a
+ * right one the outcome is 'password'. Sending is checked before the memo, so a refused page saves none.
+ */
+async function sendToAgents(investigation: InvestigationSummary, t: Messages, question: string | null | undefined, password: string | undefined): Promise<SendOutcome> {
+  const path = workspacePaths.poke(investigation.projectId, investigation.id);
+  const headers: Record<string, string> = password !== undefined ? { [AGENT_VIEW_PASSWORD_HEADER]: password } : {};
+  try {
+    if (question !== undefined) await requestJson(path, { cache: 'no-store', headers: { Accept: 'application/json', ...headers } });
+    if (password !== undefined) sessionStorage.setItem(PASSWORD_KEY, password);
+    if (question === null) return 'sent';
+    if (question !== undefined) {
+      await postJson(workspacePaths.graph(investigation.projectId, investigation.id, '/memos'), { text: t.herdr.askMemo(question) });
+    }
+    const r = await postJson<PokeResult>(path, undefined, headers);
+    const message = question !== undefined ? t.herdr.asked : t.herdr.poked;
+    showToast(message(r.sent.length, r.skipped.map((s) => t.herdr.status[s.reason as HerdrAgentStatus] ?? s.reason)), r.sent.length > 0 ? 'sent' : 'unsent');
+    return 'sent';
+  } catch (error) {
+    const { code, retryAfterSec } = error as { code?: string; retryAfterSec?: number };
+    switch (code) {
+      case 'PASSWORD_REQUIRED':
+        sessionStorage.removeItem(PASSWORD_KEY);
+        if (password !== undefined) showToast(t.herdr.sendWrongPassword, 'error');
+        return 'password';
+      case 'TOO_MANY_ATTEMPTS':
+        showToast(t.agentScreen.locked(retryAfterSec ?? 60), 'error');
+        return 'failed';
+      case 'AGENT_SCREEN_DISABLED':
+        showToast(t.herdr.sendLocalOnly, 'error');
+        return 'failed';
+      default:
+        showError(error);
+        return 'failed';
+    }
+  }
 }
 
-/** The question goes into Verigraph as a memo; herdr only carries the fixed nudge to read it. */
-async function askAgent(investigation: InvestigationSummary, t: Messages, question: string): Promise<boolean> {
-  try {
-    await postJson(workspacePaths.graph(investigation.projectId, investigation.id, '/memos'), { text: t.herdr.askMemo(question) });
-  } catch (error) {
-    showError(error);
-    return false;
-  }
-  pokeAgents(investigation, t, t.herdr.asked);
-  return true;
+/** The row's question form, or its password form when another machine has to send the password first. */
+function useAgentSend(investigation: InvestigationSummary) {
+  const { t } = useI18n();
+  // The question being written, null while the form is closed; kept when the password form cancels back to it.
+  const [draft, setDraft] = useState<string | null>(null);
+  // What waits for the password: a question, null to open the question form, undefined for a plain poke.
+  // Each try remounts an empty field.
+  const [awaitingPassword, setAwaitingPassword] = useState<{ question: string | null | undefined; tries: number } | null>(null);
+
+  const send = async (question: string | null | undefined, password = sessionStorage.getItem(PASSWORD_KEY) ?? undefined): Promise<boolean> => {
+    const outcome = await sendToAgents(investigation, t, question, password);
+    if (outcome === 'password') {
+      setDraft(null);
+      setAwaitingPassword((prev) => ({ question, tries: (prev?.tries ?? 0) + 1 }));
+    } else if (outcome === 'sent') {
+      setAwaitingPassword(null);
+      setDraft(question === null ? '' : null);
+    }
+    return outcome === 'sent';
+  };
+
+  const form = awaitingPassword ? (
+    <InlineForm
+      key={`password-${awaitingPassword.tries}`}
+      type="password"
+      label={t.herdr.sendPassword}
+      placeholder={t.agentScreen.passwordLabel}
+      submitLabel={t.herdr.sendPasswordSubmit}
+      invalid={awaitingPassword.tries > 1}
+      onCancel={() => {
+        setAwaitingPassword(null);
+        if (typeof awaitingPassword.question === 'string') setDraft(awaitingPassword.question);
+      }}
+      onSubmit={(password) => send(awaitingPassword.question, password)}
+    />
+  ) : draft !== null ? (
+    <InlineForm
+      key="ask"
+      label={t.herdr.askInput}
+      placeholder={t.herdr.askPlaceholder}
+      submitLabel={t.herdr.askSubmit}
+      maxLength={2000}
+      initialValue={draft}
+      onCancel={() => setDraft(null)}
+      onSubmit={(question) => send(question)}
+    />
+  ) : null;
+
+  return { form, startAsk: () => void send(null), poke: () => void send(undefined) };
 }
 
 /** Right-click and ⋯ menu of an investigation, shared by the tree rows and the waiting lists above them. */
@@ -1206,6 +1249,7 @@ function InvestigationMenu({
   onTogglePin,
   onStartRename,
   onStartAsk,
+  onPoke,
   onStatus,
   linkableAgents,
   onAssign,
@@ -1219,6 +1263,7 @@ function InvestigationMenu({
   onTogglePin: () => void;
   onStartRename: () => void;
   onStartAsk: () => void;
+  onPoke: () => void;
   onStatus: (status: InvestigationStatus) => void;
   linkableAgents: readonly LinkableAgent[] | undefined;
   onAssign: (conversationId: string | null) => void;
@@ -1248,7 +1293,7 @@ function InvestigationMenu({
           </button>
         )}
         {pokeable && (
-          <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(() => pokeAgents(investigation, t, t.herdr.poked))}>
+          <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(onPoke)}>
             <BellRing className="icon-xs" aria-hidden />
             {t.herdr.poke}
           </button>
@@ -1342,10 +1387,17 @@ function InlineForm({
   placeholder,
   submitLabel,
   maxLength = 120,
+  type = 'text',
+  initialValue = '',
+  invalid = false,
   onSubmit,
   onCancel,
 }: {
   label: string;
+  type?: 'text' | 'password';
+  initialValue?: string;
+  /** The last try was refused, as a wrong password is. */
+  invalid?: boolean;
   placeholder: string;
   submitLabel?: string;
   maxLength?: number;
@@ -1353,12 +1405,13 @@ function InlineForm({
   onCancel: () => void;
 }) {
   const { t } = useI18n();
-  const [value, setValue] = useState('');
+  const [value, setValue] = useState(initialValue);
   const [pending, setPending] = useState(false);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    const trimmed = value.trim();
+    // A password's spaces are part of it.
+    const trimmed = type === 'password' ? value : value.trim();
     if (!trimmed || pending) return;
     setPending(true);
     const ok = await onSubmit(trimmed);
@@ -1379,13 +1432,14 @@ function InlineForm({
     <form className="ws-create" onSubmit={(e) => void submit(e)}>
       <input
         autoFocus
-        type="text"
+        type={type}
         value={value}
         placeholder={placeholder}
         aria-label={label}
+        aria-invalid={invalid || undefined}
         maxLength={maxLength}
         spellCheck={false}
-        autoComplete="off"
+        autoComplete={type === 'password' ? 'current-password' : 'off'}
         disabled={pending}
         onChange={(e) => setValue(e.target.value)}
         onKeyDown={onKeyDown}

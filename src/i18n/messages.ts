@@ -285,6 +285,12 @@ export interface Messages {
     askMemo: (question: string) => string;
     /** Toast after a question: it is saved as a memo either way; how many agents were told. */
     asked: (sent: number, skipped: readonly string[]) => string;
+    /** Asked on another machine before telling agents: the agent view password. */
+    sendPassword: string;
+    sendWrongPassword: string;
+    sendPasswordSubmit: string;
+    /** Another machine, and the server has no agent view password. */
+    sendLocalOnly: string;
     /** Project row: how many agents of the project are in one status. */
     count: (status: string, n: number) => string;
     /** Row menu heading over the herdr agents no investigation has yet. */
@@ -1015,6 +1021,10 @@ const en: Messages = {
         sent > 0 ? `Saved as a memo and notified ${sent} agent${sent > 1 ? 's' : ''}` : 'Saved as a memo; no agents notified',
         ...skipped,
       ].join(' · '),
+    sendPassword: 'Password set when the server started',
+    sendWrongPassword: 'Wrong password. Enter the password set when the server started.',
+    sendPasswordSubmit: 'Send',
+    sendLocalOnly: 'Cannot send from this device. Start the server with VERIGRAPH_AGENT_VIEW_PASSWORD to allow remote access.',
     count: (status, n) => `${status}: ${n} ${n === 1 ? 'agent' : 'agents'}`,
     linkAgent: 'Link herdr agent',
     switchAgent: 'Switch herdr agent',
@@ -1723,14 +1733,18 @@ const ja: Messages = {
     stalled: 'メッセージが未読のまま、エージェントが止まっています',
     unnamed: '名前のないエージェント',
     poke: 'エージェントに更新を知らせる',
-    poked: (sent, skipped) => [sent > 0 ? `${sent} つのエージェントに知らせました` : 'どのエージェントにも知らせられませんでした', ...skipped].join(' · '),
+    poked: (sent, skipped) => [sent > 0 ? `${sent} 件のエージェントに通知しました` : 'どのエージェントにも通知できませんでした', ...skipped].join(' · '),
     ask: 'エージェントに質問する',
     askInput: 'エージェントへの質問',
     askPlaceholder: '例: いまどこまで進んでいますか？',
     askSubmit: '質問する',
     askMemo: (question) => `ユーザーからの質問です。回答はこのメモを反映済みにするときの note に書いてください: ${question}`,
     asked: (sent, skipped) =>
-      [sent > 0 ? `質問をメモに残し、${sent} つのエージェントに知らせました` : '質問をメモに残しました。どのエージェントにも知らせられませんでした', ...skipped].join(' · '),
+      [sent > 0 ? `質問をメモに残し、${sent} 件のエージェントに通知しました` : '質問をメモに残しましたが、どのエージェントにも通知できませんでした', ...skipped].join(' · '),
+    sendPassword: 'サーバー起動時に設定したパスワード',
+    sendWrongPassword: 'パスワードが違います。サーバー起動時に設定したパスワードを入力してください。',
+    sendPasswordSubmit: '送信',
+    sendLocalOnly: 'この端末からは送信できません。サーバー起動時に環境変数 VERIGRAPH_AGENT_VIEW_PASSWORD を設定してください。',
     count: (status, n) => `${status}のエージェント ${n} 件`,
     linkAgent: 'herdr エージェントを紐づける',
     switchAgent: 'herdr エージェントを変更',

@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GraphNode } from '../../src/domain/types.ts';
 import { HUMAN_ACTOR, type HerdrAgent, type HerdrTarget, type WorkspaceSnapshot } from '../../src/domain/workspace.ts';
-import { HERDR_API_PATH, WORKSPACE_API_PATHS, WORKSPACE_SSE_EVENT } from '../../src/sse/protocol.ts';
+import { AGENT_VIEW_PASSWORD_HEADER, HERDR_API_PATH, WORKSPACE_API_PATHS, WORKSPACE_SSE_EVENT } from '../../src/sse/protocol.ts';
 import type { AgentsListener } from '../herdrAgents.ts';
 import { createScenarioServer, type ScenarioServerOptions } from '../scenarioServer.ts';
 import { connectSse, listen, waitUntil } from './sseTestClient.ts';
@@ -153,7 +153,9 @@ describe('herdr agents behind active sessions', () => {
     expect(await poke.json()).toEqual({ sent: ['w1:p1'], skipped: [] });
     expect(run).toHaveBeenCalledTimes(1);
 
-    expect((await fetch(url)).status).toBe(405);
+    // GET only checks that this page may send.
+    expect(await (await fetch(url)).json()).toEqual({ ok: true });
+    expect((await fetch(url, { method: 'PUT' })).status).toBe(405);
     expect((await fetch(url, { method: 'POST', headers: { Origin: 'https://evil.example' } })).status).toBe(403);
     // A proxy on this machine connects from loopback on behalf of other machines.
     expect((await fetch(url, { method: 'POST', headers: { 'X-Forwarded-For': '192.0.2.10' } })).status).toBe(403);
@@ -224,6 +226,32 @@ describe('herdr agents behind active sessions', () => {
     });
     expect(runtime.registry.getInvestigation('demo', 'inc-4127')!.meta.assignee).toEqual({ conversationId: 'cc-new', linkedBy: 'human' });
     expect((await (await fetch(url)).json()).cwd).toBe('/work/repo');
+  });
+
+  it('tells the agent from another machine only with the agent view password', async () => {
+    const run = vi.fn(async () => {});
+    const { baseUrl } = await setup({ herdrPoke: { run }, agentScreen: { password: 'pw', run: async () => '' } });
+    const url = `${baseUrl}/api/projects/demo/investigations/inc-4127/poke`;
+    const remote = (method: string, password?: string) =>
+      fetch(url, { method, headers: { 'X-Forwarded-For': '192.0.2.10', ...(password !== undefined ? { [AGENT_VIEW_PASSWORD_HEADER]: password } : {}) } });
+
+    expect((await remote('POST')).status).toBe(401);
+    expect((await remote('POST', 'wrong')).status).toBe(401);
+    expect((await remote('GET', 'wrong')).status).toBe(401);
+    expect(run).not.toHaveBeenCalled();
+
+    expect(await (await remote('GET', 'pw')).json()).toEqual({ ok: true });
+    expect(run).not.toHaveBeenCalled();
+    const poke = await remote('POST', 'pw');
+    expect(poke.status).toBe(200);
+    expect(await poke.json()).toEqual({ sent: [], skipped: [] });
+  });
+
+  it('tells another machine to set the agent view password when the server has none', async () => {
+    const { baseUrl } = await setup({ herdrPoke: { run: async () => {} } });
+    const res = await fetch(`${baseUrl}/api/projects/demo/investigations/inc-4127/poke`, { headers: { 'X-Forwarded-For': '192.0.2.10' } });
+    expect(res.status).toBe(403);
+    expect((await res.json()).error.code).toBe('AGENT_SCREEN_DISABLED');
   });
 
   it('has no poke route unless the server enables it', async () => {

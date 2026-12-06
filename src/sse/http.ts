@@ -17,20 +17,20 @@ export async function requestJson<T>(path: string, init?: RequestInit): Promise<
       // keep status text
     }
     // `code` lets a caller tell one error from another without matching the message.
-    throw Object.assign(new Error(message), { code });
+    throw Object.assign(new Error(message), { code, retryAfterSec: Number(res.headers.get('Retry-After')) || undefined });
   }
   return (await res.json()) as T;
 }
 
-export function sendJson<T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> {
+export function sendJson<T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown, headers?: Record<string, string>): Promise<T> {
   return requestJson<T>(path, {
     method,
     // Every write from the UI is the user's own; the server attributes it to the human.
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-Verigraph-Human': '1' },
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-Verigraph-Human': '1', ...headers },
     ...(method === 'DELETE' && body === undefined ? {} : { body: JSON.stringify(body ?? {}) }),
   });
 }
 
-export function postJson<T>(path: string, body?: unknown): Promise<T> {
-  return sendJson<T>('POST', path, body);
+export function postJson<T>(path: string, body?: unknown, headers?: Record<string, string>): Promise<T> {
+  return sendJson<T>('POST', path, body, headers);
 }
