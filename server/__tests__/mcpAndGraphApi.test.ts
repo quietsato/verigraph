@@ -148,7 +148,7 @@ describe('/api/graph REST API', () => {
     }
   });
 
-  it('returns structured 400s for invalid requests and domain errors', async () => {
+  it('returns structured 400s for invalid requests and domain errors, and 404s for what the path names', async () => {
     const { api, baseUrl } = await setup();
     const badJson = await api<{ error: { code: string } }>('POST', '/symptoms', '{nope');
     expect(badJson).toMatchObject({ status: 400, body: { error: { code: 'INVALID_REQUEST' } } });
@@ -161,7 +161,9 @@ describe('/api/graph REST API', () => {
     expect(unknownField.body.error.code).toBe('INVALID_REQUEST');
 
     const notFound = await api<{ error: { code: string; details: unknown } }>('PATCH', '/hypotheses/H9/status', { status: 'validated' });
-    expect(notFound).toMatchObject({ status: 400, body: { error: { code: 'NODE_NOT_FOUND', details: { nodeId: 'H9' } } } });
+    expect(notFound).toMatchObject({ status: 404, body: { error: { code: 'NODE_NOT_FOUND', details: { nodeId: 'H9' } } } });
+    expect(await api('PATCH', '/nodes/H9', { title: 'x' })).toMatchObject({ status: 404, body: { error: { code: 'NODE_NOT_FOUND' } } });
+    expect(await api('DELETE', '/edges/nope')).toMatchObject({ status: 404, body: { error: { code: 'EDGE_NOT_FOUND' } } });
 
     const wrongMethod = await fetch(`${baseUrl}/api/graph/symptoms`);
     expect(wrongMethod.status).toBe(405);
