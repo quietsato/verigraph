@@ -186,7 +186,7 @@ function Workbench() {
   const [selectedId, setSelectedId] = useState<string | null>(() => readNodeFromSearch(window.location.search));
   const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
   const [panelTab, setPanelTab] = useState<SidePanelTab>('details');
-  const presets = usePresets();
+  const presets = usePresets(workspaces.snapshot?.presetsRevision);
   const presetProjects = useMemo(
     () => workspaces.snapshot?.projects.map(({ id, name }) => ({ id, name })) ?? [],
     [workspaces.snapshot],

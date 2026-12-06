@@ -484,6 +484,19 @@ export interface Messages {
     deleteFailed: string;
     toggleFailed: string;
     dismissError: string;
+    suggestionsGroup: string;
+    suggestionsHint: string;
+    suggestionsWaiting: string;
+    adopt: string;
+    editAndAdopt: string;
+    reject: string;
+    adoptHeading: (id: string) => string;
+    submitAdopt: string;
+    submittingAdopt: string;
+    rationaleLabel: string;
+    suggestedIn: (investigationId: string) => string;
+    adoptFailed: string;
+    rejectFailed: string;
   };
   memo: {
     sectionTitle: string;
@@ -1061,6 +1074,19 @@ const en: Messages = {
     deleteFailed: 'Failed to delete. Please try again.',
     toggleFailed: 'Failed to update status.',
     dismissError: 'Dismiss error',
+    suggestionsGroup: 'Suggestions',
+    suggestionsHint: 'Suggested by agents from your instructions. They won’t apply until you adopt them.',
+    suggestionsWaiting: 'Pending suggestions',
+    adopt: 'Adopt',
+    editAndAdopt: 'Edit & adopt',
+    reject: 'Reject',
+    adoptHeading: (id) => `Adopt ${id}`,
+    submitAdopt: 'Adopt',
+    submittingAdopt: 'Adopting…',
+    rationaleLabel: 'Why',
+    suggestedIn: (investigationId) => `From ${investigationId}`,
+    adoptFailed: 'Failed to adopt. Please try again.',
+    rejectFailed: 'Failed to reject. Please try again.',
   },
   memo: {
     sectionTitle: 'Memos',
@@ -1619,6 +1645,19 @@ const ja: Messages = {
     deleteFailed: '削除に失敗しました。もう一度お試しください。',
     toggleFailed: '状態の切り替えに失敗しました。',
     dismissError: 'エラーを閉じる',
+    suggestionsGroup: '提案',
+    suggestionsHint: 'これまでの指示からエージェントが提案した候補です。採用するまで適用されません。',
+    suggestionsWaiting: '未確認の提案あり',
+    adopt: '採用',
+    editAndAdopt: '編集して採用',
+    reject: '却下',
+    adoptHeading: (id) => `${id} を採用`,
+    submitAdopt: '採用',
+    submittingAdopt: '採用中…',
+    rationaleLabel: '理由',
+    suggestedIn: (investigationId) => `調査: ${investigationId}`,
+    adoptFailed: '採用に失敗しました。もう一度お試しください。',
+    rejectFailed: '却下に失敗しました。もう一度お試しください。',
   },
   memo: {
     sectionTitle: 'メモ',

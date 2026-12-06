@@ -735,3 +735,58 @@
     transition: none;
   }
 }
+
+/* ── Suggestions: proposals from agents, waiting to be adopted ─────────── */
+
+.presets-suggestions {
+  margin: -8px -10px 8px;
+  padding: 8px 10px 10px;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--sig-violet) 6%, transparent);
+}
+
+.presets-suggestions-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 2px 8px;
+  font-size: 0.78125rem;
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.suggestion-row {
+  border: 1px solid var(--line);
+  background: var(--bg-panel);
+}
+
+.suggestion-row + .suggestion-row {
+  margin-top: 6px;
+}
+
+.suggestion-row .preset-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px 4px;
+}
+
+.suggestion-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 10px 8px;
+}
+
+.suggestion-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.panel-tab-dot.is-suggestion {
+  background: var(--sig-violet);
+}

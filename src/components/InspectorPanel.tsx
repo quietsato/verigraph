@@ -227,7 +227,7 @@ export function InspectorPanel({
   ];
   // Kept here, above the tab, so a half-written preset survives switching tabs and collapsing the panel.
   const [presetDraft, setPresetDraft] = useState<PresetDraft | null>(null);
-  const draftDirty = isDraftDirty(presetDraft, presets?.state.presets ?? null);
+  const draftDirty = isDraftDirty(presetDraft, presets?.state.presets ?? null, presets?.state.suggestions);
   // An untouched form is dropped on the way out, so coming back does not find a stale empty form.
   const dropCleanDraft = () => {
     if (presetDraft && !draftDirty) setPresetDraft(null);
@@ -308,8 +308,13 @@ export function InspectorPanel({
                 title={which === 'events' && stream && stream.ignored > 0 ? t.stream.ignoredTitle(stream.ignored) : undefined}
               >
                 {tabLabel(which)}
-                {which === 'presets' && activeTab !== 'presets' && draftDirty && (
+                {which === 'presets' && activeTab !== 'presets' && draftDirty ? (
                   <span className="panel-tab-dot" role="img" aria-label={t.presets.unsavedDraft} title={t.presets.unsavedDraft} />
+                ) : (
+                  which === 'presets' &&
+                  (presets?.state.suggestions.length ?? 0) > 0 && (
+                    <span className="panel-tab-dot is-suggestion" role="img" aria-label={t.presets.suggestionsWaiting} title={t.presets.suggestionsWaiting} />
+                  )
                 )}
               </button>
             ))}
