@@ -298,6 +298,7 @@ type WorkspaceRouteName =
   | 'graph'
   | 'scenario'
   | 'poke'
+  | 'cleanUp'
   | 'launchAgent'
   | 'launchModel'
   | 'agentScreen';
@@ -314,6 +315,7 @@ const WORKSPACE_ROUTES: Array<{ name: WorkspaceRouteName; pattern: RegExp }> = [
   { name: 'graph', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/graph(/.*)?$`) },
   { name: 'scenario', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/scenario/([^/]+)$`) },
   { name: 'poke', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/poke$`) },
+  { name: 'cleanUp', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/clean-up$`) },
   { name: 'launchAgent', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/launch-agent$`) },
   { name: 'launchModel', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/launch-agent/model$`) },
   { name: 'agentScreen', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/agent-screen$`) },
@@ -682,6 +684,14 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
         registry.requireInvestigation(projectId, investigationId);
         if (method === 'GET') return sendJson(res, 200, { ok: true });
         return sendJson(res, 200, await poker.poke(projectId, investigationId));
+      }
+      case 'cleanUp': {
+        if (!poker || !options.herdrPoke?.removeWorktree) return sendApiError(res, 404, 'NOT_FOUND', 'Closing workspaces through herdr is not enabled');
+        if (method !== 'POST') return methodNotAllowed(res, req, ['POST']);
+        if (!checkRemoteAgentAccess(req, res, 'close agents')) return;
+        const { meta } = registry.requireInvestigation(projectId, investigationId);
+        if (meta.status !== 'resolved') return sendApiError(res, 409, 'NOT_RESOLVED', 'Only a resolved investigation is cleaned up by hand; archiving closes its agent on its own');
+        return sendJson(res, 200, { outcome: await poker.cleanUp(projectId, investigationId) });
       }
       case 'launchAgent': {
         const launch = options.launchAgent;

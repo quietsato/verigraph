@@ -1,5 +1,6 @@
+import type { NextActionNode } from '../src/domain/types.ts';
 import { waitingOn } from '../src/domain/waiting.ts';
-import { canPoke, canSend, isArchived, type HerdrAgent, type PokeResult } from '../src/domain/workspace.ts';
+import { canPoke, canSend, isArchived, type CleanUpOutcome, type HerdrAgent, type InvestigationSummary, type PokeResult } from '../src/domain/workspace.ts';
 import { runHerdr, targetArgs } from './herdrAgents.ts';
 import type { WorkspaceRegistry } from './workspaceRegistry.ts';
 import { errorMessage } from './errorMessage.ts';
@@ -26,6 +27,9 @@ import { errorMessage } from './errorMessage.ts';
  * with uncommitted changes gets a next action on the investigation asking
  * the user whether to keep it or discard the changes; only that answer makes
  * the server remove it with `--force`.
+ *
+ * A resolved investigation may still need its agent for review fixes, so its
+ * assignee is closed the same way only when the user asks with `cleanUp`.
  */
 
 /** Runs `herdr <target> agent prompt <pane> <text>`; rejects when herdr refuses, e.g. `agent_blocked`. */
@@ -45,7 +49,7 @@ export const DISCARD_AND_CLOSE = 'Close it and discard the changes';
 export const closeAskTitle = (workspaceId: string): string => `Decide what to do with the workspace ${workspaceId}`;
 
 const closeAskText = (workspaceId: string): string =>
-  `The workspace ${workspaceId} could not be closed after archiving: its worktree has uncommitted changes. ` +
+  `The workspace ${workspaceId} could not be closed: its worktree has uncommitted changes. ` +
   'Close it anyway, discarding the changes, or keep it?';
 
 export interface HerdrPokerOptions {
@@ -66,6 +70,11 @@ export interface HerdrPoker {
   poke: (projectId: string, investigationId: string) => Promise<PokeResult>;
   /** Sends where `autoAfterMs` or `nextStepAfterMs` has passed, and closes the assignees of archived investigations with `removeWorktree`. Call after each herdr poll. */
   auto: () => Promise<void>;
+  /**
+   * Closes the assignee of a resolved investigation like that of an archived one, with `removeWorktree`. An agent
+   * still working is closed once it waits, until the investigation is reopened or the server restarts.
+   */
+  cleanUp: (projectId: string, investigationId: string) => Promise<CleanUpOutcome>;
 }
 
 const runPrompt: RunPrompt = async (target, paneId, text) => {
@@ -107,6 +116,9 @@ export function createHerdrPoker({
   // Workspaces already tried, as `target/workspace`: a refused one is not retried every poll.
   // ponytail: in memory only, so after committing or stashing the changes a restart retries; retry on a git status change if that is too slow.
   const removeTried = new Set<string>();
+  // Resolved investigations the user asked to clean up, as `project/investigation`.
+  // ponytail: in memory only, so a restart forgets one whose agent was still working; persist it if that bites.
+  const cleanUpAsked = new Set<string>();
   // A slow herdr can outlast a poll; overlapping runs would send twice.
   let autoRunning = false;
 
@@ -137,6 +149,14 @@ export function createHerdrPoker({
       if (turns.length > 0) return send(turns.map((turn) => turn.agent), pokeText(projectId, investigationId));
       const assignee = registry.assigneeAgent(projectId, investigationId);
       return send(assignee ? [assignee] : [], nextStepText(projectId, investigationId));
+    },
+    cleanUp: async (projectId, investigationId) => {
+      if (!removeWorktree) throw new Error('Closing workspaces through herdr is not enabled');
+      cleanUpAsked.add(`${projectId}/${investigationId}`);
+      const { investigations, busy } = closable();
+      const inv = investigations.find((i) => i.projectId === projectId && i.id === investigationId);
+      // A second press tries herdr again: the user may have committed the changes it refused for.
+      return inv?.closable ? closeAssignee(removeWorktree, inv, busy, true) : 'in_use';
     },
     auto: async () => {
       if ((autoAfterMs === undefined && nextStepAfterMs === undefined && removeWorktree === undefined) || autoRunning) return;
@@ -190,54 +210,81 @@ export function createHerdrPoker({
   }
 
   async function closeArchived(remove: RemoveWorktree): Promise<void> {
-    const investigations = registry.listProjects().projects.flatMap((project) => project.investigations.map((inv) => ({ ...inv, projectId: project.id, archived: isArchived(project, inv) })));
-    // An agent still in charge of an open investigation keeps working there.
-    const busy = new Set(investigations.flatMap((inv) => (!inv.archived && inv.assignee ? [inv.assignee.conversationId] : [])));
+    const { investigations, busy } = closable();
     for (const inv of investigations) {
-      if (!inv.archived || !inv.assignee || busy.has(inv.assignee.conversationId)) continue;
-      const agent = registry.assigneeAgent(inv.projectId, inv.id);
-      if (!agent?.workspaceId) continue;
-      // Closing the workspace ends every agent in it: each must wait for input and be in charge of nothing open.
-      // A working or blocked one is closed once it waits.
-      const sharing = [...registry.herdrAgents()].filter(([, other]) => other.target === agent.target && other.workspaceId === agent.workspaceId);
-      if (sharing.some(([id, other]) => !canSend(other) || busy.has(id))) continue;
-      const what = `${agent.workspaceId}, in charge of the archived ${inv.projectId}/${inv.id}`;
-      const runtime = registry.requireInvestigation(inv.projectId, inv.id);
-      const title = closeAskTitle(agent.workspaceId);
-      const asked = Object.values(runtime.store.getGraph().nodes).find((node) => node.kind === 'next_action' && node.title === title);
-      if (asked) {
-        // Unanswered, the question stays; answered, it is settled for good, closed or kept.
-        const response = asked.awaitingHuman?.response;
-        if (!response) continue;
-        let closed = false;
-        if (response.outcome === 'respond' && response.option === DISCARD_AND_CLOSE) {
-          try {
-            await remove(agent.target, agent.workspaceId, true);
-            closed = true;
-            log(`closed ${what}, discarding its changes`);
-          } catch (error) {
-            log(`could not close ${what}: ${errorMessage(error)}`);
-          }
-        } else {
-          log(`kept ${what}, as the user chose`);
+      if (inv.closable) await closeAssignee(remove, inv, busy, false);
+    }
+  }
+
+  /** Every investigation, closable when archived or when the user asked to clean up a resolved one, and the agents still in charge of an open one. */
+  function closable() {
+    const investigations = registry.listProjects().projects.flatMap((project) =>
+      project.investigations.map((inv) => {
+        const archived = isArchived(project, inv);
+        // Reopening takes the request back.
+        if (inv.status !== 'resolved') cleanUpAsked.delete(`${project.id}/${inv.id}`);
+        return { ...inv, projectId: project.id, closable: archived || (inv.status === 'resolved' && cleanUpAsked.has(`${project.id}/${inv.id}`)) };
+      }),
+    );
+    // An agent still in charge of an open investigation keeps working there.
+    const busy = new Set(investigations.flatMap((inv) => (!inv.closable && inv.assignee ? [inv.assignee.conversationId] : [])));
+    return { investigations, busy };
+  }
+
+  async function closeAssignee(
+    remove: RemoveWorktree,
+    inv: InvestigationSummary & { projectId: string },
+    busy: ReadonlySet<string>,
+    retry: boolean,
+  ): Promise<CleanUpOutcome> {
+    if (!inv.assignee) return 'no_workspace';
+    if (busy.has(inv.assignee.conversationId)) return 'in_use';
+    const agent = registry.assigneeAgent(inv.projectId, inv.id);
+    if (!agent?.workspaceId) return 'no_workspace';
+    // Closing the workspace ends every agent in it: each must wait for input and be in charge of nothing open.
+    // A working or blocked one is closed once it waits.
+    const sharing = [...registry.herdrAgents()].filter(([, other]) => other.target === agent.target && other.workspaceId === agent.workspaceId);
+    if (sharing.some(([id]) => busy.has(id))) return 'in_use';
+    if (sharing.some(([, other]) => !canSend(other))) return 'later';
+    const what = `${agent.workspaceId}, in charge of the ${inv.status} ${inv.projectId}/${inv.id}`;
+    const runtime = registry.requireInvestigation(inv.projectId, inv.id);
+    const title = closeAskTitle(agent.workspaceId);
+    const asked = Object.values(runtime.store.getGraph().nodes).find((node): node is NextActionNode => node.kind === 'next_action' && node.title === title);
+    if (asked) {
+      // Unanswered, the question stays; answered, it is settled for good, closed or kept.
+      if (!asked.awaitingHuman) return asked.status === 'finished' ? 'closed' : 'kept';
+      const response = asked.awaitingHuman.response;
+      if (!response) return 'asked';
+      let closed = false;
+      if (response.outcome === 'respond' && response.option === DISCARD_AND_CLOSE) {
+        try {
+          await remove(agent.target, agent.workspaceId, true);
+          closed = true;
+          log(`closed ${what}, discarding its changes`);
+        } catch (error) {
+          log(`could not close ${what}: ${errorMessage(error)}`);
         }
-        runtime.agent.resolveHuman(asked.id);
-        runtime.agent.updateNode(asked.id, { status: closed ? 'finished' : 'obsolete' });
-        continue;
+      } else {
+        log(`kept ${what}, as the user chose`);
       }
-      const key = `${agent.target}/${agent.workspaceId}`;
-      if (removeTried.has(key)) continue;
-      removeTried.add(key);
-      try {
-        await remove(agent.target, agent.workspaceId);
-        log(`closed ${what}`);
-      } catch (error) {
-        const message = errorMessage(error);
-        log(`left ${what} open: ${message}`);
-        if (!message.includes('dirty_worktree_requires_force')) continue;
-        const { node } = runtime.agent.addNextAction({ title, summary: closeAskText(agent.workspaceId) });
-        runtime.agent.requestHuman(node.id, closeAskText(agent.workspaceId), [KEEP_WORKSPACE, DISCARD_AND_CLOSE]);
-      }
+      runtime.agent.resolveHuman(asked.id);
+      runtime.agent.updateNode(asked.id, { status: closed ? 'finished' : 'obsolete' });
+      return closed ? 'closed' : 'kept';
+    }
+    const key = `${agent.target}/${agent.workspaceId}`;
+    if (removeTried.has(key) && !retry) return 'refused';
+    removeTried.add(key);
+    try {
+      await remove(agent.target, agent.workspaceId);
+      log(`closed ${what}`);
+      return 'closed';
+    } catch (error) {
+      const message = errorMessage(error);
+      log(`left ${what} open: ${message}`);
+      if (!message.includes('dirty_worktree_requires_force')) return 'refused';
+      const { node } = runtime.agent.addNextAction({ title, summary: closeAskText(agent.workspaceId) });
+      runtime.agent.requestHuman(node.id, closeAskText(agent.workspaceId), [KEEP_WORKSPACE, DISCARD_AND_CLOSE]);
+      return 'asked';
     }
   }
 }

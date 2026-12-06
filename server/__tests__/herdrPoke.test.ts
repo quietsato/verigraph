@@ -291,4 +291,45 @@ describe('createHerdrPoker', () => {
     await createHerdrPoker({ registry, run: async () => {}, removeWorktree: remove }).auto();
     expect(remove.mock.calls.slice(calls).some(([, ws]) => ws === 'w8')).toBe(false);
   });
+
+  it('closes the assignee of a resolved investigation only when the user asks, and once it waits if it is working', async () => {
+    const { registry } = await setup();
+    const agent = (status: HerdrAgent['status']): HerdrAgent => ({ target: 'session:default', paneId: 'w9:p1', workspaceId: 'w9', status });
+    registry.setHerdrAgents(new Map([['a', agent('working')]]));
+    registry.updateInvestigation('shop', 'cart', { assignee: 'a', status: 'resolved' });
+    const remove = vi.fn(async () => {});
+    const log = vi.fn();
+    const poker = createHerdrPoker({ registry, run: async () => {}, removeWorktree: remove, log });
+
+    // Resolved alone closes nothing: review fixes may still need the agent.
+    registry.setHerdrAgents(new Map([['a', agent('idle')]]));
+    await poker.auto();
+    expect(remove).not.toHaveBeenCalled();
+
+    // Asked while the agent works, it is closed on the first poll after it waits.
+    registry.setHerdrAgents(new Map([['a', agent('working')]]));
+    expect(await poker.cleanUp('shop', 'cart')).toBe('later');
+    await poker.auto();
+    expect(remove).not.toHaveBeenCalled();
+    registry.setHerdrAgents(new Map([['a', agent('idle')]]));
+    await poker.auto();
+    expect(remove).toHaveBeenCalledWith('session:default', 'w9');
+    expect(log).toHaveBeenCalledWith('closed w9, in charge of the resolved shop/cart');
+
+    // Pressed again after herdr refused, it tries again; a dirty worktree is asked about on the investigation.
+    remove.mockRejectedValue(new Error('dirty_worktree_requires_force'));
+    expect(await poker.cleanUp('shop', 'cart')).toBe('asked');
+    expect(await poker.cleanUp('shop', 'cart')).toBe('asked');
+    const asks = Object.values(registry.requireInvestigation('shop', 'cart').store.getGraph().nodes).filter((n) => n.title === closeAskTitle('w9'));
+    expect(asks).toHaveLength(1);
+
+    // An agent in charge of an open investigation is left alone.
+    registry.openInvestigation({ projectId: 'shop', investigationId: 'login', title: 'Login' });
+    registry.updateInvestigation('shop', 'login', { assignee: 'a' });
+    registry.openInvestigation({ projectId: 'shop', investigationId: 'pay', title: 'Pay' });
+    registry.updateInvestigation('shop', 'pay', { assignee: 'a', status: 'resolved' });
+    expect(await poker.cleanUp('shop', 'pay')).toBe('in_use');
+
+    await expect(createHerdrPoker({ registry, run: async () => {} }).cleanUp('shop', 'pay')).rejects.toThrow('not enabled');
+  });
 });
