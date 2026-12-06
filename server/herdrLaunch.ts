@@ -5,7 +5,8 @@ import { runHerdr, targetArgs, type RunHerdr } from './herdrAgents.ts';
 
 /**
  * Starts a new Claude Code in a herdr pane to take charge of an investigation:
- * optionally in a fresh git worktree, with `VERIGRAPH_PROJECT` set so the
+ * optionally in a fresh git worktree that herdr names and branches from the
+ * repository's HEAD, with `VERIGRAPH_PROJECT` set so the
  * SessionStart hook brings the presets, and with a conversation id chosen
  * here so the server can save it as the assignee before herdr lists it.
  *
@@ -21,8 +22,8 @@ export interface LaunchInput {
   target: string;
   /** Absolute path of the repository, on the machine of `target`. */
   cwd: string;
-  /** Branch of a new worktree from origin/main; absent starts in `cwd` itself. */
-  branch?: string;
+  /** Start in a new worktree; false starts in `cwd` itself. */
+  worktree: boolean;
   /** Live agent names on `target`, which the new one must not repeat. */
   takenNames: readonly string[];
 }
@@ -51,9 +52,6 @@ const runGit: RunGit = (args) =>
     );
   });
 
-/** A git branch name the user may type; a leading `-` would read as an option. */
-export const BRANCH_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$/;
-
 export const launchText = (projectId: string, investigationId: string): string =>
   `You are in charge of the Verigraph investigation ${projectId}/${investigationId}. ` +
   `Pass projectId '${projectId}' and investigationId '${investigationId}' to every Verigraph tool. ` +
@@ -74,19 +72,14 @@ const rootPane = (stdout: string): string => {
   return paneId;
 };
 
-export function createLaunchAgent({ run = runHerdr, git = runGit, log = () => {} }: { run?: RunHerdr; git?: RunGit; log?: (message: string) => void } = {}): LaunchAgent {
-  return async ({ projectId, investigationId, target, cwd, branch, takenNames }) => {
+export function createLaunchAgent({ run = runHerdr }: { run?: RunHerdr } = {}): LaunchAgent {
+  return async ({ projectId, investigationId, target, cwd, worktree, takenNames }) => {
     if (!isAbsolute(cwd) || /[\n\r]/.test(cwd)) throw new Error('The directory must be an absolute path');
-    if (branch !== undefined && !BRANCH_PATTERN.test(branch)) throw new Error(`Not a branch name: ${branch}`);
     const on = targetArgs(target);
     const name = agentName(investigationId, takenNames);
     let paneId: string;
-    if (branch !== undefined) {
-      // ponytail: fetches only for a local session; on an SSH machine the worktree starts from its last fetch.
-      if (target.startsWith('session:')) await git(['-C', cwd, 'fetch', 'origin']).catch((error: Error) => log(`git fetch in ${cwd} failed: ${error.message}`));
-      paneId = rootPane(
-        await run([...on, 'worktree', 'create', '--cwd', cwd, '--branch', branch, '--base', 'origin/main', '--label', name, '--no-focus'], START_TIMEOUT_MS),
-      );
+    if (worktree) {
+      paneId = rootPane(await run([...on, 'worktree', 'create', '--cwd', cwd, '--label', name, '--no-focus'], START_TIMEOUT_MS));
       // The pane's shell is what claude inherits; the project id is validated, so it needs no quoting.
       await run([...on, 'pane', 'run', paneId, `export VERIGRAPH_PROJECT=${projectId}`]);
     } else {

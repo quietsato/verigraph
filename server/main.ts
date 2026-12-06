@@ -122,7 +122,7 @@ const runtime = createScenarioServer({
   // Only a page on this machine may type into an agent's terminal, whatever address the server listens on.
   herdrPoke: autoPokeMinutes > 0 ? { autoAfterMs: autoPokeMinutes * 60_000 } : {},
   // Likewise only a page on this machine may start one.
-  launchAgent: createLaunchAgent({ log }),
+  launchAgent: createLaunchAgent(),
 });
 
 const server = http.createServer((req, res) => {

@@ -77,15 +77,13 @@ export interface LaunchAgentInfo {
   targets: HerdrTarget[];
   /** The repository the project's last launch used, or where its agents recently worked. */
   cwd?: string;
-  /** Branch of the new worktree, `feat/<investigationId>`. */
-  branch: string;
 }
 
 export interface LaunchAgentRequest {
   target: string;
   cwd: string;
-  /** Absent: start in `cwd` without a worktree. */
-  branch?: string;
+  /** Start in a new worktree whose branch and path herdr picks; false starts in `cwd` itself. */
+  worktree: boolean;
 }
 
 export interface LaunchAgentResponse {

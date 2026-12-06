@@ -198,20 +198,20 @@ describe('herdr agents behind active sessions', () => {
       fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
 
     // Without sending on, nothing is offered and nothing starts.
-    expect(await (await fetch(url)).json()).toEqual({ targets: [], branch: 'feat/inc-4127' });
-    expect((await post({ target: 'session:default', cwd: '/work/repo' })).status).toBe(403);
+    expect(await (await fetch(url)).json()).toEqual({ targets: [] });
+    expect((await post({ target: 'session:default', cwd: '/work/repo', worktree: true })).status).toBe(403);
 
     runtime.registry.setHerdrSettings({ watch: ['session:default'], send: ['session:default'] });
     // The directory is guessed from where the project's agents last worked.
     await register({ toolUseId: 'toolu_cwd', sessionId: 'cc-old', cwd: '/' });
     await addSymptom({ 'claudecode/toolUseId': 'toolu_cwd' });
-    expect(await (await fetch(url)).json()).toEqual({ targets: [local], cwd: '/', branch: 'feat/inc-4127' });
+    expect(await (await fetch(url)).json()).toEqual({ targets: [local], cwd: '/' });
 
-    expect((await post({ target: 'session:default', cwd: 'repo' })).status).toBe(400);
-    expect((await post({ target: 'session:default', cwd: '/work/repo' }, { 'X-Forwarded-For': '192.0.2.10' })).status).toBe(403);
+    expect((await post({ target: 'session:default', cwd: 'repo', worktree: true })).status).toBe(400);
+    expect((await post({ target: 'session:default', cwd: '/work/repo', worktree: true }, { 'X-Forwarded-For': '192.0.2.10' })).status).toBe(403);
     expect(launchAgent).not.toHaveBeenCalled();
 
-    const ok = await post({ target: 'session:default', cwd: '/work/repo', branch: 'feat/inc-4127' });
+    const ok = await post({ target: 'session:default', cwd: '/work/repo', worktree: true });
     expect(ok.status).toBe(200);
     expect(await ok.json()).toEqual({ name: 'inc-4127', paneId: 'w2:p1', blocked: false });
     expect(launchAgent).toHaveBeenCalledWith({
@@ -219,7 +219,7 @@ describe('herdr agents behind active sessions', () => {
       investigationId: 'inc-4127',
       target: 'session:default',
       cwd: '/work/repo',
-      branch: 'feat/inc-4127',
+      worktree: true,
       takenNames: [],
     });
     expect(runtime.registry.getInvestigation('demo', 'inc-4127')!.meta.assignee).toEqual({ conversationId: 'cc-new', linkedBy: 'human' });

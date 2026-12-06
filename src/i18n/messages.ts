@@ -302,9 +302,8 @@ export interface Messages {
     launchAgent: string;
     launchTarget: string;
     launchDir: string;
-    /** Checkbox: start in a new git worktree on the branch below, instead of the directory itself. */
+    /** Checkbox: start in a new git worktree herdr names, instead of the directory itself. */
     launchWorktree: string;
-    launchBranch: string;
     launchSubmit: string;
     /** Button in the form's heading that goes back to the list of agents. */
     launchBack: string;
@@ -1028,7 +1027,6 @@ const en: Messages = {
     launchTarget: 'herdr server',
     launchDir: 'Repository path',
     launchWorktree: 'Create worktree',
-    launchBranch: 'Branch',
     launchSubmit: 'Start',
     launchBack: 'Back to agents',
     launching: 'Starting…',
@@ -1745,7 +1743,6 @@ const ja: Messages = {
     launchTarget: 'herdr サーバー',
     launchDir: 'リポジトリのパス',
     launchWorktree: 'worktree を作る',
-    launchBranch: 'ブランチ',
     launchSubmit: '起動',
     launchBack: 'エージェントの一覧に戻る',
     launching: '起動中…',

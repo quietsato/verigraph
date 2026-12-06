@@ -210,7 +210,6 @@ function LaunchForm({
   const [target, setTarget] = useState(info.targets[0]!.id);
   const [cwd, setCwd] = useState(info.cwd ?? '');
   const [worktree, setWorktree] = useState(true);
-  const [branch, setBranch] = useState(info.branch);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -218,7 +217,7 @@ function LaunchForm({
     e.preventDefault();
     setBusy(true);
     setError(null);
-    const body: LaunchAgentRequest = { target, cwd: cwd.trim(), ...(worktree ? { branch: branch.trim() } : {}) };
+    const body: LaunchAgentRequest = { target, cwd: cwd.trim(), worktree };
     postJson<LaunchAgentResponse>(path, body)
       .then(onLaunched)
       .catch((err: unknown) => {
@@ -267,12 +266,6 @@ function LaunchForm({
         <input type="checkbox" checked={worktree} onChange={(e) => setWorktree(e.target.checked)} disabled={busy} />
         {t.herdr.launchWorktree}
       </label>
-      {worktree && (
-        <label className="ws-agent-launch-field">
-          {t.herdr.launchBranch}
-          <input className="ws-agent-picker-input" required spellCheck={false} value={branch} onChange={(e) => setBranch(e.target.value)} disabled={busy} />
-        </label>
-      )}
       {error && (
         <p className="ws-agent-launch-error" role="alert">
           {error}

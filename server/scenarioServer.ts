@@ -49,7 +49,7 @@ import { MCP_PATH, createMcpHandler, sendMcpForbidden, type McpHandler } from '.
 import type { EventLog } from './eventLog.ts';
 import type { AgentsListener, HerdrWatcher } from './herdrAgents.ts';
 import { createHerdrPoker, type HerdrPokerOptions } from './herdrPoke.ts';
-import { BRANCH_PATTERN, repositoryOf, type LaunchAgent } from './herdrLaunch.ts';
+import { repositoryOf, type LaunchAgent } from './herdrLaunch.ts';
 import { createAgentScreen, type AgentScreenOptions } from './herdrScreen.ts';
 import { createGithubLinkStatus, type GithubLinkStatusOptions } from './githubLinks.ts';
 import type { PresetExtractor } from './presetExtractor.ts';
@@ -240,9 +240,9 @@ const LAUNCH_AGENT_SCHEMA = objectSchema(
   {
     target: z.string().regex(/^(session|machine):.+$/).max(300),
     cwd: z.string().regex(/^\/[^\n\r]*$/).max(1000).describe('Absolute path of the repository'),
-    branch: z.string().regex(BRANCH_PATTERN).describe('Branch of a new worktree; absent starts in cwd'),
+    worktree: z.boolean().describe('Start in a new worktree herdr names; false starts in cwd'),
   },
-  ['target', 'cwd'],
+  ['target', 'cwd', 'worktree'],
 );
 
 const UPDATE_INVESTIGATION_SCHEMA = objectSchema(
@@ -639,7 +639,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
             const targets = ((await options.herdrTargets?.()) ?? []).filter((target) => send.includes(target.id));
             const recent = registry.recentCwd(projectId);
             const cwd = registry.getLaunchDir(projectId) ?? (recent ? await repositoryOf(recent) : undefined);
-            const info: LaunchAgentInfo = { targets, ...(cwd ? { cwd } : {}), branch: `feat/${investigationId}` };
+            const info: LaunchAgentInfo = { targets, ...(cwd ? { cwd } : {}) };
             return sendJson(res, 200, info);
           }
           const body = await readJsonBody(req);
