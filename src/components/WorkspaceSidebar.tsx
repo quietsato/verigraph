@@ -637,7 +637,10 @@ export function Inbox({
         </span>
       ))}
       {section('drafts', t.drafts.sectionTitle, <Send className="icon-xs ws-inbox-icon is-drafts" strokeWidth={2.5} aria-hidden />, unsent, (inv) => (
-        <span className="draft-badge">{t.drafts.pill(inv.draftCount!)}</span>
+        <span className="ws-draft-pill" title={t.drafts.button(inv.draftCount!)}>
+          <Send className="icon-xs" strokeWidth={2.5} aria-hidden />
+          {t.drafts.pill(inv.draftCount!)}
+        </span>
       ))}
       {section(
         'agent',
