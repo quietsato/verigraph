@@ -247,6 +247,12 @@ export interface Messages {
     previewTitle: string;
     previewSummary: string;
     displaySection: string;
+    categoriesLabel: string;
+    searchLabel: string;
+    searchPlaceholder: string;
+    searchEmpty: string;
+    resetItem: string;
+    category: Record<'appearance' | 'canvas' | 'input' | 'code' | 'integrations', string>;
     themeLabel: string;
     theme: Record<Theme, string>;
     languageLabel: string;
@@ -1160,6 +1166,12 @@ const en: Messages = {
     previewTitle: 'Connection pool exhausted on the checkout API',
     previewSummary: 'p99 latency rose sharply right after the 14:05 deploy.',
     displaySection: 'Display',
+    categoriesLabel: 'Settings categories',
+    searchLabel: 'Search settings',
+    searchPlaceholder: 'Search settings',
+    searchEmpty: 'No settings match.',
+    resetItem: 'Reset to default',
+    category: { appearance: 'Appearance', canvas: 'Canvas', input: 'Input', code: 'Code', integrations: 'Integrations' },
     themeLabel: 'Theme',
     theme: { dark: 'Dark', light: 'Light' },
     languageLabel: 'Language',
@@ -2031,6 +2043,12 @@ const ja: Messages = {
     previewTitle: '決済 API のコネクションプールが枯渇している',
     previewSummary: '14:05 のデプロイ直後から p99 レイテンシが急上昇した。',
     displaySection: '表示',
+    categoriesLabel: '設定のカテゴリ',
+    searchLabel: '設定を検索',
+    searchPlaceholder: '設定を検索',
+    searchEmpty: '一致する設定がありません。',
+    resetItem: '既定に戻す',
+    category: { appearance: '外観', canvas: 'キャンバス', input: '操作', code: 'コード', integrations: '連携' },
     themeLabel: 'テーマ',
     theme: { dark: 'ダーク', light: 'ライト' },
     languageLabel: '言語',

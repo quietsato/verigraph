@@ -62,16 +62,16 @@ describe('slow mode toggle in the canvas controls', () => {
 });
 
 describe('follow latest row in the settings', () => {
-  it('labels the row and presses the current choice', () => {
+  it('labels the row and reflects the current choice in a switch', () => {
     const html = render(createElement(FollowLatestSettingRow, { enabled: true, onChange: noop }));
     expect(html).toContain('直近更新ノードへの自動フォーカス');
-    expect(html).toMatch(/aria-pressed="false"[^>]*>オフ</);
-    expect(html).toMatch(/class="is-on" aria-pressed="true"[^>]*>オン</);
+    expect(html).toMatch(/<input[^>]*role="switch"[^>]*checked/);
   });
 
   it('uses English labels in the English locale', () => {
     const html = render(createElement(FollowLatestSettingRow, { enabled: false, onChange: noop }), 'en');
     expect(html).toContain('Auto-focus latest updated node');
-    expect(html).toMatch(/class="is-on" aria-pressed="true"[^>]*>Off</);
+    expect(html).toMatch(/<input[^>]*role="switch"/);
+    expect(html).not.toMatch(/<input[^>]*checked/);
   });
 });
