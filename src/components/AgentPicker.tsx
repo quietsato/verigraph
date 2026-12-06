@@ -2,7 +2,14 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type Keybo
 import { ChevronLeft, Plus, Unlink } from 'lucide-react';
 import type { LinkableAgent } from '../domain/workspace.ts';
 import { postJson, requestJson } from '../sse/http.ts';
-import { agentViewPasswordHeaders, type LaunchAgentInfo, type LaunchAgentRequest, type LaunchAgentResponse } from '../sse/protocol.ts';
+import {
+  agentViewPasswordHeaders,
+  type LaunchAgentInfo,
+  type LaunchAgentRequest,
+  type LaunchAgentResponse,
+  type LaunchModel,
+  type LaunchModelSuggestion,
+} from '../sse/protocol.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { PASSWORD_KEY } from './AgentScreenPanel.tsx';
 import { openMenuAt } from './CopyIdsMenu.tsx';
@@ -328,6 +335,13 @@ function LaunchGate({
 }
 
 /** Where and how to start the agent, filled in so that Enter starts it as suggested. */
+type ModelChoice = 'auto' | LaunchModel;
+const MODEL_CHOICES: readonly ModelChoice[] = ['auto', 'sonnet', 'opus'];
+/** The last model choice, so a user who always picks Opus does not pick it every time. */
+const MODEL_KEY = 'verigraph.launchModel';
+
+export const storedModelChoice = (stored: string | null): ModelChoice => MODEL_CHOICES.find((c) => c === stored) ?? 'auto';
+
 function LaunchForm({
   info,
   password,
@@ -342,19 +356,41 @@ function LaunchForm({
   onBack?: () => void;
   onLaunched: (result: LaunchAgentResponse) => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const id = useId();
   const [target, setTarget] = useState(info.targets[0]!.id);
   const [cwd, setCwd] = useState(info.cwd ?? '');
   const [worktree, setWorktree] = useState(true);
+  const [choice, setChoice] = useState(() => storedModelChoice(localStorage.getItem(MODEL_KEY)));
+  const [suggestion, setSuggestion] = useState<LaunchModelSuggestion | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Judged once per form, and only while "auto" is chosen, since each judgment runs Haiku.
+  const judging = choice === 'auto' && !suggestion;
+  useEffect(() => {
+    if (!judging) return;
+    let live = true;
+    requestJson<LaunchModelSuggestion>(`${path}/model?locale=${locale}`, { headers: agentViewPasswordHeaders(password) })
+      .catch((): LaunchModelSuggestion => ({ model: 'sonnet', fallback: true }))
+      .then((next) => live && setSuggestion(next));
+    return () => {
+      live = false;
+    };
+  }, [judging, path, password, locale]);
+
+  const pickModel = (next: ModelChoice) => {
+    setChoice(next);
+    localStorage.setItem(MODEL_KEY, next);
+  };
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    const model = choice === 'auto' ? suggestion?.model : choice;
+    if (!model) return;
     setBusy(true);
     setError(null);
-    const body: LaunchAgentRequest = { target, cwd: cwd.trim(), worktree };
+    const body: LaunchAgentRequest = { target, cwd: cwd.trim(), worktree, model };
     postJson<LaunchAgentResponse>(path, body, agentViewPasswordHeaders(password))
       .then(onLaunched)
       .catch((err: unknown) => {
@@ -397,12 +433,36 @@ function LaunchForm({
         <input type="checkbox" checked={worktree} onChange={(e) => setWorktree(e.target.checked)} disabled={busy} />
         {t.herdr.launchWorktree}
       </label>
+      <label className="ws-agent-launch-field is-model">
+        {t.herdr.launchModel}
+        <select className="ws-agent-picker-input" value={choice} onChange={(e) => pickModel(e.target.value as ModelChoice)} disabled={busy}>
+          {MODEL_CHOICES.map((option) => (
+            <option key={option} value={option}>
+              {t.herdr.launchModels[option]}
+            </option>
+          ))}
+        </select>
+      </label>
+      {choice === 'auto' && (
+        <p className="ws-agent-launch-hint" aria-live="polite">
+          {!suggestion ? (
+            t.herdr.launchModelJudging
+          ) : suggestion.fallback ? (
+            t.herdr.launchModelFallback(t.herdr.launchModels[suggestion.model])
+          ) : (
+            <>
+              <strong>{t.herdr.launchModelSuggested(t.herdr.launchModels[suggestion.model])}</strong>
+              {suggestion.reason && <span className="ws-agent-launch-reason">{suggestion.reason}</span>}
+            </>
+          )}
+        </p>
+      )}
       {error && (
         <p className="ws-agent-launch-error" role="alert">
           {error}
         </p>
       )}
-      <button type="submit" className="btn btn-primary ws-agent-launch-submit" disabled={busy}>
+      <button type="submit" className="btn btn-primary ws-agent-launch-submit" disabled={busy || judging}>
         {busy ? t.herdr.launching : t.herdr.launchSubmit}
       </button>
     </form>

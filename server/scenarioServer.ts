@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { ScenarioController } from '../src/agent/scenarioRunner.ts';
-import type { MutationOptions } from '../src/domain/graphStore.ts';
 import type { ActorMeta, HerdrSettings, HerdrTarget, WorkspaceSnapshot } from '../src/domain/workspace.ts';
 import { PRESETS_GUIDANCE } from '../src/domain/presets.ts';
 import {
@@ -12,9 +11,12 @@ import {
   GITHUB_LINK_STATUS_PATH,
   MAX_GITHUB_LINKS_PER_REQUEST,
   HERDR_API_PATH,
+  USAGE_API_PATH,
+  type UsageInfo,
   PRESETS_API_PATH,
   PRESET_SUGGESTIONS_API_PATH,
   PRESET_REVIEWS_API_PATH,
+  DECISION_AUDITS_API_PATH,
   SEARCH_API_PATH,
   SERVER_INFO_PATH,
   WORKSPACE_API_PATHS,
@@ -23,6 +25,7 @@ import {
   type LaunchAgentInfo,
   type LaunchAgentRequest,
   type LaunchAgentResponse,
+  type LaunchModelSuggestion,
   type RunAllResponse,
   type ScenarioAction,
   type ScenarioStatus,
@@ -43,6 +46,7 @@ import {
 } from './assetStore.ts';
 import { GRAPH_API_PREFIX, createGraphApi, isGraphApiPath } from './graphApi.ts';
 import { buildHumanInstructionsReport, describeGraphError, objectSchema, str, validateInput, type GraphContext } from './graphOperations.ts';
+import { readUsageLimits, setUsageEnabled, usageEnabled } from './usageLimits.ts';
 import { HttpError, isLocalOrigin, isLoopbackRequest, readActor, readBodyBuffer, readHeader, readJsonObject, readQuery, sendJson } from './http.ts';
 import { isSearchMode, SEARCH_MAX_LIMIT, SEARCH_MODES } from '../src/graph/search.ts';
 import { CLAUDE_TOOL_USE_PATH, createClaudeToolUseHandler, createClaudeToolUses } from './clientResume.ts';
@@ -51,6 +55,7 @@ import type { EventLog } from './eventLog.ts';
 import type { AgentsListener, HerdrWatcher } from './herdrAgents.ts';
 import { createHerdrPoker, type HerdrPokerOptions } from './herdrPoke.ts';
 import { repositoryOf, type LaunchAgent } from './herdrLaunch.ts';
+import { LAUNCH_MODELS, type SuggestModel } from './modelRouter.ts';
 import { createAgentScreen, type AgentScreenOptions } from './herdrScreen.ts';
 import { createGithubLinkStatus, type GithubLinkStatusOptions } from './githubLinks.ts';
 import type { PresetExtractor } from './presetExtractor.ts';
@@ -102,6 +107,8 @@ export interface ScenarioServerOptions {
   watchHerdr?: (onAgents: AgentsListener, watched: () => readonly string[]) => HerdrWatcher;
   /** Lists the herdr servers the user may turn on in the settings. Absent: none, as without herdr. */
   herdrTargets?: () => Promise<HerdrTarget[]>;
+  /** Where Claude Code's status line writes usage limits; see `usageLimits.ts`. Absent: no `/api/usage`, so tests never touch `~/.claude`. */
+  usageDir?: string;
   /**
    * Lets the UI tell an idle herdr agent that an investigation waits on it,
    * on the herdr servers the user turned sending on for. Absent: no poke
@@ -114,6 +121,8 @@ export interface ScenarioServerOptions {
    * the herdr servers sending is on for, from this machine only. Absent: 404.
    */
   launchAgent?: LaunchAgent;
+  /** Suggests the model for the launch form's "auto" choice from the investigation's objectives. Absent: always Sonnet. */
+  suggestModel?: SuggestModel;
   /**
    * Lets the UI read the assignee's terminal through herdr, behind a password.
    * Absent: the route answers 404 AGENT_SCREEN_DISABLED.
@@ -131,6 +140,8 @@ export interface ScenarioServerOptions {
   extractPresets?: (registry: WorkspaceRegistry) => PresetExtractor;
   /** Host names the server checks requests against, shown in the UI. Absent: not checked. */
   allowedHosts?: string[];
+  /** The code the server runs, such as `git describe` output, shown in the UI. Absent: not shown. */
+  version?: string;
   log?: (message: string) => void;
 }
 
@@ -200,7 +211,7 @@ const CREATE_PROJECT_SCHEMA = objectSchema(
   ['name'],
 );
 const UPDATE_PROJECT_SCHEMA = objectSchema(
-  { name: text('Project name'), description: z.string().describe('Description') },
+  { name: text('Project name'), description: z.string().describe('Description'), archived: z.boolean().describe('Archived') },
   [],
   { minProperties: 1 },
 );
@@ -231,6 +242,8 @@ const EXTRACT_PATH = `${PRESET_SUGGESTIONS_API_PATH}/extract`;
 const EXTRACT_SCHEMA = objectSchema({ projectId: text('Project to read') }, ['projectId']);
 const REVIEW_RUN_PATH = `${PRESET_REVIEWS_API_PATH}/run`;
 const REVIEW_PATH = new RegExp(`^${PRESET_REVIEWS_API_PATH}/([^/]+)/(adopt|reject)$`);
+const AUDIT_RUN_PATH = `${DECISION_AUDITS_API_PATH}/run`;
+const FINDING_PATH = new RegExp(`^${DECISION_AUDITS_API_PATH}/findings/([^/]+)/dismiss$`);
 const EXTRACT_PROMPT_PATH = `${PRESET_SUGGESTIONS_API_PATH}/prompt`;
 const EXTRACT_PROMPT_SCHEMA = objectSchema(
   { projectId: text('Project'), text: z.string().max(4000).describe('Extra instructions for finding suggestions; empty clears them') },
@@ -242,6 +255,7 @@ const LAUNCH_AGENT_SCHEMA = objectSchema(
     target: z.string().regex(/^(session|machine):.+$/).max(300),
     cwd: z.string().regex(/^\/[^\n\r]*$/).max(1000).describe('Absolute path of the repository'),
     worktree: z.boolean().describe('Start in a new worktree herdr names; false starts in cwd'),
+    model: z.enum(LAUNCH_MODELS).describe("claude's --model; absent keeps claude's default"),
   },
   ['target', 'cwd', 'worktree'],
 );
@@ -269,6 +283,7 @@ type WorkspaceRouteName =
   | 'scenario'
   | 'poke'
   | 'launchAgent'
+  | 'launchModel'
   | 'agentScreen';
 
 const ID = '([^/]+)';
@@ -283,6 +298,7 @@ const WORKSPACE_ROUTES: Array<{ name: WorkspaceRouteName; pattern: RegExp }> = [
   { name: 'scenario', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/scenario/([^/]+)$`) },
   { name: 'poke', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/poke$`) },
   { name: 'launchAgent', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/launch-agent$`) },
+  { name: 'launchModel', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/launch-agent/model$`) },
   { name: 'agentScreen', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/agent-screen$`) },
 ];
 
@@ -425,12 +441,6 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
       pause(runtime);
       runtime.scenarioController?.setClock(new Date().toISOString());
     },
-    resetGraph: (mutation: MutationOptions = {}) => {
-      pause(runtime);
-      if (runtime.scenarioController) runtime.scenarioController.reset();
-      else runtime.store.reset(undefined, mutation);
-    },
-    otherActiveSessions: () => registry.hasOtherActiveSessions(runtime, actor?.sessionId),
     recordActivity: () => registry.recordSessionActivity(runtime, actor),
     assertWaitable: (nodeId, target) =>
       registry.assertWaitable({ projectId: runtime.meta.projectId, investigationId: runtime.meta.id, nodeId }, target),
@@ -580,13 +590,10 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
           if (method === 'PATCH') {
             const body = await readJsonBody(req);
             validateInput(UPDATE_PROJECT_SCHEMA, body, 'body');
-            const project = registry.updateProject(projectId, body as { name?: string; description?: string });
+            const project = registry.updateProject(projectId, body as { name?: string; description?: string; archived?: boolean });
             return sendJson(res, 200, { project });
           }
-          if (method !== 'DELETE') return methodNotAllowed(res, req, ['GET', 'PATCH', 'DELETE']);
-          registry.deleteProject(projectId);
-          pruneTimers();
-          return sendJson(res, 200, { projectId });
+          return methodNotAllowed(res, req, ['GET', 'PATCH']);
         }
         case 'investigations': {
           if (method === 'GET') {
@@ -610,12 +617,8 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
             registry.updateInvestigation(projectId, investigationId, body);
             return sendJson(res, 200, { investigation: registry.getInvestigationSummary(projectId, investigationId) });
           }
-          if (method !== 'DELETE') return methodNotAllowed(res, req, ['GET', 'PATCH', 'DELETE']);
-          const runtime = requireRuntime(projectId, investigationId);
-          pause(runtime);
-          registry.deleteInvestigation(projectId, investigationId);
-          pruneTimers();
-          return sendJson(res, 200, { projectId, investigationId });
+          // Investigations are archived, never deleted.
+          return methodNotAllowed(res, req, ['GET', 'PATCH']);
         }
         case 'events': {
           if (method !== 'GET') return methodNotAllowed(res, req, ['GET']);
@@ -678,6 +681,26 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
           registry.assignLaunched(projectId, investigationId, launched.conversationId);
           const response: LaunchAgentResponse = { name: launched.name, paneId: launched.paneId, blocked: launched.blocked };
           return sendJson(res, 200, response);
+        }
+        case 'launchModel': {
+          if (!options.launchAgent) return sendApiError(res, 404, 'NOT_FOUND', 'Starting agents through herdr is not enabled');
+          if (method !== 'GET') return methodNotAllowed(res, req, ['GET']);
+          if (!checkRemoteAgentAccess(req, res, 'start agents')) return;
+          const runtime = requireRuntime(projectId, investigationId);
+          // The launched agent works toward the objectives, so they are what the judge reads.
+          const objectives = Object.values(runtime.store.getGraph().nodes).filter((node) => node.kind === 'objective');
+          const request = objectives.length
+            ? objectives.map((node) => [node.title, node.detail, node.kind === 'objective' ? node.doneWhen : undefined].filter(Boolean).join('\n')).join('\n\n')
+            : runtime.meta.title;
+          let suggestion: LaunchModelSuggestion;
+          try {
+            if (!options.suggestModel) throw new Error('No judge');
+            suggestion = await options.suggestModel(request, new URL(req.url ?? '/', 'http://localhost').searchParams.get('locale') === 'en' ? 'en' : 'ja');
+          } catch (error) {
+            log(`Model suggestion failed: ${errorMessage(error)}`);
+            suggestion = { model: 'sonnet', fallback: true };
+          }
+          return sendJson(res, 200, suggestion);
         }
         case 'agentScreen': {
           if (!agentScreen) {
@@ -745,6 +768,26 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     }
   };
 
+  const handleUsage = async (req: IncomingMessage, res: ServerResponse, dir: string): Promise<void> => {
+    const method = req.method ?? 'GET';
+    if (method !== 'GET' && method !== 'PUT') return methodNotAllowed(res, req, ['GET', 'PUT']);
+    const canEdit = isLoopbackRequest(req);
+    try {
+      if (method === 'PUT') {
+        if (!canEdit) return sendApiError(res, 403, 'FORBIDDEN', 'The usage display can only be turned on or off on the machine the server runs on');
+        const body = await readJsonBody(req);
+        if (typeof body.enabled !== 'boolean') return sendApiError(res, 400, 'INVALID_INPUT', 'body.enabled must be a boolean');
+        setUsageEnabled(dir, body.enabled);
+      }
+      const enabled = usageEnabled(dir);
+      const info: UsageInfo = { enabled, canEdit, ...(enabled ? readUsageLimits(dir) : {}) };
+      return sendJson(res, 200, info);
+    } catch (error) {
+      if (error instanceof HttpError) return sendApiError(res, error.status, 'INVALID_REQUEST', error.message);
+      throw error;
+    }
+  };
+
   // ── Presets ───────────────────────────────────────────────────────────
 
   /** Only the UI writes presets: agents can only read them, and propose new ones with verigraph_suggest_preset. */
@@ -771,7 +814,9 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
             presets: registry.listPresets(),
             suggestions: registry.listSuggestions(),
             reviews: registry.listReviews(),
-            ...(extractor ? { extractions: registry.listExtractions(), extractPrompts: registry.listExtractPrompts() } : {}),
+            ...(extractor
+              ? { extractions: registry.listExtractions(), extractPrompts: registry.listExtractPrompts(), audits: registry.listAudits(), findings: registry.listFindings() }
+              : {}),
           });
         }
         if (method !== 'POST') return methodNotAllowed(res, req, ['GET', 'POST']);
@@ -816,19 +861,37 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     }
   };
 
-  /** Has claude review the presets that reach one project; resolves when the run ends. */
-  const handleReviewRun = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+  /** Has claude review the presets, or audit agents' decisions, in one project; resolves when the run ends. */
+  const handleRun =
+    (action: 'review' | 'audit') =>
+    async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+      if (!isLocalOrigin(req)) return sendApiError(res, 403, 'FORBIDDEN_ORIGIN', 'Cross-origin requests are not allowed');
+      if (!extractor) return sendApiError(res, 404, 'NOT_FOUND', `Preset ${action} is not enabled on this server`);
+      if (req.method !== 'POST') return methodNotAllowed(res, req, ['POST']);
+      try {
+        const body = await readJsonBody(req);
+        validateInput(EXTRACT_SCHEMA, body, 'body');
+        return sendJson(res, 200, { run: await extractor[action]((body as { projectId: string }).projectId) });
+      } catch (error) {
+        const mapped = describeGraphError(error);
+        if (mapped) return sendJson(res, mapped.status, mapped.body);
+        if (error instanceof HttpError) return sendApiError(res, error.status, 'INVALID_REQUEST', error.message);
+        throw error;
+      }
+    };
+
+  /** The user has seen an audit finding and clears it. */
+  const handleDismissFinding = (req: IncomingMessage, res: ServerResponse, rawId: string): void => {
     if (!isLocalOrigin(req)) return sendApiError(res, 403, 'FORBIDDEN_ORIGIN', 'Cross-origin requests are not allowed');
-    if (!extractor) return sendApiError(res, 404, 'NOT_FOUND', 'Preset review is not enabled on this server');
     if (req.method !== 'POST') return methodNotAllowed(res, req, ['POST']);
     try {
-      const body = await readJsonBody(req);
-      validateInput(EXTRACT_SCHEMA, body, 'body');
-      return sendJson(res, 200, { run: await extractor.review((body as { projectId: string }).projectId) });
+      const id = decodeURIComponent(rawId);
+      registry.dismissFinding(id);
+      return sendJson(res, 200, { findingId: id });
     } catch (error) {
       const mapped = describeGraphError(error);
       if (mapped) return sendJson(res, mapped.status, mapped.body);
-      if (error instanceof HttpError) return sendApiError(res, error.status, 'INVALID_REQUEST', error.message);
+      if (error instanceof URIError) return sendApiError(res, 400, 'INVALID_REQUEST', 'Malformed finding id');
       throw error;
     }
   };
@@ -993,9 +1056,14 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     handleWorkspaceStream(req, res);
   };
 
+  const startedAt = new Date().toISOString();
   const handleServerInfo = (req: IncomingMessage, res: ServerResponse): void => {
     if (req.method !== 'GET') return methodNotAllowed(res, req, ['GET']);
-    const info: ServerInfo = options.allowedHosts ? { allowedHosts: options.allowedHosts } : {};
+    const info: ServerInfo = {
+      startedAt,
+      ...(options.version ? { version: options.version } : {}),
+      ...(options.allowedHosts ? { allowedHosts: options.allowedHosts } : {}),
+    };
     sendJson(res, 200, info);
   };
 
@@ -1042,13 +1110,20 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     if (pathname === SEARCH_API_PATH) return handleSearch;
     if (pathname === CLAUDE_TOOL_USE_PATH) return handleClaudeToolUse;
     if (pathname === HERDR_API_PATH) return handleHerdr;
+    if (pathname === USAGE_API_PATH && options.usageDir) {
+      const dir = options.usageDir;
+      return (req, res) => handleUsage(req, res, dir);
+    }
     if (pathname === GITHUB_LINK_STATUS_PATH) return handleGithubLinkStatus;
     if (pathname === PRESETS_API_PATH) return (req, res) => handlePresets(req, res, undefined);
     const preset = PRESET_PATH.exec(pathname);
     if (preset) return (req, res) => handlePresets(req, res, preset[1]!);
     if (pathname === EXTRACT_PATH) return handleExtract;
     if (pathname === EXTRACT_PROMPT_PATH) return handleExtractPrompt;
-    if (pathname === REVIEW_RUN_PATH) return handleReviewRun;
+    if (pathname === REVIEW_RUN_PATH) return handleRun('review');
+    if (pathname === AUDIT_RUN_PATH) return handleRun('audit');
+    const finding = FINDING_PATH.exec(pathname);
+    if (finding) return (req, res) => handleDismissFinding(req, res, finding[1]!);
     const review = REVIEW_PATH.exec(pathname);
     if (review) return (req, res) => handleReview(req, res, review[1]!, review[2]!);
     const suggestion = SUGGESTION_PATH.exec(pathname);

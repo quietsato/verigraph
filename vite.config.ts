@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -16,6 +17,15 @@ function serverUrl(): string | undefined {
   }
 }
 
+// The same `git describe` the server reports, so the page can tell it was built from other code.
+function gitVersion(): string | undefined {
+  try {
+    return execFileSync('git', ['describe', '--always', '--dirty'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export default defineConfig(({ command }) => {
   const devServer = command === 'serve' && !process.env.VITEST;
   const target = devServer ? serverUrl() : undefined;
@@ -24,6 +34,8 @@ export default defineConfig(({ command }) => {
   }
   return {
     plugins: [react()],
+    // Only a build has a fixed version; the dev server reloads its modules as the code changes.
+    define: command === 'build' ? { 'import.meta.env.VITE_APP_VERSION': JSON.stringify(gitVersion() ?? '') } : {},
     server: target ? { proxy: { '/api': target, '/mcp': target } } : {},
     build: {
       // The lazily loaded elkjs chunk is ~1.4 MB on its own; the app chunk stays small.

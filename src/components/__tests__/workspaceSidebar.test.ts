@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { I18nProvider } from '../../i18n/I18nContext.tsx';
 import type { WorkspacesResult } from '../../sse/useWorkspaces.ts';
-import { WorkspaceSidebar } from '../WorkspaceSidebar.tsx';
+import { PokeButton, WorkspaceSidebar } from '../WorkspaceSidebar.tsx';
 
 const workspaces = {
   snapshot: null,
@@ -88,7 +88,7 @@ describe('WorkspaceSidebar archived investigations', () => {
     // `free` may also sit in the stalled list above with the same menu.
     expect(starting.length).toBeGreaterThan(0);
     for (const m of starting) {
-      expect(m).toContain('aria-label="調査「free」を削除"');
+      expect(m).toContain('aria-label="アーカイブ"');
       expect(m).toContain('既存の herdr エージェントを紐づける…');
     }
     // Without herdr there is nothing to start an agent on.
@@ -103,6 +103,8 @@ describe('WorkspaceSidebar archived investigations', () => {
     expect(archived).toContain('アーカイブ済み (1)');
     expect(archived).toContain('title="old');
     expect(archived).toContain('aria-label="アーカイブを解除"');
+    // Investigations are only archived, never deleted.
+    expect(html).not.toContain('削除');
   });
 
   it('offers resolve or reopen, and archive, for unarchived investigations', () => {
@@ -159,6 +161,9 @@ describe('WorkspaceSidebar archived investigations', () => {
     expect(menus(inbox)).toEqual(menus(tree));
     expect(inbox).toContain('エージェントに通知する');
     expect(inbox).toContain('エージェントに質問する');
+    // Only the row whose agent can be told gets the notify button outside the menu.
+    expect(inbox.match(/class="ws-icon-btn ws-inbox-poke" aria-label="エージェントに通知する"/g)).toHaveLength(1);
+    expect(tree.match(/class="ws-icon-btn ws-tree-inv-more" aria-label="エージェントに通知する"/g)).toHaveLength(1);
   });
 
   it('offers no poke or ask for an agent on a herdr session that is only watched', () => {
@@ -173,6 +178,7 @@ describe('WorkspaceSidebar archived investigations', () => {
     });
     expect(html).not.toContain('エージェントに通知する');
     expect(html).not.toContain('エージェントに質問する');
+    expect(renderToStaticMarkup(createElement(I18nProvider, { initialLocale: 'ja', children: createElement(PokeButton, { investigation: { ...inv('theirs', 'active'), agents: [watched] } as never, className: 'x' }) }))).toBe('');
   });
 
   it('offers a poke to the assignee even with nothing for it to read', () => {
@@ -180,5 +186,38 @@ describe('WorkspaceSidebar archived investigations', () => {
       workspaces: withInvestigations({ ...inv('mine', 'active'), agents: [{ target: 'session:default', paneId: 'p1', status: 'working', send: true }] }),
     });
     expect(html).toContain('エージェントに通知する');
+    const button = createElement(PokeButton, { investigation: { ...inv('mine', 'active'), agents: [{ target: 'session:default', paneId: 'p1', status: 'working', send: true }] } as never, className: 'x' });
+    expect(renderToStaticMarkup(createElement(I18nProvider, { initialLocale: 'ja', children: button }))).toContain('aria-label="エージェントに通知する"');
+  });
+});
+
+describe('WorkspaceSidebar archived projects', () => {
+  const project = (id: string, archived: boolean) => ({
+    id,
+    name: id,
+    ...(archived ? { archived: true } : {}),
+    createdAt: '2026-12-01T00:00:00.000Z',
+    updatedAt: '2026-12-01T00:00:00.000Z',
+    investigations: [],
+  });
+  const html = render({
+    workspaces: {
+      ...workspaces,
+      snapshot: { projects: [project('kept', false), project('old', true)], defaultTarget: { projectId: 'kept', investigationId: 'x' } },
+    } as unknown as WorkspacesResult,
+  });
+  const projectMenus = html.match(/<div[^>]*class="ws-inv-menu ws-project-menu".*?<\/div>/g) ?? [];
+
+  it('moves archived projects to a collapsed section at the end', () => {
+    expect(html).toMatch(/アーカイブ済みのプロジェクト \(1\).*old/);
+    expect(html.indexOf('kept')).toBeLessThan(html.indexOf('アーカイブ済みのプロジェクト'));
+  });
+
+  it('offers archiving but never deletion from a project’s menu', () => {
+    expect(html).not.toContain('ws-tree-delete');
+    expect(projectMenus).toHaveLength(2);
+    expect(projectMenus[0]).toContain('アーカイブ');
+    expect(projectMenus[1]).toContain('アーカイブを解除');
+    for (const menu of projectMenus) expect(menu).not.toContain('削除');
   });
 });

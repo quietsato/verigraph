@@ -65,6 +65,8 @@ export interface ProjectMeta {
   id: string;
   name: string;
   description?: string;
+  /** Archived projects can be restored; only they can be deleted, so one click never destroys a project. */
+  archived?: true;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }
@@ -249,4 +251,18 @@ export function slugifyId(input: string, fallbackPrefix = 'item'): string {
       .slice(0, WORKSPACE_ID_MAX_LENGTH - 9) || 'item';
   const random = Math.random().toString(36).slice(2, 10).padEnd(8, '0');
   return `${prefix}-${random}`;
+}
+
+const OBJECTIVE_TITLE_MAX = 80;
+
+/**
+ * An objective from what the user wrote to start an investigation: the first
+ * line as the title, and the whole text as the summary when the title does not
+ * already say it all. Nothing rewrites the words; the agent refines them.
+ */
+export function objectiveFromText(text: string): { title: string; summary?: string } {
+  const trimmed = text.trim();
+  const firstLine = trimmed.split('\n', 1)[0]!.trim();
+  const title = firstLine.length > OBJECTIVE_TITLE_MAX ? `${firstLine.slice(0, OBJECTIVE_TITLE_MAX - 1)}…` : firstLine;
+  return title === trimmed ? { title } : { title, summary: trimmed };
 }

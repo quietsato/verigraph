@@ -83,7 +83,7 @@ const INSTRUCTIONS =
   'Markdown detail: put queries, log excerpts, tables, and images (![alt](url)) in detail; upload images with verigraph_upload_image and embed its returned markdown. ' +
   'References: cite primary sources (docs, dashboards, PRs, commits, runbooks, tickets) with descriptive titles and specific deep links; only include URLs you actually opened and verified, never invent URLs (non-http(s) URLs are rejected). ' +
   'Updates: on verigraph_update_node and verigraph_update_hypothesis_status, detail and references replace existing values (omit to keep; read via verigraph_get_nodes first). ' +
-  'Collaboration: omit id on add_* tools to auto-generate and avoid collisions, pass expectedVersion from the latest read/write for optimistic concurrency (re-read and retry on VERSION_CONFLICT), and never call verigraph_reset_graph with force: true without user consent.';
+  'Collaboration: omit id on add_* tools to auto-generate and avoid collisions, pass expectedVersion from the latest read/write for optimistic concurrency (re-read and retry on VERSION_CONFLICT).';
 
 /** The 403 for a cross-origin request, as a JSON-RPC error. The server's entry point sends it. */
 export function sendMcpForbidden(res: ServerResponse): void {
@@ -121,7 +121,7 @@ const GRAPH_TOOLS = GRAPH_OPERATIONS.filter((op: GraphOperation) => op.mcp !== f
   name: op.name,
   description: op.description,
   schema: withTarget(op.inputSchema),
-  annotations: { readOnlyHint: !op.write, destructiveHint: op.name === 'verigraph_reset_graph' || op.name === 'verigraph_unlink_nodes' },
+  annotations: { readOnlyHint: !op.write, destructiveHint: op.name === 'verigraph_unlink_nodes' },
 }));
 
 const WORKSPACE_TOOLS = [
@@ -422,7 +422,8 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
       const runtime = resolveTarget({ projectId: projectId as string, investigationId: investigationId as string });
       const actor = resolveActor(scope, resumeFromMeta(meta, claudeToolUses));
       const result = runOperation(contextFor(runtime, actor), name as GraphOperationName, input);
-      if (name === 'verigraph_get_graph') Object.assign(result, presetsDelta(sessionKey(scope), runtime.meta.projectId, false));
+      // The title often states the goal when no objective node does, so the outline carries it.
+      if (name === 'verigraph_get_graph') Object.assign(result, { title: runtime.meta.title }, presetsDelta(sessionKey(scope), runtime.meta.projectId, false));
       return toolResult(result);
     } catch (error) {
       if (error instanceof AssetError) return toolResult({ error: { code: error.code, message: error.message } }, true);

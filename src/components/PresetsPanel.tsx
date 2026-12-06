@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { AlertCircle, Bot, Check, ChevronRight, Clock, ListChecks, Pencil, Plus, ScrollText, Search, Settings, Sparkles, Trash2, X } from 'lucide-react';
+import type { Locale } from '../i18n/locale.ts';
+import { AlertCircle, Bot, Check, ChevronRight, Clock, ListChecks, Pencil, Plus, ScrollText, Search, Settings, ShieldAlert, ShieldCheck, Sparkles, Trash2, X, type LucideIcon } from 'lucide-react';
+import type { AuditFinding } from '../domain/audit.ts';
 import type { Preset, PresetExtraction, PresetInput, PresetReview, PresetReviewRun, PresetSuggestion } from '../domain/presets.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { formatRelativeTime } from '../i18n/relativeTime.ts';
@@ -78,7 +80,7 @@ export function PresetsPanel({
   draft,
   onDraftChange,
 }: PresetsTabProps & { draft: PresetDraft | null; onDraftChange: (draft: PresetDraft | null) => void }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const p = t.presets;
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -283,6 +285,29 @@ export function PresetsPanel({
     </section>
   );
 
+  const findings = state.findings.filter((finding) => finding.projectId === currentProject?.id);
+  const findingSection = findings.length > 0 && (
+    <section className="presets-suggestions presets-reviews" aria-label={p.findingsGroup}>
+      <h4 className="presets-suggestions-title">
+        <ShieldAlert className="icon-xs" aria-hidden />
+        <span>{p.findingsGroup}</span>
+        <span className="presets-group-count">{findings.length}</span>
+      </h4>
+      <p className="presets-hint">{p.findingsHint}</p>
+      <ol className="presets-list">
+        {findings.map((finding) => (
+          <FindingRow
+            key={finding.id}
+            finding={finding}
+            onDismiss={async () => {
+              if (!(await state.dismissFinding(finding.id))) setBanner(p.findingDismissFailed);
+            }}
+          />
+        ))}
+      </ol>
+    </section>
+  );
+
   const enabledCount = presets.filter((preset) => preset.enabled).length;
   const chars = deliveredChars(presets, currentProject?.id);
   const empty = presets.length === 0 && draft === null;
@@ -342,15 +367,32 @@ export function PresetsPanel({
           />
         )}
         {state.extractions && currentProject && (
-          <ReviewBar
-            last={reviewRuns[currentProject.id]}
-            onReview={async () => {
+          <RunBar
+            {...runStatus(reviewRuns[currentProject.id], locale, p.reviewNever, p.reviewError, (when, run) => p.reviewSummary(when, run.reviewed, run.proposed))}
+            hint={p.reviewHint}
+            icon={ListChecks}
+            label={p.reviewNow}
+            busyLabel={p.reviewing}
+            onRun={async () => {
               const run = await state.review(currentProject.id);
               if (run) setReviewRuns((runs) => ({ ...runs, [currentProject.id]: run }));
               else setBanner(p.reviewFailed);
             }}
           />
         )}
+        {state.extractions && currentProject && (
+          <RunBar
+            {...runStatus(state.audits[currentProject.id], locale, p.auditNever, p.auditError, (when, run) => p.auditSummary(when, run.judged, run.found))}
+            hint={p.auditHint}
+            icon={ShieldCheck}
+            label={p.auditNow}
+            busyLabel={p.auditing}
+            onRun={async () => {
+              if (!(await state.audit(currentProject.id))) setBanner(p.auditFailed);
+            }}
+          />
+        )}
+        {findingSection}
         {reviewSection}
         {suggestionSection}
         {empty ? (
@@ -681,29 +723,104 @@ function ExtractBar({
   );
 }
 
-/** The result of the last review of the open project in this tab, and a button to review now. */
-function ReviewBar({ last, onReview }: { last: PresetReviewRun | undefined; onReview: () => Promise<void> }) {
-  const { t, locale } = useI18n();
-  const p = t.presets;
+/** What a run bar says about the last run: never run, failed, or its summary. */
+function runStatus<T extends { ranAt: string; error?: string }>(
+  last: T | undefined,
+  locale: Locale,
+  never: string,
+  failed: (when: string, message: string) => string,
+  summary: (when: string, run: T) => string,
+): { status: string; isError: boolean } {
+  if (!last) return { status: never, isError: false };
+  const when = formatRelativeTime(last.ranAt, locale);
+  return last.error ? { status: failed(when, last.error), isError: true } : { status: summary(when, last), isError: false };
+}
+
+/** The result of a project's last run of a claude task, and a button to run it now. */
+function RunBar({
+  status,
+  isError,
+  hint,
+  icon: Icon,
+  label,
+  busyLabel,
+  onRun,
+}: {
+  status: string;
+  isError: boolean;
+  hint: string;
+  icon: LucideIcon;
+  label: string;
+  busyLabel: string;
+  onRun: () => Promise<void>;
+}) {
   const [busy, setBusy] = useState(false);
-  const when = last && formatRelativeTime(last.ranAt, locale);
-  const status = !last ? p.reviewNever : last.error ? p.reviewError(when!, last.error) : p.reviewSummary(when!, last.reviewed, last.proposed);
   return (
-    <div className="presets-extract" title={p.reviewHint}>
-      <span className={`presets-extract-status ${last?.error ? 'is-error' : ''}`}>{status}</span>
+    <div className="presets-extract" title={hint}>
+      <span className={`presets-extract-status ${isError ? 'is-error' : ''}`}>{status}</span>
       <button
         type="button"
         className="btn presets-extract-btn"
         disabled={busy}
         onClick={() => {
           setBusy(true);
-          void onReview().finally(() => setBusy(false));
+          void onRun().finally(() => setBusy(false));
         }}
       >
-        <ListChecks size={12} aria-hidden />
-        {busy ? p.reviewing : p.reviewNow}
+        <Icon size={12} aria-hidden />
+        {busy ? busyLabel : label}
       </button>
     </div>
+  );
+}
+
+/** One audit finding: what the agent decided, where, and why it looks wrong. */
+function FindingRow({ finding, onDismiss }: { finding: AuditFinding; onDismiss: () => Promise<void> }) {
+  const { t, locale } = useI18n();
+  const p = t.presets;
+  const [busy, setBusy] = useState(false);
+  return (
+    <li className="preset-row suggestion-row" aria-label={finding.id}>
+      <div className="preset-detail">
+        <span className="preset-row-tags">
+          <span className={`preset-pill ${{ violation: 'is-danger', doubtful: 'is-warn', overturned: 'is-current' }[finding.kind]}`}>{p.findingKind[finding.kind]}</span>
+          <span className="preset-pill">{p.decisionKind[finding.decisionKind]}</span>
+          {finding.presetIds.map((id) => (
+            <span key={id} className="preset-pill">
+              {id}
+            </span>
+          ))}
+          <span className="preset-pill is-muted">{p.findingWhere(finding.investigationId, finding.nodeId)}</span>
+        </span>
+        <div className="preset-when">
+          <span className="preset-when-label">{p.findingDecision}</span>
+          <span className="preset-when-value">{finding.decision}</span>
+        </div>
+        <div className="preset-when">
+          <span className="preset-when-label">{p.rationaleLabel}</span>
+          <span className="preset-when-value">{finding.kind === 'overturned' ? p.findingOverturned : finding.reason}</span>
+        </div>
+      </div>
+      <div className="suggestion-actions">
+        <span className="preset-id" title={finding.agent}>
+          {finding.id} · {formatRelativeTime(finding.decidedAt, locale)}
+        </span>
+        <span className="preset-foot-actions">
+          <button
+            type="button"
+            className="btn"
+            disabled={busy}
+            onClick={() => {
+              setBusy(true);
+              void onDismiss().finally(() => setBusy(false));
+            }}
+          >
+            <Check size={12} aria-hidden />
+            {p.findingDismiss}
+          </button>
+        </span>
+      </div>
+    </li>
   );
 }
 
