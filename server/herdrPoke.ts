@@ -182,8 +182,11 @@ export function createHerdrPoker({
     for (const inv of investigations) {
       if (!inv.archived || !inv.assignee || busy.has(inv.assignee.conversationId)) continue;
       const agent = registry.assigneeAgent(inv.projectId, inv.id);
-      // A working or blocked agent is closed once it waits for input.
-      if (!agent?.workspaceId || !canSend(agent)) continue;
+      if (!agent?.workspaceId) continue;
+      // Closing the workspace ends every agent in it: each must wait for input and be in charge of nothing open.
+      // A working or blocked one is closed once it waits.
+      const sharing = [...registry.herdrAgents()].filter(([, other]) => other.target === agent.target && other.workspaceId === agent.workspaceId);
+      if (sharing.some(([id, other]) => !canSend(other) || busy.has(id))) continue;
       const key = `${agent.target}/${agent.workspaceId}`;
       if (removeTried.has(key)) continue;
       removeTried.add(key);

@@ -239,6 +239,14 @@ describe('createHerdrPoker', () => {
     await poker.auto();
     expect(remove).toHaveBeenLastCalledWith('session:default', 'w8');
 
+    // Nor while another agent in the same workspace is working.
+    registry.updateProject('shop', { archived: false });
+    registry.setHerdrAgents(new Map([['c', { ...agent('idle'), paneId: 'w7:p1', workspaceId: 'w7' }], ['d', { ...agent('working'), paneId: 'w7:p2', workspaceId: 'w7' }]]));
+    registry.openInvestigation({ projectId: 'shop', investigationId: 'pay', title: 'Pay' });
+    registry.updateInvestigation('shop', 'pay', { assignee: 'c', status: 'archived' });
+    await poker.auto();
+    expect(remove).toHaveBeenCalledTimes(2);
+
     // Without removeWorktree, archiving closes nothing.
     const plain = vi.fn(async () => {});
     await createHerdrPoker({ registry, run: plain }).auto();

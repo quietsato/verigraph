@@ -32,6 +32,7 @@ import {
 } from '../src/graph/search.ts';
 import {
   INVESTIGATION_STATUSES,
+  isArchived,
   isValidWorkspaceId,
   isHumanActor,
   slugifyId,
@@ -701,6 +702,11 @@ export class WorkspaceRegistry {
     this.#queueNotify();
   }
 
+  /** The herdr agents by conversation id, as the last poll listed them. */
+  herdrAgents(): ReadonlyMap<string, HerdrAgent> {
+    return this.#herdrAgents;
+  }
+
   /** The herdr agent with this conversation id, as the last poll listed it. */
   herdrAgent(conversationId: string): HerdrAgent | undefined {
     return this.#herdrAgents.get(conversationId);
@@ -1237,9 +1243,11 @@ export class WorkspaceRegistry {
       // Downstream stale marks are side effects of the write that caused them.
       const writes = isStaleMarkEvent(event) ? 0 : 1;
       if (event.actor) this.#touchSession(runtime, event.actor, writes);
-      // The latest agent to write takes charge, unless a human picked one.
+      // The latest agent to write takes charge, unless a human picked one or the work is over:
+      // the assignee of an archived investigation gets its workspace closed, so a late writer must not become it.
       const conversationId = event.actor && writes > 0 ? runtime.sessions.get(event.actor.sessionId.trim())?.resume?.sessionId : undefined;
-      const takeOver = conversationId && runtime.meta.assignee?.linkedBy !== 'human';
+      const archived = isArchived(this.#projects.get(runtime.meta.projectId) ?? {}, runtime.meta);
+      const takeOver = conversationId && runtime.meta.assignee?.linkedBy !== 'human' && !archived;
       const handedOver = takeOver && runtime.meta.assignee?.conversationId !== conversationId;
       // Every write from MCP, CLI, HTTP or the UI ends up here; an archived investigation stays archived but is flagged.
       const now = this.#now();
