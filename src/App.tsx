@@ -40,6 +40,7 @@ import { SettingsModal } from './components/SettingsModal.tsx';
 import { SourceControl } from './components/StreamBar.tsx';
 import { StreamEmptyState } from './components/StreamEmptyState.tsx';
 import { WorkspaceBreadcrumb } from './components/WorkspaceBreadcrumb.tsx';
+import { StopStateIcon } from './components/HerdrAgentBadge.tsx';
 import { PokeButton, WorkspaceSidebar, WORKSPACE_SIDEBAR_ID, focusCurrentInvestigation } from './components/WorkspaceSidebar.tsx';
 import { localizeEdge, localizeGraph, localizeNode, localizedSearchText } from './i18n/demoContent.ts';
 import { LanguageToggle, useI18n } from './i18n/I18nContext.tsx';
@@ -700,7 +701,16 @@ function Workbench() {
                     overviewAction: <PokeButton key={`${investigation.projectId}/${investigation.id}`} investigation={investigation} className="ws-icon-btn overview-poke" />,
                     // Stopped is said in words beside the project, so the title keeps its width and the header its height.
                     ...(workspaces.project
-                      ? { projectName: investigation.stopped ? `${workspaces.project.name} · ${t.herdr.stoppedPill}` : workspaces.project.name }
+                      ? {
+                          projectName: investigation.stopped ? (
+                            <>
+                              {workspaces.project.name} · <StopStateIcon terminated={investigation.stopped.terminated !== undefined} />
+                              {investigation.stopped.terminated ? t.herdr.terminatedPill : t.herdr.stoppedPill}
+                            </>
+                          ) : (
+                            workspaces.project.name
+                          ),
+                        }
                       : {}),
                   }
                 : {})}

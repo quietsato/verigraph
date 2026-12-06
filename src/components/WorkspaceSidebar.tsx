@@ -59,7 +59,7 @@ import {
   type WorkspaceSortOrder,
 } from '../layout/workspaceSort.ts';
 import { AgentPicker } from './AgentPicker.tsx';
-import { HerdrAgentBadge, HerdrAgentCounts, isStalled, primaryAgent } from './HerdrAgentBadge.tsx';
+import { HerdrAgentBadge, HerdrAgentCounts, StopStateIcon, isStalled, primaryAgent } from './HerdrAgentBadge.tsx';
 import { waitingOn, type WaitKind } from '../domain/waiting.ts';
 import { IconButton } from './IconButton.tsx';
 import { WaitPill, useMinuteClock } from './WaitPill.tsx';
@@ -569,9 +569,11 @@ export function Inbox({
   const stalled: (InboxEntry & { since: string })[] = [];
   const nextStep: (InboxEntry & { since: string })[] = [];
   const pinned = new Map<string, InboxEntry>();
+  const stoppedEntries: InboxEntry[] = [];
   for (const project of projects) {
     for (const investigation of project.investigations) {
       if (investigation.status === 'archived') continue;
+      if (investigation.stopped) stoppedEntries.push({ project, investigation });
       if ((investigation.awaitingHumanCount ?? 0) > 0) yourTurn.push({ project, investigation });
       if (investigation.agentTurnSince) agentTurn.push({ project, investigation });
       const waiting = waitingOn(investigation, now);
@@ -587,7 +589,7 @@ export function Inbox({
   const since = new Map([...stalled, ...nextStep].map((e) => [e.investigation, e.since]));
   // Pin order, not tree order: the user decides what comes first.
   const pinnedEntries = pinnedKeys.flatMap((key) => pinned.get(key) ?? []);
-  if (yourTurn.length + agentTurn.length + nextStep.length + stalled.length + pinnedEntries.length === 0) return null;
+  if (yourTurn.length + agentTurn.length + nextStep.length + stalled.length + stoppedEntries.length + pinnedEntries.length === 0) return null;
 
   // The icons match the node pills: a hand for the user's turn, a reply for the agent's, an ellipsis for the next step, an hourglass for a stall.
   const section = (
@@ -667,6 +669,7 @@ export function Inbox({
           </>
         ),
       )}
+      {section('stopped', t.herdr.stoppedPill, <StopStateIcon terminated={false} />, stoppedEntries, () => null)}
       {section('pinned', t.workspace.pinnedSection, <Pin className="icon-xs ws-inbox-icon" strokeWidth={2.5} aria-hidden />, pinnedEntries, () => null)}
     </div>
   );
@@ -1085,13 +1088,22 @@ function InvestigationNode({
         <span className="ws-tree-inv-body">
           {projectName && <span className="ws-inv-project">{projectName}</span>}
           <span className="ws-tree-inv-title">{title}</span>
-          {agent && (
-            // The badge moves here from the row's end, so the title gets the full width.
+          {investigation.stopped ? (
+            // Stopped replaces the agent's own status, which no longer says whether anything will run.
             <span className="ws-inv-agent">
-              <HerdrAgentBadge investigation={investigation} />
-              <span aria-hidden>{t.herdr.status[agent.status]}</span>
-              {agent.name && <span className="ws-inv-agent-name">{agent.name}</span>}
+              <StopStateIcon terminated={investigation.stopped.terminated !== undefined} />
+              <span aria-hidden>{investigation.stopped.terminated ? t.herdr.terminatedPill : t.herdr.stoppedPill}</span>
+              {agent?.name && <span className="ws-inv-agent-name">{agent.name}</span>}
             </span>
+          ) : (
+            agent && (
+              // The badge moves here from the row's end, so the title gets the full width.
+              <span className="ws-inv-agent">
+                <HerdrAgentBadge investigation={investigation} />
+                <span aria-hidden>{t.herdr.status[agent.status]}</span>
+                {agent.name && <span className="ws-inv-agent-name">{agent.name}</span>}
+              </span>
+            )
           )}
         </span>
         <span className="visually-hidden">{statusLabel}</span>

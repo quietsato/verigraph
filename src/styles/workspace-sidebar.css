@@ -1000,3 +1000,17 @@ body.is-resizing-panel .ws-sidebar {
   color: var(--sig-rose-text);
 }
 
+
+/* Only the stopped icon is red, to match the stop button; its words stay muted. */
+.stop-state-icon.is-stopped {
+  color: var(--sig-rose-text);
+}
+
+.stop-state-icon.is-terminated {
+  color: var(--text-3);
+}
+
+.overview-project .stop-state-icon {
+  margin: 0 4px 0 2px;
+  vertical-align: -2px;
+}

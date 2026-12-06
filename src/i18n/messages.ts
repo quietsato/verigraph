@@ -332,6 +332,7 @@ export interface Messages {
     resumed: (restarted: boolean) => string;
     /** Pill on a stopped investigation, and its tooltip. */
     stoppedPill: string;
+    terminatedPill: string;
     stoppedTitle: (terminated: boolean) => string;
     /** Project row: how many agents of the project are in one status. */
     count: (status: string, n: number) => string;
@@ -1135,6 +1136,7 @@ const en: Messages = {
     resume: 'Resume',
     resumed: (restarted) => (restarted ? 'Resumed: the agent was started again' : 'Resumed'),
     stoppedPill: 'Stopped',
+    terminatedPill: 'Terminated',
     stoppedTitle: (terminated) =>
       terminated ? 'Stopped, agent process terminated. Resuming starts the agent again; until then nothing is sent to it.' : 'Stopped. Nothing is sent to agents until resumed.',
     count: (status, n) => `${status}: ${n} ${n === 1 ? 'agent' : 'agents'}`,
@@ -1922,6 +1924,7 @@ const ja: Messages = {
     resume: '再開',
     resumed: (restarted) => (restarted ? 'エージェントを再起動して再開しました' : 'エージェントを再開しました'),
     stoppedPill: '停止中',
+    terminatedPill: '終了済み',
     stoppedTitle: (terminated) =>
       terminated
         ? 'プロセス終了により停止中です。再開するとエージェントが再起動され、それまで指示や通知は送信されません。'
