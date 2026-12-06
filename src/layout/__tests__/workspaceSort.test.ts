@@ -85,4 +85,26 @@ describe('workspaceSort', () => {
     expect(sortProjects(projects, 'updated', 'en')[0]!.investigations.map((i) => i.id)).toEqual(['open', 'emptyDone', 'done', 'resolved']);
     expect(flattenInvestigations(projects, 'name', 'en').map((e) => e.investigation.id)).toEqual(['open', 'emptyDone', 'done', 'resolved']);
   });
+
+  it('puts investigations whose agent is working after those in review, keeping them in created order so writes do not reshuffle them', () => {
+    const at = '2026-11-30T01:00:00Z';
+    const agent = (status: 'working' | 'blocked' | 'idle') => ({ target: 't', paneId: status, status });
+    const projects = [
+      proj('p', 'P', at, at, [
+        { ...inv('workNew', 'p', 'A working', '2026-11-30T03:00:00Z', '2026-11-30T03:00:00Z'), agents: [agent('working')] },
+        { ...inv('workOld', 'p', 'B working', '2026-11-30T02:00:00Z', '2026-11-30T09:00:00Z'), agents: [agent('working')] },
+        { ...inv('blocked', 'p', 'C blocked', at, '2026-11-30T01:00:00Z'), agents: [agent('working'), agent('blocked')] },
+        { ...inv('asks', 'p', 'D asks', at, '2026-11-30T01:00:00Z'), agents: [agent('working')], awaitingHumanCount: 1 },
+        { ...inv('idle', 'p', 'E idle', at, '2026-11-30T01:00:00Z'), agents: [agent('idle')] },
+        { ...inv('done', 'p', 'F done', at, '2026-11-30T08:00:00Z'), actionsDone: true },
+        { ...inv('resolved', 'p', 'G resolved', at, '2026-11-30T09:00:00Z'), status: 'resolved', agents: [agent('working')] },
+      ]),
+    ];
+    expect(sortProjects(projects, 'updated', 'en')[0]!.investigations.map((i) => i.id)).toEqual([
+      'blocked', 'asks', 'idle', 'done', 'workNew', 'workOld', 'resolved',
+    ]);
+    expect(flattenInvestigations(projects, 'name', 'en').map((e) => e.investigation.id)).toEqual([
+      'blocked', 'asks', 'idle', 'done', 'workNew', 'workOld', 'resolved',
+    ]);
+  });
 });
