@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { FAVICON_SERVICE, describeReferenceUrl, parseHttpUrl, resolveFaviconUrl } from '../references.ts';
+import { FAVICON_SERVICE, collectCitedLinks, describeReferenceUrl, parseHttpUrl, resolveFaviconUrl } from '../references.ts';
+import type { GraphNode } from '../../domain/types.ts';
 
 describe('resolveFaviconUrl', () => {
   it('derives a favicon from the URL hostname', () => {
@@ -40,5 +41,31 @@ describe('parseHttpUrl', () => {
     expect(parseHttpUrl('https://example.com')?.hostname).toBe('example.com');
     expect(parseHttpUrl('javascript:alert(1)')).toBeNull();
     expect(parseHttpUrl(undefined)).toBeNull();
+  });
+});
+
+describe('collectCitedLinks', () => {
+  const node = (id: string, extra: Partial<GraphNode>) =>
+    ({ id, kind: 'evidence', title: id, createdAt: '', updatedAt: '', ...extra }) as GraphNode;
+
+  it('merges references and body links by URL, keeping the reference title', () => {
+    const links = collectCitedLinks([
+      node('E1', { detail: 'See [the docs](https://example.com/a/#x) and https://other.test/p' }),
+      node('E2', { references: [{ title: 'Doc A', url: 'https://example.com/a' }] }),
+    ]);
+    expect(links).toEqual([
+      { url: 'https://example.com/a/#x', title: 'Doc A', nodeIds: ['E1', 'E2'] },
+      { url: 'https://other.test/p', title: 'https://other.test/p', nodeIds: ['E1'] },
+    ]);
+  });
+
+  it('skips images, code blocks, non-http links and repeat mentions in one node', () => {
+    const links = collectCitedLinks([
+      node('E1', {
+        summary: 'https://a.test/x',
+        detail: '![s](https://img.test/s.png)\n\n```\nhttps://code.test/\n```\n\n[m](mailto:x@y.z) https://a.test/x',
+      }),
+    ]);
+    expect(links).toEqual([{ url: 'https://a.test/x', title: 'https://a.test/x', nodeIds: ['E1'] }]);
   });
 });

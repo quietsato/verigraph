@@ -80,7 +80,8 @@ import {
 import { MarkdownSummary } from './MarkdownSummary.tsx';
 import { isSubmitChord, ObjectiveDetails, Objectives } from './ObjectiveEditor.tsx';
 import { AgentRequestBanner, AgentRequestComposer, AwaitingAgentPill, AwaitingNodePill, useActorName } from './AgentRequest.tsx';
-import { ReferenceList } from './ReferenceList.tsx';
+import { ReferenceCard, ReferenceList } from './ReferenceList.tsx';
+import { collectCitedLinks } from './references.ts';
 import { ArchivedMemos, listAllArchivedMemos, listArchivedMemos, listMemos, MemoArchive, MemoInbox } from './MemoInbox.tsx';
 import { activePresetCount, isDraftDirty, PresetsPanel, type PresetDraft, type PresetsTabProps } from './PresetsPanel.tsx';
 import { DetailsSplitHandle, PanelResizeHandle } from './PanelResizeHandle.tsx';
@@ -428,6 +429,7 @@ export function InspectorPanel({
               <KeyTakeaways kind="next_action" nodes={listNextActions(graph)} visibleIds={visibleIds} />
               <KeyHypotheses graph={graph} visibleIds={visibleIds} />
               <Symptoms nodes={listSymptoms(graph)} visibleIds={visibleIds} />
+              <CitedLinks graph={graph} visibleIds={visibleIds} />
               <EmptyState />
             </>
           )}
@@ -1906,4 +1908,38 @@ function RelatedChip({ graph, edge, otherId }: { graph: HypothesisGraph; edge: G
 function formatTime(iso: string): string {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? iso : `${d.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+}
+
+/**
+ * Every link the investigation's nodes cite, one row per URL with the nodes
+ * citing it, so sources can be reviewed without opening each node. Links
+ * cited only by filtered-out nodes are left out.
+ */
+function CitedLinks({ graph, visibleIds }: { graph: HypothesisGraph; visibleIds: ReadonlySet<string> }) {
+  const { t } = useI18n();
+  const links = collectCitedLinks(Object.values(graph.nodes).sort(byNumericId))
+    .map((link) => ({ ...link, nodeIds: link.nodeIds.filter((id) => visibleIds.has(id)) }))
+    .filter((link) => link.nodeIds.length > 0);
+  if (links.length === 0) return null;
+  return (
+    <section className="cited-links" aria-label={t.inspector.citedLinks}>
+      <h3 className="panel-eyebrow">
+        <Link2 className="icon-xs" />
+        {t.inspector.citedLinks}
+        <span className="related-nodes-count">{links.length}</span>
+      </h3>
+      <ol className="ref-list">
+        {links.map((link) => (
+          <li key={link.url} className="cited-link">
+            <ReferenceCard reference={link} />
+            <span className="cited-link-nodes" role="group" aria-label={t.inspector.citedBy}>
+              {link.nodeIds.map((id) => (
+                <NodeRefTag key={id} id={id} placement="left" />
+              ))}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
 }

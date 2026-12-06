@@ -547,3 +547,20 @@ a.ref-card:focus-visible .ref-card-external {
   border-color: color-mix(in srgb, var(--sig-rose) 45%, transparent);
   background: color-mix(in srgb, var(--sig-rose) 7%, transparent);
 }
+
+/* Cited links in the overview: a link card with the citing node tags under it. */
+.cited-links {
+  padding: 20px 22px 22px;
+  border-bottom: 1px solid var(--line);
+}
+
+.cited-link-nodes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px 2px 2px;
+}
+
+.cited-links .ref-list {
+  gap: 12px;
+}

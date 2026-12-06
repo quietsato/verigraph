@@ -24,7 +24,7 @@ export function ReferenceList({ references }: { references: readonly NodeReferen
   );
 }
 
-function ReferenceCard({ reference }: { reference: NodeReference }) {
+export function ReferenceCard({ reference }: { reference: NodeReference }) {
   const { t } = useI18n();
   // The domain validator only admits http(s); re-check so a malformed
   // payload can never become a live `javascript:` link.

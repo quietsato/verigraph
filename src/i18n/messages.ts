@@ -367,6 +367,10 @@ export interface Messages {
     /** Toggle that expands the node-kind and status counts under the overview stats strip. */
     breakdown: string;
     symptoms: string;
+    /** Overview section listing every link the nodes cite, from references and Markdown bodies. */
+    citedLinks: string;
+    /** Accessible label for the node tags under one cited link. */
+    citedBy: string;
     none: string;
     createdBy: (label: string) => string;
     updatedBy: (label: string) => string;
@@ -982,6 +986,8 @@ const en: Messages = {
     },
     breakdown: 'Breakdown',
     symptoms: 'Symptoms',
+    citedLinks: 'Referenced links',
+    citedBy: 'Referenced by',
     none: 'None',
     createdBy: (label) => `Created by ${label}`,
     updatedBy: (label) => `Updated by ${label}`,
@@ -1576,6 +1582,8 @@ const ja: Messages = {
     },
     breakdown: '内訳',
     symptoms: '事象',
+    citedLinks: '参照リンク',
+    citedBy: '参照しているノード',
     none: 'なし',
     createdBy: (label) => `作成: ${label}`,
     updatedBy: (label) => `更新: ${label}`,
