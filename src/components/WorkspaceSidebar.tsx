@@ -15,6 +15,7 @@ import {
   Archive,
   ArchiveRestore,
   BellRing,
+  Bot,
   Check,
   ChevronRight,
   CircleCheck,
@@ -31,7 +32,6 @@ import {
   RefreshCw,
   RotateCcw,
   Trash2,
-  Unlink,
   X,
 } from 'lucide-react';
 import { canSend, displayStatus, type HerdrAgentStatus, type InvestigationStatus, type InvestigationSummary, type LinkableAgent, type PokeResult, type ProjectSummary } from '../domain/workspace.ts';
@@ -56,7 +56,8 @@ import {
   sortProjects,
   type WorkspaceSortOrder,
 } from '../layout/workspaceSort.ts';
-import { HERDR_STATUS_ICONS, HerdrAgentBadge, HerdrAgentCounts, isStalled, primaryAgent } from './HerdrAgentBadge.tsx';
+import { AgentPicker } from './AgentPicker.tsx';
+import { HerdrAgentBadge, HerdrAgentCounts, isStalled, primaryAgent } from './HerdrAgentBadge.tsx';
 import { waitingOn, type WaitKind } from '../domain/waiting.ts';
 import { IconButton } from './IconButton.tsx';
 import { WaitPill, useMinuteClock } from './WaitPill.tsx';
@@ -1230,109 +1231,102 @@ function InvestigationMenu({
     menuRef.current?.hidePopover();
     action();
   };
+  // Where the agent picker opens, at the menu's own corner; null while it is closed.
+  const [pickerAt, setPickerAt] = useState<{ x: number; y: number } | null>(null);
+  const assigneeName = investigation.assignee ? primaryAgent(investigation.agents ?? [])?.name : undefined;
   return (
-    <div ref={menuRef} id={menuId} className="ws-inv-menu" role="menu" popover="auto">
-      {!archived && (
-        <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(onTogglePin)}>
-          {pinned ? <PinOff className="icon-xs" aria-hidden /> : <Pin className="icon-xs" aria-hidden />}
-          {pinned ? t.workspace.unpinInvestigation : t.workspace.pinInvestigation}
+    <>
+      <div ref={menuRef} id={menuId} className="ws-inv-menu" role="menu" popover="auto">
+        {!archived && (
+          <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(onTogglePin)}>
+            {pinned ? <PinOff className="icon-xs" aria-hidden /> : <Pin className="icon-xs" aria-hidden />}
+            {pinned ? t.workspace.unpinInvestigation : t.workspace.pinInvestigation}
+          </button>
+        )}
+        {pokeable && (
+          <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(() => pokeAgents(investigation, t, t.herdr.poked))}>
+            <BellRing className="icon-xs" aria-hidden />
+            {t.herdr.poke}
+          </button>
+        )}
+        {investigation.agents?.some((agent) => agent.send) && (
+          <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(onStartAsk)}>
+            <MessageCircleQuestion className="icon-xs" aria-hidden />
+            {t.herdr.ask}
+          </button>
+        )}
+        <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(onStartRename)}>
+          <Pencil className="icon-xs" aria-hidden />
+          {t.rename.investigation}
         </button>
-      )}
-      {pokeable && (
-        <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(() => pokeAgents(investigation, t, t.herdr.poked))}>
-          <BellRing className="icon-xs" aria-hidden />
-          {t.herdr.poke}
-        </button>
-      )}
-      {investigation.agents?.some((agent) => agent.send) && (
-        <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(onStartAsk)}>
-          <MessageCircleQuestion className="icon-xs" aria-hidden />
-          {t.herdr.ask}
-        </button>
-      )}
-      <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(onStartRename)}>
-        <Pencil className="icon-xs" aria-hidden />
-        {t.rename.investigation}
-      </button>
-      {!archived && (
+        {!archived && (
+          <button
+            type="button"
+            role="menuitem"
+            className="ws-inv-menu-item"
+            aria-label={toggleLabel}
+            onClick={runAndClose(() => onStatus(resolved ? 'active' : 'resolved'))}
+          >
+            {resolved ? <RotateCcw className="icon-xs" aria-hidden /> : <CircleCheck className="icon-xs" aria-hidden />}
+            {toggleLabel}
+          </button>
+        )}
+        {linkableAgents && !archived && (
+          <button
+            type="button"
+            role="menuitem"
+            className={`ws-inv-menu-item${assigneeName ? ' has-value' : ''}`}
+            aria-haspopup="listbox"
+            onClick={() => {
+              const r = menuRef.current?.getBoundingClientRect();
+              menuRef.current?.hidePopover();
+              if (r) setPickerAt({ x: r.left, y: r.top });
+            }}
+          >
+            <Bot className="icon-xs" aria-hidden />
+            <span className="ws-inv-menu-text">
+              {`${investigation.assignee ? t.herdr.switchAgent : t.herdr.linkAgent}…`}
+              {assigneeName && <span className="ws-inv-menu-value is-prose">{t.herdr.currentAgent(assigneeName)}</span>}
+            </span>
+          </button>
+        )}
+        <hr className="ws-inv-menu-sep" />
+        <CopyIdsMenuItems
+          target={{ projectId: investigation.projectId, investigationId: investigation.id }}
+          onDone={() => menuRef.current?.hidePopover()}
+        />
+        <hr className="ws-inv-menu-sep" />
         <button
           type="button"
           role="menuitem"
           className="ws-inv-menu-item"
-          aria-label={toggleLabel}
-          onClick={runAndClose(() => onStatus(resolved ? 'active' : 'resolved'))}
+          aria-label={archiveLabel}
+          onClick={runAndClose(() => onStatus(archived ? 'active' : 'archived'))}
         >
-          {resolved ? <RotateCcw className="icon-xs" aria-hidden /> : <CircleCheck className="icon-xs" aria-hidden />}
-          {toggleLabel}
+          {archived ? <ArchiveRestore className="icon-xs" aria-hidden /> : <Archive className="icon-xs" aria-hidden />}
+          {archiveLabel}
         </button>
+        <button
+          type="button"
+          role="menuitem"
+          className="ws-inv-menu-item is-danger"
+          aria-label={t.workspace.deleteInvestigation(title)}
+          onClick={runAndClose(onDelete)}
+        >
+          <Trash2 className="icon-xs" aria-hidden />
+          {t.workspace.deleteInvestigationShort}
+        </button>
+      </div>
+      {pickerAt && linkableAgents && (
+        <AgentPicker
+          at={pickerAt}
+          agents={linkableAgents}
+          assigned={investigation.assignee !== undefined}
+          onAssign={onAssign}
+          onClose={() => setPickerAt(null)}
+        />
       )}
-      {linkableAgents && !archived && (
-        <>
-          <hr className="ws-inv-menu-sep" />
-          <div className="ws-menu-label" role="presentation">
-            {investigation.assignee ? t.herdr.switchAgent : t.herdr.linkAgent}
-          </div>
-          {linkableAgents.length === 0 && (
-            <div className="ws-menu-label" role="presentation">
-              {t.herdr.noLinkableAgents}
-            </div>
-          )}
-          {linkableAgents.map((agent) => {
-            const Icon = HERDR_STATUS_ICONS[agent.status];
-            const name = agent.name ?? t.herdr.unnamed;
-            return (
-              <button
-                key={agent.conversationId}
-                type="button"
-                role="menuitem"
-                className="ws-inv-menu-item has-value"
-                title={t.herdr.status[agent.status]}
-                onClick={runAndClose(() => onAssign(agent.conversationId))}
-              >
-                <Icon className="icon-xs" aria-hidden />
-                <span className="ws-inv-menu-text">
-                  {name}
-                  {agent.title && <span className="ws-inv-menu-value is-prose">{agent.title}</span>}
-                </span>
-                <span className="visually-hidden">{t.herdr.status[agent.status]}</span>
-              </button>
-            );
-          })}
-          {investigation.assignee && (
-            <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(() => onAssign(null))}>
-              <Unlink className="icon-xs" aria-hidden />
-              {t.herdr.unlinkAgent}
-            </button>
-          )}
-        </>
-      )}
-      <hr className="ws-inv-menu-sep" />
-      <CopyIdsMenuItems
-        target={{ projectId: investigation.projectId, investigationId: investigation.id }}
-        onDone={() => menuRef.current?.hidePopover()}
-      />
-      <hr className="ws-inv-menu-sep" />
-      <button
-        type="button"
-        role="menuitem"
-        className="ws-inv-menu-item"
-        aria-label={archiveLabel}
-        onClick={runAndClose(() => onStatus(archived ? 'active' : 'archived'))}
-      >
-        {archived ? <ArchiveRestore className="icon-xs" aria-hidden /> : <Archive className="icon-xs" aria-hidden />}
-        {archiveLabel}
-      </button>
-      <button
-        type="button"
-        role="menuitem"
-        className="ws-inv-menu-item is-danger"
-        aria-label={t.workspace.deleteInvestigation(title)}
-        onClick={runAndClose(onDelete)}
-      >
-        <Trash2 className="icon-xs" aria-hidden />
-        {t.workspace.deleteInvestigationShort}
-      </button>
-    </div>
+    </>
   );
 }
 

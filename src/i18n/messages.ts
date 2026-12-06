@@ -292,6 +292,11 @@ export interface Messages {
     switchAgent: string;
     noLinkableAgents: string;
     unlinkAgent: string;
+    /** Placeholder of the search field in the agent picker. */
+    searchAgents: string;
+    noMatchingAgents: string;
+    /** Under the row menu's link item: the agent in charge now. */
+    currentAgent: (name: string) => string;
   };
   stream: {
     toolbar: string;
@@ -997,6 +1002,9 @@ const en: Messages = {
     switchAgent: 'Switch herdr agent',
     noLinkableAgents: 'No unlinked agents',
     unlinkAgent: 'Unlink agent',
+    searchAgents: 'Search by name or task',
+    noMatchingAgents: 'No matching agents',
+    currentAgent: (name) => `Current: ${name}`,
   },
   stream: {
     toolbar: 'Stream and playback',
@@ -1691,9 +1699,12 @@ const ja: Messages = {
       [sent > 0 ? `質問をメモに残し、${sent} つのエージェントに知らせました` : '質問をメモに残しました。どのエージェントにも知らせられませんでした', ...skipped].join(' · '),
     count: (status, n) => `${status}のエージェント ${n} 件`,
     linkAgent: 'herdr エージェントを紐づける',
-    switchAgent: '別の herdr エージェントに変更',
+    switchAgent: 'herdr エージェントを変更',
     noLinkableAgents: '未紐づけのエージェントがありません',
     unlinkAgent: 'エージェントの紐づけを外す',
+    searchAgents: '名前や作業内容で検索',
+    noMatchingAgents: '一致するエージェントがありません',
+    currentAgent: (name) => `現在: ${name}`,
   },
   stream: {
     toolbar: 'ストリームと再生操作',
