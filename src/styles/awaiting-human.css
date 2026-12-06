@@ -233,3 +233,45 @@
   background: color-mix(in srgb, var(--bg-panel) 80%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sig-amber-text) 65%, transparent);
 }
+
+/* Open questions of an archived investigation, floating under the canvas toolbar. */
+.archived-asks {
+  position: absolute;
+  top: 76px;
+  left: 16px;
+  z-index: 7;
+  width: min(440px, calc(100% - 32px));
+  max-height: calc(100% - 160px);
+  overflow: auto;
+  padding: 12px 14px;
+  background: var(--bg-panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: inset 3px 0 0 var(--sig-human), var(--shadow-card);
+  font-size: 0.875rem;
+}
+.archived-asks-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--sig-human-text);
+}
+.archived-asks-head-text { flex: 1; }
+.archived-asks-head + .archived-asks-row { margin-top: 8px; }
+.archived-asks-row + .archived-asks-row {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.archived-asks-title {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.archived-asks-title > :first-child { flex: none; white-space: nowrap; }
+.archived-asks-ask { margin-bottom: 8px; }

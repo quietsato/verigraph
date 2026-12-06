@@ -1774,7 +1774,7 @@ function AwaitingHumanBanner({
 }
 
 /** The answer form of a request: the offered choices, a free-text answer and the answer / decline buttons. */
-function AwaitingHumanForm({
+export function AwaitingHumanForm({
   options,
   onRespond,
   labelledBy,
