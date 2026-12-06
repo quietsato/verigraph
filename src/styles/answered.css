@@ -192,6 +192,8 @@
 /* ── Past requests: closed, kept from the event log ────────────────────────
    Quieter still than "Waiting on agent": history, not something to act on. */
 .needs-review.past-requests {
+  /* Sits in the memo tab now: share the memo sections' gutter so the left edges line up. */
+  padding: 16px 22px 18px;
   background: transparent;
   border-bottom-color: var(--line);
 }
