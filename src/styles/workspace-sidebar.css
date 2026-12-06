@@ -60,14 +60,25 @@ body.is-resizing-panel .ws-sidebar {
   background: transparent;
 }
 
-/* On a narrow screen the drawer covers the details panel, so dim what it covers and let it take most of the width. */
+/* On a narrow screen the list is a screen of its own, opened from the projects tab at the bottom: full width, nothing to resize. */
 @media (max-width: 820px) {
-  .ws-sidebar-backdrop {
-    background: rgb(0 0 0 / 0.28);
-  }
   .ws-sidebar.is-overlay,
   .ws-sidebar.is-overlay .ws-sidebar-inner {
-    width: min(85vw, 320px);
+    width: 100%;
+  }
+  .ws-sidebar.is-overlay {
+    border-right: 0;
+  }
+  .ws-sidebar.is-overlay.is-open {
+    box-shadow: none;
+  }
+  .ws-sidebar .panel-resize-handle {
+    display: none;
+  }
+  /* On a portrait tablet a row as wide as the screen leaves its ⋯ far from its title. */
+  .ws-sidebar.is-overlay .ws-sidebar-inner {
+    max-width: 640px;
+    margin-inline: auto;
   }
 }
 

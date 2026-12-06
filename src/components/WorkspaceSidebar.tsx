@@ -197,6 +197,8 @@ interface WorkspaceSidebarProps {
   /** Docked beside the canvas. Unpinned, the sidebar floats over the canvas and closes after navigation. */
   pinned?: boolean;
   onTogglePin?: () => void;
+  /** Runs after an investigation is opened from the list, in place of collapsing it. */
+  onNavigate?: () => void;
 }
 
 /** Left sidebar: every project with its investigations, sort order, status bar, and resize handle. */
@@ -209,6 +211,7 @@ export function WorkspaceSidebar({
   onCollapse,
   pinned = false,
   onTogglePin,
+  onNavigate,
 }: WorkspaceSidebarProps) {
   const { t, content, locale } = useI18n();
   const { snapshot, state, project, investigation, actions, error } = workspaces;
@@ -269,7 +272,8 @@ export function WorkspaceSidebar({
   };
 
   const afterNavigate = () => {
-    if (!pinned) onCollapse();
+    if (onNavigate) onNavigate();
+    else if (!pinned) onCollapse();
   };
 
   // Escape dismisses the overlay, unless an inline form or a dialog takes the key first.

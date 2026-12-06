@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
-import { GitFork, LayoutList, Network, PanelLeftClose, PictureInPicture2, PanelLeftOpen, PanelRightClose, PanelRightOpen, Settings } from 'lucide-react';
+import { FolderTree, GitFork, LayoutList, Network, PanelLeftClose, PictureInPicture2, PanelLeftOpen, PanelRightClose, PanelRightOpen, Settings } from 'lucide-react';
 import { SCENARIO_INCIDENT } from './agent/scenarioRunner.ts';
 import type { GraphEvent } from './domain/events.ts';
 import { isAwaitingHuman, type WaitTarget } from './domain/types.ts';
@@ -200,7 +200,13 @@ function Workbench() {
   const { setRightOpen, setLeftOpen, toggleRight: togglePanel } = panels;
   // A narrow screen shows one thing at a time: the details panel (overview or the selected node) or the graph.
   const compact = useMediaQuery(COMPACT_QUERY);
-  const [compactView, setCompactView] = useState<'overview' | 'graph'>('overview');
+  // The projects list is a tab of its own there, kept apart from the wide screen's sidebar state so rotating a tablet never swaps screens.
+  const [compactView, setCompactView] = useState<'projects' | 'overview' | 'graph'>('overview');
+  const lastContentViewRef = useRef<'overview' | 'graph'>('overview');
+  useEffect(() => {
+    if (compactView !== 'projects') lastContentViewRef.current = compactView;
+  }, [compactView]);
+  const projectsShown = compact && compactView === 'projects';
   // There is no room beside the panel for a pinned sidebar, so on a narrow screen it always floats.
   const leftPinned = panels.leftPinned && !compact;
 
@@ -411,11 +417,22 @@ function Workbench() {
   );
 
   const collapseLeft = useCallback(() => setLeftOpen(false), [setLeftOpen]);
+  // Escape leaves the projects tab for the tab it came from; opening an investigation lands on its overview.
+  const leaveProjectsTab = useCallback(() => setCompactView(lastContentViewRef.current), []);
+  const showOverviewTab = useCallback(() => setCompactView('overview'), []);
+  // Search and the inbox open investigations too; the list must not stay over the one they opened.
+  useEffect(() => {
+    setCompactView((view) => (view === 'projects' ? 'overview' : view));
+  }, [targetProjectId, targetInvestigationId]);
 
   const activateBreadcrumb = useCallback(() => {
+    if (compact) {
+      setCompactView((view) => (view === 'projects' ? lastContentViewRef.current : 'projects'));
+      return;
+    }
     setLeftOpen(true);
     focusCurrentInvestigation();
-  }, [setLeftOpen]);
+  }, [compact, setLeftOpen]);
 
   /**
    * Selecting from a node reference (inspector, event log) also asks the canvas
@@ -482,17 +499,22 @@ function Workbench() {
             </span>
             <span className="brand-name">Verigraph</span>
           </div>
-          <IconButton
-            className="header-icon-btn"
-            label={panels.leftOpen ? t.layout.closeLeftSidebar : t.layout.openLeftSidebar}
-            aria-controls={WORKSPACE_SIDEBAR_ID}
-            aria-expanded={panels.leftOpen}
-            onClick={panels.toggleLeft}
-          >
-            {panels.leftOpen ? <PanelLeftClose /> : <PanelLeftOpen />}
-          </IconButton>
-          <span className="header-sep" aria-hidden />
-          <WorkspaceBreadcrumb workspaces={workspaces} sidebarOpen={panels.leftOpen} onActivate={activateBreadcrumb} />
+          {/* On a narrow screen the projects tab at the bottom opens the list instead. */}
+          {!compact && (
+            <>
+              <IconButton
+                className="header-icon-btn"
+                label={panels.leftOpen ? t.layout.closeLeftSidebar : t.layout.openLeftSidebar}
+                aria-controls={WORKSPACE_SIDEBAR_ID}
+                aria-expanded={panels.leftOpen}
+                onClick={panels.toggleLeft}
+              >
+                {panels.leftOpen ? <PanelLeftClose /> : <PanelLeftOpen />}
+              </IconButton>
+              <span className="header-sep" aria-hidden />
+            </>
+          )}
+          <WorkspaceBreadcrumb workspaces={workspaces} sidebarOpen={compact ? projectsShown : panels.leftOpen} onActivate={activateBreadcrumb} />
         </div>
 
         <SearchDialog onOpen={openSearchHit} />
@@ -553,16 +575,16 @@ function Workbench() {
         <main className="app-main">
           <WorkspaceSidebar
             workspaces={workspaces}
-            open={panels.leftOpen}
+            open={compact ? projectsShown : panels.leftOpen}
             width={panels.leftWidth}
             onResize={panels.setLeftWidth}
             onResetWidth={panels.resetLeftWidth}
-            onCollapse={collapseLeft}
+            onCollapse={compact ? leaveProjectsTab : collapseLeft}
             pinned={leftPinned}
-            onTogglePin={panels.toggleLeftPinned}
+            {...(compact ? { onNavigate: showOverviewTab } : { onTogglePin: panels.toggleLeftPinned })}
           />
           {/* An overlay sidebar floats over the canvas; a click anywhere outside it dismisses it. */}
-          {panels.leftOpen && !leftPinned && (
+          {panels.leftOpen && !leftPinned && !compact && (
             <div className="ws-sidebar-backdrop" aria-hidden="true" onClick={collapseLeft} />
           )}
           <div className={`work-area dock-${compact ? 'right' : panels.dock}`}>
@@ -679,9 +701,18 @@ function Workbench() {
           <button
             type="button"
             className="compact-tab"
+            aria-current={compactView === 'projects' ? 'page' : undefined}
+            aria-controls={WORKSPACE_SIDEBAR_ID}
+            onClick={() => setCompactView('projects')}
+          >
+            <FolderTree aria-hidden />
+            {t.layout.compactProjects}
+          </button>
+          <button
+            type="button"
+            className="compact-tab"
             aria-current={compactView === 'overview' ? 'page' : undefined}
             onClick={() => {
-              collapseLeft();
               // Tapping the tab already shown returns to the overview, like the root of a tab bar.
               if (compactView === 'overview') {
                 selectNode(null);
@@ -702,10 +733,7 @@ function Workbench() {
             type="button"
             className="compact-tab"
             aria-current={compactView === 'graph' ? 'page' : undefined}
-            onClick={() => {
-              collapseLeft();
-              setCompactView('graph');
-            }}
+            onClick={() => setCompactView('graph')}
           >
             <Network aria-hidden />
             {t.layout.compactGraph}

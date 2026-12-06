@@ -156,6 +156,7 @@ export interface Messages {
   layout: {
     /** Bottom tab bar on narrow screens, switching between the overview panel and the graph. */
     compactTabs: string;
+    compactProjects: string;
     compactOverview: string;
     compactGraph: string;
     openLeftSidebar: string;
@@ -886,6 +887,7 @@ const en: Messages = {
   },
   layout: {
     compactTabs: 'View',
+    compactProjects: 'Projects',
     compactOverview: 'Overview',
     compactGraph: 'Graph',
     openLeftSidebar: 'Open sidebar',
@@ -1597,6 +1599,7 @@ const ja: Messages = {
   },
   layout: {
     compactTabs: '表示',
+    compactProjects: 'プロジェクト',
     compactOverview: '概要',
     compactGraph: 'グラフ',
     openLeftSidebar: 'サイドバーを開く',
