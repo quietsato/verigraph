@@ -55,4 +55,13 @@ describe('HeaderInbox', () => {
     expect(html).toMatch(/class="ws-inbox-row[^"]*"[^>]*title="p \/ a"/);
     expect(html).toMatch(/class="ws-inv-menu" role="menu"/);
   });
+
+  it('lists an investigation whose agent finished with work open under its own heading, without the agent badge', () => {
+    const finished = { ...inv('a', 'active'), updatedAt: new Date().toISOString(), agents: [{ target: 'session:default', paneId: 'w1:p1', status: 'done' }] };
+    const html = render([finished], 'ja', true);
+    expect(html).toContain('aria-label="次の指示が必要"');
+    expect(html).toMatch(/class="ws-agent-turn-pill is-next"[^>]*title="次の指示が必要: エージェントは手を止めていますが、調査はまだ進行中です/);
+    expect(html).not.toContain('ws-herdr-agent');
+    expect(html).not.toContain('止まっている調査');
+  });
 });

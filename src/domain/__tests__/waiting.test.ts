@@ -35,8 +35,25 @@ describe('waitingOn', () => {
     expect(waitingOn(inv({ activeSessions: [{ sessionId: 's', lastSeenAt: ago(0), writes: 1 }] }), NOW)).toBeUndefined();
     expect(waitingOn(inv({ agents: [{ target: 'session:default', paneId: 'p', status: 'working' }] }), NOW)).toBeUndefined();
     expect(waitingOn(inv({ agents: [{ target: 'session:default', paneId: 'p', status: 'blocked' }] }), NOW)).toBeUndefined();
-    // An idle agent is just as stopped as no agent.
-    expect(waitingOn(inv({ agents: [{ target: 'session:default', paneId: 'p', status: 'idle' }] }), NOW)?.kind).toBe('stalled');
+  });
+
+  it('waits on the next step at once when the agent finished with next actions still open', () => {
+    const done = [{ target: 'session:default', paneId: 'p', status: 'done' as const }];
+    const present = [{ sessionId: 's', lastSeenAt: ago(0), writes: 1 }];
+    const fresh = { updatedAt: ago(0), agents: done };
+    expect(waitingOn(inv(fresh), NOW)).toEqual({ kind: 'next', since: ago(0) });
+    // An idle agent counts as finished too, and a session still present does not hide it.
+    expect(waitingOn(inv({ ...fresh, agents: [{ target: 'session:default', paneId: 'p', status: 'idle' }], activeSessions: present }), NOW)?.kind).toBe('next');
+    // Every next action finished: the green check says it, and only a long quiet makes it a stall, as before.
+    expect(waitingOn(inv({ ...fresh, actionsDone: true }), NOW)).toBeUndefined();
+    expect(waitingOn(inv({ actionsDone: true, agents: done }), NOW)?.kind).toBe('stalled');
+    // Another agent still at work, a wait on another investigation, or a resolved one: not the user's move.
+    expect(waitingOn(inv({ ...fresh, agents: [...done, { target: 'session:default', paneId: 'q', status: 'working' }] }), NOW)).toBeUndefined();
+    expect(waitingOn(inv({ ...fresh, waitingOn: ['other'] }), NOW)).toBeUndefined();
+    expect(waitingOn(inv({ ...fresh, status: 'resolved' }), NOW)).toBeUndefined();
+    // The user's turn and the agent's turn come first.
+    expect(waitingOn(inv({ ...fresh, awaitingHumanCount: 1 }), NOW)?.kind).toBe('human');
+    expect(waitingOn(inv({ ...fresh, agentTurnSince: ago(0) }), NOW)?.kind).toBe('agent');
   });
 
   it("puts the user's turn before the agent's, whatever the time", () => {
@@ -63,6 +80,7 @@ describe('listWaiting', () => {
           inv({ id: 'stalled-new' }),
           inv({ id: 'moving', updatedAt: ago(0) }),
           inv({ id: 'agent', agentTurnSince: ago(1000) }),
+          inv({ id: 'next', updatedAt: ago(0), agents: [{ target: 'session:default', paneId: 'p', status: 'done' }] }),
         ],
       },
       {
@@ -76,6 +94,7 @@ describe('listWaiting', () => {
     expect(listWaiting(projects, NOW).map((w) => `${w.projectName}/${w.investigation.id}`)).toEqual([
       'B/human',
       'A/agent',
+      'A/next',
       'B/stalled-old',
       'A/stalled-new',
     ]);
