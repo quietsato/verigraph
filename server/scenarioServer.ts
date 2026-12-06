@@ -10,6 +10,7 @@ import {
   DEFAULT_PLAYBACK_INTERVAL_MS,
   PRESETS_API_PATH,
   PRESET_SUGGESTIONS_API_PATH,
+  SEARCH_API_PATH,
   SERVER_INFO_PATH,
   WORKSPACE_API_PATHS,
   WORKSPACE_SSE_EVENT,
@@ -33,7 +34,8 @@ import {
 } from './assetStore.ts';
 import { GRAPH_API_PREFIX, createGraphApi, isGraphApiPath } from './graphApi.ts';
 import { describeGraphError, objectSchema, str, validateInput, type GraphContext } from './graphOperations.ts';
-import { HttpError, isLocalOrigin, readActor, readBodyBuffer, readHeader, readJsonObject, sendJson } from './http.ts';
+import { HttpError, isLocalOrigin, readActor, readBodyBuffer, readHeader, readJsonObject, readQuery, sendJson } from './http.ts';
+import { SEARCH_MAX_LIMIT } from '../src/graph/search.ts';
 import { CLAUDE_TOOL_USE_PATH, createClaudeToolUseHandler, createClaudeToolUses } from './clientResume.ts';
 import { MCP_PATH, createMcpHandler, sendMcpForbidden, type McpHandler } from './mcpHandler.ts';
 import type { EventLog } from './eventLog.ts';
@@ -822,9 +824,29 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     sendJson(res, 200, info);
   };
 
+  const handleSearch = (req: IncomingMessage, res: ServerResponse): void => {
+    if (req.method !== 'GET') return methodNotAllowed(res, req, ['GET']);
+    const query = readQuery(req, 'q');
+    if (!query) return sendApiError(res, 400, 'INVALID_REQUEST', 'q is required');
+    const rawLimit = readQuery(req, 'limit');
+    const limit = rawLimit === undefined ? undefined : Number(rawLimit);
+    if (limit !== undefined && !(Number.isInteger(limit) && limit >= 1 && limit <= SEARCH_MAX_LIMIT)) {
+      return sendApiError(res, 400, 'INVALID_REQUEST', `limit must be an integer from 1 to ${SEARCH_MAX_LIMIT}`);
+    }
+    const projectId = readQuery(req, 'projectId');
+    try {
+      sendJson(res, 200, registry.search(query, { ...(projectId ? { projectId } : {}), ...(limit ? { limit } : {}) }));
+    } catch (error) {
+      const mapped = describeGraphError(error);
+      if (mapped) return sendJson(res, mapped.status, mapped.body);
+      throw error;
+    }
+  };
+
   const route = (pathname: string): ((req: IncomingMessage, res: ServerResponse) => Promise<void> | void) | null => {
     if (pathname === MCP_PATH) return mcp;
     if (pathname === SERVER_INFO_PATH) return handleServerInfo;
+    if (pathname === SEARCH_API_PATH) return handleSearch;
     if (pathname === CLAUDE_TOOL_USE_PATH) return handleClaudeToolUse;
     if (pathname === PRESETS_API_PATH) return (req, res) => handlePresets(req, res, undefined);
     const preset = PRESET_PATH.exec(pathname);

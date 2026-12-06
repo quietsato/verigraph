@@ -51,6 +51,11 @@ export interface AgentScreenResponse {
   readAt: string;
 }
 
+// ── Search ───────────────────────────────────────────────────────────────
+
+/** `GET ?q=<query>[&projectId=<id>][&limit=<n>]` searches every investigation but the demo; returns a `SearchResult`. */
+export const SEARCH_API_PATH = '/api/search';
+
 // ── Presets ──────────────────────────────────────────────────────────────
 
 /** `GET` lists and `POST` adds presets; `PATCH`/`DELETE` on `/api/presets/<id>` change one. Human only. */

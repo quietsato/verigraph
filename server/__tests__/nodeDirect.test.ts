@@ -20,7 +20,7 @@ describe('server modules on plain Node', () => {
   // listed one by one, so adding a dependency to the server is a visible decision.
   it('reach only the shared parts of src/', () => {
     const repo = path.resolve(serverDir, '..');
-    const allowed = ['src/domain/', 'src/sse/protocol.ts', 'src/agent/', 'src/data/demoReferences.ts'];
+    const allowed = ['src/domain/', 'src/sse/protocol.ts', 'src/agent/', 'src/data/demoReferences.ts', 'src/graph/search.ts'];
     const seen = new Set<string>();
     const visit = (file: string) => {
       if (seen.has(file)) return;
