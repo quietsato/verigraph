@@ -4,7 +4,7 @@ import type { EdgeAddedEvent } from '../../domain/events.ts';
 import { isNegativeConclusion, type ConclusionNode, type HypothesisGraph, type HypothesisNode } from '../../domain/types.ts';
 import { MESSAGES } from '../../i18n/messages.ts';
 import { summarizeEvent } from '../eventSummary.ts';
-import { listConclusions } from '../InspectorPanel.tsx';
+import { listConclusions } from '../../graph/inspectorSelectors.ts';
 import {
   CANVAS_PALETTE,
   KIND_META,

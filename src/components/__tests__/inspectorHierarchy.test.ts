@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 import type { EdgeRelation, GraphEdge, GraphNode, HypothesisGraph } from '../../domain/types.ts';
 import { computeStats } from '../../graph/filter.ts';
 import { I18nProvider } from '../../i18n/I18nContext.tsx';
-import { InspectorPanel, groupRelatedEdges, listAttachedEvidence, sortEdgesByNeighbour } from '../InspectorPanel.tsx';
+import { InspectorPanel } from '../InspectorPanel.tsx';
+import { groupRelatedEdges, listAttachedEvidence, sortEdgesByNeighbour } from '../../graph/inspectorSelectors.ts';
 import { NodeRefProvider } from '../NodeRefContext.tsx';
 
 const TS = '2026-01-01T00:00:00Z';
