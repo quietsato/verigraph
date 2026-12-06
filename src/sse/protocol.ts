@@ -34,6 +34,13 @@ export const WORKSPACE_API_PATHS = {
 /** `GET` lists and `POST` adds presets; `PATCH`/`DELETE` on `/api/presets/<id>` change one. Human only. */
 export const PRESETS_API_PATH = '/api/presets';
 
+/**
+ * `POST /api/preset-suggestions/<id>/accept` turns a suggestion into a preset
+ * (the body may edit its text, when and projects); `.../reject` sets it aside.
+ * Pending suggestions come with `GET /api/presets`. Human only.
+ */
+export const PRESET_SUGGESTIONS_API_PATH = '/api/preset-suggestions';
+
 // ── Image assets ─────────────────────────────────────────────────────────
 
 /** `POST` uploads an image; `GET /api/assets/<filename>` serves it. */

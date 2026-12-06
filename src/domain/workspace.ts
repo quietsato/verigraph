@@ -148,6 +148,8 @@ export type ProjectSummary = ProjectMeta & {
 export interface WorkspaceSnapshot {
   projects: readonly ProjectSummary[];
   defaultTarget: { projectId: string; investigationId: string };
+  /** Bumped whenever presets or suggestions change, so an open UI knows to reload them. */
+  presetsRevision?: number;
 }
 
 export const WORKSPACE_ID_MAX_LENGTH = 64;

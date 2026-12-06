@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { PRESETS_GUIDANCE } from '../src/domain/presets.ts';
+import { PRESETS_GUIDANCE, SUGGEST_PRESET_GUIDANCE } from '../src/domain/presets.ts';
 import type { ActorMeta, ClientResume } from '../src/domain/workspace.ts';
 import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
 import { ProtocolError, ProtocolErrorCode, Server, isInitializeRequest, type CallToolResult, type Tool } from '@modelcontextprotocol/server';
@@ -74,6 +74,8 @@ const INSTRUCTIONS =
   'When memos lists a memo, the user wrote it without choosing a node: decide which nodes it concerns, update them or add and link new ones, then archive it on those nodes with verigraph_resolve_memo (nodeIds you touched, a short note; nodeIds: [] with the reason in note when it needs no node). ' +
   'Build the DAG from symptoms -> hypotheses -> evidence -> conclusions -> next actions, updating hypothesis status as you learn. ' +
   'verigraph_open_investigation returns presets: the user\'s standing preferences for this project; follow each whenever its when applies, and expect an updated list from verigraph_get_graph after the user edits them. ' +
+  SUGGEST_PRESET_GUIDANCE +
+  ' ' +
   'Objectives are roots like symptoms: they state the goal, doneWhen and constraints, often written by the user. Read every objective with verigraph_get_nodes before planning, keep its constraints, link hypotheses to it with suggests, and judge completion by doneWhen. ' +
   'Converge rather than duplicate: link multiple objectives, symptoms or parent hypotheses to one hypothesis, root-cause and mechanism hypotheses to a conclusion (multiple conclusions allowed), and multiple conclusions or hypotheses to one next action. ' +
   'Markdown detail: put queries, log excerpts, tables, and images (![alt](url)) in detail; upload images with verigraph_upload_image and embed its returned markdown. ' +
@@ -160,6 +162,23 @@ const WORKSPACE_TOOLS = [
         alt: z.string().describe('Alt text.'),
       },
       ['dataBase64', 'mimeType'],
+    ),
+    annotations: { readOnlyHint: false, destructiveHint: false },
+  },
+  {
+    name: 'verigraph_suggest_preset',
+    description:
+      'Propose a standing preference of the user as a preset candidate for this project. It reaches no agent until the user adopts it in the UI. ' +
+      'Refused (CONFLICT) when the same text is already a preset, waiting, or was rejected. Returns { suggestion }.',
+    schema: objectSchema(
+      {
+        ...TARGET_PROPERTIES,
+        text: idText('The instruction, written as the preset itself.'),
+        when: z.string().describe('When it applies, in plain words; omit for always.'),
+        rationale: z.string().describe('What the user said or did that shows this preference.'),
+        nodeIds: z.array(idText('Node id.')).describe('Nodes where the user said it, if any.'),
+      },
+      ['projectId', 'investigationId', 'text', 'rationale'],
     ),
     annotations: { readOnlyHint: false, destructiveHint: false },
   },
@@ -339,6 +358,18 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
           activeSessions: registry.getActiveSessions(runtime),
           ...presetsDelta(sessionKey(scope), projectId, true),
         };
+      }
+      case 'verigraph_suggest_preset': {
+        const { projectId, id: investigationId } = resolveTarget(args as Required<TargetSelector>).meta;
+        const suggestion = registry.suggestPreset({
+          projectId,
+          investigationId,
+          text: args.text as string,
+          ...(args.when !== undefined ? { when: args.when as string } : {}),
+          rationale: args.rationale as string,
+          ...(args.nodeIds !== undefined ? { nodeIds: args.nodeIds as string[] } : {}),
+        });
+        return { suggestion };
       }
       case 'verigraph_upload_image': {
         const { data, mimeType } = decodeBase64Image(args.dataBase64 as string, args.mimeType as string);

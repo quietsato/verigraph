@@ -7,6 +7,7 @@ import {
   API_PATHS,
   DEFAULT_PLAYBACK_INTERVAL_MS,
   PRESETS_API_PATH,
+  PRESET_SUGGESTIONS_API_PATH,
   WORKSPACE_API_PATHS,
   WORKSPACE_SSE_EVENT,
   type RunAllResponse,
@@ -34,6 +35,7 @@ import { MCP_PATH, createMcpHandler, sendMcpForbidden, type McpHandler } from '.
 import type { EventLog } from './eventLog.ts';
 import type { AgentsListener, HerdrWatcher } from './herdrAgents.ts';
 import { createHerdrPoker, type HerdrPokerOptions } from './herdrPoke.ts';
+import type { PresetExtractor } from './presetExtractor.ts';
 import type { WorkspacePersistence } from './persistence.ts';
 import { SSE_HEADERS, type SseBroker, type SseBrokerOptions } from './sseBroker.ts';
 import { WorkspaceRegistry, type InvestigationRuntime } from './workspaceRegistry.ts';
@@ -85,6 +87,11 @@ export interface ScenarioServerOptions {
    * own, and keeps reading herdr's agents while no browser is open.
    */
   herdrPoke?: Omit<HerdrPokerOptions, 'registry' | 'log'>;
+  /**
+   * Creates the extractor that proposes presets with `claude -p`. Absent by
+   * default, so tests never run `claude`; then extraction requests get 404.
+   */
+  extractPresets?: (registry: WorkspaceRegistry) => PresetExtractor;
   log?: (message: string) => void;
 }
 
@@ -177,6 +184,10 @@ const PRESET_FIELDS = {
 const CREATE_PRESET_SCHEMA = objectSchema(PRESET_FIELDS, ['text']);
 const UPDATE_PRESET_SCHEMA = objectSchema(PRESET_FIELDS, [], { minProperties: 1 });
 const PRESET_PATH = new RegExp(`^${PRESETS_API_PATH}/([^/]+)$`);
+const SUGGESTION_PATH = new RegExp(`^${PRESET_SUGGESTIONS_API_PATH}/([^/]+)/(accept|reject)$`);
+const ACCEPT_SUGGESTION_SCHEMA = objectSchema(PRESET_FIELDS, []);
+const EXTRACT_PATH = `${PRESET_SUGGESTIONS_API_PATH}/extract`;
+const EXTRACT_SCHEMA = objectSchema({ projectId: text('Project to read') }, ['projectId']);
 
 const UPDATE_INVESTIGATION_SCHEMA = objectSchema(
   { title: text('Investigation title'), status: z.enum(['active', 'resolved', 'archived']) },
@@ -379,6 +390,8 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   });
   // Sending on its own needs herdr's agents even while no browser is open.
   if (autoPoke) herdr?.start();
+  const extractor = options.extractPresets?.(registry);
+  extractor?.start();
   let workspaceHeartbeat: ReturnType<typeof setInterval> | null = null;
   let unsubscribeWorkspace: (() => void) | null = null;
   let disposed = false;
@@ -555,13 +568,19 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
 
   // ── Presets ───────────────────────────────────────────────────────────
 
-  /** Only the UI writes presets: there is no MCP tool for it, so agents can only read them. */
+  /** Only the UI writes presets: agents can only read them, and propose new ones with verigraph_suggest_preset. */
   const handlePresets = async (req: IncomingMessage, res: ServerResponse, rawId: string | undefined): Promise<void> => {
     if (!isLocalOrigin(req)) return sendApiError(res, 403, 'FORBIDDEN_ORIGIN', 'Cross-origin requests are not allowed');
     const method = req.method ?? 'GET';
     try {
       if (rawId === undefined) {
-        if (method === 'GET') return sendJson(res, 200, { presets: registry.listPresets() });
+        if (method === 'GET') {
+          return sendJson(res, 200, {
+            presets: registry.listPresets(),
+            suggestions: registry.listSuggestions(),
+            ...(extractor ? { extractions: registry.listExtractions() } : {}),
+          });
+        }
         if (method !== 'POST') return methodNotAllowed(res, req, ['GET', 'POST']);
         const body = await readJsonBody(req);
         validateInput(CREATE_PRESET_SCHEMA, body, 'body');
@@ -580,6 +599,47 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
       const mapped = describeGraphError(error);
       if (mapped) return sendJson(res, mapped.status, mapped.body);
       if (error instanceof URIError) return sendApiError(res, 400, 'INVALID_REQUEST', 'Malformed preset id');
+      if (error instanceof HttpError) {
+        return sendApiError(res, error.status, error.status === 413 ? 'PAYLOAD_TOO_LARGE' : 'INVALID_REQUEST', error.message);
+      }
+      throw error;
+    }
+  };
+
+  /** Reads what the user wrote in one project now and proposes presets from it; resolves when the run ends. */
+  const handleExtract = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    if (!isLocalOrigin(req)) return sendApiError(res, 403, 'FORBIDDEN_ORIGIN', 'Cross-origin requests are not allowed');
+    if (!extractor) return sendApiError(res, 404, 'NOT_FOUND', 'Preset extraction is not enabled on this server');
+    if (req.method !== 'POST') return methodNotAllowed(res, req, ['POST']);
+    try {
+      const body = await readJsonBody(req);
+      validateInput(EXTRACT_SCHEMA, body, 'body');
+      return sendJson(res, 200, { run: await extractor.extract((body as { projectId: string }).projectId) });
+    } catch (error) {
+      const mapped = describeGraphError(error);
+      if (mapped) return sendJson(res, mapped.status, mapped.body);
+      if (error instanceof HttpError) return sendApiError(res, error.status, 'INVALID_REQUEST', error.message);
+      throw error;
+    }
+  };
+
+  /** The user adopts or rejects what an agent proposed with verigraph_suggest_preset. */
+  const handleSuggestion = async (req: IncomingMessage, res: ServerResponse, rawId: string, action: string): Promise<void> => {
+    if (!isLocalOrigin(req)) return sendApiError(res, 403, 'FORBIDDEN_ORIGIN', 'Cross-origin requests are not allowed');
+    if (req.method !== 'POST') return methodNotAllowed(res, req, ['POST']);
+    try {
+      const id = decodeURIComponent(rawId);
+      if (action === 'reject') {
+        registry.rejectSuggestion(id);
+        return sendJson(res, 200, { suggestionId: id });
+      }
+      const body = await readJsonBody(req);
+      validateInput(ACCEPT_SUGGESTION_SCHEMA, body, 'body');
+      return sendJson(res, 201, { preset: registry.acceptSuggestion(id, body) });
+    } catch (error) {
+      const mapped = describeGraphError(error);
+      if (mapped) return sendJson(res, mapped.status, mapped.body);
+      if (error instanceof URIError) return sendApiError(res, 400, 'INVALID_REQUEST', 'Malformed suggestion id');
       if (error instanceof HttpError) {
         return sendApiError(res, error.status, error.status === 413 ? 'PAYLOAD_TOO_LARGE' : 'INVALID_REQUEST', error.message);
       }
@@ -690,6 +750,9 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     if (pathname === PRESETS_API_PATH) return (req, res) => handlePresets(req, res, undefined);
     const preset = PRESET_PATH.exec(pathname);
     if (preset) return (req, res) => handlePresets(req, res, preset[1]!);
+    if (pathname === EXTRACT_PATH) return handleExtract;
+    const suggestion = SUGGESTION_PATH.exec(pathname);
+    if (suggestion) return (req, res) => handleSuggestion(req, res, suggestion[1]!, suggestion[2]!);
     if (pathname === ASSET_URL_PREFIX || pathname === `${ASSET_URL_PREFIX}/`) return handleAssetUpload;
     const asset = ASSET_FILE_PATH.exec(pathname);
     if (asset) return (req, res) => handleAssetDownload(req, res, asset[1]!);
@@ -742,6 +805,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
       if (disposed) return;
       disposed = true;
       for (const key of [...timers.keys()]) stopTimer(key);
+      extractor?.stop();
       stopWorkspaceFeed();
       herdr?.stop();
       for (const client of workspaceClients) client.end();

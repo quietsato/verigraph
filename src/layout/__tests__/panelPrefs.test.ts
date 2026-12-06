@@ -56,6 +56,7 @@ import {
   loadLeftPinned,
   loadLeftWidth,
   loadRightWidth,
+  loadCollapsedInboxSections,
   loadPinnedInvestigations,
   loadWorkspaceGroupByProject,
   loadWorkspaceSort,
@@ -69,6 +70,7 @@ import {
   saveLeftPinned,
   saveLeftWidth,
   saveRightWidth,
+  saveCollapsedInboxSections,
   savePinnedInvestigations,
   saveWorkspaceGroupByProject,
   saveWorkspaceSort,
@@ -518,5 +520,16 @@ describe('pinned investigations', () => {
     expect(loadPinnedInvestigations(memoryStorage({ 'verigraph.pinnedInvestigations': '{bad' }))).toEqual([]);
     expect(loadPinnedInvestigations(memoryStorage({ 'verigraph.pinnedInvestigations': '[1,"p/a"]' }))).toEqual(['p/a']);
     expect(loadPinnedInvestigations(throwingStorage())).toEqual([]);
+  });
+});
+
+describe('collapsed inbox sections', () => {
+  it('round-trips the closed sections and reads anything malformed as all open', () => {
+    const storage = memoryStorage();
+    expect(loadCollapsedInboxSections(storage)).toEqual([]);
+    saveCollapsedInboxSections(['agent', 'pinned'], storage);
+    expect(loadCollapsedInboxSections(storage)).toEqual(['agent', 'pinned']);
+    expect(loadCollapsedInboxSections(memoryStorage({ 'verigraph.collapsedInboxSections': '{bad' }))).toEqual([]);
+    expect(loadCollapsedInboxSections(throwingStorage())).toEqual([]);
   });
 });
