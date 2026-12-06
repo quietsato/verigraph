@@ -114,7 +114,8 @@ body.is-resizing-panel .ws-sidebar {
   cursor: default;
 }
 
-.ws-inv-project {
+.ws-inv-project,
+.ws-inv-agent-name {
   font-family: var(--font-mono);
   font-size: 0.78125rem;
   font-weight: 500;
@@ -670,6 +671,22 @@ body.is-resizing-panel .ws-sidebar {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
+  min-width: 0;
+}
+
+/* Second line of a row: the agent in charge. Only its name is set in mono, like the project name. */
+.ws-inv-agent {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-size: 0.78125rem;
+  line-height: 1.25;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.ws-inv-agent-name {
   min-width: 0;
 }
 

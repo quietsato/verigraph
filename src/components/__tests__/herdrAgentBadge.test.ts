@@ -1,9 +1,9 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import type { HerdrAgent, InvestigationSummary } from '../../domain/workspace.ts';
+import type { HerdrAgent, InvestigationSummary, ProjectSummary } from '../../domain/workspace.ts';
 import { I18nProvider } from '../../i18n/I18nContext.tsx';
-import { HerdrAgentBadge, isStalled, primaryAgent } from '../HerdrAgentBadge.tsx';
+import { countAgents, HerdrAgentBadge, isStalled, primaryAgent } from '../HerdrAgentBadge.tsx';
 
 const agent = (status: HerdrAgent['status']): HerdrAgent => ({ paneId: `w1:${status}`, status });
 
@@ -13,6 +13,23 @@ describe('primaryAgent', () => {
     expect(primaryAgent([agent('working'), agent('idle')])?.status).toBe('idle');
     expect(primaryAgent([agent('working')])?.status).toBe('working');
     expect(primaryAgent([])).toBeUndefined();
+  });
+});
+
+describe('countAgents', () => {
+  it('counts the working and blocked agents of open investigations', () => {
+    const inv = (status: InvestigationSummary['status'], agents: HerdrAgent[]) => ({ status, agents }) as unknown as InvestigationSummary;
+    const project = {
+      investigations: [
+        inv('active', [agent('working')]),
+        inv('active', [agent('done')]),
+        inv('resolved', [agent('idle')]),
+        inv('active', [agent('blocked')]),
+        inv('archived', [agent('working')]),
+        inv('active', []),
+      ],
+    } as unknown as ProjectSummary;
+    expect(countAgents(project)).toEqual({ working: 1, blocked: 1 });
   });
 });
 
