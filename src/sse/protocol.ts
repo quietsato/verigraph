@@ -39,6 +39,23 @@ export interface ServerInfo {
   allowedHosts?: string[];
 }
 
+// ── Agent screen ─────────────────────────────────────────────────────────
+
+/** Header carrying the password set with `VERIGRAPH_AGENT_VIEW_PASSWORD` on `GET .../agent-screen`. */
+export const AGENT_VIEW_PASSWORD_HEADER = 'X-Verigraph-Agent-View-Password';
+
+/** `GET .../agent-screen`: the last lines of the assignee's terminal, without colors. */
+export interface AgentScreenResponse {
+  paneId: string;
+  text: string;
+  readAt: string;
+}
+
+// ── Search ───────────────────────────────────────────────────────────────
+
+/** `GET ?q=<query>[&projectId=<id>][&limit=<n>]` searches every investigation but the demo; returns a `SearchResult`. */
+export const SEARCH_API_PATH = '/api/search';
+
 // ── herdr ────────────────────────────────────────────────────────────────
 
 /**
@@ -129,6 +146,9 @@ export const workspacePaths = {
     `${workspacePaths.investigation(projectId, investigationId)}/history`,
   /** `POST` telling the idle herdr agents whose turn it is to read the graph, answering `PokeResult`. */
   poke: (projectId: string, investigationId: string): string => `${workspacePaths.investigation(projectId, investigationId)}/poke`,
+  /** `GET` the assignee's terminal as `AgentScreenResponse`, with `AGENT_VIEW_PASSWORD_HEADER`. */
+  agentScreen: (projectId: string, investigationId: string): string =>
+    `${workspacePaths.investigation(projectId, investigationId)}/agent-screen`,
   /** `subPath` is appended as is, e.g. `/symptoms` or `/nodes/H1`. */
   graph: (projectId: string, investigationId: string, subPath = ''): string =>
     `${workspacePaths.investigation(projectId, investigationId)}/graph${subPath}`,

@@ -16,6 +16,7 @@ import {
 } from '../src/domain/presets.ts';
 import { formatWaitTarget, type Timestamp, type WaitTarget } from '../src/domain/types.ts';
 import { waitTargetState } from '../src/domain/waits.ts';
+import { searchInvestigations, type SearchResult, type SearchSource } from '../src/graph/search.ts';
 import {
   INVESTIGATION_STATUSES,
   isValidWorkspaceId,
@@ -367,6 +368,26 @@ export class WorkspaceRegistry {
     return this.#summaries(projectId).find((s) => s.id === investigationId)!;
   }
 
+  /**
+   * Full-text search over every investigation but the scripted demo, or over one project.
+   * ponytail: scans the in-memory graphs on each call (0.5 ms for 60 investigations); once
+   * investigations are stored in files of their own, keep their normalized text in memory instead.
+   */
+  search(query: string, options: { projectId?: string; limit?: number } = {}): SearchResult {
+    if (options.projectId !== undefined) this.#requireProject(options.projectId);
+    const sources: SearchSource[] = [];
+    for (const [projectId, entries] of this.#investigations) {
+      if (options.projectId !== undefined && projectId !== options.projectId) continue;
+      const projectName = this.#projects.get(projectId)?.name ?? projectId;
+      for (const { runtime } of entries.values()) {
+        if (runtime.scenarioController) continue;
+        const { id, title, status, updatedAt } = runtime.meta;
+        sources.push({ projectId, projectName, investigationId: id, title, status, updatedAt, graph: runtime.store.getGraph() });
+      }
+    }
+    return searchInvestigations(sources, query, options.limit);
+  }
+
   createInvestigation(projectId: string, input: CreateInvestigationInput): InvestigationRuntime {
     const title = requireText(input.title, 'title');
     if (!this.#projects.has(projectId)) {
@@ -598,6 +619,11 @@ export class WorkspaceRegistry {
     if (same) return;
     this.#herdrAgents = agents;
     this.#queueNotify();
+  }
+
+  /** The herdr agent with this conversation id, as the last poll listed it. */
+  herdrAgent(conversationId: string): HerdrAgent | undefined {
+    return this.#herdrAgents.get(conversationId);
   }
 
   getHerdrSettings(): HerdrSettings {

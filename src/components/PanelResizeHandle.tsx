@@ -1,8 +1,9 @@
-import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import {
   MIN_LEFT_WIDTH,
   clampDetailsSplit,
+  clampOverviewSplit,
   MIN_PANEL_HEIGHT,
   MIN_RIGHT_WIDTH,
   RIGHT_WIDTH_STEP,
@@ -109,27 +110,43 @@ export function PanelResizeHandle({ side = 'right', width, onResize, onReset }: 
   );
 }
 
-interface DetailsSplitHandleProps {
+interface ColumnSplitHandleProps {
   /** Share of the grid's width given to the left column. */
   split: number;
   onResize: (split: number, commit: boolean) => void;
   onReset: () => void;
 }
 
-/**
- * Separator between the two columns of the node details in a wide panel. It sits on the left edge of
- * the right column and looks and behaves like the docked panel's separator; the CSS shows it only
- * while the details are in two columns.
- */
-export function DetailsSplitHandle({ split, onResize, onReset }: DetailsSplitHandleProps) {
-  const { t } = useI18n();
+interface InternalSplitHandleProps extends ColumnSplitHandleProps {
+  containerSelector: string;
+  className: string;
+  label: string;
+  clamp: (split: number, gridWidth?: number) => number;
+}
+
+function ColumnSplitHandle({
+  split,
+  onResize,
+  onReset,
+  containerSelector,
+  className,
+  label,
+  clamp,
+}: InternalSplitHandleProps) {
   const drag = useRef<{ pointerId: number; last: number } | null>(null);
   const [dragging, setDragging] = useState(false);
 
-  const gridRect = (el: Element) => el.closest('.inspector-details')?.getBoundingClientRect();
+  useEffect(
+    () => () => {
+      if (drag.current) document.body.classList.remove(DRAGGING_CLASS);
+    },
+    [],
+  );
+
+  const gridRect = (el: Element) => el.closest(containerSelector)?.getBoundingClientRect();
   const splitAt = (e: PointerEvent<HTMLDivElement>) => {
     const rect = gridRect(e.currentTarget);
-    return rect && rect.width > 0 ? clampDetailsSplit((e.clientX - rect.left) / rect.width, rect.width) : split;
+    return rect && rect.width > 0 ? clamp((e.clientX - rect.left) / rect.width, rect.width) : split;
   };
 
   const endDrag = (e: PointerEvent<HTMLDivElement>) => {
@@ -169,16 +186,16 @@ export function DetailsSplitHandle({ split, onResize, onReset }: DetailsSplitHan
     else if (e.key === 'End') next = 1;
     if (next === null) return;
     e.preventDefault();
-    onResize(clampDetailsSplit(next, width), true);
+    onResize(clamp(next, width), true);
   };
 
   return (
     <div
-      className={`panel-resize-handle details-split-handle ${dragging ? 'is-dragging' : ''}`}
+      className={`panel-resize-handle ${className} ${dragging ? 'is-dragging' : ''}`}
       role="separator"
       aria-orientation="vertical"
-      aria-label={t.layout.resizeDetailsColumns}
-      title={t.layout.resizeDetailsColumns}
+      aria-label={label}
+      title={label}
       aria-valuenow={Math.round(split * 100)}
       aria-valuemin={0}
       aria-valuemax={100}
@@ -192,6 +209,41 @@ export function DetailsSplitHandle({ split, onResize, onReset }: DetailsSplitHan
       }}
       onDoubleClick={onReset}
       onKeyDown={onKeyDown}
+    />
+  );
+}
+
+/**
+ * Separator between the two columns of the node details in a wide panel. It sits on the left edge of
+ * the right column and looks and behaves like the docked panel's separator; the CSS shows it only
+ * while the details are in two columns.
+ */
+export function DetailsSplitHandle(props: ColumnSplitHandleProps) {
+  const { t } = useI18n();
+  return (
+    <ColumnSplitHandle
+      {...props}
+      containerSelector=".inspector-details"
+      className="details-split-handle"
+      label={t.layout.resizeDetailsColumns}
+      clamp={clampDetailsSplit}
+    />
+  );
+}
+
+/**
+ * Separator between the investigation overview and the selected node details in overview-split mode.
+ * Sits on the left edge of the details pane and is shown only while the panel is wide enough to split.
+ */
+export function OverviewSplitHandle(props: ColumnSplitHandleProps) {
+  const { t } = useI18n();
+  return (
+    <ColumnSplitHandle
+      {...props}
+      containerSelector=".inspector.is-overview-split"
+      className="overview-split-handle"
+      label={t.layout.resizeOverviewSplit}
+      clamp={clampOverviewSplit}
     />
   );
 }

@@ -687,3 +687,45 @@ describe('stale nodes in scoped investigations', () => {
     expect((await request('POST', workspacePaths.graphNodeClearStale('checkout', 'inc-1', 'H9'))).status).toBe(404);
   });
 });
+
+describe('search across investigations', () => {
+  it('searches over /api/search, MCP list_investigations and verigraph-cli search, leaving the demo out', async () => {
+    const { baseUrl, request, mcpClient } = await setup();
+    await request('POST', workspacePaths.investigations('payments'), { title: 'Refund failures', id: 'inc-1', createProjectIfMissing: true, projectName: 'Payments' });
+    await request('POST', workspacePaths.investigations('payments'), { title: 'Old refund batch', id: 'inc-0' });
+    await request('POST', workspacePaths.investigations('ops'), { title: 'Disk full', id: 'disk', createProjectIfMissing: true, projectName: 'Ops' });
+    const longDetail = `${'x'.repeat(500)} refund ${'y'.repeat(500)}`;
+    await request('POST', workspacePaths.graph('payments', 'inc-1', '/hypotheses'), { id: 'H1', title: 'PSP rejects the refund', detail: longDetail });
+    await request('POST', workspacePaths.graph('payments', 'inc-0', '/symptoms'), { id: 'S1', title: 'Refund batch stuck' });
+    await request('PATCH', workspacePaths.investigation('payments', 'inc-0'), { status: 'archived' });
+    await request('POST', workspacePaths.graph('ops', 'disk', '/memos'), { text: 'ＲＥＦＵＮＤ logs fill the disk' }, { 'X-Verigraph-Human': '1' });
+
+    const found = await request('GET', `/api/search?q=${encodeURIComponent('refund')}`);
+    expect(found.status).toBe(200);
+    expect(found.body.investigations.map((i: Json) => `${i.projectId}/${i.investigationId}`)).toEqual(['ops/disk', 'payments/inc-1', 'payments/inc-0']);
+    expect(found.body.investigations[0].hits).toEqual([{ type: 'memo', id: 'M1', snippet: 'ＲＥＦＵＮＤ logs fill the disk' }]);
+    const hit = found.body.investigations[1].hits.find((h: Json) => h.id === 'H1');
+    expect(hit.snippet.length).toBeLessThan(100);
+    // The scripted demo matches nothing even for a word in its own title.
+    expect((await request('GET', '/api/search?q=latency')).body.investigations).toEqual([]);
+
+    const scoped = await request('GET', '/api/search?q=refund&projectId=payments&limit=1');
+    expect(scoped.body).toMatchObject({ total: 2, investigations: [{ investigationId: 'inc-1' }] });
+    expect((await request('GET', '/api/search?q=refund&limit=0')).status).toBe(400);
+    expect((await request('GET', '/api/search')).status).toBe(400);
+    expect((await request('GET', '/api/search?q=x&projectId=nope')).status).toBe(404);
+
+    const mcp = mcpClient();
+    await mcp.initialize('search-test');
+    const viaMcp = (await mcp.call('verigraph_list_investigations', { query: '"PSP rejects"' })).structuredContent;
+    expect(viaMcp.investigations).toHaveLength(1);
+    expect(JSON.stringify(viaMcp)).not.toContain('x'.repeat(100));
+    expect((await mcp.call('verigraph_list_investigations', { projectId: 'ops' })).structuredContent.investigations).toHaveLength(1);
+
+    const cli = await runScript('verigraph-cli.mjs', ['search', 'refund disk', '--limit', '5'], { VERIGRAPH_URL: baseUrl });
+    expect(cli.stderr).toBe('');
+    expect(JSON.parse(cli.stdout).investigations.map((i: Json) => i.investigationId)).toEqual(['disk']);
+    const usage = await runScript('verigraph-cli.mjs', ['search'], { VERIGRAPH_URL: baseUrl });
+    expect(usage.code).toBe(64);
+  });
+});

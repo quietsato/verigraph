@@ -15,6 +15,70 @@
   scrollbar-color: var(--scrollbar) transparent;
 }
 
+.inspector-overview-pane,
+.inspector-details-pane,
+.inspector-details-scroll {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.inspector-details-pane {
+  container: details-pane / inline-size;
+}
+
+/* The overview/details separator only exists while the panel is wide enough to split. */
+.overview-split-handle {
+  display: none;
+}
+
+/* Wide panels (especially top/bottom docks) can keep the overview beside the selected node details, each scrolling on its own. */
+@container side-panel (min-width: 700px) {
+  .inspector.is-overview-split {
+    display: grid;
+    /* `--overview-split` is the overview pane's share; overview keeps 280px and details keeps 320px. */
+    grid-template-columns: clamp(280px, var(--overview-split, 36%), calc(100% - 320px)) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    padding-bottom: 0;
+    overflow: hidden;
+  }
+
+  .inspector.is-overview-split > .inspector-overview-pane {
+    min-height: 0;
+    padding-bottom: 32px;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar) transparent;
+  }
+
+  .inspector.is-overview-split > .inspector-details-pane {
+    position: relative;
+    min-height: 0;
+    border-left: 1px solid var(--line);
+  }
+
+  .inspector.is-overview-split > .inspector-details-pane > .inspector-details-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding-bottom: 32px;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar) transparent;
+  }
+
+  .inspector.is-overview-split > .inspector-details-pane > .overview-split-handle {
+    display: block;
+  }
+}
+
+@container side-panel (max-width: 699.99px) {
+  .inspector.is-overview-split > .inspector-overview-pane {
+    display: none;
+  }
+}
+
 .panel-body-events {
   display: flex;
   flex-direction: column;
@@ -235,6 +299,16 @@
   border-color: color-mix(in srgb, var(--key-accent) 50%, var(--line));
 }
 
+.key-conclusion.is-selected,
+.key-conclusion.is-selected:hover,
+.key-conclusion.is-selected:focus-visible,
+.key-next-action.is-selected,
+.key-next-action.is-selected:hover,
+.key-next-action.is-selected:focus-visible {
+  background: color-mix(in srgb, var(--key-accent) 16%, var(--bg-raised));
+  border-color: color-mix(in srgb, var(--key-accent) 70%, var(--line-focus));
+}
+
 .key-conclusion.is-hidden,
 .key-next-action.is-hidden {
   border-style: dashed;
@@ -349,6 +423,20 @@
   --status-color: var(--sig-rose); --status-text: var(--sig-rose-text);
   border-color: color-mix(in srgb, var(--sig-rose) 35%, var(--line));
   background: color-mix(in srgb, var(--sig-rose) 5%, transparent);
+}
+
+.key-hypothesis.is-selected,
+.key-hypothesis.is-selected:hover,
+.key-hypothesis.is-selected:focus-visible {
+  background: var(--bg-active);
+  border-color: var(--line-focus);
+}
+
+.key-hypothesis.is-risk.status-validated.is-selected,
+.key-hypothesis.is-risk.status-validated.is-selected:hover,
+.key-hypothesis.is-risk.status-validated.is-selected:focus-visible {
+  background: color-mix(in srgb, var(--sig-rose) 14%, var(--bg-active));
+  border-color: color-mix(in srgb, var(--sig-rose) 65%, var(--line-focus));
 }
 
 .key-hypothesis-title {
@@ -499,8 +587,8 @@
   min-width: 0;
 }
 
-/* A panel wide enough for two readable columns keeps the header on the left and the verification on the right. */
-@container side-panel (min-width: 760px) {
+/* A details pane wide enough for two readable columns keeps the header on the left and the verification on the right. */
+@container details-pane (min-width: 760px) {
   .inspector-details.layout-split {
     display: grid;
     /* `--details-split` is the left column's share, set from the separator; both columns keep 300px. */

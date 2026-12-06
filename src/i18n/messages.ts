@@ -23,6 +23,26 @@ export interface Messages {
     inboxScope: string;
     inboxEmpty: string;
   };
+  search: {
+    /** Header button; the shortcut is part of the tooltip. */
+    open: string;
+    title: string;
+    placeholder: string;
+    /** Shown before anything is typed: what is searched and how terms combine. */
+    hint: string;
+    noResults: string;
+    /** Matches beyond those listed under one investigation. */
+    moreHits: (n: number) => string;
+    /** Accessible name of the icon on a row matching the investigation title. */
+    investigationTitle: string;
+    memo: string;
+    close: string;
+    /** Footer hints for the arrow keys and Enter. */
+    keyMove: string;
+    keyOpen: string;
+    /** Announced to screen readers when results arrive; n counts investigations. */
+    resultCount: (n: number) => string;
+  };
   kind: Record<NodeKind, string>;
   /** Kind label for a hypothesis framed as an adverse risk (`risk: true`). */
   riskLabel: string;
@@ -131,9 +151,13 @@ export interface Messages {
     resizeLeftSidebar: string;
     resizeRightPanel: string;
     resizeDetailsColumns: string;
+    resizeOverviewSplit: string;
     resizePanelHeight: string;
     panelDock: string;
     dock: Record<'right' | 'bottom' | 'top' | 'float', string>;
+    overviewSplit: string;
+    /** Why the overview split toggle is disabled. */
+    overviewSplitTooNarrow: string;
     detailsLayout: string;
     detailsLayouts: Record<'single' | 'split' | 'tabs', string>;
     /** Why the two-column button is disabled. */
@@ -352,6 +376,7 @@ export interface Messages {
     events: (n: number) => string;
     /** `n` is the number of memos waiting for an agent. */
     memos: (n: number) => string;
+    screen: string;
   };
   inspector: {
     panel: string;
@@ -559,6 +584,23 @@ export interface Messages {
     extractPromptSave: string;
     extractPromptFailed: string;
   };
+  agentScreen: {
+    title: string;
+    textLabel: string;
+    /** Shown beside the pane id: the panel never types into the terminal. */
+    readOnly: string;
+    loading: string;
+    needPassword: string;
+    wrongPassword: string;
+    passwordLabel: string;
+    submit: string;
+    /** The server was started without `VERIGRAPH_AGENT_VIEW_PASSWORD`. */
+    disabled: string;
+    /** The assignee is not running in herdr, or the investigation lost its assignee. */
+    noAgent: string;
+    locked: (seconds: number) => string;
+    failed: (message: string) => string;
+  };
   memo: {
     sectionTitle: string;
     pendingTitle: string;
@@ -636,6 +678,20 @@ const en: Messages = {
     inboxWithCount: (n) => `Inbox (${n} waiting on you)`,
     inboxScope: 'All projects',
     inboxEmpty: 'Nothing is waiting on you or an agent.',
+  },
+  search: {
+    open: 'Search investigations (⌘K / Ctrl+K)',
+    title: 'Search investigations',
+    placeholder: 'Search titles, nodes, and memos',
+    hint: 'Searches all projects. All words must match; use "connection pool" for an exact phrase.',
+    noResults: 'No matches',
+    moreHits: (n) => `+${n} more`,
+    investigationTitle: 'Investigation title',
+    memo: 'Memo',
+    close: 'Close',
+    keyMove: 'Navigate',
+    keyOpen: 'Open',
+    resultCount: (n) => (n === 0 ? 'No investigations found' : n === 1 ? '1 investigation found' : `${n} investigations found`),
   },
   kind: { objective: 'Objective', symptom: 'Symptom', hypothesis: 'Hypothesis', evidence: 'Evidence', conclusion: 'Conclusion', next_action: 'Next action' },
   riskLabel: 'RISK',
@@ -769,9 +825,12 @@ const en: Messages = {
     resizeLeftSidebar: 'Drag to resize the sidebar (double-click to reset)',
     resizeRightPanel: 'Drag to resize the panel width (double-click to reset)',
     resizeDetailsColumns: 'Drag to resize the columns (double-click to reset)',
+    resizeOverviewSplit: 'Drag to resize the overview pane (double-click to reset)',
     resizePanelHeight: 'Drag to resize the panel height (double-click to reset)',
     panelDock: 'Panel position',
     dock: { right: 'Dock to right', bottom: 'Dock to bottom', top: 'Dock to top', float: 'Float panel' },
+    overviewSplit: 'Keep overview alongside node details',
+    overviewSplitTooNarrow: 'Show overview alongside details (widen the panel or dock top/bottom)',
     detailsLayout: 'Display layout',
     detailsLayouts: { single: 'Single-column view', split: 'Two-column view', tabs: 'Tabbed view' },
     detailsLayoutTooNarrow: 'Two-column view (widen the panel to use it)',
@@ -982,6 +1041,7 @@ const en: Messages = {
     details: 'Inspector',
     events: (n) => `Events (${n})`,
     memos: (n) => (n > 0 ? `Memos (${n})` : 'Memos'),
+    screen: 'Terminal',
   },
   inspector: {
     panel: 'Details panel',
@@ -1202,6 +1262,20 @@ const en: Messages = {
     extractPromptSave: 'Save',
     extractPromptFailed: 'Failed to save instructions. Please try again.',
   },
+  agentScreen: {
+    title: 'Agent terminal',
+    textLabel: 'Assigned agent terminal output',
+    readOnly: 'Read only',
+    loading: 'Loading terminal…',
+    needPassword: 'To view the terminal, enter the password set at server startup.',
+    wrongPassword: 'Incorrect password.',
+    passwordLabel: 'Password',
+    submit: 'View terminal',
+    disabled: 'Terminal viewing is disabled. To enable it, set a password in VERIGRAPH_AGENT_VIEW_PASSWORD when starting the server.',
+    noAgent: 'The assigned agent is not running in herdr.',
+    locked: (seconds) => `Too many incorrect attempts. Try again in ${seconds}s.`,
+    failed: (message) => `Could not load terminal: ${message}`,
+  },
   memo: {
     sectionTitle: 'Memos',
     pendingTitle: 'Pending memos',
@@ -1274,6 +1348,20 @@ const ja: Messages = {
     inboxWithCount: (n) => `インボックス（要対応 ${n}件）`,
     inboxScope: '全プロジェクト',
     inboxEmpty: '要対応・エージェント待ちはありません',
+  },
+  search: {
+    open: '調査を検索 (⌘K / Ctrl+K)',
+    title: '調査を検索',
+    placeholder: 'タイトル、ノード、メモを検索',
+    hint: '全プロジェクトを検索します。スペースで区切るとすべての語に一致します。"connection pool" のように引用符で囲むとフレーズ検索になります。',
+    noResults: '見つかりませんでした',
+    moreHits: (n) => `ほか ${n} 件`,
+    investigationTitle: '調査タイトル',
+    memo: 'メモ',
+    close: '閉じる',
+    keyMove: '選択',
+    keyOpen: '開く',
+    resultCount: (n) => (n === 0 ? '該当する調査はありません' : `調査が${n}件見つかりました`),
   },
   kind: { objective: '目的', symptom: '事象', hypothesis: '仮説', evidence: '証拠', conclusion: '結論', next_action: 'ネクストアクション' },
   riskLabel: 'RISK',
@@ -1393,9 +1481,12 @@ const ja: Messages = {
     resizeLeftSidebar: 'サイドバー幅をドラッグで調整（ダブルクリックで初期幅）',
     resizeRightPanel: 'パネルの幅をドラッグで調整（ダブルクリックで初期幅）',
     resizeDetailsColumns: '列の幅をドラッグで調整（ダブルクリックで初期幅）',
+    resizeOverviewSplit: '概要ペインの幅をドラッグで調整（ダブルクリックで初期幅）',
     resizePanelHeight: 'パネルの高さをドラッグで調整（ダブルクリックで初期の高さ）',
     panelDock: 'パネルの位置',
     dock: { right: '右にドッキング', bottom: '下にドッキング', top: '上にドッキング', float: 'フローティング表示' },
+    overviewSplit: '概要とノード詳細を並べて表示',
+    overviewSplitTooNarrow: '概要との並置表示はパネルの幅を広げるか上下ドッキングで使えます',
     detailsLayout: '表示レイアウト',
     detailsLayouts: { single: '1 列表示', split: '2 列表示', tabs: 'タブ表示' },
     detailsLayoutTooNarrow: '2 列表示はパネルの幅を広げると使えます',
@@ -1602,6 +1693,7 @@ const ja: Messages = {
     details: 'インスペクタ',
     events: (n) => `イベント (${n})`,
     memos: (n) => (n > 0 ? `メモ (${n})` : 'メモ'),
+    screen: 'ターミナル',
   },
   inspector: {
     panel: '詳細パネル',
@@ -1821,6 +1913,20 @@ const ja: Messages = {
     extractPromptHelper: 'このプロジェクト用に保存され、組み込みの指示の後ろに追加して Claude に渡します。空にすると組み込みの指示だけで探します。',
     extractPromptSave: '保存',
     extractPromptFailed: '指示を保存できませんでした。もう一度お試しください。',
+  },
+  agentScreen: {
+    title: 'エージェントのターミナル',
+    textLabel: '担当エージェントのターミナル出力',
+    readOnly: '閲覧専用',
+    loading: 'ターミナルを読み込んでいます…',
+    needPassword: 'ターミナルを表示するには、サーバー起動時に設定したパスワードを入力してください。',
+    wrongPassword: 'パスワードが違います。',
+    passwordLabel: 'パスワード',
+    submit: 'ターミナルを表示',
+    disabled: 'ターミナル表示は無効になっています。有効にするには、環境変数 VERIGRAPH_AGENT_VIEW_PASSWORD にパスワードを設定してサーバーを起動してください。',
+    noAgent: '担当エージェントは herdr で動いていません。',
+    locked: (seconds) => `パスワードの試行回数が上限に達しました。${seconds} 秒後にもう一度お試しください。`,
+    failed: (message) => `ターミナルを読み込めませんでした: ${message}`,
   },
   memo: {
     sectionTitle: 'メモ',

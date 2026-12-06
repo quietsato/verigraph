@@ -3,12 +3,15 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { ScenarioController } from '../src/agent/scenarioRunner.ts';
 import type { MutationOptions } from '../src/domain/graphStore.ts';
 import type { ActorMeta, HerdrSettings, HerdrTarget, WorkspaceSnapshot } from '../src/domain/workspace.ts';
+import { PRESETS_GUIDANCE } from '../src/domain/presets.ts';
 import {
+  AGENT_VIEW_PASSWORD_HEADER,
   API_PATHS,
   DEFAULT_PLAYBACK_INTERVAL_MS,
   HERDR_API_PATH,
   PRESETS_API_PATH,
   PRESET_SUGGESTIONS_API_PATH,
+  SEARCH_API_PATH,
   SERVER_INFO_PATH,
   WORKSPACE_API_PATHS,
   WORKSPACE_SSE_EVENT,
@@ -33,12 +36,14 @@ import {
 } from './assetStore.ts';
 import { GRAPH_API_PREFIX, createGraphApi, isGraphApiPath } from './graphApi.ts';
 import { describeGraphError, objectSchema, str, validateInput, type GraphContext } from './graphOperations.ts';
-import { HttpError, isLocalOrigin, isLoopbackRequest, readActor, readBodyBuffer, readJsonObject, sendJson } from './http.ts';
+import { HttpError, isLocalOrigin, isLoopbackRequest, readActor, readBodyBuffer, readHeader, readJsonObject, readQuery, sendJson } from './http.ts';
+import { SEARCH_MAX_LIMIT } from '../src/graph/search.ts';
 import { CLAUDE_TOOL_USE_PATH, createClaudeToolUseHandler, createClaudeToolUses } from './clientResume.ts';
 import { MCP_PATH, createMcpHandler, sendMcpForbidden, type McpHandler } from './mcpHandler.ts';
 import type { EventLog } from './eventLog.ts';
 import type { AgentsListener, HerdrWatcher } from './herdrAgents.ts';
 import { createHerdrPoker, type HerdrPokerOptions } from './herdrPoke.ts';
+import { createAgentScreen, type AgentScreenOptions } from './herdrScreen.ts';
 import type { PresetExtractor } from './presetExtractor.ts';
 import type { WorkspacePersistence } from './persistence.ts';
 import { SSE_HEADERS, type SseBroker, type SseBrokerOptions } from './sseBroker.ts';
@@ -94,6 +99,11 @@ export interface ScenarioServerOptions {
    * own, and keeps reading herdr's agents while no browser is open.
    */
   herdrPoke?: Omit<HerdrPokerOptions, 'registry' | 'log'>;
+  /**
+   * Lets the UI read the assignee's terminal through herdr, behind a password.
+   * Absent: the route answers 404 AGENT_SCREEN_DISABLED.
+   */
+  agentScreen?: AgentScreenOptions;
   /**
    * Creates the extractor that proposes presets with `claude -p`. Absent by
    * default, so tests never run `claude`; then extraction requests get 404.
@@ -226,7 +236,8 @@ type WorkspaceRouteName =
   | 'history'
   | 'graph'
   | 'scenario'
-  | 'poke';
+  | 'poke'
+  | 'agentScreen';
 
 const ID = '([^/]+)';
 const WORKSPACE_ROUTES: Array<{ name: WorkspaceRouteName; pattern: RegExp }> = [
@@ -239,6 +250,7 @@ const WORKSPACE_ROUTES: Array<{ name: WorkspaceRouteName; pattern: RegExp }> = [
   { name: 'graph', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/graph(/.*)?$`) },
   { name: 'scenario', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/scenario/([^/]+)$`) },
   { name: 'poke', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/poke$`) },
+  { name: 'agentScreen', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/agent-screen$`) },
 ];
 
 const isWorkspacePath = (pathname: string): boolean =>
@@ -403,6 +415,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
 
   const workspaceClients = new Set<ServerResponse>();
   const poker = options.herdrPoke ? createHerdrPoker({ ...options.herdrPoke, registry, log }) : undefined;
+  const agentScreen = options.agentScreen ? createAgentScreen(options.agentScreen) : undefined;
   const autoPoke = poker !== undefined && options.herdrPoke?.autoAfterMs !== undefined;
   const herdr = options.watchHerdr?.(
     (agents) => {
@@ -579,6 +592,31 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
           requireRuntime(projectId, investigationId);
           return sendJson(res, 200, await poker.poke(projectId, investigationId));
         }
+        case 'agentScreen': {
+          if (!agentScreen) {
+            return sendApiError(res, 404, 'AGENT_SCREEN_DISABLED', 'Start the server with VERIGRAPH_AGENT_VIEW_PASSWORD to read agent screens');
+          }
+          if (method !== 'GET') return methodNotAllowed(res, req, ['GET']);
+          // Before anything about the investigation, so a wrong password learns nothing.
+          const checked = agentScreen.check(readHeader(req, AGENT_VIEW_PASSWORD_HEADER));
+          if (!checked.ok) {
+            return checked.retryAfterSec !== undefined
+              ? sendApiError(res, 429, 'TOO_MANY_ATTEMPTS', 'Too many wrong passwords; try again later', { 'Retry-After': String(checked.retryAfterSec) })
+              : sendApiError(res, 401, 'PASSWORD_REQUIRED', 'Wrong or missing agent view password');
+          }
+          // Only the assignee's pane: the client never names a pane, so this cannot read any other terminal.
+          const assignee = requireRuntime(projectId, investigationId).meta.assignee;
+          if (!assignee) return sendApiError(res, 404, 'NO_ASSIGNEE', 'The investigation has no assigned agent');
+          const agent = registry.herdrAgent(assignee.conversationId);
+          if (!agent) return sendApiError(res, 404, 'AGENT_NOT_RUNNING', 'The assigned agent is not running in herdr');
+          let text: string;
+          try {
+            text = await agentScreen.read(agent.target, agent.paneId);
+          } catch (error) {
+            return sendApiError(res, 502, 'HERDR_READ_FAILED', errorMessage(error));
+          }
+          return sendJson(res, 200, { paneId: agent.paneId, text, readAt: new Date().toISOString() });
+        }
       }
     } catch (error) {
       const mapped = describeGraphError(error);
@@ -634,6 +672,9 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     try {
       if (rawId === undefined) {
         if (method === 'GET') {
+          // `?project=` gives what an agent in that project receives, for the SessionStart hook.
+          const projectId = new URL(req.url ?? '/', 'http://localhost').searchParams.get('project');
+          if (projectId) return sendJson(res, 200, { presets: registry.presetsFor(projectId), presetsGuidance: PRESETS_GUIDANCE });
           return sendJson(res, 200, {
             presets: registry.listPresets(),
             suggestions: registry.listSuggestions(),
@@ -829,9 +870,29 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     sendJson(res, 200, info);
   };
 
+  const handleSearch = (req: IncomingMessage, res: ServerResponse): void => {
+    if (req.method !== 'GET') return methodNotAllowed(res, req, ['GET']);
+    const query = readQuery(req, 'q');
+    if (!query) return sendApiError(res, 400, 'INVALID_REQUEST', 'q is required');
+    const rawLimit = readQuery(req, 'limit');
+    const limit = rawLimit === undefined ? undefined : Number(rawLimit);
+    if (limit !== undefined && !(Number.isInteger(limit) && limit >= 1 && limit <= SEARCH_MAX_LIMIT)) {
+      return sendApiError(res, 400, 'INVALID_REQUEST', `limit must be an integer from 1 to ${SEARCH_MAX_LIMIT}`);
+    }
+    const projectId = readQuery(req, 'projectId');
+    try {
+      sendJson(res, 200, registry.search(query, { ...(projectId ? { projectId } : {}), ...(limit ? { limit } : {}) }));
+    } catch (error) {
+      const mapped = describeGraphError(error);
+      if (mapped) return sendJson(res, mapped.status, mapped.body);
+      throw error;
+    }
+  };
+
   const route = (pathname: string): ((req: IncomingMessage, res: ServerResponse) => Promise<void> | void) | null => {
     if (pathname === MCP_PATH) return mcp;
     if (pathname === SERVER_INFO_PATH) return handleServerInfo;
+    if (pathname === SEARCH_API_PATH) return handleSearch;
     if (pathname === CLAUDE_TOOL_USE_PATH) return handleClaudeToolUse;
     if (pathname === HERDR_API_PATH) return handleHerdr;
     if (pathname === PRESETS_API_PATH) return (req, res) => handlePresets(req, res, undefined);

@@ -96,6 +96,11 @@ function render(selectedId: string | null, extra: Record<string, unknown> = {}, 
     onResetHeight: () => {},
     floatRect: { x: 0, y: 0, width: 400, height: 500 },
     onFloatRectChange: () => {},
+    overviewSplitOpen: true,
+    onOverviewSplitOpenChange: () => {},
+    overviewSplit: 0.36,
+    onOverviewSplitChange: () => {},
+    onResetOverviewSplit: () => {},
     detailsSplit: 0.4,
     onDetailsSplitChange: () => {},
     onResetDetailsSplit: () => {},
@@ -320,5 +325,72 @@ describe('attached evidence details', () => {
     const related = relatedSection(render('H1', {}, g))!;
     expect(related).toContain('data-node-id="S1"');
     for (const id of ['E1', 'E2', 'E10']) expect(related).not.toContain(`data-node-id="${id}"`);
+  });
+});
+
+describe('overview + node details split mode', () => {
+  it('shows overview and node details side by side with a resize handle when docked top or bottom', () => {
+    for (const dock of ['bottom', 'top'] as const) {
+      const html = render('H1', { dock });
+      expect(html).toContain('panel-body inspector is-overview-split');
+      expect(html).toContain('class="inspector-overview-pane"');
+      expect(html).toContain('class="inspector-details-pane"');
+      expect(html).toContain('overview-split-handle');
+      expect(html).toContain('key-hypothesis status-validated is-selected');
+      expect(html).toContain('aria-current="true"');
+      expect(html).not.toContain('inspector-empty');
+      expect(html).toMatch(/panel-overview-split-btn is-active"[^>]*aria-pressed="true"/);
+      expect(html).not.toMatch(/panel-overview-split-btn[^>]*disabled=""/);
+    }
+  });
+
+  it('keeps overview full-width when nothing is selected even with split enabled', () => {
+    const html = render(null, { dock: 'bottom', overviewSplitOpen: true });
+    expect(html).not.toContain('is-overview-split');
+    expect(html).toContain('class="inspector-overview-pane"');
+    expect(html).not.toContain('class="inspector-details-pane"');
+    expect(html).toContain('inspector-empty');
+  });
+
+  it('hides the overview pane when overview split is toggled off', () => {
+    const html = render('H1', { dock: 'bottom', overviewSplitOpen: false });
+    expect(html).not.toContain('is-overview-split');
+    expect(html).not.toContain('class="inspector-overview-pane"');
+    expect(html).toContain('class="inspector-details-pane"');
+    expect(html).toMatch(/panel-overview-split-btn "[^>]*aria-pressed="false"/);
+  });
+
+  it('falls back to single view on narrow right panels while keeping the toggle state', () => {
+    const html = render('H1', { dock: 'right', width: 400, overviewSplitOpen: true });
+    expect(html).not.toContain('is-overview-split');
+    expect(html).not.toContain('class="inspector-overview-pane"');
+    expect(html).toContain('class="inspector-details-pane"');
+    expect(html).toMatch(/panel-overview-split-btn is-active"[^>]*aria-pressed="true"[^>]*disabled=""/);
+  });
+
+  it('activates overview split on widened right and floating panels and gates inner two-column details by details pane width', () => {
+    // 900px total with 36% overview leaves ~576px for details (< 760px): overview splits, inner 2-column button disables.
+    const medium = render('H1', { dock: 'right', width: 900, overviewSplitOpen: true, overviewSplit: 0.36 });
+    expect(medium).toContain('is-overview-split');
+    expect(medium).toContain('2 列表示はパネルの幅を広げると使えます');
+
+    // 1400px float panel leaves ~896px for details (>= 760px): both overview split and inner 2-column details are enabled.
+    const wide = render('H1', { dock: 'float', floatRect: { x: 0, y: 0, width: 1400, height: 500 }, overviewSplitOpen: true, overviewSplit: 0.36 });
+    expect(wide).toContain('is-overview-split');
+    expect(wide).not.toContain('2 列表示はパネルの幅を広げると使えます');
+  });
+
+  it('highlights selected conclusions, next actions, symptoms and stale rows in the overview pane', () => {
+    expect(render('C1', { dock: 'bottom' })).toContain('key-conclusion is-selected');
+    expect(render('A1', { dock: 'bottom' })).toContain('key-next-action action-status-in_progress is-selected');
+    expect(render('S1', { dock: 'bottom' })).toContain('key-symptom is-selected');
+    expect(render('E2', { dock: 'bottom' })).toContain('needs-review-row is-selected');
+  });
+
+  it('disables overview split and hides the toggle in compact mobile mode', () => {
+    const html = render('H1', { dock: 'bottom', compact: true, overviewSplitOpen: true });
+    expect(html).not.toContain('is-overview-split');
+    expect(html).not.toContain('panel-overview-split-btn');
+    expect(html).not.toContain('class="inspector-overview-pane"');
   });
 });

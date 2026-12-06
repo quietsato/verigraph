@@ -174,10 +174,12 @@ export function ObjectiveTerms({ node }: { node: ObjectiveNode }) {
 export function Objectives({
   nodes,
   visibleIds,
+  selectedId,
   onAdd,
 }: {
   nodes: readonly ObjectiveNode[];
   visibleIds: ReadonlySet<string>;
+  selectedId?: string | null;
   onAdd?: (draft: ObjectiveDraft) => Promise<boolean>;
 }) {
   const { t } = useI18n();
@@ -194,7 +196,7 @@ export function Objectives({
         <ol className="key-objective-list">
           {nodes.map((node) => (
             <li key={node.id}>
-              <ObjectiveRow node={node} hidden={!visibleIds.has(node.id)} />
+              <ObjectiveRow node={node} hidden={!visibleIds.has(node.id)} selected={selectedId === node.id} />
             </li>
           ))}
         </ol>
@@ -214,14 +216,15 @@ export function Objectives({
   );
 }
 
-function ObjectiveRow({ node, hidden }: { node: ObjectiveNode; hidden: boolean }) {
+function ObjectiveRow({ node, hidden, selected }: { node: ObjectiveNode; hidden: boolean; selected: boolean }) {
   const { jumpTo } = useNodeRefs();
   const { triggerProps, popover, close } = useNodePreview(node.id, 'left');
   return (
-    <div className={`key-objective${hidden ? ' is-hidden' : ''}`}>
+    <div className={`key-objective${hidden ? ' is-hidden' : ''}${selected ? ' is-selected' : ''}`}>
       <button
         type="button"
         className="key-objective-head"
+        aria-current={selected ? 'true' : undefined}
         onClick={() => {
           close();
           jumpTo(node.id);

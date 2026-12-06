@@ -280,6 +280,13 @@ a.ref-card:focus-visible .ref-card-external {
   border-radius: var(--radius);
 }
 
+.key-objective.is-selected {
+  background: var(--bg-active);
+  border-top-color: var(--line-focus);
+  border-right-color: var(--line-focus);
+  border-bottom-color: var(--line-focus);
+}
+
 .key-objective.is-hidden {
   border-style: dashed;
   opacity: 0.7;
@@ -465,6 +472,13 @@ a.ref-card:focus-visible .ref-card-external {
 .key-symptom:focus-visible {
   background: var(--bg-raised);
   border-color: var(--text-4);
+}
+
+.key-symptom.is-selected,
+.key-symptom.is-selected:hover,
+.key-symptom.is-selected:focus-visible {
+  background: var(--bg-active);
+  border-color: var(--line-focus);
 }
 
 .key-symptom.is-hidden {
