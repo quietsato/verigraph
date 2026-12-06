@@ -71,4 +71,18 @@ describe('workspaceSort', () => {
     expect(flattenInvestigations(sample, 'created', 'ja').map((e) => e.investigation.id)).toEqual(['g1', 'a2', 'a1']);
     expect(flattenInvestigations(sample, 'updated', 'ja')[0]!.project.id).toBe('gamma');
   });
+
+  it('puts investigations in progress first, then those with every action done, then resolved ones, whatever the order', () => {
+    const at = '2026-11-30T01:00:00Z';
+    const projects = [
+      proj('p', 'P', at, at, [
+        { ...inv('resolved', 'p', 'A resolved', at, '2026-11-30T09:00:00Z'), status: 'resolved' },
+        { ...inv('done', 'p', 'B done', at, '2026-11-30T08:00:00Z'), actionsDone: true },
+        inv('open', 'p', 'C open', at, '2026-11-30T02:00:00Z'),
+        { ...inv('emptyDone', 'p', 'D no actions', at, '2026-11-30T01:00:00Z'), actionsDone: false },
+      ]),
+    ];
+    expect(sortProjects(projects, 'updated', 'en')[0]!.investigations.map((i) => i.id)).toEqual(['open', 'emptyDone', 'done', 'resolved']);
+    expect(flattenInvestigations(projects, 'name', 'en').map((e) => e.investigation.id)).toEqual(['open', 'emptyDone', 'done', 'resolved']);
+  });
 });
