@@ -10,7 +10,7 @@ import { FileEventLog } from './eventLog.ts';
 import { FileWorkspacePersistence, resolveDataDir } from './persistence.ts';
 import { createHerdrWatcher, listHerdrTargets } from './herdrAgents.ts';
 import { createLaunchAgent } from './herdrLaunch.ts';
-import { createSuggestModel } from './modelRouter.ts';
+import { createJevSuggestModel, createSuggestModel } from './modelRouter.ts';
 import { allowedHostNames, isAllowedHost, isLocalHostname } from './http.ts';
 import { createPresetExtractor } from './presetExtractor.ts';
 import { createScenarioServer } from './scenarioServer.ts';
@@ -37,6 +37,10 @@ import { createScenarioServer } from './scenarioServer.ts';
  *                       in charge, once, what the user must decide (default 15; 0 leaves it to the button)
  *   VERIGRAPH_USAGE_DIR where Claude Code's status line writes usage limits while the display is on
  *                       (default ~/.claude/verigraph-usage)
+ *   VERIGRAPH_MODEL_JUDGE
+ *                       what picks the model when the launch form says auto: `haiku` through the claude CLI
+ *                       (default), or `jev`, TypeSafe's classifier, which sends the investigation's objectives
+ *                       to TypeSafe and needs TYPESAFE_API_KEY; without the key the server stays on haiku
  *   VERIGRAPH_AGENT_VIEW_PASSWORD
  *                       password the UI asks for before it shows an agent's terminal (default: unset,
  *                       which turns the terminal view off)
@@ -115,6 +119,13 @@ const allowedHosts = allowedHostNames();
 const agentViewPassword = process.env.VERIGRAPH_AGENT_VIEW_PASSWORD || undefined;
 const autoPokeMinutes = Number(process.env.VERIGRAPH_HERDR_AUTO_POKE_MINUTES) || 0;
 const nextStepAskMinutes = Number(process.env.VERIGRAPH_HERDR_NEXT_STEP_ASK_MINUTES ?? 15) || 0;
+function modelJudge() {
+  if (process.env.VERIGRAPH_MODEL_JUDGE?.trim() !== 'jev') return createSuggestModel();
+  const key = process.env.TYPESAFE_API_KEY?.trim();
+  if (key) return createJevSuggestModel(key);
+  log('VERIGRAPH_MODEL_JUDGE=jev needs TYPESAFE_API_KEY; judging with Haiku instead');
+  return createSuggestModel();
+}
 // Read once: the code never changes under a running server, and `npm start` restarts it after an update.
 function gitVersion(): string | undefined {
   try {
@@ -149,7 +160,7 @@ const runtime = createScenarioServer({
   // Likewise only a page on this machine may start one.
   launchAgent: createLaunchAgent(),
   // Haiku through the claude CLI, like preset extraction; without claude the form falls back to Sonnet.
-  suggestModel: createSuggestModel(),
+  suggestModel: modelJudge(),
 });
 
 const server = http.createServer((req, res) => {
