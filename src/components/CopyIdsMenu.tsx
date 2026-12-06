@@ -1,4 +1,4 @@
-import { BellRing, CircleAlert, Copy } from 'lucide-react';
+import { BellOff, BellRing, CircleAlert, Copy } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useI18n } from '../i18n/I18nContext.tsx';
 
@@ -27,9 +27,9 @@ export function openMenuAt(menu: HTMLElement, x: number, y: number) {
 const TOAST_EVENT = 'verigraph:toast';
 
 /** What the toast reports; it picks the icon, and an error also gets the rose background. */
-export type ToastKind = 'copy' | 'sent' | 'error';
+export type ToastKind = 'copy' | 'sent' | 'unsent' | 'error';
 
-const TOAST_ICONS = { copy: Copy, sent: BellRing, error: CircleAlert } as const;
+const TOAST_ICONS = { copy: Copy, sent: BellRing, unsent: BellOff, error: CircleAlert } as const;
 
 interface ToastDetail {
   message: string;
@@ -40,7 +40,10 @@ export function showToast(message: string, kind: ToastKind = 'copy') {
   window.dispatchEvent(new CustomEvent<ToastDetail>(TOAST_EVENT, { detail: { message, kind } }));
 }
 
-/** Mount once. The live region stays in the DOM so screen readers announce each message. */
+/**
+ * Mount once. Both live regions stay in the DOM so screen readers announce each message:
+ * an error goes to the alert one, which interrupts, and stays longer to be read.
+ */
 export function ToastHost() {
   const [toast, setToast] = useState<(ToastDetail & { key: number }) | null>(null);
 
@@ -52,20 +55,27 @@ export function ToastHost() {
 
   useEffect(() => {
     if (!toast) return;
-    const timer = window.setTimeout(() => setToast(null), 2000);
+    const timer = window.setTimeout(() => setToast(null), toast.kind === 'error' ? 6000 : 2000);
     return () => window.clearTimeout(timer);
   }, [toast]);
 
   const Icon = toast ? TOAST_ICONS[toast.kind] : null;
-  return (
-    <div className="toast-region" role="status" aria-live="polite">
-      {toast && Icon && (
-        <div key={toast.key} className={toast.kind === 'error' ? 'toast is-error' : 'toast'}>
-          <Icon className="icon-xs" aria-hidden />
-          {toast.message}
-        </div>
-      )}
+  const isError = toast?.kind === 'error';
+  const content = toast && Icon && (
+    <div key={toast.key} className={isError ? 'toast is-error' : 'toast'}>
+      <Icon className="icon-xs" aria-hidden />
+      {toast.message}
     </div>
+  );
+  return (
+    <>
+      <div className="toast-region" role="status" aria-live="polite">
+        {!isError && content}
+      </div>
+      <div className="toast-region" role="alert">
+        {isError && content}
+      </div>
+    </>
   );
 }
 
