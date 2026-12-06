@@ -321,9 +321,10 @@
 .dag-node.kind-next_action {
   --node-ring: var(--sig-violet);
   padding-left: 16px;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--sig-violet) 8%, var(--bg-raised)) 0%, var(--bg-raised) 72%);
-  border-color: color-mix(in srgb, var(--sig-violet) 44%, var(--line));
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--sig-violet) 10%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--sig-violet) 13%, var(--bg-raised)) 0%, var(--bg-raised) 74%);
+  border-color: color-mix(in srgb, var(--sig-violet) 66%, var(--line));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--sig-violet) 20%, transparent),
+    0 14px 30px -16px color-mix(in srgb, var(--sig-violet) 48%, transparent);
 }
 
 .dag-node.kind-next_action::before {
@@ -332,12 +333,12 @@
   left: 0;
   top: 0;
   bottom: 0;
-  width: 3.5px;
+  width: 4px;
   background: var(--sig-violet);
 }
 
 .dag-node.kind-next_action:hover {
-  border-color: color-mix(in srgb, var(--sig-violet) 66%, var(--line));
+  border-color: var(--sig-violet);
 }
 
 .dag-node.kind-next_action .dag-node-kind {
@@ -348,16 +349,32 @@
   font-weight: 650;
 }
 
-/* Finished next action: stronger violet border and soft glow like a validated hypothesis. */
+/* Finished next action: flat and faded so open actions stand out; the solid border and violet check keep it apart from obsolete. */
 .dag-node.kind-next_action.action-status-finished {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--sig-violet) 13%, var(--bg-raised)) 0%, var(--bg-raised) 74%);
-  border-color: color-mix(in srgb, var(--sig-violet) 68%, var(--line));
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--sig-violet) 20%, transparent),
-    0 14px 30px -16px color-mix(in srgb, var(--sig-violet) 48%, transparent);
+  background: var(--bg-raised);
+  border-color: var(--line);
+  box-shadow: none;
+  opacity: 0.6;
 }
 
-.dag-node.kind-next_action.action-status-finished:hover {
-  border-color: var(--sig-violet);
+.dag-node.kind-next_action.action-status-finished::before {
+  background: color-mix(in srgb, var(--sig-violet) 48%, var(--line));
+}
+
+.dag-node.kind-next_action.action-status-finished .dag-node-title {
+  font-weight: 500;
+  color: var(--text-1);
+}
+
+.dag-node.kind-next_action.action-status-finished .dag-node-summary {
+  display: none;
+}
+
+.dag-node.kind-next_action.action-status-finished:hover,
+.dag-node.kind-next_action.action-status-finished.is-selected,
+.dag-node.kind-next_action.action-status-finished.is-related,
+.dag-node.kind-next_action.action-status-finished.hosts-active-evidence {
+  opacity: 0.9;
 }
 
 /* Obsolete next action: no longer needed after a premise/conclusion change — muted like invalidated. */

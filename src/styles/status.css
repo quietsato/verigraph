@@ -50,12 +50,12 @@
   color: var(--status-text, var(--status-color));
 }
 
-/* Completed next action: crisp violet pill matching the validated emphasis. */
-.status-badge.action-status-finished {
-  padding: 2px 8px 2px 7px;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--sig-violet) 16%, transparent);
-  border: 1px solid color-mix(in srgb, var(--sig-violet) 42%, transparent);
+/* Finished next action: a quiet violet check and text, no pill, so open actions stay the louder ones. */
+.status-check {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  color: var(--status-color);
 }
 
 /* A validated risk hypothesis means a real risk was found: rose instead of emerald. */
