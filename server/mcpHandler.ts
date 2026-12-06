@@ -328,14 +328,15 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
   };
 
   const resolveTarget = ({ projectId, investigationId }: Required<TargetSelector>): InvestigationRuntime => {
-    const runtime = registry.getInvestigation(projectId, investigationId);
-    if (!runtime) {
+    try {
+      return registry.requireInvestigation(projectId, investigationId);
+    } catch (error) {
+      if (!(error instanceof WorkspaceError)) throw error;
       throw new WorkspaceError(
-        'NOT_FOUND',
-        `Investigation ${projectId}/${investigationId} does not exist (list ids with verigraph_list_projects or create it with verigraph_open_investigation, then retry with both ids)`,
+        error.code,
+        `${error.message} (list ids with verigraph_list_projects or create it with verigraph_open_investigation, then retry with both ids)`,
       );
     }
-    return runtime;
   };
 
   const runWorkspaceTool = async (scope: RequestScope, name: WorkspaceToolName, args: Record<string, unknown>): Promise<Record<string, unknown>> => {

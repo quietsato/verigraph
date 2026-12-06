@@ -378,6 +378,11 @@ export class WorkspaceRegistry {
     return this.#investigations.get(projectId)?.get(investigationId)?.runtime;
   }
 
+  /** Like getInvestigation, but throws WorkspaceError NOT_FOUND, naming the project when it is the project that is missing. */
+  requireInvestigation(projectId: string, investigationId: string): InvestigationRuntime {
+    return this.#requireEntry(projectId, investigationId).runtime;
+  }
+
   /** Summary (counts, version, active sessions) of one investigation. */
   getInvestigationSummary(projectId: string, investigationId: string): InvestigationSummary {
     this.#requireEntry(projectId, investigationId);
