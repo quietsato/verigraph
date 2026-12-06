@@ -315,7 +315,11 @@ export interface Messages {
     launchBack: string;
     launching: string;
     launchChecking: string;
+    launchPassword: string;
+    launchPasswordPlaceholder: string;
     launchPasswordSubmit: string;
+    launchWrongPassword: string;
+    launchDirPlaceholder: string;
     launchLocalOnly: string;
     launchNoTarget: string;
     /** Toast once the agent runs; `blocked` when it waits in a startup dialog in herdr. */
@@ -1030,7 +1034,7 @@ const en: Messages = {
     sendPasswordSubmit: 'Send',
     sendLocalOnly: 'Cannot send from this device. Start the server with VERIGRAPH_AGENT_VIEW_PASSWORD to allow remote access.',
     count: (status, n) => `${status}: ${n} ${n === 1 ? 'agent' : 'agents'}`,
-    linkAgent: 'Link herdr agent',
+    linkAgent: 'Link existing herdr agent',
     switchAgent: 'Switch herdr agent',
     noLinkableAgents: 'No unlinked agents',
     unlinkAgent: 'Unlink agent',
@@ -1045,9 +1049,13 @@ const en: Messages = {
     launchBack: 'Back to agents',
     launching: 'Starting…',
     launchChecking: 'Checking…',
+    launchPassword: 'Verigraph server password',
+    launchPasswordPlaceholder: 'Password set at startup',
     launchPasswordSubmit: 'Continue',
-    launchLocalOnly: 'Cannot start agents from this device. Start the server with VERIGRAPH_AGENT_VIEW_PASSWORD to allow remote access.',
-    launchNoTarget: 'No herdr server to start agents on. Turn on sending in the herdr settings.',
+    launchWrongPassword: 'Incorrect password. Please try again.',
+    launchDirPlaceholder: '/path/to/repo',
+    launchLocalOnly: "Can't start agents from this device. Set VERIGRAPH_AGENT_VIEW_PASSWORD when starting the Verigraph server to allow remote access.",
+    launchNoTarget: 'No herdr server is available to start agents. Choose "View & send" in herdr settings.',
     launched: (name, blocked) => (blocked ? `Started ${name}. Action needed in herdr.` : `Started ${name} and linked it`),
   },
   stream: {
@@ -1754,7 +1762,7 @@ const ja: Messages = {
     sendPasswordSubmit: '送信',
     sendLocalOnly: 'この端末からは送信できません。サーバー起動時に環境変数 VERIGRAPH_AGENT_VIEW_PASSWORD を設定してください。',
     count: (status, n) => `${status}のエージェント ${n} 件`,
-    linkAgent: 'herdr エージェントを紐づける',
+    linkAgent: '既存の herdr エージェントを紐づける',
     switchAgent: 'herdr エージェントを変更',
     noLinkableAgents: '未紐づけのエージェントがありません',
     unlinkAgent: 'エージェントの紐づけを外す',
@@ -1769,9 +1777,13 @@ const ja: Messages = {
     launchBack: 'エージェントの一覧に戻る',
     launching: '起動中…',
     launchChecking: '確認中…',
-    launchPasswordSubmit: '続ける',
-    launchLocalOnly: 'この端末からは起動できません。サーバー起動時に環境変数 VERIGRAPH_AGENT_VIEW_PASSWORD を設定してください。',
-    launchNoTarget: 'エージェントを起動できる herdr サーバーがありません。herdr の設定で送信をオンにしてください。',
+    launchPassword: 'Verigraph サーバーのパスワード',
+    launchPasswordPlaceholder: '起動時に設定したパスワード',
+    launchPasswordSubmit: '次へ',
+    launchWrongPassword: 'パスワードが違います。もう一度入力してください。',
+    launchDirPlaceholder: '/path/to/repo',
+    launchLocalOnly: 'この端末からはエージェントを起動できません。リモートから起動するには、Verigraph サーバー起動時に環境変数 VERIGRAPH_AGENT_VIEW_PASSWORD を設定してください。',
+    launchNoTarget: 'エージェントを起動できる herdr サーバーが見つかりません。herdr の設定で「表示と送信」を選んでください。',
     launched: (name, blocked) => (blocked ? `${name} を起動しました。herdr での操作が必要です` : `${name} を起動して紐づけました`),
   },
   stream: {

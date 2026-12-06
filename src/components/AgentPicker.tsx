@@ -134,11 +134,14 @@ export function AgentPicker({
   );
 
   if (launching && launchPath) {
-    const back = () => {
-      setLaunching(false);
-      // The list view needs the search field's focus back; it was unmounted with it.
-      requestAnimationFrame(() => inputRef.current?.focus());
-    };
+    // Opened straight from the menu, there is no list to go back to: the popover closes on Escape or a tap outside.
+    const back = startLaunching
+      ? undefined
+      : () => {
+          setLaunching(false);
+          // The list view needs the search field's focus back; it was unmounted with it.
+          requestAnimationFrame(() => inputRef.current?.focus());
+        };
     if (launch.kind === 'ready') {
       return popover(
         <LaunchForm
@@ -236,13 +239,15 @@ export function AgentPicker({
 }
 
 /** Heading of the start views, with the way back to the list. */
-function LaunchHead({ labelId, busy = false, onBack }: { labelId: string; busy?: boolean; onBack: () => void }) {
+function LaunchHead({ labelId, busy = false, onBack }: { labelId: string; busy?: boolean; onBack?: () => void }) {
   const { t } = useI18n();
   return (
     <div className="ws-agent-launch-head">
-      <button type="button" className="icon-btn" aria-label={t.herdr.launchBack} title={t.herdr.launchBack} onClick={onBack} disabled={busy}>
-        <ChevronLeft className="icon-xs" aria-hidden />
-      </button>
+      {onBack && (
+        <button type="button" className="icon-btn" aria-label={t.herdr.launchBack} title={t.herdr.launchBack} onClick={onBack} disabled={busy}>
+          <ChevronLeft className="icon-xs" aria-hidden />
+        </button>
+      )}
       <span className="ws-menu-label" id={labelId}>
         {t.herdr.launchAgent}
       </span>
@@ -257,7 +262,7 @@ function LaunchGate({
   onPassword,
 }: {
   state: Exclude<LaunchState, { kind: 'ready' }>;
-  onBack: () => void;
+  onBack?: () => void;
   onPassword: (password: string) => Promise<void>;
 }) {
   const { t } = useI18n();
@@ -295,7 +300,7 @@ function LaunchGate({
     <form className="ws-agent-launch" onSubmit={submit} aria-labelledby={`${id}-label`}>
       <LaunchHead labelId={`${id}-label`} busy={busy} onBack={onBack} />
       <label className="ws-agent-launch-field">
-        {t.herdr.sendPassword}
+        {t.herdr.launchPassword}
         <input
           className="ws-agent-picker-input"
           type="password"
@@ -303,6 +308,7 @@ function LaunchGate({
           autoFocus
           autoComplete="current-password"
           aria-invalid={state.tries > 1}
+          placeholder={t.herdr.launchPasswordPlaceholder}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           // Read-only rather than disabled keeps the focus here for the next try after a wrong one.
@@ -311,7 +317,7 @@ function LaunchGate({
       </label>
       {state.tries > 1 && (
         <p className="ws-agent-launch-error" role="alert">
-          {t.herdr.sendWrongPassword}
+          {t.herdr.launchWrongPassword}
         </p>
       )}
       <button type="submit" className="btn btn-primary ws-agent-launch-submit" disabled={busy}>
@@ -333,7 +339,7 @@ function LaunchForm({
   /** The agent view password this page got the form with, when it is on another machine. */
   password?: string;
   path: string;
-  onBack: () => void;
+  onBack?: () => void;
   onLaunched: (result: LaunchAgentResponse) => void;
 }) {
   const { t } = useI18n();
@@ -381,6 +387,7 @@ function LaunchForm({
           pattern="/.*"
           autoFocus
           spellCheck={false}
+          placeholder={t.herdr.launchDirPlaceholder}
           value={cwd}
           onChange={(e) => setCwd(e.target.value)}
           disabled={busy}

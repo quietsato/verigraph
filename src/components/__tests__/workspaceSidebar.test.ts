@@ -89,7 +89,7 @@ describe('WorkspaceSidebar archived investigations', () => {
     expect(starting.length).toBeGreaterThan(0);
     for (const m of starting) {
       expect(m).toContain('aria-label="調査「free」を削除"');
-      expect(m).toContain('herdr エージェントを紐づける…');
+      expect(m).toContain('既存の herdr エージェントを紐づける…');
     }
     // Without herdr there is nothing to start an agent on.
     expect(render({ workspaces: withInvestigations(inv('free', 'active')) })).not.toContain('新しいエージェントを起動');
