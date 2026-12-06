@@ -1681,7 +1681,7 @@ function StaleBanner({ stale }: { stale: NodeStaleInfo }) {
       {stale.fromNodeIds.length > 0 && (
         <p className="stale-banner-from">
           {stale.fromNodeIds.map((id) => (
-            <NodeRefTag key={id} id={id} placement="left" />
+            <NodeRefTag key={id} id={id} placement="left" showTitle />
           ))}
         </p>
       )}
@@ -1939,7 +1939,7 @@ function CitedLinks({ graph, visibleIds }: { graph: HypothesisGraph; visibleIds:
                 {t.inspector.citedBy}
               </span>
               {link.nodeIds.map((id) => (
-                <NodeRefTag key={id} id={id} placement="left" />
+                <NodeRefTag key={id} id={id} placement="left" showTitle />
               ))}
             </span>
           </li>
