@@ -3,7 +3,7 @@ import { sampleGraph } from '../../data/sampleGraph.ts';
 import type { StatusChangedEvent } from '../../domain/events.ts';
 import { MESSAGES } from '../../i18n/messages.ts';
 import { summarizeEvent } from '../eventSummary.ts';
-import { rankKeyHypotheses } from '../InspectorPanel.tsx';
+import { rankKeyHypotheses } from '../../graph/inspectorSelectors.ts';
 
 const TS = '2026-01-01T00:00:00Z';
 
