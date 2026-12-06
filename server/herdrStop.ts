@@ -1,7 +1,8 @@
-import { RESUME_SESSION_ID_PATTERN, type HerdrAgent, type PokeResult, type TerminatedAgent } from '../src/domain/workspace.ts';
+import { isArchived, RESUME_SESSION_ID_PATTERN, type HerdrAgent, type PokeResult, type TerminatedAgent } from '../src/domain/workspace.ts';
 import { runHerdr, targetArgs, type RunHerdr } from './herdrAgents.ts';
 import { agentName, rootPane, START_TIMEOUT_MS, startClaude } from './herdrLaunch.ts';
 import { pokeText } from './herdrPoke.ts';
+import type { StopAllCandidate, StopAllRequest } from '../src/sse/protocol.ts';
 import type { WorkspaceRegistry } from './workspaceRegistry.ts';
 
 /**
@@ -29,6 +30,9 @@ export interface HerdrStopper {
   terminate: (projectId: string, investigationId: string) => Promise<PokeResult>;
   /** Clears the stop; a terminated assignee is started again. Returns whether it was. */
   resume: (projectId: string, investigationId: string) => Promise<{ restarted: boolean }>;
+  /** What stopping everything would stop, for the user to confirm. */
+  preview: () => Promise<StopAllCandidate[]>;
+  stopAll: (request: StopAllRequest) => Promise<PokeResult>;
 }
 
 export const resumeText = (projectId: string, investigationId: string): string =>
@@ -79,6 +83,37 @@ export function createHerdrStopper({ registry, run = runHerdr, ownWorkspace, now
 
   return {
     stop,
+    preview: async () => {
+      const candidates: StopAllCandidate[] = [];
+      for (const project of registry.listProjects().projects) {
+        for (const investigation of project.investigations) {
+          if (isArchived(project, investigation) || investigation.stopped) continue;
+          const agents = involved(project.id, investigation.id);
+          if (agents.length === 0) continue;
+          let outside = false;
+          for (const agent of agents) {
+            // One herdr could not place is kept out too: stopping the session that delegates the work is worse than missing a child.
+            outside ||= await worktreeOf(agent).then((tree) => typeof tree === 'string', () => true);
+          }
+          candidates.push({
+            projectId: project.id,
+            investigationId: investigation.id,
+            agents: agents.map((a) => a.name ?? a.paneId),
+            ...(outside ? { outsideWorktree: true as const } : {}),
+          });
+        }
+      }
+      return candidates;
+    },
+    stopAll: async ({ investigations }) => {
+      const result: PokeResult = { sent: [], skipped: [] };
+      for (const { projectId, investigationId } of investigations) {
+        const one = await stop(projectId, investigationId);
+        result.sent.push(...one.sent);
+        result.skipped.push(...one.skipped);
+      }
+      return result;
+    },
     terminate: async (projectId, investigationId) => {
       const result = await stop(projectId, investigationId);
       const conversationId = registry.getInvestigation(projectId, investigationId)?.meta.assignee?.conversationId;

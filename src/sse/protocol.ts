@@ -105,6 +105,30 @@ export const SEARCH_API_PATH = '/api/search';
  * `PUT` with a `HerdrSettings` body replaces the settings. Only a request
  * from this machine may change them.
  */
+/**
+ * Emergency stop of every investigation at once. `GET` lists, as `StopAllPreview`, the
+ * investigations not stopped yet whose herdr agents it would press Esc in; `POST`
+ * `StopAllRequest` stops those the user kept, answering `PokeResult`.
+ */
+export const STOP_ALL_API_PATH = '/api/stop-all';
+
+export interface StopAllCandidate {
+  projectId: string;
+  investigationId: string;
+  /** The agents it would interrupt, by name or else pane id. */
+  agents: string[];
+  /** Set when one of them runs outside a herdr worktree, as the session delegating the work does; left out unless the user picks it. */
+  outsideWorktree?: true;
+}
+
+export interface StopAllPreview {
+  candidates: StopAllCandidate[];
+}
+
+export interface StopAllRequest {
+  investigations: { projectId: string; investigationId: string }[];
+}
+
 export const HERDR_API_PATH = '/api/herdr';
 
 export interface HerdrSettingsInfo extends HerdrSettings {

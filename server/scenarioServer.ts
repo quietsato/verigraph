@@ -12,6 +12,9 @@ import {
   GITHUB_LINK_STATUS_PATH,
   MAX_GITHUB_LINKS_PER_REQUEST,
   HERDR_API_PATH,
+  STOP_ALL_API_PATH,
+  type StopAllPreview,
+  type StopAllRequest,
   NETWORK_API_PATH,
   USAGE_API_PATH,
   type UsageInfo,
@@ -850,6 +853,21 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     return sendJson(res, 200, info);
   };
 
+  const handleStopAll = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    if (!stopper) return sendApiError(res, 404, 'NOT_FOUND', 'Stopping agents through herdr is not enabled');
+    const method = req.method ?? 'GET';
+    if (method !== 'GET' && method !== 'POST') return methodNotAllowed(res, req, ['GET', 'POST']);
+    if (!checkRemoteAgentAccess(req, res, 'stop agents')) return;
+    if (method === 'GET') return sendJson(res, 200, { candidates: await stopper.preview() } satisfies StopAllPreview);
+    const body = (await readJsonBody(req)) as Partial<StopAllRequest> | undefined;
+    const investigations = body?.investigations;
+    if (!Array.isArray(investigations) || !investigations.every((i) => typeof i?.projectId === 'string' && typeof i?.investigationId === 'string')) {
+      return sendApiError(res, 400, 'INVALID_INPUT', 'investigations must list { projectId, investigationId }');
+    }
+    for (const { projectId, investigationId } of investigations) registry.requireInvestigation(projectId, investigationId);
+    return sendJson(res, 200, await stopper.stopAll({ investigations }));
+  };
+
   /** Only this machine may trust a network: a machine on an untrusted one cannot reach the server at all. */
   const handleNetwork = async (req: IncomingMessage, res: ServerResponse, networks: TrustedNetworks): Promise<void> => {
     const method = req.method ?? 'GET';
@@ -1154,6 +1172,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     if (pathname === SEARCH_API_PATH) return handleSearch;
     if (pathname === CLAUDE_TOOL_USE_PATH) return handleClaudeToolUse;
     if (pathname === HERDR_API_PATH) return handleHerdr;
+    if (pathname === STOP_ALL_API_PATH) return handleStopAll;
     if (pathname === NETWORK_API_PATH && options.trustedNetworks) {
       const networks = options.trustedNetworks;
       return (req, res) => handleNetwork(req, res, networks);

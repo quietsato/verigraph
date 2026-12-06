@@ -101,4 +101,33 @@ describe('createHerdrStopper', () => {
     expect(run.mock.calls[1]![0]).toEqual(['--session', 'default', 'tab', 'create', '--workspace', 'w9', '--cwd', '/work/repo-wt', '--label', 'cart', '--no-focus']);
     expect(run.mock.calls.at(-1)![0]).toContain('w9:p2');
   });
+  it('lists every investigation an agent works on for a stop of everything, flags one outside a worktree, and stops only those asked', async () => {
+    const { registry } = setup();
+    registry.openInvestigation({ projectId: 'shop', investigationId: 'pay', title: 'Pay' });
+    registry.openInvestigation({ projectId: 'shop', investigationId: 'idle', title: 'Idle' });
+    registry.setHerdrAgents(
+      new Map([
+        ['a', { target: 'session:default', paneId: 'w5:p1', status: 'idle', send: true }],
+        ['parent', { target: 'session:default', paneId: 'w1:p1', status: 'working', name: 'parent', send: true }],
+      ]),
+    );
+    registry.updateInvestigation('shop', 'pay', { assignee: 'parent' });
+    // The parent runs in w1, the repository's main checkout; the child in the worktree w5.
+    const run = vi.fn(async (args: string[]) => {
+      if (args.includes('pane') && args.includes('get')) return JSON.stringify({ result: { pane: { workspace_id: args.at(-1)!.split(':')[0] } } });
+      if (args.includes('workspace')) return JSON.stringify({ result: { workspace: { worktree: args.at(-1) === 'w1' ? { is_linked_worktree: false } : WORKTREE } } });
+      return '';
+    });
+    const stopper = createHerdrStopper({ registry, run, now: () => AT });
+
+    expect(await stopper.preview()).toEqual([
+      { projectId: 'shop', investigationId: 'cart', agents: ['w5:p1'] },
+      { projectId: 'shop', investigationId: 'pay', agents: ['parent'], outsideWorktree: true },
+    ]);
+
+    expect(await stopper.stopAll({ investigations: [{ projectId: 'shop', investigationId: 'cart' }] })).toEqual({ sent: ['w5:p1'], skipped: [] });
+    expect(registry.getInvestigationSummary('shop', 'pay')).not.toHaveProperty('stopped');
+    expect(run.mock.calls.some(([args]) => args.includes('send-keys') && args.includes('w1:p1'))).toBe(false);
+    expect((await stopper.preview()).map((c) => c.investigationId)).toEqual(['pay']);
+  });
 });

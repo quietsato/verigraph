@@ -375,6 +375,16 @@ export interface Messages {
     stop: string;
     /** Toast after a stop: how many agents got Esc, and why the others did not. */
     stopped: (sent: number, skipped: readonly string[]) => string;
+    /** Header button and the heading of its list: stop the agents of every investigation the user leaves checked. */
+    stopAll: string;
+    stopAllHint: string;
+    stopAllLoading: string;
+    stopAllEmpty: string;
+    /** Under an investigation whose agent runs outside a worktree, so it starts unchecked; the second once the user checks it. */
+    stopAllOutside: string;
+    stopAllOutsideChecked: string;
+    stopAllSubmit: (n: number) => string;
+    stopAllCancel: string;
     /** Menu item that also ends the assignee's process; asks first. */
     terminate: string;
     terminateConfirm: string;
@@ -1281,6 +1291,14 @@ const en: Messages = {
     stop: 'Emergency stop',
     stopped: (sent, skipped) =>
       [sent > 0 ? `Stopped ${sent} agent${sent > 1 ? 's' : ''}` : 'Stopped; no agent was running', ...skipped].join(' · '),
+    stopAll: 'Bulk emergency stop',
+    stopAllHint: 'Sends Esc to agents in the selected investigations and marks them stopped. Resume each investigation individually.',
+    stopAllLoading: 'Loading…',
+    stopAllEmpty: 'No investigations to stop',
+    stopAllOutside: 'Running outside a worktree; may be the parent session. Unchecked by default.',
+    stopAllOutsideChecked: 'This may stop the parent session.',
+    stopAllSubmit: (n) => (n === 1 ? 'Stop 1 investigation' : `Stop ${n} investigations`),
+    stopAllCancel: 'Cancel',
     terminate: 'Terminate agent process',
     terminateConfirm: 'Terminate the agent process? Worktree changes and the conversation are kept, and Resume continues it.',
     terminateSubmit: 'Terminate',
@@ -2153,6 +2171,14 @@ const ja: Messages = {
     sendLocalOnly: 'この端末からは送信できません。サーバー起動時に環境変数 VERIGRAPH_AGENT_VIEW_PASSWORD を設定してください。',
     stop: '緊急停止',
     stopped: (sent, skipped) => [sent > 0 ? `${sent} つのエージェントを停止しました` : '停止状態にしました。実行中のエージェントはありませんでした', ...skipped].join(' · '),
+    stopAll: '一括緊急停止',
+    stopAllHint: '選択した調査のエージェントに Esc を送信し、停止状態にします。再開は各調査から個別に行います。',
+    stopAllLoading: '読み込み中…',
+    stopAllEmpty: '停止できる調査はありません',
+    stopAllOutside: 'worktree 外で稼働中。親セッションの可能性があるため、初期状態では未選択です。',
+    stopAllOutsideChecked: '親セッションを停止する可能性があります。',
+    stopAllSubmit: (n) => `${n} 件の調査を停止`,
+    stopAllCancel: 'キャンセル',
     terminate: 'エージェントプロセスを終了',
     terminateConfirm: 'エージェントプロセスを終了しますか？worktree の変更と会話は保持され、再開時に引き継がれます。',
     terminateSubmit: '終了する',
