@@ -7,7 +7,7 @@ import { loadCollapsedInboxSections, loadPinnedInvestigations, saveCollapsedInbo
 import type { WorkspaceActions, WorkspacesResult } from '../sse/useWorkspaces.ts';
 import { HerdrAgentBadge, isStalled } from './HerdrAgentBadge.tsx';
 import { isPokeable, useInvestigationRow, type InvestigationHandlers } from './InvestigationRow.tsx';
-import { WaitPill, useMinuteClock } from './WaitPill.tsx';
+import { AwaitingCount, WaitPill, useMinuteClock } from './WaitPill.tsx';
 
 // One copy of the pins for every list that shows investigations, so a pin set from the header inbox shows in the sidebar at once.
 let pinnedKeysCache: readonly string[] | undefined;
@@ -146,9 +146,7 @@ export function Inbox({
   return (
     <div className="ws-inbox">
       {section('human', t.awaitingHuman.sectionTitle, <Hand className="icon-xs ws-inbox-icon is-your-turn" strokeWidth={2.5} aria-hidden />, yourTurn, (inv) => (
-        <span className="ws-awaiting-pill" aria-label={t.awaitingHuman.count(inv.awaitingHumanCount!)}>
-          {inv.awaitingHumanCount}
-        </span>
+        <AwaitingCount count={inv.awaitingHumanCount ?? 0} />
       ))}
       {section('drafts', t.drafts.sectionTitle, <Send className="icon-xs ws-inbox-icon is-drafts" strokeWidth={2.5} aria-hidden />, unsent, (inv) => (
         <span className="ws-draft-pill" title={t.drafts.button(inv.draftCount!)}>

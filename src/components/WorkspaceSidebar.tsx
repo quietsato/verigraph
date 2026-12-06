@@ -40,7 +40,7 @@ import {
 import { HerdrAgentBadge, HerdrAgentCounts, isStalled, primaryAgent } from './HerdrAgentBadge.tsx';
 import { waitingOn, type WaitKind } from '../domain/waiting.ts';
 import { IconButton } from './IconButton.tsx';
-import { WaitPill, useMinuteClock } from './WaitPill.tsx';
+import { AwaitingCount, WaitPill, useMinuteClock } from './WaitPill.tsx';
 import { InlineRenameForm } from './InlineRenameForm.tsx';
 import { PanelResizeHandle } from './PanelResizeHandle.tsx';
 import type { WorkspacesResult } from '../sse/useWorkspaces.ts';
@@ -542,11 +542,7 @@ function ProjectNode({
           >
             <ChevronRight className={`ws-tree-chevron ${expanded ? 'is-open' : ''}`} aria-hidden />
             <span className="ws-tree-project-name">{project.name}</span>
-            {awaitingHumanCount > 0 && (
-              <span className="ws-awaiting-pill" aria-label={t.awaitingHuman.count(awaitingHumanCount)}>
-                {awaitingHumanCount}
-              </span>
-            )}
+            <AwaitingCount count={awaitingHumanCount} />
             {oldestWaits.agent && (
               <WaitPill
                 kind="agent"
@@ -718,11 +714,7 @@ function InvestigationNode({
             <RefreshCw className="icon-xs" strokeWidth={2.5} aria-hidden />
           </span>
         )}
-        {awaiting > 0 && (
-          <span className="ws-awaiting-pill" aria-label={t.awaitingHuman.count(awaiting)}>
-            {awaiting}
-          </span>
-        )}
+        <AwaitingCount count={awaiting} />
         {waiting && waiting.kind !== 'human' && (
           <WaitPill
             kind={waiting.kind}

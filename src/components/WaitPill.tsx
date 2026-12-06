@@ -63,3 +63,14 @@ export function WaitPill({
     </span>
   );
 }
+
+/** How many asks wait for the person; nothing when none. */
+export function AwaitingCount({ count }: { count: number }) {
+  const { t } = useI18n();
+  if (count <= 0) return null;
+  return (
+    <span className="ws-awaiting-pill" aria-label={t.awaitingHuman.count(count)}>
+      {count}
+    </span>
+  );
+}
