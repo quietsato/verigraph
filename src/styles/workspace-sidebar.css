@@ -1000,9 +1000,11 @@ body.is-resizing-panel .ws-sidebar {
   color: var(--sig-rose-text);
 }
 
+/* Stopped stays on screen until resumed: a grey outline, quieter than the coloured turn pills, so it marks the row without calling for action. */
 .ws-agent-turn-pill.is-stopped {
-  color: var(--sig-rose-text);
-  background: color-mix(in srgb, var(--sig-rose) 12%, transparent);
+  color: var(--text-2);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
 }
 
 .btn.overview-resume {
