@@ -54,6 +54,7 @@ export function UsageSettingsSection() {
           ))}
         </div>
       </div>
+      {info.enabled && info.at === undefined && <p className="settings-note">{s.waiting}</p>}
       {!info.canEdit && <p className="settings-note">{s.readOnly}</p>}
     </section>
   );
