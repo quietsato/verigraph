@@ -52,14 +52,17 @@ export function AgentScreenPanel({ projectId, investigationId }: { projectId: st
   // Bumped to read again at once, e.g. after the password is entered.
   const [attempt, setAttempt] = useState(0);
   const preRef = useRef<HTMLPreElement>(null);
+  const rootRef = useRef<HTMLElement>(null);
   // Follows new output only while the user has not scrolled up to read something.
   const stickRef = useRef(true);
 
   useEffect(() => {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    // Visibility of the window the panel is in, which may not be this tab.
+    const doc = rootRef.current?.ownerDocument ?? document;
     const poll = async () => {
-      if (document.hidden) return;
+      if (doc.hidden) return;
       let next: ScreenState;
       try {
         next = await readScreen(projectId, investigationId, storedPassword());
@@ -75,16 +78,16 @@ export function AgentScreenPanel({ projectId, investigationId }: { projectId: st
       if (next.kind === 'locked') timer = setTimeout(() => void poll(), next.retryAfterSec * 1000);
     };
     const onVisible = () => {
-      if (document.hidden) return;
+      if (doc.hidden) return;
       clearTimeout(timer);
       void poll();
     };
     void poll();
-    document.addEventListener('visibilitychange', onVisible);
+    doc.addEventListener('visibilitychange', onVisible);
     return () => {
       cancelled = true;
       clearTimeout(timer);
-      document.removeEventListener('visibilitychange', onVisible);
+      doc.removeEventListener('visibilitychange', onVisible);
     };
   }, [projectId, investigationId, attempt]);
 
@@ -103,7 +106,7 @@ export function AgentScreenPanel({ projectId, investigationId }: { projectId: st
   };
 
   return (
-    <section className="agent-screen" aria-label={t.agentScreen.title}>
+    <section ref={rootRef} className="agent-screen" aria-label={t.agentScreen.title}>
       <h3 className="panel-eyebrow">
         <SquareTerminal className="icon-xs" />
         {t.agentScreen.title}

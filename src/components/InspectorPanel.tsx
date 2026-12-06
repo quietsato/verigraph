@@ -363,7 +363,7 @@ export function InspectorPanel({
                     const step = e.key === 'ArrowRight' ? 1 : -1;
                     const next = tabs[(index + step + tabs.length) % tabs.length]!;
                     onTabChange(next);
-                    document.getElementById(tabId(next))?.focus();
+                    e.currentTarget.ownerDocument.getElementById(tabId(next))?.focus();
                   }
                 }}
                 title={which === 'events' && stream && stream.ignored > 0 ? t.stream.ignoredTitle(stream.ignored) : undefined}
@@ -543,7 +543,9 @@ function useMinWidth(el: HTMLElement | null, minWidth: number, fallback: boolean
     }
     const update = (w: number) => setMeasured(w >= minWidth);
     update(el.clientWidth);
-    const observer = new ResizeObserver(([entry]) => update(entry?.contentRect.width ?? 0));
+    // An observer only reports elements of its own window's document.
+    const Observer = el.ownerDocument.defaultView?.ResizeObserver ?? ResizeObserver;
+    const observer = new Observer(([entry]) => update(entry?.contentRect.width ?? 0));
     observer.observe(el);
     return () => observer.disconnect();
   }, [el, minWidth]);
@@ -573,11 +575,12 @@ function DockMenu({ dock, onDockChange }: { dock: PanelDock; onDockChange: (dock
       setOpen(false);
       triggerRef.current?.focus();
     };
-    document.addEventListener('pointerdown', onPointer);
-    document.addEventListener('keydown', onKey, true);
+    const doc = rootRef.current?.ownerDocument ?? document;
+    doc.addEventListener('pointerdown', onPointer);
+    doc.addEventListener('keydown', onKey, true);
     return () => {
-      document.removeEventListener('pointerdown', onPointer);
-      document.removeEventListener('keydown', onKey, true);
+      doc.removeEventListener('pointerdown', onPointer);
+      doc.removeEventListener('keydown', onKey, true);
     };
   }, [open]);
   const Current = DOCK_ICON[dock];
@@ -1379,7 +1382,7 @@ function NodeDetails({
                   e.preventDefault();
                   const next = which === 'overview' ? 'verification' : 'overview';
                   onTabChange(next);
-                  document.getElementById(tabId(next))?.focus();
+                  e.currentTarget.ownerDocument.getElementById(tabId(next))?.focus();
                 }
               }}
             >
