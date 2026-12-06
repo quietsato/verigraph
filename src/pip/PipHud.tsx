@@ -18,13 +18,7 @@ import { MarkdownSummary } from '../components/MarkdownSummary.tsx';
 import { IconButton } from '../components/IconButton.tsx';
 import { HerdrAgentBadge } from '../components/HerdrAgentBadge.tsx';
 import { WaitPill } from '../components/WaitPill.tsx';
-
-const TONE: Record<StreamConnection, string> = {
-  connected: 'ok',
-  connecting: 'warn',
-  reconnecting: 'warn',
-  disconnected: 'error',
-};
+import { CONNECTION_TONE } from '../components/StreamBar.tsx';
 
 const RECENT_ROWS = 3;
 /** Rows of other waiting investigations; the rest fold into "N more" so the card keeps its room. */
@@ -148,7 +142,7 @@ export function PipHud({
       )}
 
       <header className="pip-head">
-        <span className={`conn-dot tone-${TONE[connection]}`} title={t.stream.connection[connection]} aria-hidden />
+        <span className={`conn-dot tone-${CONNECTION_TONE[connection]}`} title={t.stream.connection[connection]} aria-hidden />
         <span className="pip-title" title={title}>
           {title}
         </span>
