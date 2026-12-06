@@ -68,6 +68,8 @@ or the default investigation when neither is set):
                  The status stays as is; the UI lists it under "Waiting on you". --option
                  offers choices as buttons. The human's answer shows up in "get" under
                  awaitingHumanNodes[].response; act on it, then run resolve-human.
+                 Keep --ask within 600 characters (just the question; put details in
+                 a node and reference its ID).
   resolve-human  --id <nodeId> [--expected-version N]
                  Clear the flag once the human has acted.
   resolve-agent  --id <nodeId> [--expected-version N]

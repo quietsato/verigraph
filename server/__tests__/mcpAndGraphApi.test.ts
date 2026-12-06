@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { GraphEvent } from '../../src/domain/events.ts';
 import type { GraphEdge, GraphNode, HypothesisGraph, HypothesisNode } from '../../src/domain/types.ts';
+import { ASK_MAX_LENGTH } from '../graphOperations.ts';
 import { createScenarioServer } from '../scenarioServer.ts';
 import { connectSse, listen } from './sseTestClient.ts';
 
@@ -1024,6 +1025,14 @@ describe('stale propagation over REST, MCP and CLI', () => {
 
     const blank = await callTool('verigraph_request_human', { id: 'H2', ask: '   ' });
     expect(blank.isError).toBe(true);
+
+    // An ask past the limit is refused with how to shorten it, and the earlier request stays.
+    const long = await callTool('verigraph_request_human', { id: 'H2', ask: 'あ'.repeat(ASK_MAX_LENGTH + 1) });
+    expect(long.isError).toBe(true);
+    expect(JSON.stringify(long.content)).toContain(`${ASK_MAX_LENGTH + 1} characters; the limit is ${ASK_MAX_LENGTH}`);
+    expect(JSON.stringify(long.content)).toContain("node's detail field");
+    const atLimit = await callTool('verigraph_request_human', { id: 'H2', ask: 'あ'.repeat(ASK_MAX_LENGTH) });
+    expect(atLimit.isError).toBeFalsy();
 
     const resolved = await callTool('verigraph_resolve_human', { id: 'H2' });
     expect(resolved.structuredContent.node).not.toHaveProperty('awaitingHuman');

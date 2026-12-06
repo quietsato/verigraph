@@ -116,6 +116,11 @@ function describeIssue(issue: z.core.$ZodIssue, schema: z.ZodType, root: unknown
       if (issue.origin === 'string') return `${path} must not be empty`;
       return `${path} must be >= ${String(issue.minimum)}`;
     case 'too_big':
+      if (issue.origin === 'string' && typeof value === 'string') {
+        const base = `${path} has ${value.length} characters; the limit is ${String(issue.maximum)}`;
+        // A limit given its own advice says how to get under it; zod's default message would only repeat the numbers.
+        return issue.message.startsWith('Too big') ? base : `${base}. ${issue.message}`;
+      }
       return `${path} must be <= ${String(issue.maximum)}`;
     case 'unrecognized_keys': {
       const target = schemaAt(schema, issue.path);
@@ -161,6 +166,14 @@ const RELATIONS = ['suggests', 'derives', 'supports', 'refutes', 'concludes', 'p
 const GRAPH_VIEWS = ['outline', 'full'] as const;
 
 const notBlank = (value: string) => value.trim().length > 0;
+
+/**
+ * The overview shows an open request in full, so a long ask buries the answer form. The limit lets the
+ * longest seventh of past asks through only after a rewrite; the details belong in a node.
+ */
+export const ASK_MAX_LENGTH = 600;
+const ASK_TOO_LONG =
+  "Keep `ask` to the question itself (use `options` for button choices). Move findings, tables, and logs into a node's detail field and reference that node by ID (IDs auto-link with titles in the UI).";
 
 /** A string field; `minLength` 1 also rejects whitespace-only values. */
 export const str = (description: string, minLength?: number): z.ZodString =>
@@ -836,7 +849,10 @@ export const GRAPH_OPERATIONS = [
     inputSchema: objectSchema(
       {
         id: str('Node id.', 1),
-        ask: str('What the human should do (Markdown).', 1),
+        ask: str(
+          `Question or request for the human (Markdown, max ${ASK_MAX_LENGTH} characters). Keep it brief; put supporting details in a node and reference it by ID (IDs auto-link with titles in the UI).`,
+          1,
+        ).max(ASK_MAX_LENGTH, ASK_TOO_LONG),
         options: z.array(str('Choice.', 1)).min(1).describe('Choices shown as buttons.'),
         expectedVersion: FIELDS.expectedVersion,
       },
