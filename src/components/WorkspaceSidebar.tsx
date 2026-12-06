@@ -31,9 +31,11 @@ import { useI18n } from '../i18n/I18nContext.tsx';
 import { CopyIdsMenuItems, openMenuAt } from './CopyIdsMenu.tsx';
 import { formatRelativeTime } from '../i18n/relativeTime.ts';
 import {
+  loadCollapsedInboxSections,
   loadPinnedInvestigations,
   loadWorkspaceGroupByProject,
   loadWorkspaceSort,
+  saveCollapsedInboxSections,
   savePinnedInvestigations,
   saveWorkspaceGroupByProject,
   saveWorkspaceSort,
@@ -510,6 +512,14 @@ function Inbox({
 }) {
   const { t, content } = useI18n();
   const now = useMinuteClock();
+  const [collapsed, setCollapsed] = useState<readonly string[]>(loadCollapsedInboxSections);
+  const setSectionOpen = (key: string, open: boolean) =>
+    setCollapsed((prev) => {
+      if (prev.includes(key) !== open) return prev;
+      const next = open ? prev.filter((k) => k !== key) : [...prev, key];
+      saveCollapsedInboxSections(next);
+      return next;
+    });
   const yourTurn: InboxEntry[] = [];
   const agentTurn: InboxEntry[] = [];
   const stalled: (InboxEntry & { since: string })[] = [];
@@ -532,13 +542,26 @@ function Inbox({
   const pinnedEntries = pinnedKeys.flatMap((key) => pinned.get(key) ?? []);
   if (yourTurn.length === 0 && agentTurn.length === 0 && stalled.length === 0 && pinnedEntries.length === 0) return null;
 
-  const section = (title: string, entries: InboxEntry[], badge: (inv: InvestigationSummary) => ReactNode) =>
+  const section = (
+    key: string,
+    title: string,
+    entries: InboxEntry[],
+    badge: (inv: InvestigationSummary) => ReactNode,
+  ) =>
     entries.length > 0 && (
-      <section className="ws-inbox-section" aria-label={title}>
-        <h3 className="ws-inbox-title">
-          {title}
-          <span className="ws-inbox-count">{entries.length}</span>
-        </h3>
+      <details
+        className="ws-inbox-section"
+        aria-label={title}
+        open={!collapsed.includes(key)}
+        onToggle={(e) => setSectionOpen(key, e.currentTarget.open)}
+      >
+        <summary className="ws-inbox-summary">
+          <ChevronRight className="ws-tree-chevron icon-xs" aria-hidden />
+          <h3 className="ws-inbox-title">
+            {title}
+            <span className="ws-inbox-count">{entries.length}</span>
+          </h3>
+        </summary>
         <ul className="ws-inbox-list">
           {entries.map(({ project, investigation: inv }) => {
             const title = content(inv.title);
@@ -559,29 +582,29 @@ function Inbox({
             );
           })}
         </ul>
-      </section>
+      </details>
     );
 
   return (
     <div className="ws-inbox">
-      {section(t.awaitingHuman.sectionTitle, yourTurn, (inv) => (
+      {section('human', t.awaitingHuman.sectionTitle, yourTurn, (inv) => (
         <span className="ws-awaiting-pill" aria-label={t.awaitingHuman.count(inv.awaitingHumanCount!)}>
           {inv.awaitingHumanCount}
         </span>
       ))}
-      {section(t.awaitingHuman.answeredSectionTitle, agentTurn, (inv) => (
+      {section('agent', t.awaitingHuman.answeredSectionTitle, agentTurn, (inv) => (
         <>
           <HerdrAgentBadge investigation={inv} />
           <WaitPill kind="agent" since={inv.agentTurnSince!} now={now} compact />
         </>
       ))}
-      {section(t.awaitingHuman.stalledSectionTitle, stalled, (inv) => (
+      {section('stalled', t.awaitingHuman.stalledSectionTitle, stalled, (inv) => (
         <>
           <HerdrAgentBadge investigation={inv} />
           <WaitPill kind="stalled" since={stalledSince.get(inv)!} now={now} compact />
         </>
       ))}
-      {section(t.workspace.pinnedSection, pinnedEntries, () => null)}
+      {section('pinned', t.workspace.pinnedSection, pinnedEntries, () => null)}
     </div>
   );
 }

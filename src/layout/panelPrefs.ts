@@ -371,14 +371,19 @@ export function saveWorkspaceGroupByProject(
 
 export const PINNED_INVESTIGATIONS_KEY = 'verigraph.pinnedInvestigations';
 
-/** `projectId/investigationId` keys, in pin order. Anything malformed reads as no pins. */
-export function loadPinnedInvestigations(storage: PrefsStorage | undefined = getDefaultStorage()): string[] {
+/** A JSON list of strings under `key`. Anything malformed reads as an empty list. */
+function readStringList(key: string, storage: PrefsStorage | undefined): string[] {
   try {
-    const parsed: unknown = JSON.parse(read(PINNED_INVESTIGATIONS_KEY, storage) ?? '[]');
+    const parsed: unknown = JSON.parse(read(key, storage) ?? '[]');
     return Array.isArray(parsed) ? parsed.filter((k): k is string => typeof k === 'string') : [];
   } catch {
     return [];
   }
+}
+
+/** `projectId/investigationId` keys, in pin order. Anything malformed reads as no pins. */
+export function loadPinnedInvestigations(storage: PrefsStorage | undefined = getDefaultStorage()): string[] {
+  return readStringList(PINNED_INVESTIGATIONS_KEY, storage);
 }
 
 export function savePinnedInvestigations(
@@ -386,6 +391,22 @@ export function savePinnedInvestigations(
   storage: PrefsStorage | undefined = getDefaultStorage(),
 ): boolean {
   return write(PINNED_INVESTIGATIONS_KEY, JSON.stringify(keys), storage);
+}
+
+// ── Collapsed inbox sections ─────────────────────────────────────────────
+
+export const COLLAPSED_INBOX_SECTIONS_KEY = 'verigraph.collapsedInboxSections';
+
+/** Keys of the sidebar's inbox sections ("Waiting on you" and the rest) the user closed. */
+export function loadCollapsedInboxSections(storage: PrefsStorage | undefined = getDefaultStorage()): string[] {
+  return readStringList(COLLAPSED_INBOX_SECTIONS_KEY, storage);
+}
+
+export function saveCollapsedInboxSections(
+  keys: readonly string[],
+  storage: PrefsStorage | undefined = getDefaultStorage(),
+): boolean {
+  return write(COLLAPSED_INBOX_SECTIONS_KEY, JSON.stringify(keys), storage);
 }
 
 // ── Application font scale ───────────────────────────────────────────────

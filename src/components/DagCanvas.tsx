@@ -603,6 +603,9 @@ export function DagCanvas({
         nodesDraggable={false}
         nodesConnectable={false}
         edgesFocusable={false}
+        // Dragging already pans. With Space as the pan key, React Flow cancels Space on every
+        // <summary> in the page, so the sidebar's and inspector's sections would not toggle with it.
+        panActivationKeyCode={null}
         forceColorMode={theme}
         minZoom={0.2}
         maxZoom={2}
