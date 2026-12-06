@@ -2,6 +2,8 @@
 
 :root {
   --lightbox-backdrop: rgba(3, 6, 10, 0.86);
+  /* The backdrop stays dark in both themes, so its text stays light. */
+  --lightbox-ink: #e2e8f0;
 }
 
 [data-theme='light'] {
@@ -281,7 +283,7 @@
   font-size: 0.875rem;
   line-height: 1.5;
   text-align: center;
-  color: #e2e8f0;
+  color: var(--lightbox-ink);
 }
 
 .image-lightbox-close {
@@ -293,7 +295,7 @@
   justify-content: center;
   width: 30px;
   height: 30px;
-  color: #e2e8f0;
+  color: var(--lightbox-ink);
   background: rgba(15, 23, 42, 0.6);
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: var(--radius-pill);
@@ -305,7 +307,7 @@
 }
 
 .image-lightbox-close:focus-visible {
-  outline: 1px solid rgba(226, 232, 240, 0.7);
+  outline: 1px solid color-mix(in srgb, var(--lightbox-ink) 70%, transparent);
   outline-offset: 2px;
 }
 
