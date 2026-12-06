@@ -181,8 +181,8 @@
 }
 
 @keyframes stream-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.45); }
-  50% { box-shadow: 0 0 0 4px rgba(52, 211, 153, 0); }
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--sig-emerald) 45%, transparent); }
+  50% { box-shadow: 0 0 0 4px transparent; }
 }
 
 .stream-error {

@@ -236,7 +236,7 @@
 [data-theme='light'] .stale-banner-head,
 [data-theme='light'] .stale-banner-action,
 [data-theme='light'] .needs-review .panel-eyebrow {
-  color: #b45309;
+  color: var(--sig-amber-text);
 }
 
 [data-theme='light'] .dag-node.is-stale {

@@ -464,7 +464,6 @@ body.is-resizing-panel .ws-sidebar {
 }
 
 [data-theme='light'] .toast.is-error {
-  color: #fff;
   background: var(--sig-rose-text);
 }
 

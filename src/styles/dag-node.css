@@ -176,7 +176,7 @@
 .dag-node.kind-hypothesis.status-invalidated .dag-node-title {
   color: var(--text-2);
   text-decoration: line-through;
-  text-decoration-color: rgba(148, 163, 184, 0.55);
+  text-decoration-color: var(--text-4);
 }
 
 .dag-node.kind-hypothesis.status-invalidated:hover,
@@ -398,7 +398,7 @@
 .dag-node.kind-next_action.action-status-obsolete .dag-node-title {
   color: var(--text-2);
   text-decoration: line-through;
-  text-decoration-color: rgba(148, 163, 184, 0.55);
+  text-decoration-color: var(--text-4);
 }
 
 .dag-node.kind-next_action.action-status-obsolete:hover,
