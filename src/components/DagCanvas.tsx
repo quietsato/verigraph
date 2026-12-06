@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   Background,
   BackgroundVariant,
@@ -15,7 +15,7 @@ import {
   type NodeTypes,
   type OnNodesChange,
 } from '@xyflow/react';
-import { ArrowDown, ArrowRight, CircleHelp, Layers, LocateFixed, Map as MapIcon, Turtle } from 'lucide-react';
+import { ArrowDown, ArrowRight, Check, CircleHelp, Ellipsis, Layers, LocateFixed, Map as MapIcon, Turtle, type LucideIcon } from 'lucide-react';
 import { isFinishedNextAction, type GraphEdge, type GraphNode } from '../domain/types.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { useTheme } from '../theme/ThemeContext.tsx';
@@ -29,7 +29,7 @@ import {
   type NodeSize,
   type Point,
 } from '../layout/elkLayout.ts';
-import { boundsOfLayout, computeFitViewport } from '../layout/fitViewport.ts';
+import { FIT_INSETS, boundsOfLayout, computeFitViewport } from '../layout/fitViewport.ts';
 import { loadCanvasFitMode, saveCanvasFitMode, type CanvasFitMode } from '../layout/panelPrefs.ts';
 import { CanvasHelpPopover, HELP_TOGGLE_CLASS } from './CanvasHelpPopover.tsx';
 import {
@@ -79,6 +79,8 @@ export interface FocusRequest {
 }
 
 const FOCUS_ZOOM = { min: 0.9, max: 1.3 } as const;
+/** Card titles stay legible from about this zoom; touch opens the graph no smaller. */
+const TOUCH_READABLE_ZOOM = 0.6;
 const FOCUS_PULSE_MS = 1400;
 
 /** Ids of the dot markers drawn at both ends of evidential edges in expanded mode. */
@@ -258,21 +260,33 @@ export function DagCanvas({
   const [fitMode, setFitMode] = useState<CanvasFitMode>(() => loadCanvasFitMode());
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
+  const touchRef = useRef(inputMode === 'touch');
+  touchRef.current = inputMode === 'touch';
   const applyFitMode = useCallback(
-    (mode: CanvasFitMode, duration: number = FIT_VIEW_OPTIONS.duration) => {
+    (mode: CanvasFitMode, duration: number = FIT_VIEW_OPTIONS.duration, automatic = false) => {
       const current = layoutRef.current;
       const wrap = wrapRef.current;
-      if (mode === 'all' || !current || !wrap) {
+      // On touch, a fit nobody asked for never shrinks the graph past reading size; the start of the flow shows first.
+      const readable = automatic && touchRef.current;
+      if ((mode === 'all' && !readable) || !current || !wrap) {
         void fitView({ ...FIT_VIEW_OPTIONS, duration });
         return;
       }
       const byId = new Map(current.nodes.map((n) => [n.id, n]));
-      const bounds = boundsOfLayout([...byId.keys()], current.positions, (id) => nodeSize(byId.get(id)!, current.sizes));
-      if (!bounds || wrap.clientWidth === 0 || wrap.clientHeight === 0) {
+      const sizeOf = (id: string) => nodeSize(byId.get(id)!, current.sizes);
+      const bounds = boundsOfLayout([...byId.keys()], current.positions, sizeOf);
+      // Nothing laid out yet: a fitView here would wait for the first cards and then undo the real fit.
+      if (!bounds) return;
+      if (wrap.clientWidth === 0 || wrap.clientHeight === 0) {
         void fitView({ ...FIT_VIEW_OPTIONS, duration });
         return;
       }
-      const viewport = computeFitViewport(bounds, { width: wrap.clientWidth, height: wrap.clientHeight }, mode);
+      const viewport = computeFitViewport(
+        bounds,
+        { width: wrap.clientWidth, height: wrap.clientHeight },
+        mode,
+        readable ? { minZoom: TOUCH_READABLE_ZOOM, anchor: boundsOfLayout(rootIds(current), current.positions, sizeOf), insets: { top: filterBarInset(wrap) } } : {},
+      );
       void setViewport(viewport, { duration });
     },
     [fitView, setViewport],
@@ -309,16 +323,27 @@ export function DagCanvas({
         : null,
     [layout],
   );
+  // A canvas hidden behind the compact overview tab has no size yet, so its first fit waits until it shows.
+  const [wrapShown, setWrapShown] = useState(false);
   useEffect(() => {
-    if (fitKey === null) return;
+    const wrap = wrapRef.current;
+    if (!wrap) return;
+    const observer = new ResizeObserver(() => setWrapShown(wrap.clientWidth > 0 && wrap.clientHeight > 0));
+    observer.observe(wrap);
+    return () => observer.disconnect();
+  }, []);
+  const fittedKeyRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (fitKey === null || !wrapShown || fittedKeyRef.current === fitKey) return;
     const frame = requestAnimationFrame(() => {
+      fittedKeyRef.current = fitKey;
       const current = layoutRef.current;
       // Direction flips and filter changes produce a layout nobody focused, so they still re-fit.
       if (followLatestRef.current && current && focusedLayoutRef.current === current) return;
-      applyFitMode(fitModeRef.current);
+      applyFitMode(fitModeRef.current, FIT_VIEW_OPTIONS.duration, true);
     });
     return () => cancelAnimationFrame(frame);
-  }, [fitKey, applyFitMode]);
+  }, [fitKey, wrapShown, applyFitMode]);
 
   // Center on the requested node once its layout is known, then pulse it so
   // the eye finds it. Attached evidence has no card of its own, so the first
@@ -615,59 +640,92 @@ export function DagCanvas({
         forceColorMode={theme}
         minZoom={0.2}
         maxZoom={2}
-        fitView
-        fitViewOptions={FIT_VIEW_OPTIONS}
       >
         <Background variant={BackgroundVariant.Dots} gap={24} size={1} color={palette.gridDot} />
         <Controls showFitView={false} showInteractive={false} position="bottom-left">
           {/* Sits right under zoom out, where the built-in fit button used to be. */}
           <FitModeControl mode={fitMode} onPick={pickFitMode} />
-          {onFollowLatestChange && <FollowLatestControlButton active={followLatest} onToggle={onFollowLatestChange} />}
-          {onSlowModeChange && <SlowModeControlButton active={slowMode} onToggle={onSlowModeChange} />}
-          {backlog > 0 && onFlushBacklog && (
-            <ControlButton onClick={onFlushBacklog} className="slow-backlog-btn" title={t.slowMode.flushTitle} aria-label={t.slowMode.flushTitle}>
-              {t.slowMode.backlog(backlog)}
-            </ControlButton>
+          {inputMode === 'touch' ? (
+            <>
+            {backlog > 0 && onFlushBacklog && (
+              <ControlButton onClick={onFlushBacklog} className="slow-backlog-btn" title={t.slowMode.flushTitle} aria-label={t.slowMode.flushTitle}>
+                {t.slowMode.backlog(backlog)}
+              </ControlButton>
+            )}
+            {/* Pinch already zooms, so the buttons kept out here are the ones a single finger needs. */}
+            <CanvasMoreMenu
+              items={[
+                ...(onFollowLatestChange
+                  ? [{ key: 'follow', group: 0, Icon: LocateFixed, label: t.canvas.moreMenu.follow, checked: followLatest, onSelect: () => onFollowLatestChange(!followLatest) }]
+                  : []),
+                ...(onSlowModeChange
+                  ? [{ key: 'slow', group: 0, Icon: Turtle, label: t.canvas.moreMenu.slow, checked: slowMode, onSelect: () => onSlowModeChange(!slowMode) }]
+                  : []),
+                ...(['RIGHT', 'DOWN'] as const).map((d) => ({
+                  key: d,
+                  group: 1,
+                  Icon: d === 'RIGHT' ? ArrowRight : ArrowDown,
+                  label: t.canvas.moreMenu.direction[d],
+                  checked: direction === d,
+                  radio: true,
+                  onSelect: () => onDirectionChange(d),
+                })),
+                { key: 'expand', group: 2, Icon: Layers, label: t.canvas.moreMenu.expandEvidence, checked: expandEvidence, onSelect: () => onExpandEvidenceChange(!expandEvidence) },
+                { key: 'minimap', group: 2, Icon: MapIcon, label: t.canvas.showMiniMap, checked: showMiniMap, onSelect: () => setShowMiniMap((on) => !on) },
+                { key: 'help', group: 3, Icon: CircleHelp, label: t.canvas.help, className: HELP_TOGGLE_CLASS, onSelect: () => setHelpOpen((on) => !on) },
+              ]}
+            />
+            </>
+          ) : (
+            <>
+              {onFollowLatestChange && <FollowLatestControlButton active={followLatest} onToggle={onFollowLatestChange} />}
+              {onSlowModeChange && <SlowModeControlButton active={slowMode} onToggle={onSlowModeChange} />}
+              {backlog > 0 && onFlushBacklog && (
+                <ControlButton onClick={onFlushBacklog} className="slow-backlog-btn" title={t.slowMode.flushTitle} aria-label={t.slowMode.flushTitle}>
+                  {t.slowMode.backlog(backlog)}
+                </ControlButton>
+              )}
+              {/* Layout direction sits with zoom and fit: all of them change how the graph is viewed. */}
+              <ControlButton
+                onClick={() => onDirectionChange(direction === 'RIGHT' ? 'DOWN' : 'RIGHT')}
+                className="dir-toggle"
+                title={t.canvas.directionTitle(t.canvas.direction[direction])}
+                aria-label={t.canvas.directionTitle(t.canvas.direction[direction])}
+              >
+                {direction === 'RIGHT' ? <ArrowRight /> : <ArrowDown />}
+                <span className="dir-toggle-label">{direction === 'RIGHT' ? 'LR' : 'TB'}</span>
+              </ControlButton>
+              <ControlButton
+                onClick={() => onExpandEvidenceChange(!expandEvidence)}
+                className={expandEvidence ? 'is-active' : ''}
+                title={expandLabel}
+                aria-label={t.canvas.expandEvidence}
+                aria-pressed={expandEvidence}
+              >
+                <Layers />
+              </ControlButton>
+              <ControlButton
+                onClick={() => setShowMiniMap((on) => !on)}
+                className={showMiniMap ? 'is-active' : ''}
+                title={showMiniMap ? t.canvas.hideMiniMap : t.canvas.showMiniMap}
+                aria-label={showMiniMap ? t.canvas.hideMiniMap : t.canvas.showMiniMap}
+                aria-pressed={showMiniMap}
+              >
+                <MapIcon />
+              </ControlButton>
+              <ControlButton
+                onClick={() => setHelpOpen((on) => !on)}
+                className={`${HELP_TOGGLE_CLASS} ${helpOpen ? 'is-active' : ''}`}
+                title={t.canvas.help}
+                aria-label={t.canvas.help}
+                aria-expanded={helpOpen}
+                aria-controls={helpOpen ? helpId : undefined}
+                aria-haspopup="dialog"
+              >
+                <CircleHelp />
+              </ControlButton>
+            </>
           )}
-          {/* Layout direction sits with zoom and fit: all of them change how the graph is viewed. */}
-          <ControlButton
-            onClick={() => onDirectionChange(direction === 'RIGHT' ? 'DOWN' : 'RIGHT')}
-            className="dir-toggle"
-            title={t.canvas.directionTitle(t.canvas.direction[direction])}
-            aria-label={t.canvas.directionTitle(t.canvas.direction[direction])}
-          >
-            {direction === 'RIGHT' ? <ArrowRight /> : <ArrowDown />}
-            <span className="dir-toggle-label">{direction === 'RIGHT' ? 'LR' : 'TB'}</span>
-          </ControlButton>
-          <ControlButton
-            onClick={() => onExpandEvidenceChange(!expandEvidence)}
-            className={expandEvidence ? 'is-active' : ''}
-            title={expandLabel}
-            aria-label={t.canvas.expandEvidence}
-            aria-pressed={expandEvidence}
-          >
-            <Layers />
-          </ControlButton>
-          <ControlButton
-            onClick={() => setShowMiniMap((on) => !on)}
-            className={showMiniMap ? 'is-active' : ''}
-            title={showMiniMap ? t.canvas.hideMiniMap : t.canvas.showMiniMap}
-            aria-label={showMiniMap ? t.canvas.hideMiniMap : t.canvas.showMiniMap}
-            aria-pressed={showMiniMap}
-          >
-            <MapIcon />
-          </ControlButton>
-          <ControlButton
-            onClick={() => setHelpOpen((on) => !on)}
-            className={`${HELP_TOGGLE_CLASS} ${helpOpen ? 'is-active' : ''}`}
-            title={t.canvas.help}
-            aria-label={t.canvas.help}
-            aria-expanded={helpOpen}
-            aria-controls={helpOpen ? helpId : undefined}
-            aria-haspopup="dialog"
-          >
-            <CircleHelp />
-          </ControlButton>
         </Controls>
         {showMiniMap && (
           <MiniMap
@@ -777,4 +835,98 @@ export function SlowModeControlButton({
       <Turtle />
     </ControlButton>
   );
+}
+
+interface CanvasMoreItem {
+  key: string;
+  /** Items of one group sit together; a rule separates the groups. */
+  group: number;
+  Icon: LucideIcon;
+  label: string;
+  /** On/off state; leave out for a plain action. */
+  checked?: boolean;
+  /** One of a set where exactly one is checked. */
+  radio?: boolean;
+  className?: string;
+  onSelect: () => void;
+}
+
+/** Touch-mode overflow for the canvas controls: the view toggles that a single finger rarely needs. */
+function CanvasMoreMenu({ items }: { items: readonly CanvasMoreItem[] }) {
+  const { t } = useI18n();
+  const menuRef = useRef<HTMLDivElement>(null);
+  const menuId = useId();
+  // Light dismiss closes the menu before the click lands, so the press itself remembers whether it was open.
+  const wasOpen = useRef(false);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const menu = menuRef.current;
+    if (!menu) return;
+    const sync = () => setOpen(menu.matches(':popover-open'));
+    menu.addEventListener('toggle', sync);
+    return () => menu.removeEventListener('toggle', sync);
+  }, []);
+  // A view left on (a held-back stream above all) should not hide behind a closed menu.
+  const anyOn = items.some((item) => item.checked && !item.radio);
+  return (
+    <>
+      <ControlButton
+        className={`canvas-more-btn ${anyOn ? 'has-on' : ''}`}
+        title={t.canvas.moreControls}
+        aria-label={t.canvas.moreControls}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={menuId}
+        onPointerDown={() => {
+          wasOpen.current = menuRef.current?.matches(':popover-open') ?? false;
+        }}
+        onClick={(e) => {
+          const menu = menuRef.current;
+          if (!menu || wasOpen.current) {
+            wasOpen.current = false;
+            return;
+          }
+          const r = e.currentTarget.getBoundingClientRect();
+          openMenuAt(menu, r.right + 6, r.bottom);
+        }}
+      >
+        <Ellipsis />
+      </ControlButton>
+      <div ref={menuRef} id={menuId} className="ws-inv-menu canvas-more-menu" role="menu" aria-label={t.canvas.moreControls} popover="auto">
+        {items.map(({ key, group, Icon, label, checked, radio, className, onSelect }, i) => (
+          <Fragment key={key}>
+            {i > 0 && items[i - 1]!.group !== group && <hr className="ws-inv-menu-sep" />}
+            <button
+              type="button"
+              role={checked === undefined ? 'menuitem' : radio ? 'menuitemradio' : 'menuitemcheckbox'}
+              aria-checked={checked}
+              className={`ws-inv-menu-item ${className ?? ''}`}
+              onClick={() => {
+                // On/off items stay open so several can be flipped in a row and the check is seen to change.
+                if (checked === undefined || radio) menuRef.current?.hidePopover();
+                onSelect();
+              }}
+            >
+              <Icon className="icon-xs" aria-hidden />
+              <span className="ws-inv-menu-text">{label}</span>
+              {checked && <Check className="icon-xs canvas-more-check" aria-hidden />}
+            </button>
+          </Fragment>
+        ))}
+      </div>
+    </>
+  );
+}
+
+/** Cards nothing flows into: where a reader starts. */
+function rootIds(layout: LayoutSnapshot): string[] {
+  const downstream = new Set([...layout.edges.map((e) => flowEndpoints(e).to), ...layout.layoutLinks.map((l) => l.to)]);
+  return layout.nodes.map((n) => n.id).filter((id) => !downstream.has(id));
+}
+
+/** Room above the fitted graph: the floating FilterBar wraps to two rows on a phone, taller than `FIT_INSETS.top` assumes. */
+function filterBarInset(wrap: HTMLElement): number {
+  const bar = wrap.parentElement?.querySelector('.filter-bar');
+  if (!bar) return FIT_INSETS.top;
+  return Math.max(FIT_INSETS.top, bar.getBoundingClientRect().bottom - wrap.getBoundingClientRect().top + 16);
 }

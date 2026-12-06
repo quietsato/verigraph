@@ -27,6 +27,11 @@ export interface FitViewportOptions {
   maxZoom?: number;
   /** Zoom cap for `'width'` and `'height'`, slightly higher so a narrow TB graph reads at full size. */
   maxAxisZoom?: number;
+  /**
+   * Cards to keep in view when the graph overflows: an overflowing axis centers on them, as far as the
+   * graph's own edges allow. Without it, an overflowing axis pins to its start.
+   */
+  anchor?: FitBounds | null;
 }
 
 export interface FitViewport {
@@ -109,9 +114,16 @@ export function computeFitViewport(
   const centerY = insets.top + (availH - scaledH) / 2 - bounds.minY * zoom;
   const startX = insets.left - bounds.minX * zoom;
   const startY = insets.top - bounds.minY * zoom;
+  const endX = insets.left + availW - bounds.maxX * zoom;
+  const endY = insets.top + availH - bounds.maxY * zoom;
+  const anchor = options.anchor;
+  // An anchor wider than the room starts at its own start rather than losing both ends.
+  const anchorX = anchor ? insets.left + Math.max(0, availW - (anchor.maxX - anchor.minX) * zoom) / 2 - anchor.minX * zoom : startX;
+  const anchorY = anchor ? insets.top + Math.max(0, availH - (anchor.maxY - anchor.minY) * zoom) / 2 - anchor.minY * zoom : startY;
 
-  // Only the axis that was not fitted may overflow; that axis pins to its start instead of centering.
-  const x = mode === 'height' && scaledW > availW ? startX : centerX;
-  const y = mode === 'width' && scaledH > availH ? startY : centerY;
+  // An axis that overflows (the one not fitted, or any axis held up by `minZoom`) shows its start, or the
+  // anchor, instead of centering; the graph's edges never pull in past the insets.
+  const x = scaledW > availW ? clamp(anchorX, endX, startX) : centerX;
+  const y = scaledH > availH ? clamp(anchorY, endY, startY) : centerY;
   return { x, y, zoom };
 }

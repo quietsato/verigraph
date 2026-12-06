@@ -377,6 +377,10 @@ export interface Messages {
     direction: Record<'RIGHT' | 'DOWN', string>;
     directionTitle: (current: string) => string;
     expandEvidence: string;
+    /** Touch-mode menu that holds the view toggles beyond zoom and fit. */
+    moreControls: string;
+    /** Item labels in that menu, shorter than the toolbar's tooltips. */
+    moreMenu: { follow: string; slow: string; direction: Record<'RIGHT' | 'DOWN', string>; expandEvidence: string };
     attachEvidence: string;
     help: string;
     kinds: string;
@@ -1081,6 +1085,13 @@ const en: Messages = {
     direction: { RIGHT: 'Left → right (LR)', DOWN: 'Top → bottom (TB)' },
     directionTitle: (current) => `Layout: ${current} · click to switch`,
     expandEvidence: 'Expand evidence nodes',
+    moreControls: 'More view options',
+    moreMenu: {
+      follow: 'Auto-follow the latest update',
+      slow: 'Show updates one at a time',
+      direction: { RIGHT: 'Arrange left to right', DOWN: 'Arrange top to bottom' },
+      expandEvidence: 'Show evidence as nodes',
+    },
     attachEvidence: 'Attach evidence to hypotheses',
     help: 'Help & legend',
     kinds: 'Node kinds',
@@ -1781,6 +1792,13 @@ const ja: Messages = {
     direction: { RIGHT: '左 → 右 (LR)', DOWN: '上 → 下 (TB)' },
     directionTitle: (current) => `レイアウト方向: ${current} · クリックで切り替え`,
     expandEvidence: '証拠をノード展開',
+    moreControls: 'その他の表示オプション',
+    moreMenu: {
+      follow: '最新の更新を自動追従',
+      slow: '更新を 1 件ずつ反映',
+      direction: { RIGHT: '左から右に配置', DOWN: '上から下に配置' },
+      expandEvidence: '証拠をノードとして表示',
+    },
     attachEvidence: '証拠を仮説カードにまとめる',
     help: 'ヘルプ・凡例',
     kinds: 'ノードの種類',
