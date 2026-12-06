@@ -278,7 +278,7 @@ export function InspectorPanel({
     ...(agentScreen ? (['screen'] as const) : []),
     ...(stream ? (['events'] as const) : []),
     // The memo tab is where the user writes memos; read-only views show it only when there is something to read.
-    ...(onAddMemo || pendingMemos.length > 0 || archivedMemos.length > 0 ? (['memos'] as const) : []),
+    ...(onAddMemo || pendingMemos.length > 0 || archivedMemos.length > 0 || pastRequests(requests).length > 0 ? (['memos'] as const) : []),
     ...(presets ? (['presets'] as const) : []),
   ];
   // Kept here, above the tab, so a half-written preset survives switching tabs and collapsing the panel.
@@ -488,6 +488,7 @@ export function InspectorPanel({
             {...(onWithdrawMemo ? { onWithdraw: onWithdrawMemo } : {})}
           />
           <MemoArchive memos={archivedMemos} formatTime={formatTime} />
+          <PastRequestList records={pastRequests(requests)} visibleIds={visibleIds} />
         </div>
       ) : activeTab === 'events' && stream ? (
         <div className="panel-body panel-body-events" role="tabpanel" id={panelId('events')} aria-labelledby={tabId('events')}>
@@ -524,7 +525,6 @@ export function InspectorPanel({
                 {...(onRespondHuman ? { onRespond: onRespondHuman } : {})}
               />
               <AwaitingHumanList nodes={listAnsweredNodes(graph)} memos={pendingMemos} visibleIds={visibleIds} selectedId={selectedId} answered />
-              <PastRequestList records={pastRequests(requests)} visibleIds={visibleIds} />
               <NeedsReview nodes={listStaleNodes(graph)} visibleIds={visibleIds} selectedId={selectedId} />
               <KeyTakeaways kind="conclusion" nodes={listConclusions(graph)} visibleIds={visibleIds} selectedId={selectedId} />
               <KeyTakeaways kind="next_action" nodes={listNextActions(graph)} visibleIds={visibleIds} selectedId={selectedId} />
