@@ -422,7 +422,8 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
       const runtime = resolveTarget({ projectId: projectId as string, investigationId: investigationId as string });
       const actor = resolveActor(scope, resumeFromMeta(meta, claudeToolUses));
       const result = runOperation(contextFor(runtime, actor), name as GraphOperationName, input);
-      if (name === 'verigraph_get_graph') Object.assign(result, presetsDelta(sessionKey(scope), runtime.meta.projectId, false));
+      // The title often states the goal when no objective node does, so the outline carries it.
+      if (name === 'verigraph_get_graph') Object.assign(result, { title: runtime.meta.title }, presetsDelta(sessionKey(scope), runtime.meta.projectId, false));
       return toolResult(result);
     } catch (error) {
       if (error instanceof AssetError) return toolResult({ error: { code: error.code, message: error.message } }, true);

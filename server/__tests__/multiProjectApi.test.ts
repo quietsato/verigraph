@@ -354,6 +354,8 @@ describe('multi-session collaboration over MCP', () => {
     const e1 = (await b.call('verigraph_add_evidence', { ...inc9, title: 'PSP p99 = 30s', evaluations: [{ targetId: 'H1', relation: 'supports' }] })).structuredContent.node;
     expect(e1).toMatchObject({ id: 'E1', createdBy: { sessionId: b.sessionId, label: 'agent-b' } });
 
+    // The title is in the outline too, since it is often the only place the goal is written.
+    expect((await b.call('verigraph_get_graph', inc9)).structuredContent).toMatchObject({ title: 'Checkout 5xx', view: 'outline' });
     const graph = (await b.call('verigraph_get_graph', { ...inc9, view: 'full' })).structuredContent.graph as HypothesisGraph;
     expect(graph.nodes.S1!.createdBy?.sessionId).toBe(a.sessionId);
     expect(graph.nodes.E1!.createdBy?.sessionId).toBe(b.sessionId);

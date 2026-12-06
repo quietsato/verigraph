@@ -475,7 +475,7 @@ export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_get_graph',
     description:
-      'Get DAG outline by default ({ view, version, seq, nodes, edges } + staleNodes, awaitingHumanNodes, awaitingAgentNodes, memos) or full graph (view: "full"). Call first for ids; use verigraph_get_nodes for details or before updating.',
+      'Get the investigation title and its DAG outline by default ({ title, view, version, seq, nodes, edges } + staleNodes, awaitingHumanNodes, awaitingAgentNodes, memos) or full graph (view: "full"). Call first for ids; use verigraph_get_nodes for details or before updating.',
     inputSchema: objectSchema({
       view: z.enum(GRAPH_VIEWS).describe('"outline" (default: ids, titles, status, clues, edges) or "full".'),
     }),
