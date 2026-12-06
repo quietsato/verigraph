@@ -575,29 +575,18 @@ a.ref-card:focus-visible .ref-card-external {
 
 .cited-link-nodes {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 3px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
   padding: 5px 9px 6px;
   border-top: 1px solid var(--line);
   background: var(--bg-recessed);
 }
 
-/* Same one-line chip as the related nodes in the node details; the hover preview shows the full title. */
-.cited-link-nodes .node-ref-tag.has-title {
-  display: inline-flex;
-  align-items: baseline;
-  max-width: 100%;
-  min-width: 0;
+/* IDs only, so many links stay compact; the hover preview shows each node's title. */
+.cited-link-nodes .node-ref-tag.variant-inline {
   margin: 0;
-  padding: 1px 6px;
-  font-size: 0.78125rem;
-  line-height: 1.5;
-}
-
-.cited-link-nodes .node-ref-tag.has-title .node-ref-title {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  padding: 1px 5px;
+  font-size: 0.71875rem;
+  line-height: 1.4;
 }
