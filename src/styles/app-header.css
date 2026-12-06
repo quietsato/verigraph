@@ -170,7 +170,7 @@
   }
 }
 
-/* A phone also drops the project and the connection text, so the investigation title stays readable. */
+/* A phone also drops the project, so the investigation title stays readable. */
 @media (max-width: 600px) {
   .app-header {
     gap: 6px;
@@ -180,14 +180,5 @@
   .ws-project-name,
   .ws-slash {
     display: none;
-  }
-  /* Visually hidden, so screen readers still hear the role="status" text. */
-  .conn-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
   }
 }
