@@ -632,6 +632,18 @@ describe('scripts with multiple projects', () => {
     expect(requested.code).toBe(0);
     expect(JSON.parse(requested.stdout)).toMatchObject({ nodeId: 'H1', kind: 'requested' });
 
+    // An answer waits while another request is still open; a memo does not.
+    await runScript('verigraph-cli.mjs', [...agent, 'add-hypothesis', '--id', 'H2', '--title', 'Queue'], env);
+    await runScript('verigraph-cli.mjs', [...agent, 'request-human', '--id', 'H2', '--ask', 'Drain?'], env);
+    const later = requested.stdout && JSON.parse(requested.stdout).at;
+    expect((await human('/nodes/H1/respond-human', { outcome: 'respond', text: 'no' })).status).toBe(200);
+    const held = await runScript('verigraph-cli.mjs', ['wait-turn', '--watch', 'payments/inc-7', '--since', later, '--timeout', '1s'], env);
+    expect(held.code).toBe(124);
+    expect((await human('/memos', { text: 'Also check retries' })).status).toBe(201);
+    const memo = await runScript('verigraph-cli.mjs', ['wait-turn', '--watch', 'payments/inc-7', '--since', later, '--timeout', '10s'], env);
+    expect(memo.code).toBe(0);
+    expect(JSON.parse(memo.stdout)).toMatchObject({ kind: 'memo', memoId: expect.any(String) });
+
     const missing = await runScript('verigraph-cli.mjs', ['wait-turn', '--watch', 'payments/nope', '--timeout', '10s'], env);
     expect(missing.code).toBe(1);
     expect(missing.stderr).toContain('payments/nope');
