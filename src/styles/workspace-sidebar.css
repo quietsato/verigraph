@@ -308,6 +308,7 @@ body.is-resizing-panel .ws-sidebar {
   display: flex;
   align-items: center;
   min-width: 0;
+  padding-right: 2px;
   border-radius: var(--radius);
   transition: background 120ms;
 }
@@ -338,19 +339,18 @@ body.is-resizing-panel .ws-sidebar {
   color: var(--text-2);
 }
 
-/* Room for the herdr agent state, which will sit between the title and the ⋯ button. */
-.ws-tree-inv-more {
+/* Like the project row's buttons, the hidden ⋯ takes no room, so the times on investigation rows line up with the project row's right end. */
+.ws-tree-inv .ws-tree-inv-more {
+  display: none;
   width: 22px;
   height: 22px;
   margin-right: 3px;
-  opacity: 0;
-  transition: opacity 120ms;
 }
 
 .ws-tree-inv:hover .ws-tree-inv-more,
 .ws-tree-inv:focus-within .ws-tree-inv-more,
-.ws-tree-inv-more[aria-expanded='true'] {
-  opacity: 1;
+.ws-tree-inv .ws-tree-inv-more[aria-expanded='true'] {
+  display: grid;
 }
 
 .ws-inv-menu {
