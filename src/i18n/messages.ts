@@ -540,6 +540,13 @@ export interface Messages {
     extractSummary: (when: string, read: number, suggested: number) => string;
     extractError: (when: string, message: string) => string;
     extractFailed: string;
+    extractPromptOpen: string;
+    extractPromptOpenSet: string;
+    extractPromptTitle: string;
+    extractPromptPlaceholder: string;
+    extractPromptHelper: string;
+    extractPromptSave: string;
+    extractPromptFailed: string;
   };
   memo: {
     sectionTitle: string;
@@ -1166,6 +1173,13 @@ const en: Messages = {
     extractSummary: (when, read, suggested) => `Checked ${when} · ${read} read · ${suggested} suggested`,
     extractError: (when, message) => `Check failed (${when}): ${message}`,
     extractFailed: 'Failed to find suggestions. Please try again.',
+    extractPromptOpen: 'Instructions for finding suggestions',
+    extractPromptOpenSet: 'Instructions for finding suggestions (configured)',
+    extractPromptTitle: 'Instructions for finding suggestions',
+    extractPromptPlaceholder: 'e.g., Focus on my preferences for reviews and testing.',
+    extractPromptHelper: 'Saved for this project and appended to the built-in instructions sent to Claude. Leave empty to use only the built-in instructions.',
+    extractPromptSave: 'Save',
+    extractPromptFailed: 'Failed to save instructions. Please try again.',
   },
   memo: {
     sectionTitle: 'Memos',
@@ -1769,6 +1783,13 @@ const ja: Messages = {
     extractSummary: (when, read, suggested) => `${read} 件を読み、${suggested} 件を提案 (${when})`,
     extractError: (when, message) => `前回失敗 (${when}): ${message}`,
     extractFailed: '候補を探せませんでした。もう一度お試しください。',
+    extractPromptOpen: '候補を探すときの指示',
+    extractPromptOpenSet: '候補を探すときの指示（設定済み）',
+    extractPromptTitle: '候補を探すときの指示',
+    extractPromptPlaceholder: '例: レビューやテストの進め方の好みを中心に探してください。',
+    extractPromptHelper: 'このプロジェクト用に保存され、組み込みの指示の後ろに追加して Claude に渡します。空にすると組み込みの指示だけで探します。',
+    extractPromptSave: '保存',
+    extractPromptFailed: '指示を保存できませんでした。もう一度お試しください。',
   },
   memo: {
     sectionTitle: 'メモ',

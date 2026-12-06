@@ -48,6 +48,8 @@ describe('collectHumanInput', () => {
     ]);
     expect(collectHumanInput('inv', events, '2026-12-01T00:00:00Z').map((i) => i.kind)).toEqual(['answer']);
     expect(buildPrompt('Verigraph', all, ['Known one'])).toContain('- Known one');
+    expect(buildPrompt('Verigraph', all, [])).not.toContain('The user also asks');
+    expect(buildPrompt('Verigraph', all, [], 'Only review habits')).toContain('The user also asks:\nOnly review habits');
   });
 });
 
@@ -139,6 +141,18 @@ describe('POST /api/preset-suggestions/extract', () => {
       const listed = (await (await fetch(`${http.baseUrl}/api/presets`)).json()) as { suggestions: { text: string }[]; extractions: Record<string, unknown> };
       expect(listed.suggestions.map((s) => s.text)).toEqual(['Ask before PRs']);
       expect(listed.extractions.demo).toMatchObject({ read: 1, suggested: 1, until: '2026-12-05T00:00:00Z' });
+
+      // The project's extra instructions reach the prompt; blank text clears them.
+      const put = (body: unknown) =>
+        fetch(`${http.baseUrl}/api/preset-suggestions/prompt`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      expect(await (await put({ projectId: 'demo', text: '  Only review habits  ' })).json()).toEqual({ prompt: 'Only review habits' });
+      expect((await put({ projectId: 'nope', text: 'x' })).status).toBe(404);
+      eventLog.append('demo', 'inc-4127', answered('2026-12-05T01:00:00Z', 'Again'));
+      await post({ projectId: 'demo' });
+      expect(run.mock.calls[1]![0]).toContain('The user also asks:\nOnly review habits');
+      expect(((await (await fetch(`${http.baseUrl}/api/presets`)).json()) as { extractPrompts: unknown }).extractPrompts).toEqual({ demo: 'Only review habits' });
+      expect(await (await put({ projectId: 'demo', text: ' ' })).json()).toEqual({ prompt: null });
+      expect(((await (await fetch(`${http.baseUrl}/api/presets`)).json()) as { extractPrompts: unknown }).extractPrompts).toEqual({});
     } finally {
       await server.dispose();
       await http.close();

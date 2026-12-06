@@ -810,6 +810,38 @@
   color: var(--sig-rose-text);
 }
 
+.presets-extract-actions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Icon only, the same height and frame as "find suggestions" beside it. */
+.presets-extract-gear {
+  position: relative;
+  padding: 0 7px;
+}
+
+/* Extra instructions are set: violet, plus a dot so the state does not rest on color alone. */
+.presets-extract-gear.is-set svg {
+  color: var(--sig-violet-text);
+}
+
+.presets-extract-dot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 5px;
+  height: 5px;
+  background: var(--sig-violet);
+  border-radius: 50%;
+}
+
+.presets-extract-prompt {
+  margin-bottom: 8px;
+}
+
 .presets-extract-btn {
   display: inline-flex;
   flex: none;

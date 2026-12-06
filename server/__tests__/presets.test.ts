@@ -113,10 +113,12 @@ describe('presets', () => {
     first.createPreset({ text: 'One' });
     first.createPreset({ text: 'Two' });
     first.deletePreset('P2');
+    first.setExtractPrompt('demo', 'Only review habits');
     await first.dispose();
 
     const second = new WorkspaceRegistry({ persistence });
     expect(second.listPresets().map((p) => p.text)).toEqual(['One']);
+    expect(second.getExtractPrompt('demo')).toBe('Only review habits');
     expect(second.createPreset({ text: 'Three' }).id).toBe('P3');
     await second.dispose();
   });

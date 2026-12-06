@@ -17,7 +17,7 @@ export async function requestJson<T>(path: string, init?: RequestInit): Promise<
   return (await res.json()) as T;
 }
 
-export function sendJson<T>(method: 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> {
+export function sendJson<T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> {
   return requestJson<T>(path, {
     method,
     // Every write from the UI is the user's own; the server attributes it to the human.

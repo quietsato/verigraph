@@ -106,7 +106,7 @@ export const PROPOSALS_SCHEMA = {
 const SYSTEM_PROMPT =
   'You find standing preferences in what a user wrote to coding agents. Reply only through the structured output.';
 
-export function buildPrompt(projectName: string, inputs: readonly HumanInput[], known: readonly string[]): string {
+export function buildPrompt(projectName: string, inputs: readonly HumanInput[], known: readonly string[], extra?: string): string {
   return [
     `Below is everything the user wrote to agents in the project "${projectName}" since the last check, as JSON lines.`,
     'Find standing preferences: how the user wants agents to write, review, test, report, ask or work, that should hold in later tasks too.',
@@ -114,6 +114,8 @@ export function buildPrompt(projectName: string, inputs: readonly HumanInput[], 
     'Skip anything the "Already known" list covers, even in other words. Return an empty list when nothing qualifies; a few good ones beat many weak ones.',
     'For each: text is the preset itself, an instruction to agents in the language the user wrote in; when is the situation it applies to, omitted if always;',
     'rationale quotes or paraphrases what the user wrote; investigationId and nodeIds say where.',
+    // The user's own instructions come after the built-in ones and narrow or redirect them; the output shape stays fixed.
+    ...(extra ? ['', 'The user also asks:', extra] : []),
     '',
     'Already known:',
     ...(known.length > 0 ? known.map((text) => `- ${text}`) : ['(none)']),
@@ -222,7 +224,7 @@ export function createPresetExtractor({
       if (unavailable) throw new ClaudeUnavailableError('claude is not installed');
 
       const known = [...registry.listPresets().map((p) => p.text), ...registry.listSuggestionTexts()];
-      const output = (await run(buildPrompt(project.name, inputs, known))) as { suggestions?: ProposedPreset[] };
+      const output = (await run(buildPrompt(project.name, inputs, known, registry.getExtractPrompt(projectId)))) as { suggestions?: ProposedPreset[] };
       let suggested = 0;
       for (const proposal of output.suggestions ?? []) {
         // A proposal naming an investigation it was not shown is attributed to the newest input.
