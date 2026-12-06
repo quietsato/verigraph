@@ -13,6 +13,10 @@ import {
   type PresetSuggestion,
   type PresetExtraction,
   type PresetSuggestionInput,
+  type PresetReview,
+  type PresetReviewProposal,
+  PRESET_REVIEW_KINDS,
+  sameReview,
 } from '../src/domain/presets.ts';
 import { formatWaitTarget, type Timestamp, type WaitTarget } from '../src/domain/types.ts';
 import { waitTargetState } from '../src/domain/waits.ts';
@@ -161,6 +165,8 @@ function readProjects(value: unknown): string[] {
   return [...new Set(value as string[])];
 }
 
+const copyReview = (r: PresetReview): PresetReview => ({ ...r, presetIds: [...r.presetIds] });
+
 const copySuggestion = (s: PresetSuggestion): PresetSuggestion => ({
   ...s,
   projects: [...s.projects],
@@ -224,6 +230,8 @@ export class WorkspaceRegistry {
   #lastPresetNumber = 0;
   #suggestions: PresetSuggestion[] = [];
   #lastSuggestionNumber = 0;
+  #reviews: PresetReview[] = [];
+  #lastReviewNumber = 0;
   #presetsRevision = 0;
   /** Per project: the last preset extraction and how far it read. */
   #extractions = new Map<string, PresetExtraction>();
@@ -248,6 +256,8 @@ export class WorkspaceRegistry {
       this.#lastPresetNumber = saved.presets.lastNumber;
       this.#suggestions = (saved.presets.suggestions ?? []).map(copySuggestion);
       this.#lastSuggestionNumber = saved.presets.lastSuggestionNumber ?? 0;
+      this.#reviews = (saved.presets.reviews ?? []).map(copyReview);
+      this.#lastReviewNumber = saved.presets.lastReviewNumber ?? 0;
       for (const [projectId, extraction] of Object.entries(saved.presets.extractions ?? {})) this.#extractions.set(projectId, { ...extraction });
       for (const [projectId, prompt] of Object.entries(saved.presets.extractPrompts ?? {})) this.#extractPrompts.set(projectId, prompt);
     }
@@ -873,6 +883,92 @@ export class WorkspaceRegistry {
     return trimmed || undefined;
   }
 
+  /** Review proposals still waiting for the user, oldest first. */
+  listReviews(): PresetReview[] {
+    return this.#reviews.filter((r) => r.status === 'pending').map(copyReview);
+  }
+
+  /** The project's rejected proposals, so a review can avoid them. */
+  listRejectedReviews(projectId: string): PresetReview[] {
+    return this.#reviews.filter((r) => r.status === 'rejected' && r.projectId === projectId).map(copyReview);
+  }
+
+  /**
+   * Replaces the project's pending review proposals with a new run's. A
+   * proposal naming a preset that does not exist, or one the user rejected
+   * before, is dropped. Returns how many were kept.
+   */
+  replaceReviews(projectId: string, proposals: readonly PresetReviewProposal[]): number {
+    const now = this.#now();
+    const kept: PresetReview[] = [];
+    for (const proposal of proposals) {
+      const presetIds = [...new Set(proposal.presetIds)];
+      const rewrites = proposal.kind !== 'disable';
+      if (!PRESET_REVIEW_KINDS.includes(proposal.kind) || presetIds.length === 0) continue;
+      if (proposal.kind === 'merge' && presetIds.length < 2) continue;
+      if (rewrites && !proposal.text?.trim()) continue;
+      if (!presetIds.every((id) => this.#presets.some((p) => p.id === id))) continue;
+      const candidate = { kind: proposal.kind, presetIds };
+      if (this.#reviews.some((r) => r.projectId === projectId && r.status === 'rejected' && sameReview(r, candidate))) continue;
+      if (kept.some((r) => sameReview(r, candidate))) continue;
+      this.#lastReviewNumber += 1;
+      kept.push({
+        id: `R${this.#lastReviewNumber}`,
+        projectId,
+        kind: proposal.kind,
+        presetIds,
+        text: rewrites ? proposal.text!.trim() : '',
+        when: rewrites ? (proposal.when ?? '').trim() : '',
+        rationale: (proposal.rationale ?? '').trim(),
+        status: 'pending',
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+    this.#reviews = [...this.#reviews.filter((r) => r.status !== 'pending' || r.projectId !== projectId), ...kept];
+    this.#presetsChanged();
+    return kept.length;
+  }
+
+  /**
+   * Applies a pending review proposal to the presets. Other pending proposals
+   * that touch the same presets are dropped, since they were made against
+   * the old wording. Returns the presets it created or changed.
+   */
+  adoptReview(reviewId: string): Preset[] {
+    const review = this.#reviews[this.#pendingReviewIndex(reviewId)]!;
+    const targets = review.presetIds.map((id) => this.#presets.find((p) => p.id === id));
+    if (targets.some((p) => p === undefined)) {
+      throw new WorkspaceError('CONFLICT', `A preset in ${reviewId} no longer exists; run the review again`);
+    }
+    const changed: Preset[] = [];
+    if (review.kind === 'merge') {
+      // The merged preset reaches every project any of its sources reached.
+      const projects = targets.some((p) => p!.projects.length === 0) ? [] : [...new Set(targets.flatMap((p) => p!.projects))];
+      changed.push(this.createPreset({ text: review.text, when: review.when, projects }));
+      for (const id of review.presetIds) changed.push(this.updatePreset(id, { enabled: false }));
+    } else if (review.kind === 'disable') {
+      for (const id of review.presetIds) changed.push(this.updatePreset(id, { enabled: false }));
+    } else {
+      changed.push(this.updatePreset(review.presetIds[0]!, { text: review.text, when: review.when }));
+    }
+    this.#reviews = this.#reviews.filter((r) => r.status !== 'pending' || !r.presetIds.some((id) => review.presetIds.includes(id)));
+    this.#presetsChanged();
+    return changed;
+  }
+
+  rejectReview(reviewId: string): void {
+    const index = this.#pendingReviewIndex(reviewId);
+    this.#reviews[index] = { ...this.#reviews[index]!, status: 'rejected', updatedAt: this.#now() };
+    this.#presetsChanged();
+  }
+
+  #pendingReviewIndex(reviewId: string): number {
+    const index = this.#reviews.findIndex((r) => r.id === reviewId && r.status === 'pending');
+    if (index < 0) throw new WorkspaceError('NOT_FOUND', `Review proposal ${reviewId} is not waiting for the user`);
+    return index;
+  }
+
   #pendingSuggestionIndex(suggestionId: string): number {
     const index = this.#suggestions.findIndex((s) => s.id === suggestionId && s.status === 'pending');
     if (index < 0) throw new WorkspaceError('NOT_FOUND', `Suggestion ${suggestionId} is not waiting for the user`);
@@ -927,6 +1023,8 @@ export class WorkspaceRegistry {
         lastNumber: this.#lastPresetNumber,
         suggestions: this.#suggestions.map(copySuggestion),
         lastSuggestionNumber: this.#lastSuggestionNumber,
+        reviews: this.#reviews.map(copyReview),
+        lastReviewNumber: this.#lastReviewNumber,
         extractions: this.listExtractions(),
         extractPrompts: this.listExtractPrompts(),
       },

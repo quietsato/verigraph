@@ -84,6 +84,14 @@ export const PRESETS_API_PATH = '/api/presets';
  */
 export const PRESET_SUGGESTIONS_API_PATH = '/api/preset-suggestions';
 
+/**
+ * `POST /api/preset-reviews/run` with `{ projectId }` has claude review the
+ * presets that reach the project and resolves with the run; `POST
+ * /api/preset-reviews/<id>/adopt` applies a proposal and `.../reject` sets it
+ * aside. Pending proposals come with `GET /api/presets`. Human only.
+ */
+export const PRESET_REVIEWS_API_PATH = '/api/preset-reviews';
+
 // ── Image assets ─────────────────────────────────────────────────────────
 
 /** `POST` uploads an image; `GET /api/assets/<filename>` serves it. */

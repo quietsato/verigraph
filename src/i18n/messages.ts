@@ -1,6 +1,7 @@
 import type { InvestigationPhase } from '../agent/scenarioRunner.ts';
 import type { EdgeRelation, HumanResponseOutcome, HypothesisStatus, NextActionStatus, NodeKind, Severity, StaleReason } from '../domain/types.ts';
 import type { RequestTurn } from '../domain/requestHistory.ts';
+import type { PresetReviewKind } from '../domain/presets.ts';
 import type { HerdrAgentStatus, InvestigationDisplayStatus } from '../domain/workspace.ts';
 import type { StreamConnection } from '../sse/useGraphStream.ts';
 import type { LayoutDirection } from '../graph/direction.ts';
@@ -598,6 +599,20 @@ export interface Messages {
     extractPromptHelper: string;
     extractPromptSave: string;
     extractPromptFailed: string;
+    reviewNow: string;
+    reviewing: string;
+    reviewHint: string;
+    reviewNever: string;
+    reviewSummary: (when: string, reviewed: number, proposed: number) => string;
+    reviewError: (when: string, message: string) => string;
+    reviewFailed: string;
+    reviewsGroup: string;
+    reviewsHint: string;
+    reviewKind: Record<PresetReviewKind, string>;
+    /** What adopting does, so the user knows which presets change before adopting. */
+    reviewEffect: (kind: PresetReviewKind, ids: string[]) => string;
+    reviewAfter: string;
+    reviewAdoptFailed: string;
   };
   agentScreen: {
     title: string;
@@ -1287,6 +1302,25 @@ const en: Messages = {
     extractPromptHelper: 'Saved for this project and appended to the built-in instructions sent to Claude. Leave empty to use only the built-in instructions.',
     extractPromptSave: 'Save',
     extractPromptFailed: 'Failed to save instructions. Please try again.',
+    reviewNow: 'Review',
+    reviewing: 'Reviewing…',
+    reviewHint:
+      'Claude reviews the presets that apply to this project and proposes merging, resolving conflicts, narrowing conditions, or disabling them. Presets are not changed until you adopt a proposal.',
+    reviewNever: 'Not reviewed yet',
+    reviewSummary: (when, reviewed, proposed) => `Reviewed ${reviewed}, proposed ${proposed} (${when})`,
+    reviewError: (when, message) => `Last review failed (${when}): ${message}`,
+    reviewFailed: 'Could not review presets. Please try again.',
+    reviewsGroup: 'Preset review proposals',
+    reviewsHint: 'Adopting a proposal rewrites or disables presets. Nothing is deleted.',
+    reviewKind: { merge: 'Merge', conflict: 'Resolve conflict', narrow: 'Narrow condition', disable: 'Disable' },
+    reviewEffect: (kind, ids) =>
+      kind === 'merge'
+        ? `Disables ${ids.join(', ')} and adds the merged preset.`
+        : kind === 'disable'
+          ? `Disables ${ids.join(', ')}.`
+          : `Updates ${ids[0]}'s text and condition.`,
+    reviewAfter: 'After',
+    reviewAdoptFailed: 'Could not adopt this proposal. Presets may have changed. Please review again.',
   },
   agentScreen: {
     title: 'Agent terminal',
@@ -1950,6 +1984,25 @@ const ja: Messages = {
     extractPromptHelper: 'このプロジェクト用に保存され、組み込みの指示の後ろに追加して Claude に渡します。空にすると組み込みの指示だけで探します。',
     extractPromptSave: '保存',
     extractPromptFailed: '指示を保存できませんでした。もう一度お試しください。',
+    reviewNow: '棚卸し',
+    reviewing: '棚卸し中…',
+    reviewHint:
+      'Claude がこのプロジェクトに適用されるプリセットを読み、統合、矛盾の解消、条件の絞り込み、無効化を提案します。採用するまでプリセットは変わりません。',
+    reviewNever: 'まだ棚卸ししていません',
+    reviewSummary: (when, reviewed, proposed) => `${reviewed} 件を見直し、${proposed} 件を提案 (${when})`,
+    reviewError: (when, message) => `前回の棚卸しに失敗 (${when}): ${message}`,
+    reviewFailed: '棚卸しできませんでした。もう一度お試しください。',
+    reviewsGroup: '棚卸しの提案',
+    reviewsHint: '採用すると、プリセットを書き換えるか無効にします。削除はしません。',
+    reviewKind: { merge: 'まとめる', conflict: '矛盾を直す', narrow: '条件を絞る', disable: '無効にする' },
+    reviewEffect: (kind, ids) =>
+      kind === 'merge'
+        ? `${ids.join('、')} を無効にして、まとめたプリセットを追加します。`
+        : kind === 'disable'
+          ? `${ids.join('、')} を無効にします。`
+          : `${ids[0]} の文面と条件を書き換えます。`,
+    reviewAfter: '変更後',
+    reviewAdoptFailed: '採用できませんでした。プリセットが変更された可能性があるため、棚卸しをやり直してください。',
   },
   agentScreen: {
     title: 'エージェントのターミナル',

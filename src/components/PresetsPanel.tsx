@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { AlertCircle, Bot, Check, ChevronRight, Clock, Pencil, Plus, ScrollText, Search, Settings, Sparkles, Trash2, X } from 'lucide-react';
-import type { Preset, PresetExtraction, PresetInput, PresetSuggestion } from '../domain/presets.ts';
+import { AlertCircle, Bot, Check, ChevronRight, Clock, ListChecks, Pencil, Plus, ScrollText, Search, Settings, Sparkles, Trash2, X } from 'lucide-react';
+import type { Preset, PresetExtraction, PresetInput, PresetReview, PresetReviewRun, PresetSuggestion } from '../domain/presets.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { formatRelativeTime } from '../i18n/relativeTime.ts';
 import type { PresetsState } from '../sse/usePresets.ts';
@@ -85,6 +85,8 @@ export function PresetsPanel({
   const [collapsed, setCollapsed] = useState<ReadonlySet<GroupKey>>(new Set());
   const [banner, setBanner] = useState<string | null>(null);
   const [highlight, setHighlight] = useState<string | null>(null);
+  /** Per project: the last review run in this tab, so its result stays in view. */
+  const [reviewRuns, setReviewRuns] = useState<Record<string, PresetReviewRun>>({});
 
   useEffect(() => {
     if (!highlight) return;
@@ -254,6 +256,33 @@ export function PresetsPanel({
     </section>
   );
 
+  const reviews = state.reviews.filter((review) => review.projectId === currentProject?.id);
+  const reviewSection = reviews.length > 0 && (
+    <section className="presets-suggestions presets-reviews" aria-label={p.reviewsGroup}>
+      <h4 className="presets-suggestions-title">
+        <ListChecks className="icon-xs" aria-hidden />
+        <span>{p.reviewsGroup}</span>
+        <span className="presets-group-count">{reviews.length}</span>
+      </h4>
+      <p className="presets-hint">{p.reviewsHint}</p>
+      <ol className="presets-list">
+        {reviews.map((review) => (
+          <ReviewRow
+            key={review.id}
+            review={review}
+            onAdopt={async () => {
+              if (await state.adoptReview(review.id)) setHighlight(review.kind === 'merge' ? null : review.presetIds[0]!);
+              else setBanner(p.reviewAdoptFailed);
+            }}
+            onReject={async () => {
+              if (!(await state.rejectReview(review.id))) setBanner(p.rejectFailed);
+            }}
+          />
+        ))}
+      </ol>
+    </section>
+  );
+
   const enabledCount = presets.filter((preset) => preset.enabled).length;
   const chars = deliveredChars(presets, currentProject?.id);
   const empty = presets.length === 0 && draft === null;
@@ -312,6 +341,17 @@ export function PresetsPanel({
             }}
           />
         )}
+        {state.extractions && currentProject && (
+          <ReviewBar
+            last={reviewRuns[currentProject.id]}
+            onReview={async () => {
+              const run = await state.review(currentProject.id);
+              if (run) setReviewRuns((runs) => ({ ...runs, [currentProject.id]: run }));
+              else setBanner(p.reviewFailed);
+            }}
+          />
+        )}
+        {reviewSection}
         {suggestionSection}
         {empty ? (
           <div className="presets-empty">
@@ -638,6 +678,89 @@ function ExtractBar({
         </form>
       )}
     </>
+  );
+}
+
+/** The result of the last review of the open project in this tab, and a button to review now. */
+function ReviewBar({ last, onReview }: { last: PresetReviewRun | undefined; onReview: () => Promise<void> }) {
+  const { t, locale } = useI18n();
+  const p = t.presets;
+  const [busy, setBusy] = useState(false);
+  const when = last && formatRelativeTime(last.ranAt, locale);
+  const status = !last ? p.reviewNever : last.error ? p.reviewError(when!, last.error) : p.reviewSummary(when!, last.reviewed, last.proposed);
+  return (
+    <div className="presets-extract" title={p.reviewHint}>
+      <span className={`presets-extract-status ${last?.error ? 'is-error' : ''}`}>{status}</span>
+      <button
+        type="button"
+        className="btn presets-extract-btn"
+        disabled={busy}
+        onClick={() => {
+          setBusy(true);
+          void onReview().finally(() => setBusy(false));
+        }}
+      >
+        <ListChecks size={12} aria-hidden />
+        {busy ? p.reviewing : p.reviewNow}
+      </button>
+    </div>
+  );
+}
+
+/** One change a review proposed: what it does to which presets, the new wording and why. */
+function ReviewRow({ review, onAdopt, onReject }: { review: PresetReview; onAdopt: () => Promise<void>; onReject: () => Promise<void> }) {
+  const { t } = useI18n();
+  const p = t.presets;
+  const [busy, setBusy] = useState(false);
+  const run = (action: () => Promise<void>) => {
+    setBusy(true);
+    void action().finally(() => setBusy(false));
+  };
+  return (
+    <li className="preset-row suggestion-row" aria-label={review.id}>
+      <div className="preset-detail">
+        <span className="preset-row-tags">
+          <span className="preset-pill is-current">{p.reviewKind[review.kind]}</span>
+          {review.presetIds.map((id) => (
+            <span key={id} className="preset-pill">
+              {id}
+            </span>
+          ))}
+        </span>
+        <p className="preset-review-effect">{p.reviewEffect(review.kind, review.presetIds)}</p>
+        {review.text && (
+          <div className="preset-when">
+            <span className="preset-when-label">{p.reviewAfter}</span>
+            <span className="preset-when-value">{review.text}</span>
+          </div>
+        )}
+        {review.text && review.when && (
+          <div className="preset-when">
+            <span className="preset-when-label">{p.whenLabel}</span>
+            <span className="preset-when-value">{review.when}</span>
+          </div>
+        )}
+        {review.rationale && (
+          <div className="preset-when">
+            <span className="preset-when-label">{p.rationaleLabel}</span>
+            <span className="preset-when-value">{review.rationale}</span>
+          </div>
+        )}
+      </div>
+      <div className="suggestion-actions">
+        <span className="preset-id">{review.id}</span>
+        <span className="preset-foot-actions">
+          <button type="button" className="btn" disabled={busy} onClick={() => run(onReject)}>
+            <X size={12} aria-hidden />
+            {p.reject}
+          </button>
+          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => run(onAdopt)}>
+            <Check size={12} aria-hidden />
+            {p.adopt}
+          </button>
+        </span>
+      </div>
+    </li>
   );
 }
 

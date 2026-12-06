@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import type { GraphEvent } from '../src/domain/events.ts';
-import type { PresetExtraction } from '../src/domain/presets.ts';
+import { PRESET_REVIEW_KINDS, type Preset, type PresetExtraction, type PresetReview, type PresetReviewProposal, type PresetReviewRun } from '../src/domain/presets.ts';
 import type { GraphNode } from '../src/domain/types.ts';
 import { WorkspaceError, type WorkspaceRegistry } from './workspaceRegistry.ts';
 
@@ -125,22 +125,64 @@ export function buildPrompt(projectName: string, inputs: readonly HumanInput[], 
   ].join('\n');
 }
 
-/** Runs claude with the prompt and returns its structured output. */
-export type RunClaude = (prompt: string) => Promise<unknown>;
+export const REVIEW_SCHEMA = {
+  type: 'object',
+  properties: {
+    reviews: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          kind: { type: 'string', enum: [...PRESET_REVIEW_KINDS] },
+          presetIds: { type: 'array', items: { type: 'string' } },
+          text: { type: 'string' },
+          condition: { type: 'string' },
+          rationale: { type: 'string' },
+        },
+        required: ['kind', 'presetIds', 'rationale'],
+      },
+    },
+  },
+  required: ['reviews'],
+} as const;
+
+// The model sees `when` as `condition`, the name the user sees, so its rationale uses that word.
+export function buildReviewPrompt(projectName: string, presets: readonly Preset[], rejected: readonly PresetReview[]): string {
+  return [
+    `Below are the standing instructions ("presets") that coding agents in the project "${projectName}" receive, as JSON lines.`,
+    'Propose changes that make the list shorter and clearer, each as one of these kinds:',
+    '- merge: two or more presets say the same thing or overlap. presetIds lists them; text and condition are the one preset that replaces them.',
+    '- conflict: presets contradict each other. presetIds lists them, the one to rewrite first; text and condition are its new wording.',
+    '- narrow: a preset applies more broadly than it should because its condition is vague or missing. presetIds is that preset; text and condition are its new wording.',
+    '- disable: a preset is covered by another or says nothing an agent can act on. presetIds lists them; omit text and condition.',
+    'condition says when the preset applies; a preset without one always applies.',
+    'Write text, condition and rationale in the language the presets are written in. rationale says why in one or two sentences.',
+    'Return an empty list when the presets are fine; do not propose rewording for style alone.',
+    ...(rejected.length > 0
+      ? ['', 'The user rejected these before; do not propose them again:', ...rejected.map((r) => JSON.stringify({ kind: r.kind, presetIds: r.presetIds }))]
+      : []),
+    '',
+    'Presets:',
+    ...presets.map((p) => JSON.stringify({ id: p.id, text: p.text, ...(p.when ? { condition: p.when } : {}) })),
+  ].join('\n');
+}
+
+/** Runs claude with the prompt and returns its structured output in the shape of `schema`. */
+export type RunClaude = (prompt: string, schema?: object) => Promise<unknown>;
 
 const CLAUDE_TIMEOUT_MS = 5 * 60 * 1000;
 
 /** Thrown when the claude CLI is not installed. */
 export class ClaudeUnavailableError extends Error {}
 
-export const runClaude: RunClaude = (prompt) =>
+export const runClaude: RunClaude = (prompt, schema = PROPOSALS_SCHEMA) =>
   new Promise((resolve, reject) => {
     const child = execFile(
       'claude',
       [
         '-p',
         '--output-format=json',
-        `--json-schema=${JSON.stringify(PROPOSALS_SCHEMA)}`,
+        `--json-schema=${JSON.stringify(schema)}`,
         '--tools=',
         // No user or project settings: their hooks would add thousands of tokens to every run.
         '--setting-sources=',
@@ -171,6 +213,8 @@ export type ExtractionRun = Omit<PresetExtraction, 'until'>;
 export interface PresetExtractor {
   /** Reads what is new in the project and proposes presets from it. */
   extract: (projectId: string) => Promise<ExtractionRun>;
+  /** Has claude review the presets that reach the project and replaces its pending review proposals; only on request. */
+  review: (projectId: string) => Promise<PresetReviewRun>;
   /** Runs due projects a minute after start and then hourly; `intervalHours` 0 never schedules. */
   start: () => void;
   stop: () => void;
@@ -250,6 +294,35 @@ export function createPresetExtractor({
     }
   };
 
+  const review = async (projectId: string): Promise<PresetReviewRun> => {
+    const project = registry.getProject(projectId);
+    if (!project) throw new WorkspaceError('NOT_FOUND', `Project ${projectId} does not exist`);
+    const key = `review:${projectId}`;
+    if (running.has(key)) throw new WorkspaceError('CONFLICT', `Presets are already being reviewed for ${projectId}`);
+    running.add(key);
+    const ranAt = now();
+    const presets = registry.listPresets().filter((p) => p.enabled && (p.projects.length === 0 || p.projects.includes(projectId)));
+    try {
+      // One preset has nothing to merge with or contradict, and is not worth a call.
+      if (presets.length < 2) return { ranAt, reviewed: presets.length, proposed: registry.replaceReviews(projectId, []) };
+      const output = (await run(buildReviewPrompt(project.name, presets, registry.listRejectedReviews(projectId)), REVIEW_SCHEMA)) as {
+        reviews?: (Omit<PresetReviewProposal, 'when'> & { condition?: string })[];
+      };
+      // Only the presets the review was shown may be changed.
+      const shown = new Set(presets.map((p) => p.id));
+      const proposals = (output.reviews ?? [])
+        .filter((r) => Array.isArray(r.presetIds) && r.presetIds.every((id) => shown.has(id)))
+        .map(({ condition, ...r }) => ({ ...r, when: condition }));
+      return { ranAt, reviewed: presets.length, proposed: registry.replaceReviews(projectId, proposals) };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      log(`preset review for ${projectId} failed: ${message}`);
+      return { ranAt, reviewed: presets.length, proposed: 0, error: message };
+    } finally {
+      running.delete(key);
+    }
+  };
+
   /** Runs each project whose last run is at least `intervalHours` old; new material is still needed to call claude. */
   const runDue = async () => {
     const dueBefore = Date.parse(now()) - intervalHours * HOUR_MS;
@@ -263,6 +336,7 @@ export function createPresetExtractor({
 
   return {
     extract,
+    review,
     // Checked hourly rather than every `intervalHours`, so a server that restarts often still runs on time.
     start: () => {
       if (timer || intervalHours <= 0) return;

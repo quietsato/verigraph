@@ -102,3 +102,56 @@ export const SUGGEST_PRESET_GUIDANCE =
   'When the user states or corrects something that should hold beyond this task (a way of writing, reviewing, testing, reporting or asking), ' +
   'propose it with verigraph_suggest_preset; the user decides in the UI whether it becomes a preset. Propose only standing, reusable preferences, ' +
   'not one-off decisions for this investigation, and skip ones already in presets.';
+
+/**
+ * What a review of a project's presets can propose. `merge` replaces its
+ * presets with one new preset; `conflict` and `narrow` rewrite the first of
+ * `presetIds`; `disable` turns its presets off.
+ */
+export type PresetReviewKind = 'merge' | 'conflict' | 'narrow' | 'disable';
+
+export const PRESET_REVIEW_KINDS: readonly PresetReviewKind[] = ['merge', 'conflict', 'narrow', 'disable'];
+
+/**
+ * A change to presets the user already has, proposed by reviewing a
+ * project's presets with `claude -p`. Unlike a suggestion it alters existing
+ * presets, so nothing changes until the user adopts it. Adopting never
+ * deletes: merged and redundant presets are only turned off. A rejected
+ * one is kept so the same change is not proposed again.
+ */
+export interface PresetReview {
+  /** `R1`, `R2`, ...; never reused. */
+  id: string;
+  projectId: string;
+  kind: PresetReviewKind;
+  /** The presets it changes, in the order the review gave them. */
+  presetIds: string[];
+  /** The new wording; empty for `disable`. */
+  text: string;
+  when: string;
+  rationale: string;
+  status: 'pending' | 'rejected';
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
+}
+
+export interface PresetReviewProposal {
+  kind: PresetReviewKind;
+  presetIds: string[];
+  text?: string;
+  when?: string;
+  rationale?: string;
+}
+
+/** One review run, returned to the user who asked for it. */
+export interface PresetReviewRun {
+  ranAt: Timestamp;
+  /** How many presets were read. */
+  reviewed: number;
+  proposed: number;
+  error?: string;
+}
+
+/** True when both proposals make the same kind of change to the same presets. */
+export const sameReview = (a: Pick<PresetReview, 'kind' | 'presetIds'>, b: Pick<PresetReview, 'kind' | 'presetIds'>): boolean =>
+  a.kind === b.kind && a.presetIds.length === b.presetIds.length && a.presetIds.every((id) => b.presetIds.includes(id));

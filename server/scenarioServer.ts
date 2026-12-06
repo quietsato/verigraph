@@ -13,6 +13,7 @@ import {
   HERDR_API_PATH,
   PRESETS_API_PATH,
   PRESET_SUGGESTIONS_API_PATH,
+  PRESET_REVIEWS_API_PATH,
   SEARCH_API_PATH,
   SERVER_INFO_PATH,
   WORKSPACE_API_PATHS,
@@ -218,6 +219,8 @@ const SUGGESTION_PATH = new RegExp(`^${PRESET_SUGGESTIONS_API_PATH}/([^/]+)/(acc
 const ACCEPT_SUGGESTION_SCHEMA = objectSchema(PRESET_FIELDS, []);
 const EXTRACT_PATH = `${PRESET_SUGGESTIONS_API_PATH}/extract`;
 const EXTRACT_SCHEMA = objectSchema({ projectId: text('Project to read') }, ['projectId']);
+const REVIEW_RUN_PATH = `${PRESET_REVIEWS_API_PATH}/run`;
+const REVIEW_PATH = new RegExp(`^${PRESET_REVIEWS_API_PATH}/([^/]+)/(adopt|reject)$`);
 const EXTRACT_PROMPT_PATH = `${PRESET_SUGGESTIONS_API_PATH}/prompt`;
 const EXTRACT_PROMPT_SCHEMA = objectSchema(
   { projectId: text('Project'), text: z.string().max(4000).describe('Extra instructions for finding suggestions; empty clears them') },
@@ -688,6 +691,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
           return sendJson(res, 200, {
             presets: registry.listPresets(),
             suggestions: registry.listSuggestions(),
+            reviews: registry.listReviews(),
             ...(extractor ? { extractions: registry.listExtractions(), extractPrompts: registry.listExtractPrompts() } : {}),
           });
         }
@@ -729,6 +733,42 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
       const mapped = describeGraphError(error);
       if (mapped) return sendJson(res, mapped.status, mapped.body);
       if (error instanceof HttpError) return sendApiError(res, error.status, 'INVALID_REQUEST', error.message);
+      throw error;
+    }
+  };
+
+  /** Has claude review the presets that reach one project; resolves when the run ends. */
+  const handleReviewRun = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    if (!isLocalOrigin(req)) return sendApiError(res, 403, 'FORBIDDEN_ORIGIN', 'Cross-origin requests are not allowed');
+    if (!extractor) return sendApiError(res, 404, 'NOT_FOUND', 'Preset review is not enabled on this server');
+    if (req.method !== 'POST') return methodNotAllowed(res, req, ['POST']);
+    try {
+      const body = await readJsonBody(req);
+      validateInput(EXTRACT_SCHEMA, body, 'body');
+      return sendJson(res, 200, { run: await extractor.review((body as { projectId: string }).projectId) });
+    } catch (error) {
+      const mapped = describeGraphError(error);
+      if (mapped) return sendJson(res, mapped.status, mapped.body);
+      if (error instanceof HttpError) return sendApiError(res, error.status, 'INVALID_REQUEST', error.message);
+      throw error;
+    }
+  };
+
+  /** The user adopts or rejects a review proposal. */
+  const handleReview = (req: IncomingMessage, res: ServerResponse, rawId: string, action: string): void => {
+    if (!isLocalOrigin(req)) return sendApiError(res, 403, 'FORBIDDEN_ORIGIN', 'Cross-origin requests are not allowed');
+    if (req.method !== 'POST') return methodNotAllowed(res, req, ['POST']);
+    try {
+      const id = decodeURIComponent(rawId);
+      if (action === 'reject') {
+        registry.rejectReview(id);
+        return sendJson(res, 200, { reviewId: id });
+      }
+      return sendJson(res, 200, { presets: registry.adoptReview(id) });
+    } catch (error) {
+      const mapped = describeGraphError(error);
+      if (mapped) return sendJson(res, mapped.status, mapped.body);
+      if (error instanceof URIError) return sendApiError(res, 400, 'INVALID_REQUEST', 'Malformed review id');
       throw error;
     }
   };
@@ -927,6 +967,9 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     if (preset) return (req, res) => handlePresets(req, res, preset[1]!);
     if (pathname === EXTRACT_PATH) return handleExtract;
     if (pathname === EXTRACT_PROMPT_PATH) return handleExtractPrompt;
+    if (pathname === REVIEW_RUN_PATH) return handleReviewRun;
+    const review = REVIEW_PATH.exec(pathname);
+    if (review) return (req, res) => handleReview(req, res, review[1]!, review[2]!);
     const suggestion = SUGGESTION_PATH.exec(pathname);
     if (suggestion) return (req, res) => handleSuggestion(req, res, suggestion[1]!, suggestion[2]!);
     if (pathname === ASSET_URL_PREFIX || pathname === `${ASSET_URL_PREFIX}/`) return handleAssetUpload;
