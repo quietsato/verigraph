@@ -423,6 +423,13 @@ a.ref-card:focus-visible .ref-card-external {
   color: var(--text-3);
 }
 
+/* Phones have no ⌘/Ctrl + Enter, and the hint crowds the buttons. */
+@media (max-width: 820px) {
+  .submit-hint {
+    display: none;
+  }
+}
+
 /* Symptoms in the overview: ID, title and severity on one line. */
 .key-symptoms {
   padding: 20px 22px 22px;

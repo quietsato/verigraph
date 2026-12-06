@@ -396,3 +396,24 @@ body.is-moving-panel * {
   flex: 1 1 auto;
   min-height: 0;
 }
+
+/*
+  Narrow screens (COMPACT_QUERY): the panel covers the work area rather than
+  sharing it, so the canvas keeps its real size underneath and its fit-to-view
+  stays right when the graph tab comes back. Resizing, docking and collapsing
+  make no sense here; the bottom tab bar shows and hides the panel.
+*/
+@media (max-width: 820px) {
+  .side-panel {
+    position: absolute;
+    inset: 0;
+    z-index: 15;
+    width: auto;
+    border-left: 0;
+  }
+  .panel-resize-handle,
+  .panel-dock-menu,
+  .panel-collapse-btn {
+    display: none;
+  }
+}

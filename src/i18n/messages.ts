@@ -120,6 +120,10 @@ export interface Messages {
     failed: string;
   };
   layout: {
+    /** Bottom tab bar on narrow screens, switching between the overview panel and the graph. */
+    compactTabs: string;
+    compactOverview: string;
+    compactGraph: string;
     openLeftSidebar: string;
     closeLeftSidebar: string;
     openRightPanel: string;
@@ -723,6 +727,9 @@ const en: Messages = {
     failed: 'Could not save the new name. Try again.',
   },
   layout: {
+    compactTabs: 'View',
+    compactOverview: 'Overview',
+    compactGraph: 'Graph',
     openLeftSidebar: 'Open sidebar',
     closeLeftSidebar: 'Close sidebar',
     openRightPanel: 'Open details panel',
@@ -1318,6 +1325,9 @@ const ja: Messages = {
     failed: '名前を保存できませんでした。もう一度お試しください。',
   },
   layout: {
+    compactTabs: '表示',
+    compactOverview: '概要',
+    compactGraph: 'グラフ',
     openLeftSidebar: 'サイドバーを開く',
     closeLeftSidebar: 'サイドバーを閉じる',
     openRightPanel: '詳細パネルを開く',

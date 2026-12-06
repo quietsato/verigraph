@@ -66,9 +66,6 @@ import { InvestigationStatusIcon } from './InvestigationStatusIcon.tsx';
 
 export const WORKSPACE_SIDEBAR_ID = 'workspace-sidebar';
 
-/** Below this width even a pinned sidebar floats over the canvas, so picking an investigation closes it. */
-const OVERLAY_QUERY = '(max-width: 820px)';
-
 /** Moves focus to the shown investigation's row, once the sidebar is interactive again. */
 export function focusCurrentInvestigation(): void {
   requestAnimationFrame(() => {
@@ -289,7 +286,7 @@ export function WorkspaceSidebar({
   };
 
   const afterNavigate = () => {
-    if (!pinned || window.matchMedia?.(OVERLAY_QUERY).matches) onCollapse();
+    if (!pinned) onCollapse();
   };
 
   // Escape dismisses the overlay, unless an inline form or a dialog takes the key first.
