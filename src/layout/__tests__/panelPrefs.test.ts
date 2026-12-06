@@ -1,12 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_DETAILS_SPLIT,
+  DEFAULT_OVERVIEW_SPLIT,
+  DEFAULT_OVERVIEW_SPLIT_OPEN,
   DETAILS_SPLIT_KEY,
   DETAILS_LAYOUT_KEY,
+  MIN_DETAILS_PANE,
+  MIN_OVERVIEW_PANE,
+  OVERVIEW_SPLIT_KEY,
+  OVERVIEW_SPLIT_OPEN_KEY,
+  clampOverviewSplit,
   loadDetailsLayout,
   loadDetailsTab,
+  loadOverviewSplit,
+  loadOverviewSplitOpen,
   saveDetailsLayout,
   saveDetailsTab,
+  saveOverviewSplit,
+  saveOverviewSplitOpen,
   clampDetailsSplit,
   loadDetailsSplit,
   saveDetailsSplit,
@@ -508,6 +519,44 @@ describe('details layout', () => {
     expect(loadDetailsLayout(storage)).toBe('tabs');
     expect(loadDetailsTab(storage)).toBe('verification');
     expect(loadDetailsLayout(memoryStorage({ [DETAILS_LAYOUT_KEY]: 'grid' }))).toBe('split');
+  });
+});
+
+describe('overview split view', () => {
+  it('defaults to open and round-trips true and false', () => {
+    expect(OVERVIEW_SPLIT_OPEN_KEY).toBe('verigraph.overviewSplitOpen');
+    expect(DEFAULT_OVERVIEW_SPLIT_OPEN).toBe(true);
+    const storage = memoryStorage();
+    expect(loadOverviewSplitOpen(storage)).toBe(true);
+    expect(saveOverviewSplitOpen(false, storage)).toBe(true);
+    expect(storage.data[OVERVIEW_SPLIT_OPEN_KEY]).toBe('false');
+    expect(loadOverviewSplitOpen(storage)).toBe(false);
+    expect(saveOverviewSplitOpen(true, storage)).toBe(true);
+    expect(loadOverviewSplitOpen(storage)).toBe(true);
+    expect(loadOverviewSplitOpen(memoryStorage({ [OVERVIEW_SPLIT_OPEN_KEY]: 'garbage' }))).toBe(true);
+    expect(loadOverviewSplitOpen(throwingStorage())).toBe(true);
+    expect(saveOverviewSplitOpen(false, throwingStorage())).toBe(false);
+  });
+
+  it('clamps overview split to keep minimum readable pane widths', () => {
+    expect(MIN_OVERVIEW_PANE).toBe(280);
+    expect(MIN_DETAILS_PANE).toBe(320);
+    expect(clampOverviewSplit(0.05, 1000)).toBe(0.28);
+    expect(clampOverviewSplit(0.95, 1000)).toBe(0.68);
+    expect(clampOverviewSplit(0.4, 1000)).toBe(0.4);
+    expect(clampOverviewSplit(0.05)).toBe(0.1);
+    expect(clampOverviewSplit(0.95)).toBe(0.9);
+    expect(clampOverviewSplit(Number.NaN, 1000)).toBe(DEFAULT_OVERVIEW_SPLIT);
+  });
+
+  it('round-trips the overview split share and falls back on garbage', () => {
+    expect(OVERVIEW_SPLIT_KEY).toBe('verigraph.overviewSplit');
+    const storage = memoryStorage();
+    expect(loadOverviewSplit(storage)).toBe(DEFAULT_OVERVIEW_SPLIT);
+    expect(saveOverviewSplit(0.42, storage)).toBe(true);
+    expect(loadOverviewSplit(storage)).toBe(0.42);
+    expect(loadOverviewSplit(memoryStorage({ [OVERVIEW_SPLIT_KEY]: 'wide' }))).toBe(DEFAULT_OVERVIEW_SPLIT);
+    expect(loadOverviewSplit(throwingStorage())).toBe(DEFAULT_OVERVIEW_SPLIT);
   });
 });
 

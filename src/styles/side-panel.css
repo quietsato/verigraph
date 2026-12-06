@@ -163,6 +163,16 @@ body.is-moving-panel * {
   margin-right: 4px;
 }
 
+.panel-overview-split-btn {
+  flex: none;
+  margin: 0 4px;
+}
+
+.panel-overview-split-btn.is-active {
+  background: var(--bg-active);
+  box-shadow: 0 0 0 1px var(--line-strong);
+}
+
 .panel-dock-popover {
   position: absolute;
   top: calc(100% + 4px);
@@ -316,14 +326,35 @@ body.is-moving-panel * {
   flex: 1 1 auto;
   min-width: 0;
   border-bottom: 0;
-  /* Three tabs fit the default 380px panel in English too; narrower panels scroll them instead of breaking the labels. */
-  padding: 0 2px 0 6px;
+  /* Three tabs fit the default 380px panel in English too; narrower panels scroll them with a soft right fade instead of clipping mid-glyph. */
+  padding: 0 10px 0 6px;
   overflow-x: auto;
   scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 10px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 10px), transparent);
 }
 
 .panel-tabs-row .panel-tab {
   padding: 0 6px;
+}
+
+@container side-panel (max-width: 460px) {
+  .panel-tabs-row .panel-tab {
+    padding: 0 5px;
+  }
+
+  .panel-overview-split-btn {
+    margin: 0 2px;
+  }
+
+  .panel-dock-group,
+  .panel-dock-menu {
+    margin-right: 2px;
+  }
+
+  .panel-collapse-btn {
+    margin-right: 4px;
+  }
 }
 
 .panel-collapse-btn {
@@ -412,6 +443,7 @@ body.is-moving-panel * {
     border-left: 0;
   }
   .panel-resize-handle,
+  .panel-overview-split-btn,
   .panel-dock-menu,
   .panel-collapse-btn {
     display: none;

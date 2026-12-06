@@ -44,6 +44,13 @@
   background: color-mix(in srgb, var(--sig-human) 9%, var(--bg-raised));
 }
 
+.needs-review.awaiting-human .needs-review-row.is-selected,
+.needs-review.awaiting-human .needs-review-row.is-selected:hover,
+.needs-review.awaiting-human .needs-review-row.is-selected:focus-within {
+  background: color-mix(in srgb, var(--sig-human) 16%, var(--bg-active));
+  border-color: color-mix(in srgb, var(--sig-human) 65%, var(--line-focus));
+}
+
 .awaiting-ask {
   grid-column: 2;
   display: -webkit-box;

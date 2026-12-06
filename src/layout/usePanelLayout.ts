@@ -10,12 +10,18 @@ import {
   clampRightWidth,
   DEFAULT_PANEL_HEIGHT,
   DEFAULT_DETAILS_SPLIT,
+  DEFAULT_OVERVIEW_SPLIT,
   clampDetailsSplit,
+  clampOverviewSplit,
   loadDetailsSplit,
   loadDetailsLayout,
   loadDetailsTab,
+  loadOverviewSplit,
+  loadOverviewSplitOpen,
   saveDetailsLayout,
   saveDetailsTab,
+  saveOverviewSplit,
+  saveOverviewSplitOpen,
   type DetailsLayout,
   type DetailsTab,
   saveDetailsSplit,
@@ -79,6 +85,13 @@ export interface PanelLayout {
   /** The half shown when `detailsLayout` is `tabs`. */
   detailsTab: DetailsTab;
   setDetailsTab: (tab: DetailsTab) => void;
+  /** Keep the investigation overview open beside selected node details when the panel is wide enough. */
+  overviewSplitOpen: boolean;
+  setOverviewSplitOpen: (open: boolean) => void;
+  /** Share of the inspector width given to the overview pane when overview-split is active. */
+  overviewSplit: number;
+  setOverviewSplit: (split: number, commit: boolean) => void;
+  resetOverviewSplit: () => void;
 }
 
 const viewportHeight = () => (typeof window === 'undefined' ? undefined : window.innerHeight);
@@ -101,6 +114,8 @@ export function usePanelLayout(): PanelLayout {
   const [detailsSplit, setDetailsSplitState] = useState(loadDetailsSplit);
   const [detailsLayout, setDetailsLayoutState] = useState(loadDetailsLayout);
   const [detailsTab, setDetailsTabState] = useState(loadDetailsTab);
+  const [overviewSplitOpen, setOverviewSplitOpenState] = useState(loadOverviewSplitOpen);
+  const [overviewSplit, setOverviewSplitState] = useState(loadOverviewSplit);
 
   // Only a docked sidebar remembers being open; an overlay starts closed on every load.
   useEffect(() => {
@@ -194,6 +209,22 @@ export function usePanelLayout(): PanelLayout {
     saveDetailsTab(tab);
   }, []);
 
+  const setOverviewSplitOpen = useCallback((open: boolean) => {
+    setOverviewSplitOpenState(open);
+    saveOverviewSplitOpen(open);
+  }, []);
+
+  const setOverviewSplit = useCallback((split: number, commit: boolean) => {
+    const next = clampOverviewSplit(split);
+    setOverviewSplitState(next);
+    if (commit) saveOverviewSplit(next);
+  }, []);
+
+  const resetOverviewSplit = useCallback(() => {
+    setOverviewSplitState(DEFAULT_OVERVIEW_SPLIT);
+    saveOverviewSplit(DEFAULT_OVERVIEW_SPLIT);
+  }, []);
+
   const rightWidth = clampRightWidth(preferredRightWidth, viewport);
   // Until the user places it, the floating panel appears near the top-right corner at the docked width.
   const floatRect = clampFloatRect(
@@ -240,5 +271,10 @@ export function usePanelLayout(): PanelLayout {
     setDetailsLayout,
     detailsTab,
     setDetailsTab,
+    overviewSplitOpen,
+    setOverviewSplitOpen,
+    overviewSplit,
+    setOverviewSplit,
+    resetOverviewSplit,
   };
 }

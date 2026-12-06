@@ -255,6 +255,9 @@ export function saveFloatRect(rect: FloatRect, storage: PrefsStorage | undefined
 
 // ── Two-column node details ──────────────────────────────────────────────
 
+/** Minimum details-pane width where two-column node details activate; matches `details-pane` container query in inspector.css. */
+export const DETAILS_SPLIT_MIN_WIDTH = 760;
+
 /** Share of a wide panel's width given to the left (header) column of the node details. */
 export const DETAILS_SPLIT_KEY = 'verigraph.detailsSplit';
 export const DEFAULT_DETAILS_SPLIT = 0.4;
@@ -311,6 +314,58 @@ export function loadDetailsTab(storage: PrefsStorage | undefined = getDefaultSto
 
 export function saveDetailsTab(tab: DetailsTab, storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
   return (tab === 'overview' || tab === 'verification') && write(DETAILS_TAB_KEY, tab, storage);
+}
+
+// ── Overview + node details split view ───────────────────────────────────
+
+/** Minimum inspector panel width where the overview and node details split side by side. */
+export const OVERVIEW_SPLIT_MIN_WIDTH = 700;
+/** Minimum width of the left (overview) pane when split. */
+export const MIN_OVERVIEW_PANE = 280;
+/** Minimum width of the right (node details) pane when split. */
+export const MIN_DETAILS_PANE = 320;
+
+/**
+ * Whether the inspector keeps the investigation overview open beside selected node details
+ * whenever the panel is wide enough (such as when docked to the top or bottom).
+ */
+export const OVERVIEW_SPLIT_OPEN_KEY = 'verigraph.overviewSplitOpen';
+export const DEFAULT_OVERVIEW_SPLIT_OPEN = true;
+
+export function loadOverviewSplitOpen(storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
+  return loadBoolean(OVERVIEW_SPLIT_OPEN_KEY, DEFAULT_OVERVIEW_SPLIT_OPEN, storage);
+}
+
+export function saveOverviewSplitOpen(open: boolean, storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
+  return saveBoolean(OVERVIEW_SPLIT_OPEN_KEY, open, storage);
+}
+
+/** Share of the inspector's width given to the overview pane in overview-split mode. */
+export const OVERVIEW_SPLIT_KEY = 'verigraph.overviewSplit';
+export const DEFAULT_OVERVIEW_SPLIT = 0.36;
+
+/**
+ * Keeps the overview pane's share within readable bounds, and, given the inspector's width,
+ * leaves at least `MIN_OVERVIEW_PANE` px for the overview and `MIN_DETAILS_PANE` px for node details.
+ */
+export function clampOverviewSplit(split: number, gridWidth?: number): number {
+  if (!Number.isFinite(split)) return DEFAULT_OVERVIEW_SPLIT;
+  let lo = 0.1;
+  let hi = 0.9;
+  if (gridWidth !== undefined && gridWidth >= MIN_OVERVIEW_PANE + MIN_DETAILS_PANE) {
+    lo = MIN_OVERVIEW_PANE / gridWidth;
+    hi = 1 - MIN_DETAILS_PANE / gridWidth;
+  }
+  return Math.round(Math.min(hi, Math.max(lo, split)) * 1000) / 1000;
+}
+
+export function loadOverviewSplit(storage: PrefsStorage | undefined = getDefaultStorage()): number {
+  const parsed = Number(read(OVERVIEW_SPLIT_KEY, storage) || NaN);
+  return Number.isFinite(parsed) ? clampOverviewSplit(parsed) : DEFAULT_OVERVIEW_SPLIT;
+}
+
+export function saveOverviewSplit(split: number, storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
+  return write(OVERVIEW_SPLIT_KEY, String(clampOverviewSplit(split)), storage);
 }
 
 // ── Layout direction ─────────────────────────────────────────────────────
