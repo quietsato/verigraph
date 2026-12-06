@@ -13,6 +13,7 @@ import { createLaunchAgent } from './herdrLaunch.ts';
 import { removeHerdrWorktree } from './herdrPoke.ts';
 import { createJevSuggestModel, createSuggestModel } from './modelRouter.ts';
 import { allowedHostNames, isAllowedHost, isLocalHostname } from './http.ts';
+import { createAnswerDrafter, fileDraftStore } from './answerDrafter.ts';
 import { createPresetExtractor } from './presetExtractor.ts';
 import { createScenarioServer } from './scenarioServer.ts';
 import { createTrustedNetworks } from './trustedNetworks.ts';
@@ -31,7 +32,9 @@ import { createTrustedNetworks } from './trustedNetworks.ts';
  *                       *.localhost and this machine's mDNS name; `.example.test` also allows names under it
  *   VERIGRAPH_PRESET_EXTRACT_HOURS  hours between `claude -p` runs that propose presets from what
  *                       the user wrote and audit the decisions agents made (default 24; 0 turns the
- *                       schedule off, the UI buttons still work)
+ *                       schedule off, the UI buttons still work). Every hour, the same schedule also drafts
+ *                       answers to the user's new questions into drafts.jsonl, hidden from the UI and agents;
+ *                       `npm run drafts:stats` shows how often they matched
  *   VERIGRAPH_HERDR_AUTO_POKE_MINUTES
  *                       tell an idle herdr agent on its own once its turn has waited this many minutes,
  *                       on the herdr servers sending is turned on for in the settings
@@ -144,7 +147,14 @@ const runtime = createScenarioServer({
   usageDir: process.env.VERIGRAPH_USAGE_DIR?.trim() || path.join(homedir(), '.claude', 'verigraph-usage'),
   claudeProjectsDir: process.env.VERIGRAPH_CLAUDE_PROJECTS_DIR?.trim() || path.join(homedir(), '.claude', 'projects'),
   // Without claude installed extraction stops after its first try.
-  extractPresets: (registry) => createPresetExtractor({ registry, log, intervalHours: presetExtractHours() }),
+  // Drafts stay in their own file, out of state.json, so no agent or page ever reads them.
+  extractPresets: (registry) =>
+    createPresetExtractor({
+      registry,
+      log,
+      intervalHours: presetExtractHours(),
+      drafter: createAnswerDrafter({ registry, log, store: fileDraftStore(path.join(dataDir, 'drafts.jsonl')) }),
+    }),
   ...(loopbackOnly ? {} : { trustedNetworks: createTrustedNetworks({ file: path.join(dataDir, 'trusted-networks.json'), log }) }),
   allowedHosts,
   version: gitVersion(),
