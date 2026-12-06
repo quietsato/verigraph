@@ -966,3 +966,48 @@ body.is-resizing-panel .ws-sidebar {
 .ws-agent-launch-head .icon-btn + .ws-menu-label {
   padding-left: 0;
 }
+
+/* Asks before ending an agent's process: a rose strip in place of the row, like a preset's delete. */
+.ws-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  background: color-mix(in srgb, var(--sig-rose) 9%, transparent);
+  box-shadow: inset 2px 0 0 var(--sig-rose);
+}
+
+.ws-confirm-text {
+  font-size: 0.78125rem;
+  color: var(--text-1);
+}
+
+.ws-confirm-actions {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.ws-confirm .btn {
+  min-height: 24px;
+  font-size: 0.75rem;
+}
+
+/* Emergency stop: rose, so it is told apart from the routine items at a glance. */
+.ws-inv-menu-item.is-danger,
+.ws-icon-btn.is-danger {
+  color: var(--sig-rose-text);
+}
+
+.ws-agent-turn-pill.is-stopped {
+  color: var(--sig-rose-text);
+  background: color-mix(in srgb, var(--sig-rose) 12%, transparent);
+}
+
+.btn.overview-resume {
+  flex: none;
+  min-height: 22px;
+  padding: 0 7px;
+  font-size: 0.75rem;
+}

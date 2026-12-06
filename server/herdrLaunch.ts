@@ -45,7 +45,7 @@ export type LaunchAgent = (input: LaunchInput) => Promise<LaunchResult>;
 export type RunGit = (args: string[]) => Promise<string>;
 
 // Creating a worktree runs git, which can take a while on a large repository.
-const START_TIMEOUT_MS = 45_000;
+export const START_TIMEOUT_MS = 45_000;
 // herdr's shortest wait for an agent to be ready. Given its first prompt, claude starts
 // working at once and is never ready for input, so herdr always waits this long.
 const READY_TIMEOUT_MS = 5000;
@@ -73,11 +73,31 @@ export function agentName(investigationId: string, taken: readonly string[]): st
   }
 }
 
-const rootPane = (stdout: string): string => {
+export const rootPane = (stdout: string): string => {
   const paneId = (JSON.parse(stdout) as { result?: { root_pane?: { pane_id?: unknown } } }).result?.root_pane?.pane_id;
   if (typeof paneId !== 'string' || !paneId) throw new Error('herdr returned no pane for the new agent');
   return paneId;
 };
+
+/**
+ * Runs claude with `args` in `paneId` as the agent `name`, and resolves with
+ * whether herdr saw it wait in a dialog before it was ready.
+ */
+export async function startClaude(run: RunHerdr, on: string[], name: string, paneId: string, args: string[]): Promise<boolean> {
+  try {
+    // The prompt goes in as claude's argument, so it still runs once a startup dialog is answered.
+    await run(
+      [...on, 'agent', 'start', name, '--kind', 'claude', '--pane', paneId, '--timeout', String(READY_TIMEOUT_MS), '--', ...args],
+      READY_TIMEOUT_MS + 10_000,
+    );
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    // A timeout means claude runs and has taken up the prompt.
+    if (/"code":"agent_not_ready"/.test(message)) return true;
+    if (!/"code":"timeout"/.test(message)) throw error;
+  }
+  return false;
+}
 
 export function createLaunchAgent({ run = runHerdr }: { run?: RunHerdr } = {}): LaunchAgent {
   return async ({ projectId, investigationId, target, cwd, worktree, takenNames, model }) => {
@@ -95,22 +115,9 @@ export function createLaunchAgent({ run = runHerdr }: { run?: RunHerdr } = {}): 
       );
     }
     const conversationId = randomUUID();
-    let blocked = false;
-    try {
-      // The prompt goes in as claude's argument, so it still runs once a startup dialog is answered.
-      await run(
-        [
-          ...on, 'agent', 'start', name, '--kind', 'claude', '--pane', paneId, '--timeout', String(READY_TIMEOUT_MS),
-          '--', ...(model ? ['--model', model] : []), '--session-id', conversationId, launchText(projectId, investigationId),
-        ],
-        READY_TIMEOUT_MS + 10_000,
-      );
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      // A timeout means claude runs and has taken up the prompt.
-      if (/"code":"agent_not_ready"/.test(message)) blocked = true;
-      else if (!/"code":"timeout"/.test(message)) throw error;
-    }
+    const blocked = await startClaude(run, on, name, paneId, [
+      ...(model ? ['--model', model] : []), '--session-id', conversationId, launchText(projectId, investigationId),
+    ]);
     return { conversationId, name, paneId, blocked };
   };
 }

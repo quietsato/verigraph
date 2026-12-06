@@ -37,6 +37,7 @@ import {
   slugifyId,
   type ActorMeta,
   type Assignee,
+  type StoppedMark,
   type HerdrAgent,
   type HerdrSettings,
   type InvestigationMeta,
@@ -693,6 +694,14 @@ export class WorkspaceRegistry {
   assignLaunched(projectId: string, investigationId: string, conversationId: string): void {
     const runtime = this.#requireEntry(projectId, investigationId).runtime;
     runtime.meta = { ...runtime.meta, assignee: { conversationId, linkedBy: 'human' } };
+    this.#changed();
+  }
+
+  /** Sets or, with undefined, clears the emergency stop of the investigation. */
+  setStopped(projectId: string, investigationId: string, stopped: StoppedMark | undefined): void {
+    const runtime = this.#requireEntry(projectId, investigationId).runtime;
+    const { stopped: _old, ...meta } = runtime.meta;
+    runtime.meta = stopped ? { ...meta, stopped } : meta;
     this.#changed();
   }
 

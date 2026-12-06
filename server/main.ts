@@ -148,6 +148,8 @@ const runtime = createScenarioServer({
   },
   // Likewise only a page on this machine may start one.
   launchAgent: createLaunchAgent(),
+  // Never closes the herdr workspace this server runs in.
+  herdrStop: process.env.HERDR_WORKSPACE_ID ? { ownWorkspace: process.env.HERDR_WORKSPACE_ID } : {},
   // Haiku through the claude CLI, like preset extraction; without claude the form falls back to Sonnet.
   suggestModel: createSuggestModel(),
 });

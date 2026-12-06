@@ -301,8 +301,27 @@ describe('herdr agents behind active sessions', () => {
     expect((await res.json()).error.code).toBe('AGENT_SCREEN_DISABLED');
   });
 
+  it('stops and resumes an investigation from a local page, or from another machine only with the password', async () => {
+    const run = vi.fn(async () => '');
+    const { baseUrl, runtime } = await setup({ herdrStop: { run }, agentScreen: { password: 'pw', run: async () => '' } });
+    const url = (action: string) => `${baseUrl}/api/projects/demo/investigations/inc-4127/${action}`;
+    const remote = { 'X-Forwarded-For': '192.0.2.10' };
+
+    expect((await fetch(url('stop'), { method: 'POST', headers: remote })).status).toBe(401);
+    expect((await fetch(url('stop'))).status).toBe(405);
+    expect(runtime.registry.getInvestigation('demo', 'inc-4127')!.meta.stopped).toBeUndefined();
+
+    expect(await (await fetch(url('stop'), { method: 'POST' })).json()).toEqual({ sent: [], skipped: [] });
+    expect(runtime.registry.getInvestigation('demo', 'inc-4127')!.meta.stopped).toBeDefined();
+    const resumed = await fetch(url('resume'), { method: 'POST', headers: { ...remote, [AGENT_VIEW_PASSWORD_HEADER]: 'pw' } });
+    expect(await resumed.json()).toEqual({ restarted: false, sent: [], skipped: [] });
+    expect(runtime.registry.getInvestigation('demo', 'inc-4127')!.meta.stopped).toBeUndefined();
+    expect((await fetch(url('stop'), { method: 'POST' })).status).toBe(200);
+  });
+
   it('has no poke route unless the server enables it', async () => {
     const { baseUrl } = await setup();
     expect((await fetch(`${baseUrl}/api/projects/demo/investigations/inc-4127/poke`, { method: 'POST' })).status).toBe(404);
+    expect((await fetch(`${baseUrl}/api/projects/demo/investigations/inc-4127/stop`, { method: 'POST' })).status).toBe(404);
   });
 });

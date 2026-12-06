@@ -54,6 +54,7 @@ import { MCP_PATH, createMcpHandler, sendMcpForbidden, type McpHandler } from '.
 import type { EventLog } from './eventLog.ts';
 import type { AgentsListener, HerdrWatcher } from './herdrAgents.ts';
 import { createHerdrPoker, type HerdrPokerOptions } from './herdrPoke.ts';
+import { createHerdrStopper, type HerdrStopperOptions } from './herdrStop.ts';
 import { repositoryOf, type LaunchAgent } from './herdrLaunch.ts';
 import { LAUNCH_MODELS, type SuggestModel } from './modelRouter.ts';
 import { createAgentScreen, type AgentScreenOptions } from './herdrScreen.ts';
@@ -121,6 +122,11 @@ export interface ScenarioServerOptions {
    * the herdr servers sending is on for, from this machine only. Absent: 404.
    */
   launchAgent?: LaunchAgent;
+  /**
+   * Lets the UI stop an investigation's herdr agents in an emergency, end the
+   * assignee's process, and resume them. Absent: 404.
+   */
+  herdrStop?: Omit<HerdrStopperOptions, 'registry'>;
   /** Suggests the model for the launch form's "auto" choice from the investigation's objectives. Absent: always Sonnet. */
   suggestModel?: SuggestModel;
   /**
@@ -284,7 +290,8 @@ type WorkspaceRouteName =
   | 'poke'
   | 'launchAgent'
   | 'launchModel'
-  | 'agentScreen';
+  | 'agentScreen'
+  | 'agentStop';
 
 const ID = '([^/]+)';
 const WORKSPACE_ROUTES: Array<{ name: WorkspaceRouteName; pattern: RegExp }> = [
@@ -300,6 +307,7 @@ const WORKSPACE_ROUTES: Array<{ name: WorkspaceRouteName; pattern: RegExp }> = [
   { name: 'launchAgent', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/launch-agent$`) },
   { name: 'launchModel', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/launch-agent/model$`) },
   { name: 'agentScreen', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/agent-screen$`) },
+  { name: 'agentStop', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/(stop|terminate|resume)$`) },
 ];
 
 const isWorkspacePath = (pathname: string): boolean =>
@@ -458,6 +466,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
 
   const workspaceClients = new Set<ServerResponse>();
   const poker = options.herdrPoke ? createHerdrPoker({ ...options.herdrPoke, registry, log }) : undefined;
+  const stopper = options.herdrStop ? createHerdrStopper({ ...options.herdrStop, registry }) : undefined;
   const agentScreen = options.agentScreen ? createAgentScreen(options.agentScreen) : undefined;
 
   /** Answers 401 or 429 and returns false unless the request carries the agent view password. One limit counts wrong tries for every route. */
@@ -701,6 +710,23 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
             suggestion = { model: 'sonnet', fallback: true };
           }
           return sendJson(res, 200, suggestion);
+        }
+        case 'agentStop': {
+          if (!stopper) return sendApiError(res, 404, 'NOT_FOUND', 'Stopping agents through herdr is not enabled');
+          if (method !== 'POST') return methodNotAllowed(res, req, ['POST']);
+          if (!checkRemoteAgentAccess(req, res, 'stop agents')) return;
+          requireRuntime(projectId, investigationId);
+          if (rawRest === 'stop') return sendJson(res, 200, await stopper.stop(projectId, investigationId));
+          if (rawRest === 'terminate') return sendJson(res, 200, await stopper.terminate(projectId, investigationId));
+          let restarted: boolean;
+          try {
+            ({ restarted } = await stopper.resume(projectId, investigationId));
+          } catch (error) {
+            return sendApiError(res, 502, 'HERDR_RESUME_FAILED', errorMessage(error));
+          }
+          // A restarted agent got the turn with its first prompt; one only interrupted is told once, as the poke button would.
+          const told = restarted || !poker ? { sent: [], skipped: [] } : await poker.poke(projectId, investigationId);
+          return sendJson(res, 200, { restarted, ...told });
         }
         case 'agentScreen': {
           if (!agentScreen) {

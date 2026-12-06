@@ -245,6 +245,9 @@ export const workspacePaths = {
     `${workspacePaths.investigation(projectId, investigationId)}/history`,
   /** `POST` telling the idle herdr agents whose turn it is to read the graph, answering `PokeResult`. */
   poke: (projectId: string, investigationId: string): string => `${workspacePaths.investigation(projectId, investigationId)}/poke`,
+  /** `POST` emergency stop (`stop`, `terminate`) or `resume` of the investigation's herdr agents. */
+  agentControl: (projectId: string, investigationId: string, action: 'stop' | 'terminate' | 'resume'): string =>
+    `${workspacePaths.investigation(projectId, investigationId)}/${action}`,
   /** `GET` `LaunchAgentInfo`, `POST` `LaunchAgentRequest` to start a herdr agent in charge; this machine only. */
   launchAgent: (projectId: string, investigationId: string): string =>
     `${workspacePaths.investigation(projectId, investigationId)}/launch-agent`,

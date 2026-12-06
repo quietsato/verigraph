@@ -319,6 +319,20 @@ export interface Messages {
     sendPasswordSubmit: string;
     /** Another machine, and the server has no agent view password. */
     sendLocalOnly: string;
+    /** Menu item for the emergency stop: Esc in the agents, and nothing sent to them until resumed. */
+    stop: string;
+    /** Toast after a stop: how many agents got Esc, and why the others did not. */
+    stopped: (sent: number, skipped: readonly string[]) => string;
+    /** Menu item that also ends the assignee's process; asks first. */
+    terminate: string;
+    terminateConfirm: string;
+    terminateSubmit: string;
+    resume: string;
+    /** Toast after resuming: whether the ended agent was started again. */
+    resumed: (restarted: boolean) => string;
+    /** Pill on a stopped investigation, and its tooltip. */
+    stoppedPill: string;
+    stoppedTitle: (terminated: boolean) => string;
     /** Project row: how many agents of the project are in one status. */
     count: (status: string, n: number) => string;
     /** Row menu heading over the herdr agents no investigation has yet. */
@@ -1112,6 +1126,17 @@ const en: Messages = {
     sendWrongPassword: 'Wrong password. Enter the password set when the server started.',
     sendPasswordSubmit: 'Send',
     sendLocalOnly: 'Cannot send from this device. Start the server with VERIGRAPH_AGENT_VIEW_PASSWORD to allow remote access.',
+    stop: 'Emergency stop',
+    stopped: (sent, skipped) =>
+      [sent > 0 ? `Stopped ${sent} agent${sent > 1 ? 's' : ''}` : 'Stopped; no agent was running', ...skipped].join(' · '),
+    terminate: 'Terminate agent process',
+    terminateConfirm: 'Terminate the agent process? Worktree changes and the conversation are kept, and Resume continues it.',
+    terminateSubmit: 'Terminate',
+    resume: 'Resume',
+    resumed: (restarted) => (restarted ? 'Resumed: the agent was started again' : 'Resumed'),
+    stoppedPill: 'Stopped',
+    stoppedTitle: (terminated) =>
+      terminated ? 'Stopped, agent process terminated. Resuming starts the agent again; until then nothing is sent to it.' : 'Stopped. Nothing is sent to agents until resumed.',
     count: (status, n) => `${status}: ${n} ${n === 1 ? 'agent' : 'agents'}`,
     linkAgent: 'Link existing herdr agent',
     switchAgent: 'Switch herdr agent',
@@ -1889,6 +1914,18 @@ const ja: Messages = {
     sendWrongPassword: 'パスワードが違います。サーバー起動時に設定したパスワードを入力してください。',
     sendPasswordSubmit: '送信',
     sendLocalOnly: 'この端末からは送信できません。サーバー起動時に環境変数 VERIGRAPH_AGENT_VIEW_PASSWORD を設定してください。',
+    stop: '緊急停止',
+    stopped: (sent, skipped) => [sent > 0 ? `${sent} つのエージェントを停止しました` : '停止状態にしました。実行中のエージェントはありませんでした', ...skipped].join(' · '),
+    terminate: 'エージェントプロセスを終了',
+    terminateConfirm: 'エージェントプロセスを終了しますか？worktree の変更と会話は保持され、再開時に引き継がれます。',
+    terminateSubmit: '終了する',
+    resume: '再開',
+    resumed: (restarted) => (restarted ? 'エージェントを再起動して再開しました' : 'エージェントを再開しました'),
+    stoppedPill: '停止中',
+    stoppedTitle: (terminated) =>
+      terminated
+        ? 'プロセス終了により停止中です。再開するとエージェントが再起動され、それまで指示や通知は送信されません。'
+        : '停止中です。再開するまでエージェントへの指示や通知は送信されません。',
     count: (status, n) => `${status}のエージェント ${n} 件`,
     linkAgent: '既存の herdr エージェントを紐づける',
     switchAgent: 'herdr エージェントを変更',
