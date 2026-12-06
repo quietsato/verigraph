@@ -629,6 +629,26 @@ body.is-resizing-panel .ws-sidebar {
 }
 
 
+/* The notify button takes the wait pill's place on hover; half a pill would read as broken. */
+.ws-inbox-item {
+  position: relative;
+}
+
+.ws-icon-btn.ws-inbox-poke {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: none;
+  background: var(--bg-hover);
+}
+
+.ws-inbox-item:is(:hover, :focus-within) .ws-icon-btn.ws-inbox-poke {
+  display: grid;
+}
+
+.ws-inbox-item:has(> .ws-inbox-poke):is(:hover, :focus-within) .ws-inbox-row > :not(.ws-inbox-row-title) {
+  visibility: hidden;
+}
 
 .ws-inbox-row-title {
   flex: 1 1 auto;
