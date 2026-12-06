@@ -1,0 +1,77 @@
+/* The assignee's terminal, read only: plain monospace text that fills the panel. */
+.panel-body-screen {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.agent-screen {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding: 16px 22px 18px;
+}
+
+.agent-screen .panel-eyebrow {
+  margin: 0;
+}
+
+.agent-screen-pane {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  color: var(--text-2);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.agent-screen-text {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 10px 12px;
+  overflow: auto;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--text-0);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--bg-recessed);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.agent-screen-text:focus-visible {
+  outline: 2px solid var(--line-focus);
+  outline-offset: 2px;
+}
+
+.agent-screen-note {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--text-1);
+}
+
+.agent-screen-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 480px;
+}
+
+.agent-screen-form-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.agent-screen-form-row .objective-input {
+  flex: 1 1 180px;
+}
+
+.agent-screen-form .awaiting-resolve {
+  color: var(--bg-panel);
+  background: var(--text-0);
+}

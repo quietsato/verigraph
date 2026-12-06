@@ -81,6 +81,7 @@ import { MarkdownSummary } from './MarkdownSummary.tsx';
 import { isSubmitChord, ObjectiveDetails, Objectives } from './ObjectiveEditor.tsx';
 import { AgentRequestBanner, AgentRequestComposer, AwaitingAgentPill, AwaitingNodePill, useActorName } from './AgentRequest.tsx';
 import { ReferenceCard, ReferenceList } from './ReferenceList.tsx';
+import { AgentScreenPanel } from './AgentScreenPanel.tsx';
 import { collectCitedLinks } from './references.ts';
 import { ArchivedMemos, listAllArchivedMemos, listArchivedMemos, listMemos, MemoArchive, MemoInbox } from './MemoInbox.tsx';
 import { activePresetCount, isDraftDirty, PresetsPanel, type PresetDraft, type PresetsTabProps } from './PresetsPanel.tsx';
@@ -100,7 +101,7 @@ import {
 import { VerificationDetailSection } from './VerificationDetailSection.tsx';
 import { hasVerificationDetail, verificationDetailText } from '../domain/verificationDetail.ts';
 
-export type SidePanelTab = 'details' | 'events' | 'memos' | 'presets';
+export type SidePanelTab = 'details' | 'screen' | 'events' | 'memos' | 'presets';
 
 /** Event stream state shown in the events tab; absent hides the tab. */
 export interface EventStreamInfo {
@@ -169,6 +170,8 @@ interface InspectorPanelProps {
   projectName?: string;
   /** Requests rebuilt from the event log, oldest first; null hides past requests. */
   requests?: readonly RequestRecord[] | null;
+  /** The investigation whose assignee's terminal the screen tab reads; absent hides the tab. */
+  agentScreen?: { projectId: string; investigationId: string };
 }
 
 /** The right side panel: node details, plus the event stream as a second tab. */
@@ -213,6 +216,7 @@ export function InspectorPanel({
   investigationTitle,
   projectName,
   requests = null,
+  agentScreen,
 }: InspectorPanelProps) {
   const { t } = useI18n();
   const { jumpTo } = useNodeRefs();
@@ -221,6 +225,7 @@ export function InspectorPanel({
   const archivedMemos = listAllArchivedMemos(graph);
   const tabs: SidePanelTab[] = [
     'details',
+    ...(agentScreen ? (['screen'] as const) : []),
     ...(stream ? (['events'] as const) : []),
     // The memo tab is where the user writes memos; read-only views show it only when there is something to read.
     ...(onAddMemo || pendingMemos.length > 0 || archivedMemos.length > 0 ? (['memos'] as const) : []),
@@ -245,11 +250,13 @@ export function InspectorPanel({
   const tabLabel = (which: SidePanelTab): string =>
     which === 'details'
       ? t.panel.details
-      : which === 'events'
-        ? t.panel.events(stream?.received ?? 0)
-        : which === 'memos'
-          ? t.panel.memos(pendingMemos.length)
-          : t.presets.tab(activePresetCount(presets?.state.presets ?? null, presets?.currentProjectId));
+      : which === 'screen'
+        ? t.panel.screen
+        : which === 'events'
+          ? t.panel.events(stream?.received ?? 0)
+          : which === 'memos'
+            ? t.panel.memos(pendingMemos.length)
+            : t.presets.tab(activePresetCount(presets?.state.presets ?? null, presets?.currentProjectId));
   const tabId = (which: SidePanelTab) => `side-panel-tab-${which}`;
   const panelId = (which: SidePanelTab) => `side-panel-${which}`;
   const floating = dock === 'float';
@@ -362,6 +369,10 @@ export function InspectorPanel({
       {activeTab === 'presets' && presets ? (
         <div className="panel-body panel-body-presets" role="tabpanel" id={panelId('presets')} aria-labelledby={tabId('presets')}>
           <PresetsPanel {...presets} draft={presetDraft} onDraftChange={setPresetDraft} />
+        </div>
+      ) : activeTab === 'screen' && agentScreen && open ? (
+        <div className="panel-body panel-body-screen" role="tabpanel" id={panelId('screen')} aria-labelledby={tabId('screen')}>
+          <AgentScreenPanel key={`${agentScreen.projectId}/${agentScreen.investigationId}`} {...agentScreen} />
         </div>
       ) : activeTab === 'memos' ? (
         <div className="panel-body inspector" role="tabpanel" id={panelId('memos')} aria-labelledby={tabId('memos')}>

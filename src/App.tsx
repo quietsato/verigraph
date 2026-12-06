@@ -606,6 +606,9 @@ function Workbench() {
             onDetailsLayoutChange={panels.setDetailsLayout}
             detailsTab={panels.detailsTab}
             onDetailsTabChange={panels.setDetailsTab}
+            {...(investigation?.assignee && targetProjectId && targetInvestigationId
+              ? { agentScreen: { projectId: targetProjectId, investigationId: targetInvestigationId } }
+              : {})}
             {...(investigation
               ? {
                   investigationTitle: content(investigation.title),
