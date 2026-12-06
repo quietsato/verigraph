@@ -24,17 +24,6 @@
   transition: background 120ms, border-color 120ms;
 }
 
-a.ref-card:hover,
-a.ref-card:focus-visible {
-  background: var(--bg-hover);
-  border-color: var(--link);
-}
-
-a.ref-card:focus-visible {
-  outline: 1px solid var(--focus-ring);
-  outline-offset: 1px;
-}
-
 .ref-card.is-disabled {
   opacity: 0.6;
   border-style: dashed;
@@ -60,12 +49,6 @@ a.ref-card:focus-visible {
   height: 12px;
   filter: grayscale(0.35);
   opacity: 0.9;
-}
-
-a.ref-card:hover .ref-favicon img,
-a.ref-card:focus-visible .ref-favicon img {
-  filter: none;
-  opacity: 1;
 }
 
 .ref-card-body {
@@ -102,11 +85,6 @@ a.ref-card:focus-visible .ref-favicon img {
   margin-top: 3px;
   color: var(--text-2);
   transition: color 120ms;
-}
-
-a.ref-card:hover .ref-card-external,
-a.ref-card:focus-visible .ref-card-external {
-  color: var(--link);
 }
 
 .ref-empty {
@@ -147,8 +125,35 @@ a.ref-card:focus-visible .ref-card-external {
   border-radius: var(--radius-pill);
 }
 
-.related-nodes-chevron {
+.related-nodes-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
   margin-left: auto;
+  margin-right: 4px;
+  padding: 0 8px;
+  font-size: 0.75rem;
+  color: var(--text-2);
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.related-nodes-sort:hover,
+.related-nodes-sort:focus-visible {
+  color: var(--text-1);
+  background: var(--bg-hover);
+  border-color: var(--line-strong);
+}
+
+/* Nothing to reorder while the list is folded away. */
+.related-nodes-section:not([open]) .related-nodes-sort {
+  visibility: hidden;
+}
+
+.related-nodes-chevron {
   color: var(--text-3);
   transform: rotate(-90deg);
   transition: transform 120ms;
@@ -603,4 +608,95 @@ a.ref-card:focus-visible .ref-card-external {
   padding: 1px 5px;
   font-size: 0.71875rem;
   line-height: 1.4;
+}
+
+/* GitHub pull request and issue states: GitHub's icons and colours with no text, and a reload button before the URL. */
+.ref-card {
+  position: relative;
+}
+
+.ref-card-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* The link covers the whole card; the reload button sits above it. */
+.ref-card-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.ref-card:has(.ref-card-link:hover),
+.ref-card:has(.ref-card-link:focus-visible) {
+  background: var(--bg-hover);
+  border-color: var(--link);
+}
+
+.ref-card:has(.ref-card-link:focus-visible) {
+  outline: 1px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.ref-card-link:focus-visible {
+  outline: none;
+}
+
+.ref-card:has(.ref-card-link:hover) .ref-favicon img,
+.ref-card:has(.ref-card-link:focus-visible) .ref-favicon img {
+  filter: none;
+  opacity: 1;
+}
+
+.ref-card:has(.ref-card-link:hover) .ref-card-external,
+.ref-card:has(.ref-card-link:focus-visible) .ref-card-external {
+  color: var(--link);
+}
+
+.ref-card-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.gh-status {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+
+.gh-status-icon {
+  --gh: var(--text-3);
+  display: inline-flex;
+  color: color-mix(in srgb, var(--gh) 85%, var(--text-0));
+}
+
+.gh-status-icon.state-open { --gh: var(--sig-emerald); }
+.gh-status-icon.state-merged { --gh: var(--sig-violet); }
+.gh-status-icon.state-closed { --gh: var(--sig-rose); }
+/* A closed issue is a finished one, so it takes the merged colour, as on GitHub. */
+.gh-status-icon.kind-issue.state-closed { --gh: var(--sig-violet); }
+
+.gh-status-refresh {
+  position: relative;
+  z-index: 1;
+  color: var(--text-3);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.gh-status-refresh:hover,
+.gh-status-refresh:focus-visible {
+  color: var(--text-0);
+  background: var(--tint);
+}
+
+.gh-status-refresh:disabled {
+  cursor: progress;
+  opacity: 0.5;
 }

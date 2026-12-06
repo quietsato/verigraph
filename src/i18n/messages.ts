@@ -391,6 +391,12 @@ export interface Messages {
     references: string;
     referencesEmpty: string;
     openReference: (title: string) => string;
+    /** Pill beside a GitHub pull request or issue link. */
+    githubState: Record<'open' | 'draft' | 'merged' | 'closed', string>;
+    githubKind: Record<'pull' | 'issue', string>;
+    /** Button beside that pill that asks GitHub again, past the server's cache: tooltip, and the name naming the link. */
+    refreshGithubState: string;
+    refreshGithubStateOf: (title: string) => string;
     detail: {
       title: string;
       empty: string;
@@ -399,6 +405,10 @@ export interface Messages {
     evidenceDetails: string;
     /** Bottom section of the node inspector: neighbours grouped by relation and direction. */
     relatedNodes: string;
+    /** Order of the related node chips; the button shows the current one. */
+    relatedSort: { id: string; updated: string };
+    /** Tooltip of the order button, keyed by the order a click switches to. */
+    relatedSortSwitch: { id: string; updated: string };
     /** Group heading per relation, seen from the selected node: `in` for incoming edges, `out` for outgoing. */
     relatedGroup: { in: Record<EdgeRelation, string>; out: Record<EdgeRelation, string> };
     /** Toggle that expands the node-kind and status counts under the overview stats strip. */
@@ -1048,12 +1058,18 @@ const en: Messages = {
     references: 'References',
     referencesEmpty: 'No reference links yet. Attach primary docs, dashboards, or PR URLs to ground this node.',
     openReference: (title) => `Open “${title}” in a new tab`,
+    githubState: { open: 'Open', draft: 'Draft', merged: 'Merged', closed: 'Closed' },
+    githubKind: { pull: 'PR', issue: 'Issue' },
+    refreshGithubState: 'Refresh status from GitHub',
+    refreshGithubStateOf: (title) => `Refresh status for “${title}” from GitHub`,
     detail: {
       title: 'Verification details',
       empty: 'No verification details yet.',
     },
     evidenceDetails: 'Verification evidence',
     relatedNodes: 'Related nodes',
+    relatedSort: { id: 'ID', updated: 'Updated' },
+    relatedSortSwitch: { id: 'Sort by ID', updated: 'Sort by last updated' },
     relatedGroup: {
       in: {
         supports: 'Supported by',
@@ -1692,12 +1708,18 @@ const ja: Messages = {
     references: '出典',
     referencesEmpty: '出典リンクは未登録です。根拠となるドキュメント・ダッシュボード・PR の URL を紐づけられます。',
     openReference: (title) => `「${title}」を新しいタブで開く`,
+    githubState: { open: 'オープン', draft: 'ドラフト', merged: 'マージ済み', closed: 'クローズ済み' },
+    githubKind: { pull: 'PR', issue: 'Issue' },
+    refreshGithubState: 'GitHub から状態を再取得',
+    refreshGithubStateOf: (title) => `「${title}」の状態を GitHub から再取得`,
     detail: {
       title: '検証詳細',
       empty: '検証詳細（クエリ・ログ・画像等）は未登録です。',
     },
     evidenceDetails: '検証エビデンス',
     relatedNodes: '関連ノード',
+    relatedSort: { id: 'ID 順', updated: '更新順' },
+    relatedSortSwitch: { id: 'ID 順に並べ替える', updated: '更新順に並べ替える' },
     relatedGroup: {
       in: {
         supports: '支持元',

@@ -113,6 +113,8 @@ const runtime = createScenarioServer({
   // Without claude installed extraction stops after its first try.
   extractPresets: (registry) => createPresetExtractor({ registry, log, intervalHours: presetExtractHours() }),
   allowedHosts,
+  // The lookup runs with this machine's GitHub token, so only a server that only this machine can reach offers it. Without a token or gh, links simply show no state.
+  ...(loopbackOnly ? { githubLinks: {} } : {}),
   ...(agentViewPassword ? { agentScreen: { password: agentViewPassword } } : {}),
   // Typing into an agent's terminal is only for a server that only this machine can reach.
   ...(loopbackOnly ? { herdrPoke: autoPokeMinutes > 0 ? { autoAfterMs: autoPokeMinutes * 60_000 } : {} } : {}),

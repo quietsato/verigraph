@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
 import {
+  ArrowDownUp,
   Check,
   ChevronDown,
   Copy,
@@ -97,7 +98,10 @@ import {
   OVERVIEW_SPLIT_MIN_WIDTH,
   PANEL_DOCKS,
   clampFloatRect,
+  loadRelatedNodeSort,
   resizeFloatRect,
+  saveRelatedNodeSort,
+  type RelatedNodeSort,
   type DetailsLayout,
   type DetailsTab,
   type FloatEdge,
@@ -1340,6 +1344,8 @@ function NodeDetails({
   const severity = node.kind === 'symptom' ? node.severity : undefined;
   const risk = isRiskHypothesis(node);
   const attachedEvidence = listAttachedEvidence(graph, node);
+  // One order for every neighbour list in the panel; the switch sits in the related nodes section.
+  const [relatedOrder, setRelatedOrder] = useState<RelatedNodeSort>(loadRelatedNodeSort);
   const tabsId = useId();
   const tabbed = layout === 'tabs';
   const tabId = (which: DetailsTab) => `${tabsId}-tab-${which}`;
@@ -1475,8 +1481,8 @@ function NodeDetails({
         )}
 
         {/* Sources come after the summary as a compact chip flow, so the summary stays the first content block. */}
-        {node.kind === 'conclusion' && <ConcludedFrom graph={graph} edges={incoming} />}
-        {node.kind === 'next_action' && <ProposedFrom graph={graph} edges={incoming} />}
+        {node.kind === 'conclusion' && <ConcludedFrom graph={graph} edges={incoming} order={relatedOrder} />}
+        {node.kind === 'next_action' && <ProposedFrom graph={graph} edges={incoming} order={relatedOrder} />}
       </header>
 
       {/* A wide panel (docked above or below the canvas) puts these sections in a second column beside the header. */}
@@ -1501,7 +1507,15 @@ function NodeDetails({
         </Section>
 
         {/* 4. Neighbours not already listed in the header, grouped by relation */}
-        <RelatedNodes graph={graph} node={node} />
+        <RelatedNodes
+          graph={graph}
+          node={node}
+          order={relatedOrder}
+          onOrderChange={(next) => {
+            setRelatedOrder(next);
+            saveRelatedNodeSort(next);
+          }}
+        />
         {/* 5. Requests already closed: the banners above only show the open one */}
         {past.length > 0 && (
           <Section icon={<History className="icon-xs" />} title={`${t.requestHistory.title} (${past.length})`} className="inspector-past-requests">
@@ -1519,9 +1533,14 @@ function NodeDetails({
 }
 
 /** The hypotheses a conclusion is drawn from, via incoming `concludes` edges. */
-function ConcludedFrom({ graph, edges }: { graph: HypothesisGraph; edges: readonly GraphEdge[] }) {
+function ConcludedFrom({ graph, edges, order }: { graph: HypothesisGraph; edges: readonly GraphEdge[]; order: RelatedNodeSort }) {
   const { t } = useI18n();
-  const sources = edges.filter((e) => e.relation === 'concludes' && graph.nodes[e.source]);
+  const sources = sortEdgesByNeighbour(
+    graph,
+    edges.filter((e) => e.relation === 'concludes' && graph.nodes[e.source]),
+    'source',
+    order,
+  );
   return (
     <div className="concluded-from">
       <h3 className="panel-eyebrow">{t.inspector.concludedFrom}</h3>
@@ -1555,9 +1574,14 @@ function ConcludedFrom({ graph, edges }: { graph: HypothesisGraph; edges: readon
 }
 
 /** The conclusions or hypotheses proposing a next action, via incoming `proposes` edges. */
-function ProposedFrom({ graph, edges }: { graph: HypothesisGraph; edges: readonly GraphEdge[] }) {
+function ProposedFrom({ graph, edges, order }: { graph: HypothesisGraph; edges: readonly GraphEdge[]; order: RelatedNodeSort }) {
   const { t } = useI18n();
-  const sources = edges.filter((e) => e.relation === 'proposes' && graph.nodes[e.source]);
+  const sources = sortEdgesByNeighbour(
+    graph,
+    edges.filter((e) => e.relation === 'proposes' && graph.nodes[e.source]),
+    'source',
+    order,
+  );
   return (
     <div className="proposed-from">
       <h3 className="panel-eyebrow">{t.inspector.proposedFrom}</h3>
@@ -2038,8 +2062,9 @@ export interface RelatedGroup {
  * fixed order. Edges listed above are left out: incoming `concludes` on a
  * conclusion, incoming `proposes` on a next action, and the evidence a
  * hypothesis or next action shows in full in its evidence section.
+ * Within a group, neighbours follow `order`; ties and missing times fall back to the id.
  */
-export function groupRelatedEdges(graph: HypothesisGraph, node: GraphNode): RelatedGroup[] {
+export function groupRelatedEdges(graph: HypothesisGraph, node: GraphNode, order: RelatedNodeSort = 'id'): RelatedGroup[] {
   const edges = Object.values(graph.edges);
   const groups: RelatedGroup[] = [];
   for (const relation of RELATION_ORDER) {
@@ -2053,17 +2078,45 @@ export function groupRelatedEdges(graph: HypothesisGraph, node: GraphNode): Rela
             ? e.target === node.id && graph.nodes[e.source] !== undefined && !isAttachedEvidenceEdge(graph, node, e)
             : e.source === node.id && graph.nodes[e.target] !== undefined,
       );
-      if (matched.length > 0) groups.push({ relation, direction, edges: matched });
+      if (matched.length > 0) {
+        groups.push({ relation, direction, edges: sortEdgesByNeighbour(graph, matched, direction === 'in' ? 'source' : 'target', order) });
+      }
     }
   }
   return groups;
 }
 
+/**
+ * Edges ordered by the node at their `side` end: numeric id, or the most recently updated first.
+ * Ties and missing times fall back to the id. Every neighbour list in the panel goes through this.
+ */
+export function sortEdgesByNeighbour(
+  graph: HypothesisGraph,
+  edges: readonly GraphEdge[],
+  side: 'source' | 'target',
+  order: RelatedNodeSort,
+): GraphEdge[] {
+  const other = (e: GraphEdge) => graph.nodes[e[side]]!;
+  const updatedMs = (e: GraphEdge) => Date.parse(other(e).updatedAt) || 0;
+  return [...edges].sort((a, b) => (order === 'updated' ? updatedMs(b) - updatedMs(a) : 0) || byNumericId(other(a), other(b)));
+}
+
 /** Collapsible neighbour list: one row of wrapping chips per relation group. Omitted when there is nothing to show. */
-function RelatedNodes({ graph, node }: { graph: HypothesisGraph; node: GraphNode }) {
+function RelatedNodes({
+  graph,
+  node,
+  order,
+  onOrderChange,
+}: {
+  graph: HypothesisGraph;
+  node: GraphNode;
+  order: RelatedNodeSort;
+  onOrderChange: (order: RelatedNodeSort) => void;
+}) {
   const { t } = useI18n();
-  const groups = groupRelatedEdges(graph, node);
+  const groups = groupRelatedEdges(graph, node, order);
   if (groups.length === 0) return null;
+  const nextOrder: RelatedNodeSort = order === 'id' ? 'updated' : 'id';
   const total = groups.reduce((sum, g) => sum + g.edges.length, 0);
   return (
     <details className="inspector-section related-nodes-section" open>
@@ -2073,6 +2126,19 @@ function RelatedNodes({ graph, node }: { graph: HypothesisGraph; node: GraphNode
           {t.inspector.relatedNodes}
         </span>
         <span className="related-nodes-count">{total}</span>
+        <button
+          type="button"
+          className="related-nodes-sort"
+          title={t.inspector.relatedSortSwitch[nextOrder]}
+          onClick={(e) => {
+            // Keep the click from also toggling the surrounding <details>.
+            e.preventDefault();
+            onOrderChange(nextOrder);
+          }}
+        >
+          <ArrowDownUp className="icon-xs" aria-hidden />
+          {t.inspector.relatedSort[order]}
+        </button>
         <ChevronDown className="related-nodes-chevron icon-xs" aria-hidden />
       </summary>
       <dl className="related-groups">
