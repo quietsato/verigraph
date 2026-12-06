@@ -224,6 +224,8 @@ export class WorkspaceRegistry {
   #presetsRevision = 0;
   /** Per project: the last preset extraction and how far it read. */
   #extractions = new Map<string, PresetExtraction>();
+  /** Per project: what the user added to the extractor's built-in instructions. */
+  #extractPrompts = new Map<string, string>();
   #notifyQueued = false;
   #releaseQueued = false;
   #disposed = false;
@@ -243,6 +245,7 @@ export class WorkspaceRegistry {
       this.#suggestions = (saved.presets.suggestions ?? []).map(copySuggestion);
       this.#lastSuggestionNumber = saved.presets.lastSuggestionNumber ?? 0;
       for (const [projectId, extraction] of Object.entries(saved.presets.extractions ?? {})) this.#extractions.set(projectId, { ...extraction });
+      for (const [projectId, prompt] of Object.entries(saved.presets.extractPrompts ?? {})) this.#extractPrompts.set(projectId, prompt);
     }
     if (saved && saved.projects.length > 0) {
       this.#restore(saved);
@@ -804,6 +807,24 @@ export class WorkspaceRegistry {
     return run;
   }
 
+  getExtractPrompt(projectId: string): string | undefined {
+    return this.#extractPrompts.get(projectId);
+  }
+
+  listExtractPrompts(): Record<string, string> {
+    return Object.fromEntries(this.#extractPrompts);
+  }
+
+  /** Sets the user's extra instructions for extraction in one project; blank text clears them. */
+  setExtractPrompt(projectId: string, text: string): string | undefined {
+    if (!this.#projects.has(projectId)) throw new WorkspaceError('NOT_FOUND', `Project ${projectId} does not exist`);
+    const trimmed = text.trim();
+    if (trimmed) this.#extractPrompts.set(projectId, trimmed);
+    else this.#extractPrompts.delete(projectId);
+    this.#presetsChanged();
+    return trimmed || undefined;
+  }
+
   #pendingSuggestionIndex(suggestionId: string): number {
     const index = this.#suggestions.findIndex((s) => s.id === suggestionId && s.status === 'pending');
     if (index < 0) throw new WorkspaceError('NOT_FOUND', `Suggestion ${suggestionId} is not waiting for the user`);
@@ -859,6 +880,7 @@ export class WorkspaceRegistry {
         suggestions: this.#suggestions.map(copySuggestion),
         lastSuggestionNumber: this.#lastSuggestionNumber,
         extractions: this.listExtractions(),
+        extractPrompts: this.listExtractPrompts(),
       },
     };
   }

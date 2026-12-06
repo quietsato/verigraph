@@ -188,6 +188,11 @@ const SUGGESTION_PATH = new RegExp(`^${PRESET_SUGGESTIONS_API_PATH}/([^/]+)/(acc
 const ACCEPT_SUGGESTION_SCHEMA = objectSchema(PRESET_FIELDS, []);
 const EXTRACT_PATH = `${PRESET_SUGGESTIONS_API_PATH}/extract`;
 const EXTRACT_SCHEMA = objectSchema({ projectId: text('Project to read') }, ['projectId']);
+const EXTRACT_PROMPT_PATH = `${PRESET_SUGGESTIONS_API_PATH}/prompt`;
+const EXTRACT_PROMPT_SCHEMA = objectSchema(
+  { projectId: text('Project'), text: z.string().max(4000).describe('Extra instructions for finding suggestions; empty clears them') },
+  ['projectId', 'text'],
+);
 
 const UPDATE_INVESTIGATION_SCHEMA = objectSchema(
   {
@@ -582,7 +587,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
           return sendJson(res, 200, {
             presets: registry.listPresets(),
             suggestions: registry.listSuggestions(),
-            ...(extractor ? { extractions: registry.listExtractions() } : {}),
+            ...(extractor ? { extractions: registry.listExtractions(), extractPrompts: registry.listExtractPrompts() } : {}),
           });
         }
         if (method !== 'POST') return methodNotAllowed(res, req, ['GET', 'POST']);
@@ -623,6 +628,26 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
       const mapped = describeGraphError(error);
       if (mapped) return sendJson(res, mapped.status, mapped.body);
       if (error instanceof HttpError) return sendApiError(res, error.status, 'INVALID_REQUEST', error.message);
+      throw error;
+    }
+  };
+
+  /** Sets what the user adds to the extractor's built-in instructions for one project. */
+  const handleExtractPrompt = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    if (!isLocalOrigin(req)) return sendApiError(res, 403, 'FORBIDDEN_ORIGIN', 'Cross-origin requests are not allowed');
+    if (!extractor) return sendApiError(res, 404, 'NOT_FOUND', 'Preset extraction is not enabled on this server');
+    if (req.method !== 'PUT') return methodNotAllowed(res, req, ['PUT']);
+    try {
+      const body = await readJsonBody(req);
+      validateInput(EXTRACT_PROMPT_SCHEMA, body, 'body');
+      const { projectId, text } = body as { projectId: string; text: string };
+      return sendJson(res, 200, { prompt: registry.setExtractPrompt(projectId, text) ?? null });
+    } catch (error) {
+      const mapped = describeGraphError(error);
+      if (mapped) return sendJson(res, mapped.status, mapped.body);
+      if (error instanceof HttpError) {
+        return sendApiError(res, error.status, error.status === 413 ? 'PAYLOAD_TOO_LARGE' : 'INVALID_REQUEST', error.message);
+      }
       throw error;
     }
   };
@@ -755,6 +780,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     const preset = PRESET_PATH.exec(pathname);
     if (preset) return (req, res) => handlePresets(req, res, preset[1]!);
     if (pathname === EXTRACT_PATH) return handleExtract;
+    if (pathname === EXTRACT_PROMPT_PATH) return handleExtractPrompt;
     const suggestion = SUGGESTION_PATH.exec(pathname);
     if (suggestion) return (req, res) => handleSuggestion(req, res, suggestion[1]!, suggestion[2]!);
     if (pathname === ASSET_URL_PREFIX || pathname === `${ASSET_URL_PREFIX}/`) return handleAssetUpload;

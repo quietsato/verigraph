@@ -54,6 +54,8 @@ export interface PersistedPresets {
   lastSuggestionNumber?: number;
   /** Per project: the server's last extraction run. */
   extractions?: Record<string, PresetExtraction>;
+  /** Per project: the user's extra instructions for extraction. */
+  extractPrompts?: Record<string, string>;
 }
 
 export interface WorkspacePersistence {
@@ -151,6 +153,7 @@ const PersistedStateSchema = z.object({
           z.object({ ranAt: z.string(), read: count, suggested: count, error: z.string().optional(), until: z.string().optional() }),
         )
         .optional(),
+      extractPrompts: z.record(z.string(), z.string()).optional(),
     })
     .optional(),
 });

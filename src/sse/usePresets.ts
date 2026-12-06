@@ -26,6 +26,10 @@ export interface PresetsState {
   extractions: Record<string, PresetExtraction> | null;
   /** Asks the server to look for suggestions in the project now; false when the request failed. */
   extract: (projectId: string) => Promise<boolean>;
+  /** Per project: what the user added to the extractor's instructions; empty until the first load. */
+  extractPrompts: Record<string, string>;
+  /** Saves the project's extra instructions; blank text clears them. False when the request failed. */
+  setExtractPrompt: (projectId: string, text: string) => Promise<boolean>;
 }
 
 /**
@@ -37,18 +41,22 @@ export function usePresets(revision?: number): PresetsState {
   const [presets, setPresets] = useState<Preset[] | null>(null);
   const [suggestions, setSuggestions] = useState<PresetSuggestion[]>([]);
   const [extractions, setExtractions] = useState<Record<string, PresetExtraction> | null>(null);
+  const [extractPrompts, setExtractPrompts] = useState<Record<string, string>>({});
   const [loadFailed, setLoadFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let live = true;
     setLoadFailed(false);
-    requestJson<{ presets: Preset[]; suggestions?: PresetSuggestion[]; extractions?: Record<string, PresetExtraction> }>(PRESETS_API_PATH)
+    requestJson<{ presets: Preset[]; suggestions?: PresetSuggestion[]; extractions?: Record<string, PresetExtraction>;
+      extractPrompts?: Record<string, string>;
+    }>(PRESETS_API_PATH)
       .then((body) => {
         if (!live) return;
         setPresets(body.presets);
         setSuggestions(body.suggestions ?? []);
         setExtractions(body.extractions ?? null);
+        setExtractPrompts(body.extractPrompts ?? {});
       })
       .catch(() => live && setLoadFailed(true));
     return () => {
@@ -131,6 +139,16 @@ export function usePresets(revision?: number): PresetsState {
     }
   }, []);
 
+  const setExtractPrompt = useCallback(async (projectId: string, text: string) => {
+    try {
+      const { prompt } = await sendJson<{ prompt: string | null }>('PUT', `${PRESET_SUGGESTIONS_API_PATH}/prompt`, { projectId, text });
+      setExtractPrompts(({ [projectId]: _old, ...rest }) => (prompt ? { ...rest, [projectId]: prompt } : rest));
+      return true;
+    } catch {
+      return false;
+    }
+  }, []);
+
   return {
     presets,
     loadFailed,
@@ -144,5 +162,7 @@ export function usePresets(revision?: number): PresetsState {
     reject,
     extractions,
     extract,
+    extractPrompts,
+    setExtractPrompt,
   };
 }

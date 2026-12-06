@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { AlertCircle, Bot, Check, ChevronRight, Clock, Pencil, Plus, ScrollText, Search, Sparkles, Trash2, X } from 'lucide-react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { AlertCircle, Bot, Check, ChevronRight, Clock, Pencil, Plus, ScrollText, Search, Settings, Sparkles, Trash2, X } from 'lucide-react';
 import type { Preset, PresetExtraction, PresetInput, PresetSuggestion } from '../domain/presets.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { formatRelativeTime } from '../i18n/relativeTime.ts';
@@ -292,6 +292,12 @@ export function PresetsPanel({
             onExtract={async () => {
               if (!(await state.extract(currentProject.id))) setBanner(p.extractFailed);
             }}
+            prompt={state.extractPrompts[currentProject.id] ?? ''}
+            onSavePrompt={async (text) => {
+              const saved = await state.setExtractPrompt(currentProject.id, text);
+              if (!saved) setBanner(p.extractPromptFailed);
+              return saved;
+            }}
           />
         )}
         {suggestionSection}
@@ -499,28 +505,127 @@ function PresetRow({
 }
 
 /** When Claude last looked for suggestions in the open project, and a button to look now. */
-function ExtractBar({ last, onExtract }: { last: PresetExtraction | undefined; onExtract: () => Promise<void> }) {
+function ExtractBar({
+  last,
+  onExtract,
+  prompt,
+  onSavePrompt,
+}: {
+  last: PresetExtraction | undefined;
+  onExtract: () => Promise<void>;
+  /** What the user adds to the built-in instructions for this project; empty when none. */
+  prompt: string;
+  onSavePrompt: (text: string) => Promise<boolean>;
+}) {
   const { t, locale } = useI18n();
   const p = t.presets;
   const [busy, setBusy] = useState(false);
+  /** The instructions being edited, or null while the editor is closed. */
+  const [editing, setEditing] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const promptId = useId();
+  const helperId = useId();
+  const formId = useId();
+  const gearRef = useRef<HTMLButtonElement>(null);
+  const close = () => {
+    setEditing(null);
+    gearRef.current?.focus();
+  };
   const when = last && formatRelativeTime(last.ranAt, locale);
   const status = !last ? p.extractNever : last.error ? p.extractError(when!, last.error) : p.extractSummary(when!, last.read, last.suggested);
+  const save = () => {
+    if (editing === null || saving) return;
+    setSaving(true);
+    void onSavePrompt(editing)
+      .then((saved) => saved && close())
+      .finally(() => setSaving(false));
+  };
   return (
-    <div className="presets-extract" title={p.extractHint}>
-      <span className={`presets-extract-status ${last?.error ? 'is-error' : ''}`}>{status}</span>
-      <button
-        type="button"
-        className="btn presets-extract-btn"
-        disabled={busy}
-        onClick={() => {
-          setBusy(true);
-          void onExtract().finally(() => setBusy(false));
-        }}
-      >
-        <Search size={12} aria-hidden />
-        {busy ? p.extracting : p.extractNow}
-      </button>
-    </div>
+    <>
+      <div className="presets-extract" title={p.extractHint}>
+        <span className={`presets-extract-status ${last?.error ? 'is-error' : ''}`}>{status}</span>
+        <span className="presets-extract-actions">
+          <button
+            ref={gearRef}
+            type="button"
+            className={`btn presets-extract-btn presets-extract-gear ${prompt ? 'is-set' : ''}`}
+            aria-label={prompt ? p.extractPromptOpenSet : p.extractPromptOpen}
+            // The saved text in the tooltip, so instructions left from earlier are not forgotten.
+            title={prompt ? `${p.extractPromptOpenSet}\n${prompt}` : p.extractPromptOpen}
+            aria-expanded={editing !== null}
+            aria-controls={editing !== null ? formId : undefined}
+            onClick={() => (editing === null ? setEditing(prompt) : close())}
+          >
+            <Settings size={12} aria-hidden />
+            {prompt && <span className="presets-extract-dot" aria-hidden />}
+          </button>
+          <button
+            type="button"
+            className="btn presets-extract-btn"
+            // Unsaved instructions would not reach this run.
+            disabled={busy || (editing !== null && editing.trim() !== prompt)}
+            onClick={() => {
+              setBusy(true);
+              void onExtract().finally(() => setBusy(false));
+            }}
+          >
+            <Search size={12} aria-hidden />
+            {busy ? p.extracting : p.extractNow}
+          </button>
+        </span>
+      </div>
+      {editing !== null && (
+        <form
+          id={formId}
+          className="preset-form presets-extract-prompt"
+          aria-label={p.extractPromptTitle}
+          onSubmit={(e) => {
+            e.preventDefault();
+            save();
+          }}
+          onKeyDown={(e) => {
+            if (isSubmitChord(e)) {
+              e.preventDefault();
+              save();
+            } else if (e.key === 'Escape') {
+              e.preventDefault();
+              e.stopPropagation();
+              close();
+            }
+          }}
+        >
+          <label className="preset-field-label" htmlFor={promptId}>
+            {p.extractPromptTitle}
+            <span className="preset-optional">{p.optional}</span>
+          </label>
+          <textarea
+            id={promptId}
+            className="objective-input preset-textarea"
+            rows={3}
+            autoFocus
+            maxLength={4000}
+            aria-describedby={helperId}
+            placeholder={p.extractPromptPlaceholder}
+            value={editing}
+            onChange={(e) => setEditing(e.target.value)}
+          />
+          <p id={helperId} className="preset-helper">
+            {p.extractPromptHelper}
+          </p>
+          <div className="preset-form-foot">
+            <span className="submit-hint">{IS_MAC ? p.shortcutMac : p.shortcutOther}</span>
+            <span className="preset-foot-actions">
+              <button type="button" className="btn" onClick={close}>
+                {p.cancel}
+              </button>
+              <button type="submit" className="btn btn-primary" disabled={saving || editing.trim() === prompt}>
+                {p.extractPromptSave}
+              </button>
+            </span>
+          </div>
+        </form>
+      )}
+    </>
   );
 }
 
