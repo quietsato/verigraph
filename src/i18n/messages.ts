@@ -675,6 +675,8 @@ export interface Messages {
   crossRef: {
     /** Tooltip on a mention of another investigation, naming the node when the mention has one. */
     open: (title: string, nodeId?: string) => string;
+    /** Second tooltip line when the mentioned investigation is archived. */
+    archived: string;
   };
   awaitingHuman: {
     badge: string;
@@ -1395,6 +1397,7 @@ const en: Messages = {
   },
   crossRef: {
     open: (title, nodeId) => (nodeId ? `Open ${nodeId} in “${title}”` : `Open “${title}”`),
+    archived: 'Archived investigation',
   },
   awaitingHuman: {
     badge: 'Your turn',
@@ -2091,6 +2094,7 @@ const ja: Messages = {
   },
   crossRef: {
     open: (title, nodeId) => (nodeId ? `「${title}」の ${nodeId} を開く` : `「${title}」を開く`),
+    archived: 'アーカイブ済みの調査',
   },
   awaitingHuman: {
     badge: '要対応',

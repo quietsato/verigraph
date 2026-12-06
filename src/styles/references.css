@@ -729,3 +729,23 @@
   vertical-align: -1px;
   opacity: 0.75;
 }
+
+/* A tag for a node of another investigation, led by that investigation's ID. */
+.cross-ref-prefix {
+  margin-right: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+.node-ref-tag.is-archived {
+  opacity: 0.6;
+}
+
+.cross-ref-archived {
+  display: inline-block;
+  margin-right: 3px;
+  vertical-align: -1px;
+  color: var(--text-2);
+}
