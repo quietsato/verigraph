@@ -315,6 +315,59 @@
   opacity: 0.7;
 }
 
+/* Open next actions: a stronger border and rail so they lead the list. */
+.key-next-action:not(.action-status-finished, .action-status-obsolete) {
+  border-color: color-mix(in srgb, var(--sig-violet) 58%, var(--line));
+  box-shadow: inset 3.5px 0 0 var(--sig-violet), 0 6px 16px -10px color-mix(in srgb, var(--sig-violet) 32%, transparent);
+}
+
+/* Finished and obsolete: a compact one-line card below the open ones, with a small gap between the groups. */
+.key-next-action-list li:not(:has(.action-status-finished, .action-status-obsolete))
+  + li:has(.action-status-finished, .action-status-obsolete) {
+  margin-top: 8px;
+}
+
+.key-next-action.action-status-finished,
+.key-next-action.action-status-obsolete {
+  padding-block: 6px;
+}
+
+.key-next-action.action-status-finished {
+  background: transparent;
+  border-color: var(--line);
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--key-accent) 45%, var(--line));
+  opacity: 0.72;
+}
+
+.key-next-action.action-status-finished:hover,
+.key-next-action.action-status-finished:focus-visible {
+  opacity: 0.96;
+}
+
+.key-next-action.action-status-finished .key-next-action-head,
+.key-next-action.action-status-obsolete .key-next-action-head {
+  align-items: center;
+}
+
+.key-next-action.action-status-finished .key-next-action-title,
+.key-next-action.action-status-obsolete .key-next-action-title {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.key-next-action.action-status-finished .key-next-action-title {
+  color: var(--text-2);
+}
+
+.key-next-action.action-status-finished .key-next-action-summary,
+.key-next-action.action-status-obsolete .key-next-action-summary {
+  display: none;
+}
+
 .key-next-action.action-status-obsolete {
   --key-accent: var(--st-invalidated);
   border-style: dashed;

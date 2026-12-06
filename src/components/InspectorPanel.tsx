@@ -810,9 +810,13 @@ export function listConclusions(graph: HypothesisGraph): ConclusionNode[] {
   return Object.values(graph.nodes).filter(isConclusion).sort(byNumericId);
 }
 
-/** Next action nodes in id order (`A1`, `A2`, ...). */
+const isSettledAction = (node: NextActionNode) => node.status === 'finished' || node.status === 'obsolete';
+
+/** Next action nodes in id order (`A1`, `A2`, ...), finished and obsolete ones after the open ones. */
 export function listNextActions(graph: HypothesisGraph): NextActionNode[] {
-  return Object.values(graph.nodes).filter(isNextAction).sort(byNumericId);
+  return Object.values(graph.nodes)
+    .filter(isNextAction)
+    .sort((a, b) => Number(isSettledAction(a)) - Number(isSettledAction(b)) || byNumericId(a, b));
 }
 
 /** Nodes awaiting re-verification after an upstream premise change, in id order. */

@@ -39,6 +39,20 @@ describe('next actions in the UI', () => {
     expect(listNextActions({ nodes: {}, edges: {}, version: 0 })).toEqual([]);
   });
 
+  it('moves finished and obsolete next actions after the open ones in the overview', () => {
+    const graph: HypothesisGraph = {
+      ...sampleGraph,
+      nodes: {
+        ...sampleGraph.nodes,
+        A2: { ...nextAction('A2'), status: 'finished' },
+        A3: { ...nextAction('A3'), status: 'in_progress' },
+        A4: { ...nextAction('A4'), status: 'obsolete' },
+        A5: nextAction('A5'),
+      },
+    };
+    expect(listNextActions(graph).map((n) => n.id)).toEqual(['A1', 'A3', 'A5', 'A2', 'A4']);
+  });
+
   it('paints next actions violet on the minimap and the proposes edge as a solid violet arrow', () => {
     const a1 = sampleGraph.nodes.A1!;
     expect(minimapColor(a1, 'dark')).toBe('#a78bfa');
