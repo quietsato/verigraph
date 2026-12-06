@@ -4,6 +4,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type CSSProperties,
   type FormEvent,
   type KeyboardEvent,
@@ -212,36 +213,13 @@ export function WorkspaceSidebar({
   const rawProjects = snapshot?.projects ?? [];
   const [sortOrder, setSortOrder] = useState<WorkspaceSortOrder>(loadWorkspaceSort);
   const [groupByProject, setGroupByProject] = useState<boolean>(loadWorkspaceGroupByProject);
-  const [pinnedKeys, setPinnedKeys] = useState<readonly string[]>(loadPinnedInvestigations);
-  const togglePinned = (key: string) =>
-    setPinnedKeys((prev) => {
-      const next = prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key];
-      savePinnedInvestigations(next);
-      return next;
-    });
+  const { pinnedKeys, togglePinned, handlersFor } = useInvestigationHandlers(workspaces, () => afterNavigate());
   const projects = useMemo(() => sortProjects(rawProjects, sortOrder, locale), [rawProjects, sortOrder, locale]);
   const flatInvestigations = useMemo(
     () => (groupByProject ? [] : flattenInvestigations(rawProjects, sortOrder, locale)),
     [groupByProject, rawProjects, sortOrder, locale],
   );
   const [flatLive, flatArchived] = splitArchived(flatInvestigations, (e) => e.investigation);
-  const handlersFor = (p: ProjectSummary, inv: InvestigationSummary): InvestigationHandlers => ({
-    pinned: pinnedKeys.includes(investigationKey(p.id, inv.id)),
-    onTogglePin: () => togglePinned(investigationKey(p.id, inv.id)),
-    onSelect: () => {
-      actions.select({ projectId: p.id, investigationId: inv.id });
-      afterNavigate();
-    },
-    onStatus: (status) => void actions.updateInvestigation(p.id, inv.id, { status }),
-    onRename: (title) => actions.updateInvestigation(p.id, inv.id, { title }),
-    linkableAgents: snapshot?.linkableAgents,
-    onAssign: (assignee) => void actions.updateInvestigation(p.id, inv.id, { assignee }),
-    onDelete: () => {
-      if (window.confirm(t.workspace.confirmDeleteInvestigation(content(inv.title)))) {
-        void actions.deleteInvestigation(p.id, inv.id);
-      }
-    },
-  });
   const renderFlat = ({ project: p, investigation: inv }: (typeof flatInvestigations)[number]) => (
     <InvestigationNode
       key={`${p.id}/${inv.id}`}
@@ -495,6 +473,46 @@ function projectOldestWaits(project: ProjectSummary, now: number): { agent?: str
     if (!current || waiting.since < current) oldest[waiting.kind] = waiting.since;
   }
   return oldest;
+}
+
+// One copy of the pins for every list that shows investigations, so a pin set from the header inbox shows in the sidebar at once.
+let pinnedKeysCache: readonly string[] | undefined;
+const pinListeners = new Set<() => void>();
+const subscribePins = (listener: () => void) => {
+  pinListeners.add(listener);
+  return () => void pinListeners.delete(listener);
+};
+const readPins = () => (pinnedKeysCache ??= loadPinnedInvestigations());
+const togglePinned = (key: string) => {
+  const prev = readPins();
+  pinnedKeysCache = prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key];
+  savePinnedInvestigations(pinnedKeysCache);
+  for (const listener of pinListeners) listener();
+};
+
+/** The pins and the row handlers shared by the sidebar and the header inbox, so their menus act the same. */
+export function useInvestigationHandlers(workspaces: WorkspacesResult, afterNavigate: () => void) {
+  const { t, content } = useI18n();
+  const { snapshot, actions } = workspaces;
+  const pinnedKeys = useSyncExternalStore(subscribePins, readPins, readPins);
+  const handlersFor = (p: ProjectSummary, inv: InvestigationSummary): InvestigationHandlers => ({
+    pinned: pinnedKeys.includes(investigationKey(p.id, inv.id)),
+    onTogglePin: () => togglePinned(investigationKey(p.id, inv.id)),
+    onSelect: () => {
+      actions.select({ projectId: p.id, investigationId: inv.id });
+      afterNavigate();
+    },
+    onStatus: (status) => void actions.updateInvestigation(p.id, inv.id, { status }),
+    onRename: (title) => actions.updateInvestigation(p.id, inv.id, { title }),
+    linkableAgents: snapshot?.linkableAgents,
+    onAssign: (assignee) => void actions.updateInvestigation(p.id, inv.id, { assignee }),
+    onDelete: () => {
+      if (window.confirm(t.workspace.confirmDeleteInvestigation(content(inv.title)))) {
+        void actions.deleteInvestigation(p.id, inv.id);
+      }
+    },
+  });
+  return { pinnedKeys, togglePinned, handlersFor };
 }
 
 /** Key of a pinned investigation in localStorage. Ids cannot contain `/`, so it is unambiguous. */
