@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GraphNode, HypothesisGraph, Memo } from '../domain/types.ts';
-import { matchesSearchTerms, parseSearchQuery, searchInvestigations, searchSnippet, type SearchSource } from './search.ts';
+import { matchesSearchTerms, parseSearchQuery, searchInvestigations, searchMatchRanges, searchSnippet, type SearchSource } from './search.ts';
 
 const T = '2026-01-01T00:00:00.000Z';
 
@@ -53,6 +53,15 @@ describe('searchSnippet', () => {
     expect(searchSnippet(`ﾃﾞｰﾀﾍﾞｰｽ ${'z'.repeat(50)} ﾀｲﾑｱｳﾄ`, parseSearchQuery('タイムアウト'))).toBe(`…${'z'.repeat(39)} ﾀｲﾑｱｳﾄ`);
     expect(searchSnippet('short text', ['text'])).toBe('short text');
     expect(searchSnippet('short text', ['none'])).toBeUndefined();
+  });
+});
+
+describe('searchMatchRanges', () => {
+  it('finds every occurrence in the original text and merges overlaps', () => {
+    expect(searchMatchRanges('Pool pool POOL', ['pool'])).toEqual([[0, 4], [5, 9], [10, 14]]);
+    expect(searchMatchRanges('connection pool', ['connection', 'on p'])).toEqual([[0, 12]]);
+    expect(searchMatchRanges('ﾃﾞｰﾀ ﾀｲﾑｱｳﾄ', parseSearchQuery('タイムアウト'))).toEqual([[5, 11]]);
+    expect(searchMatchRanges('text', ['none'])).toEqual([]);
   });
 });
 

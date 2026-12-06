@@ -23,6 +23,26 @@ export interface Messages {
     inboxScope: string;
     inboxEmpty: string;
   };
+  search: {
+    /** Header button; the shortcut is part of the tooltip. */
+    open: string;
+    title: string;
+    placeholder: string;
+    /** Shown before anything is typed: what is searched and how terms combine. */
+    hint: string;
+    noResults: string;
+    /** Matches beyond those listed under one investigation. */
+    moreHits: (n: number) => string;
+    /** Accessible name of the icon on a row matching the investigation title. */
+    investigationTitle: string;
+    memo: string;
+    close: string;
+    /** Footer hints for the arrow keys and Enter. */
+    keyMove: string;
+    keyOpen: string;
+    /** Announced to screen readers when results arrive; n counts investigations. */
+    resultCount: (n: number) => string;
+  };
   kind: Record<NodeKind, string>;
   /** Kind label for a hypothesis framed as an adverse risk (`risk: true`). */
   riskLabel: string;
@@ -647,6 +667,20 @@ const en: Messages = {
     inboxWithCount: (n) => `Inbox (${n} waiting on you)`,
     inboxScope: 'All projects',
     inboxEmpty: 'Nothing is waiting on you or an agent.',
+  },
+  search: {
+    open: 'Search investigations (⌘K / Ctrl+K)',
+    title: 'Search investigations',
+    placeholder: 'Search titles, nodes, and memos',
+    hint: 'Searches all projects. All words must match; use "connection pool" for an exact phrase.',
+    noResults: 'No matches',
+    moreHits: (n) => `+${n} more`,
+    investigationTitle: 'Investigation title',
+    memo: 'Memo',
+    close: 'Close',
+    keyMove: 'Navigate',
+    keyOpen: 'Open',
+    resultCount: (n) => (n === 0 ? 'No investigations found' : n === 1 ? '1 investigation found' : `${n} investigations found`),
   },
   kind: { objective: 'Objective', symptom: 'Symptom', hypothesis: 'Hypothesis', evidence: 'Evidence', conclusion: 'Conclusion', next_action: 'Next action' },
   riskLabel: 'RISK',
@@ -1293,6 +1327,20 @@ const ja: Messages = {
     inboxWithCount: (n) => `インボックス（要対応 ${n}件）`,
     inboxScope: '全プロジェクト',
     inboxEmpty: '要対応・エージェント待ちはありません',
+  },
+  search: {
+    open: '調査を検索 (⌘K / Ctrl+K)',
+    title: '調査を検索',
+    placeholder: 'タイトル、ノード、メモを検索',
+    hint: '全プロジェクトを検索します。スペースで区切るとすべての語に一致します。"connection pool" のように引用符で囲むとフレーズ検索になります。',
+    noResults: '見つかりませんでした',
+    moreHits: (n) => `ほか ${n} 件`,
+    investigationTitle: '調査タイトル',
+    memo: 'メモ',
+    close: '閉じる',
+    keyMove: '選択',
+    keyOpen: '開く',
+    resultCount: (n) => (n === 0 ? '該当する調査はありません' : `調査が${n}件見つかりました`),
   },
   kind: { objective: '目的', symptom: '事象', hypothesis: '仮説', evidence: '証拠', conclusion: '結論', next_action: 'ネクストアクション' },
   riskLabel: 'RISK',

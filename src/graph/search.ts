@@ -60,11 +60,18 @@ export function matchesSearchTerms(texts: readonly (string | undefined)[], terms
   return terms.every((term) => folded.some((t) => t.includes(term)));
 }
 
-/** About `SNIPPET_RADIUS` characters either side of the first term found in `text`; undefined when none is. */
-export function searchSnippet(text: string, terms: readonly string[]): string | undefined {
+/** `text` folded for matching, and a map from a folded index back to the original. */
+function foldForMatch(text: string): { folded: string; at: (i: number) => number } {
   // Most text keeps its length when normalized; then positions line up and the slow fold is not needed.
   const normalized = normalizeSearchText(text);
-  const { text: folded, origin } = normalized.length === text.length ? { text: normalized, origin: undefined } : fold(text);
+  if (normalized.length === text.length) return { folded: normalized, at: (i) => i };
+  const { text: folded, origin } = fold(text);
+  return { folded, at: (i) => origin![i]! };
+}
+
+/** About `SNIPPET_RADIUS` characters either side of the first term found in `text`; undefined when none is. */
+export function searchSnippet(text: string, terms: readonly string[]): string | undefined {
+  const { folded, at: origin } = foldForMatch(text);
   let at = -1;
   let length = 0;
   for (const term of terms) {
@@ -75,12 +82,31 @@ export function searchSnippet(text: string, terms: readonly string[]): string | 
     }
   }
   if (at < 0) return undefined;
-  const from = origin ? origin[at]! : at;
-  const to = (origin ? origin[at + length - 1]! : at + length - 1) + 1;
+  const from = origin(at);
+  const to = origin(at + length - 1) + 1;
   const start = Math.max(0, from - SNIPPET_RADIUS);
   const end = Math.min(text.length, to + SNIPPET_RADIUS);
   const body = text.slice(start, end).replace(/\s+/g, ' ').trim();
   return `${start > 0 ? '…' : ''}${body}${end < text.length ? '…' : ''}`;
+}
+
+/** Every `[start, end)` of `text` where a term occurs, in order and merged where they overlap. For highlighting. */
+export function searchMatchRanges(text: string, terms: readonly string[]): [number, number][] {
+  const { folded, at } = foldForMatch(text);
+  const found: [number, number][] = [];
+  for (const term of terms) {
+    for (let i = folded.indexOf(term); i >= 0; i = folded.indexOf(term, i + term.length)) {
+      found.push([at(i), at(i + term.length - 1) + 1]);
+    }
+  }
+  found.sort((a, b) => a[0] - b[0]);
+  const merged: [number, number][] = [];
+  for (const [start, end] of found) {
+    const last = merged[merged.length - 1];
+    if (last && start <= last[1]) last[1] = Math.max(last[1], end);
+    else merged.push([start, end]);
+  }
+  return merged;
 }
 
 export interface SearchSource {

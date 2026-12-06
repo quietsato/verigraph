@@ -22,6 +22,7 @@ import {
   type NodeChangeKind,
 } from './graph/followLatest.ts';
 import { HeaderInbox } from './components/HeaderInbox.tsx';
+import { SearchDialog } from './components/SearchDialog.tsx';
 import { IconButton } from './components/IconButton.tsx';
 import { DagCanvas, type FocusRequest } from './components/DagCanvas.tsx';
 import { FilterBar } from './components/FilterBar.tsx';
@@ -41,7 +42,8 @@ import { LanguageToggle, useI18n } from './i18n/I18nContext.tsx';
 import { useGraphStream, type StreamTarget } from './sse/useGraphStream.ts';
 import { useRequestHistory } from './sse/useRequestHistory.ts';
 import { useWorkspaces } from './sse/useWorkspaces.ts';
-import { readNodeFromSearch, withNodeInUrl } from './sse/workspaceTarget.ts';
+import { readNodeFromSearch, sameTarget, withNodeInUrl, type WorkspaceTarget } from './sse/workspaceTarget.ts';
+import type { SearchHit } from './graph/search.ts';
 import { ThemeToggle } from './theme/ThemeContext.tsx';
 import { usePanelLayout } from './layout/usePanelLayout.ts';
 import { COMPACT_QUERY, useMediaQuery } from './layout/compact.ts';
@@ -425,6 +427,27 @@ function Workbench() {
     [selectNode],
   );
 
+  /**
+   * Opens a search hit: its investigation, with the node selected or the memo tab shown.
+   * Another investigation takes `?node=` from the URL once it loads.
+   */
+  const openSearchHit = useCallback(
+    (target: WorkspaceTarget, hit: SearchHit) => {
+      const nodeId = hit.type === 'node' ? hit.id : null;
+      if (sameTarget(target, workspaces.target)) {
+        if (nodeId) jumpToNode(nodeId);
+      } else {
+        workspaces.actions.select(target);
+        if (nodeId) window.history.replaceState(window.history.state, '', withNodeInUrl(window.location.href, nodeId));
+      }
+      if (hit.type === 'memo') {
+        setPanelTab('memos');
+        setRightOpen(true);
+      }
+    },
+    [workspaces.target, workspaces.actions, jumpToNode, setRightOpen],
+  );
+
   const ready = status !== null && !busy && connection === 'connected';
   // Before the first node the empty state carries the playback actions itself.
   const showDock = scenarioAvailable && nodeCount > 0;
@@ -458,6 +481,7 @@ function Workbench() {
           <WorkspaceBreadcrumb workspaces={workspaces} sidebarOpen={panels.leftOpen} onActivate={activateBreadcrumb} />
         </div>
 
+        <SearchDialog onOpen={openSearchHit} />
         <HeaderInbox workspaces={workspaces} />
         <SourceControl
           connection={connection}
