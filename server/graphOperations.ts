@@ -38,6 +38,8 @@ import {
 import type { CrossMention } from '../src/domain/crossMentions.ts';
 import { isHumanActor, type ActorMeta, type SessionPresence } from '../src/domain/workspace.ts';
 import { WorkspaceError } from './workspaceRegistry.ts';
+import { AssetError } from './assetStore.ts';
+import { HttpError } from './http.ts';
 
 /**
  * Domain-only operations exposed to external investigation agents through
@@ -1113,4 +1115,13 @@ export function describeGraphError(error: unknown): { status: number; body: Grap
     return { status: WORKSPACE_ERROR_STATUS[error.code], body: { error: { code: error.code, message: error.message } } };
   }
   return null;
+}
+
+/** The response for an error a REST handler lets through: the graph's own, or one of reading the request. Null means a bug, answered with 500. */
+export function describeRequestError(error: unknown): { status: number; body: GraphErrorBody } | null {
+  const fail = (status: number, code: string, message: string) => ({ status, body: { error: { code, message } } });
+  if (error instanceof AssetError) return fail(error.status, error.code, error.message);
+  if (error instanceof URIError) return fail(400, 'INVALID_REQUEST', 'Malformed path');
+  if (error instanceof HttpError) return fail(error.status, error.status === 413 ? 'PAYLOAD_TOO_LARGE' : 'INVALID_REQUEST', error.message);
+  return describeGraphError(error);
 }
