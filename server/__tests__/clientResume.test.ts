@@ -228,6 +228,28 @@ describe('herdr agents behind active sessions', () => {
     expect((await (await fetch(url)).json()).cwd).toBe('/work/repo');
   });
 
+  it('starts an agent from another machine only with the agent view password', async () => {
+    const local: HerdrTarget = { id: 'session:default', kind: 'session', label: 'default', available: true };
+    const launchAgent = vi.fn(async () => ({ conversationId: 'cc-new', name: 'inc-4127', paneId: 'w2:p1', blocked: false }));
+    const { baseUrl, runtime } = await setup({ herdrTargets: async () => [local], herdrPoke: {}, launchAgent, agentScreen: { password: 'pw', run: async () => '' } });
+    runtime.registry.setHerdrSettings({ watch: ['session:default'], send: ['session:default'] });
+    const url = `${baseUrl}/api/projects/demo/investigations/inc-4127/launch-agent`;
+    const remote = (method: string, password?: string) =>
+      fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '192.0.2.10', ...(password !== undefined ? { [AGENT_VIEW_PASSWORD_HEADER]: password } : {}) },
+        ...(method === 'POST' ? { body: JSON.stringify({ target: 'session:default', cwd: '/work/repo', worktree: true }) } : {}),
+      });
+
+    expect((await remote('GET')).status).toBe(401);
+    expect((await remote('POST', 'wrong')).status).toBe(401);
+    expect(launchAgent).not.toHaveBeenCalled();
+
+    expect(await (await remote('GET', 'pw')).json()).toEqual({ targets: [local] });
+    expect((await remote('POST', 'pw')).status).toBe(200);
+    expect(launchAgent).toHaveBeenCalledTimes(1);
+  });
+
   it('tells the agent from another machine only with the agent view password', async () => {
     const run = vi.fn(async () => {});
     const { baseUrl } = await setup({ herdrPoke: { run }, agentScreen: { password: 'pw', run: async () => '' } });

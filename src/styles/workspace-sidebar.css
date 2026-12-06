@@ -901,6 +901,10 @@ body.is-resizing-panel .ws-sidebar {
 }
 
 .ws-agent-launch-head .ws-menu-label {
-  padding-left: 0;
   font-weight: 600;
+}
+
+/* The back button already gives the heading its indent. */
+.ws-agent-launch-head .icon-btn + .ws-menu-label {
+  padding-left: 0;
 }

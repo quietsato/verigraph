@@ -461,6 +461,16 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     }
     return false;
   };
+
+  /** Another machine needs the agent view password to reach an agent: a phone on the LAN may, a stranger on it may not. */
+  const checkRemoteAgentAccess = (req: IncomingMessage, res: ServerResponse, what: string): boolean => {
+    if (isLoopbackRequest(req)) return true;
+    if (!agentScreen) {
+      sendApiError(res, 403, 'AGENT_SCREEN_DISABLED', `Start the server with VERIGRAPH_AGENT_VIEW_PASSWORD to ${what} from another machine`);
+      return false;
+    }
+    return checkAgentViewPassword(req, res);
+  };
   const githubLinks = options.githubLinks ? createGithubLinkStatus({ log, ...options.githubLinks }) : undefined;
   const autoPoke = poker !== undefined && options.herdrPoke?.autoAfterMs !== undefined;
   const herdr = options.watchHerdr?.(
@@ -633,13 +643,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
           if (!poker) return sendApiError(res, 404, 'NOT_FOUND', 'Telling agents through herdr is not enabled');
           // GET only checks, so a question is not saved as a memo when the agents cannot be told about it.
           if (method !== 'POST' && method !== 'GET') return methodNotAllowed(res, req, ['GET', 'POST']);
-          // Another machine needs the agent view password: a phone on the LAN may send, a stranger on it may not.
-          if (!isLoopbackRequest(req)) {
-            if (!agentScreen) {
-              return sendApiError(res, 403, 'AGENT_SCREEN_DISABLED', 'Start the server with VERIGRAPH_AGENT_VIEW_PASSWORD to tell agents from another machine');
-            }
-            if (!checkAgentViewPassword(req, res)) return;
-          }
+          if (!checkRemoteAgentAccess(req, res, 'tell agents')) return;
           requireRuntime(projectId, investigationId);
           if (method === 'GET') return sendJson(res, 200, { ok: true });
           return sendJson(res, 200, await poker.poke(projectId, investigationId));
@@ -648,10 +652,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
           const launch = options.launchAgent;
           if (!launch) return sendApiError(res, 404, 'NOT_FOUND', 'Starting agents through herdr is not enabled');
           if (method !== 'GET' && method !== 'POST') return methodNotAllowed(res, req, ['GET', 'POST']);
-          // Starting a program on this machine is the user's act: a page opened over the network cannot.
-          if (!isLoopbackRequest(req)) {
-            return sendApiError(res, 403, 'FORBIDDEN', 'Agents can only be started from the machine the server runs on');
-          }
+          if (!checkRemoteAgentAccess(req, res, 'start agents')) return;
           requireRuntime(projectId, investigationId);
           const send = registry.getHerdrSettings().send;
           if (method === 'GET') {

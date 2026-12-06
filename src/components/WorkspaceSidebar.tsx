@@ -1280,8 +1280,13 @@ function InvestigationMenu({
     menuRef.current?.hidePopover();
     action();
   };
-  // Where the agent picker opens, at the menu's own corner; null while it is closed.
-  const [pickerAt, setPickerAt] = useState<{ x: number; y: number } | null>(null);
+  // Where the agent picker opens, at the menu's own corner, and whether on the start form; null while it is closed.
+  const [pickerAt, setPickerAt] = useState<{ x: number; y: number; launch: boolean } | null>(null);
+  const openPicker = (launch: boolean) => () => {
+    const r = menuRef.current?.getBoundingClientRect();
+    menuRef.current?.hidePopover();
+    if (r) setPickerAt({ x: r.left, y: r.top, launch });
+  };
   const assigneeName = investigation.assignee ? primaryAgent(investigation.agents ?? [])?.name : undefined;
   return (
     <>
@@ -1320,17 +1325,20 @@ function InvestigationMenu({
             {toggleLabel}
           </button>
         )}
+        {/* Nobody in charge: starting one is a step, not a detour through the picker. The server decides on open whether this page may. */}
+        {linkableAgents && !archived && !investigation.assignee && (
+          <button type="button" role="menuitem" className="ws-inv-menu-item" aria-haspopup="dialog" onClick={openPicker(true)}>
+            <Plus className="icon-xs" aria-hidden />
+            {`${t.herdr.launchAgent}…`}
+          </button>
+        )}
         {linkableAgents && !archived && (
           <button
             type="button"
             role="menuitem"
             className={`ws-inv-menu-item${assigneeName ? ' has-value' : ''}`}
             aria-haspopup="listbox"
-            onClick={() => {
-              const r = menuRef.current?.getBoundingClientRect();
-              menuRef.current?.hidePopover();
-              if (r) setPickerAt({ x: r.left, y: r.top });
-            }}
+            onClick={openPicker(false)}
           >
             <Bot className="icon-xs" aria-hidden />
             <span className="ws-inv-menu-text">
@@ -1374,6 +1382,7 @@ function InvestigationMenu({
           onAssign={onAssign}
           launchPath={archived ? undefined : workspacePaths.launchAgent(investigation.projectId, investigation.id)}
           onLaunched={(r) => showToast(t.herdr.launched(r.name, r.blocked))}
+          startLaunching={pickerAt.launch}
           onClose={() => setPickerAt(null)}
         />
       )}
