@@ -1,5 +1,5 @@
-import { execFile } from 'node:child_process';
 import { tmpdir } from 'node:os';
+import { runCommand } from './runCommand.ts';
 import type { GraphEvent } from '../src/domain/events.ts';
 import { PRESET_REVIEW_KINDS, type Preset, type PresetExtraction, type PresetReview, type PresetReviewProposal, type PresetReviewRun } from '../src/domain/presets.ts';
 import type { GraphNode } from '../src/domain/types.ts';
@@ -180,38 +180,34 @@ export class ClaudeUnavailableError extends Error {}
 /** A `RunClaude` that calls the claude CLI with haiku, under the given system prompt. */
 export const createRunClaude =
   (systemPrompt: string): RunClaude =>
-  (prompt, schema = PROPOSALS_SCHEMA) =>
-  new Promise((resolve, reject) => {
-    const child = execFile(
-      'claude',
-      [
-        '-p',
-        '--output-format=json',
-        `--json-schema=${JSON.stringify(schema)}`,
-        '--tools=',
-        // No user or project settings: their hooks would add thousands of tokens to every run.
-        '--setting-sources=',
-        '--no-session-persistence',
-        '--model=haiku',
-        '--max-budget-usd=0.5',
-        `--system-prompt=${systemPrompt}`,
-      ],
-      // Outside any repository, so no project CLAUDE.md is read.
-      { cwd: tmpdir(), timeout: CLAUDE_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 },
-      (error, stdout) => {
-        if ((error as NodeJS.ErrnoException | null)?.code === 'ENOENT') return reject(new ClaudeUnavailableError('claude is not installed'));
-        if (error) return reject(error);
-        try {
-          const result = JSON.parse(stdout) as { is_error?: boolean; result?: string; structured_output?: unknown };
-          if (result.is_error || result.structured_output === undefined) throw new Error(result.result || 'claude returned no structured output');
-          resolve(result.structured_output);
-        } catch (parseError) {
-          reject(parseError);
-        }
-      },
-    );
-    child.stdin?.end(prompt);
-  });
+  async (prompt, schema = PROPOSALS_SCHEMA) => {
+    let stdout: string;
+    try {
+      stdout = await runCommand(
+        'claude',
+        [
+          '-p',
+          '--output-format=json',
+          `--json-schema=${JSON.stringify(schema)}`,
+          '--tools=',
+          // No user or project settings: their hooks would add thousands of tokens to every run.
+          '--setting-sources=',
+          '--no-session-persistence',
+          '--model=haiku',
+          '--max-budget-usd=0.5',
+          `--system-prompt=${systemPrompt}`,
+        ],
+        // Outside any repository, so no project CLAUDE.md is read.
+        { cwd: tmpdir(), timeoutMs: CLAUDE_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024, input: prompt },
+      );
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new ClaudeUnavailableError('claude is not installed');
+      throw error;
+    }
+    const result = JSON.parse(stdout) as { is_error?: boolean; result?: string; structured_output?: unknown };
+    if (result.is_error || result.structured_output === undefined) throw new Error(result.result || 'claude returned no structured output');
+    return result.structured_output;
+  };
 
 export const runClaude = createRunClaude(SYSTEM_PROMPT);
 
