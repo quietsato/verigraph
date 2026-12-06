@@ -9,6 +9,7 @@ import { FileEventLog } from './eventLog.ts';
 import { FileWorkspacePersistence, resolveDataDir } from './persistence.ts';
 import { createHerdrWatcher, listHerdrTargets } from './herdrAgents.ts';
 import { createLaunchAgent } from './herdrLaunch.ts';
+import { createSuggestModel } from './modelRouter.ts';
 import { allowedHostNames, isAllowedHost, isLocalHostname } from './http.ts';
 import { createPresetExtractor } from './presetExtractor.ts';
 import { createScenarioServer } from './scenarioServer.ts';
@@ -136,6 +137,8 @@ const runtime = createScenarioServer({
   herdrPoke: autoPokeMinutes > 0 ? { autoAfterMs: autoPokeMinutes * 60_000 } : {},
   // Likewise only a page on this machine may start one.
   launchAgent: createLaunchAgent(),
+  // Haiku through the claude CLI, like preset extraction; without claude the form falls back to Sonnet.
+  suggestModel: createSuggestModel(),
 });
 
 const server = http.createServer((req, res) => {

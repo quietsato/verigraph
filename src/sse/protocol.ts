@@ -104,6 +104,19 @@ export interface LaunchAgentRequest {
   cwd: string;
   /** Start in a new worktree whose branch and path herdr picks; false starts in `cwd` itself. */
   worktree: boolean;
+  /** claude's `--model`; absent keeps claude's default. */
+  model?: LaunchModel;
+}
+
+export type LaunchModel = 'sonnet' | 'opus';
+
+/** `GET <launchAgent>/model?locale=ja|en`: the model the launch form's "auto" choice starts with. */
+export interface LaunchModelSuggestion {
+  model: LaunchModel;
+  /** One sentence on why, in the language of the objectives. */
+  reason?: string;
+  /** The judge failed, so this is the Sonnet default. */
+  fallback?: true;
 }
 
 export interface LaunchAgentResponse {

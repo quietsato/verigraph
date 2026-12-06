@@ -55,6 +55,23 @@ describe('createLaunchAgent', () => {
     await expect(launch(input)).rejects.toThrow('agent_kind_mismatch');
   });
 
+  it('passes the chosen model to claude', async () => {
+    const run = vi.fn(async (args: string[]) => (args.includes('tab') ? pane('w3:p1') : ''));
+    const launched = await createLaunchAgent({ run })({
+      projectId: 'demo',
+      investigationId: 'inc-4127',
+      target: 'session:default',
+      cwd: '/work/repo',
+      worktree: false,
+      takenNames: [],
+      model: 'sonnet',
+    });
+    expect(run.mock.calls.at(-1)![0]).toEqual([
+      '--session', 'default', 'agent', 'start', 'inc-4127', '--kind', 'claude', '--pane', 'w3:p1', '--timeout', '5000',
+      '--', '--model', 'sonnet', '--session-id', launched.conversationId, launchText('demo', 'inc-4127'),
+    ]);
+  });
+
   it('refuses a relative directory before running anything', async () => {
     const run = vi.fn(async () => pane('w1:p1'));
     const launch = createLaunchAgent({ run });

@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { dirname, isAbsolute } from 'node:path';
 import { runHerdr, targetArgs, type RunHerdr } from './herdrAgents.ts';
+import type { LaunchModel } from '../src/sse/protocol.ts';
 
 /**
  * Starts a new Claude Code in a herdr pane to take charge of an investigation:
@@ -26,6 +27,8 @@ export interface LaunchInput {
   worktree: boolean;
   /** Live agent names on `target`, which the new one must not repeat. */
   takenNames: readonly string[];
+  /** claude's `--model`; absent keeps claude's default. */
+  model?: LaunchModel;
 }
 
 export interface LaunchResult {
@@ -76,7 +79,7 @@ const rootPane = (stdout: string): string => {
 };
 
 export function createLaunchAgent({ run = runHerdr }: { run?: RunHerdr } = {}): LaunchAgent {
-  return async ({ projectId, investigationId, target, cwd, worktree, takenNames }) => {
+  return async ({ projectId, investigationId, target, cwd, worktree, takenNames, model }) => {
     if (!isAbsolute(cwd) || /[\n\r]/.test(cwd)) throw new Error('The directory must be an absolute path');
     const on = targetArgs(target);
     const name = agentName(investigationId, takenNames);
@@ -97,7 +100,7 @@ export function createLaunchAgent({ run = runHerdr }: { run?: RunHerdr } = {}): 
       await run(
         [
           ...on, 'agent', 'start', name, '--kind', 'claude', '--pane', paneId, '--timeout', String(READY_TIMEOUT_MS),
-          '--', '--session-id', conversationId, launchText(projectId, investigationId),
+          '--', ...(model ? ['--model', model] : []), '--session-id', conversationId, launchText(projectId, investigationId),
         ],
         READY_TIMEOUT_MS + 10_000,
       );
