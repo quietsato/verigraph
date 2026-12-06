@@ -1,11 +1,17 @@
-import { useEffect, useId, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { RotateCcw, X } from 'lucide-react';
+import { Link2, MousePointer2, Network, Palette, RotateCcw, Search, SquareCode, X, type LucideIcon } from 'lucide-react';
 import type { LayoutDirection } from '../graph/direction.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
-import { LOCALES, type Locale } from '../i18n/locale.ts';
+import { DEFAULT_LOCALE, LOCALES, type Locale } from '../i18n/locale.ts';
 import {
+  DEFAULT_CANVAS_HOVER_PREVIEW,
+  DEFAULT_CODE_HIGHLIGHT,
+  DEFAULT_FOLLOW_LATEST,
+  DEFAULT_LAYOUT_DIRECTION,
   DEFAULT_FONT_SCALE,
+  DEFAULT_INPUT_MODE,
+  DEFAULT_SLOW_MODE_STEP_MS,
   FONT_SCALE_PRESETS,
   FONT_SCALE_STEP,
   INPUT_MODE_PREFS,
@@ -17,9 +23,11 @@ import {
   type SlowModeStepMs,
 } from '../layout/panelPrefs.ts';
 import { useTheme } from '../theme/ThemeContext.tsx';
-import type { Theme } from '../theme/theme.ts';
+import { systemTheme, type Theme } from '../theme/theme.ts';
 import { useCodeWrap } from './CodeWrapContext.tsx';
+import { DEFAULT_CODE_WRAP } from './codeWrap.ts';
 import { StatusBadge } from './DagNode.tsx';
+import { SettingSwitch } from './SettingSwitch.tsx';
 import { FontFamilyPicker } from './FontFamilyPicker.tsx';
 import { useInputMode } from './InputModeContext.tsx';
 import { HerdrSettingsSection } from './HerdrSettingsSection.tsx';
@@ -28,7 +36,26 @@ import { isImeKey } from './keys.ts';
 
 const THEMES: readonly Theme[] = ['dark', 'light'];
 const DIRECTIONS: readonly LayoutDirection[] = ['RIGHT', 'DOWN'];
+type CategoryId = 'appearance' | 'canvas' | 'input' | 'code' | 'integrations';
+const CATEGORIES: readonly { id: CategoryId; Icon: LucideIcon }[] = [
+  { id: 'appearance', Icon: Palette },
+  { id: 'canvas', Icon: Network },
+  { id: 'input', Icon: MousePointer2 },
+  { id: 'code', Icon: SquareCode },
+  { id: 'integrations', Icon: Link2 },
+];
 const LOCALE_NAME: Record<Locale, string> = { ja: '日本語', en: 'English' };
+
+interface SettingItem {
+  id: string;
+  category: CategoryId;
+  /** Texts the search matches against. */
+  terms: string[];
+  node: ReactNode;
+  /** True when the value differs from its default; `reset` then shows a button that restores it. */
+  modified?: boolean;
+  reset?: () => void;
+}
 
 interface SettingsModalProps {
   fontScale: number;
@@ -68,7 +95,10 @@ export function SettingsModal({
 }: SettingsModalProps) {
   const { t, locale, setLocale } = useI18n();
   const { theme, setTheme } = useTheme();
-  const { mode: inputMode } = useInputMode();
+  const { mode: inputMode, pref: inputPref, setPref: setInputPref } = useInputMode();
+  const { codeWrap, setCodeWrap } = useCodeWrap();
+  const [category, setCategory] = useState<CategoryId>('appearance');
+  const [search, setSearch] = useState('');
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -79,6 +109,13 @@ export function SettingsModal({
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     closeRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
+      // Escape in a filled search box clears it first; only an empty one closes the dialog.
+      if (e.key === 'Escape' && !isImeKey(e) && e.target instanceof HTMLInputElement && e.target.type === 'search' && e.target.value) {
+        e.preventDefault();
+        e.stopPropagation();
+        setSearch('');
+        return;
+      }
       if (e.key === 'Escape' && !isImeKey(e) && !(e.target instanceof Element && e.target.closest('[aria-expanded="true"]'))) {
         e.preventDefault();
         e.stopPropagation();
@@ -110,27 +147,19 @@ export function SettingsModal({
 
   const percent = Math.round(fontScale * 100);
 
-  return createPortal(
-    <div className="settings-backdrop" onClick={onClose}>
-      <div
-        ref={dialogRef}
-        className="settings-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        onClick={(e) => e.stopPropagation()}
-        onKeyDown={trapFocus}
-      >
-        <header className="settings-header">
-          <h2 id={titleId} className="settings-title">
-            {s.title}
-          </h2>
-          <button ref={closeRef} type="button" className="settings-close" aria-label={s.close} title={s.close} onClick={onClose}>
-            <X className="icon-md" strokeWidth={2} />
-          </button>
-        </header>
-
-        <section className="settings-section" aria-label={s.fontSection}>
+  const items: SettingItem[] = [
+    {
+      id: 'font',
+      category: 'appearance',
+      terms: [s.fontSection, s.fontSizeLabel, s.fontFamilySection, s.fontFamilySans, s.fontFamilyMono, s.previewLabel],
+      modified: fontScale !== DEFAULT_FONT_SCALE || fontFamily.sans !== '' || fontFamily.mono !== '',
+      reset: () => {
+        onFontScaleChange(DEFAULT_FONT_SCALE);
+        onFontFamilyChange('sans', '');
+        onFontFamilyChange('mono', '');
+      },
+      node: (
+        <>
           <div className="settings-section-head">
             <h3 className="settings-section-title">{s.fontSection}</h3>
             <span className="settings-percent" aria-live="polite">
@@ -164,15 +193,6 @@ export function SettingsModal({
               aria-valuetext={`${percent}%`}
               onChange={(e) => onFontScaleChange(clampFontScale(Number(e.target.value)))}
             />
-            <button
-              type="button"
-              className="btn settings-reset"
-              disabled={fontScale === DEFAULT_FONT_SCALE}
-              onClick={() => onFontScaleChange(DEFAULT_FONT_SCALE)}
-            >
-              <RotateCcw strokeWidth={2} />
-              {s.reset}
-            </button>
           </div>
 
           <div className="settings-font-families">
@@ -202,64 +222,190 @@ export function SettingsModal({
               <p className="settings-preview-summary">{s.previewSummary}</p>
             </div>
           </div>
-        </section>
-
-        <section className="settings-section" aria-label={s.displaySection}>
-          <h3 className="settings-section-title">{s.displaySection}</h3>
-          <SettingRow label={s.themeLabel}>
-            {THEMES.map((value) => (
-              <SegmentButton key={value} on={theme === value} onClick={() => setTheme(value)}>
-                {s.theme[value]}
-              </SegmentButton>
-            ))}
-          </SettingRow>
-          <SettingRow label={s.languageLabel}>
-            {LOCALES.map((value) => (
-              <SegmentButton key={value} on={locale === value} lang={value} onClick={() => setLocale(value)}>
-                {LOCALE_NAME[value]}
-              </SegmentButton>
-            ))}
-          </SettingRow>
-          <SettingRow label={s.directionLabel}>
-            {DIRECTIONS.map((value) => (
-              <SegmentButton key={value} on={direction === value} onClick={() => onDirectionChange(value)}>
-                {s.direction[value]}
-              </SegmentButton>
-            ))}
-          </SettingRow>
-          <InputModeSettingRow />
-          {/* Touch mode never shows the preview, so the switch would do nothing there. */}
-          {inputMode === 'mouse' && (
-            <SettingRow label={s.canvasHoverPreviewLabel}>
-              <SegmentButton on={!canvasHoverPreview} onClick={() => onCanvasHoverPreviewChange(false)}>
-                {s.toggle.off}
-              </SegmentButton>
-              <SegmentButton on={canvasHoverPreview} onClick={() => onCanvasHoverPreviewChange(true)}>
-                {s.toggle.on}
-              </SegmentButton>
-            </SettingRow>
-          )}
-          <FollowLatestSettingRow enabled={followLatest} onChange={onFollowLatestChange} />
-          <SettingRow label={s.slowModeStepLabel}>
-            {SLOW_MODE_STEP_PRESETS.map((ms) => (
-              <SegmentButton key={ms} on={slowModeStepMs === ms} onClick={() => onSlowModeStepMsChange(ms)}>
-                {s.slowModeStep[ms]}
-              </SegmentButton>
-            ))}
-          </SettingRow>
-          <CodeWrapSettingRow />
-          <SettingRow label={s.codeHighlightLabel}>
-            <SegmentButton on={!codeHighlight} onClick={() => onCodeHighlightChange(false)}>
-              {s.toggle.off}
+        </>
+      ),
+    },
+    {
+      id: 'theme',
+      category: 'appearance',
+      terms: [s.themeLabel, s.theme.dark, s.theme.light],
+      modified: theme !== systemTheme(),
+      reset: () => setTheme(systemTheme()),
+      node: (
+        <SettingRow label={s.themeLabel}>
+          {THEMES.map((value) => (
+            <SegmentButton key={value} on={theme === value} onClick={() => setTheme(value)}>
+              {s.theme[value]}
             </SegmentButton>
-            <SegmentButton on={codeHighlight} onClick={() => onCodeHighlightChange(true)}>
-              {s.toggle.on}
+          ))}
+        </SettingRow>
+      ),
+    },
+    {
+      id: 'language',
+      category: 'appearance',
+      terms: [s.languageLabel, ...LOCALES.map((value) => LOCALE_NAME[value])],
+      modified: locale !== DEFAULT_LOCALE,
+      reset: () => setLocale(DEFAULT_LOCALE),
+      node: (
+        <SettingRow label={s.languageLabel}>
+          {LOCALES.map((value) => (
+            <SegmentButton key={value} on={locale === value} lang={value} onClick={() => setLocale(value)}>
+              {LOCALE_NAME[value]}
             </SegmentButton>
-          </SettingRow>
-        </section>
+          ))}
+        </SettingRow>
+      ),
+    },
+    {
+      id: 'direction',
+      category: 'canvas',
+      terms: [s.directionLabel, s.direction.RIGHT, s.direction.DOWN],
+      modified: direction !== DEFAULT_LAYOUT_DIRECTION,
+      reset: () => onDirectionChange(DEFAULT_LAYOUT_DIRECTION),
+      node: (
+        <SettingRow label={s.directionLabel}>
+          {DIRECTIONS.map((value) => (
+            <SegmentButton key={value} on={direction === value} onClick={() => onDirectionChange(value)}>
+              {s.direction[value]}
+            </SegmentButton>
+          ))}
+        </SettingRow>
+      ),
+    },
+    {
+      id: 'followLatest',
+      category: 'canvas',
+      terms: [s.followLatestLabel],
+      modified: followLatest !== DEFAULT_FOLLOW_LATEST,
+      reset: () => onFollowLatestChange(DEFAULT_FOLLOW_LATEST),
+      node: <FollowLatestSettingRow enabled={followLatest} onChange={onFollowLatestChange} />,
+    },
+    {
+      id: 'slowMode',
+      category: 'canvas',
+      terms: [s.slowModeStepLabel, ...Object.values(s.slowModeStep)],
+      modified: slowModeStepMs !== DEFAULT_SLOW_MODE_STEP_MS,
+      reset: () => onSlowModeStepMsChange(DEFAULT_SLOW_MODE_STEP_MS),
+      node: (
+        <SettingRow label={s.slowModeStepLabel}>
+          {SLOW_MODE_STEP_PRESETS.map((ms) => (
+            <SegmentButton key={ms} on={slowModeStepMs === ms} onClick={() => onSlowModeStepMsChange(ms)}>
+              {s.slowModeStep[ms]}
+            </SegmentButton>
+          ))}
+        </SettingRow>
+      ),
+    },
+    {
+      id: 'inputMode',
+      category: 'input',
+      terms: [s.inputModeLabel, ...Object.values(s.inputMode)],
+      node: <InputModeSettingRow />,
+      modified: inputPref !== DEFAULT_INPUT_MODE,
+      reset: () => setInputPref(DEFAULT_INPUT_MODE),
+    },
+    // Touch mode never shows the preview, so the switch would do nothing there.
+    ...(inputMode === 'mouse'
+      ? [
+          {
+            id: 'hoverPreview',
+            category: 'input' as const,
+            terms: [s.canvasHoverPreviewLabel],
+      modified: canvasHoverPreview !== DEFAULT_CANVAS_HOVER_PREVIEW,
+      reset: () => onCanvasHoverPreviewChange(DEFAULT_CANVAS_HOVER_PREVIEW),
+            node: <SettingSwitch label={s.canvasHoverPreviewLabel} checked={canvasHoverPreview} onChange={onCanvasHoverPreviewChange} />,
+          },
+        ]
+      : []),
+    {
+      id: 'codeWrap',
+      category: 'code',
+      terms: [s.codeWrapLabel],
+      node: <CodeWrapSettingRow />,
+      modified: codeWrap !== DEFAULT_CODE_WRAP,
+      reset: () => setCodeWrap(DEFAULT_CODE_WRAP),
+    },
+    {
+      id: 'codeHighlight',
+      category: 'code',
+      terms: [s.codeHighlightLabel],
+      modified: codeHighlight !== DEFAULT_CODE_HIGHLIGHT,
+      reset: () => onCodeHighlightChange(DEFAULT_CODE_HIGHLIGHT),
+      node: <SettingSwitch label={s.codeHighlightLabel} checked={codeHighlight} onChange={onCodeHighlightChange} />,
+    },
+    { id: 'herdr', category: 'integrations', terms: [s.herdr.section, ...Object.values(s.herdr.mode)], node: <HerdrSettingsSection /> },
+    { id: 'usage', category: 'integrations', terms: [s.usage.section, s.usage.label], node: <UsageSettingsSection /> },
+  ];
+  const query = search.trim().toLowerCase();
+  // A search looks across every category; otherwise only the chosen one shows.
+  const shown = items.filter((item) => (query ? item.terms.some((term) => term.toLowerCase().includes(query)) : item.category === category));
 
-        <HerdrSettingsSection />
-        <UsageSettingsSection />
+  return createPortal(
+    <div className="settings-backdrop" onClick={onClose}>
+      <div
+        ref={dialogRef}
+        className="settings-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={trapFocus}
+      >
+        <header className="settings-header">
+          <h2 id={titleId} className="settings-title">
+            {s.title}
+          </h2>
+          <button ref={closeRef} type="button" className="settings-close" aria-label={s.close} title={s.close} onClick={onClose}>
+            <X className="icon-md" strokeWidth={2} />
+          </button>
+        </header>
+
+        <div className="settings-layout">
+          <div className="settings-side">
+          <label className="settings-search">
+            <Search className="icon-sm" aria-hidden />
+            <input type="search" value={search} placeholder={s.searchPlaceholder} aria-label={s.searchLabel} onChange={(e) => setSearch(e.target.value)} />
+          </label>
+          <nav className="settings-nav" aria-label={s.categoriesLabel}>
+            {CATEGORIES.map(({ id, Icon }) => (
+              <button
+                key={id}
+                type="button"
+                className={!query && category === id ? 'is-on' : ''}
+                aria-current={!query && category === id ? 'page' : undefined}
+                onClick={() => {
+                  setSearch('');
+                  setCategory(id);
+                }}
+              >
+                <Icon className="icon-sm" aria-hidden />
+                {s.category[id]}
+              </button>
+            ))}
+          </nav>
+          </div>
+          <div className="settings-content">
+            {query && shown.length === 0 && <p className="settings-note" role="status">{s.searchEmpty}</p>}
+            {query
+              ? CATEGORIES.map(({ id }) => {
+                  const hits = shown.filter((item) => item.category === id);
+                  return (
+                    hits.length > 0 && (
+                      <section key={id} className="settings-section" aria-label={s.category[id]}>
+                        <h3 className="settings-section-title">{s.category[id]}</h3>
+                        {hits.map((item) => (
+                          <SettingItemView key={item.id} item={item} resetLabel={s.resetItem} />
+                        ))}
+                      </section>
+                    )
+                  );
+                })
+              : shown.map((item) => (
+                  <SettingItemView key={item.id} item={item} resetLabel={s.resetItem} />
+                ))}
+          </div>
+        </div>
       </div>
     </div>,
     document.body,
@@ -269,17 +415,7 @@ export function SettingsModal({
 /** Off / on switch for auto-focusing the latest updated node. */
 export function FollowLatestSettingRow({ enabled, onChange }: { enabled: boolean; onChange: (enabled: boolean) => void }) {
   const { t } = useI18n();
-  const s = t.settings;
-  return (
-    <SettingRow label={s.followLatestLabel}>
-      <SegmentButton on={!enabled} onClick={() => onChange(false)}>
-        {s.toggle.off}
-      </SegmentButton>
-      <SegmentButton on={enabled} onClick={() => onChange(true)}>
-        {s.toggle.on}
-      </SegmentButton>
-    </SettingRow>
-  );
+  return <SettingSwitch label={t.settings.followLatestLabel} checked={enabled} onChange={onChange} />;
 }
 
 /** Auto, touch or mouse: auto follows the primary pointer, the others override it on this device. */
@@ -302,17 +438,7 @@ function InputModeSettingRow() {
 function CodeWrapSettingRow() {
   const { t } = useI18n();
   const { codeWrap, setCodeWrap } = useCodeWrap();
-  const s = t.settings;
-  return (
-    <SettingRow label={s.codeWrapLabel}>
-      <SegmentButton on={!codeWrap} onClick={() => setCodeWrap(false)}>
-        {s.toggle.off}
-      </SegmentButton>
-      <SegmentButton on={codeWrap} onClick={() => setCodeWrap(true)}>
-        {s.toggle.on}
-      </SegmentButton>
-    </SettingRow>
-  );
+  return <SettingSwitch label={t.settings.codeWrapLabel} checked={codeWrap} onChange={setCodeWrap} />;
 }
 
 function SettingRow({ label, children }: { label: string; children: ReactNode }) {
@@ -341,5 +467,35 @@ function SegmentButton({
     <button type="button" lang={lang} className={on ? 'is-on' : ''} aria-pressed={on} onClick={onClick}>
       {children}
     </button>
+  );
+}
+
+/** One setting; a reset button appears beside it while its value differs from the default. */
+function SettingItemView({ item, resetLabel }: { item: SettingItem; resetLabel: string }) {
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const label = `${resetLabel}: ${item.terms[0]}`;
+  return (
+    <div className={`settings-item${item.id === 'font' ? ' is-block' : ''}`}>
+      <div ref={bodyRef} className="settings-item-body">
+        {item.node}
+      </div>
+      {item.reset && (
+        // Disabled while unchanged, so it also leaves the Tab order; the slot stays to keep rows from shifting.
+        <button
+          type="button"
+          className="settings-item-reset"
+          aria-label={label}
+          title={label}
+          disabled={!item.modified}
+          onClick={() => {
+            item.reset?.();
+            // The button disables itself, so hand focus to the setting it reset.
+            bodyRef.current?.querySelector<HTMLElement>('button, input')?.focus();
+          }}
+        >
+          <RotateCcw className="icon-sm" strokeWidth={2} aria-hidden />
+        </button>
+      )}
+    </div>
   );
 }

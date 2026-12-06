@@ -17,15 +17,192 @@
   display: flex;
   flex-direction: column;
   gap: 18px;
-  width: min(480px, 100%);
-  max-height: calc(100vh - 48px);
-  overflow-y: auto;
+  width: min(760px, 100%);
+  height: min(640px, calc(100vh - 48px));
+  overflow: hidden;
   padding: 18px 20px 20px;
   color: var(--text-1);
   background: var(--bg-panel);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-modal);
+}
+
+.settings-layout {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 20px;
+  min-height: 0;
+}
+
+.settings-side {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 10px;
+  width: 164px;
+  padding-right: 16px;
+  border-right: 1px solid var(--line);
+}
+
+.settings-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  color: var(--text-3);
+  background: var(--bg-recessed);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.settings-search:focus-within {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.settings-search input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 6px 0;
+  font: inherit;
+  font-size: 0.875rem;
+  color: var(--text-0);
+  background: transparent;
+  border: 0;
+  outline: 0;
+}
+
+.settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.settings-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.settings-item-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.settings-item-reset {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  color: var(--text-3);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.settings-item-reset:disabled {
+  visibility: hidden;
+}
+
+/* A one-line switch row centers its reset button on the switch. */
+.settings-item:has(> .settings-item-body > .settings-switch-row) {
+  align-items: center;
+}
+
+/* Sections of the integrations pane carry their own top rule; the first one does not need it. */
+.settings-content > .settings-item:first-child .settings-section {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.settings-item-reset:hover {
+  color: var(--text-0);
+  background: var(--bg-hover);
+}
+
+.settings-item-reset:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.settings-item.is-block {
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.settings-nav button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-3);
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.settings-nav button:hover {
+  color: var(--text-1);
+  background: var(--bg-hover);
+}
+
+.settings-nav button.is-on {
+  color: var(--text-0);
+  background: var(--bg-active);
+}
+
+.settings-nav button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.settings-content {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.settings-content > .settings-section:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+@media (max-width: 560px) {
+  .settings-layout {
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .settings-side {
+    width: auto;
+    padding: 0 0 8px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .settings-nav {
+    flex-direction: row;
+    overflow-x: auto;
+  }
+
+  .settings-nav button {
+    white-space: nowrap;
+  }
 }
 
 .settings-header {
@@ -217,6 +394,61 @@
 .settings-row-label {
   font-size: 0.875rem;
   color: var(--text-2);
+}
+
+/* On/off rows: name left, switch right. */
+.settings-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+}
+
+.settings-switch {
+  appearance: none;
+  flex: none;
+  position: relative;
+  width: 34px;
+  height: 20px;
+  margin: 0;
+  background: var(--bg-recessed);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  transition: background 120ms;
+}
+
+.settings-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  background: var(--text-3);
+  border-radius: 50%;
+  transition: transform 120ms, background 120ms;
+}
+
+.settings-switch:checked {
+  background: color-mix(in srgb, var(--sig-sky) 30%, var(--bg-recessed));
+  border-color: var(--sig-sky);
+}
+
+.settings-switch:checked::after {
+  background: var(--sig-sky);
+  transform: translateX(14px);
+}
+
+.settings-switch:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.settings-switch:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
 }
 
 /* Keeps product names such as herdr in their own case. */
@@ -429,4 +661,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* In search results the font block's bottom rule already separates it from the next section. */
+.settings-section:has(> .settings-item.is-block:last-child) + .settings-section {
+  border-top: 0;
 }
