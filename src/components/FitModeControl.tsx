@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Maximize2, MoveHorizontal, MoveVertical, type LucideIcon } from 'lucide-react';
 import { useMessages } from '../i18n/I18nContext.tsx';
 import { FIT_MODES, type CanvasFitMode } from '../layout/panelPrefs.ts';
 import { useInputMode } from './InputModeContext.tsx';
+import { useDismiss } from './keys.ts';
 
 const FIT_ICON: Record<CanvasFitMode, LucideIcon> = {
   all: Maximize2,
@@ -32,15 +33,9 @@ export function FitModeControl({ mode, onPick }: FitModeControlProps) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
 
-  // A tap anywhere else closes the flyout, as moving the pointer away does in mouse mode.
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: PointerEvent) => {
-      if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener('pointerdown', onDown, true);
-    return () => document.removeEventListener('pointerdown', onDown, true);
-  }, [open]);
+  // A tap anywhere else or Escape closes the flyout, as moving the pointer away does in mouse mode.
+  const close = useCallback(() => setOpen(false), []);
+  useDismiss(wrapRef, close, { enabled: open });
   const MainIcon = FIT_ICON[mode];
   return (
     <div
