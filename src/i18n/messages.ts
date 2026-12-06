@@ -215,7 +215,20 @@ export interface Messages {
   stream: {
     toolbar: string;
     connection: Record<StreamConnection, string>;
-    clients: (n: number) => string;
+    /** The server status button in the header and the popover it opens. */
+    server: {
+      button: (state: string) => string;
+      title: string;
+      status: string;
+      serverUrl: string;
+      mcpUrl: string;
+      copyMcpUrl: string;
+      copiedMcpUrl: string;
+      graphVersion: string;
+      lastEvent: string;
+      sseConnections: string;
+      error: string;
+    };
     playback: string;
     play: string;
     replay: string;
@@ -757,12 +770,24 @@ const en: Messages = {
   stream: {
     toolbar: 'Stream and playback',
     connection: {
-      connected: 'SSE Connected',
+      connected: 'Connected',
       connecting: 'Connecting',
       reconnecting: 'Reconnecting',
       disconnected: 'Disconnected',
     },
-    clients: (n) => `${n} SSE client(s)`,
+    server: {
+      button: (state) => `Server connection: ${state}`,
+      title: 'Server',
+      status: 'Status',
+      serverUrl: 'Server URL',
+      mcpUrl: 'MCP URL',
+      copyMcpUrl: 'Copy MCP URL',
+      copiedMcpUrl: 'Copied the MCP URL',
+      graphVersion: 'Graph version',
+      lastEvent: 'Last event',
+      sseConnections: 'SSE connections',
+      error: 'Error',
+    },
     playback: 'Playback',
     play: 'Play',
     replay: 'Replay',
@@ -1303,12 +1328,24 @@ const ja: Messages = {
   stream: {
     toolbar: 'ストリームと再生操作',
     connection: {
-      connected: 'SSE 接続中',
+      connected: '接続済み',
       connecting: '接続中',
       reconnecting: '再接続中',
       disconnected: '未接続',
     },
-    clients: (n) => `接続中クライアント: ${n} 件`,
+    server: {
+      button: (state) => `サーバー接続: ${state}`,
+      title: 'サーバー',
+      status: '状態',
+      serverUrl: 'サーバー URL',
+      mcpUrl: 'MCP URL',
+      copyMcpUrl: 'MCP URL をコピー',
+      copiedMcpUrl: 'MCP URL をコピーしました',
+      graphVersion: 'グラフバージョン',
+      lastEvent: '最終受信イベント',
+      sseConnections: 'SSE 接続数',
+      error: 'エラー',
+    },
     playback: '再生操作',
     play: '再生',
     replay: '再実行',
