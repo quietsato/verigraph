@@ -6,6 +6,7 @@ import type { ActorMeta, HerdrSettings, HerdrTarget, WorkspaceSnapshot } from '.
 import { PRESETS_GUIDANCE } from '../src/domain/presets.ts';
 import {
   AGENT_VIEW_PASSWORD_HEADER,
+  decodeAgentViewPassword,
   API_PATHS,
   DEFAULT_PLAYBACK_INTERVAL_MS,
   GITHUB_LINK_STATUS_PATH,
@@ -451,7 +452,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
 
   /** Answers 401 or 429 and returns false unless the request carries the agent view password. One limit counts wrong tries for every route. */
   const checkAgentViewPassword = (req: IncomingMessage, res: ServerResponse): boolean => {
-    const checked = agentScreen!.check(readHeader(req, AGENT_VIEW_PASSWORD_HEADER));
+    const checked = agentScreen!.check(decodeAgentViewPassword(readHeader(req, AGENT_VIEW_PASSWORD_HEADER)));
     if (checked.ok) return true;
     if (checked.retryAfterSec !== undefined) {
       sendApiError(res, 429, 'TOO_MANY_ATTEMPTS', 'Too many wrong passwords; try again later', { 'Retry-After': String(checked.retryAfterSec) });
