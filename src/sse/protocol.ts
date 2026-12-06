@@ -129,6 +129,14 @@ export const PRESET_SUGGESTIONS_API_PATH = '/api/preset-suggestions';
  */
 export const PRESET_REVIEWS_API_PATH = '/api/preset-reviews';
 
+/**
+ * `POST /api/decision-audits/run` with `{ projectId }` has claude judge the
+ * decisions agents made since the last audit and resolves with the run;
+ * `POST /api/decision-audits/findings/<id>/dismiss` clears a finding.
+ * Findings and runs come with `GET /api/presets`. Human only.
+ */
+export const DECISION_AUDITS_API_PATH = '/api/decision-audits';
+
 // ── Image assets ─────────────────────────────────────────────────────────
 
 /** `POST` uploads an image; `GET /api/assets/<filename>` serves it. */
