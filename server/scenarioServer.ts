@@ -112,7 +112,7 @@ export interface ScenarioServerOptions {
   /**
    * Lets the UI tell an idle herdr agent that an investigation waits on it,
    * on the herdr servers the user turned sending on for. Absent: no poke
-   * route, and sending cannot be turned on. With `autoAfterMs` the server also tells it on its
+   * route, and sending cannot be turned on. With `autoAfterMs` or `nextStepAfterMs` the server also tells it on its
    * own, and keeps reading herdr's agents while no browser is open.
    */
   herdrPoke?: Omit<HerdrPokerOptions, 'registry' | 'log'>;
@@ -482,7 +482,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     return checkAgentViewPassword(req, res);
   };
   const githubLinks = options.githubLinks ? createGithubLinkStatus({ log, ...options.githubLinks }) : undefined;
-  const autoPoke = poker !== undefined && options.herdrPoke?.autoAfterMs !== undefined;
+  const autoPoke = poker !== undefined && (options.herdrPoke?.autoAfterMs !== undefined || options.herdrPoke?.nextStepAfterMs !== undefined);
   const herdr = options.watchHerdr?.(
     (agents) => {
       registry.setHerdrAgents(agents);

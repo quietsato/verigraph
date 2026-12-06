@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HUMAN_ACTOR, type HerdrAgent } from '../../src/domain/workspace.ts';
-import { checkInText, createHerdrPoker, pokeText } from '../herdrPoke.ts';
+import { createHerdrPoker, nextStepText, pokeText } from '../herdrPoke.ts';
 import { WorkspaceRegistry } from '../workspaceRegistry.ts';
 
 const cleanups: (() => unknown)[] = [];
@@ -90,7 +90,7 @@ describe('createHerdrPoker', () => {
     expect((await poker.poke('shop', 'cart')).skipped).toContainEqual({ paneId: 'pane-a', reason: 'agent_blocked' });
   });
 
-  it('with nothing waiting, tells the assignee to look again, and never on its own', async () => {
+  it('with nothing waiting, asks the assignee what the user must decide, and not on its own without a next step delay', async () => {
     const { registry } = await setup();
     const run = vi.fn(async () => {});
     let now = Date.now();
@@ -102,7 +102,7 @@ describe('createHerdrPoker', () => {
 
     registry.updateInvestigation('shop', 'cart', { assignee: 'b' });
     expect(await poker.poke('shop', 'cart')).toEqual({ sent: ['pane-b'], skipped: [] });
-    expect(run).toHaveBeenCalledWith('session:default', 'pane-b', checkInText('shop', 'cart'));
+    expect(run).toHaveBeenCalledWith('session:default', 'pane-b', nextStepText('shop', 'cart'));
     expect(registry.listInvestigations('shop')[0]!.agents).toEqual([{ target: 'session:default', paneId: 'pane-b', status: 'idle', send: true }]);
 
     now += 600_000;
@@ -158,5 +158,39 @@ describe('createHerdrPoker', () => {
     const manual = createHerdrPoker({ registry, run });
     await manual.auto();
     expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks the assignee once what the user must decide after the delay, and again only after a turn', async () => {
+    const { registry, runtime } = await setup();
+    runtime.agent.withActor(HUMAN_ACTOR).respondHuman('S1', { outcome: 'respond', text: 'yes' });
+    runtime.agent.withActor(asker('a')).resolveHuman('S1');
+    registry.updateInvestigation('shop', 'cart', { assignee: 'a' });
+    const run = vi.fn(async () => {});
+    let now = Date.now();
+    const poker = createHerdrPoker({ registry, run, nextStepAfterMs: 15 * 60_000, now: () => now });
+
+    now += 14 * 60_000;
+    await poker.auto();
+    expect(run).not.toHaveBeenCalled();
+    now += 60_000;
+    await poker.auto();
+    await poker.auto();
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(run).toHaveBeenCalledWith('session:default', 'pane-a', nextStepText('shop', 'cart'));
+
+    // The agent wrote but asked nothing: the stop goes on, and only the button asks again.
+    runtime.agent.withActor(asker('a')).addSymptom({ id: 'S3', title: 'Still slow' });
+    now += 60 * 60_000;
+    await poker.auto();
+    expect(run).toHaveBeenCalledTimes(1);
+
+    // A turn of the user's re-arms it for the next stop.
+    registry.updateInvestigation('shop', 'cart', { assignee: 'a' });
+    runtime.agent.withActor(HUMAN_ACTOR).requestAgent('S2', 'How far along are you?');
+    await poker.auto();
+    runtime.agent.withActor(asker('a')).resolveAgent('S2');
+    now += 15 * 60_000;
+    await poker.auto();
+    expect(run).toHaveBeenCalledTimes(2);
   });
 });
