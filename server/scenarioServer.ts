@@ -21,6 +21,8 @@ import {
   SERVER_INFO_PATH,
   WORKSPACE_API_PATHS,
   WORKSPACE_SSE_EVENT,
+  type CreateInvestigationRequest,
+  type CreateProjectRequest,
   type HerdrSettingsInfo,
   type LaunchAgentInfo,
   type LaunchAgentRequest,
@@ -32,6 +34,8 @@ import {
   type ServerInfo,
   type StartRequest,
   type StepResponse,
+  type UpdateInvestigationRequest,
+  type UpdateProjectRequest,
 } from '../src/sse/protocol.ts';
 import {
   ASSET_URL_PREFIX,
@@ -578,7 +582,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
         if (method !== 'POST') return methodNotAllowed(res, req, ['GET', 'POST']);
         const body = await readJsonBody(req);
         validateInput(CREATE_PROJECT_SCHEMA, body, 'body');
-        const project = registry.createProject(body as { id?: string; name: string; description?: string });
+        const project = registry.createProject(body as unknown as CreateProjectRequest);
         return sendJson(res, 201, { project });
       }
       case 'project': {
@@ -589,7 +593,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
         if (method === 'PATCH') {
           const body = await readJsonBody(req);
           validateInput(UPDATE_PROJECT_SCHEMA, body, 'body');
-          const project = registry.updateProject(projectId, body as { name?: string; description?: string; archived?: boolean });
+          const project = registry.updateProject(projectId, body as UpdateProjectRequest);
           return sendJson(res, 200, { project });
         }
         return methodNotAllowed(res, req, ['GET', 'PATCH']);
@@ -602,7 +606,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
         if (method !== 'POST') return methodNotAllowed(res, req, ['GET', 'POST']);
         const body = await readJsonBody(req);
         validateInput(CREATE_INVESTIGATION_SCHEMA, body, 'body');
-        const runtime = registry.createInvestigation(projectId, body as { title: string });
+        const runtime = registry.createInvestigation(projectId, body as unknown as CreateInvestigationRequest);
         const investigation = registry.getInvestigationSummary(runtime.meta.projectId, runtime.meta.id);
         return sendJson(res, 201, { investigation });
       }
@@ -613,7 +617,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
         if (method === 'PATCH') {
           const body = await readJsonBody(req);
           validateInput(UPDATE_INVESTIGATION_SCHEMA, body, 'body');
-          registry.updateInvestigation(projectId, investigationId, body);
+          registry.updateInvestigation(projectId, investigationId, body as UpdateInvestigationRequest);
           return sendJson(res, 200, { investigation: registry.getInvestigationSummary(projectId, investigationId) });
         }
         // Investigations are archived, never deleted.
