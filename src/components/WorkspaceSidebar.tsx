@@ -631,7 +631,7 @@ export function Inbox({
       {section(
         'stalled',
         t.awaitingHuman.stalledSectionTitle,
-        <Hourglass className="icon-xs ws-inbox-icon is-stalled" strokeWidth={2.5} aria-hidden />,
+        <Hourglass className="icon-xs ws-inbox-icon" strokeWidth={2.5} aria-hidden />,
         stalled,
         (inv) => (
           <>
