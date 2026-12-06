@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { InvestigationAgent } from '../../agent/investigationAgent.ts';
 import { DagValidationError } from '../dagValidator.ts';
 import { GraphStore } from '../graphStore.ts';
+import { objectiveFromText } from '../workspace.ts';
 
 function setup() {
   const store = new GraphStore({ now: () => '2026-12-05T09:00:00.000Z' });
@@ -38,5 +39,23 @@ describe('objective nodes', () => {
     agent.addObjective({ title: 'Goal' });
     agent.addConclusion({ title: 'Done' });
     expect(() => agent.linkNodes({ source: 'O1', target: 'C1', relation: 'suggests' })).toThrow(DagValidationError);
+  });
+});
+
+describe('objectiveFromText', () => {
+  it('keeps a short one-liner as the title alone', () => {
+    expect(objectiveFromText('  Find why login is slow \n')).toEqual({ title: 'Find why login is slow' });
+  });
+
+  it('titles a longer text with its first line and keeps all of it as the summary', () => {
+    const text = 'Find why login is slow\nIt started after the deploy.';
+    expect(objectiveFromText(text)).toEqual({ title: 'Find why login is slow', summary: text });
+  });
+
+  it('clips a long first line', () => {
+    const { title, summary } = objectiveFromText('a'.repeat(100));
+    expect(title).toHaveLength(80);
+    expect(title.endsWith('…')).toBe(true);
+    expect(summary).toBe('a'.repeat(100));
   });
 });

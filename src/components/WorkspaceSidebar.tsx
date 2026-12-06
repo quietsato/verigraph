@@ -67,6 +67,7 @@ import { postJson, requestJson } from '../sse/http.ts';
 import { agentViewPasswordHeaders, workspacePaths } from '../sse/protocol.ts';
 import { PASSWORD_KEY } from './AgentScreenPanel.tsx';
 import { InvestigationStatusIcon } from './InvestigationStatusIcon.tsx';
+import { isSubmitChord } from './ObjectiveEditor.tsx';
 
 export const WORKSPACE_SIDEBAR_ID = 'workspace-sidebar';
 
@@ -840,9 +841,11 @@ function ProjectNode({
               <InlineForm
                 label={t.workspace.newInvestigation}
                 placeholder={t.workspace.investigationTitlePlaceholder}
+                submitLabel={t.workspace.startInvestigation}
+                multiline
                 onCancel={onStopAdding}
-                onSubmit={async (title) => {
-                  const created = await actions.createInvestigation(project.id, title);
+                onSubmit={async (text) => {
+                  const created = await actions.createInvestigation(project.id, text, t.agentRequest.objectiveFromTextAsk);
                   if (!created) return false;
                   onStopAdding();
                   onNavigate();
@@ -1420,7 +1423,7 @@ function InvestigationMenu({
   );
 }
 
-/** One-line create form: Enter submits, Escape cancels. */
+/** One-line create form: Enter submits, Escape cancels. A multiline one keeps its text on Escape, so only the cancel button drops what was written. */
 function InlineForm({
   label,
   placeholder,
@@ -1429,10 +1432,13 @@ function InlineForm({
   type = 'text',
   initialValue = '',
   invalid = false,
+  multiline = false,
   onSubmit,
   onCancel,
 }: {
   label: string;
+  /** A text area for a few sentences: Enter adds a line, and Cmd/Ctrl+Enter submits. */
+  multiline?: boolean;
   type?: 'text' | 'password';
   initialValue?: string;
   /** The last try was refused, as a wrong password is. */
@@ -1447,7 +1453,7 @@ function InlineForm({
   const [value, setValue] = useState(initialValue);
   const [pending, setPending] = useState(false);
 
-  const submit = async (e: FormEvent) => {
+  const submit = async (e: Pick<FormEvent, 'preventDefault'>) => {
     e.preventDefault();
     // A password's spaces are part of it.
     const trimmed = type === 'password' ? value : value.trim();
@@ -1458,31 +1464,42 @@ function InlineForm({
     if (ok) setValue('');
   };
 
-  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    // Escape during IME composition cancels the conversion, not the form. keyCode 229 covers Safari.
-    if (e.key === 'Escape' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    // Keys during IME composition belong to the conversion, not the form. keyCode 229 covers Safari.
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+    if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
-      onCancel();
+      if (!multiline || !value.trim()) onCancel();
+    } else if (multiline && isSubmitChord(e)) {
+      void submit(e);
     }
+  };
+  const fieldProps = {
+    autoFocus: true,
+    value,
+    placeholder,
+    'aria-label': label,
+    'aria-invalid': invalid || undefined,
+    spellCheck: multiline,
+    disabled: pending,
+    onKeyDown,
   };
 
   return (
-    <form className="ws-create" onSubmit={(e) => void submit(e)}>
-      <input
-        autoFocus
-        type={type}
-        value={value}
-        placeholder={placeholder}
-        aria-label={label}
-        aria-invalid={invalid || undefined}
-        maxLength={maxLength}
-        spellCheck={false}
-        autoComplete={type === 'password' ? 'current-password' : 'off'}
-        disabled={pending}
-        onChange={(e) => setValue(e.target.value)}
-        onKeyDown={onKeyDown}
-      />
+    <form className={`ws-create${multiline ? ' is-multiline' : ''}`} onSubmit={(e) => void submit(e)}>
+      {multiline ? (
+        <textarea {...fieldProps} maxLength={4000} onChange={(e) => setValue(e.target.value)} />
+      ) : (
+        <input
+          {...fieldProps}
+          type={type}
+          maxLength={maxLength}
+          autoComplete={type === 'password' ? 'current-password' : 'off'}
+          onChange={(e) => setValue(e.target.value)}
+        />
+      )}
+      {multiline && <span className="submit-hint">{t.submitHint}</span>}
       <button type="submit" className="btn btn-primary ws-create-submit" disabled={!value.trim() || pending}>
         {submitLabel ?? t.workspace.create}
       </button>

@@ -758,7 +758,8 @@ body.is-resizing-panel .ws-sidebar {
   flex: none;
 }
 
-.ws-create input {
+.ws-create input,
+.ws-create textarea {
   flex: 1 1 auto;
   min-width: 0;
   min-height: 26px;
@@ -771,7 +772,31 @@ body.is-resizing-panel .ws-sidebar {
   outline: 0;
 }
 
-.ws-create input:focus {
+.ws-create.is-multiline {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+/* The text takes the whole row; the buttons sit under it. */
+.ws-create textarea {
+  flex-basis: 100%;
+  padding: 4px 8px;
+  font: inherit;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  /* Grows with the text from three lines up to about ten, instead of scrolling inside a small box. */
+  field-sizing: content;
+  min-height: calc(3lh + 10px);
+  max-height: calc(10lh + 10px);
+  resize: none;
+}
+
+.ws-create .submit-hint {
+  margin-right: auto;
+}
+
+.ws-create input:focus,
+.ws-create textarea:focus {
   border-color: var(--line-focus);
 }
 
