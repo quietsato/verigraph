@@ -199,7 +199,10 @@ export function createAnswerDrafter({
   now = () => new Date().toISOString(),
 }: AnswerDrafterOptions): AnswerDrafter {
   const asksOf = (projectId: string) =>
-    registry.listInvestigations(projectId).flatMap((inv) => collectAsks(inv.id, registry.readHistory(projectId, inv.id)).map((a) => ({ ...a, investigation: inv.title })));
+    registry
+      .listInvestigations(projectId)
+      .filter((inv) => !inv.stewardOptOut)
+      .flatMap((inv) => collectAsks(inv.id, registry.readHistory(projectId, inv.id)).map((a) => ({ ...a, investigation: inv.title })));
   const state = () => {
     const lines = store.read();
     const drafts = new Map(lines.filter((l): l is DraftLine => l.type === 'draft').map((l) => [l.key, l]));

@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type MouseEvent, type RefObject } from 'react';
-import { Archive, ArchiveRestore, BellRing, Bot, CircleCheck, Ellipsis, FolderX, MessageCircleQuestion, OctagonX, Pencil, Pin, PinOff, Play, Plus, Power, RotateCcw } from 'lucide-react';
+import { Archive, ArchiveRestore, BellRing, Bot, Hand, HandHelping, CircleCheck, Ellipsis, FolderX, MessageCircleQuestion, OctagonX, Pencil, Pin, PinOff, Play, Plus, Power, RotateCcw } from 'lucide-react';
 import { canSend, type HerdrAgentStatus, type InvestigationStatus, type CleanUpOutcome, type InvestigationSummary, type LinkableAgent, type PokeResult } from '../domain/workspace.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import type { Messages } from '../i18n/messages.ts';
@@ -32,6 +32,7 @@ export interface InvestigationHandlers {
   /** herdr agents no investigation has; absent without herdr, which hides the link items. */
   linkableAgents: readonly LinkableAgent[] | undefined;
   onAssign: (conversationId: string | null) => void;
+  onStewardOptOut: (optOut: boolean) => void;
 }
 
 /**
@@ -104,6 +105,7 @@ export function useInvestigationRow(investigation: InvestigationSummary, title: 
         onStatus={handlers.onStatus}
         linkableAgents={handlers.linkableAgents}
         onAssign={handlers.onAssign}
+        onStewardOptOut={handlers.onStewardOptOut}
       />
     ),
   };
@@ -331,6 +333,7 @@ function InvestigationMenu({
   onStatus,
   linkableAgents,
   onAssign,
+  onStewardOptOut,
 }: {
   menuRef: RefObject<HTMLDivElement | null>;
   menuId: string;
@@ -344,6 +347,7 @@ function InvestigationMenu({
   onStatus: (status: InvestigationStatus) => void;
   linkableAgents: readonly LinkableAgent[] | undefined;
   onAssign: (conversationId: string | null) => void;
+  onStewardOptOut: (optOut: boolean) => void;
 }) {
   const { t } = useI18n();
   const pokeable = isPokeable(investigation);
@@ -442,6 +446,20 @@ function InvestigationMenu({
             <span className="ws-inv-menu-text">
               {`${investigation.assignee ? t.herdr.switchAgent : t.herdr.linkAgent}…`}
               {assigneeName && <span className="ws-inv-menu-value is-prose">{t.herdr.currentAgent(assigneeName)}</span>}
+            </span>
+          </button>
+        )}
+        {investigation.stewardOptOut ? (
+          <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(() => onStewardOptOut(false))}>
+            <HandHelping className="icon-xs" aria-hidden />
+            {t.herdr.stewardOptIn}
+          </button>
+        ) : (
+          <button type="button" role="menuitem" className="ws-inv-menu-item has-value" onClick={runAndClose(() => onStewardOptOut(true))}>
+            <Hand className="icon-xs" aria-hidden />
+            <span className="ws-inv-menu-text">
+              {t.herdr.stewardOptOut}
+              <span className="ws-inv-menu-value is-prose">{t.herdr.stewardOptOutHint}</span>
             </span>
           </button>
         )}

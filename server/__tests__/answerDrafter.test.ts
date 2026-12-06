@@ -96,4 +96,13 @@ describe('createAnswerDrafter', () => {
     await drafter.draft('vg');
     expect(lines.filter((l) => l.type === 'match')).toEqual([]);
   });
+
+  it('drafts nothing for an investigation out of the steward scope', async () => {
+    const { eventLog, registry, store } = setup();
+    const run = vi.fn(async () => ({ drafts: [] }));
+    registry.updateInvestigation('vg', 'inv', { stewardOptOut: true });
+    eventLog.append('vg', 'inv', asked('A1', '2026-12-07T00:30:00Z', ['Merge']));
+    await createAnswerDrafter({ registry, store, run, now: () => '2026-12-07T01:00:00Z' }).draft('vg');
+    expect(run).not.toHaveBeenCalled();
+  });
 });

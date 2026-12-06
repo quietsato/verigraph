@@ -137,6 +137,7 @@ const PersistedInvestigationSchema = z.object({
         terminated: z.object({ conversationId: z.string(), target: z.string(), cwd: z.string(), repoRoot: z.string() }).optional(),
       })
       .optional(),
+    stewardOptOut: z.literal(true).optional(),
   }),
   graph: z.object({
     nodes: z.record(z.string(), z.unknown()),

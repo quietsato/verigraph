@@ -397,6 +397,14 @@ export interface Messages {
     stoppedPill: string;
     terminatedPill: string;
     stoppedTitle: (terminated: boolean) => string;
+    /** Menu items that take an investigation out of the steward's scope and put it back, and the row mark's tooltip. */
+    stewardOptOut: string;
+    /** Under the menu item that turns it off: what stops. */
+    stewardOptOutHint: string;
+    stewardOptIn: string;
+    stewardOptedOut: string;
+    /** The row mark's name for screen readers; the tooltip carries the rest. */
+    stewardOptedOutShort: string;
     /** Project row: how many agents of the project are in one status. */
     count: (status: string, n: number) => string;
     /** Row menu heading over the herdr agents no investigation has yet. */
@@ -1321,6 +1329,11 @@ const en: Messages = {
     terminatedPill: 'Terminated',
     stoppedTitle: (terminated) =>
       terminated ? 'Stopped, agent process terminated. Resuming starts the agent again; until then nothing is sent to it.' : 'Stopped. Nothing is sent to agents until resumed.',
+    stewardOptOut: 'Turn off auto-assist',
+    stewardOptOutHint: 'Stops draft answers, next-step prompts, and automatic workspace cleanup. Agent notifications still go out.',
+    stewardOptIn: 'Turn on auto-assist',
+    stewardOptedOut: 'Auto-assist is off: no draft answers, next-step prompts, or automatic workspace cleanup. Agent notifications still go out.',
+    stewardOptedOutShort: 'Auto-assist off',
     count: (status, n) => `${status}: ${n} ${n === 1 ? 'agent' : 'agents'}`,
     linkAgent: 'Link existing herdr agent',
     switchAgent: 'Switch herdr agent',
@@ -2217,6 +2230,11 @@ const ja: Messages = {
       terminated
         ? 'プロセス終了により停止中です。再開するとエージェントが再起動され、それまで指示や通知は送信されません。'
         : '停止中です。再開するまでエージェントへの指示や通知は送信されません。',
+    stewardOptOut: '自動サポートをオフにする',
+    stewardOptOutHint: '回答案の作成、次の一手の確認、アーカイブ時のワークスペースの自動片付けを止めます。エージェントへの通知は送ります。',
+    stewardOptIn: '自動サポートをオンにする',
+    stewardOptedOut: '自動サポートがオフです。回答案の作成、次の一手の確認、アーカイブ時のワークスペースの自動片付けを行いません。エージェントへの通知は送ります。',
+    stewardOptedOutShort: '自動サポートオフ',
     count: (status, n) => `${status}のエージェント ${n} 件`,
     linkAgent: '既存の herdr エージェントを紐づける',
     switchAgent: 'herdr エージェントを変更',

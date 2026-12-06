@@ -426,6 +426,8 @@ export interface UpdateInvestigationRequest {
   status?: InvestigationStatus;
   /** Conversation id of a herdr agent to put in charge, or null to clear it. */
   assignee?: string | null;
+  /** True takes the investigation out of the steward's scope; false puts it back. */
+  stewardOptOut?: boolean;
 }
 
 export interface InvestigationResponse {

@@ -529,8 +529,8 @@ export class WorkspaceRegistry {
 
   updateInvestigation(projectId: string, investigationId: string, input: UpdateInvestigationInput): InvestigationMeta {
     const entry = this.#requireEntry(projectId, investigationId);
-    if (input.title === undefined && input.status === undefined && input.assignee === undefined) {
-      throw new WorkspaceError('INVALID_INPUT', 'Nothing to update: pass title, status and/or assignee');
+    if (input.title === undefined && input.status === undefined && input.assignee === undefined && input.stewardOptOut === undefined) {
+      throw new WorkspaceError('INVALID_INPUT', 'Nothing to update: pass title, status, assignee and/or stewardOptOut');
     }
     if (typeof input.assignee === 'string' && !this.#herdrAgents.has(input.assignee)) {
       throw new WorkspaceError('INVALID_INPUT', `No herdr agent has conversation id ${input.assignee}`);
@@ -546,7 +546,8 @@ export class WorkspaceRegistry {
     const before = runtime.meta.assignee;
     // Any status change, archiving again included, counts as having seen the writes made while archived.
     const { updatedWhileArchivedAt: _seen, ...rest } = runtime.meta;
-    const { assignee: _old, ...base } = input.status !== undefined ? rest : runtime.meta;
+    const { assignee: _old, stewardOptOut: _optOut, ...base } = input.status !== undefined ? rest : runtime.meta;
+    const stewardOptOut = input.stewardOptOut ?? runtime.meta.stewardOptOut === true;
     const assignee: Assignee | undefined =
       input.assignee === undefined
         ? runtime.meta.assignee
@@ -558,6 +559,7 @@ export class WorkspaceRegistry {
       ...(title !== undefined ? { title } : {}),
       ...(input.status !== undefined ? { status: input.status } : {}),
       ...(assignee ? { assignee } : {}),
+      ...(stewardOptOut ? { stewardOptOut: true as const } : {}),
       // Who is in charge is not progress: changing only that leaves the stall clock alone.
       updatedAt: title !== undefined || input.status !== undefined ? this.#now() : runtime.meta.updatedAt,
     };

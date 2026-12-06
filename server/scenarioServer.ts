@@ -297,6 +297,7 @@ const UPDATE_INVESTIGATION_SCHEMA = objectSchema(
     title: text('Investigation title'),
     status: z.enum(INVESTIGATION_STATUSES),
     assignee: z.string().min(1).max(200).nullable(),
+    stewardOptOut: z.boolean(),
   },
   [],
   { minProperties: 1 },

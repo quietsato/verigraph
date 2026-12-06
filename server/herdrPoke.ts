@@ -199,7 +199,7 @@ export function createHerdrPoker({
     for (const project of registry.listProjects().projects) {
       if (project.archived) continue;
       for (const inv of project.investigations) {
-        if (inv.stopped) continue;
+        if (inv.stopped || inv.stewardOptOut) continue;
         const key = `${project.id}/${inv.id}`;
         const waiting = waitingOn(inv, at);
         if (waiting?.kind === 'human' || waiting?.kind === 'agent') nextStepAsked.delete(key);
@@ -217,7 +217,8 @@ export function createHerdrPoker({
   async function closeArchived(remove: RemoveWorktree): Promise<void> {
     const { investigations, busy } = closable();
     for (const inv of investigations) {
-      if (inv.closable) await closeAssignee(remove, inv, busy, false);
+      // Taken out of the steward's scope: only the user's own clean-up closes it.
+      if (inv.closable && !inv.stewardOptOut) await closeAssignee(remove, inv, busy, false);
     }
   }
 

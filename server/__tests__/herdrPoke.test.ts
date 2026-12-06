@@ -203,6 +203,29 @@ describe('createHerdrPoker', () => {
     expect(run).toHaveBeenCalledTimes(2);
   });
 
+  it('out of the steward scope, asks no next step and closes nothing on its own, but the button still closes', async () => {
+    const { registry, runtime } = await setup();
+    runtime.agent.withActor(HUMAN_ACTOR).respondHuman('S1', { outcome: 'respond', text: 'yes' });
+    runtime.agent.withActor(asker('a')).resolveHuman('S1');
+    registry.setHerdrAgents(new Map([['a', { target: 'session:default', paneId: 'w9:p1', workspaceId: 'w9', status: 'idle' }]]));
+    registry.updateInvestigation('shop', 'cart', { assignee: 'a', stewardOptOut: true });
+    const run = vi.fn(async () => {});
+    const remove = vi.fn(async () => {});
+    let now = Date.now();
+    const poker = createHerdrPoker({ registry, run, nextStepAfterMs: 60_000, removeWorktree: remove, now: () => now });
+
+    now += 60 * 60_000;
+    await poker.auto();
+    registry.updateInvestigation('shop', 'cart', { status: 'archived' });
+    await poker.auto();
+    expect(run).not.toHaveBeenCalled();
+    expect(remove).not.toHaveBeenCalled();
+    expect(registry.requireInvestigation('shop', 'cart').meta.stewardOptOut).toBe(true);
+
+    expect(await poker.cleanUp('shop', 'cart')).toBe('closed');
+    expect(remove).toHaveBeenCalledWith('session:default', 'w9');
+  });
+
   it('closes the assignee of an archived investigation once it waits for input, unless it is in charge of an open one', async () => {
     const { registry } = await setup();
     const agent = (status: HerdrAgent['status']): HerdrAgent => ({ target: 'session:default', paneId: 'w9:p1', workspaceId: 'w9', status });
