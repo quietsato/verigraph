@@ -216,8 +216,6 @@ async function cleanUp(investigation: InvestigationSummary, t: Messages) {
   try {
     const { outcome } = await postJson<{ outcome: CleanUpOutcome }>(
       workspacePaths.cleanUp(investigation.projectId, investigation.id),
-      undefined,
-      agentViewPasswordHeaders(storedPassword()),
     );
     showToast(t.herdr.cleanedUp[outcome], outcome === 'closed' ? 'closed' : outcome === 'refused' ? 'error' : 'info');
   } catch (error) {
