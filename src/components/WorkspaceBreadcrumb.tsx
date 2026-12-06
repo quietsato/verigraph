@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import type { WorkspacesResult } from '../sse/useWorkspaces.ts';
 import { idsForChat } from './CopyIdsMenu.tsx';
+import { displayStatus } from '../domain/workspace.ts';
 import { InvestigationStatusIcon } from './InvestigationStatusIcon.tsx';
 import { WORKSPACE_SIDEBAR_ID } from './WorkspaceSidebar.tsx';
 import { IconButton } from './IconButton.tsx';
@@ -41,7 +42,7 @@ export function WorkspaceBreadcrumb({
         aria-expanded={sidebarOpen}
         onClick={onActivate}
       >
-        {investigation && <InvestigationStatusIcon status={investigation.status} />}
+        {investigation && <InvestigationStatusIcon status={displayStatus(investigation)} />}
         <span className="ws-project-name">{projectName}</span>
         {investigation && (
           <>

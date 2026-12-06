@@ -67,10 +67,15 @@
   font-weight: 600;
 }
 
-/* Investigation status uses shape and gray, leaving color to hypothesis statuses. */
+/* Investigation status uses shape and gray; only the finished ones turn green so they stand apart from those still in progress. */
 .inv-status-icon {
   flex: none;
   color: var(--text-3);
+}
+
+.inv-status-done,
+.inv-status-resolved {
+  color: var(--sig-emerald);
 }
 
 /* Resolved is a filled disc, so it differs from the open circle of Active by shape, not just by its small check. */

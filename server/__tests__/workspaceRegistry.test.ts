@@ -173,6 +173,21 @@ describe('WorkspaceRegistry', () => {
     expect(since()).toBeUndefined();
   });
 
+  it('marks actions done only when there is a next action and every one is finished or obsolete', () => {
+    const registry = createRegistry();
+    const inv = registry.createInvestigation(registry.createProject({ name: 'P' }).id, { title: 'T' });
+    const done = () => registry.listInvestigations(inv.meta.projectId)[0]!.actionsDone;
+    inv.agent.addSymptom({ title: 's' });
+    expect(done()).toBeUndefined();
+    inv.agent.addNextAction({ id: 'A1', title: 'a', status: 'finished' });
+    inv.agent.addNextAction({ id: 'A2', title: 'b' });
+    expect(done()).toBeUndefined();
+    inv.agent.updateNode('A2', { status: 'obsolete' });
+    expect(done()).toBe(true);
+    inv.agent.updateNode('A1', { status: 'in_progress' });
+    expect(done()).toBeUndefined();
+  });
+
   it('shares one graph between sessions while attributing and tracking each session', () => {
     const clock = manualClock();
     const registry = createRegistry({ now: clock.now });

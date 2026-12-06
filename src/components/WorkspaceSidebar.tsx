@@ -32,7 +32,7 @@ import {
   Unlink,
   X,
 } from 'lucide-react';
-import { canPoke, type HerdrAgentStatus, type InvestigationStatus, type InvestigationSummary, type LinkableAgent, type PokeResult, type ProjectSummary } from '../domain/workspace.ts';
+import { canPoke, displayStatus, type HerdrAgentStatus, type InvestigationStatus, type InvestigationSummary, type LinkableAgent, type PokeResult, type ProjectSummary } from '../domain/workspace.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import type { Messages } from '../i18n/messages.ts';
 import { CopyIdsMenuItems, openMenuAt, showToast } from './CopyIdsMenu.tsx';
@@ -934,7 +934,8 @@ function InvestigationNode({
   const awaiting = investigation.awaitingHumanCount ?? 0;
   const now = useMinuteClock();
   const waiting = waitingOn(investigation, now);
-  const statusLabel = t.workspace.status[investigation.status];
+  const status = displayStatus(investigation);
+  const statusLabel = t.workspace.status[status];
   const archived = investigation.status === 'archived';
   const updatedRelative = formatRelativeTime(investigation.updatedAt, locale);
   const updatedWhileArchived =
@@ -1013,7 +1014,7 @@ function InvestigationNode({
         onClick={onSelect}
         onDoubleClick={() => setRenaming(true)}
       >
-        <InvestigationStatusIcon status={investigation.status} />
+        <InvestigationStatusIcon status={status} />
         <span className="ws-tree-inv-body">
           {projectName && <span className="ws-inv-project">{projectName}</span>}
           <span className="ws-tree-inv-title">{title}</span>

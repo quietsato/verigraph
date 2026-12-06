@@ -148,6 +148,8 @@ export type InvestigationSummary = InvestigationMeta & {
    * (`awaitingNode`), sorted. Absent when nothing waits.
    */
   waitingOn?: readonly string[];
+  /** True when there is at least one next action and every one is finished or obsolete. */
+  actionsDone?: boolean;
   activeSessions: readonly SessionPresence[];
   /** The assignee's herdr agent; set only when herdr runs and lists it. */
   agents?: readonly HerdrAgent[];
@@ -156,6 +158,13 @@ export type InvestigationSummary = InvestigationMeta & {
   /** True when the investigation is backed by the scripted demo scenario. */
   isDemo?: boolean;
 };
+
+/** What the row shows: an active investigation whose next actions are all done reads as done, without being saved as a status. */
+export type InvestigationDisplayStatus = InvestigationStatus | 'done';
+
+export function displayStatus(investigation: Pick<InvestigationSummary, 'status' | 'actionsDone'>): InvestigationDisplayStatus {
+  return investigation.status === 'active' && investigation.actionsDone ? 'done' : investigation.status;
+}
 
 export type ProjectSummary = ProjectMeta & {
   investigations: readonly InvestigationSummary[];

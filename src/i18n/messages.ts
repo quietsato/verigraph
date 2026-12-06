@@ -1,7 +1,7 @@
 import type { InvestigationPhase } from '../agent/scenarioRunner.ts';
 import type { EdgeRelation, HumanResponseOutcome, HypothesisStatus, NextActionStatus, NodeKind, Severity, StaleReason } from '../domain/types.ts';
 import type { RequestTurn } from '../domain/requestHistory.ts';
-import type { HerdrAgentStatus, InvestigationStatus } from '../domain/workspace.ts';
+import type { HerdrAgentStatus, InvestigationDisplayStatus } from '../domain/workspace.ts';
 import type { StreamConnection } from '../sse/useGraphStream.ts';
 import type { LayoutDirection } from '../graph/direction.ts';
 import type { FontScalePresetId, SlowModeStepMs } from '../layout/panelPrefs.ts';
@@ -77,7 +77,7 @@ export interface Messages {
     investigationCount: (n: number) => string;
     nodeCount: (n: number) => string;
     noInvestigations: string;
-    status: Record<InvestigationStatus, string>;
+    status: Record<InvestigationDisplayStatus, string>;
     changeStatus: (next: string) => string;
     archive: string;
     unarchive: string;
@@ -695,7 +695,7 @@ const en: Messages = {
     investigationCount: (n) => `${n}`,
     nodeCount: (n) => `${n} nodes`,
     noInvestigations: 'No investigations yet.',
-    status: { active: 'Active', resolved: 'Resolved', archived: 'Archived' },
+    status: { active: 'Active', done: 'Actions complete', resolved: 'Resolved', archived: 'Archived' },
     changeStatus: (next) => `Mark as ${next}`,
     archive: 'Archive',
     unarchive: 'Unarchive',
@@ -1299,7 +1299,7 @@ const ja: Messages = {
     investigationCount: (n) => `${n}`,
     nodeCount: (n) => `${n} ノード`,
     noInvestigations: '調査はまだありません。',
-    status: { active: '進行中', resolved: '解決済み', archived: 'アーカイブ' },
+    status: { active: '進行中', done: 'アクション完了', resolved: '解決済み', archived: 'アーカイブ' },
     changeStatus: (next) => `${next}にする`,
     archive: 'アーカイブ',
     unarchive: 'アーカイブを解除',

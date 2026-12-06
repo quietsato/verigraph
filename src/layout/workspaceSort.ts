@@ -1,4 +1,4 @@
-import type { InvestigationSummary, ProjectSummary } from '../domain/workspace.ts';
+import { displayStatus, type InvestigationSummary, type ProjectSummary } from '../domain/workspace.ts';
 import type { Locale } from '../i18n/locale.ts';
 
 export type WorkspaceSortOrder = 'updated' | 'name' | 'created';
@@ -34,7 +34,13 @@ export function projectDagUpdatedAt(project: ProjectSummary): string {
   return latest;
 }
 
+/** Whatever the order, those in progress come first, then those whose actions are all done, then those a person resolved. */
+const STATUS_RANK = { active: 0, done: 1, resolved: 2, archived: 3 } as const;
+const finishedRank = (investigation: InvestigationSummary): number => STATUS_RANK[displayStatus(investigation)];
+
 function compareInvestigations(a: InvestigationSummary, b: InvestigationSummary, order: WorkspaceSortOrder, locale: Locale): number {
+  const rank = finishedRank(a) - finishedRank(b);
+  if (rank !== 0) return rank;
   if (order === 'updated') {
     const diff = timestampMs(b.updatedAt) - timestampMs(a.updatedAt);
     if (diff !== 0) return diff;
