@@ -33,6 +33,7 @@
 @import './inline-rename.css';
 @import './stale.css';
 @import './settings.css';
+@import './search-dialog.css';
 @import './awaiting-human.css';
 @import './herdr-agent.css';
 @import './font-family-picker.css';
