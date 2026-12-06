@@ -53,6 +53,9 @@ async function setup() {
   return { runtime, ...http, api, rpc, rpcRaw, callTool };
 }
 
+// Each script run starts a Node process. While the whole suite runs in parallel, that start can be slow enough to pass the default 5-second timeout.
+const SCRIPT_TIMEOUT_MS = 20_000;
+
 function runScript(script: string, args: string[], env: Record<string, string>, stdin?: string) {
   return new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve, reject) => {
     const child = spawn(process.execPath, [`${SCRIPTS}${script}`, ...args], {
@@ -135,16 +138,14 @@ describe('/api/graph REST API', () => {
     expect(Object.keys(graph.body.graph.nodes).sort()).toEqual(['E1', 'H1', 'H2', 'H3', 'S1', 'S2']);
     expect(graph.body.seq).toBe(runtime.controller.store.seq);
 
-    const reset = await api<{ graph: HypothesisGraph }>('POST', '/reset');
-    expect(reset.status).toBe(200);
-    expect(reset.body.graph.nodes).toEqual({});
+    // Graphs are never wiped.
+    expect((await api('POST', '/reset')).status).toBe(404);
 
     const events = await conn.waitForEvents(1 + runtime.controller.store.seq);
     const types = new Set(events.map((e: GraphEvent) => e.type));
-    for (const type of ['node_added', 'edge_added', 'status_changed', 'node_updated', 'edge_removed', 'snapshot']) {
+    for (const type of ['node_added', 'edge_added', 'status_changed', 'node_updated', 'edge_removed']) {
       expect(types).toContain(type);
     }
-    expect(events.at(-1)?.type).toBe('snapshot');
   });
 
   it('returns structured 400s for invalid requests and domain errors', async () => {
@@ -323,7 +324,6 @@ describe('/mcp Streamable HTTP', () => {
         'verigraph_resolve_agent',
         'verigraph_resolve_human',
         'verigraph_resolve_memo',
-        'verigraph_reset_graph',
         'verigraph_suggest_preset',
         'verigraph_unlink_nodes',
         'verigraph_update_hypothesis_status',
@@ -378,7 +378,6 @@ describe('/mcp Streamable HTTP', () => {
 
     const got = await callTool('verigraph_get_graph', { view: 'full' });
     expect(Object.keys(got.structuredContent.graph.nodes)).toHaveLength(4);
-    await callTool('verigraph_reset_graph');
 
     const unknownTool = await rpc('tools/call', { name: 'sse_broadcast', arguments: {} });
     expect(unknownTool.error?.code).toBe(-32602);
@@ -386,7 +385,7 @@ describe('/mcp Streamable HTTP', () => {
 
     const events = await conn.waitForEvents(1 + runtime.controller.store.seq);
     const types = new Set(events.map((e) => e.type));
-    for (const type of ['node_added', 'edge_added', 'status_changed', 'node_updated', 'edge_removed', 'snapshot']) {
+    for (const type of ['node_added', 'edge_added', 'status_changed', 'node_updated', 'edge_removed']) {
       expect(types).toContain(type);
     }
   });
@@ -412,7 +411,7 @@ describe('/mcp Streamable HTTP', () => {
 });
 
 describe('scripts', () => {
-  it('verigraph-mcp.mjs bridges stdio to /mcp', async () => {
+  it('verigraph-mcp.mjs bridges stdio to /mcp', { timeout: SCRIPT_TIMEOUT_MS }, async () => {
     const { baseUrl } = await setup();
     const lines = [
       { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 't', version: '1' } } },
@@ -425,11 +424,11 @@ describe('scripts', () => {
     const replies = out.stdout.trim().split('\n').map((l) => JSON.parse(l));
     expect(replies.map((r) => r.id)).toEqual([1, 2, 3]);
     expect(replies[0].result.protocolVersion).toBe('2024-11-05');
-    expect(replies[1].result.tools).toHaveLength(25);
+    expect(replies[1].result.tools).toHaveLength(24);
     expect(replies[2].result.structuredContent.node).toMatchObject({ id: 'S1', title: 'from stdio' });
   });
 
-  it('verigraph-mcp.mjs reports an unreachable server clearly', async () => {
+  it('verigraph-mcp.mjs reports an unreachable server clearly', { timeout: SCRIPT_TIMEOUT_MS }, async () => {
     const input = [
       { jsonrpc: '2.0', id: 1, method: 'initialize', params: {} },
       { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'verigraph_get_graph', arguments: {} } },
@@ -441,7 +440,7 @@ describe('scripts', () => {
     expect(call.result.content[0].text).toContain('npm start');
   });
 
-  it('verigraph-cli.mjs drives /api/graph', async () => {
+  it('verigraph-cli.mjs drives /api/graph', { timeout: SCRIPT_TIMEOUT_MS }, async () => {
     const { baseUrl, runtime } = await setup();
     const cli = async (...args: string[]) => {
       const out = await runScript('verigraph-cli.mjs', args, { VERIGRAPH_URL: baseUrl });
@@ -602,7 +601,7 @@ describe('conclusions over REST, MCP and CLI', () => {
     expect(JSON.parse(wrong.content[0].text).error.code).toBe('INVALID_EDGE_ENDPOINTS');
   });
 
-  it('adds objectives over MCP, HTTP and the CLI and links them to hypotheses', async () => {
+  it('adds objectives over MCP, HTTP and the CLI and links them to hypotheses', { timeout: SCRIPT_TIMEOUT_MS }, async () => {
     const { baseUrl, api, callTool } = await setup();
     const added = await callTool('verigraph_add_objective', { title: 'Pick a scanner', doneWhen: 'One model chosen', constraints: ['Mac'] });
     expect(added.isError).toBeFalsy();
@@ -626,7 +625,7 @@ describe('conclusions over REST, MCP and CLI', () => {
     expect(JSON.parse(linked.stdout).edge).toMatchObject({ source: 'O2', target: 'H1', relation: 'suggests' });
   });
 
-  it('verigraph-cli.mjs adds conclusions and infers concludes on link', async () => {
+  it('verigraph-cli.mjs adds conclusions and infers concludes on link', { timeout: SCRIPT_TIMEOUT_MS }, async () => {
     const { baseUrl, api, runtime } = await setup();
     await seed(api);
     const cli = async (...args: string[]) => {
@@ -652,7 +651,7 @@ describe('conclusions over REST, MCP and CLI', () => {
     expect(ambiguous.stderr).toContain('--relation is required');
   });
 
-  it('carries conclusion polarity through REST, MCP and the CLI', async () => {
+  it('carries conclusion polarity through REST, MCP and the CLI', { timeout: SCRIPT_TIMEOUT_MS }, async () => {
     const { baseUrl, api, rpc, callTool, runtime } = await setup();
     await seed(api);
 
@@ -705,7 +704,7 @@ describe('conclusions over REST, MCP and CLI', () => {
     expect(badFlag.stderr).toContain('--polarity must be positive or negative');
   });
 
-  it('carries hypothesis risk through REST, MCP and the CLI', async () => {
+  it('carries hypothesis risk through REST, MCP and the CLI', { timeout: SCRIPT_TIMEOUT_MS }, async () => {
     const { baseUrl, api, rpc, callTool, runtime } = await setup();
     await seed(api);
 
@@ -867,6 +866,7 @@ describe('next actions over REST, MCP and CLI', () => {
     expect(result.isError).toBeFalsy();
     expect(result.structuredContent.node).toMatchObject({ id: 'A1', kind: 'next_action' });
     expect(result.structuredContent.edges[0]).toMatchObject({ source: 'C1', target: 'A1', relation: 'proposes', label: 'fix PR' });
+    expect(result.structuredContent.nextActionGuidance).toContain('verigraph_request_human');
 
     const linked = await callTool('verigraph_link_nodes', { source: 'H2', target: 'A1', relation: 'proposes' });
     expect(linked.structuredContent.edge.id).toBe('H2-proposes-A1');
@@ -898,7 +898,7 @@ describe('next actions over REST, MCP and CLI', () => {
     expect(badHypStatus.isError).toBe(true);
   });
 
-  it('verigraph-cli.mjs adds next actions under every alias and infers proposes on link', async () => {
+  it('verigraph-cli.mjs adds next actions under every alias and infers proposes on link', { timeout: SCRIPT_TIMEOUT_MS }, async () => {
     const { baseUrl, api, runtime } = await setup();
     await seed(api);
     const cli = async (...args: string[]) => {
@@ -1105,7 +1105,7 @@ describe('stale propagation over REST, MCP and CLI', () => {
     ]);
   });
 
-  it('takes memos from the UI over HTTP only and lets the agent resolve them over MCP and the CLI', async () => {
+  it('takes memos from the UI over HTTP only and lets the agent resolve them over MCP and the CLI', { timeout: SCRIPT_TIMEOUT_MS }, async () => {
     const { api, callTool, rpc, baseUrl } = await setup();
     await seedChain(api);
     const { tools } = (await rpc('tools/list')).result as { tools: Array<{ name: string }> };
@@ -1265,7 +1265,7 @@ describe('stale propagation over REST, MCP and CLI', () => {
     expect(wrongMethod.status).toBe(405);
   });
 
-  it('prints staleNodes from CLI writes and clears them with clear-stale', async () => {
+  it('prints staleNodes from CLI writes and clears them with clear-stale', { timeout: SCRIPT_TIMEOUT_MS }, async () => {
     const { baseUrl, api } = await setup();
     await seedChain(api);
     const cli = async (...args: string[]) => {
@@ -1570,11 +1570,6 @@ describe('graph outline and verigraph_get_nodes', () => {
     const httpAdded = await api<{ node: GraphNode; version: number }>('POST', '/symptoms', { title: 'HTTP symptom' });
     expect(httpAdded.status).toBe(201);
     expect(httpAdded.body.version).toBe(store.version);
-
-    const reset = await callTool('verigraph_reset_graph');
-    expect(reset.isError).toBeUndefined();
-    expect(reset.structuredContent.graph).toMatchObject({ nodes: {}, edges: {} });
-    expect(reset.structuredContent.version).toBe(store.version);
   });
 
   it('rejects removed fields (query, snippet, confidence, faviconUrl, evaluations[].hypothesisId) with INVALID_REQUEST', async () => {

@@ -2,6 +2,7 @@ import type { InvestigationPhase } from '../agent/scenarioRunner.ts';
 import type { EdgeRelation, HumanResponseOutcome, HypothesisStatus, NextActionStatus, NodeKind, Severity, StaleReason } from '../domain/types.ts';
 import type { RequestTurn } from '../domain/requestHistory.ts';
 import type { PresetReviewKind } from '../domain/presets.ts';
+import type { AgentDecisionKind, AuditFindingKind } from '../domain/audit.ts';
 import type { HerdrAgentStatus, InvestigationDisplayStatus } from '../domain/workspace.ts';
 import type { StreamConnection } from '../sse/useGraphStream.ts';
 import type { LayoutDirection } from '../graph/direction.ts';
@@ -23,6 +24,26 @@ export interface Messages {
     inboxWithCount: (n: number) => string;
     inboxScope: string;
     inboxEmpty: string;
+  };
+  /** The header's gauge of Claude Code's usage limits and its popover. */
+  usage: {
+    title: string;
+    fiveHour: string;
+    sevenDay: string;
+    /** A time span, as "1 時間 48 分": a colon would read as a clock time next to the reset time. */
+    duration: (hours: number, minutes: number) => string;
+    /** Time left until the reset, in the header gauge. Names the reset, or it reads as time left until the limit. */
+    remaining: (time: string) => string;
+    /** `remaining` is left out for the 7-day window, whose date says enough. */
+    resetsAt: (clock: string, remaining?: string) => string;
+    /** When the limit runs out at the current pace, before the reset. */
+    fullAt: (clock: string) => string;
+    lasts: string;
+    reached: string;
+    /** The reset time has passed, so the value no longer holds. */
+    reset: string;
+    /** When the status line wrote the values, as a relative time. */
+    measured: (ago: string) => string;
   };
   search: {
     /** Header button; the shortcut is part of the tooltip. */
@@ -97,17 +118,13 @@ export interface Messages {
     newInvestigation: string;
     projectNamePlaceholder: string;
     investigationTitlePlaceholder: string;
+    startInvestigation: string;
     create: string;
     cancel: string;
-    deleteProject: (name: string) => string;
-    deleteInvestigation: (title: string) => string;
-    deleteInvestigationShort: string;
     moreActions: (title: string) => string;
     pinnedSection: string;
     pinInvestigation: string;
     unpinInvestigation: string;
-    confirmDeleteProject: (name: string) => string;
-    confirmDeleteInvestigation: (title: string) => string;
     investigationCount: (n: number) => string;
     nodeCount: (n: number) => string;
     noInvestigations: string;
@@ -116,6 +133,7 @@ export interface Messages {
     archive: string;
     unarchive: string;
     archivedInvestigations: (count: number) => string;
+    archivedProjects: (count: number) => string;
     updatedWhileArchived: (relative: string) => string;
     archivedUpdatedCount: (count: number) => string;
     demo: string;
@@ -230,6 +248,14 @@ export interface Messages {
       readOnly: string;
       saveFailed: string;
     };
+    /** Whether the header shows Claude Code's usage limits, which the status line writes only while this is on. */
+    usage: {
+      section: string;
+      description: string;
+      label: string;
+      readOnly: string;
+      saveFailed: string;
+    };
   };
   /** Auto-follow of the most recently updated node, shared by the canvas toggle and the settings. */
   follow: {
@@ -312,6 +338,14 @@ export interface Messages {
     launchDir: string;
     /** Checkbox: start in a new git worktree herdr names, instead of the directory itself. */
     launchWorktree: string;
+    launchModel: string;
+    launchModels: Record<'auto' | 'sonnet' | 'opus', string>;
+    /** Under the model choice while "auto" waits for the judgment. */
+    launchModelJudging: string;
+    /** Under the model choice once "auto" is judged, before the judge's one-sentence reason. */
+    launchModelSuggested: (model: string) => string;
+    /** Under the model choice when the judge failed and the default model is used. */
+    launchModelFallback: (model: string) => string;
     launchSubmit: string;
     /** Button in the form's heading that goes back to the list of agents. */
     launchBack: string;
@@ -333,8 +367,14 @@ export interface Messages {
     /** The server status button in the header and the popover it opens. */
     server: {
       button: (state: string) => string;
+      /** The button's name when the page was built from other code than the server runs. */
+      staleButton: (state: string) => string;
       title: string;
       status: string;
+      version: string;
+      pageVersion: string;
+      reload: string;
+      startedAt: string;
       serverUrl: string;
       mcpUrl: string;
       copyMcpUrl: string;
@@ -664,6 +704,22 @@ export interface Messages {
     reviewEffect: (kind: PresetReviewKind, ids: string[]) => string;
     reviewAfter: string;
     reviewAdoptFailed: string;
+    auditNow: string;
+    auditing: string;
+    auditHint: string;
+    auditNever: string;
+    auditSummary: (when: string, judged: number, found: number) => string;
+    auditError: (when: string, message: string) => string;
+    auditFailed: string;
+    findingsGroup: string;
+    findingsHint: string;
+    findingKind: Record<AuditFindingKind, string>;
+    decisionKind: Record<AgentDecisionKind, string>;
+    findingWhere: (investigationId: string, nodeId: string | undefined) => string;
+    findingDecision: string;
+    findingOverturned: string;
+    findingDismiss: string;
+    findingDismissFailed: string;
   };
   agentScreen: {
     title: string;
@@ -708,6 +764,7 @@ export interface Messages {
     you: string;
     byHuman: string;
     objectiveAddedAsk: string;
+    objectiveFromTextAsk: string;
     objectiveChangedAsk: string;
   };
   crossRef: {
@@ -768,6 +825,19 @@ const en: Messages = {
     inboxWithCount: (n) => `Inbox (${n} waiting on you)`,
     inboxScope: 'All projects',
     inboxEmpty: 'Nothing is waiting on you or an agent.',
+  },
+  usage: {
+    title: 'Claude Code usage',
+    fiveHour: '5h',
+    sevenDay: '7d',
+    duration: (hours, minutes) => (hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`),
+    remaining: (time) => `resets in ${time}`,
+    resetsAt: (clock, remaining) => `Resets ${clock}${remaining ? ` · in ${remaining}` : ''}`,
+    fullAt: (clock) => `At this pace, hits limit ${clock}`,
+    lasts: 'On pace to last until reset',
+    reached: 'Limit reached',
+    reset: 'Already reset',
+    measured: (ago) => `Updated ${ago}`,
   },
   search: {
     open: 'Search investigations (⌘K / Ctrl+K)',
@@ -857,18 +927,14 @@ const en: Messages = {
     newProject: 'New project',
     newInvestigation: 'New investigation',
     projectNamePlaceholder: 'Project name',
-    investigationTitlePlaceholder: 'Investigation title',
+    investigationTitlePlaceholder: 'What do you want to investigate or build? The first line becomes the title.',
+    startInvestigation: 'Start investigation',
     create: 'Create',
     cancel: 'Cancel',
-    deleteProject: (name) => `Delete project “${name}”`,
-    deleteInvestigation: (title) => `Delete investigation “${title}”`,
-    deleteInvestigationShort: 'Delete',
     moreActions: (title) => `Actions for “${title}”`,
     pinnedSection: 'Pinned',
     pinInvestigation: 'Pin',
     unpinInvestigation: 'Unpin',
-    confirmDeleteProject: (name) => `Delete project “${name}” and all of its investigations?`,
-    confirmDeleteInvestigation: (title) => `Delete investigation “${title}” and its graph?`,
     investigationCount: (n) => `${n}`,
     nodeCount: (n) => `${n} nodes`,
     noInvestigations: 'No investigations yet.',
@@ -877,6 +943,7 @@ const en: Messages = {
     archive: 'Archive',
     unarchive: 'Unarchive',
     archivedInvestigations: (count) => `Archived (${count})`,
+    archivedProjects: (count) => `Archived projects (${count})`,
     updatedWhileArchived: (relative) => `Updated while archived ${relative}`,
     archivedUpdatedCount: (count) => `${count} updated while archived`,
     demo: 'Demo',
@@ -985,6 +1052,14 @@ const en: Messages = {
       readOnly: 'These settings can only be changed from a browser on the machine running the server.',
       saveFailed: 'Could not save herdr integration settings',
     },
+    usage: {
+      section: 'Claude Code usage',
+      description:
+        "Displays Claude Code's usage, reset times, and burn rate in the header. Turning this on creates the ~/.claude/verigraph-usage directory; turning it off removes it and its contents. Values are written by your status line script while the directory exists. See the README for setup.",
+      label: 'Show in the header',
+      readOnly: 'This setting can only be changed from a browser on the machine running the server.',
+      saveFailed: 'Could not save the usage limits setting',
+    },
   },
   follow: {
     ariaLabel: 'Auto-follow the latest updated node',
@@ -1049,6 +1124,11 @@ const en: Messages = {
     launchTarget: 'herdr server',
     launchDir: 'Repository path',
     launchWorktree: 'Create worktree',
+    launchModel: 'Model',
+    launchModels: { auto: 'Auto', sonnet: 'Sonnet', opus: 'Opus' },
+    launchModelJudging: 'Choosing a model…',
+    launchModelSuggested: (model) => `Will use ${model}.`,
+    launchModelFallback: (model) => `Couldn't auto-select a model. Will use ${model}.`,
     launchSubmit: 'Start',
     launchBack: 'Back to agents',
     launching: 'Starting…',
@@ -1072,8 +1152,13 @@ const en: Messages = {
     },
     server: {
       button: (state) => `Server connection: ${state}`,
+      staleButton: (state) => `Server connection: ${state}. Server updated — reload page`,
       title: 'Server',
       status: 'Status',
+      version: 'Version',
+      pageVersion: 'Page version',
+      reload: 'Reload page',
+      startedAt: 'Started',
       serverUrl: 'Server URL',
       mcpUrl: 'MCP URL',
       copyMcpUrl: 'Copy MCP URL',
@@ -1423,6 +1508,23 @@ const en: Messages = {
           : `Updates ${ids[0]}'s text and condition.`,
     reviewAfter: 'After',
     reviewAdoptFailed: 'Could not adopt this proposal. Presets may have changed. Please review again.',
+    auditNow: 'Audit now',
+    auditing: 'Auditing…',
+    auditHint:
+      'Claude checks the decisions agents made on their own in this project against your presets: settled hypotheses, conclusions, closed actions and handled memos. It also runs once a day, and only when there is something new.',
+    auditNever: 'Not audited yet',
+    auditSummary: (when, judged, found) => `Checked ${judged} decisions, ${found} flagged (${when})`,
+    auditError: (when, message) => `Last audit failed (${when}): ${message}`,
+    auditFailed: 'Could not audit decisions. Please try again.',
+    findingsGroup: 'Audit findings',
+    findingsHint: 'What the daily check of agent decisions found. Nothing is undone automatically.',
+    findingKind: { violation: 'Breaks a preset', doubtful: 'Questionable', overturned: 'Changed by you' },
+    decisionKind: { status: 'Hypothesis verdict', conclusion: 'Conclusion', action: 'Closed action', memo: 'Memo' },
+    findingWhere: (investigationId, nodeId) => (nodeId ? `${investigationId} / ${nodeId}` : investigationId),
+    findingDecision: 'Decision',
+    findingOverturned: 'You changed this decision after the agent made it.',
+    findingDismiss: 'Mark as seen',
+    findingDismissFailed: 'Could not update this finding. Please try again.',
   },
   agentScreen: {
     title: 'Agent terminal',
@@ -1464,6 +1566,8 @@ const en: Messages = {
     you: 'you',
     byHuman: 'Written by you',
     objectiveAddedAsk: 'I added this objective. Read it, keep its constraints, and plan hypotheses toward it.',
+    objectiveFromTextAsk:
+      'I started this investigation with this objective. Read it, propose and confirm any unclear completion criteria or constraints, and plan hypotheses toward it.',
     objectiveChangedAsk: 'I changed this objective. Review the nodes downstream of it against the new goal and constraints.',
   },
   crossRef: {
@@ -1516,6 +1620,19 @@ const ja: Messages = {
     inboxWithCount: (n) => `インボックス（要対応 ${n}件）`,
     inboxScope: '全プロジェクト',
     inboxEmpty: '要対応・エージェント待ちはありません',
+  },
+  usage: {
+    title: 'Claude Code 利用枠',
+    fiveHour: '5h',
+    sevenDay: '7d',
+    duration: (hours, minutes) => (hours > 0 ? `${hours} 時間 ${minutes} 分` : `${minutes} 分`),
+    remaining: (time) => `リセットまで ${time}`,
+    resetsAt: (clock, remaining) => `${clock} にリセット${remaining ? ` · あと ${remaining}` : ''}`,
+    fullAt: (clock) => `今のペースだと ${clock} に上限に達します`,
+    lasts: '今のペースならリセットまで持ちます',
+    reached: '上限に達しています',
+    reset: 'リセット済み',
+    measured: (ago) => `更新: ${ago}`,
   },
   search: {
     open: '調査を検索 (⌘K / Ctrl+K)',
@@ -1591,18 +1708,14 @@ const ja: Messages = {
     newProject: '新規プロジェクト',
     newInvestigation: '新規調査',
     projectNamePlaceholder: 'プロジェクト名',
-    investigationTitlePlaceholder: '調査タイトル',
+    investigationTitlePlaceholder: '調べたいことや作りたいこと。1 行目がタイトルになります',
+    startInvestigation: '調査を開始',
     create: '作成',
     cancel: 'キャンセル',
-    deleteProject: (name) => `プロジェクト「${name}」を削除`,
-    deleteInvestigation: (title) => `調査「${title}」を削除`,
-    deleteInvestigationShort: '削除',
     moreActions: (title) => `「${title}」の操作`,
     pinnedSection: 'ピン留め',
     pinInvestigation: 'ピン留め',
     unpinInvestigation: 'ピン留めを外す',
-    confirmDeleteProject: (name) => `プロジェクト「${name}」とその調査をすべて削除しますか？`,
-    confirmDeleteInvestigation: (title) => `調査「${title}」とそのグラフを削除しますか？`,
     investigationCount: (n) => `${n}`,
     nodeCount: (n) => `${n} ノード`,
     noInvestigations: '調査はまだありません。',
@@ -1611,6 +1724,7 @@ const ja: Messages = {
     archive: 'アーカイブ',
     unarchive: 'アーカイブを解除',
     archivedInvestigations: (count) => `アーカイブ済み (${count})`,
+    archivedProjects: (count) => `アーカイブ済みのプロジェクト (${count})`,
     updatedWhileArchived: (relative) => `アーカイブ後に更新 ${relative}`,
     archivedUpdatedCount: (count) => `アーカイブ後に更新された調査 ${count} 件`,
     demo: 'デモ',
@@ -1719,6 +1833,14 @@ const ja: Messages = {
       readOnly: 'この設定は、サーバーが動いているマシンのブラウザからだけ変えられます。',
       saveFailed: 'herdr 連携の設定を保存できませんでした',
     },
+    usage: {
+      section: 'Claude Code 利用枠',
+      description:
+        'Claude Code の利用枠の使用率、リセット時刻、消費のペースをヘッダーに表示します。オンにすると ~/.claude/verigraph-usage ディレクトリを作成し、オフにすると中身ごと削除します。値はステータスラインのスクリプトから書き出されます。追記するコードは README を参照してください。',
+      label: 'ヘッダーに表示',
+      readOnly: 'この設定は、サーバーが動いているマシンのブラウザからだけ変えられます。',
+      saveFailed: '利用枠の表示設定を保存できませんでした',
+    },
   },
   follow: {
     ariaLabel: '直近更新ノードを自動追従',
@@ -1779,6 +1901,11 @@ const ja: Messages = {
     launchTarget: 'herdr サーバー',
     launchDir: 'リポジトリのパス',
     launchWorktree: 'worktree を作る',
+    launchModel: 'モデル',
+    launchModels: { auto: '自動', sonnet: 'Sonnet', opus: 'Opus' },
+    launchModelJudging: 'モデルを自動選択中…',
+    launchModelSuggested: (model) => `${model} で起動します。`,
+    launchModelFallback: (model) => `自動選択できなかったため、${model} で起動します。`,
     launchSubmit: '起動',
     launchBack: 'エージェントの一覧に戻る',
     launching: '起動中…',
@@ -1802,8 +1929,13 @@ const ja: Messages = {
     },
     server: {
       button: (state) => `サーバー接続: ${state}`,
+      staleButton: (state) => `サーバー接続: ${state}。サーバーが更新されています。ページを再読み込みしてください`,
       title: 'サーバー',
       status: '状態',
+      version: 'バージョン',
+      pageVersion: 'ページバージョン',
+      reload: 'ページを再読み込み',
+      startedAt: '起動日時',
       serverUrl: 'サーバー URL',
       mcpUrl: 'MCP URL',
       copyMcpUrl: 'MCP URL をコピー',
@@ -2153,6 +2285,23 @@ const ja: Messages = {
           : `${ids[0]} の文面と条件を書き換えます。`,
     reviewAfter: '変更後',
     reviewAdoptFailed: '採用できませんでした。プリセットが変更された可能性があるため、棚卸しをやり直してください。',
+    auditNow: '今すぐ監査',
+    auditing: '監査中…',
+    auditHint:
+      'このプロジェクトでエージェントが自分で下した判断を、Claude がプリセットに照らして確かめます。対象は仮説の判定、結論、次のアクションの完了と取り下げ、メモの処理です。1 日 1 回、新しい判断があるときだけ自動でも動きます。',
+    auditNever: 'まだ監査していません',
+    auditSummary: (when, judged, found) => `${judged} 件の判断を確かめ、${found} 件を指摘 (${when})`,
+    auditError: (when, message) => `前回の監査に失敗 (${when}): ${message}`,
+    auditFailed: '監査できませんでした。もう一度お試しください。',
+    findingsGroup: '監査の指摘',
+    findingsHint: 'エージェントの判断を毎日確かめた結果です。自動では何も元に戻しません。',
+    findingKind: { violation: 'プリセットに反する', doubtful: '疑わしい', overturned: 'あなたが変更' },
+    decisionKind: { status: '仮説の判定', conclusion: '結論', action: 'アクションの完了', memo: 'メモの処理' },
+    findingWhere: (investigationId, nodeId) => (nodeId ? `${investigationId} / ${nodeId}` : investigationId),
+    findingDecision: '判断',
+    findingOverturned: 'エージェントが下した後に、あなたがこの判断を変更しました。',
+    findingDismiss: '確認済みにする',
+    findingDismissFailed: '指摘を更新できませんでした。もう一度お試しください。',
   },
   agentScreen: {
     title: 'エージェントのターミナル',
@@ -2194,6 +2343,8 @@ const ja: Messages = {
     you: 'あなた',
     byHuman: 'あなたが書いたノード',
     objectiveAddedAsk: '目的を追加しました。読んで制約を守り、この目的に向けた仮説を立ててください。',
+    objectiveFromTextAsk:
+      'この目的で調査を始めました。内容を読み、完了条件や制約がはっきりしない点があれば案を出して確認してください。そのうえで、この目的に向けた仮説を立ててください。',
     objectiveChangedAsk: '目的を書き換えました。新しい目的と制約に照らして、下流のノードを見直してください。',
   },
   crossRef: {

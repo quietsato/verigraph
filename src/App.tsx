@@ -23,6 +23,7 @@ import {
   targetNodeIdFromEvents,
   type NodeChangeKind,
 } from './graph/followLatest.ts';
+import { HeaderUsage } from './components/HeaderUsage.tsx';
 import { HeaderInbox } from './components/HeaderInbox.tsx';
 import { SearchDialog } from './components/SearchDialog.tsx';
 import { IconButton } from './components/IconButton.tsx';
@@ -39,7 +40,7 @@ import { SettingsModal } from './components/SettingsModal.tsx';
 import { SourceControl } from './components/StreamBar.tsx';
 import { StreamEmptyState } from './components/StreamEmptyState.tsx';
 import { WorkspaceBreadcrumb } from './components/WorkspaceBreadcrumb.tsx';
-import { WorkspaceSidebar, WORKSPACE_SIDEBAR_ID, focusCurrentInvestigation } from './components/WorkspaceSidebar.tsx';
+import { PokeButton, WorkspaceSidebar, WORKSPACE_SIDEBAR_ID, focusCurrentInvestigation } from './components/WorkspaceSidebar.tsx';
 import { localizeEdge, localizeGraph, localizeNode, localizedSearchText } from './i18n/demoContent.ts';
 import { LanguageToggle, useI18n } from './i18n/I18nContext.tsx';
 import { useGraphStream, type StreamTarget } from './sse/useGraphStream.ts';
@@ -535,6 +536,7 @@ function Workbench() {
           lastSeq={stream.lastSeq}
         />
         {investigation && <SessionPresence sessions={investigation.activeSessions} />}
+        <HeaderUsage />
         <span className="header-sep" aria-hidden />
         {/* A floating window has no room beside a phone's screen. */}
         {!compact && 'documentPictureInPicture' in window && (
@@ -695,6 +697,7 @@ function Workbench() {
               {...(investigation
                 ? {
                     investigationTitle: content(investigation.title),
+                    overviewAction: <PokeButton key={`${investigation.projectId}/${investigation.id}`} investigation={investigation} className="ws-icon-btn overview-poke" />,
                     ...(workspaces.project ? { projectName: workspaces.project.name } : {}),
                   }
                 : {})}

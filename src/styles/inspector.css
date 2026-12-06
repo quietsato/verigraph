@@ -115,6 +115,18 @@
   color: var(--text-3);
 }
 
+/* The notify button sits at the title's first line, the title wrapping beside it. */
+.overview-title-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.overview-title-row .overview-title {
+  flex: 1;
+  min-width: 0;
+}
+
 .overview-title {
   display: -webkit-box;
   -webkit-box-orient: vertical;

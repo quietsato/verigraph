@@ -11,6 +11,7 @@ import {
   type ProjectMeta,
 } from '../src/domain/workspace.ts';
 import type { Preset, PresetExtraction, PresetReview, PresetSuggestion } from '../src/domain/presets.ts';
+import type { AuditFinding, DecisionAudit } from '../src/domain/audit.ts';
 import { upgradePersistedState } from './migrations/index.ts';
 import { z } from 'zod';
 
@@ -65,6 +66,12 @@ export interface PersistedPresets {
   extractions?: Record<string, PresetExtraction>;
   /** Per project: the user's extra instructions for extraction. */
   extractPrompts?: Record<string, string>;
+  /** Per project: the last decision audit. */
+  audits?: Record<string, DecisionAudit>;
+  /** Audit findings the user has not dismissed. */
+  findings?: AuditFinding[];
+  /** Highest `F<n>` ever handed out. */
+  lastFindingNumber?: number;
 }
 
 export interface WorkspacePersistence {
@@ -98,6 +105,7 @@ const ProjectMetaSchema = z.object({
   id: workspaceId,
   name: z.string(),
   description: z.string().optional(),
+  archived: z.literal(true).optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -159,6 +167,22 @@ const PresetReviewSchema = z.object({
   updatedAt: z.string(),
 });
 
+const AuditFindingSchema = z.object({
+  id: z.string().regex(/^F\d+$/),
+  projectId: z.string(),
+  investigationId: z.string(),
+  nodeId: z.string().optional(),
+  kind: z.enum(['doubtful', 'violation', 'overturned']),
+  decisionKind: z.enum(['status', 'conclusion', 'action', 'memo']),
+  decision: z.string(),
+  agent: z.string().optional(),
+  decidedAt: z.string(),
+  presetIds: z.array(z.string()),
+  reason: z.string(),
+  confidence: z.number().optional(),
+  createdAt: z.string(),
+});
+
 const PersistedStateSchema = z.object({
   savedAt: z.string(),
   projects: z.array(ProjectMetaSchema),
@@ -178,6 +202,11 @@ const PersistedStateSchema = z.object({
         )
         .optional(),
       extractPrompts: z.record(z.string(), z.string()).optional(),
+      audits: z
+        .record(z.string(), z.object({ ranAt: z.string(), judged: count, found: count, error: z.string().optional(), until: z.string().optional() }))
+        .optional(),
+      findings: z.array(AuditFindingSchema).optional(),
+      lastFindingNumber: count.optional(),
     })
     .optional(),
   herdr: z.object({ watch: z.array(z.string()), send: z.array(z.string()) }).optional(),

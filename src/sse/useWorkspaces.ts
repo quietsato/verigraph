@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { InvestigationSummary, ProjectSummary, WorkspaceSnapshot } from '../domain/workspace.ts';
+import { objectiveFromText, type InvestigationSummary, type ProjectSummary, type WorkspaceSnapshot } from '../domain/workspace.ts';
 import { requestJson, sendJson } from './http.ts';
 import {
   WORKSPACE_API_PATHS,
@@ -38,10 +38,9 @@ export interface WorkspaceActions {
   select: (target: WorkspaceTarget) => void;
   createProject: (name: string) => Promise<ProjectSummary | null>;
   updateProject: (projectId: string, patch: UpdateProjectRequest) => Promise<void>;
-  deleteProject: (projectId: string) => Promise<void>;
-  createInvestigation: (projectId: string, title: string) => Promise<InvestigationSummary | null>;
+  /** With `ask`, `text` is the objective in the user's words: it also becomes O1, flagged for the agent with `ask`. */
+  createInvestigation: (projectId: string, text: string, ask?: string) => Promise<InvestigationSummary | null>;
   updateInvestigation: (projectId: string, investigationId: string, patch: UpdateInvestigationRequest) => Promise<void>;
-  deleteInvestigation: (projectId: string, investigationId: string) => Promise<void>;
 }
 
 export interface WorkspacesResult {
@@ -172,17 +171,21 @@ export function useWorkspaces(): WorkspacesResult {
         await refresh();
       },
 
-      deleteProject: async (projectId) => {
-        await run(() => sendJson('DELETE', workspacePaths.project(projectId)));
-        await refresh();
-      },
-
-      createInvestigation: async (projectId, title) => {
-        const body: CreateInvestigationRequest = { title };
+      createInvestigation: async (projectId, text, ask) => {
+        const objective = ask === undefined ? null : objectiveFromText(text);
+        const body: CreateInvestigationRequest = { title: objective?.title ?? text };
         const created = await run(() =>
           sendJson<InvestigationResponse>('POST', workspacePaths.investigations(projectId), body),
         );
         if (!created) return null;
+        if (objective) {
+          // The investigation stays even if this fails, so the form closes and a retry does not make a second one.
+          const investigationId = created.investigation.id;
+          await run(async () => {
+            const { node } = await sendJson<{ node: { id: string } }>('POST', workspacePaths.graph(projectId, investigationId, '/objectives'), objective);
+            await sendJson('POST', workspacePaths.graphNodeRequestAgent(projectId, investigationId, node.id), { ask });
+          });
+        }
         // Refresh first so the new investigation resolves instead of falling back to the default.
         await refresh();
         navigateToTarget({ projectId, investigationId: created.investigation.id });
@@ -194,10 +197,6 @@ export function useWorkspaces(): WorkspacesResult {
         await refresh();
       },
 
-      deleteInvestigation: async (projectId, investigationId) => {
-        await run(() => sendJson('DELETE', workspacePaths.investigation(projectId, investigationId)));
-        await refresh();
-      },
     }),
     [navigateToTarget, refresh, run],
   );

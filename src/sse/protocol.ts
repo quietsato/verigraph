@@ -35,6 +35,10 @@ export const WORKSPACE_API_PATHS = {
 export const SERVER_INFO_PATH = '/api/server';
 
 export interface ServerInfo {
+  /** The code the server runs, e.g. `b49cc5d` or `b49cc5d-dirty`. Absent when git could not tell. */
+  version?: string;
+  /** When the server started, as an ISO 8601 time. */
+  startedAt: string;
   /** Names the server answers to besides IP addresses; a leading dot also allows the names under it. Absent when Host is not checked. */
   allowedHosts?: string[];
 }
@@ -88,6 +92,35 @@ export interface HerdrSettingsInfo extends HerdrSettings {
   canEdit: boolean;
 }
 
+// ── Usage limits ─────────────────────────────────────────────────────────
+
+/**
+ * `GET` the Claude Code usage limits the status line last wrote, while the
+ * user has turned the display on; `PUT` `{ enabled }` turns it on or off.
+ * Only a request from this machine may change it. Absent on a server not
+ * started from `server/main.ts`.
+ */
+export const USAGE_API_PATH = '/api/usage';
+
+/** One usage-limit window as Claude Code's status line reports it. */
+export interface UsageWindow {
+  /** 0 to 100. */
+  usedPercentage: number;
+  /** Epoch milliseconds. */
+  resetsAt: number;
+}
+
+export interface UsageInfo {
+  /** The user turned the display on, so the status line writes the numbers. */
+  enabled: boolean;
+  /** The request came from this machine. */
+  canEdit: boolean;
+  /** When the status line wrote the values, in epoch milliseconds; absent until it has. */
+  at?: number;
+  fiveHour?: UsageWindow;
+  sevenDay?: UsageWindow;
+}
+
 /** What the launch dialog starts from: the herdr servers sending is on for, and the project's last repository. */
 export interface LaunchAgentInfo {
   targets: HerdrTarget[];
@@ -100,6 +133,19 @@ export interface LaunchAgentRequest {
   cwd: string;
   /** Start in a new worktree whose branch and path herdr picks; false starts in `cwd` itself. */
   worktree: boolean;
+  /** claude's `--model`; absent keeps claude's default. */
+  model?: LaunchModel;
+}
+
+export type LaunchModel = 'sonnet' | 'opus';
+
+/** `GET <launchAgent>/model?locale=ja|en`: the model the launch form's "auto" choice starts with. */
+export interface LaunchModelSuggestion {
+  model: LaunchModel;
+  /** One sentence on why, in the language of the objectives. */
+  reason?: string;
+  /** The judge failed, so this is the Sonnet default. */
+  fallback?: true;
 }
 
 export interface LaunchAgentResponse {
@@ -128,6 +174,14 @@ export const PRESET_SUGGESTIONS_API_PATH = '/api/preset-suggestions';
  * aside. Pending proposals come with `GET /api/presets`. Human only.
  */
 export const PRESET_REVIEWS_API_PATH = '/api/preset-reviews';
+
+/**
+ * `POST /api/decision-audits/run` with `{ projectId }` has claude judge the
+ * decisions agents made since the last audit and resolves with the run;
+ * `POST /api/decision-audits/findings/<id>/dismiss` clears a finding.
+ * Findings and runs come with `GET /api/presets`. Human only.
+ */
+export const DECISION_AUDITS_API_PATH = '/api/decision-audits';
 
 // ── Image assets ─────────────────────────────────────────────────────────
 
@@ -241,6 +295,7 @@ export interface CreateProjectResponse {
 export interface UpdateProjectRequest {
   name?: string;
   description?: string;
+  archived?: boolean;
 }
 
 export interface ProjectResponse {

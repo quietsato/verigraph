@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LinkableAgent } from '../../domain/workspace.ts';
-import { filterAgents } from '../AgentPicker.tsx';
+import { filterAgents, storedModelChoice } from '../AgentPicker.tsx';
 
 const agent = (conversationId: string, status: LinkableAgent['status'], name?: string, title?: string): LinkableAgent => ({
   conversationId,
@@ -32,5 +32,13 @@ describe('filterAgents', () => {
 
   it('finds an unnamed agent by the label it is shown with', () => {
     expect(ids(filterAgents(agents, 'unnamed', 'Unnamed agent'))).toEqual(['c']);
+  });
+});
+
+describe('storedModelChoice', () => {
+  it('keeps a known choice and starts from auto otherwise', () => {
+    expect(storedModelChoice('opus')).toBe('opus');
+    expect(storedModelChoice(null)).toBe('auto');
+    expect(storedModelChoice('haiku')).toBe('auto');
   });
 });

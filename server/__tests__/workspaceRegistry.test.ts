@@ -254,8 +254,6 @@ describe('WorkspaceRegistry', () => {
         ['agy-app', 'Antigravity (App)', 3],
       ]),
     );
-    expect(registry.hasOtherActiveSessions(runtime, 'claude-db').map((s) => s.sessionId)).toEqual(['agy-app']);
-    expect(registry.hasOtherActiveSessions(runtime).map((s) => s.sessionId).sort()).toEqual(['agy-app', 'claude-db']);
 
     // Optimistic concurrency between the two sessions.
     const seen = runtime.store.version;
@@ -267,7 +265,6 @@ describe('WorkspaceRegistry', () => {
     clock.advance(10);
     registry.recordSessionActivity(runtime, DB);
     clock.advance(6);
-    expect(registry.hasOtherActiveSessions(runtime, 'claude-db')).toEqual([]);
     expect(registry.listInvestigations('shop')[0]!.activeSessions.map((s) => s.sessionId)).toEqual(['claude-db']);
   });
 
@@ -367,6 +364,17 @@ describe('WorkspaceRegistry', () => {
     );
   });
 
+  it('archives and restores a project, and new work leaves it archived', () => {
+    const registry = createRegistry();
+    const inv = registry.createInvestigation('team', { title: 'Flaky deploys', createProjectIfMissing: true });
+    expect(registry.updateProject('team', { archived: true }).archived).toBe(true);
+    inv.agent.addSymptom({ title: 'Deploy hangs' });
+    registry.createInvestigation('team', { title: 'Another' });
+    expect(registry.getProject('team')?.archived).toBe(true);
+    expect(registry.updateProject('team', { archived: false })).not.toHaveProperty('archived');
+    expect(() => registry.updateProject('team', { archived: 'yes' as never })).toThrow(WorkspaceError);
+  });
+
   it('updates and deletes investigations and projects, guarding the edge cases', () => {
     const registry = createRegistry();
     const inv = registry.createInvestigation('team', { title: 'Flaky deploys', createProjectIfMissing: true, projectName: 'Team' });
@@ -379,38 +387,6 @@ describe('WorkspaceRegistry', () => {
     expect(inv.meta).toBe(meta);
     expect(() => registry.updateInvestigation('team', inv.meta.id, { status: 'bogus' as never })).toThrow(WorkspaceError);
     expect(() => registry.updateInvestigation('team', inv.meta.id, {})).toThrow(WorkspaceError);
-
-    registry.deleteInvestigation('team', inv.meta.id);
-    expect(registry.getInvestigation('team', inv.meta.id)).toBeUndefined();
-    expect(registry.listInvestigations('team')).toEqual([]);
-
-    // Deleting the default project falls back to another investigation.
-    const other = registry.createInvestigation('team', { title: 'Other' });
-    registry.deleteProject(DEFAULT_PROJECT_ID);
-    expect(registry.getDefaultInvestigation()).toBe(other);
-    expect(registry.listProjects().defaultTarget).toEqual({ projectId: 'team', investigationId: other.meta.id });
-
-    // The last project cannot be deleted.
-    expect(() => registry.deleteProject('team')).toThrow(expect.objectContaining({ code: 'CONFLICT' }));
-
-    // With no investigation left anywhere, the demo is seeded again.
-    registry.deleteInvestigation('team', other.meta.id);
-    const reseeded = registry.getDefaultInvestigation();
-    expect(reseeded.meta).toMatchObject({ projectId: 'demo', id: 'inc-4127' });
-    expect(reseeded.scenarioController).toBeDefined();
-  });
-
-  it('ends SSE streams by disposing the broker of a deleted investigation', () => {
-    const registry = createRegistry();
-    const inv = registry.createInvestigation('demo', { title: 'Temp' });
-    let disposed = false;
-    const original = inv.broker.dispose.bind(inv.broker);
-    inv.broker.dispose = () => {
-      disposed = true;
-      original();
-    };
-    registry.deleteInvestigation('demo', inv.meta.id);
-    expect(disposed).toBe(true);
   });
 
   it('flags writes to an archived investigation without un-archiving it, and not on a read', async () => {

@@ -19,6 +19,7 @@ import {
   sameReview,
 } from '../src/domain/presets.ts';
 import { formatWaitTarget, type Timestamp, type WaitTarget } from '../src/domain/types.ts';
+import type { AuditFinding, DecisionAudit } from '../src/domain/audit.ts';
 import { waitTargetState } from '../src/domain/waits.ts';
 import { Worker } from 'node:worker_threads';
 import {
@@ -123,6 +124,7 @@ export interface CreateProjectInput {
 export interface UpdateProjectInput {
   name?: string;
   description?: string;
+  archived?: boolean;
 }
 
 export interface CreateInvestigationInput {
@@ -177,6 +179,7 @@ function readProjects(value: unknown): string[] {
 }
 
 const copyReview = (r: PresetReview): PresetReview => ({ ...r, presetIds: [...r.presetIds] });
+const copyFinding = (f: AuditFinding): AuditFinding => ({ ...f, presetIds: [...f.presetIds] });
 
 const copySuggestion = (s: PresetSuggestion): PresetSuggestion => ({
   ...s,
@@ -250,6 +253,11 @@ export class WorkspaceRegistry {
   #extractions = new Map<string, PresetExtraction>();
   /** Per project: what the user added to the extractor's built-in instructions. */
   #extractPrompts = new Map<string, string>();
+  /** Per project: the last decision audit and how far it read. */
+  #audits = new Map<string, DecisionAudit>();
+  /** Audit findings the user has not dismissed yet, oldest first. */
+  #findings: AuditFinding[] = [];
+  #lastFindingNumber = 0;
   #notifyQueued = false;
   #releaseQueued = false;
   #disposed = false;
@@ -274,6 +282,9 @@ export class WorkspaceRegistry {
       this.#lastReviewNumber = saved.presets.lastReviewNumber ?? 0;
       for (const [projectId, extraction] of Object.entries(saved.presets.extractions ?? {})) this.#extractions.set(projectId, { ...extraction });
       for (const [projectId, prompt] of Object.entries(saved.presets.extractPrompts ?? {})) this.#extractPrompts.set(projectId, prompt);
+      for (const [projectId, audit] of Object.entries(saved.presets.audits ?? {})) this.#audits.set(projectId, { ...audit });
+      this.#findings = (saved.presets.findings ?? []).map(copyFinding);
+      this.#lastFindingNumber = saved.presets.lastFindingNumber ?? 0;
     }
     if (saved && saved.projects.length > 0) {
       this.#restore(saved);
@@ -337,43 +348,31 @@ export class WorkspaceRegistry {
     return project;
   }
 
-  /** Renames a project and/or replaces its description. */
+  /** Renames a project, replaces its description, and/or archives or restores it. */
   updateProject(projectId: string, patch: UpdateProjectInput): ProjectMeta {
     const project = this.#requireProject(projectId);
-    if (patch.name === undefined && patch.description === undefined) {
-      throw new WorkspaceError('INVALID_INPUT', 'Nothing to update: pass name and/or description');
+    if (patch.name === undefined && patch.description === undefined && patch.archived === undefined) {
+      throw new WorkspaceError('INVALID_INPUT', 'Nothing to update: pass name, description and/or archived');
     }
     const name = patch.name !== undefined ? requireText(patch.name, 'name') : undefined;
     if (patch.description !== undefined && typeof patch.description !== 'string') {
       throw new WorkspaceError('INVALID_INPUT', 'description must be a string');
     }
+    if (patch.archived !== undefined && typeof patch.archived !== 'boolean') {
+      throw new WorkspaceError('INVALID_INPUT', 'archived must be a boolean');
+    }
+    const { archived: _was, ...rest } = project;
+    const archived = patch.archived ?? project.archived === true;
     const next: ProjectMeta = {
-      ...project,
+      ...rest,
       ...(name !== undefined ? { name } : {}),
       ...(patch.description !== undefined ? { description: patch.description } : {}),
+      ...(archived ? { archived: true as const } : {}),
       updatedAt: this.#now(),
     };
     this.#projects.set(projectId, next);
     this.#changed();
     return next;
-  }
-
-  /**
-   * Deletes a project and every investigation in it, disposing their
-   * brokers (which ends their SSE streams). The last remaining project
-   * cannot be deleted. Deleting the default project is allowed;
-   * `getDefaultInvestigation()` then falls back to another investigation.
-   */
-  deleteProject(projectId: string): void {
-    this.#requireProject(projectId);
-    if (this.#projects.size === 1) {
-      throw new WorkspaceError('CONFLICT', `Cannot delete ${projectId}: it is the last remaining project`);
-    }
-    for (const entry of this.#investigations.get(projectId)?.values() ?? []) this.#disposeEntry(entry);
-    this.#eventLog.remove(projectId);
-    this.#investigations.delete(projectId);
-    this.#projects.delete(projectId);
-    this.#changed();
   }
 
   // ── Investigations ─────────────────────────────────────────────────────
@@ -534,16 +533,6 @@ export class WorkspaceRegistry {
   readHistory(projectId: string, investigationId: string): GraphEvent[] {
     this.#requireEntry(projectId, investigationId);
     return this.#eventLog.read(projectId, investigationId);
-  }
-
-  /** Removes the investigation and disposes its broker (ending its SSE streams). */
-  deleteInvestigation(projectId: string, investigationId: string): void {
-    const entry = this.#requireEntry(projectId, investigationId);
-    this.#disposeEntry(entry);
-    this.#eventLog.remove(projectId, investigationId);
-    this.#investigations.get(projectId)!.delete(investigationId);
-    this.#touchProject(projectId);
-    this.#changed();
   }
 
   /**
@@ -721,16 +710,6 @@ export class WorkspaceRegistry {
     return [...runtime.sessions.values()]
       .filter((s) => Date.parse(s.lastSeenAt) >= cutoff)
       .sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt));
-  }
-
-  /**
-   * Active sessions other than `currentSessionId`. A non-empty result means
-   * someone else is working on the investigation, so destructive actions
-   * such as a reset should be confirmed first.
-   */
-  hasOtherActiveSessions(runtime: InvestigationRuntime, currentSessionId?: string): SessionPresence[] {
-    const current = currentSessionId?.trim();
-    return this.getActiveSessions(runtime).filter((s) => s.sessionId !== current);
   }
 
   /**
@@ -947,6 +926,45 @@ export class WorkspaceRegistry {
     return trimmed || undefined;
   }
 
+  getAudit(projectId: string): DecisionAudit | undefined {
+    const found = this.#audits.get(projectId);
+    return found ? { ...found } : undefined;
+  }
+
+  listAudits(): Record<string, DecisionAudit> {
+    return Object.fromEntries([...this.#audits].map(([id, a]) => [id, { ...a }]));
+  }
+
+  /** Records an audit run and its findings; `until` is where the next run starts. */
+  recordAudit<T extends Omit<DecisionAudit, 'until'>>(
+    projectId: string,
+    run: T,
+    until: string | undefined,
+    findings: readonly Omit<AuditFinding, 'id' | 'projectId' | 'createdAt'>[] = [],
+  ): T {
+    const createdAt = this.#now();
+    for (const finding of findings) {
+      this.#lastFindingNumber += 1;
+      this.#findings.push({ ...finding, presetIds: [...finding.presetIds], id: `F${this.#lastFindingNumber}`, projectId, createdAt });
+    }
+    this.#audits.set(projectId, { ...run, ...(until ? { until } : {}) });
+    this.#presetsChanged();
+    return run;
+  }
+
+  /** Findings the user has not dismissed, every project's, oldest first. */
+  listFindings(): AuditFinding[] {
+    return this.#findings.map(copyFinding);
+  }
+
+  /** The user has seen a finding and needs nothing more from it. */
+  dismissFinding(findingId: string): void {
+    const index = this.#findings.findIndex((f) => f.id === findingId);
+    if (index < 0) throw new WorkspaceError('NOT_FOUND', `Finding ${findingId} does not exist`);
+    this.#findings.splice(index, 1);
+    this.#presetsChanged();
+  }
+
   /** Review proposals still waiting for the user, oldest first. */
   listReviews(): PresetReview[] {
     return this.#reviews.filter((r) => r.status === 'pending').map(copyReview);
@@ -1091,6 +1109,9 @@ export class WorkspaceRegistry {
         lastReviewNumber: this.#lastReviewNumber,
         extractions: this.listExtractions(),
         extractPrompts: this.listExtractPrompts(),
+        audits: this.listAudits(),
+        findings: this.#findings.map(copyFinding),
+        lastFindingNumber: this.#lastFindingNumber,
       },
       herdr: this.getHerdrSettings(),
       ...(this.#launchDirs.size > 0 ? { launchDirs: Object.fromEntries(this.#launchDirs) } : {}),
@@ -1346,11 +1367,6 @@ export class WorkspaceRegistry {
   #touchProject(projectId: string): void {
     const project = this.#projects.get(projectId);
     if (project) this.#projects.set(projectId, { ...project, updatedAt: this.#now() });
-  }
-
-  #disposeEntry(entry: RuntimeEntry): void {
-    entry.unsubscribe();
-    entry.runtime.broker.dispose();
   }
 
   #changed(): void {

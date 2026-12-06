@@ -65,11 +65,6 @@ describe('WorkspaceRegistry event log', () => {
     const second = new WorkspaceRegistry({ persistence, eventLog });
     second.getInvestigation('demo', 'logged')!.agent.addSymptom({ title: 'Still slow' });
     expect(second.readHistory('demo', 'logged').map((e) => e.seq)).toEqual([1, 2, 3, 4]);
-
-    second.deleteInvestigation('demo', 'logged');
-    expect(eventLog.read('demo', 'logged')).toEqual([]);
-    second.createInvestigation('demo', { id: 'logged', title: 'Again' });
-    expect(second.readHistory('demo', 'logged')).toEqual([]);
     await second.dispose();
   });
 

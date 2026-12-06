@@ -228,6 +228,31 @@ describe('herdr agents behind active sessions', () => {
     expect((await (await fetch(url)).json()).cwd).toBe('/work/repo');
   });
 
+  it('passes the chosen model, and suggests one from the objectives, falling back to Sonnet when the judge fails', async () => {
+    const local: HerdrTarget = { id: 'session:default', kind: 'session', label: 'default', available: true };
+    const launchAgent = vi.fn(async () => ({ conversationId: 'cc-new', name: 'inc-4127', paneId: 'w2:p1', blocked: false }));
+    const suggestModel = vi.fn(async () => ({ model: 'opus' as const, reason: 'Redesign across parts' }));
+    const { baseUrl, runtime } = await setup({ herdrTargets: async () => [local], herdrPoke: {}, launchAgent, suggestModel });
+    runtime.registry.setHerdrSettings({ watch: ['session:default'], send: ['session:default'] });
+    const url = `${baseUrl}/api/projects/demo/investigations/inc-4127/launch-agent`;
+    const post = (body: unknown) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+    expect((await post({ target: 'session:default', cwd: '/work/repo', worktree: true, model: 'haiku' })).status).toBe(400);
+    expect((await post({ target: 'session:default', cwd: '/work/repo', worktree: true, model: 'opus' })).status).toBe(200);
+    expect(launchAgent).toHaveBeenCalledWith(expect.objectContaining({ model: 'opus' }));
+
+    const at = '2026-12-06T00:00:00Z';
+    runtime.registry.getInvestigation('demo', 'inc-4127')!.store.addNode({
+      id: 'O1', kind: 'objective', title: 'Rework sync', detail: 'Writes collide', doneWhen: 'No conflicts', createdAt: at, updatedAt: at,
+    });
+    expect(await (await fetch(`${url}/model?locale=en`)).json()).toEqual({ model: 'opus', reason: 'Redesign across parts' });
+    expect(suggestModel).toHaveBeenCalledWith('Rework sync\nWrites collide\nNo conflicts', 'en');
+    expect((await fetch(`${url}/model`, { headers: { 'X-Forwarded-For': '192.0.2.10' } })).status).toBe(403);
+
+    suggestModel.mockRejectedValueOnce(new Error('claude is not installed'));
+    expect(await (await fetch(`${url}/model`)).json()).toEqual({ model: 'sonnet', fallback: true });
+  });
+
   it('starts an agent from another machine only with the agent view password', async () => {
     const local: HerdrTarget = { id: 'session:default', kind: 'session', label: 'default', available: true };
     const launchAgent = vi.fn(async () => ({ conversationId: 'cc-new', name: 'inc-4127', paneId: 'w2:p1', blocked: false }));

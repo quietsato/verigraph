@@ -23,6 +23,7 @@ import { StatusBadge } from './DagNode.tsx';
 import { FontFamilyPicker } from './FontFamilyPicker.tsx';
 import { useInputMode } from './InputModeContext.tsx';
 import { HerdrSettingsSection } from './HerdrSettingsSection.tsx';
+import { UsageSettingsSection } from './UsageSettingsSection.tsx';
 
 const THEMES: readonly Theme[] = ['dark', 'light'];
 const DIRECTIONS: readonly LayoutDirection[] = ['RIGHT', 'DOWN'];
@@ -257,6 +258,7 @@ export function SettingsModal({
         </section>
 
         <HerdrSettingsSection />
+        <UsageSettingsSection />
       </div>
     </div>,
     document.body,

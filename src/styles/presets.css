@@ -452,6 +452,20 @@
   color: var(--text-3);
 }
 
+/* An audit finding that breaks a preset. */
+.preset-pill.is-danger {
+  color: var(--sig-rose-text);
+  background: color-mix(in srgb, var(--sig-rose) 10%, transparent);
+  border-color: color-mix(in srgb, var(--sig-rose) 30%, transparent);
+}
+
+/* An audit finding that looks questionable: amber, a step below a broken preset. */
+.preset-pill.is-warn {
+  color: var(--sig-amber-text);
+  background: color-mix(in srgb, var(--sig-amber) 10%, transparent);
+  border-color: color-mix(in srgb, var(--sig-amber) 30%, transparent);
+}
+
 /* Delete confirmation: a full-bleed rose strip under the row. */
 .preset-confirm-bar {
   display: flex;

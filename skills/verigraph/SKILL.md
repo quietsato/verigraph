@@ -39,7 +39,6 @@ When `activeSessions` (from `verigraph_open_investigation` or `verigraph_list_pr
 - **Let the server assign ids.** Omit `id` on `add_objective` / `add_symptom` / `add_hypothesis` / `add_evidence` / `add_conclusion` / `add_next_action` and use the id returned in the response. Hand-picked ids like `H1` collide with other sessions.
 - **Re-read before building on others' work.** Call `verigraph_get_graph` (returns the DAG outline by default; pass `view: "full"` for the whole graph) before linking to nodes you did not create, and call `verigraph_get_nodes` to read full node details and incident edges.
 - **Guard shared edits with `expectedVersion`.** Pass the latest `version` from `verigraph_get_graph`, `verigraph_get_nodes`, or any write tool response on `add_conclusion`, `add_next_action`, `update_hypothesis_status`, `update_node`, `link_nodes`, `unlink_nodes` and `clear_stale`. A `VERSION_CONFLICT` error (with `expectedVersion` and `currentVersion`) means someone else changed the graph: re-read, reconsider, retry.
-- **Never wipe others' work.** `verigraph_reset_graph` is refused with `ACTIVE_OTHER_SESSIONS` while other sessions are active. Do not retry with `force: true` unless the user explicitly agreed; prefer creating a new investigation instead.
 - Add evidence to a hypothesis another session owns rather than duplicating the hypothesis.
 
 ## Premise changes & downstream re-verification (`staleNodes`)
@@ -207,7 +206,7 @@ Workspace tools: `verigraph_list_projects`, `verigraph_list_investigations` (pas
 
 Image tool: `verigraph_upload_image` stores a screenshot or chart and returns `{ url, markdown }` for `detail`.
 
-Graph tools (every call requires `projectId` and `investigationId` — no server default): `verigraph_get_graph`, `verigraph_get_nodes`, `verigraph_reset_graph`, `verigraph_add_objective`, `verigraph_add_symptom`, `verigraph_add_hypothesis`, `verigraph_add_evidence`, `verigraph_add_conclusion`, `verigraph_add_next_action`, `verigraph_update_hypothesis_status`, `verigraph_update_node`, `verigraph_link_nodes`, `verigraph_unlink_nodes`, `verigraph_clear_stale`, `verigraph_wait_on`, `verigraph_cancel_wait`, `verigraph_request_human`, `verigraph_resolve_human`, `verigraph_resolve_agent`, `verigraph_resolve_memo`. `verigraph_get_graph` returns the compact `outline` view by default (`view: "full"` returns the whole graph); use `verigraph_get_nodes` with all needed `ids` in one call to read full node content (`summary`, `detail`, `references`) and incident edges.
+Graph tools (every call requires `projectId` and `investigationId` — no server default): `verigraph_get_graph`, `verigraph_get_nodes`, `verigraph_add_objective`, `verigraph_add_symptom`, `verigraph_add_hypothesis`, `verigraph_add_evidence`, `verigraph_add_conclusion`, `verigraph_add_next_action`, `verigraph_update_hypothesis_status`, `verigraph_update_node`, `verigraph_link_nodes`, `verigraph_unlink_nodes`, `verigraph_clear_stale`, `verigraph_wait_on`, `verigraph_cancel_wait`, `verigraph_request_human`, `verigraph_resolve_human`, `verigraph_resolve_agent`, `verigraph_resolve_memo`. `verigraph_get_graph` returns the compact `outline` view by default (`view: "full"` returns the whole graph); use `verigraph_get_nodes` with all needed `ids` in one call to read full node content (`summary`, `detail`, `references`) and incident edges.
 
 Verigraph must be running (`npm start`). Streamable HTTP endpoint: `http://localhost:5173/mcp`.
 
@@ -256,7 +255,7 @@ Example calls:
 
 `verigraph_add_conclusion` and `verigraph_add_next_action` return `{ node, edges, version }`. `verigraph_add_conclusion` and `verigraph_update_node` accept `polarity` (`positive` | `negative`, default `positive`) on conclusions. `verigraph_add_next_action` and `verigraph_update_node` accept `status` (`pending` | `in_progress` | `finished` | `obsolete`) on next actions. `verigraph_add_hypothesis` and `verigraph_update_node` accept `risk` (boolean) on hypotheses; `risk: false` clears it. `verigraph_add_evidence` `evaluations` accept `targetId` targeting either a hypothesis or a next action. `verigraph_link_nodes` also accepts `relation: "concludes"` to link another hypothesis to an existing conclusion later, `relation: "proposes"` to link a conclusion or hypothesis to an existing next action, and `supports` / `refutes` from evidence to hypotheses or next actions.
 
-Errors come back as `isError: true` with `{ "error": { "code", "message", ... } }`. Read the code (`CYCLE_DETECTED`, `INVALID_EDGE_ENDPOINTS`, `NODE_NOT_FOUND`, `DUPLICATE_EDGE`, `INVALID_REFERENCE`, `INVALID_REQUEST`, `INVALID_INPUT`, `PAYLOAD_TOO_LARGE`, `VERSION_CONFLICT`, `ACTIVE_OTHER_SESSIONS`, `NOT_FOUND`, ...) and fix the call.
+Errors come back as `isError: true` with `{ "error": { "code", "message", ... } }`. Read the code (`CYCLE_DETECTED`, `INVALID_EDGE_ENDPOINTS`, `NODE_NOT_FOUND`, `DUPLICATE_EDGE`, `INVALID_REFERENCE`, `INVALID_REQUEST`, `INVALID_INPUT`, `PAYLOAD_TOO_LARGE`, `VERSION_CONFLICT`, `NOT_FOUND`, ...) and fix the call.
 
 ## Interface 2: CLI or HTTP (fallback)
 

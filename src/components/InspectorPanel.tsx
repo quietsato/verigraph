@@ -191,6 +191,8 @@ interface InspectorPanelProps {
   investigationTitle?: string;
   /** Eyebrow above `investigationTitle`. */
   projectName?: string;
+  /** Beside `investigationTitle`, e.g. the button that notifies the agent. */
+  overviewAction?: ReactNode;
   /** Requests rebuilt from the event log, oldest first; null hides past requests. */
   requests?: readonly RequestRecord[] | null;
   /** The investigation whose assignee's terminal the screen tab reads; absent hides the tab. */
@@ -247,6 +249,7 @@ export function InspectorPanel({
   onDetailsTabChange,
   investigationTitle,
   projectName,
+  overviewAction,
   requests = null,
   agentScreen,
   popout,
@@ -492,7 +495,7 @@ export function InspectorPanel({
           {/* In wide panels with overview-split enabled, the overview stays visible beside the selected node details. */}
           {showOverview && (
             <div className="inspector-overview-pane">
-              {investigationTitle && <OverviewHeader title={investigationTitle} projectName={projectName} />}
+              {investigationTitle && <OverviewHeader title={investigationTitle} projectName={projectName} action={overviewAction} />}
               <Objectives
                 nodes={listObjectives(graph)}
                 visibleIds={visibleIds}
@@ -965,13 +968,16 @@ function TakeawayRow({
 }
 
 /** Project eyebrow and investigation title atop the overview. */
-function OverviewHeader({ title, projectName }: { title: string; projectName: string | undefined }) {
+function OverviewHeader({ title, projectName, action }: { title: string; projectName: string | undefined; action: ReactNode }) {
   return (
     <header className="overview-header">
       {projectName && <span className="overview-project">{projectName}</span>}
-      <h2 className="overview-title" title={title}>
-        {title}
-      </h2>
+      <div className="overview-title-row">
+        <h2 className="overview-title" title={title}>
+          {title}
+        </h2>
+        {action}
+      </div>
     </header>
   );
 }
