@@ -1,4 +1,4 @@
-import { Copy } from 'lucide-react';
+import { BellRing, CircleAlert, Copy } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useI18n } from '../i18n/I18nContext.tsx';
 
@@ -26,16 +26,26 @@ export function openMenuAt(menu: HTMLElement, x: number, y: number) {
 
 const TOAST_EVENT = 'verigraph:toast';
 
-export function showToast(message: string) {
-  window.dispatchEvent(new CustomEvent<string>(TOAST_EVENT, { detail: message }));
+/** What the toast reports; it picks the icon, and an error also gets the rose background. */
+export type ToastKind = 'copy' | 'sent' | 'error';
+
+const TOAST_ICONS = { copy: Copy, sent: BellRing, error: CircleAlert } as const;
+
+interface ToastDetail {
+  message: string;
+  kind: ToastKind;
+}
+
+export function showToast(message: string, kind: ToastKind = 'copy') {
+  window.dispatchEvent(new CustomEvent<ToastDetail>(TOAST_EVENT, { detail: { message, kind } }));
 }
 
 /** Mount once. The live region stays in the DOM so screen readers announce each message. */
 export function ToastHost() {
-  const [toast, setToast] = useState<{ message: string; key: number } | null>(null);
+  const [toast, setToast] = useState<(ToastDetail & { key: number }) | null>(null);
 
   useEffect(() => {
-    const onToast = (e: Event) => setToast({ message: (e as CustomEvent<string>).detail, key: Date.now() });
+    const onToast = (e: Event) => setToast({ ...(e as CustomEvent<ToastDetail>).detail, key: Date.now() });
     window.addEventListener(TOAST_EVENT, onToast);
     return () => window.removeEventListener(TOAST_EVENT, onToast);
   }, []);
@@ -46,11 +56,12 @@ export function ToastHost() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
+  const Icon = toast ? TOAST_ICONS[toast.kind] : null;
   return (
     <div className="toast-region" role="status" aria-live="polite">
-      {toast && (
-        <div key={toast.key} className="toast">
-          <Copy className="icon-xs" aria-hidden />
+      {toast && Icon && (
+        <div key={toast.key} className={toast.kind === 'error' ? 'toast is-error' : 'toast'}>
+          <Icon className="icon-xs" aria-hidden />
           {toast.message}
         </div>
       )}

@@ -44,7 +44,7 @@ export function HerdrSettingsSection() {
   const change = (target: HerdrTarget, mode: Mode) => {
     sendJson<HerdrSettingsInfo>('PUT', HERDR_API_PATH, withMode(info, target.id, mode))
       .then(setInfo)
-      .catch((error: unknown) => showToast(`${s.saveFailed}: ${error instanceof Error ? error.message : String(error)}`));
+      .catch((error: unknown) => showToast(`${s.saveFailed}: ${error instanceof Error ? error.message : String(error)}`, 'error'));
   };
 
   return (
