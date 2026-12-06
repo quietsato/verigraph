@@ -308,6 +308,7 @@ body.is-resizing-panel .ws-sidebar {
   display: flex;
   align-items: center;
   min-width: 0;
+  padding-right: 2px;
   border-radius: var(--radius);
   transition: background 120ms;
 }
@@ -338,19 +339,18 @@ body.is-resizing-panel .ws-sidebar {
   color: var(--text-2);
 }
 
-/* Room for the herdr agent state, which will sit between the title and the ⋯ button. */
-.ws-tree-inv-more {
+/* Like the project row's buttons, the hidden ⋯ takes no room, so the times on investigation rows line up with the project row's right end. */
+.ws-tree-inv .ws-tree-inv-more {
+  display: none;
   width: 22px;
   height: 22px;
   margin-right: 3px;
-  opacity: 0;
-  transition: opacity 120ms;
 }
 
 .ws-tree-inv:hover .ws-tree-inv-more,
 .ws-tree-inv:focus-within .ws-tree-inv-more,
-.ws-tree-inv-more[aria-expanded='true'] {
-  opacity: 1;
+.ws-tree-inv .ws-tree-inv-more[aria-expanded='true'] {
+  display: grid;
 }
 
 .ws-inv-menu {
@@ -483,18 +483,19 @@ body.is-resizing-panel .ws-sidebar {
   box-shadow: inset 2px 0 0 var(--sig-sky);
 }
 
-/* 10px .ws-tree padding + 9px margin + 1px guide line + 7px padding of .ws-tree-children. */
+/* 10px .ws-tree padding + 9px margin + 1px guide line + 7px padding of .ws-tree-children. The right side adds the row's own 2px, so the time stays in line with the other rows. */
 .ws-tree-inv.is-current {
   margin-left: -27px;
   margin-right: -10px;
   padding-left: 27px;
-  padding-right: 10px;
+  padding-right: 12px;
 }
 
 /* Flat list: no indent, only the 10px .ws-tree padding on both sides. */
 .ws-tree-flat .ws-tree-inv.is-current {
   margin-inline: -10px;
-  padding-inline: 10px;
+  padding-left: 10px;
+  padding-right: 12px;
 }
 
 .ws-inbox-row.is-current {
@@ -577,10 +578,6 @@ body.is-resizing-panel .ws-sidebar {
 
 .ws-inbox-icon.is-agent-turn {
   color: var(--sig-violet-text);
-}
-
-.ws-inbox-icon.is-stalled {
-  color: var(--sig-amber-text);
 }
 
 .ws-inbox-count {
