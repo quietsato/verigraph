@@ -54,6 +54,10 @@ const START_TIMEOUT_MS = 45_000;
 const READY_TIMEOUT_MS = 5000;
 const GIT_TIMEOUT_MS = 30_000;
 
+// Run in the new worktree's shell, so it works on another machine too. A file already there is left alone.
+export const REMOTE_CONTROL_OFF =
+  "[ -e .claude/settings.local.json ] || { mkdir -p .claude && echo '{\"remoteControlAtStartup\":false}' > .claude/settings.local.json; }";
+
 const runGit: RunGit = async (args) => (await runCommand('git', args, { timeoutMs: GIT_TIMEOUT_MS })).trim();
 
 export const launchText = (projectId: string, investigationId: string): string =>
@@ -86,7 +90,9 @@ export function createLaunchAgent({ run = runHerdr }: { run?: RunHerdr } = {}): 
     if (worktree && !resume) {
       paneId = rootPane(await run([...on, 'worktree', 'create', '--cwd', cwd, '--label', name, '--no-focus'], START_TIMEOUT_MS));
       // The pane's shell is what claude inherits; the ids are validated, so they need no quoting.
-      await run([...on, 'pane', 'run', paneId, `export VERIGRAPH_PROJECT=${projectId} VERIGRAPH_INVESTIGATION=${investigationId}`]);
+      // The setting keeps the child out of Remote Control even when the user turns it on for every session,
+      // and, unlike a flag, survives herdr restarting claude with only `--resume`.
+      await run([...on, 'pane', 'run', paneId, `export VERIGRAPH_PROJECT=${projectId} VERIGRAPH_INVESTIGATION=${investigationId}; ${REMOTE_CONTROL_OFF}`]);
     } else {
       paneId = rootPane(
         await run([...on, 'tab', 'create', '--cwd', cwd, '--label', name, '--env', `VERIGRAPH_PROJECT=${projectId}`, '--env', `VERIGRAPH_INVESTIGATION=${investigationId}`, '--no-focus'], START_TIMEOUT_MS),
