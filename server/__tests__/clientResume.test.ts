@@ -247,6 +247,13 @@ describe('herdr agents behind active sessions', () => {
     expect(await poke.json()).toEqual({ sent: [], skipped: [] });
   });
 
+  it('tells another machine to set the agent view password when the server has none', async () => {
+    const { baseUrl } = await setup({ herdrPoke: { run: async () => {} } });
+    const res = await fetch(`${baseUrl}/api/projects/demo/investigations/inc-4127/poke`, { headers: { 'X-Forwarded-For': '192.0.2.10' } });
+    expect(res.status).toBe(403);
+    expect((await res.json()).error.code).toBe('AGENT_SCREEN_DISABLED');
+  });
+
   it('has no poke route unless the server enables it', async () => {
     const { baseUrl } = await setup();
     expect((await fetch(`${baseUrl}/api/projects/demo/investigations/inc-4127/poke`, { method: 'POST' })).status).toBe(404);

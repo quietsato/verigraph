@@ -635,7 +635,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
           // Another machine needs the agent view password: a phone on the LAN may send, a stranger on it may not.
           if (!isLoopbackRequest(req)) {
             if (!agentScreen) {
-              return sendApiError(res, 403, 'FORBIDDEN', 'Start the server with VERIGRAPH_AGENT_VIEW_PASSWORD to tell agents from another machine');
+              return sendApiError(res, 403, 'AGENT_SCREEN_DISABLED', 'Start the server with VERIGRAPH_AGENT_VIEW_PASSWORD to tell agents from another machine');
             }
             if (!checkAgentViewPassword(req, res)) return;
           }

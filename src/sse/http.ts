@@ -17,7 +17,7 @@ export async function requestJson<T>(path: string, init?: RequestInit): Promise<
       // keep status text
     }
     // `code` lets a caller tell one error from another without matching the message.
-    throw Object.assign(new Error(message), { code });
+    throw Object.assign(new Error(message), { code, retryAfterSec: Number(res.headers.get('Retry-After')) || undefined });
   }
   return (await res.json()) as T;
 }
