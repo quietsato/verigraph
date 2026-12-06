@@ -46,11 +46,11 @@ function isAgentWorking(investigation: InvestigationSummary): boolean {
 }
 
 /**
- * Whatever the order, those in progress come first, then those that read as
- * done and wait for the user's review, then those an agent is working on, then
- * those a person resolved.
+ * Whatever the order, those an agent is working on come first, then the rest
+ * in progress, then those that read as done and wait for the user's review,
+ * then those a person resolved.
  */
-const STATUS_RANK = { active: 0, done: 1, working: 2, resolved: 3, archived: 4 } as const;
+const STATUS_RANK = { working: 0, active: 1, done: 2, resolved: 3, archived: 4 } as const;
 const rankOf = (investigation: InvestigationSummary): number =>
   STATUS_RANK[isAgentWorking(investigation) ? 'working' : displayStatus(investigation)];
 

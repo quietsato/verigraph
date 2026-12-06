@@ -86,7 +86,7 @@ describe('workspaceSort', () => {
     expect(flattenInvestigations(projects, 'name', 'en').map((e) => e.investigation.id)).toEqual(['open', 'emptyDone', 'done', 'resolved']);
   });
 
-  it('puts investigations whose agent is working after those in review, keeping them in created order so writes do not reshuffle them', () => {
+  it('puts investigations whose agent is working first, above those asking the user, keeping them in created order so writes do not reshuffle them', () => {
     const at = '2026-11-30T01:00:00Z';
     const agent = (status: 'working' | 'blocked' | 'idle') => ({ target: 't', paneId: status, status });
     const projects = [
@@ -101,10 +101,10 @@ describe('workspaceSort', () => {
       ]),
     ];
     expect(sortProjects(projects, 'updated', 'en')[0]!.investigations.map((i) => i.id)).toEqual([
-      'blocked', 'asks', 'idle', 'done', 'workNew', 'workOld', 'resolved',
+      'workNew', 'workOld', 'blocked', 'asks', 'idle', 'done', 'resolved',
     ]);
     expect(flattenInvestigations(projects, 'name', 'en').map((e) => e.investigation.id)).toEqual([
-      'blocked', 'asks', 'idle', 'done', 'workNew', 'workOld', 'resolved',
+      'workNew', 'workOld', 'blocked', 'asks', 'idle', 'done', 'resolved',
     ]);
   });
 });
