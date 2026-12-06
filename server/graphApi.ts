@@ -1,11 +1,11 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
-  describeGraphError,
+  describeRequestError,
   runOperation,
   type GraphContext,
   type GraphOperationName,
 } from './graphOperations.ts';
-import { HttpError, readJsonObject, readQuery, sendJson } from './http.ts';
+import { readJsonObject, readQuery, sendJson } from './http.ts';
 
 /**
  * Local Graph Mutation API, mounted at `/api/graph` (default investigation)
@@ -195,14 +195,9 @@ export function createGraphApi(resolve: GraphContext | GraphContextResolver, log
       const result = runOperation(resolveContext(req), hit.route.operation, hit.route.input(params, body));
       sendJson(res, hit.route.status, result);
     } catch (error) {
-      const mapped = describeGraphError(error);
+      const mapped = describeRequestError(error);
       if (mapped) {
-        const { code } = mapped.body.error;
-        sendJson(res, code === hit.route.inPath ? 404 : mapped.status, mapped.body);
-      } else if (error instanceof URIError) {
-        sendError(res, 400, 'INVALID_REQUEST', `Malformed path: ${pathname}`);
-      } else if (error instanceof HttpError) {
-        sendError(res, error.status, error.status === 413 ? 'PAYLOAD_TOO_LARGE' : 'INVALID_REQUEST', error.message);
+        sendJson(res, mapped.body.error.code === hit.route.inPath ? 404 : mapped.status, mapped.body);
       } else {
         const message = error instanceof Error ? error.message : String(error);
         log(`${req.method} ${pathname} failed: ${message}`);

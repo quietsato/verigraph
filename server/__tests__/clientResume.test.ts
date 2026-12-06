@@ -183,6 +183,8 @@ describe('herdr agents behind active sessions', () => {
     expect(runtime.registry.getHerdrSettings().send).toEqual(['machine:m1']);
 
     expect((await put({ watch: ['default'], send: [] })).status).toBe(400);
+    const tooLarge = await put({ watch: ['x'.repeat(20_000)], send: [] });
+    expect({ status: tooLarge.status, body: await tooLarge.json() }).toMatchObject({ status: 413, body: { error: { code: 'PAYLOAD_TOO_LARGE' } } });
     expect((await put({ watch: [], send: [] }, { Origin: 'https://evil.example' })).status).toBe(403);
     // A proxy on this machine connects from loopback on behalf of other machines.
     expect((await put({ watch: [], send: [] }, { 'X-Forwarded-For': '192.0.2.10' })).status).toBe(403);
