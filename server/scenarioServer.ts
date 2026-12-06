@@ -557,12 +557,6 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
 
   // ── Workspace REST ────────────────────────────────────────────────────
 
-  const requireRuntime = (projectId: string, investigationId: string): InvestigationRuntime => {
-    // Throws WorkspaceError NOT_FOUND for a missing project or investigation.
-    registry.getInvestigationSummary(projectId, investigationId);
-    return registry.getInvestigation(projectId, investigationId)!;
-  };
-
   const methodNotAllowed = (res: ServerResponse, req: IncomingMessage, allowed: string[]): void =>
     sendApiError(res, 405, 'METHOD_NOT_ALLOWED', `Method ${req.method ?? '?'} not allowed`, { Allow: allowed.join(', ') });
 
@@ -625,7 +619,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
       }
       case 'events': {
         if (method !== 'GET') return methodNotAllowed(res, req, ['GET']);
-        requireRuntime(projectId, investigationId).broker.handleStreamRequest(req, res);
+        registry.requireInvestigation(projectId, investigationId).broker.handleStreamRequest(req, res);
         return;
       }
       case 'history': {
@@ -637,7 +631,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
         return sendJson(res, 200, registry.crossMentions(projectId, investigationId));
       }
       case 'graph': {
-        scopedTargets.set(req, requireRuntime(projectId, investigationId));
+        scopedTargets.set(req, registry.requireInvestigation(projectId, investigationId));
         await scopedGraphApi(req, res, pathname, rawRest ?? '');
         return;
       }
@@ -647,14 +641,14 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
           return sendApiError(res, 404, 'NOT_FOUND', `Unknown scenario action: ${action}`);
         }
         if (method !== SCENARIO_ACTIONS[action]) return methodNotAllowed(res, req, [SCENARIO_ACTIONS[action]]);
-        return sendJson(res, 200, await runScenarioAction(requireRuntime(projectId, investigationId), action, req));
+        return sendJson(res, 200, await runScenarioAction(registry.requireInvestigation(projectId, investigationId), action, req));
       }
       case 'poke': {
         if (!poker) return sendApiError(res, 404, 'NOT_FOUND', 'Telling agents through herdr is not enabled');
         // GET only checks, so a question is not saved as a memo when the agents cannot be told about it.
         if (method !== 'POST' && method !== 'GET') return methodNotAllowed(res, req, ['GET', 'POST']);
         if (!checkRemoteAgentAccess(req, res, 'tell agents')) return;
-        requireRuntime(projectId, investigationId);
+        registry.requireInvestigation(projectId, investigationId);
         if (method === 'GET') return sendJson(res, 200, { ok: true });
         return sendJson(res, 200, await poker.poke(projectId, investigationId));
       }
@@ -663,7 +657,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
         if (!launch) return sendApiError(res, 404, 'NOT_FOUND', 'Starting agents through herdr is not enabled');
         if (method !== 'GET' && method !== 'POST') return methodNotAllowed(res, req, ['GET', 'POST']);
         if (!checkRemoteAgentAccess(req, res, 'start agents')) return;
-        requireRuntime(projectId, investigationId);
+        registry.requireInvestigation(projectId, investigationId);
         const send = registry.getHerdrSettings().send;
         if (method === 'GET') {
           const targets = ((await options.herdrTargets?.()) ?? []).filter((target) => send.includes(target.id));
@@ -693,7 +687,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
         if (!options.launchAgent) return sendApiError(res, 404, 'NOT_FOUND', 'Starting agents through herdr is not enabled');
         if (method !== 'GET') return methodNotAllowed(res, req, ['GET']);
         if (!checkRemoteAgentAccess(req, res, 'start agents')) return;
-        const runtime = requireRuntime(projectId, investigationId);
+        const runtime = registry.requireInvestigation(projectId, investigationId);
         // The launched agent works toward the objectives, so they are what the judge reads.
         const objectives = Object.values(runtime.store.getGraph().nodes).filter((node) => node.kind === 'objective');
         const request = objectives.length
@@ -717,7 +711,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
         // Before anything about the investigation, so a wrong password learns nothing.
         if (!checkAgentViewPassword(req, res)) return;
         // Only the assignee's pane: the client never names a pane, so this cannot read any other terminal.
-        const assignee = requireRuntime(projectId, investigationId).meta.assignee;
+        const assignee = registry.requireInvestigation(projectId, investigationId).meta.assignee;
         if (!assignee) return sendApiError(res, 404, 'NO_ASSIGNEE', 'The investigation has no assigned agent');
         const agent = registry.herdrAgent(assignee.conversationId);
         if (!agent) return sendApiError(res, 404, 'AGENT_NOT_RUNNING', 'The assigned agent is not running in herdr');
