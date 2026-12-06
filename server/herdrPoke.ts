@@ -46,7 +46,7 @@ const runPrompt: RunPrompt = async (target, paneId, text) => {
 export const pokeText = (projectId: string, investigationId: string): string =>
   `The Verigraph investigation ${projectId}/${investigationId} is waiting on you. ` +
   `Call verigraph_get_graph with projectId '${projectId}' and investigationId '${investigationId}', ` +
-  'read the responses in awaitingHumanNodes, the asks in awaitingAgentNodes and the memos, and act on them.';
+  'read humanInstructions first, then the responses in awaitingHumanNodes, the asks in awaitingAgentNodes and the memos, and act on them within the limits the user set.';
 
 /**
  * For an agent that stopped with next actions open: reporting and waiting is

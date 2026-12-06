@@ -99,6 +99,10 @@ The user keeps standing preferences for agents, such as "have Gemini review UI c
 - You cannot change presets. If one gets in the way, ask with `verigraph_request_human` instead of working around it, and do not copy presets into nodes.
 - When the user states or corrects something that should hold beyond the task at hand (how to write, review, test, report or ask), propose it with `verigraph_suggest_preset`: `text` written as the preset itself, `when` if it is conditional, `rationale` quoting what the user said, and `nodeIds` where they said it. It becomes a candidate for the investigation's project and reaches no agent until the user adopts it in the UI. Skip one-off decisions for this investigation and anything already in `presets`; a `CONFLICT` means it already exists or the user rejected it, so do not retry.
 
+## What the user asked for (`humanInstructions`)
+
+`verigraph_get_graph` returns `humanInstructions` first: every objective with its `summary`, `doneWhen` and `constraints`, and the memos already resolved into nodes (`archivedMemos`, with the `nodeIds` they went into). Read it together with `memos` and `awaitingAgentNodes` before you plan or write anything, and stay within every permission and prohibition the user wrote there; a later memo overrides an earlier one. An agent Verigraph launches also gets it from the SessionStart hook, which reads `VERIGRAPH_INVESTIGATION`.
+
 ## Memos from the user (`memos`)
 
 The user can also write a memo in the UI without choosing a node: a hunch, a fact they saw, a request. Deciding where it belongs is your job.

@@ -7,8 +7,8 @@ import type { LaunchModel } from '../src/sse/protocol.ts';
 /**
  * Starts a new Claude Code in a herdr pane to take charge of an investigation:
  * optionally in a fresh git worktree that herdr names and branches from the
- * repository's HEAD, with `VERIGRAPH_PROJECT` set so the
- * SessionStart hook brings the presets, and with a conversation id chosen
+ * repository's HEAD, with `VERIGRAPH_PROJECT` and `VERIGRAPH_INVESTIGATION`
+ * set so the SessionStart hook brings the presets and the user's instructions, and with a conversation id chosen
  * here so the server can save it as the assignee before herdr lists it.
  *
  * The first prompt is fixed and carries only ids the registry validated, as
@@ -61,7 +61,8 @@ const runGit: RunGit = (args) =>
 export const launchText = (projectId: string, investigationId: string): string =>
   `You are in charge of the Verigraph investigation ${projectId}/${investigationId}. ` +
   `Pass projectId '${projectId}' and investigationId '${investigationId}' to every Verigraph tool. ` +
-  'Start with verigraph_get_graph, read the objectives with verigraph_get_nodes, and work toward them, recording what you find in the graph.';
+  'Start with verigraph_get_graph. Before planning, read its humanInstructions, memos and awaitingAgentNodes: they hold what the user asked for and what they allow or forbid. ' +
+  'Then read the objectives with verigraph_get_nodes and work toward them within those limits, recording what you find in the graph.';
 
 /** A herdr agent name, `[a-z][a-z0-9_-]{0,31}`, from the investigation id and unlike any in `taken`. */
 export function agentName(investigationId: string, taken: readonly string[]): string {
@@ -86,11 +87,11 @@ export function createLaunchAgent({ run = runHerdr }: { run?: RunHerdr } = {}): 
     let paneId: string;
     if (worktree) {
       paneId = rootPane(await run([...on, 'worktree', 'create', '--cwd', cwd, '--label', name, '--no-focus'], START_TIMEOUT_MS));
-      // The pane's shell is what claude inherits; the project id is validated, so it needs no quoting.
-      await run([...on, 'pane', 'run', paneId, `export VERIGRAPH_PROJECT=${projectId}`]);
+      // The pane's shell is what claude inherits; the ids are validated, so they need no quoting.
+      await run([...on, 'pane', 'run', paneId, `export VERIGRAPH_PROJECT=${projectId} VERIGRAPH_INVESTIGATION=${investigationId}`]);
     } else {
       paneId = rootPane(
-        await run([...on, 'tab', 'create', '--cwd', cwd, '--label', name, '--env', `VERIGRAPH_PROJECT=${projectId}`, '--no-focus'], START_TIMEOUT_MS),
+        await run([...on, 'tab', 'create', '--cwd', cwd, '--label', name, '--env', `VERIGRAPH_PROJECT=${projectId}`, '--env', `VERIGRAPH_INVESTIGATION=${investigationId}`, '--no-focus'], START_TIMEOUT_MS),
       );
     }
     const conversationId = randomUUID();

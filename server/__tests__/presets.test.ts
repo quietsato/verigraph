@@ -21,10 +21,12 @@ const CLAUDE_HOOK_INPUT = { session_id: 'b02908b9-38ea-49db-bbcd-f267b50a29d0', 
 const ANTIGRAVITY_HOOK_INPUT = { conversationId: 'ec33ebf9-0cba-4100-8142-c61503f6c587', cwd: '/work/repo', workspacePaths: ['/work/repo'], hookEventName: 'SessionStart' };
 
 /** Runs the SessionStart hook against `baseUrl` and returns its stdout. */
-async function runSessionStartHook(baseUrl: string, project: string | undefined, input: object = CLAUDE_HOOK_INPUT): Promise<string> {
+async function runSessionStartHook(baseUrl: string, project: string | undefined, input: object = CLAUDE_HOOK_INPUT, investigation?: string): Promise<string> {
   const env: NodeJS.ProcessEnv = { ...process.env, VERIGRAPH_URL: baseUrl };
   if (project === undefined) delete env.VERIGRAPH_PROJECT;
   else env.VERIGRAPH_PROJECT = project;
+  if (investigation === undefined) delete env.VERIGRAPH_INVESTIGATION;
+  else env.VERIGRAPH_INVESTIGATION = investigation;
   const child = promisify(execFile)(process.execPath, [SESSION_START_HOOK], { env });
   child.child.stdin?.end(JSON.stringify(input));
   return (await child).stdout;
@@ -145,6 +147,21 @@ describe('presets', () => {
     await request('PATCH', `${PRESETS_API_PATH}/P1`, { enabled: false });
     expect(await runSessionStartHook(baseUrl, 'ops')).toBe('');
     expect(await runSessionStartHook('http://127.0.0.1:9', 'verigraph')).toBe('');
+  });
+
+  it('bring the objectives of the investigation in VERIGRAPH_INVESTIGATION through the SessionStart hook, even with no presets', async () => {
+    const { mcpClient, baseUrl } = await setup();
+    const agent = await mcpClient();
+    const ids = { projectId: 'ops', investigationId: 'inc-1' };
+    await agent.call('verigraph_open_investigation', { ...ids, title: 'Disk' });
+    await agent.call('verigraph_add_objective', { ...ids, title: 'Free disk space', constraints: ['Do not delete logs younger than 7 days'] });
+
+    const context: string = JSON.parse(await runSessionStartHook(baseUrl, 'ops', CLAUDE_HOOK_INPUT, 'inc-1')).hookSpecificOutput.additionalContext;
+    expect(context).toContain('Verigraph investigation ops/inc-1');
+    expect(context).toContain('Do not delete logs younger than 7 days');
+    expect(context).not.toContain('presets:');
+
+    expect(await runSessionStartHook(baseUrl, 'ops', CLAUDE_HOOK_INPUT, 'missing')).toBe('');
   });
 
   it('survive a restart', async () => {

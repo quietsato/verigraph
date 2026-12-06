@@ -1148,6 +1148,10 @@ describe('stale propagation over REST, MCP and CLI', () => {
     const onH1 = await callTool('verigraph_get_nodes', { ids: ['H1'] });
     expect(onH1.structuredContent.archivedMemos).toEqual([expect.objectContaining({ id: first.body.memo.id })]);
     expect((await callTool('verigraph_get_nodes', { ids: ['H2'] })).structuredContent).not.toHaveProperty('archivedMemos');
+    // A resolved memo stays in front of every later agent, not only of those who open H1.
+    expect((await callTool('verigraph_get_graph')).structuredContent.humanInstructions.archivedMemos).toEqual([
+      { id: first.body.memo.id, text: 'The pool was resized last week', nodeIds: ['H1'] },
+    ]);
 
     const out = await runScript('verigraph-cli.mjs', ['resolve-memo', '--id', third.id, '--note', 'Not about this investigation'], {
       VERIGRAPH_URL: baseUrl,
