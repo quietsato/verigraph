@@ -321,3 +321,127 @@
 .usage-line.is-full {
   color: var(--sig-rose-text);
 }
+
+/* ── Draft tray: requests and memos the user has not sent yet ──── */
+
+.draft-tray-badge {
+  color: var(--bg-raised);
+  background: var(--sig-sky);
+}
+
+.draft-tray-hint {
+  margin: 0 6px 8px;
+  font-size: 0.75rem;
+  color: var(--text-3);
+}
+
+.draft-tray-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.draft-tray-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  border-top: 1px solid var(--line);
+}
+
+.draft-tray-open {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 6px;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.draft-tray-open:hover:not(:disabled) {
+  background: var(--bg-hover, var(--bg-raised));
+}
+
+.draft-tray-open:disabled {
+  cursor: default;
+}
+
+.draft-tray-row-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.draft-tray-row-head .node-ref-tag {
+  flex: none;
+}
+
+.draft-tray-title {
+  overflow: hidden;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.draft-tray-text {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 0.8125rem;
+  color: var(--text-2);
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.draft-tray-discard {
+  margin-top: 4px;
+  background: transparent;
+  border-color: transparent;
+}
+
+.draft-tray-discard:hover {
+  color: var(--sig-rose-text);
+}
+
+/* Drafts keep one color, the tray's sky, instead of the amber of a human's turn. */
+.draft-tray-foot .awaiting-resolve {
+  color: var(--bg-raised);
+  background: var(--sig-sky);
+  border-color: var(--sig-sky);
+}
+
+.draft-tray-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding: 8px 6px 0;
+  border-top: 1px solid var(--line);
+}
+
+.draft-badge {
+  flex: none;
+  padding: 0 6px;
+  white-space: nowrap;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 16px;
+  color: var(--sig-sky-text);
+  border: 1px solid var(--sig-sky);
+  border-radius: var(--radius-pill);
+}
+
+.awaiting-banner.is-draft {
+  background: color-mix(in srgb, var(--sig-sky) 8%, transparent);
+  border-color: var(--sig-sky);
+  border-style: dashed;
+}
+
+.awaiting-banner.is-draft .stale-banner-head {
+  color: var(--sig-sky-text);
+}

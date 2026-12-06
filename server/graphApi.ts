@@ -111,6 +111,15 @@ const ROUTES: Route[] = [
   },
   {
     method: 'POST',
+    pattern: /^\/nodes\/([^/]+)\/withdraw-request$/,
+    operation: 'verigraph_withdraw_request',
+    status: 200,
+    input: ([id], body) => ({ ...body, id }),
+    nodeInPath: true,
+  },
+  { method: 'POST', pattern: /^\/drafts\/send$/, operation: 'verigraph_send_drafts', status: 200, input: bodyOnly },
+  {
+    method: 'POST',
     pattern: /^\/nodes\/([^/]+)\/wait-on$/,
     operation: 'verigraph_wait_on',
     status: 200,

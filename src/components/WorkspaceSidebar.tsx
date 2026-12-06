@@ -31,6 +31,7 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
+  Send,
   X,
 } from 'lucide-react';
 import { type AgentUsage, canSend, displayStatus, isArchived, type HerdrAgentStatus, type InvestigationStatus, type InvestigationSummary, type LinkableAgent, type PokeResult, type ProjectSummary } from '../domain/workspace.ts';
@@ -564,6 +565,7 @@ export function Inbox({
     });
   const yourTurn: InboxEntry[] = [];
   const agentTurn: InboxEntry[] = [];
+  const unsent: InboxEntry[] = [];
   const stalled: (InboxEntry & { since: string })[] = [];
   const nextStep: (InboxEntry & { since: string })[] = [];
   const pinned = new Map<string, InboxEntry>();
@@ -572,6 +574,7 @@ export function Inbox({
       if (isArchived(project, investigation)) continue;
       if ((investigation.awaitingHumanCount ?? 0) > 0) yourTurn.push({ project, investigation });
       if (investigation.agentTurnSince) agentTurn.push({ project, investigation });
+      if ((investigation.draftCount ?? 0) > 0) unsent.push({ project, investigation });
       const waiting = waitingOn(investigation, now);
       if (waiting?.kind === 'stalled') stalled.push({ project, investigation, since: waiting.since });
       if (waiting?.kind === 'next') nextStep.push({ project, investigation, since: waiting.since });
@@ -585,7 +588,7 @@ export function Inbox({
   const since = new Map([...stalled, ...nextStep].map((e) => [e.investigation, e.since]));
   // Pin order, not tree order: the user decides what comes first.
   const pinnedEntries = pinnedKeys.flatMap((key) => pinned.get(key) ?? []);
-  if (yourTurn.length + agentTurn.length + nextStep.length + stalled.length + pinnedEntries.length === 0) return null;
+  if (yourTurn.length + unsent.length + agentTurn.length + nextStep.length + stalled.length + pinnedEntries.length === 0) return null;
 
   // The icons match the node pills: a hand for the user's turn, a reply for the agent's, an ellipsis for the next step, an hourglass for a stall.
   const section = (
@@ -632,6 +635,9 @@ export function Inbox({
         <span className="ws-awaiting-pill" aria-label={t.awaitingHuman.count(inv.awaitingHumanCount!)}>
           {inv.awaitingHumanCount}
         </span>
+      ))}
+      {section('drafts', t.drafts.sectionTitle, <Send className="icon-xs ws-inbox-icon is-drafts" strokeWidth={2.5} aria-hidden />, unsent, (inv) => (
+        <span className="draft-badge">{t.drafts.pill(inv.draftCount!)}</span>
       ))}
       {section(
         'agent',

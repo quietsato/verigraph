@@ -1024,3 +1024,7 @@ body.is-resizing-panel .ws-sidebar {
 .ws-agent-launch-warn {
   color: var(--sig-amber-text);
 }
+
+.ws-inbox-icon.is-drafts {
+  color: var(--sig-sky);
+}

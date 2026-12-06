@@ -17,6 +17,13 @@ export function useActorName(): (actor: ActorMeta) => string {
 /** Outlined pill for a node whose request waits on an agent; same look as an answered human request. */
 export function AwaitingAgentPill({ awaiting }: { awaiting: AwaitingAgentInfo }) {
   const { t } = useI18n();
+  if (awaiting.draft) {
+    return (
+      <span className="draft-badge" title={awaiting.ask}>
+        {t.agentRequest.draftBadge}
+      </span>
+    );
+  }
   return (
     <span className="answered-pill" title={awaiting.ask}>
       <MessageSquareReply size={10} strokeWidth={2.5} aria-hidden />
@@ -63,10 +70,10 @@ export function AgentRequestBanner({
   const name = useActorName();
   const [busy, setBusy] = useState(false);
   return (
-    <div className="awaiting-banner is-answered" role="status">
+    <div className={`awaiting-banner ${awaiting.draft ? 'is-draft' : 'is-answered'}`} role="status">
       <div className="stale-banner-head">
         <MessageSquareReply size={12} strokeWidth={2.5} aria-hidden />
-        <span className="stale-banner-title">{t.agentRequest.bannerTitle}</span>
+        <span className="stale-banner-title">{awaiting.draft ? t.agentRequest.draftTitle : t.agentRequest.bannerTitle}</span>
         <span className="dag-node-spacer" />
         <time className="inspector-time" dateTime={awaiting.requestedAt}>
           {formatTime(awaiting.requestedAt)}
@@ -75,8 +82,8 @@ export function AgentRequestBanner({
       <MarkdownSummary text={awaiting.ask} placement="left" className="awaiting-ask-text" />
       <div className="awaiting-banner-foot">
         <span className="awaiting-by">
-          {awaiting.requestedBy ? `${t.agentRequest.requestedBy(name(awaiting.requestedBy))} · ` : ''}
-          {t.agentRequest.handledHint}
+          {awaiting.requestedBy && !awaiting.draft ? `${t.agentRequest.requestedBy(name(awaiting.requestedBy))} · ` : ''}
+          {awaiting.draft ? t.agentRequest.draftHint : t.agentRequest.handledHint}
         </span>
         <span className="dag-node-spacer" />
         {onWithdraw && (
@@ -89,7 +96,7 @@ export function AgentRequestBanner({
               void onWithdraw().finally(() => setBusy(false));
             }}
           >
-            {t.agentRequest.withdraw}
+            {awaiting.draft ? t.agentRequest.discard : t.agentRequest.withdraw}
           </button>
         )}
       </div>

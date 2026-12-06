@@ -25,6 +25,7 @@ import {
 } from './graph/followLatest.ts';
 import { HeaderUsage } from './components/HeaderUsage.tsx';
 import { HeaderInbox } from './components/HeaderInbox.tsx';
+import { DraftTray } from './components/DraftTray.tsx';
 import { SearchDialog } from './components/SearchDialog.tsx';
 import { IconButton } from './components/IconButton.tsx';
 import { DagCanvas, type FocusRequest } from './components/DagCanvas.tsx';
@@ -140,6 +141,7 @@ function Workbench() {
     resolveAgent,
     addMemo,
     withdrawMemo,
+    sendDrafts,
   } = useGraphStream(streamTarget, slowMode, slowModeStepMs);
   const requests = useRequestHistory(streamTarget, stream.lastSeq);
 
@@ -533,6 +535,13 @@ function Workbench() {
         </div>
 
         <SearchDialog onOpen={openSearchHit} />
+        <DraftTray
+          graph={graph}
+          onSend={sendDrafts}
+          onDiscardRequest={resolveAgent}
+          onDiscardMemo={withdrawMemo}
+          onSelectNode={selectNode}
+        />
         <HeaderInbox workspaces={workspaces} />
         <SourceControl
           connection={connection}

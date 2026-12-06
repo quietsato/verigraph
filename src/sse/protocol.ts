@@ -319,6 +319,11 @@ export const workspacePaths = {
   /** `POST` target clearing the user's request once handled or withdrawn. */
   graphNodeResolveAgent: (projectId: string, investigationId: string, nodeId: string): string =>
     `${workspacePaths.graphNode(projectId, investigationId, nodeId)}/resolve-agent`,
+  /** `POST` target taking back the user's request on a node, sent or still a draft. */
+  graphNodeWithdrawRequest: (projectId: string, investigationId: string, nodeId: string): string =>
+    `${workspacePaths.graphNode(projectId, investigationId, nodeId)}/withdraw-request`,
+  /** `POST` target sending every draft request and memo at once. */
+  graphSendDrafts: (projectId: string, investigationId: string): string => workspacePaths.graph(projectId, investigationId, '/drafts/send'),
   /** `POST` target taking back a memo no agent has handled yet. */
   graphMemoWithdraw: (projectId: string, investigationId: string, memoId: string): string =>
     workspacePaths.graph(projectId, investigationId, `/memos/${seg(memoId)}/withdraw`),

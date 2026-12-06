@@ -372,8 +372,9 @@ export class InvestigationAgent {
     return this.#store.resolveHuman(nodeId, this.#options(options)) ?? this.#store.getNode(nodeId)!;
   }
 
-  requestAgent(nodeId: string, ask: string, options?: AgentCallOptions): GraphNode {
-    return this.#store.requestAgent(nodeId, ask, this.#options(options));
+  /** `draft`: keep it from agents until `sendDrafts`. */
+  requestAgent(nodeId: string, ask: string, options?: AgentCallOptions, draft = false): GraphNode {
+    return this.#store.requestAgent(nodeId, ask, { ...this.#options(options), draft });
   }
 
   resolveAgent(nodeId: string, options?: AgentCallOptions): GraphNode {
@@ -388,8 +389,14 @@ export class InvestigationAgent {
     return this.#store.cancelWait(nodeId, this.#options(options)) ?? this.#store.getNode(nodeId)!;
   }
 
-  addMemo(text: string, options?: AgentCallOptions): Memo {
-    return this.#store.addMemo(text, this.#options(options));
+  /** `draft`: keep it from agents until `sendDrafts`. */
+  addMemo(text: string, options?: AgentCallOptions, draft = false): Memo {
+    return this.#store.addMemo(text, { ...this.#options(options), draft });
+  }
+
+  /** Sends every draft request and memo at once; returns how many were sent. */
+  sendDrafts(options?: AgentCallOptions): number {
+    return this.#store.sendDrafts(this.#options(options));
   }
 
   resolveMemo(memoId: string, resolution: MemoResolution, options?: AgentCallOptions): Memo {
