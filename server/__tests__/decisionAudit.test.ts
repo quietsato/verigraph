@@ -78,6 +78,22 @@ describe('decision audit', () => {
     expect(registry.listFindings()).toEqual([]);
   });
 
+  it('judges the oldest decisions first when there are too many, and leaves the rest for the next run', async () => {
+    const registry = new WorkspaceRegistry();
+    registry.openInvestigation({ projectId: 'vg', investigationId: 'inv', title: 'Pool' });
+    const many = Array.from({ length: 101 }, (_, i) =>
+      event('node_added', `2026-12-01T00:00:${String(i).padStart(3, '0')}Z`, agent, { node: node(`C${i}`, 'conclusion', `c${i}`) }),
+    );
+    vi.spyOn(registry, 'readHistory').mockReturnValue(many);
+    const judge = vi.fn<DecisionJudge>(async () => []);
+    const extractor = createPresetExtractor({ registry, run: vi.fn(), judge, now: () => '2026-12-06T00:00:00Z' });
+
+    expect(await extractor.audit('vg')).toMatchObject({ judged: 100 });
+    expect(judge.mock.calls[0]![0].decisions.at(-1)!.text).toBe('c99');
+    expect(await extractor.audit('vg')).toMatchObject({ judged: 1 });
+    expect(judge.mock.calls[1]![0].decisions.map((d) => d.text)).toEqual(['c100']);
+  });
+
   it('survives a restart', () => {
     const persistence = new MemoryWorkspacePersistence();
     const registry = new WorkspaceRegistry({ persistence });
