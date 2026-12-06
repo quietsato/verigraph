@@ -231,14 +231,6 @@
   cursor: progress;
 }
 
-/* On white, amber text needs a darker shade to keep its contrast. */
-[data-theme='light'] .dag-node-stale-bar,
-[data-theme='light'] .stale-banner-head,
-[data-theme='light'] .stale-banner-action,
-[data-theme='light'] .needs-review .panel-eyebrow {
-  color: #b45309;
-}
-
 [data-theme='light'] .dag-node.is-stale {
   outline-color: color-mix(in srgb, var(--sig-amber) 85%, transparent);
 }

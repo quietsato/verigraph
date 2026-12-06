@@ -1,6 +1,5 @@
 import { useCallback, useId, useRef, useState } from 'react';
 import { Inbox as InboxIcon } from 'lucide-react';
-import { listWaiting } from '../domain/waiting.ts';
 import { isArchived } from '../domain/workspace.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import type { WorkspacesResult } from '../sse/useWorkspaces.ts';
@@ -58,10 +57,8 @@ export function HeaderInbox({ workspaces, defaultOpen = false }: { workspaces: W
             currentProjectId={workspaces.project?.id ?? null}
             currentInvestigationId={workspaces.investigation?.id ?? null}
             handlersFor={handlersFor}
+            empty={<p className="header-inbox-empty">{t.header.inboxEmpty}</p>}
           />
-          {listWaiting(projects, Date.now()).length === 0 && (
-            <p className="header-inbox-empty">{t.header.inboxEmpty}</p>
-          )}
         </div>
       )}
     </div>

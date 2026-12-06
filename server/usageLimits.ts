@@ -57,6 +57,8 @@ interface SessionTally {
   file: string;
   offset: number;
   tokens: number;
+  /** The model of the latest answer, which follows a `/model` switch from the next answer on. */
+  model?: string;
   /** A last line the session is still writing. */
   rest: string;
   /** One answer is written as several lines that repeat its usage, so each message counts once. */
@@ -67,7 +69,7 @@ interface SessionTally {
  * Reads one session's context from the status line's file in `usageDir` and
  * its tokens from its record under `projectsDir`
  * (`~/.claude/projects/<dir>/<session id>.jsonl`). Only the numbers in each
- * answer's `usage` are read, never the conversation. A record is read from
+ * answer's `usage` and its model id are read, never the conversation. A record is read from
  * where the last call stopped, so a long session costs only its new lines.
  */
 export function createAgentUsageReader(usageDir: string, projectsDir: string): (sessionId: string) => AgentUsage | undefined {
@@ -87,7 +89,7 @@ export function createAgentUsageReader(usageDir: string, projectsDir: string): (
     return undefined;
   };
 
-  const tokens = (sessionId: string): number | undefined => {
+  const tally = (sessionId: string): SessionTally | undefined => {
     let tally = tallies.get(sessionId);
     if (!tally) {
       if (Date.now() - (missing.get(sessionId) ?? -Infinity) < MISS_RETRY_MS) return undefined;
@@ -115,12 +117,12 @@ export function createAgentUsageReader(usageDir: string, projectsDir: string): (
         tally.offset = size;
         const lines = (tally.rest + buffer.toString('utf8')).split('\n');
         tally.rest = lines.pop() ?? '';
-        for (const line of lines) tally.tokens += answerTokens(line, tally.seen);
+        for (const line of lines) readAnswer(line, tally);
       }
     } finally {
       closeSync(fd);
     }
-    return tally.tokens;
+    return tally;
   };
 
   return (sessionId) => {
@@ -132,9 +134,13 @@ export function createAgentUsageReader(usageDir: string, projectsDir: string): (
     } catch {
       // The session has not answered since the display was turned on.
     }
-    const used = tokens(sessionId);
-    if (contextPercent === undefined && used === undefined) return undefined;
-    return { ...(contextPercent !== undefined ? { contextPercent } : {}), ...(used !== undefined ? { tokens: used } : {}) };
+    const session = tally(sessionId);
+    if (contextPercent === undefined && !session) return undefined;
+    return {
+      ...(contextPercent !== undefined ? { contextPercent } : {}),
+      ...(session ? { tokens: session.tokens } : {}),
+      ...(session?.model ? { model: session.model } : {}),
+    };
   };
 }
 
@@ -142,20 +148,23 @@ const MISS_RETRY_MS = 60_000;
 const USAGE_FIELDS = ['input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens', 'output_tokens'] as const;
 
 /** The tokens of an answer line not counted yet; 0 for any other line. */
-function answerTokens(line: string, seen: Set<string>): number {
+function readAnswer(line: string, tally: SessionTally): void {
   // Most lines are tool output or text: skip them without parsing.
-  if (!line.includes('"usage"')) return 0;
+  if (!line.includes('"usage"')) return;
   try {
-    const entry = JSON.parse(line) as { type?: unknown; message?: { id?: unknown; usage?: Record<string, unknown> } };
+    const entry = JSON.parse(line) as { type?: unknown; message?: { id?: unknown; model?: unknown; usage?: Record<string, unknown> } };
     const usage = entry.message?.usage;
-    if (entry.type !== 'assistant' || !usage) return 0;
+    if (entry.type !== 'assistant' || !usage) return;
+    const model = entry.message?.model;
+    // Claude Code writes its own notices, such as an API error, as answers of the model "<synthetic>".
+    if (typeof model === 'string' && /^[\w.-]+$/.test(model)) tally.model = model;
     const id = typeof entry.message?.id === 'string' ? entry.message.id : undefined;
     if (id) {
-      if (seen.has(id)) return 0;
-      seen.add(id);
+      if (tally.seen.has(id)) return;
+      tally.seen.add(id);
     }
-    return USAGE_FIELDS.reduce((sum, key) => sum + (typeof usage[key] === 'number' ? usage[key] : 0), 0);
+    tally.tokens += USAGE_FIELDS.reduce((sum, key) => sum + (typeof usage[key] === 'number' ? usage[key] : 0), 0);
   } catch {
-    return 0;
+    // A broken line.
   }
 }

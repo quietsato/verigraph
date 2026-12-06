@@ -459,12 +459,11 @@ body.is-resizing-panel .ws-sidebar {
 
 /* Dark ink on the dark theme's light rose (7.0:1), white on the light theme's deeper rose (6.3:1). */
 .toast.is-error {
-  color: var(--sig-human-ink);
+  color: var(--sig-rose-ink);
   background: var(--sig-rose);
 }
 
 [data-theme='light'] .toast.is-error {
-  color: #fff;
   background: var(--sig-rose-text);
 }
 
@@ -719,6 +718,15 @@ body.is-resizing-panel .ws-sidebar {
 
 .ws-inv-agent-name {
   min-width: 0;
+}
+
+.ws-inv-agent-model {
+  flex-shrink: 0;
+  /* An id modelLabel does not shorten is cut rather than pushing the agent's name out. */
+  max-width: 12em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ws-tree-inv-title {

@@ -60,12 +60,15 @@ export function Inbox({
   currentProjectId,
   currentInvestigationId,
   handlersFor,
+  empty = null,
 }: {
   projects: readonly ProjectSummary[];
   pinnedKeys: readonly string[];
   currentProjectId: string | null;
   currentInvestigationId: string | null;
   handlersFor: (project: ProjectSummary, investigation: InvestigationSummary) => InvestigationHandlers;
+  /** Shown in place of the sections when none has a row. */
+  empty?: ReactNode;
 }) {
   const { t, content } = useI18n();
   const now = useMinuteClock();
@@ -102,7 +105,7 @@ export function Inbox({
   const since = new Map([...stalled, ...nextStep].map((e) => [e.investigation, e.since]));
   // Pin order, not tree order: the user decides what comes first.
   const pinnedEntries = pinnedKeys.flatMap((key) => pinned.get(key) ?? []);
-  if (yourTurn.length + unsent.length + agentTurn.length + nextStep.length + stalled.length + pinnedEntries.length === 0) return null;
+  if (yourTurn.length + unsent.length + agentTurn.length + nextStep.length + stalled.length + pinnedEntries.length === 0) return empty;
 
   // The icons match the node pills: a hand for the user's turn, a reply for the agent's, an ellipsis for the next step, an hourglass for a stall.
   const section = (
