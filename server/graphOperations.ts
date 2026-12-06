@@ -27,7 +27,14 @@ import type {
   NodeStaleInfo,
   Severity,
 } from '../src/domain/types.ts';
-import { HUMAN_RESPONSE_OUTCOMES, formatWaitTarget, isPendingMemo, type WaitTarget } from '../src/domain/types.ts';
+import {
+  CONCLUSION_POLARITIES,
+  EDGE_RELATIONS,
+  HUMAN_RESPONSE_OUTCOMES,
+  HYPOTHESIS_STATUSES,
+  NEXT_ACTION_STATUSES,
+  SEVERITIES,
+  formatWaitTarget, isPendingMemo, type WaitTarget } from '../src/domain/types.ts';
 import type { CrossMention } from '../src/domain/crossMentions.ts';
 import { isHumanActor, type ActorMeta, type SessionPresence } from '../src/domain/workspace.ts';
 import { WorkspaceError } from './workspaceRegistry.ts';
@@ -140,11 +147,6 @@ export function toJsonSchema(schema: InputSchema): Record<string, unknown> {
 
 // ── Shared schema fragments ──────────────────────────────────────────────
 
-const STATUSES = ['pending', 'investigating', 'validated', 'invalidated', 'inconclusive'] as const;
-const NEXT_ACTION_STATUSES = ['pending', 'in_progress', 'finished', 'obsolete'] as const;
-const SEVERITIES = ['low', 'medium', 'high', 'critical'] as const;
-const CONCLUSION_POLARITIES = ['positive', 'negative'] as const;
-const RELATIONS = ['suggests', 'derives', 'supports', 'refutes', 'concludes', 'proposes'] as const;
 const GRAPH_VIEWS = ['outline', 'full'] as const;
 
 const notBlank = (value: string) => value.trim().length > 0;
@@ -170,7 +172,7 @@ const FIELDS = {
   doneWhen: str('When the objective is met (Markdown).'),
   constraints: z.array(str('Constraint.', 1)).describe('Conditions every proposal must keep.'),
   polarity: z.enum(CONCLUSION_POLARITIES).describe("Tone: 'positive' (default) or 'negative' (rose/red)."),
-  status: z.enum(STATUSES).describe('pending -> investigating -> validated|invalidated|inconclusive.'),
+  status: z.enum(HYPOTHESIS_STATUSES).describe('pending -> investigating -> validated|invalidated|inconclusive.'),
   nextActionStatus: z.enum(NEXT_ACTION_STATUSES).describe('pending (default) -> in_progress -> finished|obsolete.'),
   risk: z.boolean().describe('Flag as adverse risk (red if validated).'),
   expectedVersion: z.int().min(0).describe('Expected version.'),
@@ -811,7 +813,7 @@ export const GRAPH_OPERATIONS = [
       {
         source: str('Upstream node id.', 1),
         target: str('Downstream node id.', 1),
-        relation: z.enum(RELATIONS).describe('Relation for endpoint kinds.'),
+        relation: z.enum(EDGE_RELATIONS).describe('Relation for endpoint kinds.'),
         label: str('Edge label.'),
         id: str('Edge id (default "<source>-<relation>-<target>").', 1),
         expectedVersion: FIELDS.expectedVersion,
