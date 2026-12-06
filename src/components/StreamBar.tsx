@@ -7,7 +7,8 @@ import { useI18n } from '../i18n/I18nContext.tsx';
 import { IconButton } from './IconButton.tsx';
 import { openMenuAt, showToast } from './CopyIdsMenu.tsx';
 
-const CONNECTION_TONE: Record<StreamConnection, 'ok' | 'warn' | 'error'> = {
+/** The `tone-*` class that colors a connection state, in the header and the picture-in-picture window alike. */
+export const CONNECTION_TONE: Record<StreamConnection, 'ok' | 'warn' | 'error'> = {
   connected: 'ok',
   connecting: 'warn',
   reconnecting: 'warn',
