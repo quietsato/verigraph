@@ -1919,7 +1919,8 @@ function CitedLinks({ graph, visibleIds }: { graph: HypothesisGraph; visibleIds:
   const { t } = useI18n();
   const links = collectCitedLinks(Object.values(graph.nodes).sort(byNumericId))
     .map((link) => ({ ...link, nodeIds: link.nodeIds.filter((id) => visibleIds.has(id)) }))
-    .filter((link) => link.nodeIds.length > 0);
+    .filter((link) => link.nodeIds.length > 0)
+    .sort((a, b) => b.nodeIds.length - a.nodeIds.length);
   if (links.length === 0) return null;
   return (
     <section className="cited-links" aria-label={t.inspector.citedLinks}>
@@ -1934,6 +1935,9 @@ function CitedLinks({ graph, visibleIds }: { graph: HypothesisGraph; visibleIds:
             {/* Body links may name internal hosts, so only cited references ask the favicon service. */}
             <ReferenceCard reference={link} favicon={link.fromReferences} />
             <span className="cited-link-nodes" role="group" aria-label={t.inspector.citedBy}>
+              <span className="cited-link-by" aria-hidden>
+                {t.inspector.citedBy}
+              </span>
               {link.nodeIds.map((id) => (
                 <NodeRefTag key={id} id={id} placement="left" />
               ))}

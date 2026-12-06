@@ -548,19 +548,50 @@ a.ref-card:focus-visible .ref-card-external {
   background: color-mix(in srgb, var(--sig-rose) 7%, transparent);
 }
 
-/* Cited links in the overview: a link card with the citing node tags under it. */
+/* Cited links in the overview: one card per URL, the citing node tags in its footer. */
 .cited-links {
   padding: 20px 22px 22px;
   border-bottom: 1px solid var(--line);
 }
 
-.cited-link-nodes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding: 4px 2px 2px;
+.cited-links .related-nodes-count {
+  letter-spacing: 0;
 }
 
 .cited-links .ref-list {
-  gap: 12px;
+  gap: 8px;
+}
+
+.cited-link {
+  overflow: hidden;
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius);
+}
+
+.cited-link .ref-card {
+  border: 0;
+  border-radius: 0;
+}
+
+.cited-link-nodes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 9px 6px;
+  border-top: 1px solid var(--line);
+  background: var(--bg-recessed);
+}
+
+.cited-link-by {
+  margin-right: 2px;
+  font-size: 0.71875rem;
+  color: var(--text-3);
+}
+
+.cited-link-nodes .node-ref-tag {
+  margin: 0;
+  padding: 1px 5px;
+  font-size: 0.71875rem;
+  line-height: 1.4;
 }
