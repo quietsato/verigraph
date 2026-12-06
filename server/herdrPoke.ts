@@ -22,18 +22,31 @@ import { errorMessage } from './errorMessage.ts';
  * investigation once it waits for input: `herdr worktree remove` deletes its
  * checkout and its workspace, and keeps the branch. herdr refuses a checkout
  * with uncommitted changes and a workspace that is not a worktree, such as
- * the main checkout the parent agent runs in; both stay open.
+ * the main checkout the parent agent runs in; both stay open. A checkout
+ * with uncommitted changes gets a next action on the investigation asking
+ * the user whether to keep it or discard the changes; only that answer makes
+ * the server remove it with `--force`.
  */
 
 /** Runs `herdr <target> agent prompt <pane> <text>`; rejects when herdr refuses, e.g. `agent_blocked`. */
 export type RunPrompt = (target: string, paneId: string, text: string) => Promise<void>;
 
-/** Runs `herdr <target> worktree remove --workspace <id>` without `--force`; rejects when herdr refuses. */
-export type RemoveWorktree = (target: string, workspaceId: string) => Promise<void>;
+/** Runs `herdr <target> worktree remove --workspace <id>`, with `--force` only when the user chose to discard the changes; rejects when herdr refuses. */
+export type RemoveWorktree = (target: string, workspaceId: string, force?: boolean) => Promise<void>;
 
-export const removeHerdrWorktree: RemoveWorktree = async (target, workspaceId) => {
-  await runHerdr([...targetArgs(target), 'worktree', 'remove', '--workspace', workspaceId]);
+export const removeHerdrWorktree: RemoveWorktree = async (target, workspaceId, force = false) => {
+  await runHerdr([...targetArgs(target), 'worktree', 'remove', '--workspace', workspaceId, ...(force ? ['--force'] : [])]);
 };
+
+export const KEEP_WORKSPACE = 'Keep the workspace';
+export const DISCARD_AND_CLOSE = 'Close it and discard the changes';
+
+/** The title marks the next action as the server's question about this workspace, so a restart finds it instead of asking again. */
+export const closeAskTitle = (workspaceId: string): string => `Decide what to do with the workspace ${workspaceId}`;
+
+const closeAskText = (workspaceId: string): string =>
+  `The workspace ${workspaceId} could not be closed after archiving: its worktree has uncommitted changes. ` +
+  'Close it anyway, discarding the changes, or keep it?';
 
 export interface HerdrPokerOptions {
   registry: WorkspaceRegistry;
@@ -188,15 +201,42 @@ export function createHerdrPoker({
       // A working or blocked one is closed once it waits.
       const sharing = [...registry.herdrAgents()].filter(([, other]) => other.target === agent.target && other.workspaceId === agent.workspaceId);
       if (sharing.some(([id, other]) => !canSend(other) || busy.has(id))) continue;
+      const what = `${agent.workspaceId}, in charge of the archived ${inv.projectId}/${inv.id}`;
+      const runtime = registry.requireInvestigation(inv.projectId, inv.id);
+      const title = closeAskTitle(agent.workspaceId);
+      const asked = Object.values(runtime.store.getGraph().nodes).find((node) => node.kind === 'next_action' && node.title === title);
+      if (asked) {
+        // Unanswered, the question stays; answered, it is settled for good, closed or kept.
+        const response = asked.awaitingHuman?.response;
+        if (!response) continue;
+        let closed = false;
+        if (response.outcome === 'respond' && response.option === DISCARD_AND_CLOSE) {
+          try {
+            await remove(agent.target, agent.workspaceId, true);
+            closed = true;
+            log(`closed ${what}, discarding its changes`);
+          } catch (error) {
+            log(`could not close ${what}: ${errorMessage(error)}`);
+          }
+        } else {
+          log(`kept ${what}, as the user chose`);
+        }
+        runtime.agent.resolveHuman(asked.id);
+        runtime.agent.updateNode(asked.id, { status: closed ? 'finished' : 'obsolete' });
+        continue;
+      }
       const key = `${agent.target}/${agent.workspaceId}`;
       if (removeTried.has(key)) continue;
       removeTried.add(key);
-      const what = `${agent.workspaceId}, in charge of the archived ${inv.projectId}/${inv.id}`;
       try {
         await remove(agent.target, agent.workspaceId);
         log(`closed ${what}`);
       } catch (error) {
-        log(`left ${what} open: ${errorMessage(error)}`);
+        const message = errorMessage(error);
+        log(`left ${what} open: ${message}`);
+        if (!message.includes('dirty_worktree_requires_force')) continue;
+        const { node } = runtime.agent.addNextAction({ title, summary: closeAskText(agent.workspaceId) });
+        runtime.agent.requestHuman(node.id, closeAskText(agent.workspaceId), [KEEP_WORKSPACE, DISCARD_AND_CLOSE]);
       }
     }
   }
