@@ -338,11 +338,7 @@ export interface Messages {
     askMemo: (question: string) => string;
     /** Toast after a question: it is saved as a memo either way; how many agents were told. */
     asked: (sent: number, skipped: readonly string[]) => string;
-    /** Asked on another machine before telling agents: the agent view password. */
-    sendPassword: string;
-    sendWrongPassword: string;
-    sendPasswordSubmit: string;
-    /** Another machine, and the server has no agent view password. */
+    /** Another machine, through a server that listens on loopback only. */
     sendLocalOnly: string;
     /** Project row: how many agents of the project are in one status. */
     count: (status: string, n: number) => string;
@@ -376,10 +372,6 @@ export interface Messages {
     launchBack: string;
     launching: string;
     launchChecking: string;
-    launchPassword: string;
-    launchPasswordPlaceholder: string;
-    launchPasswordSubmit: string;
-    launchWrongPassword: string;
     launchDirPlaceholder: string;
     launchLocalOnly: string;
     launchNoTarget: string;
@@ -766,15 +758,10 @@ export interface Messages {
     /** Shown beside the pane id: the panel never types into the terminal. */
     readOnly: string;
     loading: string;
-    needPassword: string;
-    wrongPassword: string;
-    passwordLabel: string;
-    submit: string;
-    /** The server was started without `VERIGRAPH_AGENT_VIEW_PASSWORD`. */
-    disabled: string;
+    /** Another machine, through a server that listens on loopback only. */
+    localOnly: string;
     /** The assignee is not running in herdr, or the investigation lost its assignee. */
     noAgent: string;
-    locked: (seconds: number) => string;
     failed: (message: string) => string;
   };
   memo: {
@@ -1166,10 +1153,7 @@ const en: Messages = {
         sent > 0 ? `Saved as a memo and notified ${sent} agent${sent > 1 ? 's' : ''}` : 'Saved as a memo; no agents notified',
         ...skipped,
       ].join(' · '),
-    sendPassword: 'Password set when the server started',
-    sendWrongPassword: 'Wrong password. Enter the password set when the server started.',
-    sendPasswordSubmit: 'Send',
-    sendLocalOnly: 'Cannot send from this device. Start the server with VERIGRAPH_AGENT_VIEW_PASSWORD to allow remote access.',
+    sendLocalOnly: 'Cannot send from this device. To send from here, restart the server with VERIGRAPH_HOST set to a LAN address, then trust the network on the server machine.',
     count: (status, n) => `${status}: ${n} ${n === 1 ? 'agent' : 'agents'}`,
     linkAgent: 'Link existing herdr agent',
     switchAgent: 'Switch herdr agent',
@@ -1191,12 +1175,8 @@ const en: Messages = {
     launchBack: 'Back to agents',
     launching: 'Starting…',
     launchChecking: 'Checking…',
-    launchPassword: 'Verigraph server password',
-    launchPasswordPlaceholder: 'Password set at startup',
-    launchPasswordSubmit: 'Continue',
-    launchWrongPassword: 'Incorrect password. Please try again.',
     launchDirPlaceholder: '/path/to/repo',
-    launchLocalOnly: "Can't start agents from this device. Set VERIGRAPH_AGENT_VIEW_PASSWORD when starting the Verigraph server to allow remote access.",
+    launchLocalOnly: 'Cannot start agents from this device. To start them from here, restart the server with VERIGRAPH_HOST set to a LAN address, then trust the network on the server machine.',
     launchNoTarget: 'No herdr server is available to start agents. Choose "View & send" in herdr settings.',
     launchResume: 'Resume the previous session',
     launchNew: 'Start a new session',
@@ -1599,13 +1579,8 @@ const en: Messages = {
     textLabel: 'Assigned agent terminal output',
     readOnly: 'Read only',
     loading: 'Loading terminal…',
-    needPassword: 'To view the terminal, enter the password set at server startup.',
-    wrongPassword: 'Incorrect password.',
-    passwordLabel: 'Password',
-    submit: 'View terminal',
-    disabled: 'Terminal viewing is disabled. To enable it, set a password in VERIGRAPH_AGENT_VIEW_PASSWORD when starting the server.',
+    localOnly: 'Cannot view the terminal on this device. To view it here, restart the server with VERIGRAPH_HOST set to a LAN address, then trust the network on the server machine.',
     noAgent: 'The assigned agent is not running in herdr.',
-    locked: (seconds) => `Too many incorrect attempts. Try again in ${seconds}s.`,
     failed: (message) => `Could not load terminal: ${message}`,
   },
   memo: {
@@ -1972,10 +1947,7 @@ const ja: Messages = {
     askMemo: (question) => `ユーザーからの質問です。回答はこのメモを反映済みにするときの note に書いてください: ${question}`,
     asked: (sent, skipped) =>
       [sent > 0 ? `質問をメモに残し、${sent} 件のエージェントに通知しました` : '質問をメモに残しましたが、どのエージェントにも通知できませんでした', ...skipped].join(' · '),
-    sendPassword: 'サーバー起動時に設定したパスワード',
-    sendWrongPassword: 'パスワードが違います。サーバー起動時に設定したパスワードを入力してください。',
-    sendPasswordSubmit: '送信',
-    sendLocalOnly: 'この端末からは送信できません。サーバー起動時に環境変数 VERIGRAPH_AGENT_VIEW_PASSWORD を設定してください。',
+    sendLocalOnly: 'この端末からは送信できません。送信できるようにするには、環境変数 VERIGRAPH_HOST に LAN のアドレスを指定してサーバーを再起動し、サーバー側の画面でネットワークを許可してください。',
     count: (status, n) => `${status}のエージェント ${n} 件`,
     linkAgent: '既存の herdr エージェントを紐づける',
     switchAgent: 'herdr エージェントを変更',
@@ -1997,12 +1969,8 @@ const ja: Messages = {
     launchBack: 'エージェントの一覧に戻る',
     launching: '起動中…',
     launchChecking: '確認中…',
-    launchPassword: 'Verigraph サーバーのパスワード',
-    launchPasswordPlaceholder: '起動時に設定したパスワード',
-    launchPasswordSubmit: '次へ',
-    launchWrongPassword: 'パスワードが違います。もう一度入力してください。',
     launchDirPlaceholder: '/path/to/repo',
-    launchLocalOnly: 'この端末からはエージェントを起動できません。リモートから起動するには、Verigraph サーバー起動時に環境変数 VERIGRAPH_AGENT_VIEW_PASSWORD を設定してください。',
+    launchLocalOnly: 'この端末からはエージェントを起動できません。起動できるようにするには、環境変数 VERIGRAPH_HOST に LAN のアドレスを指定してサーバーを再起動し、サーバー側の画面でネットワークを許可してください。',
     launchNoTarget: 'エージェントを起動できる herdr サーバーが見つかりません。herdr の設定で「表示と送信」を選んでください。',
     launchResume: '前回のセッションを再開',
     launchNew: '新しいセッションで始める',
@@ -2405,13 +2373,8 @@ const ja: Messages = {
     textLabel: '担当エージェントのターミナル出力',
     readOnly: '閲覧専用',
     loading: 'ターミナルを読み込んでいます…',
-    needPassword: 'ターミナルを表示するには、サーバー起動時に設定したパスワードを入力してください。',
-    wrongPassword: 'パスワードが違います。',
-    passwordLabel: 'パスワード',
-    submit: 'ターミナルを表示',
-    disabled: 'ターミナル表示は無効になっています。有効にするには、環境変数 VERIGRAPH_AGENT_VIEW_PASSWORD にパスワードを設定してサーバーを起動してください。',
+    localOnly: 'この端末ではターミナルを表示できません。表示できるようにするには、環境変数 VERIGRAPH_HOST に LAN のアドレスを指定してサーバーを再起動し、サーバー側の画面でネットワークを許可してください。',
     noAgent: '担当エージェントは herdr で動いていません。',
-    locked: (seconds) => `パスワードの試行回数が上限に達しました。${seconds} 秒後にもう一度お試しください。`,
     failed: (message) => `ターミナルを読み込めませんでした: ${message}`,
   },
   memo: {

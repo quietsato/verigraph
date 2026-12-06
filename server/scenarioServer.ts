@@ -5,8 +5,6 @@ import type { ScenarioController } from '../src/agent/scenarioRunner.ts';
 import { INVESTIGATION_STATUSES, RESUME_SESSION_ID_PATTERN, type ActorMeta, type HerdrAgent, type HerdrSettings, type HerdrTarget, type WorkspaceSnapshot } from '../src/domain/workspace.ts';
 import { PRESETS_GUIDANCE } from '../src/domain/presets.ts';
 import {
-  AGENT_VIEW_PASSWORD_HEADER,
-  decodeAgentViewPassword,
   API_PATHS,
   DEFAULT_PLAYBACK_INTERVAL_MS,
   GITHUB_LINK_STATUS_PATH,
@@ -54,7 +52,7 @@ import { GRAPH_API_PREFIX, createGraphApi, isGraphApiPath } from './graphApi.ts'
 import { buildHumanInstructionsReport, describeRequestError, objectSchema, str, validateInput, type GraphContext } from './graphOperations.ts';
 import { createAgentUsageReader, readUsageLimits, setUsageEnabled, usageEnabled } from './usageLimits.ts';
 import type { TrustedNetworks } from './trustedNetworks.ts';
-import { HttpError, isLocalOrigin, isLoopbackRequest, readActor, readBodyBuffer, readHeader, readJsonObject, readQuery, sendJson } from './http.ts';
+import { HttpError, isLocalOrigin, isLoopbackRequest, readActor, readBodyBuffer, readJsonObject, readQuery, sendJson } from './http.ts';
 import { isSearchMode, SEARCH_MAX_LIMIT, SEARCH_MODES } from '../src/graph/search.ts';
 import { CLAUDE_TOOL_USE_PATH, createClaudeToolUseHandler, createClaudeToolUses } from './clientResume.ts';
 import { MCP_PATH, createMcpHandler, sendMcpForbidden, type McpHandler } from './mcpHandler.ts';
@@ -63,7 +61,7 @@ import { HERDR_TARGET, type AgentsListener, type HerdrWatcher } from './herdrAge
 import { createHerdrPoker, type HerdrPokerOptions } from './herdrPoke.ts';
 import { repositoryOf, type LaunchAgent } from './herdrLaunch.ts';
 import { LAUNCH_MODELS, type SuggestModel } from './modelRouter.ts';
-import { createAgentScreen, type AgentScreenOptions } from './herdrScreen.ts';
+import { readAgentScreen, type RunRead } from './herdrScreen.ts';
 import { createGithubLinkStatus, type GithubLinkStatusOptions } from './githubLinks.ts';
 import type { PresetExtractor } from './presetExtractor.ts';
 import type { WorkspacePersistence } from './persistence.ts';
@@ -133,11 +131,8 @@ export interface ScenarioServerOptions {
   launchAgent?: LaunchAgent;
   /** Suggests the model for the launch form's "auto" choice from the investigation's objectives. Absent: always Sonnet. */
   suggestModel?: SuggestModel;
-  /**
-   * Lets the UI read the assignee's terminal through herdr, behind a password.
-   * Absent: the route answers 404 AGENT_SCREEN_DISABLED.
-   */
-  agentScreen?: AgentScreenOptions;
+  /** Reads the assignee's terminal through herdr for the UI. Absent: `herdr agent read`. */
+  readAgentScreen?: RunRead;
   /**
    * Looks up GitHub pull request and issue states for links. Absent by
    * default, so tests never reach GitHub; then the route answers 404.
@@ -459,28 +454,16 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
 
   const workspaceClients = new Set<ServerResponse>();
   const poker = options.herdrPoke ? createHerdrPoker({ ...options.herdrPoke, registry, log }) : undefined;
-  const agentScreen = options.agentScreen ? createAgentScreen(options.agentScreen) : undefined;
+  const readScreen = options.readAgentScreen ?? readAgentScreen;
 
-  /** Answers 401 or 429 and returns false unless the request carries the agent view password. One limit counts wrong tries for every route. */
-  const checkAgentViewPassword = (req: IncomingMessage, res: ServerResponse): boolean => {
-    const checked = agentScreen!.check(decodeAgentViewPassword(readHeader(req, AGENT_VIEW_PASSWORD_HEADER)));
-    if (checked.ok) return true;
-    if (checked.retryAfterSec !== undefined) {
-      sendApiError(res, 429, 'TOO_MANY_ATTEMPTS', 'Too many wrong passwords; try again later', { 'Retry-After': String(checked.retryAfterSec) });
-    } else {
-      sendApiError(res, 401, 'PASSWORD_REQUIRED', 'Wrong or missing agent view password');
-    }
-    return false;
-  };
-
-  /** Another machine needs the agent view password to reach an agent: a phone on the LAN may, a stranger on it may not. */
+  /**
+   * Another machine may reach an agent only through a server that listens on the LAN, whose gate has
+   * already refused it unless the network is trusted. A loopback server reached through a proxy refuses it.
+   */
   const checkRemoteAgentAccess = (req: IncomingMessage, res: ServerResponse, what: string): boolean => {
-    if (isLoopbackRequest(req)) return true;
-    if (!agentScreen) {
-      sendApiError(res, 403, 'AGENT_SCREEN_DISABLED', `Start the server with VERIGRAPH_AGENT_VIEW_PASSWORD to ${what} from another machine`);
-      return false;
-    }
-    return checkAgentViewPassword(req, res);
+    if (isLoopbackRequest(req) || options.trustedNetworks) return true;
+    sendApiError(res, 403, 'LOCAL_ONLY', `Only the machine the server runs on may ${what}`);
+    return false;
   };
   const githubLinks = options.githubLinks ? createGithubLinkStatus({ log, ...options.githubLinks }) : undefined;
   const autoPoke =
@@ -731,12 +714,8 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
         return sendJson(res, 200, suggestion);
       }
       case 'agentScreen': {
-        if (!agentScreen) {
-          return sendApiError(res, 404, 'AGENT_SCREEN_DISABLED', 'Start the server with VERIGRAPH_AGENT_VIEW_PASSWORD to read agent screens');
-        }
         if (method !== 'GET') return methodNotAllowed(res, req, ['GET']);
-        // Before anything about the investigation, so a wrong password learns nothing.
-        if (!checkAgentViewPassword(req, res)) return;
+        if (!checkRemoteAgentAccess(req, res, 'read agent screens')) return;
         // Only the assignee's pane: the client never names a pane, so this cannot read any other terminal.
         const assignee = registry.requireInvestigation(projectId, investigationId).meta.assignee;
         if (!assignee) return sendApiError(res, 404, 'NO_ASSIGNEE', 'The investigation has no assigned agent');
@@ -744,7 +723,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
         if (!agent) return sendApiError(res, 404, 'AGENT_NOT_RUNNING', 'The assigned agent is not running in herdr');
         let text: string;
         try {
-          text = await agentScreen.read(agent.target, agent.paneId);
+          text = await readScreen(agent.target, agent.paneId);
         } catch (error) {
           log(`Reading ${agent.paneId} on ${agent.target} failed: ${errorMessage(error)}`);
           return sendApiError(res, 502, 'HERDR_READ_FAILED', errorMessage(error));

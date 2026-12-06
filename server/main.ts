@@ -46,9 +46,6 @@ import { createTrustedNetworks } from './trustedNetworks.ts';
  *                       what picks the model when the launch form says auto: `haiku` through the claude CLI
  *                       (default), or `jev`, TypeSafe's classifier, which sends the investigation's objectives
  *                       to TypeSafe and needs TYPESAFE_API_KEY; without the key the server stays on haiku
- *   VERIGRAPH_AGENT_VIEW_PASSWORD
- *                       password the UI asks for before it shows an agent's terminal (default: unset,
- *                       which turns the terminal view off)
  */
 
 const log = (message: string) => process.stderr.write(`[verigraph] ${message}\n`);
@@ -119,9 +116,9 @@ const loopbackOnly = isLocalHostname(host.includes(':') ? `[${host}]` : host);
 // Any other Host is DNS rebinding.
 const allowedHosts = allowedHostNames();
 
+// Trusted networks took its place; a start command that still sets it keeps working.
+if (process.env.VERIGRAPH_AGENT_VIEW_PASSWORD) log('VERIGRAPH_AGENT_VIEW_PASSWORD is no longer used: other machines reach agents on trusted networks without a password');
 // Minutes an agent's turn may wait before the server tells it through herdr; unset or 0 leaves it to the button.
-// Not trimmed: a password may end in a space.
-const agentViewPassword = process.env.VERIGRAPH_AGENT_VIEW_PASSWORD || undefined;
 const autoPokeMinutes = Number(process.env.VERIGRAPH_HERDR_AUTO_POKE_MINUTES) || 0;
 const nextStepAskMinutes = Number(process.env.VERIGRAPH_HERDR_NEXT_STEP_ASK_MINUTES ?? 15) || 0;
 function modelJudge() {
@@ -158,15 +155,13 @@ const runtime = createScenarioServer({
   version: gitVersion(),
   // The lookup runs with this machine's GitHub token, so only a server that only this machine can reach offers it. Without a token or gh, links simply show no state.
   ...(loopbackOnly ? { githubLinks: {} } : {}),
-  ...(agentViewPassword ? { agentScreen: { password: agentViewPassword } } : {}),
-  // Only a page on this machine may type into an agent's terminal, whatever address the server listens on.
+  // A page on this machine, or on another machine on a trusted network, may tell, start and read agents.
   herdrPoke: {
     ...(autoPokeMinutes > 0 ? { autoAfterMs: autoPokeMinutes * 60_000 } : {}),
     ...(nextStepAskMinutes > 0 ? { nextStepAfterMs: nextStepAskMinutes * 60_000 } : {}),
     // Archiving says the work is over; a clean worktree loses nothing, as its branch stays.
     removeWorktree: removeHerdrWorktree,
   },
-  // Likewise only a page on this machine may start one.
   launchAgent: createLaunchAgent(),
   // Haiku through the claude CLI, like preset extraction; without claude the form falls back to Sonnet.
   suggestModel: modelJudge(),

@@ -3,10 +3,14 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GraphNode } from '../../src/domain/types.ts';
 import { HUMAN_ACTOR, type HerdrAgent, type HerdrTarget, type WorkspaceSnapshot } from '../../src/domain/workspace.ts';
-import { AGENT_VIEW_PASSWORD_HEADER, HERDR_API_PATH, WORKSPACE_API_PATHS, WORKSPACE_SSE_EVENT } from '../../src/sse/protocol.ts';
+import { HERDR_API_PATH, WORKSPACE_API_PATHS, WORKSPACE_SSE_EVENT } from '../../src/sse/protocol.ts';
 import type { AgentsListener } from '../herdrAgents.ts';
 import { createScenarioServer, type ScenarioServerOptions } from '../scenarioServer.ts';
+import type { TrustedNetworks } from '../trustedNetworks.ts';
 import { connectSse, listen, waitUntil } from './sseTestClient.ts';
+
+/** A server on the LAN whose network the user trusted; its gate lets other machines through. */
+const trustedNetworks = { trusted: () => true, stop: () => {} } as unknown as TrustedNetworks;
 
 const HOOK = fileURLToPath(new URL('../../scripts/verigraph-claude-hook.mjs', import.meta.url));
 
@@ -287,52 +291,46 @@ describe('herdr agents behind active sessions', () => {
     expect(await (await fetch(`${url}/model`)).json()).toEqual({ model: 'sonnet', fallback: true });
   });
 
-  it('starts an agent from another machine only with the agent view password', async () => {
+  it('starts an agent from another machine only through a server on a trusted network', async () => {
     const local: HerdrTarget = { id: 'session:default', kind: 'session', label: 'default', available: true };
     const launchAgent = vi.fn(async () => ({ conversationId: 'cc-new', name: 'inc-4127', paneId: 'w2:p1', blocked: false }));
-    const { baseUrl, runtime } = await setup({ herdrTargets: async () => [local], herdrPoke: {}, launchAgent, agentScreen: { password: 'pw', run: async () => '' } });
-    runtime.registry.setHerdrSettings({ watch: ['session:default'], send: ['session:default'] });
-    const url = `${baseUrl}/api/projects/demo/investigations/inc-4127/launch-agent`;
-    const remote = (method: string, password?: string) =>
-      fetch(url, {
+    const remote = async (options: ScenarioServerOptions, method: string) => {
+      const { baseUrl, runtime } = await setup({ herdrTargets: async () => [local], herdrPoke: {}, launchAgent, ...options });
+      runtime.registry.setHerdrSettings({ watch: ['session:default'], send: ['session:default'] });
+      return fetch(`${baseUrl}/api/projects/demo/investigations/inc-4127/launch-agent`, {
         method,
-        headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '192.0.2.10', ...(password !== undefined ? { [AGENT_VIEW_PASSWORD_HEADER]: password } : {}) },
+        headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '192.0.2.10' },
         ...(method === 'POST' ? { body: JSON.stringify({ target: 'session:default', cwd: '/work/repo', worktree: true }) } : {}),
       });
+    };
 
-    expect((await remote('GET')).status).toBe(401);
-    expect((await remote('POST', 'wrong')).status).toBe(401);
+    const refused = await remote({}, 'POST');
+    expect(refused.status).toBe(403);
+    expect((await refused.json()).error.code).toBe('LOCAL_ONLY');
     expect(launchAgent).not.toHaveBeenCalled();
 
-    expect(await (await remote('GET', 'pw')).json()).toEqual({ targets: [local] });
-    expect((await remote('POST', 'pw')).status).toBe(200);
+    expect(await (await remote({ trustedNetworks }, 'GET')).json()).toEqual({ targets: [local] });
+    expect((await remote({ trustedNetworks }, 'POST')).status).toBe(200);
     expect(launchAgent).toHaveBeenCalledTimes(1);
   });
 
-  it('tells the agent from another machine only with the agent view password', async () => {
+  it('tells the agent from another machine only through a server on a trusted network', async () => {
     const run = vi.fn(async () => {});
-    const { baseUrl } = await setup({ herdrPoke: { run }, agentScreen: { password: 'pw', run: async () => '' } });
-    const url = `${baseUrl}/api/projects/demo/investigations/inc-4127/poke`;
-    const remote = (method: string, password?: string) =>
-      fetch(url, { method, headers: { 'X-Forwarded-For': '192.0.2.10', ...(password !== undefined ? { [AGENT_VIEW_PASSWORD_HEADER]: password } : {}) } });
+    const remote = async (options: ScenarioServerOptions, method: string) => {
+      const { baseUrl } = await setup({ herdrPoke: { run }, ...options });
+      return fetch(`${baseUrl}/api/projects/demo/investigations/inc-4127/poke`, { method, headers: { 'X-Forwarded-For': '192.0.2.10' } });
+    };
 
-    expect((await remote('POST')).status).toBe(401);
-    expect((await remote('POST', 'wrong')).status).toBe(401);
-    expect((await remote('GET', 'wrong')).status).toBe(401);
-    expect(run).not.toHaveBeenCalled();
+    const refused = await remote({}, 'GET');
+    expect(refused.status).toBe(403);
+    expect((await refused.json()).error.code).toBe('LOCAL_ONLY');
+    expect((await remote({}, 'POST')).status).toBe(403);
 
-    expect(await (await remote('GET', 'pw')).json()).toEqual({ ok: true });
-    expect(run).not.toHaveBeenCalled();
-    const poke = await remote('POST', 'pw');
+    expect(await (await remote({ trustedNetworks }, 'GET')).json()).toEqual({ ok: true });
+    const poke = await remote({ trustedNetworks }, 'POST');
     expect(poke.status).toBe(200);
     expect(await poke.json()).toEqual({ sent: [], skipped: [] });
-  });
-
-  it('tells another machine to set the agent view password when the server has none', async () => {
-    const { baseUrl } = await setup({ herdrPoke: { run: async () => {} } });
-    const res = await fetch(`${baseUrl}/api/projects/demo/investigations/inc-4127/poke`, { headers: { 'X-Forwarded-For': '192.0.2.10' } });
-    expect(res.status).toBe(403);
-    expect((await res.json()).error.code).toBe('AGENT_SCREEN_DISABLED');
+    expect(run).not.toHaveBeenCalled();
   });
 
   it('has no poke route unless the server enables it', async () => {

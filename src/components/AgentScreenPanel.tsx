@@ -1,31 +1,25 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { KeyRound, SquareTerminal } from 'lucide-react';
+import { SquareTerminal } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext.tsx';
-import { agentAuthRefusal, forgetPassword, rememberPassword, storedPassword } from '../sse/agentAuth.ts';
+import { isLocalOnlyRefusal } from '../sse/agentAuth.ts';
 import { requestJson } from '../sse/http.ts';
-import { agentViewPasswordHeaders, workspacePaths, type AgentScreenResponse } from '../sse/protocol.ts';
+import { workspacePaths, type AgentScreenResponse } from '../sse/protocol.ts';
 
 const POLL_MS = 2000;
 
 type ScreenState =
   | { kind: 'loading' }
   | { kind: 'screen'; screen: AgentScreenResponse }
-  | { kind: 'password'; wrong: boolean }
-  | { kind: 'locked'; retryAfterSec: number }
-  | { kind: 'disabled' }
+  | { kind: 'local-only' }
   | { kind: 'no-agent' }
   | { kind: 'error'; message: string };
 
-export async function readScreen(projectId: string, investigationId: string, password: string | undefined): Promise<ScreenState> {
+export async function readScreen(projectId: string, investigationId: string): Promise<ScreenState> {
   try {
-    const screen = await requestJson<AgentScreenResponse>(workspacePaths.agentScreen(projectId, investigationId), {
-      cache: 'no-store',
-      headers: { Accept: 'application/json', ...agentViewPasswordHeaders(password) },
-    });
+    const screen = await requestJson<AgentScreenResponse>(workspacePaths.agentScreen(projectId, investigationId));
     return { kind: 'screen', screen };
   } catch (error) {
-    const refusal = agentAuthRefusal(error);
-    if (refusal) return refusal.kind === 'password' ? { kind: 'password', wrong: password !== undefined } : refusal;
+    if (isLocalOnlyRefusal(error)) return { kind: 'local-only' };
     const { code } = error as { code?: string };
     if (code === 'NO_ASSIGNEE' || code === 'AGENT_NOT_RUNNING') return { kind: 'no-agent' };
     return { kind: 'error', message: error instanceof Error ? error.message : String(error) };
@@ -40,9 +34,6 @@ export async function readScreen(projectId: string, investigationId: string, pas
 export function AgentScreenPanel({ projectId, investigationId }: { projectId: string; investigationId: string }) {
   const { t } = useI18n();
   const [state, setState] = useState<ScreenState>({ kind: 'loading' });
-  const [draft, setDraft] = useState('');
-  // Bumped to read again at once, e.g. after the password is entered.
-  const [attempt, setAttempt] = useState(0);
   const preRef = useRef<HTMLPreElement>(null);
   const rootRef = useRef<HTMLElement>(null);
   // Follows new output only while the user has not scrolled up to read something.
@@ -57,17 +48,14 @@ export function AgentScreenPanel({ projectId, investigationId }: { projectId: st
       if (doc.hidden) return;
       let next: ScreenState;
       try {
-        next = await readScreen(projectId, investigationId, storedPassword());
+        next = await readScreen(projectId, investigationId);
       } catch (error) {
         next = { kind: 'error', message: error instanceof Error ? error.message : String(error) };
       }
       if (cancelled) return;
-      // A stored password that stopped working (the server restarted with another) is dropped.
-      if (next.kind === 'password') forgetPassword();
       setState(next);
-      // Waiting on the user or on the server's settings: polling would only repeat the answer.
-      if (next.kind === 'screen' || next.kind === 'no-agent' || next.kind === 'error') timer = setTimeout(() => void poll(), POLL_MS);
-      if (next.kind === 'locked') timer = setTimeout(() => void poll(), next.retryAfterSec * 1000);
+      // Refused for this page: polling would only repeat the answer.
+      if (next.kind !== 'local-only') timer = setTimeout(() => void poll(), POLL_MS);
     };
     const onVisible = () => {
       if (doc.hidden) return;
@@ -81,21 +69,13 @@ export function AgentScreenPanel({ projectId, investigationId }: { projectId: st
       clearTimeout(timer);
       doc.removeEventListener('visibilitychange', onVisible);
     };
-  }, [projectId, investigationId, attempt]);
+  }, [projectId, investigationId]);
 
   const text = state.kind === 'screen' ? state.screen.text : undefined;
   useLayoutEffect(() => {
     const pre = preRef.current;
     if (pre && stickRef.current) pre.scrollTop = pre.scrollHeight;
   }, [text]);
-
-  const submit = () => {
-    if (!draft) return;
-    rememberPassword(draft);
-    setDraft('');
-    setState({ kind: 'loading' });
-    setAttempt((n) => n + 1);
-  };
 
   return (
     <section ref={rootRef} className="agent-screen" aria-label={t.agentScreen.title}>
@@ -121,41 +101,15 @@ export function AgentScreenPanel({ projectId, investigationId }: { projectId: st
         >
           {state.screen.text}
         </pre>
-      ) : state.kind === 'password' ? (
-        <form
-          className="agent-screen-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            submit();
-          }}
-        >
-          <p className="agent-screen-note">{state.wrong ? t.agentScreen.wrongPassword : t.agentScreen.needPassword}</p>
-          <div className="agent-screen-form-row">
-            <input
-              type="password"
-              className="objective-input"
-              aria-label={t.agentScreen.passwordLabel}
-              autoComplete="current-password"
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-            />
-            <button type="submit" className="awaiting-resolve" disabled={!draft}>
-              <KeyRound size={12} aria-hidden />
-              {t.agentScreen.submit}
-            </button>
-          </div>
-        </form>
       ) : (
         <p className="agent-screen-note">
           {state.kind === 'loading'
             ? t.agentScreen.loading
-            : state.kind === 'disabled'
-              ? t.agentScreen.disabled
+            : state.kind === 'local-only'
+              ? t.agentScreen.localOnly
               : state.kind === 'no-agent'
                 ? t.agentScreen.noAgent
-                : state.kind === 'locked'
-                  ? t.agentScreen.locked(state.retryAfterSec)
-                  : t.agentScreen.failed(state.message)}
+                : t.agentScreen.failed(state.message)}
         </p>
       )}
     </section>

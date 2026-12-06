@@ -53,25 +53,3 @@
   font-size: 0.875rem;
   color: var(--text-1);
 }
-
-.agent-screen-form {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-width: 480px;
-}
-
-.agent-screen-form-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.agent-screen-form-row .objective-input {
-  flex: 1 1 180px;
-}
-
-.agent-screen-form .awaiting-resolve {
-  color: var(--bg-panel);
-  background: var(--text-0);
-}

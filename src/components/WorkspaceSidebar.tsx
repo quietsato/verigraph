@@ -64,8 +64,8 @@ import { InlineRenameForm } from './InlineRenameForm.tsx';
 import { PanelResizeHandle } from './PanelResizeHandle.tsx';
 import type { WorkspaceActions, WorkspacesResult } from '../sse/useWorkspaces.ts';
 import { postJson, requestJson } from '../sse/http.ts';
-import { agentViewPasswordHeaders, workspacePaths } from '../sse/protocol.ts';
-import { agentAuthRefusal, forgetPassword, rememberPassword, storedPassword } from '../sse/agentAuth.ts';
+import { workspacePaths } from '../sse/protocol.ts';
+import { isLocalOnlyRefusal } from '../sse/agentAuth.ts';
 import { InvestigationStatusIcon } from './InvestigationStatusIcon.tsx';
 import { isImeKey, isSubmitChord } from './keys.ts';
 
@@ -1172,95 +1172,55 @@ function showError(error: unknown) {
   showToast(error instanceof Error ? error.message : String(error), 'error');
 }
 
-type SendOutcome = 'sent' | 'password' | 'failed';
-
 /**
- * Tells the agents whose turn it is to read the graph, then toasts how many got it. A `question` is saved as
- * a memo first; null only checks that this page may send, which the question form does before it opens.
- * Another machine sends the agent view password, kept for the tab once the server accepts it; without a
- * right one the outcome is 'password'. Sending is checked before the memo, so a refused page saves none.
+ * Tells the agents whose turn it is to read the graph, then toasts how many got it, and resolves with
+ * whether it sent. A `question` is saved as a memo first; null only checks that this page may send, which
+ * the question form does before it opens. Sending is checked before the memo, so a refused page saves none.
  */
-async function sendToAgents(investigation: InvestigationSummary, t: Messages, question: string | null | undefined, password: string | undefined): Promise<SendOutcome> {
+async function sendToAgents(investigation: InvestigationSummary, t: Messages, question: string | null | undefined): Promise<boolean> {
   const path = workspacePaths.poke(investigation.projectId, investigation.id);
-  const headers = agentViewPasswordHeaders(password);
   try {
-    if (question !== undefined) await requestJson(path, { cache: 'no-store', headers: { Accept: 'application/json', ...headers } });
-    rememberPassword(password);
-    if (question === null) return 'sent';
+    if (question !== undefined) await requestJson(path);
+    if (question === null) return true;
     if (question !== undefined) {
       await postJson(workspacePaths.graph(investigation.projectId, investigation.id, '/memos'), { text: t.herdr.askMemo(question) });
     }
-    const r = await postJson<PokeResult>(path, undefined, headers);
+    const r = await postJson<PokeResult>(path);
     const message = question !== undefined ? t.herdr.asked : t.herdr.poked;
     showToast(message(r.sent.length, r.skipped.map((s) => t.herdr.status[s.reason as HerdrAgentStatus] ?? s.reason)), r.sent.length > 0 ? 'sent' : 'unsent');
-    return 'sent';
+    return true;
   } catch (error) {
-    const refusal = agentAuthRefusal(error);
-    switch (refusal?.kind) {
-      case 'password':
-        forgetPassword();
-        if (password !== undefined) showToast(t.herdr.sendWrongPassword, 'error');
-        return 'password';
-      case 'locked':
-        showToast(t.agentScreen.locked(refusal.retryAfterSec), 'error');
-        return 'failed';
-      case 'disabled':
-        showToast(t.herdr.sendLocalOnly, 'error');
-        return 'failed';
-      default:
-        showError(error);
-        return 'failed';
-    }
+    if (isLocalOnlyRefusal(error)) showToast(t.herdr.sendLocalOnly, 'error');
+    else showError(error);
+    return false;
   }
 }
 
-/** The row's question form, or its password form when another machine has to send the password first. */
+/** The row's question form. */
 function useAgentSend(investigation: InvestigationSummary) {
   const { t } = useI18n();
-  // The question being written, null while the form is closed; kept when the password form cancels back to it.
+  // The question being written, null while the form is closed.
   const [draft, setDraft] = useState<string | null>(null);
-  // What waits for the password: a question, null to open the question form, undefined for a plain poke.
-  // Each try remounts an empty field.
-  const [awaitingPassword, setAwaitingPassword] = useState<{ question: string | null | undefined; tries: number } | null>(null);
 
-  const send = async (question: string | null | undefined, password = storedPassword()): Promise<boolean> => {
-    const outcome = await sendToAgents(investigation, t, question, password);
-    if (outcome === 'password') {
-      setDraft(null);
-      setAwaitingPassword((prev) => ({ question, tries: (prev?.tries ?? 0) + 1 }));
-    } else if (outcome === 'sent') {
-      setAwaitingPassword(null);
-      setDraft(question === null ? '' : null);
-    }
-    return outcome === 'sent';
+  const send = async (question: string | null | undefined): Promise<boolean> => {
+    const sent = await sendToAgents(investigation, t, question);
+    if (sent) setDraft(question === null ? '' : null);
+    return sent;
   };
 
-  const form = awaitingPassword ? (
-    <InlineForm
-      key={`password-${awaitingPassword.tries}`}
-      type="password"
-      label={t.herdr.sendPassword}
-      placeholder={t.agentScreen.passwordLabel}
-      submitLabel={t.herdr.sendPasswordSubmit}
-      invalid={awaitingPassword.tries > 1}
-      onCancel={() => {
-        setAwaitingPassword(null);
-        if (typeof awaitingPassword.question === 'string') setDraft(awaitingPassword.question);
-      }}
-      onSubmit={(password) => send(awaitingPassword.question, password)}
-    />
-  ) : draft !== null ? (
-    <InlineForm
-      key="ask"
-      label={t.herdr.askInput}
-      placeholder={t.herdr.askPlaceholder}
-      submitLabel={t.herdr.askSubmit}
-      maxLength={2000}
-      initialValue={draft}
-      onCancel={() => setDraft(null)}
-      onSubmit={(question) => send(question)}
-    />
-  ) : null;
+  const form =
+    draft !== null ? (
+      <InlineForm
+        key="ask"
+        label={t.herdr.askInput}
+        placeholder={t.herdr.askPlaceholder}
+        submitLabel={t.herdr.askSubmit}
+        maxLength={2000}
+        initialValue={draft}
+        onCancel={() => setDraft(null)}
+        onSubmit={(question) => send(question)}
+      />
+    ) : null;
 
   return { form, startAsk: () => void send(null), poke: () => void send(undefined) };
 }
@@ -1304,7 +1264,7 @@ function isPokeable(investigation: InvestigationSummary): boolean {
   return (investigation.turnAgents?.some(canSend) ?? false) || (investigation.agents?.some((agent) => agent.send) ?? false);
 }
 
-/** The menu's notify item as a button of its own, with its password form in its place while one is needed. */
+/** The menu's notify item as a button of its own, with the question form in its place while one is open. */
 export function PokeButton({ investigation, className }: { investigation: InvestigationSummary; className: string }) {
   const { t } = useI18n();
   const agentSend = useAgentSend(investigation);
@@ -1459,9 +1419,7 @@ function InlineForm({
   placeholder,
   submitLabel,
   maxLength = 120,
-  type = 'text',
   initialValue = '',
-  invalid = false,
   multiline = false,
   onSubmit,
   onCancel,
@@ -1469,10 +1427,7 @@ function InlineForm({
   label: string;
   /** A text area for a few sentences: Enter adds a line, and Cmd/Ctrl+Enter submits. */
   multiline?: boolean;
-  type?: 'text' | 'password';
   initialValue?: string;
-  /** The last try was refused, as a wrong password is. */
-  invalid?: boolean;
   placeholder: string;
   submitLabel?: string;
   maxLength?: number;
@@ -1485,8 +1440,7 @@ function InlineForm({
 
   const submit = async (e: Pick<FormEvent, 'preventDefault'>) => {
     e.preventDefault();
-    // A password's spaces are part of it.
-    const trimmed = type === 'password' ? value : value.trim();
+    const trimmed = value.trim();
     if (!trimmed || pending) return;
     setPending(true);
     const ok = await onSubmit(trimmed);
@@ -1509,7 +1463,6 @@ function InlineForm({
     value,
     placeholder,
     'aria-label': label,
-    'aria-invalid': invalid || undefined,
     spellCheck: multiline,
     disabled: pending,
     onKeyDown,
@@ -1522,9 +1475,8 @@ function InlineForm({
       ) : (
         <input
           {...fieldProps}
-          type={type}
           maxLength={maxLength}
-          autoComplete={type === 'password' ? 'current-password' : 'off'}
+          autoComplete="off"
           onChange={(e) => setValue(e.target.value)}
         />
       )}

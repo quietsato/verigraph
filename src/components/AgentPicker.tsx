@@ -2,16 +2,9 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type Keybo
 import { ChevronLeft, History, Plus, Unlink } from 'lucide-react';
 import type { LinkableAgent } from '../domain/workspace.ts';
 import { postJson, requestJson } from '../sse/http.ts';
-import {
-  agentViewPasswordHeaders,
-  type LaunchAgentInfo,
-  type LaunchAgentRequest,
-  type LaunchAgentResponse,
-  type LaunchModel,
-  type LaunchModelSuggestion,
-} from '../sse/protocol.ts';
+import type { LaunchAgentInfo, LaunchAgentRequest, LaunchAgentResponse, LaunchModel, LaunchModelSuggestion } from '../sse/protocol.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
-import { agentAuthRefusal, forgetPassword, rememberPassword, storedPassword } from '../sse/agentAuth.ts';
+import { isLocalOnlyRefusal } from '../sse/agentAuth.ts';
 import { formatRelativeTime } from '../i18n/relativeTime.ts';
 import { openMenuAt } from './CopyIdsMenu.tsx';
 import { HERDR_STATUS_ICONS } from './HerdrAgentBadge.tsx';
@@ -32,14 +25,10 @@ export function filterAgents(agents: readonly LinkableAgent[], query: string, un
 }
 
 /**
- * What the server says about starting an agent from this page: the form's defaults, a password to ask for
- * first on another machine, or why it cannot. `reason` is absent where the item should simply not show.
+ * What the server says about starting an agent from this page: the form's defaults, or why it cannot.
+ * `reason` is absent where the item should simply not show.
  */
-type LaunchState =
-  | { kind: 'loading' }
-  | { kind: 'ready'; info: LaunchAgentInfo; password?: string }
-  | { kind: 'password'; tries: number }
-  | { kind: 'unavailable'; reason?: string };
+type LaunchState = { kind: 'loading' } | { kind: 'ready'; info: LaunchAgentInfo } | { kind: 'unavailable'; reason?: string };
 
 /**
  * Searchable list of the herdr agents to put in charge of an investigation,
@@ -79,27 +68,13 @@ export function AgentPicker({
   const [launch, setLaunch] = useState<LaunchState>({ kind: 'loading' });
   const [launching, setLaunching] = useState(startLaunching);
 
-  // Another machine sends the agent view password, the one #109's sending keeps for the tab.
-  const loadLaunch = (password = storedPassword()) => {
+  const loadLaunch = () => {
     if (!launchPath) return Promise.resolve();
-    return requestJson<LaunchAgentInfo>(launchPath, { cache: 'no-store', headers: { Accept: 'application/json', ...agentViewPasswordHeaders(password) } })
-      .then((info) => {
-        rememberPassword(password);
-        setLaunch(info.targets.length > 0 ? { kind: 'ready', info, password } : { kind: 'unavailable', reason: t.herdr.launchNoTarget });
-      })
-      .catch((error: unknown) => {
-        const refusal = agentAuthRefusal(error);
-        if (refusal?.kind === 'password') {
-          forgetPassword();
-          setLaunch((prev) => ({ kind: 'password', tries: prev.kind === 'password' ? prev.tries + 1 : 1 }));
-        } else if (refusal?.kind === 'locked') {
-          setLaunch({ kind: 'unavailable', reason: t.agentScreen.locked(refusal.retryAfterSec) });
-        } else if (refusal?.kind === 'disabled') {
-          setLaunch({ kind: 'unavailable', reason: t.herdr.launchLocalOnly });
-        } else {
-          setLaunch({ kind: 'unavailable', reason: error instanceof Error ? error.message : String(error) });
-        }
-      });
+    return requestJson<LaunchAgentInfo>(launchPath)
+      .then((info) => setLaunch(info.targets.length > 0 ? { kind: 'ready', info } : { kind: 'unavailable', reason: t.herdr.launchNoTarget }))
+      .catch((error: unknown) =>
+        setLaunch({ kind: 'unavailable', reason: isLocalOnlyRefusal(error) ? t.herdr.launchLocalOnly : error instanceof Error ? error.message : String(error) }),
+      );
   };
 
   useEffect(() => {
@@ -156,7 +131,6 @@ export function AgentPicker({
       return popover(
         <LaunchForm
           info={launch.info}
-          password={launch.password}
           path={launchPath}
           onBack={back}
           onLaunched={(result) => {
@@ -166,14 +140,12 @@ export function AgentPicker({
         />,
       );
     }
-    return popover(
-      <LaunchGate state={launch} onBack={back} onPassword={(password) => loadLaunch(password)} />,
-    );
+    return popover(<LaunchGate state={launch} onBack={back} />);
   }
 
-  // In the list, starting is offered where the server allows it or asks for the password first.
+  // In the list, starting is offered where the server allows it.
   // The list below draws its own top border, so no separator here.
-  const launchItem = (launch.kind === 'ready' || launch.kind === 'password') && (
+  const launchItem = launch.kind === 'ready' && (
     <button type="button" className="ws-inv-menu-item" onClick={() => setLaunching(true)}>
       <Plus className="icon-xs" aria-hidden />
       {`${t.herdr.launchAgent}…`}
@@ -265,75 +237,21 @@ function LaunchHead({ labelId, busy = false, onBack }: { labelId: string; busy?:
   );
 }
 
-/** Before the start form: the password another machine needs, or why this page cannot start an agent. */
-function LaunchGate({
-  state,
-  onBack,
-  onPassword,
-}: {
-  state: Exclude<LaunchState, { kind: 'ready' }>;
-  onBack?: () => void;
-  onPassword: (password: string) => Promise<void>;
-}) {
+/** Before the start form: that the server is being asked, or why this page cannot start an agent. */
+function LaunchGate({ state, onBack }: { state: Exclude<LaunchState, { kind: 'ready' }>; onBack?: () => void }) {
   const { t } = useI18n();
   const id = useId();
-  const [password, setPassword] = useState('');
-  const [busy, setBusy] = useState(false);
-
-  if (state.kind !== 'password') {
-    return (
-      <div className="ws-agent-launch" aria-labelledby={`${id}-label`} role="group">
-        <LaunchHead labelId={`${id}-label`} onBack={onBack} />
-        {state.kind === 'loading' ? (
-          <p className="ws-menu-label">{t.herdr.launchChecking}</p>
-        ) : (
-          <p className="ws-agent-launch-error" role="alert">
-            {state.reason ?? t.herdr.launchLocalOnly}
-          </p>
-        )}
-      </div>
-    );
-  }
-
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    // A password's spaces are part of it.
-    if (!password || busy) return;
-    setBusy(true);
-    void onPassword(password).finally(() => {
-      setBusy(false);
-      setPassword('');
-    });
-  };
-
   return (
-    <form className="ws-agent-launch" onSubmit={submit} aria-labelledby={`${id}-label`}>
-      <LaunchHead labelId={`${id}-label`} busy={busy} onBack={onBack} />
-      <label className="ws-agent-launch-field">
-        {t.herdr.launchPassword}
-        <input
-          className="ws-agent-picker-input"
-          type="password"
-          required
-          autoFocus
-          autoComplete="current-password"
-          aria-invalid={state.tries > 1}
-          placeholder={t.herdr.launchPasswordPlaceholder}
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          // Read-only rather than disabled keeps the focus here for the next try after a wrong one.
-          readOnly={busy}
-        />
-      </label>
-      {state.tries > 1 && (
+    <div className="ws-agent-launch" aria-labelledby={`${id}-label`} role="group">
+      <LaunchHead labelId={`${id}-label`} onBack={onBack} />
+      {state.kind === 'loading' ? (
+        <p className="ws-menu-label">{t.herdr.launchChecking}</p>
+      ) : (
         <p className="ws-agent-launch-error" role="alert">
-          {t.herdr.launchWrongPassword}
+          {state.reason ?? t.herdr.launchLocalOnly}
         </p>
       )}
-      <button type="submit" className="btn btn-primary ws-agent-launch-submit" disabled={busy}>
-        {t.herdr.launchPasswordSubmit}
-      </button>
-    </form>
+    </div>
   );
 }
 
@@ -350,14 +268,11 @@ const RECENT_WRITE_MS = 10 * 60_000;
 
 function LaunchForm({
   info,
-  password,
   path,
   onBack,
   onLaunched,
 }: {
   info: LaunchAgentInfo;
-  /** The agent view password this page got the form with, when it is on another machine. */
-  password?: string;
   path: string;
   onBack?: () => void;
   onLaunched: (result: LaunchAgentResponse) => void;
@@ -381,13 +296,13 @@ function LaunchForm({
   useEffect(() => {
     if (!judging) return;
     let live = true;
-    requestJson<LaunchModelSuggestion>(`${path}/model?locale=${locale}`, { headers: agentViewPasswordHeaders(password) })
+    requestJson<LaunchModelSuggestion>(`${path}/model?locale=${locale}`)
       .catch((): LaunchModelSuggestion => ({ model: 'sonnet', fallback: true }))
       .then((next) => live && setSuggestion(next));
     return () => {
       live = false;
     };
-  }, [judging, path, password, locale]);
+  }, [judging, path, locale]);
 
   const pickModel = (next: ModelChoice) => {
     setChoice(next);
@@ -402,7 +317,7 @@ function LaunchForm({
     setError(null);
     const body: LaunchAgentRequest =
       resume && candidate ? { target, cwd: candidate.cwd, worktree: false, model, resume: candidate.sessionId } : { target, cwd: cwd.trim(), worktree, model };
-    postJson<LaunchAgentResponse>(path, body, agentViewPasswordHeaders(password))
+    postJson<LaunchAgentResponse>(path, body)
       .then(onLaunched)
       .catch((err: unknown) => {
         setError(err instanceof Error ? err.message : String(err));
