@@ -1,4 +1,4 @@
-import { appendFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -45,6 +45,17 @@ describe('FileEventLog', () => {
     expect(log.has('p', 'a')).toBe(true);
     expect(log.has('p', 'missing')).toBe(false);
   });
+
+  it('keeps workspace events in one file beside the project folders', () => {
+    const dir = tempDir();
+    const log = new FileEventLog({ dir, log: () => {} });
+    expect(log.readWorkspace()).toEqual([]);
+    log.appendWorkspace({ type: 'project_created', at: '2026-12-05T09:00:00.000Z', projectId: 'p', name: 'P' });
+    log.append('p', 'a', event(1));
+    log.appendWorkspace({ type: 'project_updated', at: '2026-12-05T09:01:00.000Z', projectId: 'p', archived: true });
+    expect(log.readWorkspace().map((e) => e.type)).toEqual(['project_created', 'project_updated']);
+    expect(readFileSync(path.join(dir, '_workspace.jsonl'), 'utf8').split('\n').filter(Boolean)).toHaveLength(2);
+  });
 });
 
 describe('WorkspaceRegistry event log', () => {
@@ -77,6 +88,33 @@ describe('WorkspaceRegistry event log', () => {
     // The default investigation moves aside instead of failing the start.
     expect(registry.getInvestigation('demo', 'inc-4127')).toBeUndefined();
     expect(registry.getInvestigation('demo', 'inc-4127-2')).toBeDefined();
+  });
+});
+
+describe('WorkspaceRegistry workspace log', () => {
+  it('logs creating, renaming, archiving and handing over, with only the fields that changed', () => {
+    const eventLog = new MemoryEventLog();
+    const registry = new WorkspaceRegistry({ eventLog, now: () => '2026-12-05T09:00:00.000Z' });
+    cleanups.push(() => registry.dispose());
+    const actor = { sessionId: 's1', label: 'claude-code' };
+    registry.createProject({ id: 'p', name: 'P' });
+    registry.updateProject('p', { archived: true });
+    registry.openInvestigation({ projectId: 'p', investigationId: 'i', actor });
+    registry.updateInvestigation('p', 'i', { title: 'Renamed' });
+    registry.assignLaunched('p', 'i', 'conv-1');
+    registry.assignLaunched('p', 'i', 'conv-1');
+    registry.updateInvestigation('p', 'i', { status: 'archived' });
+
+    const logged = eventLog.readWorkspace().filter((e) => e.projectId === 'p');
+    expect(logged.map(({ at: _at, ...rest }) => rest)).toEqual([
+      { type: 'project_created', projectId: 'p', name: 'P' },
+      { type: 'project_updated', projectId: 'p', archived: true },
+      { type: 'investigation_created', projectId: 'p', investigationId: 'i', title: 'i', actor },
+      { type: 'investigation_updated', projectId: 'p', investigationId: 'i', title: 'Renamed' },
+      { type: 'investigation_updated', projectId: 'p', investigationId: 'i', assignee: { conversationId: 'conv-1', linkedBy: 'human' } },
+      // The second assignLaunched changed nothing, and archiving keeps the assignee.
+      { type: 'investigation_updated', projectId: 'p', investigationId: 'i', status: 'archived' },
+    ]);
   });
 });
 
