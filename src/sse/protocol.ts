@@ -43,6 +43,35 @@ export interface ServerInfo {
   allowedHosts?: string[];
 }
 
+// ── Trusted networks ─────────────────────────────────────────────────────
+
+/**
+ * Networks a server listening beyond loopback accepts other machines on. `GET` returns
+ * `NetworkInfo`, 404 on a server that listens on loopback only. From this machine only:
+ * `POST { name }` trusts the current network, `DELETE ?id=` stops trusting one.
+ */
+export const NETWORK_API_PATH = '/api/network';
+
+export interface TrustedNetwork {
+  /** SHA-256 of the router's IP and MAC address. */
+  id: string;
+  /** What the user calls it, e.g. "Home". */
+  name: string;
+  addedAt: string;
+}
+
+export interface NetworkInfo {
+  /** Whether other machines may connect now. */
+  trusted: boolean;
+  /** False when the current network cannot be told apart, e.g. offline: it cannot be trusted then. */
+  identified: boolean;
+  /** Id of the current network, when identified. */
+  current?: string;
+  networks: TrustedNetwork[];
+  /** Whether this page may change the list: only a page on the server's machine may. */
+  canEdit: boolean;
+}
+
 // ── Agent screen ─────────────────────────────────────────────────────────
 
 /** Header carrying the password set with `VERIGRAPH_AGENT_VIEW_PASSWORD` on `GET .../agent-screen`. */

@@ -45,6 +45,23 @@ export interface Messages {
     /** When the status line wrote the values, as a relative time. */
     measured: (ago: string) => string;
   };
+  network: {
+    /** Banner on this machine's page while other machines are refused. */
+    untrusted: string;
+    /** The same, when the network cannot be told apart, e.g. offline: it cannot be trusted then. */
+    unidentified: string;
+    nameLabel: string;
+    namePlaceholder: string;
+    trust: string;
+    trustFailed: string;
+    /** Server popover. */
+    title: string;
+    stateTrusted: string;
+    stateUntrusted: string;
+    none: string;
+    current: string;
+    remove: (name: string) => string;
+  };
   search: {
     /** Header button; the shortcut is part of the tooltip. */
     open: string;
@@ -862,6 +879,20 @@ const en: Messages = {
     reset: 'Already reset',
     measured: (ago) => `Updated ${ago}`,
   },
+  network: {
+    untrusted: 'This network is not trusted, so other machines cannot connect.',
+    unidentified: 'Current network cannot be identified, so other machines cannot connect.',
+    nameLabel: 'Network name',
+    namePlaceholder: 'Network name (e.g. Home)',
+    trust: 'Trust this network',
+    trustFailed: 'Could not trust this network',
+    title: 'Trusted networks',
+    stateTrusted: 'Other machines can connect',
+    stateUntrusted: 'Other machines cannot connect',
+    none: 'None yet',
+    current: 'Current',
+    remove: (name) => `Stop trusting “${name}”`,
+  },
   search: {
     open: 'Search investigations (⌘K / Ctrl+K)',
     title: 'Search investigations',
@@ -1671,6 +1702,20 @@ const ja: Messages = {
     reached: '上限に達しています',
     reset: 'リセット済み',
     measured: (ago) => `更新: ${ago}`,
+  },
+  network: {
+    untrusted: 'このネットワークは未許可のため、別のマシンからは接続できません。',
+    unidentified: '現在のネットワークを特定できないため、別のマシンからは接続できません。',
+    nameLabel: 'ネットワーク名',
+    namePlaceholder: 'ネットワーク名（例: 自宅）',
+    trust: 'このネットワークを許可',
+    trustFailed: 'ネットワークを許可できませんでした',
+    title: '許可ネットワーク',
+    stateTrusted: '別のマシンから接続できます',
+    stateUntrusted: '別のマシンからは接続できません',
+    none: 'まだありません',
+    current: '現在',
+    remove: (name) => `「${name}」の許可を解除`,
   },
   search: {
     open: '調査を検索 (⌘K / Ctrl+K)',

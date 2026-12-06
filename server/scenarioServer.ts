@@ -12,6 +12,7 @@ import {
   GITHUB_LINK_STATUS_PATH,
   MAX_GITHUB_LINKS_PER_REQUEST,
   HERDR_API_PATH,
+  NETWORK_API_PATH,
   USAGE_API_PATH,
   type UsageInfo,
   PRESETS_API_PATH,
@@ -52,6 +53,7 @@ import {
 import { GRAPH_API_PREFIX, createGraphApi, isGraphApiPath } from './graphApi.ts';
 import { buildHumanInstructionsReport, describeRequestError, objectSchema, str, validateInput, type GraphContext } from './graphOperations.ts';
 import { createAgentUsageReader, readUsageLimits, setUsageEnabled, usageEnabled } from './usageLimits.ts';
+import type { TrustedNetworks } from './trustedNetworks.ts';
 import { HttpError, isLocalOrigin, isLoopbackRequest, readActor, readBodyBuffer, readHeader, readJsonObject, readQuery, sendJson } from './http.ts';
 import { isSearchMode, SEARCH_MAX_LIMIT, SEARCH_MODES } from '../src/graph/search.ts';
 import { CLAUDE_TOOL_USE_PATH, createClaudeToolUseHandler, createClaudeToolUses } from './clientResume.ts';
@@ -146,6 +148,12 @@ export interface ScenarioServerOptions {
    * default, so tests never run `claude`; then extraction requests get 404.
    */
   extractPresets?: (registry: WorkspaceRegistry) => PresetExtractor;
+  /**
+   * The networks other machines may connect on, for a server listening beyond loopback. Elsewhere
+   * the server answers them 403 NETWORK_NOT_TRUSTED, its UI included. Absent: no check, and
+   * `/api/network` answers 404.
+   */
+  trustedNetworks?: TrustedNetworks;
   /** Host names the server checks requests against, shown in the UI. Absent: not checked. */
   allowedHosts?: string[];
   /** The code the server runs, such as `git describe` output, shown in the UI. Absent: not shown. */
@@ -772,6 +780,33 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     return sendJson(res, 200, info);
   };
 
+  /** Only this machine may trust a network: a machine on an untrusted one cannot reach the server at all. */
+  const handleNetwork = async (req: IncomingMessage, res: ServerResponse, networks: TrustedNetworks): Promise<void> => {
+    const method = req.method ?? 'GET';
+    if (method !== 'GET' && method !== 'POST' && method !== 'DELETE') return methodNotAllowed(res, req, ['GET', 'POST', 'DELETE']);
+    const canEdit = isLoopbackRequest(req);
+    try {
+      if (method !== 'GET' && !canEdit) return sendApiError(res, 403, 'FORBIDDEN', 'Trusted networks can only be changed on the machine the server runs on');
+      if (method === 'POST') {
+        const body = await readJsonBody(req);
+        const name = typeof body.name === 'string' ? body.name.trim() : '';
+        if (!name || name.length > 100) return sendApiError(res, 400, 'INVALID_INPUT', 'body.name must be 1 to 100 characters');
+        await networks.refresh();
+        if (!networks.info(canEdit).identified) return sendApiError(res, 409, 'NETWORK_UNIDENTIFIED', 'The current network cannot be told apart');
+        networks.add(name);
+      }
+      if (method === 'DELETE') {
+        const id = readQuery(req, 'id');
+        if (!id) return sendApiError(res, 400, 'INVALID_INPUT', 'id is required');
+        networks.remove(id);
+      }
+      return sendJson(res, 200, networks.info(canEdit));
+    } catch (error) {
+      if (error instanceof HttpError) return sendApiError(res, error.status, 'INVALID_REQUEST', error.message);
+      throw error;
+    }
+  };
+
   const handleUsage = async (req: IncomingMessage, res: ServerResponse, dir: string): Promise<void> => {
     const method = req.method ?? 'GET';
     if (method !== 'GET' && method !== 'PUT') return methodNotAllowed(res, req, ['GET', 'PUT']);
@@ -1030,6 +1065,10 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     if (pathname === SEARCH_API_PATH) return handleSearch;
     if (pathname === CLAUDE_TOOL_USE_PATH) return handleClaudeToolUse;
     if (pathname === HERDR_API_PATH) return handleHerdr;
+    if (pathname === NETWORK_API_PATH && options.trustedNetworks) {
+      const networks = options.trustedNetworks;
+      return (req, res) => handleNetwork(req, res, networks);
+    }
     if (pathname === USAGE_API_PATH && options.usageDir) {
       const dir = options.usageDir;
       return (req, res) => handleUsage(req, res, dir);
@@ -1061,6 +1100,11 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   };
 
   const middleware: ScenarioServer['middleware'] = (req, res, next) => {
+    // Before routing, so the UI's files are refused too.
+    if (options.trustedNetworks && !isLoopbackRequest(req) && !options.trustedNetworks.trusted()) {
+      sendApiError(res, 403, 'NETWORK_NOT_TRUSTED', 'This server accepts other machines only on networks its user trusts');
+      return;
+    }
     const pathname = new URL(req.url ?? '/', 'http://localhost').pathname;
     const handler = route(pathname);
     if (!handler) {
@@ -1108,6 +1152,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
       extractor?.stop();
       stopWorkspaceFeed();
       herdr?.stop();
+      options.trustedNetworks?.stop();
       for (const client of workspaceClients) client.end();
       workspaceClients.clear();
       await registry.dispose();

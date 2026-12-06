@@ -15,13 +15,16 @@ import { createJevSuggestModel, createSuggestModel } from './modelRouter.ts';
 import { allowedHostNames, isAllowedHost, isLocalHostname } from './http.ts';
 import { createPresetExtractor } from './presetExtractor.ts';
 import { createScenarioServer } from './scenarioServer.ts';
+import { createTrustedNetworks } from './trustedNetworks.ts';
 
 /**
  * The Verigraph server: the workspace runtime plus the built UI in `dist/`.
  *
  * Environment variables:
  *   VERIGRAPH_DATA_DIR  where state.json, assets/ and server.json live (default ~/.verigraph)
- *   VERIGRAPH_HOST      address to listen on (default 127.0.0.1)
+ *   VERIGRAPH_HOST      address to listen on (default 127.0.0.1); on any other than loopback, other
+ *                       machines may connect only on the networks trusted in the UI, which
+ *                       trusted-networks.json in the data dir keeps
  *   VERIGRAPH_PORT      port to listen on (default: the previous run's port, else one the OS picks)
  *   VERIGRAPH_ALLOWED_HOSTS
  *                       comma-separated names the server answers to besides IP addresses, localhost,
@@ -150,6 +153,7 @@ const runtime = createScenarioServer({
   claudeProjectsDir: process.env.VERIGRAPH_CLAUDE_PROJECTS_DIR?.trim() || path.join(homedir(), '.claude', 'projects'),
   // Without claude installed extraction stops after its first try.
   extractPresets: (registry) => createPresetExtractor({ registry, log, intervalHours: presetExtractHours() }),
+  ...(loopbackOnly ? {} : { trustedNetworks: createTrustedNetworks({ file: path.join(dataDir, 'trusted-networks.json'), log }) }),
   allowedHosts,
   version: gitVersion(),
   // The lookup runs with this machine's GitHub token, so only a server that only this machine can reach offers it. Without a token or gh, links simply show no state.
