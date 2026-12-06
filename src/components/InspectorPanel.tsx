@@ -1074,7 +1074,8 @@ function AwaitingHumanList({
                       ? answerGist(node.awaitingHuman.response, t)
                       : node.awaitingAgent!.ask
                 }
-                variant="compact"
+                // A question answered right here is read in full, lists and all; other rows keep a one-line gist.
+                variant={!answered && onRespond ? 'block' : 'compact'}
                 className="awaiting-ask"
               />
               {!answered && onRespond && (

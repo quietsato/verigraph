@@ -72,6 +72,16 @@
   grid-column: 1 / -1;
 }
 
+/* The whole question renders as Markdown there, so its paragraphs and lists keep a little air between them. */
+.needs-review-row.has-form .awaiting-ask > * + * {
+  margin-top: 6px;
+}
+
+/* Filled bullets, so a list in the question never reads as the radio choices right below it. */
+.needs-review-row.has-form .awaiting-ask ul {
+  list-style-type: disc;
+}
+
 .needs-review-row.has-form .awaiting-form {
   grid-column: 1 / -1;
   margin-top: 6px;
