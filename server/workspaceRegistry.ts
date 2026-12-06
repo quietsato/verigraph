@@ -22,6 +22,7 @@ import {
   isHumanActor,
   slugifyId,
   type ActorMeta,
+  type Assignee,
   type HerdrAgent,
   type InvestigationMeta,
   type InvestigationStatus,
@@ -131,6 +132,8 @@ export interface OpenInvestigationInput {
 export interface UpdateInvestigationInput {
   title?: string;
   status?: InvestigationStatus;
+  /** Conversation id of a herdr agent to put in charge, or null to clear the assignee. */
+  assignee?: string | null;
 }
 
 export type WorkspaceListener = (snapshot: WorkspaceSnapshot) => void;
@@ -256,8 +259,18 @@ export class WorkspaceRegistry {
       investigations: this.#summaries(project.id),
     }));
     const fallback = this.#resolveDefault();
+    const assigned = new Set<string>();
+    for (const projectEntries of this.#investigations.values()) {
+      for (const { runtime } of projectEntries.values()) {
+        if (runtime.meta.assignee) assigned.add(runtime.meta.assignee.conversationId);
+      }
+    }
+    const linkableAgents = [...this.#herdrAgents]
+      .filter(([conversationId]) => !assigned.has(conversationId))
+      .map(([conversationId, agent]) => ({ ...agent, conversationId }));
     return {
       projects,
+      ...(this.#herdrAgents.size > 0 ? { linkableAgents } : {}),
       defaultTarget: fallback
         ? { projectId: fallback.meta.projectId, investigationId: fallback.meta.id }
         : { projectId: DEFAULT_PROJECT_ID, investigationId: DEFAULT_INVESTIGATION_ID },
@@ -422,8 +435,11 @@ export class WorkspaceRegistry {
 
   updateInvestigation(projectId: string, investigationId: string, input: UpdateInvestigationInput): InvestigationMeta {
     const entry = this.#requireEntry(projectId, investigationId);
-    if (input.title === undefined && input.status === undefined) {
-      throw new WorkspaceError('INVALID_INPUT', 'Nothing to update: pass title and/or status');
+    if (input.title === undefined && input.status === undefined && input.assignee === undefined) {
+      throw new WorkspaceError('INVALID_INPUT', 'Nothing to update: pass title, status and/or assignee');
+    }
+    if (typeof input.assignee === 'string' && !this.#herdrAgents.has(input.assignee)) {
+      throw new WorkspaceError('INVALID_INPUT', `No herdr agent has conversation id ${input.assignee}`);
     }
     if (input.status !== undefined && !INVESTIGATION_STATUSES.includes(input.status)) {
       throw new WorkspaceError(
@@ -435,11 +451,20 @@ export class WorkspaceRegistry {
     const runtime = entry.runtime;
     // Any status change, archiving again included, counts as having seen the writes made while archived.
     const { updatedWhileArchivedAt: _seen, ...rest } = runtime.meta;
+    const { assignee: _old, ...base } = input.status !== undefined ? rest : runtime.meta;
+    const assignee: Assignee | undefined =
+      input.assignee === undefined
+        ? runtime.meta.assignee
+        : input.assignee === null
+          ? undefined
+          : { conversationId: input.assignee, linkedBy: 'human' };
     runtime.meta = {
-      ...(input.status !== undefined ? rest : runtime.meta),
+      ...base,
       ...(title !== undefined ? { title } : {}),
       ...(input.status !== undefined ? { status: input.status } : {}),
-      updatedAt: this.#now(),
+      ...(assignee ? { assignee } : {}),
+      // Who is in charge is not progress: changing only that leaves the stall clock alone.
+      updatedAt: title !== undefined || input.status !== undefined ? this.#now() : runtime.meta.updatedAt,
     };
     this.#changed();
     return runtime.meta;
@@ -613,16 +638,17 @@ export class WorkspaceRegistry {
     for (const memo of Object.values(graph.memos ?? {})) {
       if (!memo.resolution) turns.push({ at: memo.createdAt });
     }
-    // Known sessions, most recent first; pruned ones are gone, which is fine for a fallback.
+    // Known sessions, most recent first; pruned ones are gone, which only loses seenAt.
     const sessions = [...runtime.sessions.values()].sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt));
     // Sessions live in memory only; after a restart, the graph still names who wrote last.
     const writers = nodes
       .filter((node) => node.updatedBy?.resume)
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
       .map((node) => node.updatedBy!.resume!.sessionId);
-    const latest = [...sessions.flatMap((s) => (s.resume ? [s.resume.sessionId] : [])), ...writers].find((id) =>
-      this.#herdrAgents.has(id),
-    );
+    // Turns nobody asked for go to the assignee, which outlives both. Without one, the agent seen or writing last.
+    const assignee = runtime.meta.assignee?.conversationId;
+    const candidates = assignee ? [assignee] : [...sessions.flatMap((s) => (s.resume ? [s.resume.sessionId] : [])), ...writers];
+    const latest = candidates.find((id) => this.#herdrAgents.has(id));
     const byConversation = new Map<string, AgentTurn>();
     for (const turn of turns) {
       const conversationId = turn.conversationId && this.#herdrAgents.has(turn.conversationId) ? turn.conversationId : latest;
@@ -897,11 +923,16 @@ export class WorkspaceRegistry {
     const unsubscribe = store.subscribe((event) => {
       this.#eventLog.append(runtime.meta.projectId, runtime.meta.id, event);
       // Downstream stale marks are side effects of the write that caused them.
-      if (event.actor) this.#touchSession(runtime, event.actor, isStaleMarkEvent(event) ? 0 : 1);
+      const writes = isStaleMarkEvent(event) ? 0 : 1;
+      if (event.actor) this.#touchSession(runtime, event.actor, writes);
+      // The latest agent to write takes charge, unless a human picked one.
+      const conversationId = event.actor && writes > 0 ? runtime.sessions.get(event.actor.sessionId.trim())?.resume?.sessionId : undefined;
+      const takeOver = conversationId && runtime.meta.assignee?.linkedBy !== 'human';
       // Every write from MCP, CLI, HTTP or the UI ends up here; an archived investigation stays archived but is flagged.
       const now = this.#now();
       runtime.meta = {
         ...runtime.meta,
+        ...(takeOver ? { assignee: { conversationId, linkedBy: 'auto' } } : {}),
         ...(runtime.meta.status === 'archived' ? { updatedWhileArchivedAt: now } : {}),
         updatedAt: now,
       };
@@ -1001,9 +1032,8 @@ export class WorkspaceRegistry {
         if (!agentTurnSince || memo.createdAt > agentTurnSince) agentTurnSince = memo.createdAt;
       }
       const activeSessions = this.getActiveSessions(runtime);
-      const agents = [
-        ...new Set(activeSessions.flatMap((s) => (s.resume ? [this.#herdrAgents.get(s.resume.sessionId)] : []))),
-      ].filter((agent) => agent !== undefined);
+      const assigned = runtime.meta.assignee && this.#herdrAgents.get(runtime.meta.assignee.conversationId);
+      const agents = assigned ? [assigned] : [];
       const turnAgents = this.#herdrAgents.size > 0 ? this.agentTurns(runtime.meta.projectId, runtime.meta.id).map((t) => t.agent) : [];
       return {
         ...runtime.meta,

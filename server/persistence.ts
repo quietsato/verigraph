@@ -100,6 +100,7 @@ const PersistedInvestigationSchema = z.object({
     createdAt: z.string(),
     updatedAt: z.string(),
     updatedWhileArchivedAt: z.string().optional(),
+    assignee: z.object({ conversationId: z.string(), linkedBy: z.enum(['auto', 'human']) }).optional(),
   }),
   graph: z.object({
     nodes: z.record(z.string(), z.unknown()),

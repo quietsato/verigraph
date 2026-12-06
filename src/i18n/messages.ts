@@ -233,6 +233,12 @@ export interface Messages {
     askMemo: (question: string) => string;
     /** Toast after a question: it is saved as a memo either way; how many agents were told. */
     asked: (sent: number, skipped: readonly string[]) => string;
+    /** Row menu heading over the herdr agents no investigation has yet. */
+    linkAgent: string;
+    /** The same heading when the investigation already has an agent, which a pick replaces. */
+    switchAgent: string;
+    noLinkableAgents: string;
+    unlinkAgent: string;
   };
   stream: {
     toolbar: string;
@@ -832,6 +838,10 @@ const en: Messages = {
         sent > 0 ? `Saved as a memo and notified ${sent} agent${sent > 1 ? 's' : ''}` : 'Saved as a memo; no agents notified',
         ...skipped,
       ].join(' · '),
+    linkAgent: 'Link herdr agent',
+    switchAgent: 'Switch herdr agent',
+    noLinkableAgents: 'No unlinked agents',
+    unlinkAgent: 'Unlink agent',
   },
   stream: {
     toolbar: 'Stream and playback',
@@ -1428,6 +1438,10 @@ const ja: Messages = {
     askMemo: (question) => `ユーザーからの質問です。回答はこのメモを反映済みにするときの note に書いてください: ${question}`,
     asked: (sent, skipped) =>
       [sent > 0 ? `質問をメモに残し、${sent} つのエージェントに知らせました` : '質問をメモに残しました。どのエージェントにも知らせられませんでした', ...skipped].join(' · '),
+    linkAgent: 'herdr エージェントを紐づける',
+    switchAgent: '別の herdr エージェントに変更',
+    noLinkableAgents: '未紐づけのエージェントがありません',
+    unlinkAgent: 'エージェントの紐づけを外す',
   },
   stream: {
     toolbar: 'ストリームと再生操作',

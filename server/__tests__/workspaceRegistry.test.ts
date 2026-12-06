@@ -260,6 +260,52 @@ describe('WorkspaceRegistry', () => {
     expect(summary()).not.toHaveProperty('agents');
   });
 
+  it('keeps the latest writer in charge past the presence window, and lets a human pick another', () => {
+    const clock = manualClock();
+    const registry = createRegistry({ now: clock.now });
+    const { runtime } = registry.openInvestigation({ projectId: 'shop', investigationId: 'inc-9001', title: 'Cart errors' });
+    const parent = { ...APP, resume: { client: 'claude-code' as const, sessionId: 'cc-parent', cwd: '/repo' } };
+    const child = { ...DB, resume: { client: 'claude-code' as const, sessionId: 'cc-child', cwd: '/wt' } };
+    const childAgent: HerdrAgent = { paneId: 'w2:p1', status: 'idle', name: 'inc-9001' };
+    const spare: HerdrAgent = { paneId: 'w3:p1', status: 'done' };
+    registry.setHerdrAgents(
+      new Map([
+        ['cc-parent', { paneId: 'w1:p1', status: 'done' }],
+        ['cc-child', childAgent],
+        ['cc-spare', spare],
+      ]),
+    );
+    const summary = () => registry.listInvestigations('shop')[0]!;
+
+    // The parent writes the objective, then the child takes over by writing.
+    runtime.agent.withActor(parent).addObjective({ id: 'O1', title: 'Fix the cart' });
+    expect(summary().assignee).toEqual({ conversationId: 'cc-parent', linkedBy: 'auto' });
+    runtime.agent.withActor(child).addHypothesis({ id: 'H1', title: 'Cache', links: [{ fromNodeId: 'O1', relation: 'suggests' }] });
+    expect(summary().agents).toEqual([childAgent]);
+
+    // Long after the child went quiet, it is still the one in charge.
+    clock.advance(60);
+    expect(summary().activeSessions).toEqual([]);
+    expect(summary().agents).toEqual([childAgent]);
+    expect(registry.listProjects().linkableAgents?.map((a) => a.conversationId).sort()).toEqual(['cc-parent', 'cc-spare']);
+
+    // A human pick sticks, does not count as progress, and survives later writes by others.
+    const updatedAt = summary().updatedAt;
+    clock.advance(1);
+    registry.updateInvestigation('shop', 'inc-9001', { assignee: 'cc-spare' });
+    expect(summary().updatedAt).toBe(updatedAt);
+    runtime.agent.withActor(child).updateNode('H1', { summary: 'still looking' });
+    expect(summary().assignee).toEqual({ conversationId: 'cc-spare', linkedBy: 'human' });
+    expect(summary().agents).toEqual([spare]);
+    expect(() => registry.updateInvestigation('shop', 'inc-9001', { assignee: 'not-in-herdr' })).toThrow(/No herdr agent/);
+
+    // Clearing it hands the investigation to the next writer again.
+    registry.updateInvestigation('shop', 'inc-9001', { assignee: null });
+    expect(summary()).not.toHaveProperty('assignee');
+    runtime.agent.withActor(child).updateNode('H1', { summary: 'back on it' });
+    expect(summary().assignee).toEqual({ conversationId: 'cc-child', linkedBy: 'auto' });
+  });
+
   it('opens investigations by title idempotently and respects createIfMissing: false', () => {
     const registry = createRegistry();
     const first = registry.openInvestigation({ projectId: 'ops', title: 'Disk Full on db-1' });

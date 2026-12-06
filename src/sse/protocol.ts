@@ -180,6 +180,8 @@ export interface CreateInvestigationRequest {
 export interface UpdateInvestigationRequest {
   title?: string;
   status?: InvestigationStatus;
+  /** Conversation id of a herdr agent to put in charge, or null to clear it. */
+  assignee?: string | null;
 }
 
 export interface InvestigationResponse {

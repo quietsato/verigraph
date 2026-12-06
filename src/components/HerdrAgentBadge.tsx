@@ -5,7 +5,7 @@ import { useI18n } from '../i18n/I18nContext.tsx';
 /** Most in need of attention first: an approval dialog, then agents that stopped, then busy ones. */
 const PRIORITY: readonly HerdrAgentStatus[] = ['blocked', 'done', 'idle', 'unknown', 'working'];
 
-const ICONS = {
+export const HERDR_STATUS_ICONS = {
   working: LoaderCircle,
   blocked: CircleAlert,
   idle: CirclePause,
@@ -30,7 +30,7 @@ export function HerdrAgentBadge({ investigation }: { investigation: Investigatio
   const agent = primaryAgent(agents);
   if (!agent) return null;
   const stalled = isStalled(investigation, agent);
-  const Icon = ICONS[agent.status];
+  const Icon = HERDR_STATUS_ICONS[agent.status];
   const label = t.herdr.badge(t.herdr.status[agent.status], agents.length);
   const lines = [
     label,

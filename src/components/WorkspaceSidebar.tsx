@@ -29,9 +29,10 @@ import {
   RefreshCw,
   RotateCcw,
   Trash2,
+  Unlink,
   X,
 } from 'lucide-react';
-import { canPoke, type HerdrAgentStatus, type InvestigationStatus, type InvestigationSummary, type PokeResult, type ProjectSummary } from '../domain/workspace.ts';
+import { canPoke, type HerdrAgentStatus, type InvestigationStatus, type InvestigationSummary, type LinkableAgent, type PokeResult, type ProjectSummary } from '../domain/workspace.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import type { Messages } from '../i18n/messages.ts';
 import { CopyIdsMenuItems, openMenuAt, showToast } from './CopyIdsMenu.tsx';
@@ -53,7 +54,7 @@ import {
   sortProjects,
   type WorkspaceSortOrder,
 } from '../layout/workspaceSort.ts';
-import { HerdrAgentBadge } from './HerdrAgentBadge.tsx';
+import { HERDR_STATUS_ICONS, HerdrAgentBadge } from './HerdrAgentBadge.tsx';
 import { waitingOn } from '../domain/waiting.ts';
 import { IconButton } from './IconButton.tsx';
 import { WaitPill, useMinuteClock } from './WaitPill.tsx';
@@ -233,6 +234,8 @@ export function WorkspaceSidebar({
     },
     onStatus: (status) => void actions.updateInvestigation(p.id, inv.id, { status }),
     onRename: (title) => actions.updateInvestigation(p.id, inv.id, { title }),
+    linkableAgents: snapshot?.linkableAgents,
+    onAssign: (assignee) => void actions.updateInvestigation(p.id, inv.id, { assignee }),
     onDelete: () => {
       if (window.confirm(t.workspace.confirmDeleteInvestigation(content(inv.title)))) {
         void actions.deleteInvestigation(p.id, inv.id);
@@ -389,6 +392,7 @@ export function WorkspaceSidebar({
                   deletable={projects.length > 1}
                   adding={addingTo === p.id}
                   actions={actions}
+                  linkableAgents={snapshot.linkableAgents}
                   pinnedKeys={pinnedKeys}
                   onTogglePinned={togglePinned}
                   onToggle={() => toggleProject(p.id)}
@@ -430,6 +434,7 @@ interface ProjectNodeProps {
   deletable: boolean;
   adding: boolean;
   actions: WorkspacesResult['actions'];
+  linkableAgents: readonly LinkableAgent[] | undefined;
   pinnedKeys: readonly string[];
   onTogglePinned: (key: string) => void;
   onToggle: () => void;
@@ -637,6 +642,7 @@ function ProjectNode({
   deletable,
   adding,
   actions,
+  linkableAgents,
   pinnedKeys,
   onTogglePinned,
   onToggle,
@@ -666,6 +672,8 @@ function ProjectNode({
       }}
       onStatus={(status) => void actions.updateInvestigation(project.id, inv.id, { status })}
       onRename={(title) => actions.updateInvestigation(project.id, inv.id, { title })}
+      linkableAgents={linkableAgents}
+      onAssign={(assignee) => void actions.updateInvestigation(project.id, inv.id, { assignee })}
       onDelete={() => {
         if (window.confirm(t.workspace.confirmDeleteInvestigation(content(inv.title)))) {
           void actions.deleteInvestigation(project.id, inv.id);
@@ -791,6 +799,9 @@ interface InvestigationHandlers {
   onSelect: () => void;
   onStatus: (status: InvestigationStatus) => void;
   onRename: (title: string) => Promise<void>;
+  /** herdr agents no investigation has; absent without herdr, which hides the link items. */
+  linkableAgents: readonly LinkableAgent[] | undefined;
+  onAssign: (conversationId: string | null) => void;
   onDelete: () => void;
 }
 
@@ -806,6 +817,8 @@ function InboxRow({
   onSelect,
   onStatus,
   onRename,
+  linkableAgents,
+  onAssign,
   onDelete,
 }: InvestigationHandlers & {
   investigation: InvestigationSummary;
@@ -885,6 +898,8 @@ function InboxRow({
         onStartRename={() => setRenaming(true)}
         onStartAsk={() => setAsking(true)}
         onStatus={onStatus}
+        linkableAgents={linkableAgents}
+        onAssign={onAssign}
         onDelete={onDelete}
       />
     </li>
@@ -901,6 +916,8 @@ function InvestigationNode({
   onSelect,
   onStatus,
   onRename,
+  linkableAgents,
+  onAssign,
   onDelete,
 }: InvestigationHandlers & {
   investigation: InvestigationSummary;
@@ -1049,6 +1066,8 @@ function InvestigationNode({
         onStartRename={() => setRenaming(true)}
         onStartAsk={() => setAsking(true)}
         onStatus={onStatus}
+        linkableAgents={linkableAgents}
+        onAssign={onAssign}
         onDelete={onDelete}
       />
     </li>
@@ -1089,6 +1108,8 @@ function InvestigationMenu({
   onStartRename,
   onStartAsk,
   onStatus,
+  linkableAgents,
+  onAssign,
   onDelete,
 }: {
   menuRef: RefObject<HTMLDivElement | null>;
@@ -1100,6 +1121,8 @@ function InvestigationMenu({
   onStartRename: () => void;
   onStartAsk: () => void;
   onStatus: (status: InvestigationStatus) => void;
+  linkableAgents: readonly LinkableAgent[] | undefined;
+  onAssign: (conversationId: string | null) => void;
   onDelete: () => void;
 }) {
   const { t } = useI18n();
@@ -1148,6 +1171,46 @@ function InvestigationMenu({
           {resolved ? <RotateCcw className="icon-xs" aria-hidden /> : <CircleCheck className="icon-xs" aria-hidden />}
           {toggleLabel}
         </button>
+      )}
+      {linkableAgents && !archived && (
+        <>
+          <hr className="ws-inv-menu-sep" />
+          <div className="ws-menu-label" role="presentation">
+            {investigation.assignee ? t.herdr.switchAgent : t.herdr.linkAgent}
+          </div>
+          {linkableAgents.length === 0 && (
+            <div className="ws-menu-label" role="presentation">
+              {t.herdr.noLinkableAgents}
+            </div>
+          )}
+          {linkableAgents.map((agent) => {
+            const Icon = HERDR_STATUS_ICONS[agent.status];
+            const name = agent.name ?? t.herdr.unnamed;
+            return (
+              <button
+                key={agent.conversationId}
+                type="button"
+                role="menuitem"
+                className="ws-inv-menu-item has-value"
+                title={t.herdr.status[agent.status]}
+                onClick={runAndClose(() => onAssign(agent.conversationId))}
+              >
+                <Icon className="icon-xs" aria-hidden />
+                <span className="ws-inv-menu-text">
+                  {name}
+                  {agent.title && <span className="ws-inv-menu-value is-prose">{agent.title}</span>}
+                </span>
+                <span className="visually-hidden">{t.herdr.status[agent.status]}</span>
+              </button>
+            );
+          })}
+          {investigation.assignee && (
+            <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(() => onAssign(null))}>
+              <Unlink className="icon-xs" aria-hidden />
+              {t.herdr.unlinkAgent}
+            </button>
+          )}
+        </>
       )}
       <hr className="ws-inv-menu-sep" />
       <CopyIdsMenuItems

@@ -364,6 +364,9 @@ body.is-resizing-panel .ws-sidebar {
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
   box-shadow: var(--shadow-pop);
+  /* The herdr agents to link can make the menu taller than the window. */
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
 }
 
 .ws-inv-menu-item {
@@ -423,6 +426,10 @@ body.is-resizing-panel .ws-sidebar {
   color: var(--text-3);
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+.ws-inv-menu-value.is-prose {
+  font-family: inherit;
 }
 
 .toast-region {
