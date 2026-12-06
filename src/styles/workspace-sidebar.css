@@ -1044,3 +1044,47 @@ body.is-resizing-panel .ws-sidebar {
   background: color-mix(in srgb, var(--sig-sky) 12%, transparent);
   border-radius: var(--radius-pill);
 }
+
+.ws-tree-inv.is-selected,
+.ws-tree-inv.is-selected:hover {
+  background: color-mix(in srgb, var(--sig-violet) 22%, transparent);
+}
+
+.ws-selection-bar {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border-top: 1px solid var(--line-strong);
+  background: var(--bg-raised);
+}
+
+.ws-selection-head,
+.ws-selection-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ws-selection-count {
+  font-size: 0.8125rem;
+}
+
+.ws-selection-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius);
+  background: var(--bg-panel);
+  color: var(--text-0);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.ws-selection-action:hover {
+  background: var(--bg-hover);
+}

@@ -149,6 +149,13 @@ export interface Messages {
     changeStatus: (next: string) => string;
     archive: string;
     unarchive: string;
+    bulkActions: string;
+    selectedCount: (n: number) => string;
+    bulkResolve: string;
+    bulkReopen: string;
+    bulkResolveShort: string;
+    bulkReopenShort: string;
+    bulkClear: string;
     archivedInvestigations: (count: number) => string;
     archivedProjects: (count: number) => string;
     updatedWhileArchived: (relative: string) => string;
@@ -1023,6 +1030,13 @@ const en: Messages = {
     changeStatus: (next) => `Mark as ${next}`,
     archive: 'Archive',
     unarchive: 'Unarchive',
+    bulkActions: 'Actions for selected investigations',
+    selectedCount: (n) => `${n} selected`,
+    bulkResolve: 'Mark selected as resolved',
+    bulkReopen: 'Mark selected as active',
+    bulkResolveShort: 'Resolve',
+    bulkReopenShort: 'Reopen',
+    bulkClear: 'Clear selection',
     archivedInvestigations: (count) => `Archived (${count})`,
     archivedProjects: (count) => `Archived projects (${count})`,
     updatedWhileArchived: (relative) => `Updated while archived ${relative}`,
@@ -1853,6 +1867,13 @@ const ja: Messages = {
     changeStatus: (next) => `${next}にする`,
     archive: 'アーカイブ',
     unarchive: 'アーカイブを解除',
+    bulkActions: '選択した調査の操作',
+    selectedCount: (n) => `${n} 件を選択中`,
+    bulkResolve: '選択した調査を解決にする',
+    bulkReopen: '選択した調査を進行中に戻す',
+    bulkResolveShort: '解決',
+    bulkReopenShort: '再開',
+    bulkClear: '選択を解除',
     archivedInvestigations: (count) => `アーカイブ済み (${count})`,
     archivedProjects: (count) => `アーカイブ済みのプロジェクト (${count})`,
     updatedWhileArchived: (relative) => `アーカイブ後に更新 ${relative}`,
