@@ -459,12 +459,11 @@ body.is-resizing-panel .ws-sidebar {
 
 /* Dark ink on the dark theme's light rose (7.0:1), white on the light theme's deeper rose (6.3:1). */
 .toast.is-error {
-  color: var(--sig-human-ink);
+  color: var(--sig-rose-ink);
   background: var(--sig-rose);
 }
 
 [data-theme='light'] .toast.is-error {
-  color: #fff;
   background: var(--sig-rose-text);
 }
 
@@ -721,6 +720,15 @@ body.is-resizing-panel .ws-sidebar {
   min-width: 0;
 }
 
+.ws-inv-agent-model {
+  flex-shrink: 0;
+  /* An id modelLabel does not shorten is cut rather than pushing the agent's name out. */
+  max-width: 12em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .ws-tree-inv-title {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -870,6 +878,12 @@ body.is-resizing-panel .ws-sidebar {
   box-shadow: 0 0 0 1px var(--focus-ring);
 }
 
+/* After the focus ring, so a wrong password stays marked while the field keeps the focus. */
+.ws-agent-picker-input[aria-invalid='true'] {
+  border-color: color-mix(in srgb, var(--sig-rose) 60%, transparent);
+  box-shadow: none;
+}
+
 .ws-agent-picker-list {
   margin: 0;
   padding: 0;
@@ -967,6 +981,59 @@ body.is-resizing-panel .ws-sidebar {
   padding-left: 0;
 }
 
+/* Asks before ending an agent's process: a rose strip in place of the row, like a preset's delete. */
+.ws-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  background: color-mix(in srgb, var(--sig-rose) 9%, transparent);
+  box-shadow: inset 2px 0 0 var(--sig-rose);
+}
+
+.ws-confirm-text {
+  font-size: 0.78125rem;
+  color: var(--text-1);
+}
+
+.ws-confirm-actions {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.ws-confirm .btn {
+  min-height: 24px;
+  font-size: 0.75rem;
+}
+
+/* Emergency stop: rose, so it is told apart from the routine items at a glance. */
+.ws-inv-menu-item.is-danger,
+.ws-icon-btn.is-danger {
+  color: var(--sig-rose-text);
+}
+
+
+/* Only the stopped icon is red, to match the stop button; its words stay muted. */
+.stop-state-icon.is-stopped {
+  color: var(--sig-rose-text);
+}
+
+.stop-state-icon.is-terminated {
+  color: var(--text-3);
+}
+
+.overview-project .stop-state-icon {
+  margin: 0 4px 0 2px;
+  vertical-align: -2px;
+}
+
+.ws-stop-state {
+  display: inline-flex;
+  flex: none;
+}
+
 .ws-inv-agent-usage {
   font-size: 0.78125rem;
   line-height: 1.25;
@@ -1043,4 +1110,48 @@ body.is-resizing-panel .ws-sidebar {
   color: var(--sig-sky-text);
   background: color-mix(in srgb, var(--sig-sky) 12%, transparent);
   border-radius: var(--radius-pill);
+}
+
+.ws-tree-inv.is-selected,
+.ws-tree-inv.is-selected:hover {
+  background: color-mix(in srgb, var(--sig-violet) 22%, transparent);
+}
+
+.ws-selection-bar {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border-top: 1px solid var(--line-strong);
+  background: var(--bg-raised);
+}
+
+.ws-selection-head,
+.ws-selection-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ws-selection-count {
+  font-size: 0.8125rem;
+}
+
+.ws-selection-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius);
+  background: var(--bg-panel);
+  color: var(--text-0);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.ws-selection-action:hover {
+  background: var(--bg-hover);
 }

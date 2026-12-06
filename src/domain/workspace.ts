@@ -87,6 +87,24 @@ export interface InvestigationMeta {
   updatedWhileArchivedAt?: Timestamp;
   /** The agent conversation in charge, kept across restarts so a stopped agent stays on its investigation. */
   assignee?: Assignee;
+  /** Set by an emergency stop: the server types nothing into the investigation's agents until a human resumes it. */
+  stopped?: StoppedMark;
+}
+
+export interface StoppedMark {
+  at: Timestamp;
+  /** Set when the assignee's process was ended too: what it takes to start the conversation again. */
+  terminated?: TerminatedAgent;
+}
+
+/** A Claude Code ended in a herdr worktree; its checkout and conversation stay, so `claude --resume` picks it up there. */
+export interface TerminatedAgent {
+  conversationId: string;
+  target: string;
+  /** The worktree checkout the agent worked in. */
+  cwd: string;
+  /** The repository the worktree belongs to, which herdr opens it from. */
+  repoRoot: string;
 }
 
 /**
@@ -145,6 +163,8 @@ export interface AgentUsage {
   contextPercent?: number;
   /** Input, cache and output tokens of its session so far. */
   tokens?: number;
+  /** The model id of its latest answer, such as `claude-opus-5-5`. */
+  model?: string;
 }
 
 /** Idle and done agents wait for input; a working one reads the graph on its own, a blocked one is in a dialog. */
@@ -178,6 +198,14 @@ export interface PokeResult {
   sent: string[];
   skipped: { paneId: string; reason: string }[];
 }
+
+/**
+ * What cleaning up a resolved investigation did to its assignee's workspace: closed it; asked the user on the
+ * investigation because the worktree has changes; will close it once its agents wait for input; or left it
+ * because herdr refused, the user chose to keep it, an agent in it is in charge of an open investigation, or
+ * the assignee has no workspace.
+ */
+export type CleanUpOutcome = 'closed' | 'asked' | 'later' | 'refused' | 'kept' | 'in_use' | 'no_workspace';
 
 export type InvestigationSummary = InvestigationMeta & {
   nodeCount: number;

@@ -1,16 +1,18 @@
 import { useId, useRef, useState, type MouseEvent, type RefObject } from 'react';
-import { Archive, ArchiveRestore, BellRing, Bot, CircleCheck, Ellipsis, MessageCircleQuestion, Pencil, Pin, PinOff, Plus, RotateCcw } from 'lucide-react';
-import { canSend, type HerdrAgentStatus, type InvestigationStatus, type InvestigationSummary, type LinkableAgent, type PokeResult } from '../domain/workspace.ts';
+import { Archive, ArchiveRestore, BellRing, Bot, CircleCheck, Ellipsis, FolderX, MessageCircleQuestion, OctagonX, Pencil, Pin, PinOff, Play, Plus, Power, RotateCcw } from 'lucide-react';
+import { canSend, type HerdrAgentStatus, type InvestigationStatus, type CleanUpOutcome, type InvestigationSummary, type LinkableAgent, type PokeResult } from '../domain/workspace.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import type { Messages } from '../i18n/messages.ts';
 import { postJson, requestJson } from '../sse/http.ts';
-import { agentViewPasswordHeaders, workspacePaths } from '../sse/protocol.ts';
-import { agentAuthRefusal, forgetPassword, rememberPassword, storedPassword } from '../sse/agentAuth.ts';
+import { workspacePaths } from '../sse/protocol.ts';
+import { agentAuthRefusal } from '../sse/agentAuth.ts';
+import { AgentLoginForm } from './AgentLoginForm.tsx';
 import { AgentPicker } from './AgentPicker.tsx';
 import { CopyIdsMenuItems, openMenuAt, showToast } from './CopyIdsMenu.tsx';
 import { primaryAgent } from './HerdrAgentBadge.tsx';
 import { InlineForm } from './InlineForm.tsx';
 import { InlineRenameForm } from './InlineRenameForm.tsx';
+import { isImeKey } from './keys.ts';
 
 /** A menu item's click: closes the popover menu, then acts. */
 export const closeMenuThen = (menuRef: RefObject<HTMLDivElement | null>, action: () => void) => () => {
@@ -98,6 +100,7 @@ export function useInvestigationRow(investigation: InvestigationSummary, title: 
         onStartRename={() => setRenaming(true)}
         onStartAsk={agentSend.startAsk}
         onPoke={agentSend.poke}
+        agentSend={agentSend}
         onStatus={handlers.onStatus}
         linkableAgents={handlers.linkableAgents}
         onAssign={handlers.onAssign}
@@ -112,23 +115,35 @@ function showError(error: unknown) {
 
 type SendOutcome = 'sent' | 'password' | 'failed';
 
+/** What the row sends: a question (null only opens its form), a plain poke, or an emergency stop or resume. */
+type AgentRequest = { question: string | null | undefined } | { action: AgentAction };
+type AgentAction = 'stop' | 'terminate' | 'resume';
+
 /**
  * Tells the agents whose turn it is to read the graph, then toasts how many got it. A `question` is saved as
  * a memo first; null only checks that this page may send, which the question form does before it opens.
- * Another machine sends the agent view password, kept for the tab once the server accepts it; without a
- * right one the outcome is 'password'. Sending is checked before the memo, so a refused page saves none.
+ * An `action` stops, ends or resumes the agents instead.
+ * Another machine has to log in first; until it has, the outcome is 'password'. Sending is checked before
+ * the memo, so a refused page saves none.
  */
-async function sendToAgents(investigation: InvestigationSummary, t: Messages, question: string | null | undefined, password: string | undefined): Promise<SendOutcome> {
-  const path = workspacePaths.poke(investigation.projectId, investigation.id);
-  const headers = agentViewPasswordHeaders(password);
+async function sendToAgents(investigation: InvestigationSummary, t: Messages, request: AgentRequest): Promise<SendOutcome> {
   try {
-    if (question !== undefined) await requestJson(path, { cache: 'no-store', headers: { Accept: 'application/json', ...headers } });
-    rememberPassword(password);
+    if ('action' in request) {
+      const r = await postJson<Partial<PokeResult> & { restarted?: boolean }>(
+        workspacePaths.agentControl(investigation.projectId, investigation.id, request.action),
+      );
+      if (request.action === 'resume') showToast(t.herdr.resumed(r.restarted === true), 'sent');
+      else showToast(t.herdr.stopped(r.sent?.length ?? 0, (r.skipped ?? []).map((s) => s.reason)), 'sent');
+      return 'sent';
+    }
+    const { question } = request;
+    const path = workspacePaths.poke(investigation.projectId, investigation.id);
+    if (question !== undefined) await requestJson(path);
     if (question === null) return 'sent';
     if (question !== undefined) {
       await postJson(workspacePaths.graph(investigation.projectId, investigation.id, '/memos'), { text: t.herdr.askMemo(question) });
     }
-    const r = await postJson<PokeResult>(path, undefined, headers);
+    const r = await postJson<PokeResult>(path);
     const message = question !== undefined ? t.herdr.asked : t.herdr.poked;
     showToast(message(r.sent.length, r.skipped.map((s) => t.herdr.status[s.reason as HerdrAgentStatus] ?? s.reason)), r.sent.length > 0 ? 'sent' : 'unsent');
     return 'sent';
@@ -136,8 +151,6 @@ async function sendToAgents(investigation: InvestigationSummary, t: Messages, qu
     const refusal = agentAuthRefusal(error);
     switch (refusal?.kind) {
       case 'password':
-        forgetPassword();
-        if (password !== undefined) showToast(t.herdr.sendWrongPassword, 'error');
         return 'password';
       case 'locked':
         showToast(t.agentScreen.locked(refusal.retryAfterSec), 'error');
@@ -152,40 +165,44 @@ async function sendToAgents(investigation: InvestigationSummary, t: Messages, qu
   }
 }
 
-/** The row's question form, or its password form when another machine has to send the password first. */
+/** The row's question form, its confirmation before ending an agent, or the login form when another machine has to log in first. */
 function useAgentSend(investigation: InvestigationSummary) {
   const { t } = useI18n();
-  // The question being written, null while the form is closed; kept when the password form cancels back to it.
+  // The question being written, null while the form is closed; kept when the login form cancels back to it.
   const [draft, setDraft] = useState<string | null>(null);
-  // What waits for the password: a question, null to open the question form, undefined for a plain poke.
-  // Each try remounts an empty field.
-  const [awaitingPassword, setAwaitingPassword] = useState<{ question: string | null | undefined; tries: number } | null>(null);
+  const [confirmingTerminate, setConfirmingTerminate] = useState(false);
+  // What waits for the login.
+  const [awaitingPassword, setAwaitingPassword] = useState<{ request: AgentRequest } | null>(null);
 
-  const send = async (question: string | null | undefined, password = storedPassword()): Promise<boolean> => {
-    const outcome = await sendToAgents(investigation, t, question, password);
+  const send = async (request: AgentRequest): Promise<boolean> => {
+    const outcome = await sendToAgents(investigation, t, request);
     if (outcome === 'password') {
       setDraft(null);
-      setAwaitingPassword((prev) => ({ question, tries: (prev?.tries ?? 0) + 1 }));
+      setConfirmingTerminate(false);
+      setAwaitingPassword({ request });
     } else if (outcome === 'sent') {
       setAwaitingPassword(null);
-      setDraft(question === null ? '' : null);
+      setConfirmingTerminate(false);
+      setDraft('question' in request && request.question === null ? '' : null);
     }
     return outcome === 'sent';
   };
 
   const form = awaitingPassword ? (
-    <InlineForm
-      key={`password-${awaitingPassword.tries}`}
-      type="password"
-      label={t.herdr.sendPassword}
-      placeholder={t.agentScreen.passwordLabel}
-      submitLabel={t.herdr.sendPasswordSubmit}
-      invalid={awaitingPassword.tries > 1}
+    <AgentLoginForm
       onCancel={() => {
         setAwaitingPassword(null);
-        if (typeof awaitingPassword.question === 'string') setDraft(awaitingPassword.question);
+        const { request } = awaitingPassword;
+        if ('question' in request && typeof request.question === 'string') setDraft(request.question);
       }}
-      onSubmit={(password) => send(awaitingPassword.question, password)}
+      onLoggedIn={() => void send(awaitingPassword.request)}
+    />
+  ) : confirmingTerminate ? (
+    <ConfirmBar
+      message={t.herdr.terminateConfirm}
+      submitLabel={t.herdr.terminateSubmit}
+      onCancel={() => setConfirmingTerminate(false)}
+      onConfirm={() => send({ action: 'terminate' })}
     />
   ) : draft !== null ? (
     <InlineForm
@@ -196,29 +213,108 @@ function useAgentSend(investigation: InvestigationSummary) {
       maxLength={2000}
       initialValue={draft}
       onCancel={() => setDraft(null)}
-      onSubmit={(question) => send(question)}
+      onSubmit={(question) => send({ question })}
     />
   ) : null;
 
-  return { form, startAsk: () => void send(null), poke: () => void send(undefined) };
+  return {
+    form,
+    startAsk: () => void send({ question: null }),
+    poke: () => void send({ question: undefined }),
+    stop: () => void send({ action: 'stop' }),
+    startTerminate: () => setConfirmingTerminate(true),
+    resume: () => void send({ action: 'resume' }),
+  };
+}
+
+/** Asks before a step that cannot be undone from here; Escape cancels. */
+function ConfirmBar({ message, submitLabel, onConfirm, onCancel }: { message: string; submitLabel: string; onConfirm: () => Promise<boolean>; onCancel: () => void }) {
+  const { t } = useI18n();
+  const [pending, setPending] = useState(false);
+  return (
+    <div
+      className="ws-confirm"
+      role="alertdialog"
+      aria-label={message}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || isImeKey(e)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        onCancel();
+      }}
+    >
+      <span className="ws-confirm-text">{message}</span>
+      <span className="ws-confirm-actions">
+        <button type="button" className="btn" autoFocus disabled={pending} onClick={onCancel}>
+          {t.workspace.cancel}
+        </button>
+        <button
+          type="button"
+          className="btn presets-danger"
+          disabled={pending}
+          onClick={() => {
+            setPending(true);
+            void onConfirm().finally(() => setPending(false));
+          }}
+        >
+          {submitLabel}
+        </button>
+      </span>
+    </div>
+  );
 }
 
 /** An idle agent whose turn it is, or the assignee even with nothing new, on a herdr server the user lets Verigraph send to. */
 export function isPokeable(investigation: InvestigationSummary): boolean {
+  if (investigation.stopped) return false;
   return (investigation.turnAgents?.some(canSend) ?? false) || (investigation.agents?.some((agent) => agent.send) ?? false);
 }
 
-/** The menu's notify item as a button of its own, with its password form in its place while one is needed. */
+/** Some agent of the investigation runs on a herdr server the user lets Verigraph type into, so Esc reaches it. */
+function canStop(investigation: InvestigationSummary): boolean {
+  return (investigation.turnAgents?.some((agent) => agent.send) ?? false) || (investigation.agents?.some((agent) => agent.send) ?? false);
+}
+
+/** The menu's notify and stop items as buttons of their own, or resume while stopped, with a form in their place while one is needed. */
 export function PokeButton({ investigation, className }: { investigation: InvestigationSummary; className: string }) {
   const { t } = useI18n();
   const agentSend = useAgentSend(investigation);
   if (agentSend.form) return agentSend.form;
-  if (!isPokeable(investigation)) return null;
+  if (investigation.stopped) {
+    // Where the stop button was, at its size; the line above the title says it is stopped.
+    const label = `${t.herdr.stoppedTitle(investigation.stopped.terminated !== undefined)} ${t.herdr.resume}`;
+    return (
+      <button type="button" className={className} aria-label={label} title={label} onClick={agentSend.resume}>
+        <Play className="icon-xs" aria-hidden />
+      </button>
+    );
+  }
   return (
-    <button type="button" className={className} aria-label={t.herdr.poke} title={t.herdr.poke} onClick={agentSend.poke}>
-      <BellRing className="icon-xs" aria-hidden />
-    </button>
+    <>
+      {isPokeable(investigation) && (
+        <button type="button" className={className} aria-label={t.herdr.poke} title={t.herdr.poke} onClick={agentSend.poke}>
+          <BellRing className="icon-xs" aria-hidden />
+        </button>
+      )}
+      {canStop(investigation) && (
+        <button type="button" className={`${className} is-danger`} aria-label={t.herdr.stop} title={t.herdr.stop} onClick={agentSend.stop}>
+          <OctagonX className="icon-xs" aria-hidden />
+        </button>
+      )}
+    </>
   );
+}
+
+/** Closes the herdr workspace of a resolved investigation's assignee, then toasts what happened. */
+async function cleanUp(investigation: InvestigationSummary, t: Messages) {
+  try {
+    const { outcome } = await postJson<{ outcome: CleanUpOutcome }>(
+      workspacePaths.cleanUp(investigation.projectId, investigation.id),
+    );
+    showToast(t.herdr.cleanedUp[outcome], outcome === 'closed' ? 'closed' : outcome === 'refused' ? 'error' : 'info');
+  } catch (error) {
+    showError(error);
+  }
 }
 
 /** Right-click and ⋯ menu of an investigation, shared by the tree rows and the waiting lists above them. */
@@ -231,6 +327,7 @@ function InvestigationMenu({
   onStartRename,
   onStartAsk,
   onPoke,
+  agentSend,
   onStatus,
   linkableAgents,
   onAssign,
@@ -243,6 +340,7 @@ function InvestigationMenu({
   onStartRename: () => void;
   onStartAsk: () => void;
   onPoke: () => void;
+  agentSend: Pick<ReturnType<typeof useAgentSend>, 'stop' | 'startTerminate' | 'resume'>;
   onStatus: (status: InvestigationStatus) => void;
   linkableAgents: readonly LinkableAgent[] | undefined;
   onAssign: (conversationId: string | null) => void;
@@ -265,6 +363,19 @@ function InvestigationMenu({
   return (
     <>
       <div ref={menuRef} id={menuId} className="ws-inv-menu" role="menu" popover="auto">
+        {/* The row shows no mark, so the menu says it first: the way back, with what the stop holds back under it. */}
+        {investigation.stopped && (
+          <>
+            <button type="button" role="menuitem" className="ws-inv-menu-item has-value" onClick={runAndClose(agentSend.resume)}>
+              <Play className="icon-xs" aria-hidden />
+              <span className="ws-inv-menu-text">
+                {t.herdr.resume}
+                <span className="ws-inv-menu-value is-prose">{t.herdr.stoppedTitle(investigation.stopped.terminated !== undefined)}</span>
+              </span>
+            </button>
+            <hr className="ws-inv-menu-sep" />
+          </>
+        )}
         {!archived && (
           <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(onTogglePin)}>
             {pinned ? <PinOff className="icon-xs" aria-hidden /> : <Pin className="icon-xs" aria-hidden />}
@@ -277,7 +388,20 @@ function InvestigationMenu({
             {t.herdr.poke}
           </button>
         )}
-        {investigation.agents?.some((agent) => agent.send) && (
+        {!investigation.stopped && canStop(investigation) && (
+          <button type="button" role="menuitem" className="ws-inv-menu-item is-danger" onClick={runAndClose(agentSend.stop)}>
+            <OctagonX className="icon-xs" aria-hidden />
+            {t.herdr.stop}
+          </button>
+        )}
+        {/* Only the assignee's process is ended, so the item needs it on a server Verigraph types into. */}
+        {!investigation.stopped?.terminated && investigation.assignee && investigation.agents?.some((agent) => agent.send) && (
+          <button type="button" role="menuitem" className="ws-inv-menu-item is-danger" onClick={runAndClose(agentSend.startTerminate)}>
+            <Power className="icon-xs" aria-hidden />
+            {`${t.herdr.terminate}…`}
+          </button>
+        )}
+        {!investigation.stopped && investigation.agents?.some((agent) => agent.send) && (
           <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(onStartAsk)}>
             <MessageCircleQuestion className="icon-xs" aria-hidden />
             {t.herdr.ask}
@@ -327,6 +451,13 @@ function InvestigationMenu({
           onDone={() => menuRef.current?.hidePopover()}
         />
         <hr className="ws-inv-menu-sep" />
+        {/* Beside archiving, its other way to close the agent, and away from the everyday items. */}
+        {resolved && investigation.agents?.some((agent) => agent.send) && (
+          <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(() => void cleanUp(investigation, t))}>
+            <FolderX className="icon-xs" aria-hidden />
+            {t.herdr.cleanUp}
+          </button>
+        )}
         <button
           type="button"
           role="menuitem"

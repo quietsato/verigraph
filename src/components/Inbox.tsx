@@ -5,7 +5,7 @@ import { waitingOn } from '../domain/waiting.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { loadCollapsedInboxSections, loadPinnedInvestigations, saveCollapsedInboxSections, savePinnedInvestigations } from '../layout/panelPrefs.ts';
 import type { WorkspaceActions, WorkspacesResult } from '../sse/useWorkspaces.ts';
-import { HerdrAgentBadge, isStalled } from './HerdrAgentBadge.tsx';
+import { HerdrAgentBadge, StopStateIcon, isStalled } from './HerdrAgentBadge.tsx';
 import { isPokeable, useInvestigationRow, type InvestigationHandlers } from './InvestigationRow.tsx';
 import { AwaitingCount, WaitPill, useMinuteClock } from './WaitPill.tsx';
 
@@ -60,12 +60,15 @@ export function Inbox({
   currentProjectId,
   currentInvestigationId,
   handlersFor,
+  empty = null,
 }: {
   projects: readonly ProjectSummary[];
   pinnedKeys: readonly string[];
   currentProjectId: string | null;
   currentInvestigationId: string | null;
   handlersFor: (project: ProjectSummary, investigation: InvestigationSummary) => InvestigationHandlers;
+  /** Shown in place of the sections when none has a row. */
+  empty?: ReactNode;
 }) {
   const { t, content } = useI18n();
   const now = useMinuteClock();
@@ -83,9 +86,11 @@ export function Inbox({
   const stalled: (InboxEntry & { since: string })[] = [];
   const nextStep: (InboxEntry & { since: string })[] = [];
   const pinned = new Map<string, InboxEntry>();
+  const stoppedEntries: InboxEntry[] = [];
   for (const project of projects) {
     for (const investigation of project.investigations) {
       if (isArchived(project, investigation)) continue;
+      if (investigation.stopped) stoppedEntries.push({ project, investigation });
       if ((investigation.awaitingHumanCount ?? 0) > 0) yourTurn.push({ project, investigation });
       if (investigation.agentTurnSince) agentTurn.push({ project, investigation });
       if ((investigation.draftCount ?? 0) > 0) unsent.push({ project, investigation });
@@ -102,7 +107,7 @@ export function Inbox({
   const since = new Map([...stalled, ...nextStep].map((e) => [e.investigation, e.since]));
   // Pin order, not tree order: the user decides what comes first.
   const pinnedEntries = pinnedKeys.flatMap((key) => pinned.get(key) ?? []);
-  if (yourTurn.length + unsent.length + agentTurn.length + nextStep.length + stalled.length + pinnedEntries.length === 0) return null;
+  if (yourTurn.length + unsent.length + agentTurn.length + nextStep.length + stalled.length + stoppedEntries.length + pinnedEntries.length === 0) return empty;
 
   // The icons match the node pills: a hand for the user's turn, a reply for the agent's, an ellipsis for the next step, an hourglass for a stall.
   const section = (
@@ -186,6 +191,12 @@ export function Inbox({
           </>
         ),
       )}
+      {section('stopped', t.herdr.stoppedPill, <StopStateIcon terminated={false} />, stoppedEntries, (inv) => (
+        // The section holds terminated ones too, so each row says which.
+        <span className="ws-stop-state" aria-label={inv.stopped?.terminated ? t.herdr.terminatedPill : t.herdr.stoppedPill}>
+          <StopStateIcon terminated={inv.stopped?.terminated !== undefined} />
+        </span>
+      ))}
       {section('pinned', t.workspace.pinnedSection, <Pin className="icon-xs ws-inbox-icon" strokeWidth={2.5} aria-hidden />, pinnedEntries, () => null)}
     </div>
   );

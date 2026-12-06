@@ -1,4 +1,4 @@
-import { BellOff, BellRing, CircleAlert, Copy } from 'lucide-react';
+import { BellOff, BellRing, CircleAlert, Copy, FolderX, Info } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useI18n } from '../i18n/I18nContext.tsx';
 
@@ -29,9 +29,9 @@ export function openMenuAt(menu: HTMLElement, x: number, y: number) {
 const TOAST_EVENT = 'verigraph:toast';
 
 /** What the toast reports; it picks the icon, and an error also gets the rose background. */
-export type ToastKind = 'copy' | 'sent' | 'unsent' | 'error';
+export type ToastKind = 'copy' | 'sent' | 'unsent' | 'closed' | 'info' | 'error';
 
-const TOAST_ICONS = { copy: Copy, sent: BellRing, unsent: BellOff, error: CircleAlert } as const;
+const TOAST_ICONS = { copy: Copy, sent: BellRing, unsent: BellOff, closed: FolderX, info: Info, error: CircleAlert } as const;
 
 interface ToastDetail {
   message: string;

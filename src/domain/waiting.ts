@@ -25,6 +25,8 @@ export interface Waiting {
 export function waitingOn(inv: InvestigationSummary, now: number): Waiting | undefined {
   if (inv.status === 'archived') return undefined;
   if ((inv.awaitingHumanCount ?? 0) > 0) return { kind: 'human', since: inv.updatedAt };
+  // The user stopped it on purpose; it shows in its own section instead of as a wait.
+  if (inv.stopped) return undefined;
   if (inv.agentTurnSince) return { kind: 'agent', since: inv.agentTurnSince };
   if (inv.status !== 'active') return undefined;
   // Done reads like resolved: its going quiet is expected.

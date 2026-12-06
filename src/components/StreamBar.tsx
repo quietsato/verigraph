@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Copy, RotateCw, Server, ServerOff } from 'lucide-react';
+import { Copy, LogOut, RotateCw, Server, ServerOff } from 'lucide-react';
 import { SERVER_INFO_PATH, type ScenarioStatus, type ServerInfo } from '../sse/protocol.ts';
 import { requestJson } from '../sse/http.ts';
+import { logOut } from '../sse/agentAuth.ts';
 import type { StreamConnection } from '../sse/useGraphStream.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { IconButton } from './IconButton.tsx';
@@ -157,6 +158,26 @@ export function SourceControl({ connection, status, error, version, lastSeq }: S
             </>
           )}
           {open && <TrustedNetworkRows />}
+          {info?.agentLogin?.loggedIn && (
+            <>
+              <dt>{t.agentLogin.title}</dt>
+              <dd className="server-popover-value">
+                <button
+                  type="button"
+                  className="btn btn-quiet"
+                  onClick={() =>
+                    void logOut()
+                      .then(() => showToast(t.agentLogin.loggedOut))
+                      .catch((failure: unknown) => showToast(failure instanceof Error ? failure.message : String(failure), 'error'))
+                      .finally(() => void fetchInfo())
+                  }
+                >
+                  <LogOut className="icon-xs" aria-hidden />
+                  {t.agentLogin.logOut}
+                </button>
+              </dd>
+            </>
+          )}
           {error && (
             <>
               <dt>{t.stream.server.error}</dt>

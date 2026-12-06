@@ -32,7 +32,7 @@ import { DagCanvas, type FocusRequest } from './components/DagCanvas.tsx';
 import { FilterBar } from './components/FilterBar.tsx';
 import { GithubLinkStatusProvider } from './components/GithubLinkStatus.tsx';
 import { InspectorPanel, type SidePanelTab } from './components/InspectorPanel.tsx';
-import { ArchivedAsks } from './components/ArchivedAsks.tsx';
+import { CanvasAsks } from './components/CanvasAsks.tsx';
 import { listAwaitingHumanNodes } from './graph/inspectorSelectors.ts';
 import { isArchived } from './domain/workspace.ts';
 import { usePresets } from './sse/usePresets.ts';
@@ -45,6 +45,7 @@ import { SourceControl } from './components/StreamBar.tsx';
 import { NetworkBanner } from './components/TrustedNetworks.tsx';
 import { StreamEmptyState } from './components/StreamEmptyState.tsx';
 import { WorkspaceBreadcrumb } from './components/WorkspaceBreadcrumb.tsx';
+import { StopStateIcon } from './components/HerdrAgentBadge.tsx';
 import { WorkspaceSidebar, WORKSPACE_SIDEBAR_ID, focusCurrentInvestigation } from './components/WorkspaceSidebar.tsx';
 import { AwaitingCount } from './components/WaitPill.tsx';
 import { PokeButton } from './components/InvestigationRow.tsx';
@@ -654,7 +655,7 @@ function Workbench() {
               onFilterChange={setFilter}
               onReset={() => setFilter(createDefaultFilter())}
             />
-            <ArchivedAsks
+            <CanvasAsks
               archived={!!investigation && isArchived(workspaces.project ?? {}, investigation)}
               nodes={listAwaitingHumanNodes(displayGraph)}
               onRespond={respondHuman}
@@ -726,7 +727,19 @@ function Workbench() {
                 ? {
                     investigationTitle: content(investigation.title),
                     overviewAction: <PokeButton key={`${investigation.projectId}/${investigation.id}`} investigation={investigation} className="ws-icon-btn overview-poke" />,
-                    ...(workspaces.project ? { projectName: workspaces.project.name } : {}),
+                    // Stopped is said in words beside the project, so the title keeps its width and the header its height.
+                    ...(workspaces.project
+                      ? {
+                          projectName: investigation.stopped ? (
+                            <>
+                              {workspaces.project.name} · <StopStateIcon terminated={investigation.stopped.terminated !== undefined} />
+                              {investigation.stopped.terminated ? t.herdr.terminatedPill : t.herdr.stoppedPill}
+                            </>
+                          ) : (
+                            workspaces.project.name
+                          ),
+                        }
+                      : {}),
                   }
                 : {})}
               {...(compact

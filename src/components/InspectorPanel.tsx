@@ -201,7 +201,7 @@ interface InspectorPanelProps {
   /** Shown as the overview header when nothing is selected. */
   investigationTitle?: string;
   /** Eyebrow above `investigationTitle`. */
-  projectName?: string;
+  projectName?: ReactNode;
   /** Beside `investigationTitle`, e.g. the button that notifies the agent. */
   overviewAction?: ReactNode;
   /** Requests rebuilt from the event log, oldest first; null hides past requests. */
@@ -903,7 +903,7 @@ function TakeawayRow({
 }
 
 /** Project eyebrow and investigation title atop the overview. */
-function OverviewHeader({ title, projectName, action }: { title: string; projectName: string | undefined; action: ReactNode }) {
+function OverviewHeader({ title, projectName, action }: { title: string; projectName: ReactNode | undefined; action: ReactNode }) {
   return (
     <header className="overview-header">
       {projectName && <span className="overview-project">{projectName}</span>}

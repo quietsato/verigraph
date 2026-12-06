@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { agentName, createLaunchAgent, launchText } from '../herdrLaunch.ts';
+import { agentName, createLaunchAgent, launchText, REMOTE_CONTROL_OFF } from '../herdrLaunch.ts';
 
 const pane = (paneId: string) => JSON.stringify({ result: { root_pane: { pane_id: paneId } } });
 
@@ -18,7 +18,7 @@ describe('createLaunchAgent', () => {
     expect(run.mock.calls.map(([args]) => args)).toEqual([
       // herdr names the branch and the checkout, and branches from the repository's HEAD.
       ['--session', 'default', 'worktree', 'create', '--cwd', '/work/repo', '--label', 'inc-4127-2', '--no-focus'],
-      ['--session', 'default', 'pane', 'run', 'w2:p1', 'export VERIGRAPH_PROJECT=demo VERIGRAPH_INVESTIGATION=inc-4127'],
+      ['--session', 'default', 'pane', 'run', 'w2:p1', `export VERIGRAPH_PROJECT=demo VERIGRAPH_INVESTIGATION=inc-4127; ${REMOTE_CONTROL_OFF}`],
       ['--session', 'default', 'agent', 'start', 'inc-4127-2', '--kind', 'claude', '--pane', 'w2:p1', '--timeout', '5000', '--', '--session-id', launched.conversationId, launchText('demo', 'inc-4127')],
     ]);
   });

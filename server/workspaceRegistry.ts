@@ -39,6 +39,7 @@ import {
   slugifyId,
   type ActorMeta,
   type Assignee,
+  type StoppedMark,
   type HerdrAgent,
   type HerdrSettings,
   type InvestigationMeta,
@@ -227,6 +228,7 @@ export class WorkspaceRegistry {
   #herdrSettings: HerdrSettings = { watch: [], send: [] };
   /** Per project, the repository a new herdr agent last started from. */
   readonly #launchDirs = new Map<string, string>();
+  #modelJudge: 'haiku' | 'jev' = 'haiku';
   #presets: Preset[] = [];
   #lastPresetNumber = 0;
   #suggestions: PresetSuggestion[] = [];
@@ -258,6 +260,7 @@ export class WorkspaceRegistry {
     const saved = this.#persistence.load();
     if (saved?.herdr) this.#herdrSettings = { watch: [...saved.herdr.watch], send: [...saved.herdr.send] };
     for (const [projectId, dir] of Object.entries(saved?.launchDirs ?? {})) this.#launchDirs.set(projectId, dir);
+    if (saved?.modelJudge) this.#modelJudge = saved.modelJudge;
     if (saved?.presets) {
       this.#presets = saved.presets.items.map((p) => ({ ...p, projects: [...p.projects] }));
       this.#lastPresetNumber = saved.presets.lastNumber;
@@ -711,6 +714,16 @@ export class WorkspaceRegistry {
     return this.getHerdrSettings();
   }
 
+  getModelJudge(): 'haiku' | 'jev' {
+    return this.#modelJudge;
+  }
+
+  setModelJudge(judge: 'haiku' | 'jev'): void {
+    if (this.#modelJudge === judge) return;
+    this.#modelJudge = judge;
+    this.#changed();
+  }
+
   /** The repository a new agent of the project last started from. */
   getLaunchDir(projectId: string): string | undefined {
     return this.#launchDirs.get(projectId);
@@ -761,6 +774,14 @@ export class WorkspaceRegistry {
     runtime.meta = { ...runtime.meta, assignee: { conversationId, linkedBy: 'human' } };
     this.#changed();
     if (changed) this.#logAssignee(runtime);
+  }
+
+  /** Sets or, with undefined, clears the emergency stop of the investigation. */
+  setStopped(projectId: string, investigationId: string, stopped: StoppedMark | undefined): void {
+    const runtime = this.#requireEntry(projectId, investigationId).runtime;
+    const { stopped: _old, ...meta } = runtime.meta;
+    runtime.meta = stopped ? { ...meta, stopped } : meta;
+    this.#changed();
   }
 
   /** Marks `actor` as present on `runtime` without counting a write. */
@@ -1183,6 +1204,7 @@ export class WorkspaceRegistry {
       },
       herdr: this.getHerdrSettings(),
       ...(this.#launchDirs.size > 0 ? { launchDirs: Object.fromEntries(this.#launchDirs) } : {}),
+      ...(this.#modelJudge !== 'haiku' ? { modelJudge: this.#modelJudge } : {}),
     };
   }
 

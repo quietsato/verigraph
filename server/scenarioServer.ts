@@ -5,8 +5,8 @@ import type { ScenarioController } from '../src/agent/scenarioRunner.ts';
 import { INVESTIGATION_STATUSES, RESUME_SESSION_ID_PATTERN, type ActorMeta, type HerdrAgent, type HerdrSettings, type HerdrTarget, type WorkspaceSnapshot } from '../src/domain/workspace.ts';
 import { PRESETS_GUIDANCE } from '../src/domain/presets.ts';
 import {
-  AGENT_VIEW_PASSWORD_HEADER,
-  decodeAgentViewPassword,
+  AGENT_LOGIN_API_PATH,
+  AGENT_LOGIN_COOKIE,
   API_PATHS,
   DEFAULT_PLAYBACK_INTERVAL_MS,
   GITHUB_LINK_STATUS_PATH,
@@ -15,6 +15,8 @@ import {
   NETWORK_API_PATH,
   USAGE_API_PATH,
   type UsageInfo,
+  MODEL_JUDGE_API_PATH,
+  type ModelJudgeInfo,
   PRESETS_API_PATH,
   PRESET_SUGGESTIONS_API_PATH,
   PRESET_REVIEWS_API_PATH,
@@ -54,16 +56,17 @@ import { GRAPH_API_PREFIX, createGraphApi, isGraphApiPath } from './graphApi.ts'
 import { buildHumanInstructionsReport, describeRequestError, objectSchema, str, validateInput, type GraphContext } from './graphOperations.ts';
 import { createAgentUsageReader, readUsageLimits, setUsageEnabled, usageEnabled } from './usageLimits.ts';
 import type { TrustedNetworks } from './trustedNetworks.ts';
-import { HttpError, isLocalOrigin, isLoopbackRequest, readActor, readBodyBuffer, readHeader, readJsonObject, readQuery, sendJson } from './http.ts';
+import { HttpError, isLocalOrigin, isLoopbackRequest, readActor, readBodyBuffer, readCookie, readJsonObject, readQuery, sendJson } from './http.ts';
 import { isSearchMode, SEARCH_MAX_LIMIT, SEARCH_MODES } from '../src/graph/search.ts';
 import { CLAUDE_TOOL_USE_PATH, createClaudeToolUseHandler, createClaudeToolUses } from './clientResume.ts';
 import { MCP_PATH, createMcpHandler, sendMcpForbidden, type McpHandler } from './mcpHandler.ts';
 import type { EventLog } from './eventLog.ts';
 import { HERDR_TARGET, type AgentsListener, type HerdrWatcher } from './herdrAgents.ts';
 import { createHerdrPoker, type HerdrPokerOptions } from './herdrPoke.ts';
+import { createHerdrStopper, type HerdrStopperOptions } from './herdrStop.ts';
 import { repositoryOf, type LaunchAgent } from './herdrLaunch.ts';
 import { LAUNCH_MODELS, type SuggestModel } from './modelRouter.ts';
-import { createAgentScreen, type AgentScreenOptions } from './herdrScreen.ts';
+import { createAgentScreen, LOGIN_TTL_MS, type AgentScreenOptions, type ScreenRead } from './herdrScreen.ts';
 import { createGithubLinkStatus, type GithubLinkStatusOptions } from './githubLinks.ts';
 import type { PresetExtractor } from './presetExtractor.ts';
 import type { WorkspacePersistence } from './persistence.ts';
@@ -131,8 +134,15 @@ export interface ScenarioServerOptions {
    * the herdr servers sending is on for, from this machine only. Absent: 404.
    */
   launchAgent?: LaunchAgent;
+  /**
+   * Lets the UI stop an investigation's herdr agents in an emergency, end the
+   * assignee's process, and resume them. Absent: 404.
+   */
+  herdrStop?: Omit<HerdrStopperOptions, 'registry'>;
   /** Suggests the model for the launch form's "auto" choice from the investigation's objectives. Absent: always Sonnet. */
   suggestModel?: SuggestModel;
+  /** TypeSafe's Jev, used instead of `suggestModel` while the settings choose it. Absent without an API key. */
+  jevSuggestModel?: SuggestModel;
   /**
    * Lets the UI read the assignee's terminal through herdr, behind a password.
    * Absent: the route answers 404 AGENT_SCREEN_DISABLED.
@@ -298,9 +308,11 @@ type WorkspaceRouteName =
   | 'graph'
   | 'scenario'
   | 'poke'
+  | 'cleanUp'
   | 'launchAgent'
   | 'launchModel'
-  | 'agentScreen';
+  | 'agentScreen'
+  | 'agentStop';
 
 const ID = '([^/]+)';
 const WORKSPACE_ROUTES: Array<{ name: WorkspaceRouteName; pattern: RegExp }> = [
@@ -314,9 +326,11 @@ const WORKSPACE_ROUTES: Array<{ name: WorkspaceRouteName; pattern: RegExp }> = [
   { name: 'graph', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/graph(/.*)?$`) },
   { name: 'scenario', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/scenario/([^/]+)$`) },
   { name: 'poke', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/poke$`) },
+  { name: 'cleanUp', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/clean-up$`) },
   { name: 'launchAgent', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/launch-agent$`) },
   { name: 'launchModel', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/launch-agent/model$`) },
   { name: 'agentScreen', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/agent-screen$`) },
+  { name: 'agentStop', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/(stop|terminate|resume)$`) },
 ];
 
 const isWorkspacePath = (pathname: string): boolean =>
@@ -459,18 +473,41 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
 
   const workspaceClients = new Set<ServerResponse>();
   const poker = options.herdrPoke ? createHerdrPoker({ ...options.herdrPoke, registry, log }) : undefined;
+  const stopper = options.herdrStop ? createHerdrStopper({ ...options.herdrStop, registry }) : undefined;
   const agentScreen = options.agentScreen ? createAgentScreen(options.agentScreen) : undefined;
 
-  /** Answers 401 or 429 and returns false unless the request carries the agent view password. One limit counts wrong tries for every route. */
+  const loggedIn = (req: IncomingMessage): boolean => agentScreen!.verify(readCookie(req, AGENT_LOGIN_COOKIE));
+
+  /** Answers 401 and returns false unless this browser logged in with the agent view password. */
   const checkAgentViewPassword = (req: IncomingMessage, res: ServerResponse): boolean => {
-    const checked = agentScreen!.check(decodeAgentViewPassword(readHeader(req, AGENT_VIEW_PASSWORD_HEADER)));
-    if (checked.ok) return true;
-    if (checked.retryAfterSec !== undefined) {
-      sendApiError(res, 429, 'TOO_MANY_ATTEMPTS', 'Too many wrong passwords; try again later', { 'Retry-After': String(checked.retryAfterSec) });
-    } else {
-      sendApiError(res, 401, 'PASSWORD_REQUIRED', 'Wrong or missing agent view password');
-    }
+    if (loggedIn(req)) return true;
+    sendApiError(res, 401, 'PASSWORD_REQUIRED', 'Log in with the agent view password first');
     return false;
+  };
+
+  /**
+   * Trades the agent view password for a login cookie. Not Secure: the server is reached over plain http on the LAN.
+   * HttpOnly keeps it from scripts, SameSite=Strict from other sites' requests; isLocalOrigin already refuses those too.
+   */
+  const handleAgentLogin = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const method = req.method ?? 'GET';
+    if (method !== 'POST' && method !== 'DELETE') return methodNotAllowed(res, req, ['POST', 'DELETE']);
+    if (!agentScreen) return sendApiError(res, 404, 'AGENT_SCREEN_DISABLED', 'The server has no agent view password');
+    const cookie = (value: string, maxAgeSec: number) => `${AGENT_LOGIN_COOKIE}=${value}; Path=/api; Max-Age=${maxAgeSec}; HttpOnly; SameSite=Strict`;
+    if (method === 'DELETE') {
+      res.setHeader('Set-Cookie', cookie('', 0));
+      return sendJson(res, 200, {});
+    }
+    const body = await readJsonBody(req);
+    const checked = agentScreen.check(typeof body.password === 'string' ? body.password : undefined);
+    if (!checked.ok) {
+      if (checked.retryAfterSec !== undefined) {
+        return sendApiError(res, 429, 'TOO_MANY_ATTEMPTS', 'Too many wrong passwords; try again later', { 'Retry-After': String(checked.retryAfterSec) });
+      }
+      return sendApiError(res, 401, 'PASSWORD_REQUIRED', 'Wrong agent view password');
+    }
+    res.setHeader('Set-Cookie', cookie(agentScreen.issue(), LOGIN_TTL_MS / 1000));
+    sendJson(res, 200, {});
   };
 
   /** Another machine needs the agent view password to reach an agent: a phone on the LAN may, a stranger on it may not. */
@@ -661,6 +698,14 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
         if (method === 'GET') return sendJson(res, 200, { ok: true });
         return sendJson(res, 200, await poker.poke(projectId, investigationId));
       }
+      case 'cleanUp': {
+        if (!poker || !options.herdrPoke?.removeWorktree) return sendApiError(res, 404, 'NOT_FOUND', 'Closing workspaces through herdr is not enabled');
+        if (method !== 'POST') return methodNotAllowed(res, req, ['POST']);
+        if (!checkRemoteAgentAccess(req, res, 'close agents')) return;
+        const { meta } = registry.requireInvestigation(projectId, investigationId);
+        if (meta.status !== 'resolved') return sendApiError(res, 409, 'NOT_RESOLVED', 'Only a resolved investigation is cleaned up by hand; archiving closes its agent on its own');
+        return sendJson(res, 200, { outcome: await poker.cleanUp(projectId, investigationId) });
+      }
       case 'launchAgent': {
         const launch = options.launchAgent;
         if (!launch) return sendApiError(res, 404, 'NOT_FOUND', 'Starting agents through herdr is not enabled');
@@ -723,13 +768,32 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
           : runtime.meta.title;
         let suggestion: LaunchModelSuggestion;
         try {
-          if (!options.suggestModel) throw new Error('No judge');
-          suggestion = await options.suggestModel(request, new URL(req.url ?? '/', 'http://localhost').searchParams.get('locale') === 'en' ? 'en' : 'ja');
+          // Read on every judgment, so a change in the settings applies to the next one.
+          const judge = registry.getModelJudge() === 'jev' && options.jevSuggestModel ? options.jevSuggestModel : options.suggestModel;
+          if (!judge) throw new Error('No judge');
+          suggestion = await judge(request, new URL(req.url ?? '/', 'http://localhost').searchParams.get('locale') === 'en' ? 'en' : 'ja');
         } catch (error) {
           log(`Model suggestion failed: ${errorMessage(error)}`);
           suggestion = { model: 'sonnet', fallback: true };
         }
         return sendJson(res, 200, suggestion);
+      }
+      case 'agentStop': {
+        if (!stopper) return sendApiError(res, 404, 'NOT_FOUND', 'Stopping agents through herdr is not enabled');
+        if (method !== 'POST') return methodNotAllowed(res, req, ['POST']);
+        if (!checkRemoteAgentAccess(req, res, 'stop agents')) return;
+        registry.requireInvestigation(projectId, investigationId);
+        if (rawRest === 'stop') return sendJson(res, 200, await stopper.stop(projectId, investigationId));
+        if (rawRest === 'terminate') return sendJson(res, 200, await stopper.terminate(projectId, investigationId));
+        let restarted: boolean;
+        try {
+          ({ restarted } = await stopper.resume(projectId, investigationId));
+        } catch (error) {
+          return sendApiError(res, 502, 'HERDR_RESUME_FAILED', errorMessage(error));
+        }
+        // A restarted agent got the turn with its first prompt; one only interrupted is told once, as the poke button would.
+        const told = restarted || !poker ? { sent: [], skipped: [] } : await poker.poke(projectId, investigationId);
+        return sendJson(res, 200, { restarted, ...told });
       }
       case 'agentScreen': {
         if (!agentScreen) {
@@ -743,14 +807,19 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
         if (!assignee) return sendApiError(res, 404, 'NO_ASSIGNEE', 'The investigation has no assigned agent');
         const agent = registry.herdrAgent(assignee.conversationId);
         if (!agent) return sendApiError(res, 404, 'AGENT_NOT_RUNNING', 'The assigned agent is not running in herdr');
-        let text: string;
+        let screen: ScreenRead;
         try {
-          text = await agentScreen.read(agent.target, agent.paneId);
+          screen = await agentScreen.read(agent.target, agent.paneId);
         } catch (error) {
           log(`Reading ${agent.paneId} on ${agent.target} failed: ${errorMessage(error)}`);
           return sendApiError(res, 502, 'HERDR_READ_FAILED', errorMessage(error));
         }
-        return sendJson(res, 200, { paneId: agent.paneId, text, readAt: new Date().toISOString() });
+        return sendJson(res, 200, {
+          paneId: agent.paneId,
+          text: screen.text,
+          ...(screen.source === 'visible' ? { visibleOnly: true } : {}),
+          readAt: new Date().toISOString(),
+        });
       }
     }
   };
@@ -820,6 +889,23 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     }
     const enabled = usageEnabled(dir);
     const info: UsageInfo = { enabled, canEdit, ...(enabled ? readUsageLimits(dir) : {}) };
+    return sendJson(res, 200, info);
+  };
+
+  /** Jev sends the objectives to TypeSafe, so only this machine may turn it on. */
+  const handleModelJudge = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const method = req.method ?? 'GET';
+    if (method !== 'GET' && method !== 'PUT') return methodNotAllowed(res, req, ['GET', 'PUT']);
+    const canEdit = isLoopbackRequest(req);
+    const jevAvailable = options.jevSuggestModel !== undefined;
+    if (method === 'PUT') {
+      if (!canEdit) return sendApiError(res, 403, 'FORBIDDEN', 'The model judge can only be changed on the machine the server runs on');
+      const body = await readJsonBody(req);
+      if (body.judge !== 'haiku' && body.judge !== 'jev') return sendApiError(res, 400, 'INVALID_INPUT', "body.judge must be 'haiku' or 'jev'");
+      if (body.judge === 'jev' && !jevAvailable) return sendApiError(res, 409, 'JEV_UNAVAILABLE', 'Start the server with TYPESAFE_API_KEY to judge with Jev');
+      registry.setModelJudge(body.judge);
+    }
+    const info: ModelJudgeInfo = { judge: registry.getModelJudge(), jevAvailable, canEdit };
     return sendJson(res, 200, info);
   };
 
@@ -1030,6 +1116,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
       startedAt,
       ...(options.version ? { version: options.version } : {}),
       ...(options.allowedHosts ? { allowedHosts: options.allowedHosts } : {}),
+      ...(agentScreen ? { agentLogin: { loggedIn: loggedIn(req) } } : {}),
     };
     sendJson(res, 200, info);
   };
@@ -1063,6 +1150,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   const route = (pathname: string): ((req: IncomingMessage, res: ServerResponse) => Promise<void> | void) | null => {
     if (pathname === MCP_PATH) return mcp;
     if (pathname === SERVER_INFO_PATH) return handleServerInfo;
+    if (pathname === AGENT_LOGIN_API_PATH) return handleAgentLogin;
     if (pathname === SEARCH_API_PATH) return handleSearch;
     if (pathname === CLAUDE_TOOL_USE_PATH) return handleClaudeToolUse;
     if (pathname === HERDR_API_PATH) return handleHerdr;
@@ -1074,6 +1162,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
       const dir = options.usageDir;
       return (req, res) => handleUsage(req, res, dir);
     }
+    if (pathname === MODEL_JUDGE_API_PATH && options.suggestModel) return handleModelJudge;
     if (pathname === GITHUB_LINK_STATUS_PATH) return handleGithubLinkStatus;
     if (pathname === PRESETS_API_PATH) return (req, res) => handlePresets(req, res, undefined);
     const preset = PRESET_PATH.exec(pathname);

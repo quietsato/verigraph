@@ -1,21 +1,17 @@
-/** The agent view password, which another machine sends to read an agent's screen, start one or tell agents. */
+import { postJson, sendJson } from './http.ts';
+import { AGENT_LOGIN_API_PATH } from './protocol.ts';
 
-/** Kept for the tab's life only: closing the tab forgets it. */
-const PASSWORD_KEY = 'verigraph.agentViewPassword';
+/**
+ * Logging in with the agent view password, which another machine needs to read an agent's screen, start one
+ * or tell agents. The server keeps the login in an HttpOnly cookie for 30 days, so the page never holds the password.
+ */
+export const logIn = (password: string): Promise<unknown> => postJson(AGENT_LOGIN_API_PATH, { password });
 
-export const storedPassword = (): string | undefined => sessionStorage.getItem(PASSWORD_KEY) ?? undefined;
-
-/** Kept once the server accepted it. */
-export const rememberPassword = (password: string | undefined): void => {
-  if (password !== undefined) sessionStorage.setItem(PASSWORD_KEY, password);
-};
-
-/** Dropped once the server refused it, e.g. after it restarted with another. */
-export const forgetPassword = (): void => sessionStorage.removeItem(PASSWORD_KEY);
+export const logOut = (): Promise<unknown> => sendJson('DELETE', AGENT_LOGIN_API_PATH);
 
 export type AgentAuthRefusal = { kind: 'password' } | { kind: 'locked'; retryAfterSec: number } | { kind: 'disabled' };
 
-/** Why the server refused this page a request that needs the password, from a requestJson error; undefined for any other error. */
+/** Why the server refused this page a request that needs a login, from a requestJson error; undefined for any other error. */
 export function agentAuthRefusal(error: unknown): AgentAuthRefusal | undefined {
   const { code, retryAfterSec } = (error ?? {}) as { code?: string; retryAfterSec?: number };
   switch (code) {

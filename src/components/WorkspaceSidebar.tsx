@@ -37,13 +37,14 @@ import {
   sortProjects,
   type WorkspaceSortOrder,
 } from '../layout/workspaceSort.ts';
-import { HerdrAgentBadge, HerdrAgentCounts, isStalled, primaryAgent } from './HerdrAgentBadge.tsx';
+import { HerdrAgentBadge, HerdrAgentCounts, StopStateIcon, isStalled, primaryAgent } from './HerdrAgentBadge.tsx';
 import { waitingOn, type WaitKind } from '../domain/waiting.ts';
 import { IconButton } from './IconButton.tsx';
 import { AwaitingCount, WaitPill, useMinuteClock } from './WaitPill.tsx';
 import { InlineRenameForm } from './InlineRenameForm.tsx';
 import { PanelResizeHandle } from './PanelResizeHandle.tsx';
 import type { WorkspacesResult } from '../sse/useWorkspaces.ts';
+import { InvestigationSelectionProvider, SelectionBar, selectionKey, useInvestigationSelection, WithoutInvestigationSelection } from './InvestigationSelection.tsx';
 import { InvestigationStatusIcon } from './InvestigationStatusIcon.tsx';
 import { Inbox, useInvestigationHandlers } from './Inbox.tsx';
 import { InlineForm } from './InlineForm.tsx';
@@ -231,6 +232,7 @@ export function WorkspaceSidebar({
     />
   );
 
+  const treeRef = useRef<HTMLDivElement>(null);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
   const [creatingProject, setCreatingProject] = useState(false);
   const [addingTo, setAddingTo] = useState<string | null>(null);
@@ -299,6 +301,7 @@ export function WorkspaceSidebar({
       inert={!open}
     >
       <div className="ws-sidebar-inner">
+        <InvestigationSelectionProvider treeRef={treeRef}>
         <div className="ws-sidebar-header">
           <h2 className="ws-sidebar-title">{groupByProject ? t.workspace.projects : t.workspace.investigations}</h2>
           <IconButton
@@ -347,15 +350,17 @@ export function WorkspaceSidebar({
           </p>
         )}
 
-        <div className="ws-tree">
+        <div className="ws-tree" ref={treeRef}>
           {snapshot && (
-            <Inbox
-              projects={rawProjects}
-              pinnedKeys={pinnedKeys}
-              currentProjectId={project?.id ?? null}
-              currentInvestigationId={investigation?.id ?? null}
-              handlersFor={handlersFor}
-            />
+            <WithoutInvestigationSelection>
+              <Inbox
+                projects={rawProjects}
+                pinnedKeys={pinnedKeys}
+                currentProjectId={project?.id ?? null}
+                currentInvestigationId={investigation?.id ?? null}
+                handlersFor={handlersFor}
+              />
+            </WithoutInvestigationSelection>
           )}
           {!snapshot ? (
             <p className="ws-empty">{state === 'error' ? t.workspace.unavailable : t.workspace.loading}</p>
@@ -389,6 +394,8 @@ export function WorkspaceSidebar({
             </>
           )}
         </div>
+        <SelectionBar actions={actions} />
+        </InvestigationSelectionProvider>
       </div>
       {open && <PanelResizeHandle side="left" width={width} onResize={onResize} onReset={onResetWidth} />}
     </aside>
@@ -656,6 +663,9 @@ function InvestigationNode({
 }) {
   const { t, locale } = useI18n();
   const row = useInvestigationRow(investigation, title, handlers);
+  const selection = useInvestigationSelection();
+  const key = selectionKey(investigation.projectId, investigation.id);
+  const selected = selection?.keys.has(key) ?? false;
   const sessions = investigation.activeSessions.length;
   const awaiting = investigation.awaitingHumanCount ?? 0;
   const now = useMinuteClock();
@@ -685,25 +695,49 @@ function InvestigationNode({
   if (row.form) return <li className={`ws-tree-inv is-renaming ${current ? 'is-current' : ''}`}>{row.form}</li>;
 
   return (
-    <li className={`ws-tree-inv ${current ? 'is-current' : ''}`} onContextMenu={row.onContextMenu}>
+    <li className={`ws-tree-inv ${current ? 'is-current' : ''}${selected ? ' is-selected' : ''}`} data-inv-key={selection ? key : undefined} onContextMenu={row.onContextMenu}>
       <button
         type="button"
         className="ws-tree-inv-btn"
         aria-current={current ? 'true' : undefined}
+        aria-pressed={selection && selection.keys.size > 0 ? selected : undefined}
         title={tooltip}
-        onClick={handlers.onSelect}
+        onKeyDown={(e) => selection?.handleKey(key, e)}
+        onClick={(e) => {
+          if (selection?.handleClick(key, e)) return;
+          selection?.clear();
+          handlers.onSelect();
+        }}
         onDoubleClick={row.startRename}
       >
         <InvestigationStatusIcon status={status} />
         <span className="ws-tree-inv-body">
           {projectName && <span className="ws-inv-project">{projectName}</span>}
           <span className="ws-tree-inv-title">{title}</span>
-          {agent && (
+          {(agent || investigation.stopped) && (
             // The badge moves here from the row's end, so the title gets the full width.
+            // Stopped replaces the agent's own status, which no longer says whether anything will run.
             <span className="ws-inv-agent">
-              <HerdrAgentBadge investigation={investigation} />
-              <span aria-hidden>{t.herdr.status[agent.status]}</span>
-              {agent.name && <span className="ws-inv-agent-name">{agent.name}</span>}
+              {investigation.stopped ? (
+                <>
+                  <StopStateIcon terminated={investigation.stopped.terminated !== undefined} />
+                  <span aria-hidden>{investigation.stopped.terminated ? t.herdr.terminatedPill : t.herdr.stoppedPill}</span>
+                </>
+              ) : (
+                agent && (
+                  <>
+                    <HerdrAgentBadge investigation={investigation} />
+                    <span aria-hidden>{t.herdr.status[agent.status]}</span>
+                  </>
+                )
+              )}
+              {agent?.name && <span className="ws-inv-agent-name">{agent.name}</span>}
+              {/* The model stays whole; a long agent name gives way first. */}
+              {agent?.usage?.model && (
+                <span className="ws-inv-agent-model" title={agent.usage.model}>
+                  · {modelLabel(agent.usage.model)}
+                </span>
+              )}
             </span>
           )}
           {agent?.usage && <AgentUsageText usage={agent.usage} />}
@@ -786,13 +820,21 @@ function ProjectMenu({
   );
 }
 
-/** The agent's context and tokens, on a line under its status: "コンテキスト 41% · 計 1.23M tok". */
+/** `claude-opus-5-5` as "Opus 5.5", the way Claude Code names it; an id of another shape as it is. */
+export function modelLabel(id: string): string {
+  const m = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/.exec(id);
+  const [, family, major, minor] = m ?? [];
+  if (!family) return id;
+  return `${family.charAt(0).toUpperCase()}${family.slice(1)} ${major}${minor ? `.${minor}` : ''}`;
+}
+
+/** The agent's context and tokens, on a line under its status: "ctx 41% · 計 1.23M tok"; the tooltip spells out the context. */
 function AgentUsageText({ usage }: { usage: AgentUsage }) {
   const { t, locale } = useI18n();
   const percent = usage.contextPercent !== undefined ? Math.round(usage.contextPercent) : undefined;
   // k and M in every locale: developers read token counts that way.
   const tokens = usage.tokens !== undefined ? t.herdr.tokens(new Intl.NumberFormat('en', { notation: 'compact', maximumSignificantDigits: 3 }).format(usage.tokens)) : undefined;
-  const title = t.herdr.usageTitle(percent !== undefined ? `${percent}%` : '-', usage.tokens !== undefined ? new Intl.NumberFormat(locale).format(usage.tokens) : '-');
+  const title = t.herdr.usageTitle(percent !== undefined ? `${percent}%` : '-', usage.tokens !== undefined ? new Intl.NumberFormat(locale).format(usage.tokens) : '-', usage.model ?? '-');
   return (
     <span className="ws-inv-agent-usage" title={title}>
       {/* Only the context turns amber: the total does not run out, and the row's other amber means a wait. */}

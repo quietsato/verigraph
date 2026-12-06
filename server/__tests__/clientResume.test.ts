@@ -4,10 +4,10 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GraphNode } from '../../src/domain/types.ts';
 import { HUMAN_ACTOR, type HerdrAgent, type HerdrTarget, type WorkspaceSnapshot } from '../../src/domain/workspace.ts';
-import { AGENT_VIEW_PASSWORD_HEADER, HERDR_API_PATH, WORKSPACE_API_PATHS, WORKSPACE_SSE_EVENT } from '../../src/sse/protocol.ts';
+import { HERDR_API_PATH, MODEL_JUDGE_API_PATH, WORKSPACE_API_PATHS, WORKSPACE_SSE_EVENT } from '../../src/sse/protocol.ts';
 import type { AgentsListener } from '../herdrAgents.ts';
 import { createScenarioServer, type ScenarioServerOptions } from '../scenarioServer.ts';
-import { connectSse, listen, waitUntil } from './sseTestClient.ts';
+import { agentLogin, connectSse, listen, waitUntil } from './sseTestClient.ts';
 
 const HOOK = fileURLToPath(new URL('../../scripts/verigraph-claude-hook.mjs', import.meta.url));
 
@@ -163,6 +163,25 @@ describe('herdr agents behind active sessions', () => {
     expect(run).toHaveBeenCalledTimes(1);
   });
 
+  it('closes the workspace of a resolved investigation when the UI asks, and only from a local page', async () => {
+    const removeWorktree = vi.fn(async () => {});
+    const { baseUrl, runtime } = await setup({ herdrPoke: { run: async () => {}, removeWorktree } });
+    const { registry } = runtime;
+    registry.setHerdrSettings({ watch: ['session:default'], send: ['session:default'] });
+    registry.setHerdrAgents(new Map([['cc-done', { target: 'session:default', paneId: 'w9:p1', workspaceId: 'w9', status: 'idle' }]]));
+    registry.updateInvestigation('demo', 'inc-4127', { assignee: 'cc-done' });
+    const url = `${baseUrl}/api/projects/demo/investigations/inc-4127/clean-up`;
+
+    // Only a resolved investigation; an open one keeps its agent.
+    expect((await fetch(url, { method: 'POST' })).status).toBe(409);
+    registry.updateInvestigation('demo', 'inc-4127', { status: 'resolved' });
+    expect((await fetch(url, { method: 'POST', headers: { Origin: 'https://evil.example' } })).status).toBe(403);
+    expect((await fetch(url)).status).toBe(405);
+    expect(removeWorktree).not.toHaveBeenCalled();
+    expect(await (await fetch(url, { method: 'POST' })).json()).toEqual({ outcome: 'closed' });
+    expect(removeWorktree).toHaveBeenCalledWith('session:default', 'w9');
+  });
+
   it('lists the herdr servers with the settings, and saves which to watch and send to', async () => {
     const local: HerdrTarget = { id: 'session:default', kind: 'session', label: 'default', available: true };
     const { baseUrl, runtime } = await setup({ herdrTargets: async () => [local], herdrPoke: {} });
@@ -295,16 +314,53 @@ describe('herdr agents behind active sessions', () => {
     expect(await (await fetch(`${url}/model`)).json()).toEqual({ model: 'sonnet', fallback: true });
   });
 
-  it('starts an agent from another machine only with the agent view password', async () => {
+  it('switches the judge to Jev from the settings for the next judgment, only with a key and only from this machine', async () => {
+    const local: HerdrTarget = { id: 'session:default', kind: 'session', label: 'default', available: true };
+    const launchAgent = vi.fn(async () => ({ conversationId: 'cc-new', name: 'inc-4127', paneId: 'w2:p1', blocked: false }));
+    const suggestModel = vi.fn(async () => ({ model: 'sonnet' as const, reason: 'Haiku' }));
+    const jevSuggestModel = vi.fn(async () => ({ model: 'opus' as const, reason: 'Jev' }));
+    const { baseUrl, runtime } = await setup({ herdrTargets: async () => [local], herdrPoke: {}, launchAgent, suggestModel, jevSuggestModel });
+    const url = `${baseUrl}${MODEL_JUDGE_API_PATH}`;
+    const judge = () => fetch(`${baseUrl}/api/projects/demo/investigations/inc-4127/launch-agent/model`).then((res) => res.json());
+    const put = (body: unknown, headers: Record<string, string> = {}) =>
+      fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+
+    expect(await (await fetch(url)).json()).toEqual({ judge: 'haiku', jevAvailable: true, canEdit: true });
+    expect(await judge()).toEqual({ model: 'sonnet', reason: 'Haiku' });
+
+    expect(await (await put({ judge: 'jev' })).json()).toEqual({ judge: 'jev', jevAvailable: true, canEdit: true });
+    expect(await judge()).toEqual({ model: 'opus', reason: 'Jev' });
+    expect(runtime.registry.getModelJudge()).toBe('jev');
+
+    expect((await put({ judge: 'gpt' })).status).toBe(400);
+    expect((await put({ judge: 'haiku' }, { 'X-Forwarded-For': '192.0.2.10' })).status).toBe(403);
+    expect(await (await fetch(url, { headers: { Forwarded: 'for=192.0.2.10' } })).json()).toMatchObject({ canEdit: false });
+  });
+
+  it('keeps judging with Haiku when Jev is saved but the server has no key, and refuses to choose Jev', async () => {
+    const launchAgent = vi.fn(async () => ({ conversationId: 'cc-new', name: 'inc-4127', paneId: 'w2:p1', blocked: false }));
+    const suggestModel = vi.fn(async () => ({ model: 'sonnet' as const, reason: 'Haiku' }));
+    const { baseUrl, runtime } = await setup({ herdrPoke: {}, launchAgent, suggestModel });
+    runtime.registry.setModelJudge('jev');
+    const url = `${baseUrl}${MODEL_JUDGE_API_PATH}`;
+
+    expect(await (await fetch(url)).json()).toEqual({ judge: 'jev', jevAvailable: false, canEdit: true });
+    expect(await (await fetch(`${baseUrl}/api/projects/demo/investigations/inc-4127/launch-agent/model`)).json()).toEqual({ model: 'sonnet', reason: 'Haiku' });
+    const refused = await fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ judge: 'jev' }) });
+    expect({ status: refused.status, body: await refused.json() }).toMatchObject({ status: 409, body: { error: { code: 'JEV_UNAVAILABLE' } } });
+  });
+
+  it('starts an agent from another machine only after logging in with the agent view password', async () => {
     const local: HerdrTarget = { id: 'session:default', kind: 'session', label: 'default', available: true };
     const launchAgent = vi.fn(async () => ({ conversationId: 'cc-new', name: 'inc-4127', paneId: 'w2:p1', blocked: false }));
     const { baseUrl, runtime } = await setup({ herdrTargets: async () => [local], herdrPoke: {}, launchAgent, agentScreen: { password: 'pw', run: async () => '' } });
     runtime.registry.setHerdrSettings({ watch: ['session:default'], send: ['session:default'] });
     const url = `${baseUrl}/api/projects/demo/investigations/inc-4127/launch-agent`;
+    const { cookie } = await agentLogin(baseUrl, 'pw', { 'X-Forwarded-For': '192.0.2.10' });
     const remote = (method: string, password?: string) =>
       fetch(url, {
         method,
-        headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '192.0.2.10', ...(password !== undefined ? { [AGENT_VIEW_PASSWORD_HEADER]: password } : {}) },
+        headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '192.0.2.10', ...(password === 'pw' ? { Cookie: cookie! } : password ? { Cookie: 'verigraph_agent_login=1.forged' } : {}) },
         ...(method === 'POST' ? { body: JSON.stringify({ target: 'session:default', cwd: '/work/repo', worktree: true }) } : {}),
       });
 
@@ -317,12 +373,13 @@ describe('herdr agents behind active sessions', () => {
     expect(launchAgent).toHaveBeenCalledTimes(1);
   });
 
-  it('tells the agent from another machine only with the agent view password', async () => {
+  it('tells the agent from another machine only after logging in with the agent view password', async () => {
     const run = vi.fn(async () => {});
     const { baseUrl } = await setup({ herdrPoke: { run }, agentScreen: { password: 'pw', run: async () => '' } });
     const url = `${baseUrl}/api/projects/demo/investigations/inc-4127/poke`;
+    const { cookie } = await agentLogin(baseUrl, 'pw', { 'X-Forwarded-For': '192.0.2.10' });
     const remote = (method: string, password?: string) =>
-      fetch(url, { method, headers: { 'X-Forwarded-For': '192.0.2.10', ...(password !== undefined ? { [AGENT_VIEW_PASSWORD_HEADER]: password } : {}) } });
+      fetch(url, { method, headers: { 'X-Forwarded-For': '192.0.2.10', ...(password === 'pw' ? { Cookie: cookie! } : password ? { Cookie: 'verigraph_agent_login=1.forged' } : {}) } });
 
     expect((await remote('POST')).status).toBe(401);
     expect((await remote('POST', 'wrong')).status).toBe(401);
@@ -343,8 +400,28 @@ describe('herdr agents behind active sessions', () => {
     expect((await res.json()).error.code).toBe('AGENT_SCREEN_DISABLED');
   });
 
+  it('stops and resumes an investigation from a local page, or from another machine only after logging in', async () => {
+    const run = vi.fn(async () => '');
+    const { baseUrl, runtime } = await setup({ herdrStop: { run }, agentScreen: { password: 'pw', run: async () => '' } });
+    const url = (action: string) => `${baseUrl}/api/projects/demo/investigations/inc-4127/${action}`;
+    const remote = { 'X-Forwarded-For': '192.0.2.10' };
+    const { cookie } = await agentLogin(baseUrl, 'pw', remote);
+
+    expect((await fetch(url('stop'), { method: 'POST', headers: remote })).status).toBe(401);
+    expect((await fetch(url('stop'))).status).toBe(405);
+    expect(runtime.registry.getInvestigation('demo', 'inc-4127')!.meta.stopped).toBeUndefined();
+
+    expect(await (await fetch(url('stop'), { method: 'POST' })).json()).toEqual({ sent: [], skipped: [] });
+    expect(runtime.registry.getInvestigation('demo', 'inc-4127')!.meta.stopped).toBeDefined();
+    const resumed = await fetch(url('resume'), { method: 'POST', headers: { ...remote, Cookie: cookie! } });
+    expect(await resumed.json()).toEqual({ restarted: false, sent: [], skipped: [] });
+    expect(runtime.registry.getInvestigation('demo', 'inc-4127')!.meta.stopped).toBeUndefined();
+    expect((await fetch(url('stop'), { method: 'POST' })).status).toBe(200);
+  });
+
   it('has no poke route unless the server enables it', async () => {
     const { baseUrl } = await setup();
     expect((await fetch(`${baseUrl}/api/projects/demo/investigations/inc-4127/poke`, { method: 'POST' })).status).toBe(404);
+    expect((await fetch(`${baseUrl}/api/projects/demo/investigations/inc-4127/stop`, { method: 'POST' })).status).toBe(404);
   });
 });

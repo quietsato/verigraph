@@ -3,7 +3,7 @@ import type { EdgeRelation, HumanResponseOutcome, HypothesisStatus, NextActionSt
 import type { RequestTurn } from '../domain/requestHistory.ts';
 import type { PresetReviewKind } from '../domain/presets.ts';
 import type { AgentDecisionKind, AuditFindingKind } from '../domain/audit.ts';
-import type { HerdrAgentStatus, InvestigationDisplayStatus } from '../domain/workspace.ts';
+import type { CleanUpOutcome, HerdrAgentStatus, InvestigationDisplayStatus } from '../domain/workspace.ts';
 import type { StreamConnection } from '../sse/useGraphStream.ts';
 import type { LayoutDirection } from '../graph/direction.ts';
 import type { FontScalePresetId, InputModePref, SlowModeStepMs } from '../layout/panelPrefs.ts';
@@ -149,6 +149,13 @@ export interface Messages {
     changeStatus: (next: string) => string;
     archive: string;
     unarchive: string;
+    bulkActions: string;
+    selectedCount: (n: number) => string;
+    bulkResolve: string;
+    bulkReopen: string;
+    bulkResolveShort: string;
+    bulkReopenShort: string;
+    bulkClear: string;
     archivedInvestigations: (count: number) => string;
     archivedProjects: (count: number) => string;
     updatedWhileArchived: (relative: string) => string;
@@ -281,6 +288,20 @@ export interface Messages {
       readOnly: string;
       saveFailed: string;
     };
+    /** What picks the model when the launch form says auto. */
+    modelJudge: {
+      section: string;
+      description: string;
+      label: string;
+      judges: Record<'haiku' | 'jev', string>;
+      /** Always shown: choosing Jev sends text off this machine. */
+      external: string;
+      noKey: string;
+      /** Jev is saved but the server has no key, so it judges with Haiku. */
+      fallback: string;
+      readOnly: string;
+      saveFailed: string;
+    };
   };
   /** Auto-follow of the most recently updated node, shared by the canvas toggle and the settings. */
   follow: {
@@ -329,12 +350,16 @@ export interface Messages {
     context: (percent: number) => string;
     /** After the context: the tokens the session used so far, already shortened like "1.23M". */
     tokens: (count: string) => string;
-    /** Tooltip of the agent's usage, with the full token count. */
-    usageTitle: (percent: string, tokens: string) => string;
+    /** Tooltip of the agent's usage: the model id, the context in words and the full token count. */
+    usageTitle: (percent: string, tokens: string, model: string) => string;
     /** Menu item that tells the idle agents whose turn it is to read the graph. */
     poke: string;
     /** Toast after a poke: how many agents were told, and why the others were not. */
     poked: (sent: number, skipped: readonly string[]) => string;
+    /** Menu item of a resolved investigation that removes its assignee's herdr worktree and workspace. */
+    cleanUp: string;
+    /** Toast after a clean up, by `CleanUpOutcome`. */
+    cleanedUp: Record<CleanUpOutcome, string>;
     /** Menu item that writes a question as a memo and nudges the agent to read it. */
     ask: string;
     askInput: string;
@@ -344,12 +369,23 @@ export interface Messages {
     askMemo: (question: string) => string;
     /** Toast after a question: it is saved as a memo either way; how many agents were told. */
     asked: (sent: number, skipped: readonly string[]) => string;
-    /** Asked on another machine before telling agents: the agent view password. */
-    sendPassword: string;
-    sendWrongPassword: string;
-    sendPasswordSubmit: string;
     /** Another machine, and the server has no agent view password. */
     sendLocalOnly: string;
+    /** Menu item for the emergency stop: Esc in the agents, and nothing sent to them until resumed. */
+    stop: string;
+    /** Toast after a stop: how many agents got Esc, and why the others did not. */
+    stopped: (sent: number, skipped: readonly string[]) => string;
+    /** Menu item that also ends the assignee's process; asks first. */
+    terminate: string;
+    terminateConfirm: string;
+    terminateSubmit: string;
+    resume: string;
+    /** Toast after resuming: whether the ended agent was started again. */
+    resumed: (restarted: boolean) => string;
+    /** Pill on a stopped investigation, and its tooltip. */
+    stoppedPill: string;
+    terminatedPill: string;
+    stoppedTitle: (terminated: boolean) => string;
     /** Project row: how many agents of the project are in one status. */
     count: (status: string, n: number) => string;
     /** Row menu heading over the herdr agents no investigation has yet. */
@@ -382,10 +418,6 @@ export interface Messages {
     launchBack: string;
     launching: string;
     launchChecking: string;
-    launchPassword: string;
-    launchPasswordPlaceholder: string;
-    launchPasswordSubmit: string;
-    launchWrongPassword: string;
     launchDirPlaceholder: string;
     launchLocalOnly: string;
     launchNoTarget: string;
@@ -773,17 +805,29 @@ export interface Messages {
     textLabel: string;
     /** Shown beside the pane id: the panel never types into the terminal. */
     readOnly: string;
+    /** herdr gave only the current screen, without history, because the agent is working. */
+    visibleOnly: string;
     loading: string;
     needPassword: string;
-    wrongPassword: string;
-    passwordLabel: string;
-    submit: string;
     /** The server was started without `VERIGRAPH_AGENT_VIEW_PASSWORD`. */
     disabled: string;
     /** The assignee is not running in herdr, or the investigation lost its assignee. */
     noAgent: string;
     locked: (seconds: number) => string;
     failed: (message: string) => string;
+  };
+  /** The one form another machine logs in with before it reaches agents. */
+  agentLogin: {
+    /** The server popover's row for this browser's login. */
+    title: string;
+    label: string;
+    placeholder: string;
+    note: string;
+    wrong: string;
+    submit: string;
+    /** In the server popover, while this browser is logged in. */
+    logOut: string;
+    loggedOut: string;
   };
   memo: {
     sectionTitle: string;
@@ -848,9 +892,9 @@ export interface Messages {
     bannerTitle: string;
     count: (n: number) => string;
     /** Heading over the open questions an archived investigation shows on its canvas, since the inbox leaves them out. */
-    archivedAsksTitle: (n: number) => string;
-    archivedAsksCollapse: string;
-    archivedAsksExpand: string;
+    archivedAsksTitle: string;
+    asksCollapse: string;
+    asksExpand: string;
     requestedBy: (who: string) => string;
     answeredBadge: string;
     /** Pill for an investigation whose answers the agent has yet to pick up, with the time since the last one. */
@@ -897,7 +941,7 @@ const en: Messages = {
     inbox: 'Inbox',
     inboxWithCount: (n) => `Inbox (${n} waiting on you)`,
     inboxScope: 'All projects',
-    inboxEmpty: 'Nothing is waiting on you or an agent.',
+    inboxEmpty: 'Inbox is empty',
   },
   usage: {
     title: 'Claude Code usage',
@@ -1029,6 +1073,13 @@ const en: Messages = {
     changeStatus: (next) => `Mark as ${next}`,
     archive: 'Archive',
     unarchive: 'Unarchive',
+    bulkActions: 'Actions for selected investigations',
+    selectedCount: (n) => `${n} selected`,
+    bulkResolve: 'Mark selected as resolved',
+    bulkReopen: 'Mark selected as active',
+    bulkResolveShort: 'Resolve',
+    bulkReopenShort: 'Reopen',
+    bulkClear: 'Clear selection',
     archivedInvestigations: (count) => `Archived (${count})`,
     archivedProjects: (count) => `Archived projects (${count})`,
     updatedWhileArchived: (relative) => `Updated while archived ${relative}`,
@@ -1154,6 +1205,17 @@ const en: Messages = {
       readOnly: 'This setting can only be changed from a browser on the machine running the server.',
       saveFailed: 'Could not save the usage limits setting',
     },
+    modelJudge: {
+      section: 'Auto model selection',
+      description: 'Switches how the model is chosen when the agent launch form is set to Auto. Changes apply from the next selection.',
+      label: 'Method',
+      judges: { haiku: 'Haiku', jev: 'Jev' },
+      external: "Using Jev sends the text of the investigation's objectives to the external service TypeSafe.",
+      noKey: 'To use Jev, set the TYPESAFE_API_KEY environment variable and restart the server.',
+      fallback: 'Jev is selected, but the TYPESAFE_API_KEY environment variable is not set on the server, so Haiku is choosing the model for now.',
+      readOnly: 'This setting can only be changed from a browser on the machine running the server.',
+      saveFailed: 'Could not save the auto model selection setting',
+    },
   },
   follow: {
     ariaLabel: 'Auto-follow the latest updated node',
@@ -1189,12 +1251,22 @@ const en: Messages = {
     badge: (status, n) => (n > 1 ? `Agent: ${status} (${n} agents)` : `Agent: ${status}`),
     stalled: "Unread messages: the agent isn't running",
     unnamed: 'Unnamed agent',
-    context: (percent) => `Context ${percent}%`,
+    context: (percent) => `ctx ${percent}%`,
     tokens: (count) => `${count} tok`,
-    usageTitle: (percent, tokens) => `Context used: ${percent} · Session total tokens: ${tokens}`,
+    usageTitle: (percent, tokens, model) => `Model: ${model} · Context used: ${percent} · Session total tokens: ${tokens}`,
     poke: 'Notify agent',
     poked: (sent, skipped) =>
       [sent > 0 ? `Notified ${sent} agent${sent > 1 ? 's' : ''}` : 'No agents notified', ...skipped].join(' · '),
+    cleanUp: 'Remove herdr worktree',
+    cleanedUp: {
+      closed: 'Removed herdr workspace and worktree; branch kept',
+      asked: 'Uncommitted changes — not removed; answer the question in this investigation',
+      later: 'Will remove herdr worktree once the agent is idle',
+      refused: 'Could not remove worktree in herdr',
+      kept: 'Kept herdr worktree per your choice',
+      in_use: 'Cannot remove — in use by an open investigation',
+      no_workspace: 'No herdr worktree to remove',
+    },
     ask: 'Ask agent',
     askInput: 'Question for the agent',
     askPlaceholder: 'e.g. How far along are you?',
@@ -1205,10 +1277,19 @@ const en: Messages = {
         sent > 0 ? `Saved as a memo and notified ${sent} agent${sent > 1 ? 's' : ''}` : 'Saved as a memo; no agents notified',
         ...skipped,
       ].join(' · '),
-    sendPassword: 'Password set when the server started',
-    sendWrongPassword: 'Wrong password. Enter the password set when the server started.',
-    sendPasswordSubmit: 'Send',
     sendLocalOnly: 'Cannot send from this device. Start the server with VERIGRAPH_AGENT_VIEW_PASSWORD to allow remote access.',
+    stop: 'Emergency stop',
+    stopped: (sent, skipped) =>
+      [sent > 0 ? `Stopped ${sent} agent${sent > 1 ? 's' : ''}` : 'Stopped; no agent was running', ...skipped].join(' · '),
+    terminate: 'Terminate agent process',
+    terminateConfirm: 'Terminate the agent process? Worktree changes and the conversation are kept, and Resume continues it.',
+    terminateSubmit: 'Terminate',
+    resume: 'Resume',
+    resumed: (restarted) => (restarted ? 'Resumed: the agent was started again' : 'Resumed'),
+    stoppedPill: 'Stopped',
+    terminatedPill: 'Terminated',
+    stoppedTitle: (terminated) =>
+      terminated ? 'Stopped, agent process terminated. Resuming starts the agent again; until then nothing is sent to it.' : 'Stopped. Nothing is sent to agents until resumed.',
     count: (status, n) => `${status}: ${n} ${n === 1 ? 'agent' : 'agents'}`,
     linkAgent: 'Link existing herdr agent',
     switchAgent: 'Switch herdr agent',
@@ -1230,10 +1311,6 @@ const en: Messages = {
     launchBack: 'Back to agents',
     launching: 'Starting…',
     launchChecking: 'Checking…',
-    launchPassword: 'Verigraph server password',
-    launchPasswordPlaceholder: 'Password set at startup',
-    launchPasswordSubmit: 'Continue',
-    launchWrongPassword: 'Incorrect password. Please try again.',
     launchDirPlaceholder: '/path/to/repo',
     launchLocalOnly: "Can't start agents from this device. Set VERIGRAPH_AGENT_VIEW_PASSWORD when starting the Verigraph server to allow remote access.",
     launchNoTarget: 'No herdr server is available to start agents. Choose "View & send" in herdr settings.',
@@ -1639,15 +1716,23 @@ const en: Messages = {
     title: 'Agent terminal',
     textLabel: 'Assigned agent terminal output',
     readOnly: 'Read only',
+    visibleOnly: 'History hidden while working',
     loading: 'Loading terminal…',
-    needPassword: 'To view the terminal, enter the password set at server startup.',
-    wrongPassword: 'Incorrect password.',
-    passwordLabel: 'Password',
-    submit: 'View terminal',
+    needPassword: 'Log in to view the terminal.',
     disabled: 'Terminal viewing is disabled. To enable it, set a password in VERIGRAPH_AGENT_VIEW_PASSWORD when starting the server.',
     noAgent: 'The assigned agent is not running in herdr.',
     locked: (seconds) => `Too many incorrect attempts. Try again in ${seconds}s.`,
     failed: (message) => `Could not load terminal: ${message}`,
+  },
+  agentLogin: {
+    title: 'Agent login',
+    label: 'Verigraph server password',
+    placeholder: 'Password set when the server started',
+    note: "You'll stay signed in on this browser for 30 days.",
+    wrong: 'Incorrect password.',
+    submit: 'Log in',
+    logOut: 'Log out of this browser',
+    loggedOut: 'Logged out',
   },
   memo: {
     sectionTitle: 'Memos',
@@ -1704,9 +1789,9 @@ const en: Messages = {
     sectionTitle: 'Waiting on you',
     bannerTitle: 'Waiting on you',
     count: (n) => `Unanswered questions: ${n}`,
-    archivedAsksTitle: (n) => `Waiting on you · Archived (${n})`,
-    archivedAsksCollapse: 'Collapse',
-    archivedAsksExpand: 'Expand',
+    archivedAsksTitle: 'Waiting on you · Archived',
+    asksCollapse: 'Collapse',
+    asksExpand: 'Expand',
     requestedBy: (who) => `Asked by ${who}`,
     answeredBadge: "Agent's turn",
     agentTurnFor: (elapsed) => `Waiting on agent (${elapsed})`,
@@ -1747,7 +1832,7 @@ const ja: Messages = {
     inbox: 'インボックス',
     inboxWithCount: (n) => `インボックス（要対応 ${n}件）`,
     inboxScope: '全プロジェクト',
-    inboxEmpty: '要対応・エージェント待ちはありません',
+    inboxEmpty: 'インボックスは空です',
   },
   usage: {
     title: 'Claude Code 利用枠',
@@ -1865,6 +1950,13 @@ const ja: Messages = {
     changeStatus: (next) => `${next}にする`,
     archive: 'アーカイブ',
     unarchive: 'アーカイブを解除',
+    bulkActions: '選択した調査の操作',
+    selectedCount: (n) => `${n} 件を選択中`,
+    bulkResolve: '選択した調査を解決にする',
+    bulkReopen: '選択した調査を進行中に戻す',
+    bulkResolveShort: '解決',
+    bulkReopenShort: '再開',
+    bulkClear: '選択を解除',
     archivedInvestigations: (count) => `アーカイブ済み (${count})`,
     archivedProjects: (count) => `アーカイブ済みのプロジェクト (${count})`,
     updatedWhileArchived: (relative) => `アーカイブ後に更新 ${relative}`,
@@ -1990,6 +2082,17 @@ const ja: Messages = {
       readOnly: 'この設定は、サーバーが動いているマシンのブラウザからだけ変えられます。',
       saveFailed: '利用枠の表示設定を保存できませんでした',
     },
+    modelJudge: {
+      section: 'モデルの自動判定',
+      description: 'エージェントの起動フォームでモデルを「自動」にしたとき、モデルを選ぶ仕組みを切り替えます。変更は次の判定から反映されます。',
+      label: '判定方法',
+      judges: { haiku: 'Haiku', jev: 'Jev' },
+      external: 'Jev を使うと、調査の目的の文章を外部サービスの TypeSafe に送って判定します。',
+      noKey: 'Jev を使うには、環境変数 TYPESAFE_API_KEY を設定してサーバーを再起動してください。',
+      fallback: 'Jev が選択されていますが、サーバーに環境変数 TYPESAFE_API_KEY が設定されていないため、現在は Haiku で判定しています。',
+      readOnly: 'この設定は、サーバーが動いているマシンのブラウザからのみ変更できます。',
+      saveFailed: 'モデルの自動判定の設定を保存できませんでした',
+    },
   },
   follow: {
     ariaLabel: '直近更新ノードを自動追従',
@@ -2025,11 +2128,21 @@ const ja: Messages = {
     badge: (status, n) => (n > 1 ? `エージェント: ${status} (${n} 件)` : `エージェント: ${status}`),
     stalled: 'メッセージが未読のまま、エージェントが止まっています',
     unnamed: '名前のないエージェント',
-    context: (percent) => `コンテキスト ${percent}%`,
+    context: (percent) => `ctx ${percent}%`,
     tokens: (count) => `計 ${count} tok`,
-    usageTitle: (percent, tokens) => `コンテキスト使用率: ${percent} · セッション累計トークン: ${tokens}`,
+    usageTitle: (percent, tokens, model) => `モデル: ${model} · コンテキスト使用率: ${percent} · セッション累計トークン: ${tokens}`,
     poke: 'エージェントに通知する',
     poked: (sent, skipped) => [sent > 1 ? `${sent} 件のエージェントに通知しました` : sent === 1 ? 'エージェントに通知しました' : 'どのエージェントにも通知できませんでした', ...skipped].join(' · '),
+    cleanUp: 'herdr worktree を削除',
+    cleanedUp: {
+      closed: 'herdr ワークスペースと worktree を削除しました。ブランチは残っています',
+      asked: '未コミットの変更があるため削除していません。調査の問いに答えてください',
+      later: 'エージェントが待機中になったら herdr worktree を削除します',
+      refused: 'herdr で worktree を削除できませんでした',
+      kept: '「残す」を選択済みのため、herdr worktree を残しています',
+      in_use: '進行中の調査で使用中のため削除できません',
+      no_workspace: '削除する herdr worktree がありません',
+    },
     ask: 'エージェントに質問する',
     askInput: 'エージェントへの質問',
     askPlaceholder: '例: いまどこまで進んでいますか？',
@@ -2037,10 +2150,20 @@ const ja: Messages = {
     askMemo: (question) => `ユーザーからの質問です。回答はこのメモを反映済みにするときの note に書いてください: ${question}`,
     asked: (sent, skipped) =>
       [sent > 0 ? `質問をメモに残し、${sent} 件のエージェントに通知しました` : '質問をメモに残しましたが、どのエージェントにも通知できませんでした', ...skipped].join(' · '),
-    sendPassword: 'サーバー起動時に設定したパスワード',
-    sendWrongPassword: 'パスワードが違います。サーバー起動時に設定したパスワードを入力してください。',
-    sendPasswordSubmit: '送信',
     sendLocalOnly: 'この端末からは送信できません。サーバー起動時に環境変数 VERIGRAPH_AGENT_VIEW_PASSWORD を設定してください。',
+    stop: '緊急停止',
+    stopped: (sent, skipped) => [sent > 0 ? `${sent} つのエージェントを停止しました` : '停止状態にしました。実行中のエージェントはありませんでした', ...skipped].join(' · '),
+    terminate: 'エージェントプロセスを終了',
+    terminateConfirm: 'エージェントプロセスを終了しますか？worktree の変更と会話は保持され、再開時に引き継がれます。',
+    terminateSubmit: '終了する',
+    resume: '再開',
+    resumed: (restarted) => (restarted ? 'エージェントを再起動して再開しました' : 'エージェントを再開しました'),
+    stoppedPill: '停止中',
+    terminatedPill: '終了済み',
+    stoppedTitle: (terminated) =>
+      terminated
+        ? 'プロセス終了により停止中です。再開するとエージェントが再起動され、それまで指示や通知は送信されません。'
+        : '停止中です。再開するまでエージェントへの指示や通知は送信されません。',
     count: (status, n) => `${status}のエージェント ${n} 件`,
     linkAgent: '既存の herdr エージェントを紐づける',
     switchAgent: 'herdr エージェントを変更',
@@ -2062,10 +2185,6 @@ const ja: Messages = {
     launchBack: 'エージェントの一覧に戻る',
     launching: '起動中…',
     launchChecking: '確認中…',
-    launchPassword: 'Verigraph サーバーのパスワード',
-    launchPasswordPlaceholder: '起動時に設定したパスワード',
-    launchPasswordSubmit: '次へ',
-    launchWrongPassword: 'パスワードが違います。もう一度入力してください。',
     launchDirPlaceholder: '/path/to/repo',
     launchLocalOnly: 'この端末からはエージェントを起動できません。リモートから起動するには、Verigraph サーバー起動時に環境変数 VERIGRAPH_AGENT_VIEW_PASSWORD を設定してください。',
     launchNoTarget: 'エージェントを起動できる herdr サーバーが見つかりません。herdr の設定で「表示と送信」を選んでください。',
@@ -2471,15 +2590,23 @@ const ja: Messages = {
     title: 'エージェントのターミナル',
     textLabel: '担当エージェントのターミナル出力',
     readOnly: '閲覧専用',
+    visibleOnly: '作業中は履歴を一時非表示',
     loading: 'ターミナルを読み込んでいます…',
-    needPassword: 'ターミナルを表示するには、サーバー起動時に設定したパスワードを入力してください。',
-    wrongPassword: 'パスワードが違います。',
-    passwordLabel: 'パスワード',
-    submit: 'ターミナルを表示',
+    needPassword: 'ターミナルを表示するには、ログインしてください。',
     disabled: 'ターミナル表示は無効になっています。有効にするには、環境変数 VERIGRAPH_AGENT_VIEW_PASSWORD にパスワードを設定してサーバーを起動してください。',
     noAgent: '担当エージェントは herdr で動いていません。',
     locked: (seconds) => `パスワードの試行回数が上限に達しました。${seconds} 秒後にもう一度お試しください。`,
     failed: (message) => `ターミナルを読み込めませんでした: ${message}`,
+  },
+  agentLogin: {
+    title: 'エージェントログイン',
+    label: 'Verigraph サーバーのパスワード',
+    placeholder: 'サーバー起動時に設定したパスワード',
+    note: 'このブラウザでは 30 日間ログイン状態が保たれます。',
+    wrong: 'パスワードが違います。',
+    submit: 'ログイン',
+    logOut: 'このブラウザからログアウト',
+    loggedOut: 'ログアウトしました',
   },
   memo: {
     sectionTitle: 'メモ',
@@ -2536,9 +2663,9 @@ const ja: Messages = {
     sectionTitle: '要対応',
     bannerTitle: 'あなたの対応待ち',
     count: (n) => `未回答の質問: ${n}件`,
-    archivedAsksTitle: (n) => `アーカイブ済みの要対応 (${n}件)`,
-    archivedAsksCollapse: '畳む',
-    archivedAsksExpand: '開く',
+    archivedAsksTitle: 'アーカイブ済みの要対応',
+    asksCollapse: '畳む',
+    asksExpand: '開く',
     requestedBy: (who) => `依頼元: ${who}`,
     answeredBadge: 'エージェント待ち',
     agentTurnFor: (elapsed) => `エージェント待ち (${elapsed})`,

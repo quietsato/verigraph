@@ -31,6 +31,7 @@ import { SettingSwitch } from './SettingSwitch.tsx';
 import { FontFamilyPicker } from './FontFamilyPicker.tsx';
 import { useInputMode } from './InputModeContext.tsx';
 import { HerdrSettingsSection } from './HerdrSettingsSection.tsx';
+import { ModelJudgeSettingsSection } from './ModelJudgeSettingsSection.tsx';
 import { UsageSettingsSection } from './UsageSettingsSection.tsx';
 import { isImeKey } from './keys.ts';
 
@@ -336,6 +337,7 @@ export function SettingsModal({
     },
     { id: 'herdr', category: 'integrations', terms: [s.herdr.section, ...Object.values(s.herdr.mode)], node: <HerdrSettingsSection /> },
     { id: 'usage', category: 'integrations', terms: [s.usage.section, s.usage.label], node: <UsageSettingsSection /> },
+    { id: 'modelJudge', category: 'integrations', terms: [s.modelJudge.section, s.modelJudge.label], node: <ModelJudgeSettingsSection /> },
   ];
   const query = search.trim().toLowerCase();
   // A search looks across every category; otherwise only the chosen one shows.
