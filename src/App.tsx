@@ -38,6 +38,7 @@ import { PlaybackDock } from './components/PlaybackDock.tsx';
 import { SessionPresence } from './components/SessionPresence.tsx';
 import { SettingsModal } from './components/SettingsModal.tsx';
 import { SourceControl } from './components/StreamBar.tsx';
+import { NetworkBanner } from './components/TrustedNetworks.tsx';
 import { StreamEmptyState } from './components/StreamEmptyState.tsx';
 import { WorkspaceBreadcrumb } from './components/WorkspaceBreadcrumb.tsx';
 import { PokeButton, WorkspaceSidebar, WORKSPACE_SIDEBAR_ID, focusCurrentInvestigation } from './components/WorkspaceSidebar.tsx';
@@ -504,6 +505,7 @@ function Workbench() {
 
   return (
     <div className="app">
+      <div className="app-top">
       <header className="app-header">
         <div className="header-lead">
           <div className="brand" title={t.header.brandSub}>
@@ -577,6 +579,8 @@ function Workbench() {
           </IconButton>
         )}
       </header>
+      <NetworkBanner />
+      </div>
 
       <CodeHighlightContext value={codeHighlight}>
       <NodeRefProvider

@@ -6,6 +6,7 @@ import type { StreamConnection } from '../sse/useGraphStream.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { IconButton } from './IconButton.tsx';
 import { openMenuAt, showToast } from './CopyIdsMenu.tsx';
+import { TrustedNetworkRows } from './TrustedNetworks.tsx';
 
 /** The `tone-*` class that colors a connection state, in the header and the picture-in-picture window alike. */
 export const CONNECTION_TONE: Record<StreamConnection, 'ok' | 'warn' | 'error'> = {
@@ -155,6 +156,7 @@ export function SourceControl({ connection, status, error, version, lastSeq }: S
               </dd>
             </>
           )}
+          {open && <TrustedNetworkRows />}
           {error && (
             <>
               <dt>{t.stream.server.error}</dt>
