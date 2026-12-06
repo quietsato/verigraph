@@ -607,12 +607,8 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
             registry.updateInvestigation(projectId, investigationId, body);
             return sendJson(res, 200, { investigation: registry.getInvestigationSummary(projectId, investigationId) });
           }
-          if (method !== 'DELETE') return methodNotAllowed(res, req, ['GET', 'PATCH', 'DELETE']);
-          const runtime = requireRuntime(projectId, investigationId);
-          pause(runtime);
-          registry.deleteInvestigation(projectId, investigationId);
-          pruneTimers();
-          return sendJson(res, 200, { projectId, investigationId });
+          // Investigations are archived, never deleted.
+          return methodNotAllowed(res, req, ['GET', 'PATCH']);
         }
         case 'events': {
           if (method !== 'GET') return methodNotAllowed(res, req, ['GET']);

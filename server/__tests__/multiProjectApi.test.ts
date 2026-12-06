@@ -179,12 +179,9 @@ describe('project & investigation REST API', () => {
     expect(server.getStatus().playing).toBe(false);
     expect((await request('GET', workspacePaths.scenario('payments', 'demo-copy', 'start'))).status).toBe(405);
 
-    // Deleting an investigation stops its playback and ends its stream.
-    const deleted = await request('DELETE', workspacePaths.investigation('payments', 'demo-copy'));
-    expect(deleted.body).toEqual({ projectId: 'payments', investigationId: 'demo-copy' });
-    expect((await request('GET', workspacePaths.graph('payments', 'demo-copy'))).status).toBe(404);
-
-    // A project is archived, never deleted.
+    // Investigations and projects are archived, never deleted.
+    expect((await request('DELETE', workspacePaths.investigation('payments', 'demo-copy'))).status).toBe(405);
+    expect((await request('GET', workspacePaths.graph('payments', 'demo-copy'))).status).toBe(200);
     const archived = await request('PATCH', workspacePaths.project('payments'), { archived: true });
     expect(archived.body.project.archived).toBe(true);
     expect((await request('DELETE', workspacePaths.project('payments'))).status).toBe(405);
@@ -258,8 +255,6 @@ describe('/api/workspaces/events', () => {
       return inv?.nodeCount === 1 && inv.activeSessions.some((s) => s.sessionId === 'agent-1');
     });
 
-    await request('DELETE', workspacePaths.investigation('payments', 'inc-1'));
-    await waitUntil(() => snapshots(conn).at(-1)!.projects.find((p) => p.id === 'payments')?.investigations.length === 0);
     await request('PATCH', workspacePaths.project('payments'), { archived: true });
     await waitUntil(() => snapshots(conn).at(-1)!.projects.find((p) => p.id === 'payments')?.archived === true);
   });

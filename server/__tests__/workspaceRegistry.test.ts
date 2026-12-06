@@ -390,35 +390,6 @@ describe('WorkspaceRegistry', () => {
     expect(inv.meta).toBe(meta);
     expect(() => registry.updateInvestigation('team', inv.meta.id, { status: 'bogus' as never })).toThrow(WorkspaceError);
     expect(() => registry.updateInvestigation('team', inv.meta.id, {})).toThrow(WorkspaceError);
-
-    registry.deleteInvestigation('team', inv.meta.id);
-    expect(registry.getInvestigation('team', inv.meta.id)).toBeUndefined();
-    expect(registry.listInvestigations('team')).toEqual([]);
-
-    // Deleting the default investigation falls back to another one.
-    const other = registry.createInvestigation('team', { title: 'Other' });
-    registry.deleteInvestigation(DEFAULT_PROJECT_ID, registry.getDefaultInvestigation().meta.id);
-    expect(registry.getDefaultInvestigation()).toBe(other);
-    expect(registry.listProjects().defaultTarget).toEqual({ projectId: 'team', investigationId: other.meta.id });
-
-    // With no investigation left anywhere, the demo is seeded again.
-    registry.deleteInvestigation('team', other.meta.id);
-    const reseeded = registry.getDefaultInvestigation();
-    expect(reseeded.meta).toMatchObject({ projectId: 'demo', id: 'inc-4127' });
-    expect(reseeded.scenarioController).toBeDefined();
-  });
-
-  it('ends SSE streams by disposing the broker of a deleted investigation', () => {
-    const registry = createRegistry();
-    const inv = registry.createInvestigation('demo', { title: 'Temp' });
-    let disposed = false;
-    const original = inv.broker.dispose.bind(inv.broker);
-    inv.broker.dispose = () => {
-      disposed = true;
-      original();
-    };
-    registry.deleteInvestigation('demo', inv.meta.id);
-    expect(disposed).toBe(true);
   });
 
   it('flags writes to an archived investigation without un-archiving it, and not on a read', async () => {
