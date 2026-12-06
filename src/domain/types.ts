@@ -265,6 +265,8 @@ export interface HypothesisGraph {
 
 export const NODE_KINDS: readonly NodeKind[] = ['objective', 'symptom', 'hypothesis', 'evidence', 'conclusion', 'next_action'];
 
+export const SEVERITIES: readonly Severity[] = ['low', 'medium', 'high', 'critical'];
+
 export const CONCLUSION_POLARITIES: readonly ConclusionPolarity[] = ['positive', 'negative'];
 
 export const NEXT_ACTION_STATUSES: readonly NextActionStatus[] = ['pending', 'in_progress', 'finished', 'obsolete'];

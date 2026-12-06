@@ -90,8 +90,13 @@ export interface InvestigationMeta {
  */
 export interface Assignee {
   conversationId: string;
-  linkedBy: 'auto' | 'human';
+  linkedBy: AssigneeLink;
 }
+
+/** Whether the latest writer took charge on its own or a human picked the agent. */
+export type AssigneeLink = 'auto' | 'human';
+
+export const ASSIGNEE_LINKS: readonly AssigneeLink[] = ['auto', 'human'];
 
 export interface SessionPresence {
   sessionId: string;

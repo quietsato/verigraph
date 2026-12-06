@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { ScenarioController } from '../src/agent/scenarioRunner.ts';
-import type { ActorMeta, HerdrSettings, HerdrTarget, WorkspaceSnapshot } from '../src/domain/workspace.ts';
+import { INVESTIGATION_STATUSES, type ActorMeta, type HerdrSettings, type HerdrTarget, type WorkspaceSnapshot } from '../src/domain/workspace.ts';
 import { PRESETS_GUIDANCE } from '../src/domain/presets.ts';
 import {
   AGENT_VIEW_PASSWORD_HEADER,
@@ -263,7 +263,7 @@ const LAUNCH_AGENT_SCHEMA = objectSchema(
 const UPDATE_INVESTIGATION_SCHEMA = objectSchema(
   {
     title: text('Investigation title'),
-    status: z.enum(['active', 'resolved', 'archived']),
+    status: z.enum(INVESTIGATION_STATUSES),
     assignee: z.string().min(1).max(200).nullable(),
   },
   [],
