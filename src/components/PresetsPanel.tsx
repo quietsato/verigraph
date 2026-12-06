@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { AlertCircle, Bot, Check, ChevronRight, Clock, Pencil, Plus, ScrollText, Trash2, X } from 'lucide-react';
-import type { Preset, PresetInput } from '../domain/presets.ts';
+import { AlertCircle, Bot, Check, ChevronRight, Clock, Pencil, Plus, ScrollText, Search, Sparkles, Trash2, X } from 'lucide-react';
+import type { Preset, PresetExtraction, PresetInput, PresetSuggestion } from '../domain/presets.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
+import { formatRelativeTime } from '../i18n/relativeTime.ts';
 import type { PresetsState } from '../sse/usePresets.ts';
 import { isSubmitChord } from './ObjectiveEditor.tsx';
 
@@ -16,7 +17,9 @@ export interface ProjectChoice {
  */
 export type PresetDraft =
   | { mode: 'add'; text: string; when: string; projects: string[] }
-  | { mode: 'edit'; id: string; text: string; when: string; projects: string[] };
+  | { mode: 'edit'; id: string; text: string; when: string; projects: string[] }
+  /** Editing a suggestion before adopting it; `id` is the suggestion's. */
+  | { mode: 'adopt'; id: string; text: string; when: string; projects: string[] };
 
 /** What the presets tab needs from the app. */
 export interface PresetsTabProps {
@@ -32,9 +35,18 @@ const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(naviga
 const sameSet = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x) => b.includes(x));
 
 /** True when the draft differs from what it started from. */
-export function isDraftDirty(draft: PresetDraft | null, presets: readonly Preset[] | null): boolean {
+export function isDraftDirty(
+  draft: PresetDraft | null,
+  presets: readonly Preset[] | null,
+  suggestions: readonly PresetSuggestion[] = [],
+): boolean {
   if (!draft) return false;
-  const base = draft.mode === 'edit' ? presets?.find((p) => p.id === draft.id) : undefined;
+  const base =
+    draft.mode === 'edit'
+      ? presets?.find((p) => p.id === draft.id)
+      : draft.mode === 'adopt'
+        ? suggestions.find((s) => s.id === draft.id)
+        : undefined;
   return draft.text !== (base?.text ?? '') || draft.when !== (base?.when ?? '') || !sameSet(draft.projects, base?.projects ?? []);
 }
 
@@ -72,7 +84,7 @@ export function PresetsPanel({
     return () => clearTimeout(timer);
   }, [highlight]);
 
-  const { presets } = state;
+  const { presets, suggestions } = state;
   if (presets === null) {
     return state.loadFailed ? (
       <div className="presets-status" role="alert">
@@ -92,7 +104,7 @@ export function PresetsPanel({
   const matching = presets.filter((preset) => appliesTo(preset, currentProject?.id));
   const other = presets.filter((preset) => !appliesTo(preset, currentProject?.id));
   const split = currentProject !== undefined && other.length > 0;
-  const dirty = isDraftDirty(draft, presets);
+  const dirty = isDraftDirty(draft, presets, suggestions);
   const closeForm = () => onDraftChange(null);
   const startAdd = () => onDraftChange({ mode: 'add', text: '', when: '', projects: [] });
 
@@ -105,6 +117,13 @@ export function PresetsPanel({
       onChange={onDraftChange}
       onCancel={closeForm}
       onSubmit={async (input) => {
+        if (target.mode === 'adopt') {
+          const adopted = await state.adopt(target.id, input);
+          if (!adopted) return false;
+          closeForm();
+          setHighlight(adopted.id);
+          return true;
+        }
         if (target.mode === 'edit') {
           if (!(await state.update(target.id, input))) return false;
           closeForm();
@@ -189,6 +208,44 @@ export function PresetsPanel({
     );
   };
 
+  const suggestionSection = suggestions.length > 0 && (
+    <section className="presets-suggestions" aria-label={p.suggestionsGroup}>
+      <h4 className="presets-suggestions-title">
+        <Sparkles className="icon-xs" aria-hidden />
+        <span>{p.suggestionsGroup}</span>
+        <span className="presets-group-count">{suggestions.length}</span>
+      </h4>
+      <p className="presets-hint">{p.suggestionsHint}</p>
+      <ol className="presets-list">
+        {suggestions.map((suggestion) =>
+          draft?.mode === 'adopt' && draft.id === suggestion.id ? (
+            <li key={suggestion.id} className="preset-form-row">
+              {formFor(draft)}
+            </li>
+          ) : (
+            <SuggestionRow
+              key={suggestion.id}
+              suggestion={suggestion}
+              projectName={projectName}
+              editDisabled={draft !== null}
+              onAdopt={async () => {
+                const adopted = await state.adopt(suggestion.id);
+                if (adopted) setHighlight(adopted.id);
+                else setBanner(p.adoptFailed);
+              }}
+              onEdit={() =>
+                onDraftChange({ mode: 'adopt', id: suggestion.id, text: suggestion.text, when: suggestion.when, projects: [...suggestion.projects] })
+              }
+              onReject={async () => {
+                if (!(await state.reject(suggestion.id))) setBanner(p.rejectFailed);
+              }}
+            />
+          ),
+        )}
+      </ol>
+    </section>
+  );
+
   const enabledCount = presets.filter((preset) => preset.enabled).length;
   const empty = presets.length === 0 && draft === null;
   return (
@@ -229,6 +286,15 @@ export function PresetsPanel({
 
       <div className={`presets-tree ${split ? '' : 'is-flat'}`}>
         {draft?.mode === 'add' && <div className="presets-create">{formFor(draft)}</div>}
+        {state.extractions && currentProject && (
+          <ExtractBar
+            last={state.extractions[currentProject.id]}
+            onExtract={async () => {
+              if (!(await state.extract(currentProject.id))) setBanner(p.extractFailed);
+            }}
+          />
+        )}
+        {suggestionSection}
         {empty ? (
           <div className="presets-empty">
             <ScrollText className="presets-empty-icon" aria-hidden />
@@ -432,6 +498,104 @@ function PresetRow({
   );
 }
 
+/** When Claude last looked for suggestions in the open project, and a button to look now. */
+function ExtractBar({ last, onExtract }: { last: PresetExtraction | undefined; onExtract: () => Promise<void> }) {
+  const { t, locale } = useI18n();
+  const p = t.presets;
+  const [busy, setBusy] = useState(false);
+  const when = last && formatRelativeTime(last.ranAt, locale);
+  const status = !last ? p.extractNever : last.error ? p.extractError(when!, last.error) : p.extractSummary(when!, last.read, last.suggested);
+  return (
+    <div className="presets-extract" title={p.extractHint}>
+      <span className={`presets-extract-status ${last?.error ? 'is-error' : ''}`}>{status}</span>
+      <button
+        type="button"
+        className="btn presets-extract-btn"
+        disabled={busy}
+        onClick={() => {
+          setBusy(true);
+          void onExtract().finally(() => setBusy(false));
+        }}
+      >
+        <Search size={12} aria-hidden />
+        {busy ? p.extracting : p.extractNow}
+      </button>
+    </div>
+  );
+}
+
+function SuggestionRow({
+  suggestion,
+  projectName,
+  editDisabled,
+  onAdopt,
+  onEdit,
+  onReject,
+}: {
+  suggestion: PresetSuggestion;
+  projectName: (id: string) => string;
+  editDisabled: boolean;
+  onAdopt: () => Promise<void>;
+  onEdit: () => void;
+  onReject: () => Promise<void>;
+}) {
+  const { t } = useI18n();
+  const p = t.presets;
+  const [busy, setBusy] = useState(false);
+  const run = (action: () => Promise<void>) => {
+    setBusy(true);
+    void action().finally(() => setBusy(false));
+  };
+  return (
+    <li className="preset-row suggestion-row" aria-label={suggestion.id}>
+      <div className="preset-detail">
+        <p className="preset-text">{suggestion.text}</p>
+        {suggestion.when && (
+          <div className="preset-when">
+            <span className="preset-when-label">{p.whenLabel}</span>
+            <span className="preset-when-value">{suggestion.when}</span>
+          </div>
+        )}
+        {suggestion.rationale && (
+          <div className="preset-when">
+            <span className="preset-when-label">{p.rationaleLabel}</span>
+            <span className="preset-when-value">{suggestion.rationale}</span>
+          </div>
+        )}
+        <span className="preset-row-tags">
+          {suggestion.projects.length === 0 ? (
+            <span className="preset-pill">{p.allProjects}</span>
+          ) : (
+            suggestion.projects.map((id) => (
+              <span key={id} className="preset-pill">
+                {projectName(id)}
+              </span>
+            ))
+          )}
+          <span className="preset-pill is-muted">{p.suggestedIn(suggestion.source.investigationId)}</span>
+        </span>
+      </div>
+      <div className="suggestion-actions">
+        <span className="preset-id">{suggestion.id}</span>
+        <span className="preset-foot-actions">
+          <button type="button" className="btn" disabled={busy} onClick={() => run(onReject)}>
+            <X size={12} aria-hidden />
+            {p.reject}
+          </button>
+          <button type="button" className="btn" disabled={busy || editDisabled} onClick={onEdit}>
+            <Pencil size={12} aria-hidden />
+            {p.editAndAdopt}
+          </button>
+          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => run(onAdopt)}>
+            <Check size={12} aria-hidden />
+            {p.adopt}
+          </button>
+        </span>
+      </div>
+    </li>
+  );
+}
+
 function PresetForm({
   draft,
   dirty,
@@ -456,6 +620,7 @@ function PresetForm({
   const [guarding, setGuarding] = useState(false);
   const textRef = useRef<HTMLTextAreaElement>(null);
   const editId = draft.mode === 'edit' ? draft.id : undefined;
+  const adoptId = draft.mode === 'adopt' ? draft.id : undefined;
 
   useEffect(() => textRef.current?.focus(), []);
 
@@ -477,14 +642,26 @@ function PresetForm({
     setError(null);
     void onSubmit({ text: draft.text.trim(), when: draft.when.trim(), projects: draft.projects })
       .then((ok) => {
-        if (!ok) setError(p.saveFailed);
+        if (!ok) setError(adoptId ? p.adoptFailed : p.saveFailed);
       })
       .finally(() => setSaving(false));
   };
 
-  const textId = `preset-text-${editId ?? 'new'}`;
-  const whenId = `preset-when-${editId ?? 'new'}`;
-  const heading = editId ? p.editHeading(editId) : p.newHeading;
+  const formKey = editId ?? adoptId ?? 'new';
+  const textId = `preset-text-${formKey}`;
+  const whenId = `preset-when-${formKey}`;
+  const heading = editId ? p.editHeading(editId) : adoptId ? p.adoptHeading(adoptId) : p.newHeading;
+  const submitLabel = adoptId
+    ? saving
+      ? p.submittingAdopt
+      : p.submitAdopt
+    : editId
+      ? saving
+        ? p.submittingEdit
+        : p.submitEdit
+      : saving
+        ? p.submittingAdd
+        : p.submitAdd;
   return (
     <form
       className="preset-form"
@@ -604,7 +781,7 @@ function PresetForm({
               {p.cancel}
             </button>
             <button type="submit" className="btn btn-primary" disabled={saving || !draft.text.trim()}>
-              {editId ? (saving ? p.submittingEdit : p.submitEdit) : saving ? p.submittingAdd : p.submitAdd}
+              {submitLabel}
             </button>
           </span>
         </div>

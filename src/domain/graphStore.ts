@@ -122,7 +122,7 @@ export type GraphMutation =
   | { type: 'resolveAgent'; nodeId: string }
   | { type: 'waitOn'; nodeId: string; target: WaitTarget; reason: string }
   | { type: 'cancelWait'; nodeId: string }
-  | { type: 'releaseWait'; nodeId: string; ask: string }
+  | { type: 'releaseWait'; nodeId: string; ask: string; requestedBy?: ActorMeta }
   | { type: 'addMemo'; memo: Memo }
   | { type: 'resolveMemo'; memoId: string; resolution: MemoResolution };
 
@@ -422,9 +422,11 @@ export class GraphStore {
   /**
    * Ends the wait on `nodeId` because its target settled: swaps `awaitingNode`
    * for `awaitingAgent` with `ask`, in one event, so the turn goes to the agent.
+   * `requestedBy` names the agent that waited, so the request goes back to it
+   * rather than to whoever made the release.
    */
-  releaseWait(nodeId: string, ask: string, options: MutationOptions = {}): GraphNode | null {
-    const events = this.commit([{ type: 'releaseWait', nodeId, ask }], options);
+  releaseWait(nodeId: string, ask: string, options: MutationOptions = {}, requestedBy?: ActorMeta): GraphNode | null {
+    const events = this.commit([{ type: 'releaseWait', nodeId, ask, ...(requestedBy ? { requestedBy } : {}) }], options);
     return events.length > 0 ? this.#graph.nodes[nodeId]! : null;
   }
 
@@ -860,9 +862,10 @@ function applyMutation(
       const current = requireNode(draft, mutation.nodeId);
       if (current.awaitingNode === undefined) return [];
       const { awaitingNode: _ended, ...rest } = current;
+      const requestedBy = mutation.type === 'releaseWait' ? (mutation.requestedBy ?? actor) : undefined;
       const awaitingAgent =
         mutation.type === 'releaseWait'
-          ? Object.freeze({ ask: mutation.ask, requestedAt: timestamp, ...(actor ? { requestedBy: actor } : {}) })
+          ? Object.freeze({ ask: mutation.ask, requestedAt: timestamp, ...(requestedBy ? { requestedBy } : {}) })
           : undefined;
       const node = Object.freeze((awaitingAgent ? { ...rest, awaitingAgent } : rest) as GraphNode);
       assertNodeFields(node);

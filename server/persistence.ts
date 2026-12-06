@@ -9,7 +9,7 @@ import {
   type InvestigationMeta,
   type ProjectMeta,
 } from '../src/domain/workspace.ts';
-import type { Preset } from '../src/domain/presets.ts';
+import type { Preset, PresetExtraction, PresetSuggestion } from '../src/domain/presets.ts';
 import { upgradePersistedState } from './migrations/index.ts';
 import { z } from 'zod';
 
@@ -48,6 +48,12 @@ export interface PersistedPresets {
   items: Preset[];
   /** Highest `P<n>` ever handed out, so a deleted preset's id is never reused. */
   lastNumber: number;
+  /** Absent in files saved before suggestions existed. */
+  suggestions?: PresetSuggestion[];
+  /** Highest `S<n>` ever handed out. */
+  lastSuggestionNumber?: number;
+  /** Per project: the server's last extraction run. */
+  extractions?: Record<string, PresetExtraction>;
 }
 
 export interface WorkspacePersistence {
@@ -116,11 +122,36 @@ const PresetSchema = z.object({
   updatedAt: z.string(),
 });
 
+const PresetSuggestionSchema = z.object({
+  id: z.string().regex(/^S\d+$/),
+  text: z.string(),
+  when: z.string(),
+  projects: z.array(z.string()),
+  rationale: z.string(),
+  source: z.object({ projectId: z.string(), investigationId: z.string(), nodeIds: z.array(z.string()) }),
+  status: z.enum(['pending', 'rejected']),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
 const PersistedStateSchema = z.object({
   savedAt: z.string(),
   projects: z.array(ProjectMetaSchema),
   investigations: z.array(PersistedInvestigationSchema),
-  presets: z.object({ items: z.array(PresetSchema), lastNumber: count }).optional(),
+  presets: z
+    .object({
+      items: z.array(PresetSchema),
+      lastNumber: count,
+      suggestions: z.array(PresetSuggestionSchema).optional(),
+      lastSuggestionNumber: count.optional(),
+      extractions: z
+        .record(
+          z.string(),
+          z.object({ ranAt: z.string(), read: count, suggested: count, error: z.string().optional(), until: z.string().optional() }),
+        )
+        .optional(),
+    })
+    .optional(),
 });
 
 /**

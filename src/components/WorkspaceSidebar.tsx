@@ -12,11 +12,15 @@ import {
 import {
   Archive,
   ArchiveRestore,
+  BellRing,
   Check,
   ChevronRight,
   CircleCheck,
   Ellipsis,
+  Hand,
   Hourglass,
+  MessageCircleQuestion,
+  MessageSquareReply,
   Pencil,
   Pin,
   PinOff,
@@ -26,14 +30,16 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import type { InvestigationStatus, InvestigationSummary, ProjectSummary } from '../domain/workspace.ts';
+import { canPoke, type HerdrAgentStatus, type InvestigationStatus, type InvestigationSummary, type PokeResult, type ProjectSummary } from '../domain/workspace.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
-import { CopyIdsMenuItems, openMenuAt } from './CopyIdsMenu.tsx';
+import { CopyIdsMenuItems, openMenuAt, showToast } from './CopyIdsMenu.tsx';
 import { formatRelativeTime } from '../i18n/relativeTime.ts';
 import {
+  loadCollapsedInboxSections,
   loadPinnedInvestigations,
   loadWorkspaceGroupByProject,
   loadWorkspaceSort,
+  saveCollapsedInboxSections,
   savePinnedInvestigations,
   saveWorkspaceGroupByProject,
   saveWorkspaceSort,
@@ -52,6 +58,8 @@ import { WaitPill, useMinuteClock } from './WaitPill.tsx';
 import { InlineRenameForm } from './InlineRenameForm.tsx';
 import { PanelResizeHandle } from './PanelResizeHandle.tsx';
 import type { WorkspacesResult } from '../sse/useWorkspaces.ts';
+import { postJson } from '../sse/http.ts';
+import { workspacePaths } from '../sse/protocol.ts';
 import { InvestigationStatusIcon } from './InvestigationStatusIcon.tsx';
 
 export const WORKSPACE_SIDEBAR_ID = 'workspace-sidebar';
@@ -492,7 +500,7 @@ type InboxEntry = { project: ProjectSummary; investigation: InvestigationSummary
  * answers the agent has not picked up yet, oldest first. The list below stays
  * quiet, so these are the only badges in the sidebar.
  */
-function Inbox({
+export function Inbox({
   projects,
   pinnedKeys,
   currentProjectId,
@@ -507,6 +515,14 @@ function Inbox({
 }) {
   const { t, content } = useI18n();
   const now = useMinuteClock();
+  const [collapsed, setCollapsed] = useState<readonly string[]>(loadCollapsedInboxSections);
+  const setSectionOpen = (key: string, open: boolean) =>
+    setCollapsed((prev) => {
+      if (prev.includes(key) !== open) return prev;
+      const next = open ? prev.filter((k) => k !== key) : [...prev, key];
+      saveCollapsedInboxSections(next);
+      return next;
+    });
   const yourTurn: InboxEntry[] = [];
   const agentTurn: InboxEntry[] = [];
   const stalled: (InboxEntry & { since: string })[] = [];
@@ -529,13 +545,29 @@ function Inbox({
   const pinnedEntries = pinnedKeys.flatMap((key) => pinned.get(key) ?? []);
   if (yourTurn.length === 0 && agentTurn.length === 0 && stalled.length === 0 && pinnedEntries.length === 0) return null;
 
-  const section = (title: string, entries: InboxEntry[], badge: (inv: InvestigationSummary) => ReactNode) =>
+  // The icons match the node pills: a hand for the user's turn, a reply for the agent's, an hourglass for a stall.
+  const section = (
+    key: string,
+    title: string,
+    icon: ReactNode,
+    entries: InboxEntry[],
+    badge: (inv: InvestigationSummary) => ReactNode,
+  ) =>
     entries.length > 0 && (
-      <section className="ws-inbox-section" aria-label={title}>
-        <h3 className="ws-inbox-title">
-          {title}
-          <span className="ws-inbox-count">{entries.length}</span>
-        </h3>
+      <details
+        className="ws-inbox-section"
+        aria-label={title}
+        open={!collapsed.includes(key)}
+        onToggle={(e) => setSectionOpen(key, e.currentTarget.open)}
+      >
+        <summary className="ws-inbox-summary">
+          <ChevronRight className="ws-tree-chevron icon-xs" aria-hidden />
+          <h3 className="ws-inbox-title">
+            {icon}
+            {title}
+            <span className="ws-inbox-count">{entries.length}</span>
+          </h3>
+        </summary>
         <ul className="ws-inbox-list">
           {entries.map(({ project, investigation: inv }) => {
             const title = content(inv.title);
@@ -556,29 +588,41 @@ function Inbox({
             );
           })}
         </ul>
-      </section>
+      </details>
     );
 
   return (
     <div className="ws-inbox">
-      {section(t.awaitingHuman.sectionTitle, yourTurn, (inv) => (
+      {section('human', t.awaitingHuman.sectionTitle, <Hand className="icon-xs ws-inbox-icon is-your-turn" strokeWidth={2.5} aria-hidden />, yourTurn, (inv) => (
         <span className="ws-awaiting-pill" aria-label={t.awaitingHuman.count(inv.awaitingHumanCount!)}>
           {inv.awaitingHumanCount}
         </span>
       ))}
-      {section(t.awaitingHuman.answeredSectionTitle, agentTurn, (inv) => (
-        <>
-          <HerdrAgentBadge investigation={inv} />
-          <WaitPill kind="agent" since={inv.agentTurnSince!} now={now} compact />
-        </>
-      ))}
-      {section(t.awaitingHuman.stalledSectionTitle, stalled, (inv) => (
-        <>
-          <HerdrAgentBadge investigation={inv} />
-          <WaitPill kind="stalled" since={stalledSince.get(inv)!} now={now} compact />
-        </>
-      ))}
-      {section(t.workspace.pinnedSection, pinnedEntries, () => null)}
+      {section(
+        'agent',
+        t.awaitingHuman.answeredSectionTitle,
+        <MessageSquareReply className="icon-xs ws-inbox-icon is-agent-turn" strokeWidth={2.5} aria-hidden />,
+        agentTurn,
+        (inv) => (
+          <>
+            <HerdrAgentBadge investigation={inv} />
+            <WaitPill kind="agent" since={inv.agentTurnSince!} now={now} compact />
+          </>
+        ),
+      )}
+      {section(
+        'stalled',
+        t.awaitingHuman.stalledSectionTitle,
+        <Hourglass className="icon-xs ws-inbox-icon is-stalled" strokeWidth={2.5} aria-hidden />,
+        stalled,
+        (inv) => (
+          <>
+            <HerdrAgentBadge investigation={inv} />
+            <WaitPill kind="stalled" since={stalledSince.get(inv)!} now={now} compact />
+          </>
+        ),
+      )}
+      {section('pinned', t.workspace.pinnedSection, <Pin className="icon-xs ws-inbox-icon" strokeWidth={2.5} aria-hidden />, pinnedEntries, () => null)}
     </div>
   );
 }
@@ -770,6 +814,7 @@ function InvestigationNode({
 }) {
   const { t, locale } = useI18n();
   const [renaming, setRenaming] = useState(false);
+  const [asking, setAsking] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
   const sessions = investigation.activeSessions.length;
@@ -781,6 +826,30 @@ function InvestigationNode({
   const resolved = investigation.status === 'resolved';
   const toggleLabel = t.workspace.changeStatus(t.workspace.status[resolved ? 'active' : 'resolved']);
   const archiveLabel = archived ? t.workspace.unarchive : t.workspace.archive;
+  // herdr reports an idle agent whose turn it is: the server can tell it to read the graph.
+  const pokeable = investigation.turnAgents?.some(canPoke) ?? false;
+  const skippedReasons = (r: PokeResult) => r.skipped.map((s) => t.herdr.status[s.reason as HerdrAgentStatus] ?? s.reason);
+  const showError = (error: unknown) => showToast(error instanceof Error ? error.message : String(error));
+  const pokePath = workspacePaths.poke(investigation.projectId, investigation.id);
+  const poke = () => {
+    postJson<PokeResult>(pokePath)
+      .then((r) => showToast(t.herdr.poked(r.sent.length, skippedReasons(r))))
+      .catch(showError);
+  };
+  /** The question goes into Verigraph as a memo; herdr only carries the fixed nudge to read it. */
+  const ask = async (question: string): Promise<boolean> => {
+    try {
+      await postJson(workspacePaths.graph(investigation.projectId, investigation.id, '/memos'), { text: t.herdr.askMemo(question) });
+    } catch (error) {
+      showError(error);
+      return false;
+    }
+    setAsking(false);
+    postJson<PokeResult>(pokePath)
+      .then((r) => showToast(t.herdr.asked(r.sent.length, skippedReasons(r))))
+      .catch(showError);
+    return true;
+  };
   const updatedRelative = formatRelativeTime(investigation.updatedAt, locale);
   const updatedWhileArchived =
     archived && investigation.updatedWhileArchivedAt
@@ -813,6 +882,21 @@ function InvestigationNode({
             setRenaming(false);
             return true;
           }}
+        />
+      </li>
+    );
+  }
+
+  if (asking) {
+    return (
+      <li className={`ws-tree-inv is-renaming ${current ? 'is-current' : ''}`}>
+        <InlineForm
+          label={t.herdr.askInput}
+          placeholder={t.herdr.askPlaceholder}
+          submitLabel={t.herdr.askSubmit}
+          maxLength={2000}
+          onCancel={() => setAsking(false)}
+          onSubmit={ask}
         />
       </li>
     );
@@ -893,6 +977,18 @@ function InvestigationNode({
             {pinned ? t.workspace.unpinInvestigation : t.workspace.pinInvestigation}
           </button>
         )}
+        {pokeable && (
+          <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(poke)}>
+            <BellRing className="icon-xs" aria-hidden />
+            {t.herdr.poke}
+          </button>
+        )}
+        {(investigation.agents?.length ?? 0) > 0 && (
+          <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(() => setAsking(true))}>
+            <MessageCircleQuestion className="icon-xs" aria-hidden />
+            {t.herdr.ask}
+          </button>
+        )}
         <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(() => setRenaming(true))}>
           <Pencil className="icon-xs" aria-hidden />
           {t.rename.investigation}
@@ -944,11 +1040,15 @@ function InvestigationNode({
 function InlineForm({
   label,
   placeholder,
+  submitLabel,
+  maxLength = 120,
   onSubmit,
   onCancel,
 }: {
   label: string;
   placeholder: string;
+  submitLabel?: string;
+  maxLength?: number;
   onSubmit: (value: string) => Promise<boolean>;
   onCancel: () => void;
 }) {
@@ -983,7 +1083,7 @@ function InlineForm({
         value={value}
         placeholder={placeholder}
         aria-label={label}
-        maxLength={120}
+        maxLength={maxLength}
         spellCheck={false}
         autoComplete="off"
         disabled={pending}
@@ -991,7 +1091,7 @@ function InlineForm({
         onKeyDown={onKeyDown}
       />
       <button type="submit" className="btn btn-primary ws-create-submit" disabled={!value.trim() || pending}>
-        {t.workspace.create}
+        {submitLabel ?? t.workspace.create}
       </button>
       <button type="button" className="ws-icon-btn" aria-label={t.workspace.cancel} title={t.workspace.cancel} onClick={onCancel}>
         <X className="icon-xs" />

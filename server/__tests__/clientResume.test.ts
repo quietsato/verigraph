@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GraphNode } from '../../src/domain/types.ts';
-import type { HerdrAgent, WorkspaceSnapshot } from '../../src/domain/workspace.ts';
+import { HUMAN_ACTOR, type HerdrAgent, type WorkspaceSnapshot } from '../../src/domain/workspace.ts';
 import { WORKSPACE_API_PATHS, WORKSPACE_SSE_EVENT } from '../../src/sse/protocol.ts';
 import type { AgentsListener } from '../herdrAgents.ts';
 import { createScenarioServer, type ScenarioServerOptions } from '../scenarioServer.ts';
@@ -42,7 +42,7 @@ async function setup(options: ScenarioServerOptions = {}) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });
-  return { ...http, addSymptom, register };
+  return { ...http, runtime, addSymptom, register };
 }
 
 function runHook(stdin: string, verigraphUrl: string) {
@@ -124,5 +124,40 @@ describe('herdr agents behind active sessions', () => {
 
     conn.close();
     await waitUntil(() => watcher.stop.mock.calls.length > 0);
+  });
+
+  it('tells the agent through herdr when the UI asks, and only from a local page', async () => {
+    let report: AgentsListener = () => {};
+    const watcher = { start: vi.fn(), stop: vi.fn() };
+    const run = vi.fn(async () => {});
+    const { baseUrl, runtime, addSymptom, register } = await setup({
+      watchHerdr: (onAgents) => {
+        report = onAgents;
+        return watcher;
+      },
+      herdrPoke: { run, autoAfterMs: 60_000 },
+    });
+    // Sending on its own needs herdr's agents without a browser open.
+    expect(watcher.start).toHaveBeenCalledTimes(1);
+
+    await register({ toolUseId: 'toolu_poke', sessionId: 'cc-poke', cwd: '/work/repo' });
+    const node = await addSymptom({ 'claudecode/toolUseId': 'toolu_poke' });
+    runtime.registry.getInvestigation('demo', 'inc-4127')!.agent.withActor(HUMAN_ACTOR).requestAgent(node.id, 'How far along are you?');
+    report(new Map([['cc-poke', { paneId: 'w1:p1', status: 'idle' }]]));
+
+    const url = `${baseUrl}/api/projects/demo/investigations/inc-4127/poke`;
+    const poke = await fetch(url, { method: 'POST' });
+    expect(poke.status).toBe(200);
+    expect(await poke.json()).toEqual({ sent: ['w1:p1'], skipped: [] });
+    expect(run).toHaveBeenCalledTimes(1);
+
+    expect((await fetch(url)).status).toBe(405);
+    expect((await fetch(url, { method: 'POST', headers: { Origin: 'https://evil.example' } })).status).toBe(403);
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it('has no poke route unless the server enables it', async () => {
+    const { baseUrl } = await setup();
+    expect((await fetch(`${baseUrl}/api/projects/demo/investigations/inc-4127/poke`, { method: 'POST' })).status).toBe(404);
   });
 });

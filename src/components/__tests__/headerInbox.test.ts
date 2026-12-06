@@ -1,0 +1,50 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { I18nProvider } from '../../i18n/I18nContext.tsx';
+import type { WorkspacesResult } from '../../sse/useWorkspaces.ts';
+import { HeaderInbox } from '../HeaderInbox.tsx';
+
+const inv = (id: string, status: string, awaitingHumanCount?: number) => ({
+  id,
+  projectId: 'p',
+  title: id,
+  status,
+  createdAt: '2026-12-01T00:00:00.000Z',
+  updatedAt: '2026-12-01T00:00:00.000Z',
+  nodeCount: 0,
+  edgeCount: 0,
+  graphVersion: 0,
+  activeSessions: [],
+  ...(awaitingHumanCount === undefined ? {} : { awaitingHumanCount }),
+});
+
+const render = (investigations: object[], locale: 'ja' | 'en' = 'ja') =>
+  renderToStaticMarkup(
+    createElement(I18nProvider, {
+      initialLocale: locale,
+      children: createElement(HeaderInbox, {
+        workspaces: {
+          snapshot: { projects: [{ id: 'p', name: 'p', createdAt: '', updatedAt: '', investigations }] },
+          project: null,
+          investigation: null,
+          actions: {},
+        } as unknown as WorkspacesResult,
+      }),
+    }),
+  );
+
+describe('HeaderInbox', () => {
+  it('badges the number of investigations waiting on the user, not questions, and skips archived ones', () => {
+    const html = render([inv('a', 'active', 3), inv('b', 'active', 1), inv('c', 'archived', 2), inv('d', 'active')]);
+    expect(html).toContain('aria-label="インボックス（要対応 2件）"');
+    expect(html).toMatch(/class="header-inbox-badge"[^>]*>2</);
+    expect(render([inv('a', 'active', 1)], 'en')).toContain('aria-label="Inbox (1 waiting on you)"');
+  });
+
+  it('shows a plain icon when nothing waits', () => {
+    const html = render([inv('a', 'active')]);
+    expect(html).toContain('aria-label="インボックス"');
+    expect(html).not.toContain('header-inbox-badge');
+  });
+});

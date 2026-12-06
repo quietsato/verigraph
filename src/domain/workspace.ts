@@ -104,6 +104,15 @@ export interface HerdrAgent {
   title?: string;
 }
 
+/** Idle and done agents wait for input; a working one reads the graph on its own, a blocked one is in a dialog. */
+export const canPoke = (agent: HerdrAgent): boolean => agent.status === 'idle' || agent.status === 'done';
+
+/** What a poke did: the panes told, and the agents with the turn that were not, with herdr's status or error. */
+export interface PokeResult {
+  sent: string[];
+  skipped: { paneId: string; reason: string }[];
+}
+
 export type InvestigationSummary = InvestigationMeta & {
   nodeCount: number;
   edgeCount: number;
@@ -126,6 +135,8 @@ export type InvestigationSummary = InvestigationMeta & {
   activeSessions: readonly SessionPresence[];
   /** herdr agents behind the active sessions; set only when herdr runs and at least one matches. */
   agents?: readonly HerdrAgent[];
+  /** herdr agents whose turn it is, which a human may nudge; set only when at least one runs in herdr. */
+  turnAgents?: readonly HerdrAgent[];
   /** True when the investigation is backed by the scripted demo scenario. */
   isDemo?: boolean;
 };
@@ -137,6 +148,8 @@ export type ProjectSummary = ProjectMeta & {
 export interface WorkspaceSnapshot {
   projects: readonly ProjectSummary[];
   defaultTarget: { projectId: string; investigationId: string };
+  /** Bumped whenever presets or suggestions change, so an open UI knows to reload them. */
+  presetsRevision?: number;
 }
 
 export const WORKSPACE_ID_MAX_LENGTH = 64;

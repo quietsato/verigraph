@@ -21,6 +21,7 @@ import {
   targetNodeIdFromEvents,
   type NodeChangeKind,
 } from './graph/followLatest.ts';
+import { HeaderInbox } from './components/HeaderInbox.tsx';
 import { IconButton } from './components/IconButton.tsx';
 import { DagCanvas, type FocusRequest } from './components/DagCanvas.tsx';
 import { FilterBar } from './components/FilterBar.tsx';
@@ -187,7 +188,7 @@ function Workbench() {
   const [selectedId, setSelectedId] = useState<string | null>(() => readNodeFromSearch(window.location.search));
   const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
   const [panelTab, setPanelTab] = useState<SidePanelTab>('details');
-  const presets = usePresets();
+  const presets = usePresets(workspaces.snapshot?.presetsRevision);
   const presetProjects = useMemo(
     () => workspaces.snapshot?.projects.map(({ id, name }) => ({ id, name })) ?? [],
     [workspaces.snapshot],
@@ -457,6 +458,7 @@ function Workbench() {
           <WorkspaceBreadcrumb workspaces={workspaces} sidebarOpen={panels.leftOpen} onActivate={activateBreadcrumb} />
         </div>
 
+        <HeaderInbox workspaces={workspaces} />
         <SourceControl
           connection={connection}
           status={status}

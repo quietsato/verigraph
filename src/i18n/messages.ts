@@ -17,6 +17,11 @@ export interface Messages {
     languageGroup: string;
     switchToLight: string;
     switchToDark: string;
+    inbox: string;
+    /** Label of the inbox button while investigations wait on the user; n counts investigations, not questions. */
+    inboxWithCount: (n: number) => string;
+    inboxScope: string;
+    inboxEmpty: string;
   };
   kind: Record<NodeKind, string>;
   /** Kind label for a hypothesis framed as an adverse risk (`risk: true`). */
@@ -215,11 +220,37 @@ export interface Messages {
     /** The agent sits idle while answers or requests wait for it. */
     stalled: string;
     unnamed: string;
+    /** Menu item that tells the idle agents whose turn it is to read the graph. */
+    poke: string;
+    /** Toast after a poke: how many agents were told, and why the others were not. */
+    poked: (sent: number, skipped: readonly string[]) => string;
+    /** Menu item that writes a question as a memo and nudges the agent to read it. */
+    ask: string;
+    askInput: string;
+    askPlaceholder: string;
+    askSubmit: string;
+    /** Memo text: marks it as a question, so the agent answers in the memo's note rather than adding nodes. */
+    askMemo: (question: string) => string;
+    /** Toast after a question: it is saved as a memo either way; how many agents were told. */
+    asked: (sent: number, skipped: readonly string[]) => string;
   };
   stream: {
     toolbar: string;
     connection: Record<StreamConnection, string>;
-    clients: (n: number) => string;
+    /** The server status button in the header and the popover it opens. */
+    server: {
+      button: (state: string) => string;
+      title: string;
+      status: string;
+      serverUrl: string;
+      mcpUrl: string;
+      copyMcpUrl: string;
+      copiedMcpUrl: string;
+      graphVersion: string;
+      lastEvent: string;
+      sseConnections: string;
+      error: string;
+    };
     playback: string;
     play: string;
     replay: string;
@@ -475,6 +506,26 @@ export interface Messages {
     deleteFailed: string;
     toggleFailed: string;
     dismissError: string;
+    suggestionsGroup: string;
+    suggestionsHint: string;
+    suggestionsWaiting: string;
+    adopt: string;
+    editAndAdopt: string;
+    reject: string;
+    adoptHeading: (id: string) => string;
+    submitAdopt: string;
+    submittingAdopt: string;
+    rationaleLabel: string;
+    suggestedIn: (investigationId: string) => string;
+    adoptFailed: string;
+    rejectFailed: string;
+    extractNow: string;
+    extracting: string;
+    extractHint: string;
+    extractNever: string;
+    extractSummary: (when: string, read: number, suggested: number) => string;
+    extractError: (when: string, message: string) => string;
+    extractFailed: string;
   };
   memo: {
     sectionTitle: string;
@@ -549,6 +600,10 @@ const en: Messages = {
     languageGroup: 'Language',
     switchToLight: 'Switch to light theme',
     switchToDark: 'Switch to dark theme',
+    inbox: 'Inbox',
+    inboxWithCount: (n) => `Inbox (${n} waiting on you)`,
+    inboxScope: 'All projects',
+    inboxEmpty: 'Nothing is waiting on you or an agent.',
   },
   kind: { objective: 'Objective', symptom: 'Symptom', hypothesis: 'Hypothesis', evidence: 'Evidence', conclusion: 'Conclusion', next_action: 'Next action' },
   riskLabel: 'RISK',
@@ -758,18 +813,43 @@ const en: Messages = {
   herdr: {
     status: { working: 'Working', blocked: 'Needs approval', idle: 'Idle', done: 'Done', unknown: 'Unknown' },
     badge: (status, n) => (n > 1 ? `Agent: ${status} (${n} agents)` : `Agent: ${status}`),
-    stalled: 'Not picked up: the agent is idle while it has answers to read',
+    stalled: 'Unread answers: the agent is idle',
     unnamed: 'Unnamed agent',
+    poke: 'Notify agent',
+    poked: (sent, skipped) =>
+      [sent > 0 ? `Notified ${sent} agent${sent > 1 ? 's' : ''}` : 'No agents notified', ...skipped].join(' · '),
+    ask: 'Ask agent',
+    askInput: 'Question for the agent',
+    askPlaceholder: 'e.g. How far along are you?',
+    askSubmit: 'Ask',
+    askMemo: (question) => `User question. Write your answer in this memo's resolution note: ${question}`,
+    asked: (sent, skipped) =>
+      [
+        sent > 0 ? `Saved as a memo and notified ${sent} agent${sent > 1 ? 's' : ''}` : 'Saved as a memo; no agents notified',
+        ...skipped,
+      ].join(' · '),
   },
   stream: {
     toolbar: 'Stream and playback',
     connection: {
-      connected: 'SSE Connected',
+      connected: 'Connected',
       connecting: 'Connecting',
       reconnecting: 'Reconnecting',
       disconnected: 'Disconnected',
     },
-    clients: (n) => `${n} SSE client(s)`,
+    server: {
+      button: (state) => `Server connection: ${state}`,
+      title: 'Server',
+      status: 'Status',
+      serverUrl: 'Server URL',
+      mcpUrl: 'MCP URL',
+      copyMcpUrl: 'Copy MCP URL',
+      copiedMcpUrl: 'Copied the MCP URL',
+      graphVersion: 'Graph version',
+      lastEvent: 'Last event',
+      sseConnections: 'SSE connections',
+      error: 'Error',
+    },
     playback: 'Playback',
     play: 'Play',
     replay: 'Replay',
@@ -1043,6 +1123,26 @@ const en: Messages = {
     deleteFailed: 'Failed to delete. Please try again.',
     toggleFailed: 'Failed to update status.',
     dismissError: 'Dismiss error',
+    suggestionsGroup: 'Suggestions',
+    suggestionsHint: 'Suggested by agents from your instructions. They won’t apply until you adopt them.',
+    suggestionsWaiting: 'Pending suggestions',
+    adopt: 'Adopt',
+    editAndAdopt: 'Edit & adopt',
+    reject: 'Reject',
+    adoptHeading: (id) => `Adopt ${id}`,
+    submitAdopt: 'Adopt',
+    submittingAdopt: 'Adopting…',
+    rationaleLabel: 'Why',
+    suggestedIn: (investigationId) => `From ${investigationId}`,
+    adoptFailed: 'Failed to adopt. Please try again.',
+    rejectFailed: 'Failed to reject. Please try again.',
+    extractNow: 'Find suggestions',
+    extracting: 'Searching…',
+    extractHint: 'Claude reads what you wrote in this project’s investigations and suggests presets. It also runs once a day, and only when there is something new.',
+    extractNever: 'Not checked yet',
+    extractSummary: (when, read, suggested) => `Checked ${when} · ${read} read · ${suggested} suggested`,
+    extractError: (when, message) => `Check failed (${when}): ${message}`,
+    extractFailed: 'Failed to find suggestions. Please try again.',
   },
   memo: {
     sectionTitle: 'Memos',
@@ -1112,6 +1212,10 @@ const ja: Messages = {
     languageGroup: '表示言語',
     switchToLight: 'ライトテーマに切り替え',
     switchToDark: 'ダークテーマに切り替え',
+    inbox: 'インボックス',
+    inboxWithCount: (n) => `インボックス（要対応 ${n}件）`,
+    inboxScope: '全プロジェクト',
+    inboxEmpty: '要対応・エージェント待ちはありません',
   },
   kind: { objective: '目的', symptom: '事象', hypothesis: '仮説', evidence: '証拠', conclusion: '結論', next_action: 'ネクストアクション' },
   riskLabel: 'RISK',
@@ -1307,18 +1411,39 @@ const ja: Messages = {
   herdr: {
     status: { working: '作業中', blocked: '承認待ち', idle: '待機中', done: '完了', unknown: '不明' },
     badge: (status, n) => (n > 1 ? `エージェント: ${status} (${n} 件)` : `エージェント: ${status}`),
-    stalled: '拾われていない: 読むべき回答があるのにエージェントが止まっている',
+    stalled: '未確認: 読むべき回答がありますが、エージェントは待機中です',
     unnamed: '名前のないエージェント',
+    poke: 'エージェントに更新を知らせる',
+    poked: (sent, skipped) => [sent > 0 ? `${sent} つのエージェントに知らせました` : 'どのエージェントにも知らせられませんでした', ...skipped].join(' · '),
+    ask: 'エージェントに質問する',
+    askInput: 'エージェントへの質問',
+    askPlaceholder: '例: いまどこまで進んでいますか？',
+    askSubmit: '質問する',
+    askMemo: (question) => `ユーザーからの質問です。回答はこのメモを反映済みにするときの note に書いてください: ${question}`,
+    asked: (sent, skipped) =>
+      [sent > 0 ? `質問をメモに残し、${sent} つのエージェントに知らせました` : '質問をメモに残しました。どのエージェントにも知らせられませんでした', ...skipped].join(' · '),
   },
   stream: {
     toolbar: 'ストリームと再生操作',
     connection: {
-      connected: 'SSE 接続中',
+      connected: '接続済み',
       connecting: '接続中',
       reconnecting: '再接続中',
       disconnected: '未接続',
     },
-    clients: (n) => `接続中クライアント: ${n} 件`,
+    server: {
+      button: (state) => `サーバー接続: ${state}`,
+      title: 'サーバー',
+      status: '状態',
+      serverUrl: 'サーバー URL',
+      mcpUrl: 'MCP URL',
+      copyMcpUrl: 'MCP URL をコピー',
+      copiedMcpUrl: 'MCP URL をコピーしました',
+      graphVersion: 'グラフバージョン',
+      lastEvent: '最終受信イベント',
+      sseConnections: 'SSE 接続数',
+      error: 'エラー',
+    },
     playback: '再生操作',
     play: '再生',
     replay: '再実行',
@@ -1592,6 +1717,26 @@ const ja: Messages = {
     deleteFailed: '削除に失敗しました。もう一度お試しください。',
     toggleFailed: '状態の切り替えに失敗しました。',
     dismissError: 'エラーを閉じる',
+    suggestionsGroup: '提案',
+    suggestionsHint: 'これまでの指示からエージェントが提案した候補です。採用するまで適用されません。',
+    suggestionsWaiting: '未確認の提案あり',
+    adopt: '採用',
+    editAndAdopt: '編集して採用',
+    reject: '却下',
+    adoptHeading: (id) => `${id} を採用`,
+    submitAdopt: '採用',
+    submittingAdopt: '採用中…',
+    rationaleLabel: '理由',
+    suggestedIn: (investigationId) => `調査: ${investigationId}`,
+    adoptFailed: '採用に失敗しました。もう一度お試しください。',
+    rejectFailed: '却下に失敗しました。もう一度お試しください。',
+    extractNow: '候補を探す',
+    extracting: '探しています…',
+    extractHint: 'このプロジェクトの調査であなたが書いたものを Claude が読み、プリセットの候補を出します。1 日 1 回、新しい書き込みがあるときだけ自動でも動きます。',
+    extractNever: 'まだ探していません',
+    extractSummary: (when, read, suggested) => `${read} 件を読み、${suggested} 件を提案 (${when})`,
+    extractError: (when, message) => `前回失敗 (${when}): ${message}`,
+    extractFailed: '候補を探せませんでした。もう一度お試しください。',
   },
   memo: {
     sectionTitle: 'メモ',

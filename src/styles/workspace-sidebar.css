@@ -525,15 +525,54 @@ body.is-resizing-panel .ws-sidebar {
   border-bottom: 1px solid var(--line);
 }
 
+.ws-inbox-summary {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0 0 2px;
+  padding: 0 4px;
+  list-style: none;
+  color: var(--text-3);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.ws-inbox-summary::-webkit-details-marker {
+  display: none;
+}
+
+.ws-inbox-summary:hover {
+  color: var(--text-1);
+}
+
+.ws-inbox-section[open] > .ws-inbox-summary .ws-tree-chevron {
+  transform: rotate(90deg);
+}
+
 .ws-inbox-title {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin: 0 0 2px;
-  padding: 0 6px;
+  margin: 0;
   font-size: 0.75rem;
   font-weight: 600;
-  color: var(--text-3);
+  color: inherit;
+}
+
+.ws-inbox-icon {
+  flex: none;
+}
+
+.ws-inbox-icon.is-your-turn {
+  color: var(--sig-human-text);
+}
+
+.ws-inbox-icon.is-agent-turn {
+  color: var(--sig-violet-text);
+}
+
+.ws-inbox-icon.is-stalled {
+  color: var(--sig-amber-text);
 }
 
 .ws-inbox-count {

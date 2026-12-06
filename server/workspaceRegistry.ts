@@ -3,7 +3,17 @@ import { ScenarioController } from '../src/agent/scenarioRunner.ts';
 import { DagValidationError, validateActor } from '../src/domain/dagValidator.ts';
 import { isStaleMarkEvent, type GraphEvent } from '../src/domain/events.ts';
 import { GraphStore } from '../src/domain/graphStore.ts';
-import { nextPresetId, presetsForProject, type DeliveredPreset, type Preset, type PresetInput } from '../src/domain/presets.ts';
+import {
+  nextPresetId,
+  presetsForProject,
+  sameInstruction,
+  type DeliveredPreset,
+  type Preset,
+  type PresetInput,
+  type PresetSuggestion,
+  type PresetExtraction,
+  type PresetSuggestionInput,
+} from '../src/domain/presets.ts';
 import { formatWaitTarget, type Timestamp, type WaitTarget } from '../src/domain/types.ts';
 import { waitTargetState } from '../src/domain/waits.ts';
 import {
@@ -146,6 +156,12 @@ function readProjects(value: unknown): string[] {
   return [...new Set(value as string[])];
 }
 
+const copySuggestion = (s: PresetSuggestion): PresetSuggestion => ({
+  ...s,
+  projects: [...s.projects],
+  source: { ...s.source, nodeIds: [...s.source.nodeIds] },
+});
+
 function requireText(value: unknown, field: string): string {
   if (typeof value !== 'string' || value.trim().length === 0) {
     throw new WorkspaceError('INVALID_INPUT', `${field} must be a non-empty string`);
@@ -173,6 +189,17 @@ function uniqueId(base: string, taken: (id: string) => boolean): string {
   }
 }
 
+/** A herdr agent whose turn it is; see `WorkspaceRegistry.agentTurns`. */
+export interface AgentTurn {
+  /** The agent's conversation id: herdr's `agent_session`, Verigraph's `resume.sessionId`. */
+  conversationId: string;
+  agent: HerdrAgent;
+  /** Latest time the turn went to this agent. */
+  since: Timestamp;
+  /** Last time this conversation called Verigraph on the investigation, if it is still remembered. */
+  seenAt?: Timestamp;
+}
+
 export class WorkspaceRegistry {
   readonly #projects = new Map<string, ProjectMeta>();
   readonly #investigations = new Map<string, Map<string, RuntimeEntry>>();
@@ -189,6 +216,11 @@ export class WorkspaceRegistry {
   #herdrAgents: ReadonlyMap<string, HerdrAgent> = new Map();
   #presets: Preset[] = [];
   #lastPresetNumber = 0;
+  #suggestions: PresetSuggestion[] = [];
+  #lastSuggestionNumber = 0;
+  #presetsRevision = 0;
+  /** Per project: the last preset extraction and how far it read. */
+  #extractions = new Map<string, PresetExtraction>();
   #notifyQueued = false;
   #releaseQueued = false;
   #disposed = false;
@@ -205,6 +237,9 @@ export class WorkspaceRegistry {
     if (saved?.presets) {
       this.#presets = saved.presets.items.map((p) => ({ ...p, projects: [...p.projects] }));
       this.#lastPresetNumber = saved.presets.lastNumber;
+      this.#suggestions = (saved.presets.suggestions ?? []).map(copySuggestion);
+      this.#lastSuggestionNumber = saved.presets.lastSuggestionNumber ?? 0;
+      for (const [projectId, extraction] of Object.entries(saved.presets.extractions ?? {})) this.#extractions.set(projectId, { ...extraction });
     }
     if (saved && saved.projects.length > 0) {
       this.#restore(saved);
@@ -226,6 +261,7 @@ export class WorkspaceRegistry {
       defaultTarget: fallback
         ? { projectId: fallback.meta.projectId, investigationId: fallback.meta.id }
         : { projectId: DEFAULT_PROJECT_ID, investigationId: DEFAULT_INVESTIGATION_ID },
+      presetsRevision: this.#presetsRevision,
     };
   }
 
@@ -497,7 +533,12 @@ export class WorkspaceRegistry {
           try {
             // A demo runs on the scenario's clock; stamp the release with real time like any external write.
             runtime.scenarioController?.setClock(this.#now());
-            runtime.store.releaseWait(node.id, `The wait is over: ${ended}. Pick the work back up.\n\nWhy it waited: ${wait.reason}`);
+            runtime.store.releaseWait(
+              node.id,
+              `The wait is over: ${ended}. Pick the work back up.\n\nWhy it waited: ${wait.reason}`,
+              {},
+              wait.requestedBy,
+            );
           } catch (error) {
             this.#log(`releasing the wait on ${node.id}: ${error instanceof Error ? error.message : String(error)}`);
           }
@@ -548,6 +589,48 @@ export class WorkspaceRegistry {
     return this.getActiveSessions(runtime).filter((s) => s.sessionId !== current);
   }
 
+  /**
+   * herdr agents whose turn it is on the investigation, one per conversation,
+   * with the latest time the turn went to each and when it last called
+   * Verigraph. Answered requests go back to the agent that asked; requests
+   * from a human, memos and requests with no known asker go to the agent
+   * seen most recently. Empty while a request still waits on a human, as
+   * `agentTurnSince` is, or when no agent is running in herdr.
+   */
+  agentTurns(projectId: string, investigationId: string): AgentTurn[] {
+    const runtime = this.#requireEntry(projectId, investigationId).runtime;
+    const graph = runtime.store.getGraph();
+    const nodes = Object.values(graph.nodes);
+    if (nodes.some((node) => node.awaitingHuman && !node.awaitingHuman.response)) return [];
+    const turns: { at: Timestamp; conversationId?: string }[] = [];
+    for (const node of nodes) {
+      const answer = node.awaitingHuman?.response;
+      if (answer) turns.push({ at: answer.respondedAt, conversationId: node.awaitingHuman!.requestedBy?.resume?.sessionId });
+      if (node.awaitingAgent) turns.push({ at: node.awaitingAgent.requestedAt, conversationId: node.awaitingAgent.requestedBy?.resume?.sessionId });
+    }
+    for (const memo of Object.values(graph.memos ?? {})) {
+      if (!memo.resolution) turns.push({ at: memo.createdAt });
+    }
+    // Known sessions, most recent first; pruned ones are gone, which is fine for a fallback.
+    const sessions = [...runtime.sessions.values()].sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt));
+    const latest = sessions.find((s) => s.resume && this.#herdrAgents.has(s.resume.sessionId))?.resume?.sessionId;
+    const byConversation = new Map<string, AgentTurn>();
+    for (const turn of turns) {
+      const conversationId = turn.conversationId && this.#herdrAgents.has(turn.conversationId) ? turn.conversationId : latest;
+      if (!conversationId) continue;
+      const previous = byConversation.get(conversationId);
+      if (previous && previous.since >= turn.at) continue;
+      const seenAt = sessions.find((s) => s.resume?.sessionId === conversationId)?.lastSeenAt;
+      byConversation.set(conversationId, {
+        conversationId,
+        agent: this.#herdrAgents.get(conversationId)!,
+        since: turn.at,
+        ...(seenAt ? { seenAt } : {}),
+      });
+    }
+    return [...byConversation.values()];
+  }
+
   // ── Presets ────────────────────────────────────────────────────────────
 
   listPresets(): Preset[] {
@@ -574,7 +657,7 @@ export class WorkspaceRegistry {
     };
     this.#lastPresetNumber = number;
     this.#presets.push(preset);
-    this.#changed();
+    this.#presetsChanged();
     return { ...preset, projects: [...preset.projects] };
   }
 
@@ -590,7 +673,7 @@ export class WorkspaceRegistry {
       updatedAt: this.#now(),
     };
     this.#presets[index] = next;
-    this.#changed();
+    this.#presetsChanged();
     return { ...next, projects: [...next.projects] };
   }
 
@@ -598,6 +681,102 @@ export class WorkspaceRegistry {
     const index = this.#presets.findIndex((p) => p.id === presetId);
     if (index < 0) throw new WorkspaceError('NOT_FOUND', `Preset ${presetId} does not exist`);
     this.#presets.splice(index, 1);
+    this.#presetsChanged();
+  }
+
+  /** Suggestions still waiting for the user, oldest first. */
+  listSuggestions(): PresetSuggestion[] {
+    return this.#suggestions.filter((s) => s.status === 'pending').map(copySuggestion);
+  }
+
+  /**
+   * Records an agent's proposal for the user to adopt or reject. Refuses text
+   * that is already a preset or was suggested before, rejected ones included,
+   * so the user is never asked twice.
+   */
+  suggestPreset(input: PresetSuggestionInput): PresetSuggestion {
+    const text = requireText(input.text, 'text');
+    if (this.#presets.some((p) => sameInstruction(p.text, text))) {
+      throw new WorkspaceError('CONFLICT', 'The same instruction is already a preset');
+    }
+    const earlier = this.#suggestions.find((s) => sameInstruction(s.text, text));
+    if (earlier) {
+      throw new WorkspaceError(
+        'CONFLICT',
+        earlier.status === 'rejected'
+          ? `The user rejected the same suggestion (${earlier.id}); do not propose it again`
+          : `The same suggestion is already waiting for the user (${earlier.id})`,
+      );
+    }
+    const number = this.#lastSuggestionNumber + 1;
+    const now = this.#now();
+    const suggestion: PresetSuggestion = {
+      id: `S${number}`,
+      text,
+      when: readWhen(input.when),
+      projects: [input.projectId],
+      rationale: input.rationale?.trim() ?? '',
+      source: { projectId: input.projectId, investigationId: input.investigationId, nodeIds: [...new Set(input.nodeIds ?? [])] },
+      status: 'pending',
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.#lastSuggestionNumber = number;
+    this.#suggestions.push(suggestion);
+    this.#presetsChanged();
+    return copySuggestion(suggestion);
+  }
+
+  /** Turns a pending suggestion into a preset; `edits` are the user's changes to it. */
+  acceptSuggestion(suggestionId: string, edits: PresetInput = {}): Preset {
+    const index = this.#pendingSuggestionIndex(suggestionId);
+    const suggestion = this.#suggestions[index]!;
+    const preset = this.createPreset({
+      text: edits.text ?? suggestion.text,
+      when: edits.when ?? suggestion.when,
+      projects: edits.projects ?? suggestion.projects,
+      enabled: edits.enabled ?? true,
+    });
+    this.#suggestions.splice(index, 1);
+    this.#presetsChanged();
+    return preset;
+  }
+
+  rejectSuggestion(suggestionId: string): void {
+    const index = this.#pendingSuggestionIndex(suggestionId);
+    this.#suggestions[index] = { ...this.#suggestions[index]!, status: 'rejected', updatedAt: this.#now() };
+    this.#presetsChanged();
+  }
+
+  /** Every suggested text, rejected ones included, so an extractor can avoid them. */
+  listSuggestionTexts(): string[] {
+    return this.#suggestions.map((s) => s.text);
+  }
+
+  getExtraction(projectId: string): PresetExtraction | undefined {
+    const found = this.#extractions.get(projectId);
+    return found ? { ...found } : undefined;
+  }
+
+  listExtractions(): Record<string, PresetExtraction> {
+    return Object.fromEntries([...this.#extractions].map(([id, e]) => [id, { ...e }]));
+  }
+
+  /** Records a run; `until` is the newest input read so far, where the next run starts. */
+  recordExtraction<T extends Omit<PresetExtraction, 'until'>>(projectId: string, run: T, until: string | undefined): T {
+    this.#extractions.set(projectId, { ...run, ...(until ? { until } : {}) });
+    this.#presetsChanged();
+    return run;
+  }
+
+  #pendingSuggestionIndex(suggestionId: string): number {
+    const index = this.#suggestions.findIndex((s) => s.id === suggestionId && s.status === 'pending');
+    if (index < 0) throw new WorkspaceError('NOT_FOUND', `Suggestion ${suggestionId} is not waiting for the user`);
+    return index;
+  }
+
+  #presetsChanged(): void {
+    this.#presetsRevision += 1;
     this.#changed();
   }
 
@@ -639,7 +818,13 @@ export class WorkspaceRegistry {
       savedAt: this.#now(),
       projects: [...this.#projects.values()],
       investigations,
-      presets: { items: this.listPresets(), lastNumber: this.#lastPresetNumber },
+      presets: {
+        items: this.listPresets(),
+        lastNumber: this.#lastPresetNumber,
+        suggestions: this.#suggestions.map(copySuggestion),
+        lastSuggestionNumber: this.#lastSuggestionNumber,
+        extractions: this.listExtractions(),
+      },
     };
   }
 
@@ -810,6 +995,7 @@ export class WorkspaceRegistry {
       const agents = [
         ...new Set(activeSessions.flatMap((s) => (s.resume ? [this.#herdrAgents.get(s.resume.sessionId)] : []))),
       ].filter((agent) => agent !== undefined);
+      const turnAgents = this.#herdrAgents.size > 0 ? this.agentTurns(runtime.meta.projectId, runtime.meta.id).map((t) => t.agent) : [];
       return {
         ...runtime.meta,
         nodeCount: nodes.length,
@@ -822,6 +1008,7 @@ export class WorkspaceRegistry {
         ...(awaitingHumanCount === 0 && agentTurnSince ? { agentTurnSince } : {}),
         activeSessions,
         ...(agents.length > 0 ? { agents } : {}),
+        ...(turnAgents.length > 0 ? { turnAgents } : {}),
         ...(runtime.scenarioController ? { isDemo: true } : {}),
       };
     });

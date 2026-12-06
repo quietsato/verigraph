@@ -1,6 +1,10 @@
+import { useId, useRef, useState } from 'react';
+import { Copy, Server, ServerOff } from 'lucide-react';
 import type { ScenarioStatus } from '../sse/protocol.ts';
 import type { StreamConnection } from '../sse/useGraphStream.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
+import { IconButton } from './IconButton.tsx';
+import { openMenuAt, showToast } from './CopyIdsMenu.tsx';
 
 const CONNECTION_TONE: Record<StreamConnection, 'ok' | 'warn' | 'error'> = {
   connected: 'ok',
@@ -18,31 +22,90 @@ interface SourceControlProps {
 }
 
 /**
- * The app-level part of the header: connection state. Playback lives in the canvas dock,
+ * The app-level part of the header: a server icon whose color and shape show the connection
+ * state, opening a popover with the server's details. Playback lives in the canvas dock,
  * the follow and slow toggles in the canvas controls, events in the side panel.
  */
-export function SourceControl({
-  connection,
-  status,
-  error,
-  version,
-  lastSeq,
-}: SourceControlProps) {
+export function SourceControl({ connection, status, error, version, lastSeq }: SourceControlProps) {
   const { t } = useI18n();
   const tone = CONNECTION_TONE[connection];
-  const playing = status?.playing ?? false;
+  const state = t.stream.connection[connection];
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const popoverId = useId();
+  const [open, setOpen] = useState(false);
+  // The UI is served by the same server that takes MCP requests, so the page origin is the server URL.
+  const serverUrl = typeof window === 'undefined' ? '' : window.location.origin;
+  const mcpUrl = `${serverUrl}/mcp`;
 
-  const sourceTitle = [`v${version}`, `seq ${lastSeq}`, status ? t.stream.clients(status.clients) : null]
-    .filter(Boolean)
-    .join(' · ');
+  const copyMcpUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(mcpUrl);
+      showToast(t.stream.server.copiedMcpUrl);
+    } catch {
+      // Clipboard can be unavailable (insecure context); fail quietly.
+    }
+  };
 
   return (
     <div className="header-controls">
-      <div className="source-control" title={sourceTitle}>
-        <span className={`conn-dot tone-${tone} ${playing ? 'is-pulsing' : ''}`} aria-hidden />
-        <span className={`conn-label tone-${tone}`} role="status">
-          {t.stream.connection[connection]}
-        </span>
+      <IconButton
+        className={`header-icon-btn server-status tone-${tone}`}
+        label={t.stream.server.button(state)}
+        aria-haspopup="dialog"
+        aria-controls={popoverId}
+        aria-expanded={open}
+        onClick={(e) => {
+          if (open) popoverRef.current?.hidePopover();
+          else if (popoverRef.current) {
+            const r = e.currentTarget.getBoundingClientRect();
+            openMenuAt(popoverRef.current, r.left, r.bottom + 4);
+          }
+        }}
+      >
+        {tone === 'error' ? <ServerOff /> : <Server />}
+      </IconButton>
+      <div
+        ref={popoverRef}
+        id={popoverId}
+        className="server-popover"
+        role="dialog"
+        aria-label={t.stream.server.title}
+        popover="auto"
+        onToggle={(e) => setOpen(e.newState === 'open')}
+      >
+        <p className="server-popover-title">{t.stream.server.title}</p>
+        <dl className="server-popover-list">
+          <dt>{t.stream.server.status}</dt>
+          <dd className={`server-popover-state tone-${tone}`} role="status">
+            <span className={`conn-dot tone-${tone} ${status?.playing ? 'is-pulsing' : ''}`} aria-hidden />
+            {state}
+          </dd>
+          <dt>{t.stream.server.serverUrl}</dt>
+          <dd className="server-popover-value">{serverUrl}</dd>
+          <dt>{t.stream.server.mcpUrl}</dt>
+          <dd className="server-popover-value">
+            {mcpUrl}
+            <IconButton className="header-icon-btn" size="xs" label={t.stream.server.copyMcpUrl} onClick={() => void copyMcpUrl()}>
+              <Copy className="icon-xs" />
+            </IconButton>
+          </dd>
+          <dt>{t.stream.server.graphVersion}</dt>
+          <dd className="server-popover-value">v{version}</dd>
+          <dt>{t.stream.server.lastEvent}</dt>
+          <dd className="server-popover-value">seq {lastSeq}</dd>
+          {status && (
+            <>
+              <dt>{t.stream.server.sseConnections}</dt>
+              <dd className="server-popover-value">{status.clients}</dd>
+            </>
+          )}
+          {error && (
+            <>
+              <dt>{t.stream.server.error}</dt>
+              <dd className="server-popover-error">{error}</dd>
+            </>
+          )}
+        </dl>
       </div>
 
       {error && (
