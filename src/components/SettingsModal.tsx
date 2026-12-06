@@ -8,6 +8,7 @@ import {
   DEFAULT_FONT_SCALE,
   FONT_SCALE_PRESETS,
   FONT_SCALE_STEP,
+  INPUT_MODE_PREFS,
   MAX_FONT_SCALE,
   MIN_FONT_SCALE,
   SLOW_MODE_STEP_PRESETS,
@@ -20,6 +21,7 @@ import type { Theme } from '../theme/theme.ts';
 import { useCodeWrap } from './CodeWrapContext.tsx';
 import { StatusBadge } from './DagNode.tsx';
 import { FontFamilyPicker } from './FontFamilyPicker.tsx';
+import { useInputMode } from './InputModeContext.tsx';
 
 const THEMES: readonly Theme[] = ['dark', 'light'];
 const DIRECTIONS: readonly LayoutDirection[] = ['RIGHT', 'DOWN'];
@@ -43,7 +45,7 @@ interface SettingsModalProps {
   onClose: () => void;
 }
 
-/** Application settings: font size with a live preview, plus theme, language, graph direction, canvas hover preview, auto-follow, and code highlighting. */
+/** Application settings: font size with a live preview, plus theme, language, graph direction, input mode, canvas hover preview, auto-follow, and code highlighting. */
 export function SettingsModal({
   fontScale,
   onFontScaleChange,
@@ -63,6 +65,7 @@ export function SettingsModal({
 }: SettingsModalProps) {
   const { t, locale, setLocale } = useI18n();
   const { theme, setTheme } = useTheme();
+  const { mode: inputMode } = useInputMode();
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -221,14 +224,18 @@ export function SettingsModal({
               </SegmentButton>
             ))}
           </SettingRow>
-          <SettingRow label={s.canvasHoverPreviewLabel}>
-            <SegmentButton on={!canvasHoverPreview} onClick={() => onCanvasHoverPreviewChange(false)}>
-              {s.toggle.off}
-            </SegmentButton>
-            <SegmentButton on={canvasHoverPreview} onClick={() => onCanvasHoverPreviewChange(true)}>
-              {s.toggle.on}
-            </SegmentButton>
-          </SettingRow>
+          <InputModeSettingRow />
+          {/* Touch mode never shows the preview, so the switch would do nothing there. */}
+          {inputMode === 'mouse' && (
+            <SettingRow label={s.canvasHoverPreviewLabel}>
+              <SegmentButton on={!canvasHoverPreview} onClick={() => onCanvasHoverPreviewChange(false)}>
+                {s.toggle.off}
+              </SegmentButton>
+              <SegmentButton on={canvasHoverPreview} onClick={() => onCanvasHoverPreviewChange(true)}>
+                {s.toggle.on}
+              </SegmentButton>
+            </SettingRow>
+          )}
           <FollowLatestSettingRow enabled={followLatest} onChange={onFollowLatestChange} />
           <SettingRow label={s.slowModeStepLabel}>
             {SLOW_MODE_STEP_PRESETS.map((ms) => (
@@ -265,6 +272,22 @@ export function FollowLatestSettingRow({ enabled, onChange }: { enabled: boolean
       <SegmentButton on={enabled} onClick={() => onChange(true)}>
         {s.toggle.on}
       </SegmentButton>
+    </SettingRow>
+  );
+}
+
+/** Auto, touch or mouse: auto follows the primary pointer, the others override it on this device. */
+function InputModeSettingRow() {
+  const { t } = useI18n();
+  const { pref, setPref } = useInputMode();
+  const s = t.settings;
+  return (
+    <SettingRow label={s.inputModeLabel}>
+      {INPUT_MODE_PREFS.map((value) => (
+        <SegmentButton key={value} on={pref === value} onClick={() => setPref(value)}>
+          {s.inputMode[value]}
+        </SegmentButton>
+      ))}
     </SettingRow>
   );
 }

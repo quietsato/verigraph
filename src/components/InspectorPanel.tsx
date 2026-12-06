@@ -61,6 +61,7 @@ import { actorLabel, computeEvidenceCounts, evidenceCountsOf, type EvidenceCount
 import { ActionStatusBadge, AwaitingHumanPill, EvidenceCountPills, SeverityBadge, StatusBadge } from './DagNode.tsx';
 import type { HumanAnswer, ObjectiveDraft } from '../domain/graphStore.ts';
 import type { Messages } from '../i18n/messages.ts';
+import { idsForChat, showToast, type IdTarget } from './CopyIdsMenu.tsx';
 import { EventLog } from './EventLog.tsx';
 import { InlineRenameForm } from './InlineRenameForm.tsx';
 import { useI18n } from '../i18n/I18nContext.tsx';
@@ -120,6 +121,8 @@ export interface EventStreamInfo {
 
 interface InspectorPanelProps {
   graph: HypothesisGraph;
+  /** The investigation on screen, for the node header's copy button; omit to hide the button. */
+  copyScope?: { projectId: string; investigationId: string } | null;
   stats: GraphStats;
   selectedId: string | null;
   visibleIds: ReadonlySet<string>;
@@ -191,6 +194,7 @@ interface InspectorPanelProps {
 /** The right side panel: node details, plus the event stream as a second tab. */
 export function InspectorPanel({
   graph,
+  copyScope = null,
   stats,
   selectedId,
   visibleIds,
@@ -496,6 +500,7 @@ export function InspectorPanel({
                 <NodeDetails
                   key={node.id}
                   graph={graph}
+                  copyScope={copyScope}
                   node={node}
                   hidden={!visibleIds.has(node.id)}
                   onSelect={onSelect}
@@ -1261,8 +1266,30 @@ function EmptyState() {
   );
 }
 
+/**
+ * Copies the ids an agent needs to find this node. The canvas offers the same copy on right-click,
+ * which a tap cannot reach, so only the touch stylesheet shows this button.
+ */
+function CopyNodeIdsButton({ target }: { target: IdTarget }) {
+  const { t } = useI18n();
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(idsForChat(target));
+      showToast(t.workspace.copiedAllIds);
+    } catch {
+      // Clipboard can be unavailable (insecure context); fail quietly.
+    }
+  };
+  return (
+    <button type="button" className="icon-btn inspector-copy-ids" aria-label={t.workspace.copyAllIds} title={idsForChat(target)} onClick={() => void copy()}>
+      <Copy />
+    </button>
+  );
+}
+
 interface NodeDetailsProps {
   graph: HypothesisGraph;
+  copyScope: { projectId: string; investigationId: string } | null;
   node: GraphNode;
   hidden: boolean;
   onSelect: (id: string | null) => void;
@@ -1283,6 +1310,7 @@ interface NodeDetailsProps {
 
 function NodeDetails({
   graph,
+  copyScope,
   node,
   hidden,
   onSelect,
@@ -1370,6 +1398,7 @@ function NodeDetails({
           <time className="inspector-time" dateTime={node.updatedAt} title={t.inspector.updated}>
             {formatTime(node.updatedAt)}
           </time>
+          {copyScope && <CopyNodeIdsButton target={{ ...copyScope, nodeId: node.id }} />}
           <button type="button" className="icon-btn" aria-label={t.inspector.close} onClick={() => onSelect(null)}>
             <X />
           </button>

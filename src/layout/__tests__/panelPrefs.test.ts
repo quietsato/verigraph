@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  INPUT_MODE_KEY,
+  loadInputMode,
+  resolveInputMode,
+  saveInputMode,
   DEFAULT_DETAILS_SPLIT,
   DEFAULT_OVERVIEW_SPLIT,
   DEFAULT_OVERVIEW_SPLIT_OPEN,
@@ -580,5 +584,28 @@ describe('collapsed inbox sections', () => {
     expect(loadCollapsedInboxSections(storage)).toEqual(['agent', 'pinned']);
     expect(loadCollapsedInboxSections(memoryStorage({ 'verigraph.collapsedInboxSections': '{bad' }))).toEqual([]);
     expect(loadCollapsedInboxSections(throwingStorage())).toEqual([]);
+  });
+});
+
+describe('input mode', () => {
+  it('defaults to auto and reads anything unknown as auto', () => {
+    expect(loadInputMode(memoryStorage())).toBe('auto');
+    expect(loadInputMode(memoryStorage({ [INPUT_MODE_KEY]: 'pen' }))).toBe('auto');
+    expect(loadInputMode(throwingStorage())).toBe('auto');
+  });
+
+  it('round-trips the setting', () => {
+    const storage = memoryStorage();
+    saveInputMode('touch', storage);
+    expect(loadInputMode(storage)).toBe('touch');
+    saveInputMode('mouse', storage);
+    expect(loadInputMode(storage)).toBe('mouse');
+  });
+
+  it('follows the primary pointer on auto, and the setting otherwise', () => {
+    expect(resolveInputMode('auto', true)).toBe('touch');
+    expect(resolveInputMode('auto', false)).toBe('mouse');
+    expect(resolveInputMode('touch', false)).toBe('touch');
+    expect(resolveInputMode('mouse', true)).toBe('mouse');
   });
 });

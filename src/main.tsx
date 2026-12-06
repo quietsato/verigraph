@@ -4,6 +4,7 @@ import '@xyflow/react/dist/style.css';
 import './styles/app.css';
 import { App } from './App.tsx';
 import { CodeWrapProvider } from './components/CodeWrapContext.tsx';
+import { InputModeProvider } from './components/InputModeContext.tsx';
 import { I18nProvider } from './i18n/I18nContext.tsx';
 import { ThemeProvider } from './theme/ThemeContext.tsx';
 
@@ -15,7 +16,9 @@ createRoot(container).render(
     <I18nProvider>
       <ThemeProvider>
         <CodeWrapProvider>
-          <App />
+          <InputModeProvider>
+            <App />
+          </InputModeProvider>
         </CodeWrapProvider>
       </ThemeProvider>
     </I18nProvider>

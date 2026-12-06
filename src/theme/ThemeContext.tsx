@@ -48,7 +48,7 @@ export function ThemeToggle() {
   const { t } = useI18n();
   const label = theme === 'dark' ? t.header.switchToLight : t.header.switchToDark;
   return (
-    <IconButton className="header-icon-btn" label={label} onClick={toggleTheme}>
+    <IconButton className="header-icon-btn theme-toggle" label={label} onClick={toggleTheme}>
       {theme === 'dark' ? <Sun /> : <Moon />}
     </IconButton>
   );

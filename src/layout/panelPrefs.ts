@@ -644,3 +644,31 @@ export function loadCodeHighlight(storage: PrefsStorage | undefined = getDefault
 export function saveCodeHighlight(enabled: boolean, storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
   return saveBoolean(CODE_HIGHLIGHT_KEY, enabled, storage);
 }
+
+// ── Input mode ───────────────────────────────────────────────────────────
+
+/** How the user operates the app. `auto` follows the primary pointer; the others override it. */
+export const INPUT_MODE_PREFS = ['auto', 'touch', 'mouse'] as const;
+export type InputModePref = (typeof INPUT_MODE_PREFS)[number];
+export type InputMode = 'touch' | 'mouse';
+export const INPUT_MODE_KEY = 'verigraph.inputMode';
+export const DEFAULT_INPUT_MODE: InputModePref = 'auto';
+/**
+ * The primary pointer only: `any-pointer` would also match a touchscreen laptop driven by a mouse.
+ * index.html repeats this query before first paint.
+ */
+export const COARSE_POINTER_QUERY = '(pointer: coarse)';
+
+export function loadInputMode(storage: PrefsStorage | undefined = getDefaultStorage()): InputModePref {
+  const stored = read(INPUT_MODE_KEY, storage);
+  return INPUT_MODE_PREFS.find((pref) => pref === stored) ?? DEFAULT_INPUT_MODE;
+}
+
+export function saveInputMode(pref: InputModePref, storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
+  return write(INPUT_MODE_KEY, pref, storage);
+}
+
+export function resolveInputMode(pref: InputModePref, coarsePointer: boolean): InputMode {
+  if (pref === 'auto') return coarsePointer ? 'touch' : 'mouse';
+  return pref;
+}

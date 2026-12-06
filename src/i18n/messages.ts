@@ -4,7 +4,7 @@ import type { RequestTurn } from '../domain/requestHistory.ts';
 import type { HerdrAgentStatus, InvestigationDisplayStatus } from '../domain/workspace.ts';
 import type { StreamConnection } from '../sse/useGraphStream.ts';
 import type { LayoutDirection } from '../graph/direction.ts';
-import type { FontScalePresetId, SlowModeStepMs } from '../layout/panelPrefs.ts';
+import type { FontScalePresetId, InputModePref, SlowModeStepMs } from '../layout/panelPrefs.ts';
 import type { Theme } from '../theme/theme.ts';
 import type { Locale } from './locale.ts';
 import type { FocusReason } from '../pip/focusNode.ts';
@@ -193,6 +193,8 @@ export interface Messages {
     languageLabel: string;
     directionLabel: string;
     direction: Record<LayoutDirection, string>;
+    inputModeLabel: string;
+    inputMode: Record<InputModePref, string>;
     canvasHoverPreviewLabel: string;
     followLatestLabel: string;
     slowModeStepLabel: string;
@@ -853,6 +855,8 @@ const en: Messages = {
     languageLabel: 'Language',
     directionLabel: 'Graph layout',
     direction: { RIGHT: 'Left → Right (LR)', DOWN: 'Top → Bottom (TB)' },
+    inputModeLabel: 'Input mode',
+    inputMode: { auto: 'Auto', touch: 'Touch', mouse: 'Mouse' },
     canvasHoverPreviewLabel: 'Card hover preview',
     followLatestLabel: 'Auto-focus latest updated node',
     slowModeStepLabel: 'Slow mode interval',
@@ -1499,6 +1503,8 @@ const ja: Messages = {
     languageLabel: '言語',
     directionLabel: 'グラフの向き',
     direction: { RIGHT: '横方向 (LR)', DOWN: '縦方向 (TB)' },
+    inputModeLabel: '操作モード',
+    inputMode: { auto: '自動', touch: 'タッチ', mouse: 'マウス' },
     canvasHoverPreviewLabel: 'カードのホバープレビュー',
     followLatestLabel: '直近更新ノードへの自動フォーカス',
     slowModeStepLabel: 'スロー反映の間隔',

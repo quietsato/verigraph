@@ -593,6 +593,7 @@ function Workbench() {
           </div>
           <InspectorPanel
             graph={displayGraph}
+            copyScope={streamTarget}
             stats={stats}
             selectedId={selectedId}
             visibleIds={visibleIds}
