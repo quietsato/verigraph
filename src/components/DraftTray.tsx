@@ -1,9 +1,9 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useId, useRef, useState } from 'react';
 import { Send, Trash2 } from 'lucide-react';
 import { isPendingMemo, type HypothesisGraph } from '../domain/types.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { IconButton } from './IconButton.tsx';
-import { isImeKey } from './keys.ts';
+import { useDismiss } from './keys.ts';
 
 type DraftItem = { key: string; tag?: string; title: string; text: string; nodeId?: string; memoId?: string };
 
@@ -42,23 +42,10 @@ export function DraftTray({
   const [busy, setBusy] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const popoverId = useId();
+  const close = useCallback(() => setOpen(false), []);
   const items = listDrafts(graph, t.drafts.memo);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isImeKey(e)) setOpen(false);
-    };
-    const onPointerDown = (e: PointerEvent) => {
-      if (e.target instanceof Node && !ref.current?.contains(e.target)) setOpen(false);
-    };
-    document.addEventListener('keydown', onKey);
-    document.addEventListener('pointerdown', onPointerDown, true);
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.removeEventListener('pointerdown', onPointerDown, true);
-    };
-  }, [open]);
+  useDismiss(ref, close, { enabled: open });
 
   if (items.length === 0) return null;
   const run = (action: () => Promise<boolean>) => {

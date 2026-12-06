@@ -115,7 +115,7 @@ const ROUTES: Route[] = [
     operation: 'verigraph_withdraw_request',
     status: 200,
     input: ([id], body) => ({ ...body, id }),
-    nodeInPath: true,
+    inPath: 'NODE_NOT_FOUND',
   },
   { method: 'POST', pattern: /^\/drafts\/send$/, operation: 'verigraph_send_drafts', status: 200, input: bodyOnly },
   {
