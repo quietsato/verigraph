@@ -28,6 +28,9 @@ import { createScenarioServer } from './scenarioServer.ts';
  *                       tell an idle herdr agent on its own once its turn has waited this many minutes,
  *                       on the herdr servers sending is turned on for in the settings
  *                       (default: off; the sidebar button still works)
+ *   VERIGRAPH_HERDR_NEXT_STEP_ASK_MINUTES
+ *                       once an investigation has needed a next step this many minutes, ask the idle agent
+ *                       in charge, once, what the user must decide (default 15; 0 leaves it to the button)
  *   VERIGRAPH_AGENT_VIEW_PASSWORD
  *                       password the UI asks for before it shows an agent's terminal (default: unset,
  *                       which turns the terminal view off)
@@ -105,6 +108,7 @@ const allowedHosts = allowedHostNames();
 // Not trimmed: a password may end in a space.
 const agentViewPassword = process.env.VERIGRAPH_AGENT_VIEW_PASSWORD || undefined;
 const autoPokeMinutes = Number(process.env.VERIGRAPH_HERDR_AUTO_POKE_MINUTES) || 0;
+const nextStepAskMinutes = Number(process.env.VERIGRAPH_HERDR_NEXT_STEP_ASK_MINUTES ?? 15) || 0;
 const runtime = createScenarioServer({
   persistence,
   eventLog,
@@ -120,7 +124,10 @@ const runtime = createScenarioServer({
   ...(loopbackOnly ? { githubLinks: {} } : {}),
   ...(agentViewPassword ? { agentScreen: { password: agentViewPassword } } : {}),
   // Only a page on this machine may type into an agent's terminal, whatever address the server listens on.
-  herdrPoke: autoPokeMinutes > 0 ? { autoAfterMs: autoPokeMinutes * 60_000 } : {},
+  herdrPoke: {
+    ...(autoPokeMinutes > 0 ? { autoAfterMs: autoPokeMinutes * 60_000 } : {}),
+    ...(nextStepAskMinutes > 0 ? { nextStepAfterMs: nextStepAskMinutes * 60_000 } : {}),
+  },
   // Likewise only a page on this machine may start one.
   launchAgent: createLaunchAgent(),
 });

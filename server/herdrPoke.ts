@@ -1,3 +1,4 @@
+import { waitingOn } from '../src/domain/waiting.ts';
 import { canPoke, canSend, type HerdrAgent, type PokeResult } from '../src/domain/workspace.ts';
 import { runHerdr, targetArgs } from './herdrAgents.ts';
 import type { WorkspaceRegistry } from './workspaceRegistry.ts';
@@ -11,8 +12,10 @@ import type { WorkspaceRegistry } from './workspaceRegistry.ts';
  *
  * A human sends it from the sidebar; with `autoAfterMs` the server also sends
  * it once per turn when the agent has not called Verigraph since the turn
- * came and is still idle after that delay. Either way only to agents on a
- * herdr server the user turned sending on for.
+ * came and is still idle after that delay. With `nextStepAfterMs` it also
+ * asks the agent in charge of an investigation that needs a next step what
+ * the user must decide, once until the user takes a turn. Either way only to
+ * agents on a herdr server the user turned sending on for.
  */
 
 /** Runs `herdr <target> agent prompt <pane> <text>`; rejects when herdr refuses, e.g. `agent_blocked`. */
@@ -23,6 +26,8 @@ export interface HerdrPokerOptions {
   run?: RunPrompt;
   /** Send without a human after the turn has waited this long. Absent: only the button sends. */
   autoAfterMs?: number;
+  /** Ask the assignee once what the user must decide after the investigation has needed a next step this long. Absent: only the button asks. */
+  nextStepAfterMs?: number;
   now?: () => number;
   log?: (message: string) => void;
 }
@@ -30,7 +35,7 @@ export interface HerdrPokerOptions {
 export interface HerdrPoker {
   /** Sends to every idle agent whose turn it is on the investigation; when it is nobody's turn, to the assignee. */
   poke: (projectId: string, investigationId: string) => Promise<PokeResult>;
-  /** Sends where `autoAfterMs` has passed; a no-op without it. Call after each herdr poll. */
+  /** Sends where `autoAfterMs` or `nextStepAfterMs` has passed; a no-op without both. Call after each herdr poll. */
   auto: () => Promise<void>;
 }
 
@@ -43,17 +48,32 @@ export const pokeText = (projectId: string, investigationId: string): string =>
   `Call verigraph_get_graph with projectId '${projectId}' and investigationId '${investigationId}', ` +
   'read the responses in awaitingHumanNodes, the asks in awaitingAgentNodes and the memos, and act on them.';
 
-/** For a human nudge with nothing waiting: the agent should look again, not hunt for answers that are not there. */
-export const checkInText = (projectId: string, investigationId: string): string =>
-  `The user asked you to check the Verigraph investigation ${projectId}/${investigationId}. ` +
+/**
+ * For an agent that stopped with next actions open: reporting and waiting is
+ * what left it there, so it must put what the user has to decide in front of
+ * them, or carry on.
+ */
+export const nextStepText = (projectId: string, investigationId: string): string =>
+  `The Verigraph investigation ${projectId}/${investigationId} has been idle with open next actions. ` +
   `Call verigraph_get_graph with projectId '${projectId}' and investigationId '${investigationId}', ` +
-  'review the current graph (objectives, hypotheses, and open next actions), and continue if there is remaining work; ' +
-  'otherwise briefly report the current status and wait.';
+  "read each objective's doneWhen and the open next actions, and decide what the user must decide or do for the investigation to finish. " +
+  'Put that on the most relevant node with verigraph_request_human (a short ask, with options when it is a choice). ' +
+  'If nothing needs the user, continue the work instead. Do not just report the status and wait.';
 
-export function createHerdrPoker({ registry, run = runPrompt, autoAfterMs, now = Date.now, log = () => {} }: HerdrPokerOptions): HerdrPoker {
+export function createHerdrPoker({
+  registry,
+  run = runPrompt,
+  autoAfterMs,
+  nextStepAfterMs,
+  now = Date.now,
+  log = () => {},
+}: HerdrPokerOptions): HerdrPoker {
   // Turns already tried automatically, as `conversation@since`, sent or not: one try each.
   // In memory only: a restart may send one more.
   const autoSent = new Set<string>();
+  // Investigations already asked what the user must decide, as `project/investigation` to the assignee's conversation.
+  // Cleared when the user's or an agent's turn comes, so the next stop is asked about once again. In memory only, like `autoSent`.
+  const nextStepAsked = new Map<string, string>();
   // A slow herdr can outlast a poll; overlapping runs would send twice.
   let autoRunning = false;
 
@@ -83,13 +103,14 @@ export function createHerdrPoker({ registry, run = runPrompt, autoAfterMs, now =
       const turns = registry.agentTurns(projectId, investigationId);
       if (turns.length > 0) return send(turns.map((turn) => turn.agent), pokeText(projectId, investigationId));
       const assignee = registry.assigneeAgent(projectId, investigationId);
-      return send(assignee ? [assignee] : [], checkInText(projectId, investigationId));
+      return send(assignee ? [assignee] : [], nextStepText(projectId, investigationId));
     },
     auto: async () => {
-      if (autoAfterMs === undefined || autoRunning) return;
+      if ((autoAfterMs === undefined && nextStepAfterMs === undefined) || autoRunning) return;
       autoRunning = true;
       try {
-        await autoOnce(autoAfterMs);
+        if (autoAfterMs !== undefined) await autoOnce(autoAfterMs);
+        if (nextStepAfterMs !== undefined) await askNextStep(nextStepAfterMs);
       } finally {
         autoRunning = false;
       }
@@ -110,6 +131,24 @@ export function createHerdrPoker({ registry, run = runPrompt, autoAfterMs, now =
         const result = await send(due.map((turn) => turn.agent), pokeText(project.id, id));
         if (result.sent.length > 0) log(`told ${result.sent.join(', ')} that ${project.id}/${id} waits on it`);
         for (const { paneId, reason } of result.skipped) log(`could not tell ${paneId} about ${project.id}/${id}: ${reason}`);
+      }
+    }
+  }
+
+  async function askNextStep(afterMs: number): Promise<void> {
+    const at = now();
+    for (const project of registry.listProjects().projects) {
+      for (const inv of project.investigations) {
+        const key = `${project.id}/${inv.id}`;
+        const waiting = waitingOn(inv, at);
+        if (waiting?.kind === 'human' || waiting?.kind === 'agent') nextStepAsked.delete(key);
+        if (waiting?.kind !== 'next' || at - Date.parse(waiting.since) < afterMs) continue;
+        const assignee = inv.assignee && registry.assigneeAgent(project.id, inv.id);
+        if (!assignee || !canSend(assignee) || nextStepAsked.get(key) === inv.assignee!.conversationId) continue;
+        nextStepAsked.set(key, inv.assignee!.conversationId);
+        const result = await send([assignee], nextStepText(project.id, inv.id));
+        if (result.sent.length > 0) log(`asked ${result.sent.join(', ')} what ${key} needs from the user`);
+        for (const { paneId, reason } of result.skipped) log(`could not ask ${paneId} about ${key}: ${reason}`);
       }
     }
   }
