@@ -191,10 +191,10 @@ describe('WorkspaceSidebar archived investigations', () => {
     expect(renderToStaticMarkup(createElement(I18nProvider, { initialLocale: 'ja', children: button }))).toContain('aria-label="エージェントに通知する"');
   });
 
-  it('offers closing the agent’s workspace only for a resolved investigation whose agent this page may send to', () => {
+  it('offers removing the agent’s herdr worktree only for a resolved investigation whose agent this page may send to', () => {
     const agents = [{ target: 'session:default', paneId: 'p1', status: 'idle', send: true }];
     const offered = (status: 'active' | 'resolved', list: unknown[]) =>
-      render({ workspaces: withInvestigations({ ...inv('mine', status), agents: list }) }).includes('ワークスペースを閉じる');
+      render({ workspaces: withInvestigations({ ...inv('mine', status), agents: list }) }).includes('herdr worktree を削除');
     expect(offered('resolved', agents)).toBe(true);
     expect(offered('active', agents)).toBe(false);
     expect(offered('resolved', [{ ...agents[0], send: undefined }])).toBe(false);
