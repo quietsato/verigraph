@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { agentName, createLaunchAgent, launchText, REMOTE_CONTROL_OFF } from '../herdrLaunch.ts';
+import { agentName, createLaunchAgent, launchText, REMOTE_CONTROL_OFF, startClaude } from '../herdrLaunch.ts';
 
 const pane = (paneId: string) => JSON.stringify({ result: { root_pane: { pane_id: paneId } } });
 
@@ -114,6 +114,26 @@ describe('createLaunchAgent', () => {
     await expect(launch({ ...base, cwd: 'repo' })).rejects.toThrow();
     await expect(launch({ ...base, cwd: '/work/repo\nrm -rf /' })).rejects.toThrow();
     expect(run).not.toHaveBeenCalled();
+  });
+});
+
+describe('startClaude', () => {
+  it('waits for a pane still busy with the commands typed into it, and gives up after a while', async () => {
+    vi.useFakeTimers();
+    try {
+      const busy = new Error('{"error":{"code":"agent_pane_busy","message":"agent target pane w4:p1 is not an available shell"}}');
+      const run = vi.fn().mockRejectedValueOnce(busy).mockRejectedValueOnce(busy).mockResolvedValue('{}');
+      const started = startClaude(run, [], 'vg', 'w4:p1', ['-i', 'hi'], 'agy');
+      await vi.runAllTimersAsync();
+      await expect(started).resolves.toBe(false);
+      expect(run).toHaveBeenCalledTimes(3);
+      const stuck = startClaude(vi.fn().mockRejectedValue(busy), [], 'vg', 'w4:p1', [], 'agy');
+      const failed = expect(stuck).rejects.toThrow('agent_pane_busy');
+      await vi.runAllTimersAsync();
+      await failed;
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
