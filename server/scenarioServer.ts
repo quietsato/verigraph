@@ -28,6 +28,7 @@ import {
   PRESET_REVIEWS_API_PATH,
   DECISION_AUDITS_API_PATH,
   SEARCH_API_PATH,
+  API_VERSION,
   SERVER_INFO_PATH,
   SERVER_UPDATE_PATH,
   WORKSPACE_API_PATHS,
@@ -1175,6 +1176,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   const handleServerInfo = (req: IncomingMessage, res: ServerResponse): void => {
     if (req.method !== 'GET') return methodNotAllowed(res, req, ['GET']);
     const info: ServerInfo = {
+      apiVersion: API_VERSION,
       startedAt,
       ...(options.version ? { version: options.version } : {}),
       ...(options.allowedHosts ? { allowedHosts: options.allowedHosts } : {}),

@@ -14,7 +14,8 @@
     "mcp": "node scripts/verigraph-mcp.mjs",
     "cli": "node scripts/verigraph-cli.mjs",
     "screenshots": "node scripts/readme-screenshots.mjs",
-    "drafts:stats": "node server/draftStats.ts"
+    "drafts:stats": "node server/draftStats.ts",
+    "openapi": "node server/openapi.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/node": "^2.1.2",
@@ -34,6 +35,7 @@
     "playwright": "^1.65.2",
     "typescript": "^7.0.2",
     "vite": "^8.4.0",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "zod-openapi": "^6.0.3"
   }
 }
