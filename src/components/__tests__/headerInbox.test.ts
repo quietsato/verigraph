@@ -65,6 +65,19 @@ describe('HeaderInbox', () => {
     expect(html).not.toContain('止まっている調査');
   });
 
+  it('lists an investigation an agent settled without asking under its own heading, with or without one that waits on the user', () => {
+    const settled = { ...inv('a', 'active'), actionsDone: true };
+    const alone = render([settled, { ...inv('r', 'resolved'), actionsDone: true }], 'ja', true);
+    expect(alone).toContain('aria-label="レビュー待ち"');
+    expect(alone).toMatch(/class="ws-inbox-row[^"]*"[^>]*title="p \/ a"/);
+    expect(alone).not.toContain('title="p / r"');
+    expect(alone).not.toContain('aria-label="要対応"');
+    expect(alone).not.toContain('header-inbox-empty');
+    const both = render([settled, inv('b', 'active', 1)], 'ja', true);
+    expect(both.indexOf('aria-label="要対応"')).toBeGreaterThan(-1);
+    expect(both.indexOf('aria-label="要対応"')).toBeLessThan(both.indexOf('aria-label="レビュー待ち"'));
+  });
+
   it('says nothing waits only when no section has a row, so drafts alone hide the empty line', () => {
     const fresh = { ...inv('a', 'active'), updatedAt: new Date().toISOString() };
     expect(render([fresh], 'ja', true)).toContain('class="header-inbox-empty"');

@@ -990,6 +990,8 @@ export interface Messages {
     nextStepSectionTitle: string;
     answeredBannerTitle: string;
     answeredSectionTitle: string;
+    /** Heading of the investigations an agent settled without asking, which only the user's reading closes. */
+    reviewSectionTitle: string;
     answerLabel: string;
     noOption: string;
     /** Tooltip and accessible name of the mark on the option the user usually picks. */
@@ -1970,6 +1972,7 @@ const en: Messages = {
     nextStepSectionTitle: 'Needs next step',
     answeredBannerTitle: 'Waiting on agent',
     answeredSectionTitle: 'Waiting on agent',
+    reviewSectionTitle: 'Ready for review',
     answerLabel: 'Your answer',
     noOption: 'Reply in text',
     recommended: 'Recommended',
@@ -2929,6 +2932,7 @@ const ja: Messages = {
     nextStepSectionTitle: '次の指示が必要',
     answeredBannerTitle: 'エージェントの処理待ち',
     answeredSectionTitle: 'エージェント待ち',
+    reviewSectionTitle: 'レビュー待ち',
     answerLabel: 'あなたの回答',
     noOption: 'テキストで回答',
     recommended: '推奨',
