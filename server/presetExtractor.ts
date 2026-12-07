@@ -171,18 +171,24 @@ export function buildReviewPrompt(projectName: string, presets: readonly Preset[
   ].join('\n');
 }
 
-/** Runs claude with the prompt and returns its structured output in the shape of `schema`. */
-export type RunClaude = (prompt: string, schema?: object) => Promise<unknown>;
+/** Runs claude with the prompt and returns its structured output in the shape of `schema`. `onUsage` hears what the run used. */
+export type RunClaude = (prompt: string, schema?: object, onUsage?: (usage: ClaudeUsage) => void) => Promise<unknown>;
 
 const CLAUDE_TIMEOUT_MS = 5 * 60 * 1000;
 
 /** Thrown when the claude CLI is not installed. */
 export class ClaudeUnavailableError extends Error {}
 
+/** What one claude run used, as its JSON output reports it. */
+export interface ClaudeUsage {
+  tokens: number;
+  costUsd: number;
+}
+
 /** A `RunClaude` that calls the claude CLI with haiku, under the given system prompt. */
 export const createRunClaude =
   (systemPrompt: string): RunClaude =>
-  async (prompt, schema = PROPOSALS_SCHEMA) => {
+  async (prompt, schema = PROPOSALS_SCHEMA, onUsage) => {
     let stdout: string;
     try {
       stdout = await runCommand(
@@ -208,7 +214,11 @@ export const createRunClaude =
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new ClaudeUnavailableError('claude is not installed');
       throw error;
     }
-    const result = JSON.parse(stdout) as { is_error?: boolean; result?: string; structured_output?: unknown };
+    const result = JSON.parse(stdout) as { is_error?: boolean; result?: string; structured_output?: unknown; usage?: Record<string, unknown>; total_cost_usd?: number };
+    if (onUsage && result.usage) {
+      const tokens = ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'].reduce((sum, k) => sum + (Number(result.usage![k]) || 0), 0);
+      onUsage({ tokens, costUsd: result.total_cost_usd ?? 0 });
+    }
     if (result.is_error || result.structured_output === undefined) throw new Error(result.result || 'claude returned no structured output');
     return result.structured_output;
   };
