@@ -7,13 +7,21 @@
   height: 100dvh;
   max-height: none;
   margin: 0;
-  padding: 14px 16px 20px;
+  padding: 0;
   overflow-y: auto;
+  /* It sits in the header, which keeps its text on one line. */
+  white-space: normal;
   color: var(--text-1);
   background: var(--bg-panel);
   border: 0;
   border-left: 1px solid var(--line);
   box-shadow: var(--shadow-modal);
+}
+
+/* The body fills the dialog, so a click on its blank space is not read as a click on the backdrop. */
+.kpi-body {
+  min-height: 100%;
+  padding: 14px 16px 20px;
 }
 
 .kpi-panel::backdrop {
@@ -48,15 +56,20 @@
 }
 
 .kpi-periods button {
-  min-height: var(--control-h-xs);
+  min-height: max(28px, var(--control-h-xs));
   padding: 0 10px;
   font: inherit;
   font-size: 0.8125rem;
   color: var(--text-2);
   background: transparent;
-  border: 1px solid transparent;
+  border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   cursor: pointer;
+}
+
+.kpi-periods button:focus-visible {
+  outline: 2px solid var(--sig-sky);
+  outline-offset: 1px;
 }
 
 .kpi-periods button:hover {
@@ -122,7 +135,11 @@
 }
 
 .kpi-sub {
-  margin: 18px 0 8px;
+  margin: 18px 0 4px;
+}
+
+.kpi-sub + .kpi-note {
+  margin-bottom: 8px;
 }
 
 .kpi-empty {
@@ -160,7 +177,7 @@
   display: inline-flex;
   vertical-align: -2px;
   margin-right: 6px;
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .kpi-mark svg {
