@@ -26,7 +26,7 @@ import {
 import { HeaderUsage } from './components/HeaderUsage.tsx';
 import { HeaderInbox } from './components/HeaderInbox.tsx';
 import { HeaderStopAll } from './components/HeaderStopAll.tsx';
-import { DraftTray } from './components/DraftTray.tsx';
+import { CanvasDrafts, DraftTray } from './components/DraftTray.tsx';
 import { SearchDialog } from './components/SearchDialog.tsx';
 import { IconButton } from './components/IconButton.tsx';
 import { DagCanvas, type FocusRequest } from './components/DagCanvas.tsx';
@@ -660,11 +660,22 @@ function Workbench() {
               onFilterChange={setFilter}
               onReset={() => setFilter(createDefaultFilter())}
             />
-            <CanvasAsks
-              archived={!!investigation && isArchived(workspaces.project ?? {}, investigation)}
-              nodes={listAwaitingHumanNodes(displayGraph)}
-              onRespond={respondHuman}
-            />
+            <div className="canvas-left-stack">
+              <CanvasAsks
+                archived={!!investigation && isArchived(workspaces.project ?? {}, investigation)}
+                nodes={listAwaitingHumanNodes(displayGraph)}
+                onRespond={respondHuman}
+              />
+              <CanvasDrafts
+                graph={graph}
+                investigation={investigation ?? undefined}
+                onSend={sendDrafts}
+                onDiscardRequest={resolveAgent}
+                onDiscardResponse={discardResponse}
+                onDiscardMemo={withdrawMemo}
+                onSelectNode={selectNode}
+              />
+            </div>
             {showEmptyState && (
               <StreamEmptyState
                 ready={ready}

@@ -1,5 +1,5 @@
 import { useCallback, useId, useRef, useState } from 'react';
-import { Send, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, Send, Trash2 } from 'lucide-react';
 import { isPendingMemo, type HumanResponseOutcome, type HypothesisGraph } from '../domain/types.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { IconButton } from './IconButton.tsx';
@@ -39,20 +39,7 @@ function listDrafts(graph: HypothesisGraph, memoLabel: string, outcomeLabel: Rec
   return items;
 }
 
-/**
- * The user's unsent requests and memos behind one header button, sent
- * together like a pending code review. Hidden while there is nothing unsent.
- */
-export function DraftTray({
-  graph,
-  investigation,
-  onSend,
-  onDiscardRequest,
-  onDiscardResponse,
-  onDiscardMemo,
-  onSelectNode,
-}: {
-  graph: HypothesisGraph;
+type DraftHandlers = {
   /** The investigation the drafts belong to; its agents can be told after sending. */
   investigation?: InvestigationSummary | undefined;
   onSend: () => Promise<boolean>;
@@ -60,11 +47,95 @@ export function DraftTray({
   onDiscardResponse: (nodeId: string) => Promise<boolean>;
   onDiscardMemo: (memoId: string) => Promise<boolean>;
   onSelectNode: (nodeId: string) => void;
-}) {
+};
+
+/** The list and the send footer, shared by the header popover and the canvas panel. */
+function DraftBody({ items, investigation, onSend, onDiscardRequest, onDiscardResponse, onDiscardMemo, onSelectNode, afterSelect }: DraftHandlers & { items: DraftItem[]; afterSelect?: () => void }) {
   const { t, content } = useI18n();
-  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notify, setNotify] = useState(storedNotify);
+  const run = (action: () => Promise<boolean>) => {
+    setBusy(true);
+    void action().finally(() => setBusy(false));
+  };
+  return (
+    <>
+    <ul className="draft-tray-list">
+      {items.map((item) => (
+        <li key={item.key} className="draft-tray-row">
+          <button
+            type="button"
+            className="draft-tray-open"
+            disabled={!item.nodeId}
+            onClick={() => {
+              if (!item.nodeId) return;
+              onSelectNode(item.nodeId);
+              afterSelect?.();
+            }}
+          >
+            <span className="draft-tray-row-head">
+              {item.tag && <span className="node-ref-tag variant-inline">{item.tag}</span>}
+              <span className="draft-tray-title">{content(item.title)}</span>
+            </span>
+            <span className="draft-tray-text">{item.text}</span>
+          </button>
+          <IconButton
+            className="draft-tray-discard"
+            label={t.drafts.discard}
+            disabled={busy}
+            onClick={() => run(() => (item.answer ? onDiscardResponse(item.nodeId!) : item.nodeId ? onDiscardRequest(item.nodeId) : onDiscardMemo(item.memoId!)))}
+          >
+            <Trash2 />
+          </IconButton>
+        </li>
+      ))}
+    </ul>
+    <div className="draft-tray-foot">
+      {investigation && isPokeable(investigation) && (
+        <label className="draft-tray-notify">
+          <input
+            type="checkbox"
+            checked={notify}
+            onChange={(e) => {
+              setNotify(e.target.checked);
+              try {
+                localStorage.setItem(NOTIFY_KEY, e.target.checked ? '1' : '0');
+              } catch {
+                // The choice only lasts until the page closes.
+              }
+            }}
+          />
+          {t.drafts.notifyAfterSend}
+        </label>
+      )}
+      <button
+        type="button"
+        className="awaiting-resolve"
+        disabled={busy}
+        onClick={() =>
+          run(async () => {
+            const sent = await onSend();
+            // A refused page (another machine not logged in) is left to the poke button, which asks for the password.
+            if (sent && notify && investigation) await sendToAgents(investigation, t, { question: undefined });
+            return sent;
+          })
+        }
+      >
+        <Send size={12} aria-hidden />
+        {t.drafts.sendAll(items.length)}
+      </button>
+    </div>
+    </>
+  );
+}
+
+/**
+ * The user's unsent requests and memos behind one header button, sent
+ * together like a pending code review. Hidden while there is nothing unsent.
+ */
+export function DraftTray({ graph, ...handlers }: { graph: HypothesisGraph } & DraftHandlers) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const popoverId = useId();
   const close = useCallback(() => setOpen(false), []);
@@ -73,10 +144,6 @@ export function DraftTray({
   useDismiss(ref, close, { enabled: open });
 
   if (items.length === 0) return null;
-  const run = (action: () => Promise<boolean>) => {
-    setBusy(true);
-    void action().finally(() => setBusy(false));
-  };
   return (
     <div ref={ref} className="header-inbox draft-tray">
       <IconButton
@@ -98,73 +165,41 @@ export function DraftTray({
             <span className="header-inbox-heading">{t.drafts.title}</span>
           </div>
           <p className="draft-tray-hint">{t.drafts.hint}</p>
-          <ul className="draft-tray-list">
-            {items.map((item) => (
-              <li key={item.key} className="draft-tray-row">
-                <button
-                  type="button"
-                  className="draft-tray-open"
-                  disabled={!item.nodeId}
-                  onClick={() => {
-                    if (!item.nodeId) return;
-                    onSelectNode(item.nodeId);
-                    setOpen(false);
-                  }}
-                >
-                  <span className="draft-tray-row-head">
-                    {item.tag && <span className="node-ref-tag variant-inline">{item.tag}</span>}
-                    <span className="draft-tray-title">{content(item.title)}</span>
-                  </span>
-                  <span className="draft-tray-text">{item.text}</span>
-                </button>
-                <IconButton
-                  className="draft-tray-discard"
-                  label={t.drafts.discard}
-                  disabled={busy}
-                  onClick={() => run(() => (item.answer ? onDiscardResponse(item.nodeId!) : item.nodeId ? onDiscardRequest(item.nodeId) : onDiscardMemo(item.memoId!)))}
-                >
-                  <Trash2 />
-                </IconButton>
-              </li>
-            ))}
-          </ul>
-          <div className="draft-tray-foot">
-            {investigation && isPokeable(investigation) && (
-              <label className="draft-tray-notify">
-                <input
-                  type="checkbox"
-                  checked={notify}
-                  onChange={(e) => {
-                    setNotify(e.target.checked);
-                    try {
-                      localStorage.setItem(NOTIFY_KEY, e.target.checked ? '1' : '0');
-                    } catch {
-                      // The choice only lasts until the page closes.
-                    }
-                  }}
-                />
-                {t.drafts.notifyAfterSend}
-              </label>
-            )}
-            <button
-              type="button"
-              className="awaiting-resolve"
-              disabled={busy}
-              onClick={() =>
-                run(async () => {
-                  const sent = await onSend();
-                  // A refused page (another machine not logged in) is left to the poke button, which asks for the password.
-                  if (sent && notify && investigation) await sendToAgents(investigation, t, { question: undefined });
-                  return sent;
-                })
-              }
-            >
-              <Send size={12} aria-hidden />
-              {t.drafts.sendAll(items.length)}
-            </button>
-          </div>
+          <DraftBody items={items} {...handlers} afterSelect={close} />
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * The same unsent drafts floating over the canvas, next to the open questions,
+ * so they are in view without opening the header menu.
+ */
+export function CanvasDrafts({ graph, ...handlers }: { graph: HypothesisGraph } & DraftHandlers) {
+  const { t } = useI18n();
+  const [collapsed, setCollapsed] = useState(false);
+  const items = listDrafts(graph, t.drafts.memo, t.awaitingHuman.outcome);
+  if (items.length === 0) return null;
+  const toggle = collapsed ? t.awaitingHuman.asksExpand : t.awaitingHuman.asksCollapse;
+  return (
+    <section className="canvas-asks canvas-drafts" aria-label={`${t.drafts.title} (${items.length})`}>
+      <h3 className="canvas-asks-head">
+        <Send className="icon-xs" aria-hidden="true" />
+        <span className="canvas-asks-head-text">
+          {t.drafts.title}
+          <span className="needs-review-count">{items.length}</span>
+        </span>
+        <button type="button" className="icon-btn" aria-expanded={!collapsed} aria-label={toggle} title={toggle} onClick={() => setCollapsed((c) => !c)}>
+          {collapsed ? <ChevronDown className="icon-xs" /> : <ChevronUp className="icon-xs" />}
+        </button>
+      </h3>
+      {!collapsed && (
+        <>
+          <p className="draft-tray-hint">{t.drafts.hint}</p>
+          <DraftBody items={items} {...handlers} />
+        </>
+      )}
+    </section>
   );
 }
