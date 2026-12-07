@@ -26,6 +26,7 @@ import {
 import { HeaderUsage } from './components/HeaderUsage.tsx';
 import { HeaderInbox } from './components/HeaderInbox.tsx';
 import { HeaderStopAll } from './components/HeaderStopAll.tsx';
+import { HeaderKpis } from './components/HeaderKpis.tsx';
 import { CanvasDrafts, DraftTray } from './components/DraftTray.tsx';
 import { SearchDialog } from './components/SearchDialog.tsx';
 import { IconButton } from './components/IconButton.tsx';
@@ -554,6 +555,7 @@ function Workbench() {
         />
         <HeaderInbox workspaces={workspaces} />
         <HeaderStopAll workspaces={workspaces} />
+        {targetProjectId && <HeaderKpis projectId={targetProjectId} />}
         <SourceControl
           connection={connection}
           status={status}

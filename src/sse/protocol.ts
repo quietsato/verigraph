@@ -537,8 +537,8 @@ export function githubLinkKey(raw: string): string | null {
 
 /**
  * `GET ?project=<id>&days=<7|30>` the steward's KPIs for one project over
- * the last days, or over everything recorded when `days` is absent. Absent
- * on a server not started from `server/main.ts`.
+ * the last days, or over everything recorded when `days` is absent. A
+ * server without the answer drafts reports no tokens and no kinds.
  */
 export const KPI_API_PATH = '/api/kpis';
 

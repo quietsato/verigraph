@@ -26,6 +26,37 @@ export interface Messages {
     inboxScope: string;
     inboxEmpty: string;
   };
+  /** The steward's KPIs panel the header opens. */
+  kpis: {
+    open: string;
+    close: string;
+    title: string;
+    period: string;
+    days: (n: number) => string;
+    all: string;
+    error: string;
+    adoption: string;
+    adoptionPending: string;
+    answerTime: string;
+    answerTimeNote: (p90: string) => string;
+    noAnswers: string;
+    minutes: (n: number) => string;
+    hours: (n: number) => string;
+    answered: string;
+    perDay: (n: number) => string;
+    answeredNote: (total: number, days: number) => string;
+    tokens: string;
+    tokensNote: (usd: string, draftPercent: number) => string;
+    byKind: string;
+    noKinds: string;
+    kind: string;
+    compared: string;
+    draftMatched: string;
+    firstMatched: string;
+    ahead: string;
+    notAhead: string;
+    kinds: { merge: string; pr: string; choice: string; other: string };
+  };
   /** The header's gauge of Claude Code's usage limits and its popover. */
   usage: {
     title: string;
@@ -984,6 +1015,36 @@ const en: Messages = {
     inboxScope: 'All projects',
     inboxEmpty: 'Inbox is empty',
   },
+  kpis: {
+    open: 'Steward KPIs',
+    close: 'Close',
+    title: 'Steward KPIs',
+    period: 'Period',
+    days: (n) => `${n} days`,
+    all: 'All',
+    error: 'Could not load the KPIs.',
+    adoption: 'Draft adoption',
+    adoptionPending: 'Measured once drafts are shown',
+    answerTime: 'Time to answer',
+    answerTimeNote: (p90) => `Median · 90% within ${p90}`,
+    noAnswers: 'No answers yet',
+    minutes: (n) => `${n} min`,
+    hours: (n) => `${n} h`,
+    answered: 'Questions you answered',
+    perDay: (n) => `${n}/day`,
+    answeredNote: (total, days) => `${total} in ${days} days`,
+    tokens: 'Tokens used',
+    tokensNote: (usd, draftPercent) => `USD ${usd} · drafting ${draftPercent}%`,
+    byKind: 'By kind of question',
+    noKinds: 'No drafts compared with the first option yet.',
+    kind: 'Kind',
+    compared: 'Compared',
+    draftMatched: 'Draft matched',
+    firstMatched: 'First option matched',
+    ahead: 'The draft matched more often than the first option',
+    notAhead: 'The draft did not match more often than the first option',
+    kinds: { merge: 'Merge', pr: 'Pull request', choice: 'Choice of approach', other: 'Other' },
+  },
   usage: {
     title: 'Claude Code usage',
     fiveHour: '5h',
@@ -1912,6 +1973,36 @@ const ja: Messages = {
     inboxWithCount: (n) => `インボックス（要対応 ${n}件）`,
     inboxScope: '全プロジェクト',
     inboxEmpty: 'インボックスは空です',
+  },
+  kpis: {
+    open: '取りまとめ役の指標',
+    close: '閉じる',
+    title: '取りまとめ役の指標',
+    period: '期間',
+    days: (n) => `${n} 日`,
+    all: 'すべて',
+    error: '指標を読み込めませんでした。',
+    adoption: '案の採用率',
+    adoptionPending: '案を画面に出すと測れます',
+    answerTime: '回答までの時間',
+    answerTimeNote: (p90) => `中央値 · 9 割は ${p90}以内`,
+    noAnswers: 'まだ回答がありません',
+    minutes: (n) => `${n} 分`,
+    hours: (n) => `${n} 時間`,
+    answered: '人が答えた問い',
+    perDay: (n) => `1 日 ${n} 件`,
+    answeredNote: (total, days) => `${days} 日で ${total} 件`,
+    tokens: 'トークン消費',
+    tokensNote: (usd, draftPercent) => `USD ${usd} · 案づくり ${draftPercent}%`,
+    byKind: '問いの種類ごと',
+    noKinds: '先頭の選択肢と比べた案はまだありません。',
+    kind: '種類',
+    compared: '比べた件数',
+    draftMatched: '案の一致',
+    firstMatched: '先頭の選択肢の一致',
+    ahead: '案が先頭の選択肢より多く一致した',
+    notAhead: '案は先頭の選択肢より多くは一致していない',
+    kinds: { merge: 'マージの判断', pr: 'PR の作成', choice: '方針や案の選択', other: 'そのほか' },
   },
   usage: {
     title: 'Claude Code 利用枠',
