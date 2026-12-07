@@ -32,3 +32,20 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
       - run: npm test
+
+  # 安定版の API に破壊的変更があるのにメジャー版が上がっていなければ、PR を止める。
+  api-breaking:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      OASDIFF_VERSION: 1.42.0
+      OASDIFF_SHA256: 38e86350eac8a1cb6e0dfe2e87b0fee04ebb44f552e2db693ce7284cbaed9462
+    steps:
+      - uses: actions/checkout@v4
+      - run: git fetch --depth=1 origin ${{ github.event.pull_request.base.sha }}
+      - run: |
+          curl -fsSLo "$RUNNER_TEMP/oasdiff.tar.gz" "https://github.com/oasdiff/oasdiff/releases/download/v${OASDIFF_VERSION}/oasdiff_${OASDIFF_VERSION}_linux_amd64.tar.gz"
+          echo "${OASDIFF_SHA256}  $RUNNER_TEMP/oasdiff.tar.gz" | sha256sum -c
+          tar xzf "$RUNNER_TEMP/oasdiff.tar.gz" -C "$RUNNER_TEMP" oasdiff
+      - run: OASDIFF="$RUNNER_TEMP/oasdiff" scripts/check-api-breaking.sh ${{ github.event.pull_request.base.sha }}
