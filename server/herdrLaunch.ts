@@ -54,6 +54,8 @@ export const START_TIMEOUT_MS = 45_000;
 // working at once and is never ready for input, so herdr always waits this long.
 const READY_TIMEOUT_MS = 5000;
 const GIT_TIMEOUT_MS = 30_000;
+const PANE_BUSY_WAIT_MS = 10_000;
+const PANE_BUSY_RETRY_MS = 250;
 
 // Run in the new worktree's shell, so it works on another machine too. A file already there is left alone.
 export const REMOTE_CONTROL_OFF =
@@ -87,19 +89,26 @@ export const rootPane = (stdout: string): string => {
  * whether herdr saw it wait in a dialog before it was ready.
  */
 export async function startClaude(run: RunHerdr, on: string[], name: string, paneId: string, args: string[], kind = 'claude'): Promise<boolean> {
-  try {
-    // The prompt goes in as the agent's argument, so it still runs once a startup dialog is answered.
-    await run(
-      [...on, 'agent', 'start', name, '--kind', kind, '--pane', paneId, '--timeout', String(READY_TIMEOUT_MS), '--', ...args],
-      READY_TIMEOUT_MS + 10_000,
-    );
-  } catch (error) {
-    const message = errorMessage(error);
-    // A timeout means claude runs and has taken up the prompt.
-    if (/"code":"agent_not_ready"/.test(message)) return true;
-    if (!/"code":"timeout"/.test(message)) throw error;
+  for (let waited = 0; ; waited += PANE_BUSY_RETRY_MS) {
+    try {
+      // The prompt goes in as the agent's argument, so it still runs once a startup dialog is answered.
+      await run(
+        [...on, 'agent', 'start', name, '--kind', kind, '--pane', paneId, '--timeout', String(READY_TIMEOUT_MS), '--', ...args],
+        READY_TIMEOUT_MS + 10_000,
+      );
+    } catch (error) {
+      const message = errorMessage(error);
+      // A timeout means claude runs and has taken up the prompt.
+      if (/"code":"agent_not_ready"/.test(message)) return true;
+      // `pane run` returns before the shell is back at its prompt, so a new pane can still be busy with it.
+      if (/"code":"agent_pane_busy"/.test(message) && waited < PANE_BUSY_WAIT_MS) {
+        await new Promise((resolve) => setTimeout(resolve, PANE_BUSY_RETRY_MS));
+        continue;
+      }
+      if (!/"code":"timeout"/.test(message)) throw error;
+    }
+    return false;
   }
-  return false;
 }
 
 export function createLaunchAgent({ run = runHerdr }: { run?: RunHerdr } = {}): LaunchAgent {
