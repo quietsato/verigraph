@@ -314,16 +314,9 @@
   background: var(--bg-hover);
 }
 
-.usage-pill.is-stale > :not(.usage-ago) {
+/* The pill shows the gauge and the percentage at every width; the window, the bar, the reset time and the age stay in its popover and its name. */
+.usage-pill.is-stale > * {
   opacity: 0.7;
-}
-
-.usage-ago {
-  padding: 0 4px;
-  font-size: 0.6875rem;
-  color: var(--text-3);
-  border: 1px solid var(--line-strong);
-  border-radius: 4px;
 }
 
 .usage-muted {
@@ -586,21 +579,8 @@
     max-height: min(70dvh, 520px);
     overflow-y: auto;
   }
-  /* The pill keeps the gauge, the window and the percentage; the bar and the reset time stay in its popover and its name. */
-  .usage-pill .usage-bar,
-  .usage-pill-remaining {
-    display: none;
-  }
   /* The touch layout bleeds the current row by the sidebar's 10px; the popover has 8px. */
   [data-input='touch'] .header-inbox-popover .ws-inbox-item:has(> .ws-inbox-row.is-current) {
     margin-inline: -8px;
-  }
-}
-
-/* A phone also drops the window's name and the age from the pill, so the buttons fit one row at 360px; a stale pill still reads faded. */
-@media (max-width: 600px) {
-  .usage-pill-label,
-  .usage-ago {
-    display: none;
   }
 }
