@@ -21,7 +21,8 @@ import { API_VERSION } from '../src/sse/protocol.ts';
  * domain types must stay assignable to them; `openapi.test.ts` checks that
  * and that `openapi.json` matches this file.
  *
- * Regenerate with `npm run openapi`.
+ * Regenerate with `npm run openapi`. CI runs `scripts/check-api-breaking.sh`, which
+ * rejects a change that breaks clients unless `API_VERSION` gets a new major part.
  */
 
 const timestamp = z.string().meta({ description: 'ISO 8601 time in UTC with milliseconds.', format: 'date-time' });
@@ -184,6 +185,18 @@ export const InvestigationSummary = z
 
 export const InvestigationList = z.object({ project: ProjectMeta, investigations: z.array(InvestigationSummary).readonly() });
 
+export const ProjectList = z.object({
+  projects: z.array(ProjectMeta.extend({ investigations: z.array(InvestigationSummary).readonly() }).meta({ id: 'ProjectSummary' })).readonly(),
+});
+
+export const ServerInfo = z
+  .object({
+    apiVersion: z.string().meta({ description: 'The version of this document. A client should refuse a major version it does not know.' }),
+    version: z.string().optional().meta({ description: 'The code the server runs, such as a git commit.' }),
+    startedAt: timestamp,
+  })
+  .meta({ id: 'ServerInfo' });
+
 export const GraphResponse = z.object({
   version: z.number().int(),
   seq: z.number().int(),
@@ -263,6 +276,19 @@ export function buildOpenApiDocument() {
         'The routes a client outside this repository may rely on. The server accepts them from loopback and from the trusted networks set in Settings, without credentials, so use it only within such a network. Responses may include fields not listed here; ignore them.',
     },
     paths: {
+      '/api/server': {
+        get: { operationId: 'getServerInfo', responses: { '200': json('The server and the API version it speaks.', ServerInfo) } },
+      },
+      '/api/projects': {
+        get: { operationId: 'listProjects', responses: { '200': json('Every project with its investigations.', ProjectList) } },
+      },
+      '/api/projects/{projectId}': {
+        get: {
+          operationId: 'getProject',
+          requestParams: { path: z.object({ projectId: z.string() }) },
+          responses: { '200': json('The project and its investigations.', InvestigationList), '404': notFound },
+        },
+      },
       '/api/projects/{projectId}/investigations': {
         get: {
           operationId: 'listInvestigations',
