@@ -286,7 +286,7 @@ const LAUNCH_AGENT_SCHEMA = objectSchema(
     target: z.string().regex(HERDR_TARGET).max(300),
     cwd: z.string().regex(/^\/[^\n\r]*$/).max(1000).describe('Absolute path of the repository'),
     worktree: z.boolean().describe('Start in a new worktree herdr names; false starts in cwd'),
-    model: z.enum(LAUNCH_MODELS).describe("claude's --model; absent keeps claude's default"),
+    model: z.enum([...LAUNCH_MODELS, 'antigravity']).describe("claude's --model, or antigravity to start agy; absent keeps claude's default"),
     resume: z.string().regex(RESUME_SESSION_ID_PATTERN).describe('Session id to resume in its own directory'),
   },
   ['target', 'cwd', 'worktree'],
@@ -760,7 +760,8 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
         }
         // A resumed session's directory is usually a worktree, not the repository to start from next time.
         if (!candidate) registry.setLaunchDir(projectId, input.cwd);
-        registry.assignLaunched(projectId, investigationId, launched.conversationId);
+        if (launched.conversationId) registry.assignLaunched(projectId, investigationId, launched.conversationId);
+        else registry.assignOnPane(projectId, investigationId, input.target, launched.paneId);
         const response: LaunchAgentResponse = { name: launched.name, paneId: launched.paneId, blocked: launched.blocked };
         return sendJson(res, 200, response);
       }

@@ -224,13 +224,15 @@ export interface LaunchAgentRequest {
   cwd: string;
   /** Start in a new worktree whose branch and path herdr picks; false starts in `cwd` itself. */
   worktree: boolean;
-  /** claude's `--model`; absent keeps claude's default. */
-  model?: LaunchModel;
+  /** claude's `--model`, or `antigravity` to start agy on its default model; absent keeps claude's default. */
+  model?: LaunchChoice;
   /** `ResumeCandidate.sessionId` to resume it in its own directory; `cwd` and `worktree` are then ignored. */
   resume?: string;
 }
 
 export type LaunchModel = 'sonnet' | 'opus';
+/** What the launch form starts: a Claude model, or Antigravity CLI. */
+export type LaunchChoice = LaunchModel | 'antigravity';
 
 /** `GET <launchAgent>/model?locale=ja|en`: the model the launch form's "auto" choice starts with. */
 export interface LaunchModelSuggestion {

@@ -225,6 +225,8 @@ export class WorkspaceRegistry {
   readonly #unrestorable: PersistedInvestigation[] = [];
   /** herdr agents keyed by their conversation id (`agent_session`). */
   #herdrAgents: ReadonlyMap<string, HerdrAgent> = new Map();
+  /** Agents started without a conversation id, by `<target> <paneId>`, and the investigation each takes charge of. */
+  readonly #pendingPanes = new Map<string, { projectId: string; investigationId: string }>();
   #herdrSettings: HerdrSettings = { watch: [], send: [] };
   /** Per project, the repository a new herdr agent last started from. */
   readonly #launchDirs = new Map<string, string>();
@@ -685,6 +687,13 @@ export class WorkspaceRegistry {
     for (const [id, { send: _, ...agent }] of reported) {
       if (watch.includes(agent.target)) agents.set(id, send.includes(agent.target) ? { ...agent, send: true } : agent);
     }
+    for (const [id, agent] of agents) {
+      const key = `${agent.target} ${agent.paneId}`;
+      const pending = this.#pendingPanes.get(key);
+      if (!pending) continue;
+      this.#pendingPanes.delete(key);
+      if (this.#investigations.get(pending.projectId)?.has(pending.investigationId)) this.assignLaunched(pending.projectId, pending.investigationId, id);
+    }
     const same =
       agents.size === this.#herdrAgents.size &&
       [...agents].every(([id, agent]) => JSON.stringify(agent) === JSON.stringify(this.#herdrAgents.get(id)));
@@ -776,6 +785,16 @@ export class WorkspaceRegistry {
     runtime.meta = { ...runtime.meta, assignee: { conversationId, linkedBy: 'human' } };
     this.#changed();
     if (changed) this.#logAssignee(runtime);
+  }
+
+  /**
+   * Puts the agent in `paneId` in charge once herdr reports its conversation id,
+   * for agy, which has none until it takes up its first prompt.
+   */
+  // ponytail: kept in memory only; a restart before herdr reports the id leaves the agent to be linked by hand.
+  assignOnPane(projectId: string, investigationId: string, target: string, paneId: string): void {
+    this.#requireEntry(projectId, investigationId);
+    this.#pendingPanes.set(`${target} ${paneId}`, { projectId, investigationId });
   }
 
   /** Sets or, with undefined, clears the emergency stop of the investigation. */
