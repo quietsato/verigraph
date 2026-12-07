@@ -128,6 +128,8 @@ interface DagCanvasProps {
   onFlushBacklog?: () => void;
   /** Cards a streamed write added or changed, keyed by node id. */
   changeMarks?: ReadonlyMap<string, NonNullable<DagNodeData['change']>>;
+  /** Spike: nodes that changed since the reader's baseline; the rest step back while there are any. */
+  sinceChanges?: NonNullable<DagNodeData['since']>;
   /** The open investigation; right-clicking a card then offers to copy its ids. */
   copyScope?: { projectId: string; investigationId: string } | null;
 }
@@ -167,6 +169,7 @@ export function DagCanvas({
   backlog = 0,
   onFlushBacklog,
   changeMarks,
+  sinceChanges,
   copyScope = null,
 }: DagCanvasProps) {
   const { fitView, setCenter, getZoom, setViewport } = useReactFlow();
@@ -443,6 +446,9 @@ export function DagCanvas({
       const size = nodeSize(node, layout.sizes);
       const measured = measuredRef.current.get(node.id);
       const dimmed = selectedId !== null && node.id !== selectedId && !neighbourIds.has(node.id);
+      const since = sinceChanges && sinceChanges.size > 0 ? sinceChanges : undefined;
+      const sinceOld =
+        since !== undefined && !since.has(node.id) && !(layout.attachments[node.id] ?? []).some((a) => since.has(a.evidence.id));
       return {
         id: node.id,
         type: 'dag',
@@ -452,9 +458,10 @@ export function DagCanvas({
         ...(measured ? { measured } : {}),
         style: { width: size.width, minHeight: size.height },
         selected: node.id === selectedId,
-        className: dimmed ? 'is-dimmed' : '',
+        className: `${dimmed ? 'is-dimmed' : ''}${sinceOld ? ' is-since-old' : ''}`,
         data: {
           node,
+          ...(since ? { since } : {}),
           direction: layout.direction,
           related: neighbourIds.has(node.id) && !selectedIsAttached,
           pulse: pulse?.id === node.id ? pulse.nonce : undefined,
@@ -467,7 +474,7 @@ export function DagCanvas({
         },
       };
     });
-  }, [layout, selectedId, neighbourIds, pulse, evidenceCounts, changeMarks, latestChangeNonce]);
+  }, [layout, selectedId, neighbourIds, pulse, evidenceCounts, changeMarks, latestChangeNonce, sinceChanges]);
 
   const flowEdges = useMemo<Edge[]>(() => {
     if (!layout) return [];

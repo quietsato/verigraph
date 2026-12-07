@@ -17,6 +17,15 @@ export function useRequestHistory(
   target: { projectId: string; investigationId: string } | null,
   lastSeq: number,
 ): readonly RequestRecord[] | null {
+  const events = useHistoryEvents(target, lastSeq);
+  return useMemo(() => (events ? listRequestHistory(events) : null), [events]);
+}
+
+/** The investigation's event log, oldest first, refetched after the stream moves. Null until loaded or when unreadable. */
+export function useHistoryEvents(
+  target: { projectId: string; investigationId: string } | null,
+  lastSeq: number,
+): readonly GraphEvent[] | null {
   const [events, setEvents] = useState<{ key: string; events: readonly GraphEvent[] } | null>(null);
   const key = target ? `${target.projectId}/${target.investigationId}` : null;
 
@@ -40,5 +49,5 @@ export function useRequestHistory(
     // `target` is rebuilt by callers; its ids, folded into `key`, are what matter.
   }, [key, lastSeq]);
 
-  return useMemo(() => (events && events.key === key ? listRequestHistory(events.events) : null), [events, key]);
+  return events && events.key === key ? events.events : null;
 }
