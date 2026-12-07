@@ -532,3 +532,37 @@ export function githubLinkKey(raw: string): string | null {
   const m = /^\/([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)\/(?:pull|issues)\/(\d{1,9})(?:\/|$)/.exec(url.pathname);
   return m ? `${m[1]!.toLowerCase()}/${m[2]!.toLowerCase()}#${Number(m[3])}` : null;
 }
+
+// ── Steward KPIs ─────────────────────────────────────────────────────────
+
+/**
+ * `GET ?project=<id>&days=<7|30>` the steward's KPIs for one project over
+ * the last days, or over everything recorded when `days` is absent. A
+ * server without the answer drafts reports no tokens and no kinds.
+ */
+export const KPI_API_PATH = '/api/kpis';
+
+export interface KpiDay {
+  /** `YYYY-MM-DD` in UTC. */
+  day: string;
+  /** Questions the user answered themselves that day. */
+  answered: number;
+  /** Median minutes from the question to the user's answer, or null on a day without answers. */
+  medianMinutes: number | null;
+  /** Tokens the answer drafts used that day. */
+  tokens: number;
+}
+
+export interface KpiReport {
+  /** Days counted, including today. */
+  days: number;
+  answered: number;
+  /** Minutes from the question to the user's answer, or null before the first answer. */
+  answerMinutes: { median: number; p90: number } | null;
+  tokens: number;
+  costUsd: number;
+  draftTokens: number;
+  daily: KpiDay[];
+  /** Per kind of question, over option answers: how many the draft matched, how many the first option matched, how many were compared. */
+  byKind: Record<string, { draft: number; first: number; compared: number }>;
+}

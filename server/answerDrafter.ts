@@ -27,7 +27,7 @@ export interface Ask {
   requestedAt: string;
   /** The asking node's detail and the nodes the question names, as they stood when it was asked. */
   context?: readonly ContextNode[];
-  answer?: { option?: string; text?: string };
+  answer?: { option?: string; text?: string; at: string };
 }
 
 export interface ContextNode {
@@ -124,7 +124,7 @@ export function collectAsks(investigationId: string, events: readonly GraphEvent
       requestedAt: request.requestedAt,
       ...(context.length > 0 ? { context } : {}),
       // A later event without the answer, such as the agent clearing the flag, keeps the one seen before.
-      ...(answered ? { answer: { option: response.option, text: response.text } } : asks.get(key)?.answer ? { answer: asks.get(key)!.answer } : {}),
+      ...(answered ? { answer: { option: response.option, text: response.text, at: response.respondedAt } } : asks.get(key)?.answer ? { answer: asks.get(key)!.answer } : {}),
     });
   }
   return [...asks.values()];

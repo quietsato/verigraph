@@ -1,0 +1,201 @@
+/* ── Steward KPIs: a panel along the right edge, opened from the header ── */
+
+.kpi-panel {
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: min(560px, 100vw);
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  /* It sits in the header, which keeps its text on one line. */
+  white-space: normal;
+  color: var(--text-1);
+  background: var(--bg-panel);
+  border: 0;
+  border-left: 1px solid var(--line);
+  box-shadow: var(--shadow-modal);
+}
+
+/* The body fills the dialog, so a click on its blank space is not read as a click on the backdrop. */
+.kpi-body {
+  min-height: 100%;
+  padding: 14px 16px 20px;
+}
+
+.kpi-panel::backdrop {
+  background: rgb(0 0 0 / 0.25);
+}
+
+.kpi-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.kpi-head > svg {
+  width: var(--icon-md);
+  height: var(--icon-md);
+  color: var(--text-2);
+}
+
+.kpi-head h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-0);
+}
+
+.kpi-periods {
+  display: inline-flex;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+
+.kpi-periods button {
+  min-height: max(28px, var(--control-h-xs));
+  padding: 0 10px;
+  font: inherit;
+  font-size: 0.8125rem;
+  color: var(--text-2);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.kpi-periods button:focus-visible {
+  outline: 2px solid var(--sig-sky);
+  outline-offset: 1px;
+}
+
+.kpi-periods button:hover {
+  color: var(--text-0);
+  background: var(--bg-hover);
+}
+
+.kpi-periods button[aria-pressed='true'] {
+  font-weight: 600;
+  color: var(--sig-sky-text);
+  background: color-mix(in srgb, var(--sig-sky) 15%, transparent);
+  border-color: var(--sig-sky);
+}
+
+.kpi-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.kpi-tile {
+  padding: 10px 12px;
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.kpi-tile h3,
+.kpi-sub {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+.kpi-value {
+  margin: 6px 0 2px;
+  font-size: 1.5rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-0);
+}
+
+.kpi-note {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--text-3);
+}
+
+.kpi-spark {
+  display: block;
+  width: 100%;
+  height: 32px;
+  margin-top: 8px;
+}
+
+.kpi-spark path {
+  fill: none;
+  stroke: var(--sig-sky);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.kpi-sub {
+  margin: 18px 0 4px;
+}
+
+.kpi-sub + .kpi-note {
+  margin-bottom: 8px;
+}
+
+.kpi-empty {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--text-3);
+}
+
+.kpi-kinds {
+  width: 100%;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  border-collapse: collapse;
+}
+
+.kpi-kinds th,
+.kpi-kinds td {
+  padding: 5px 6px;
+  text-align: right;
+  border-bottom: 1px solid var(--line);
+}
+
+.kpi-kinds th[scope='row'],
+.kpi-kinds th:first-child {
+  text-align: left;
+  font-weight: 500;
+}
+
+.kpi-kinds thead th {
+  font-weight: 500;
+  color: var(--text-3);
+}
+
+.kpi-mark {
+  display: inline-flex;
+  vertical-align: -2px;
+  margin-right: 6px;
+  color: var(--text-3);
+}
+
+.kpi-mark svg {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+}
+
+.kpi-mark.is-ahead {
+  color: var(--sig-emerald);
+}
+
+@media (forced-colors: active) {
+  .kpi-spark path {
+    stroke: CanvasText;
+  }
+
+  .kpi-periods button[aria-pressed='true'] {
+    color: HighlightText;
+    background: Highlight;
+  }
+}

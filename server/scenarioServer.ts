@@ -17,6 +17,7 @@ import {
   type StopAllRequest,
   NETWORK_API_PATH,
   USAGE_API_PATH,
+  KPI_API_PATH,
   type UsageInfo,
   MODEL_JUDGE_API_PATH,
   type ModelJudgeInfo,
@@ -80,6 +81,8 @@ import type { WorkspacePersistence } from './persistence.ts';
 import { SSE_HEADERS, type SseBroker, type SseBrokerOptions } from './sseBroker.ts';
 import { WorkspaceRegistry, type InvestigationRuntime } from './workspaceRegistry.ts';
 import { errorMessage } from './errorMessage.ts';
+import { fileDraftStore } from './answerDrafter.ts';
+import { computeKpis } from './kpis.ts';
 
 /**
  * Localhost runtime behind one endpoint: owns a `WorkspaceRegistry` (every
@@ -127,6 +130,8 @@ export interface ScenarioServerOptions {
   herdrTargets?: () => Promise<HerdrTarget[]>;
   /** Where Claude Code's status line writes usage limits; see `usageLimits.ts`. Absent: no `/api/usage`, so tests never touch `~/.claude`. */
   usageDir?: string;
+  /** The answer drafts' `drafts.jsonl`, for the steward's KPIs. Absent: the KPIs count the user's answers only. */
+  draftsFile?: string;
   /** Claude Code's session records (`~/.claude/projects`), for the tokens each agent used while the usage display is on. */
   claudeProjectsDir?: string;
   /**
@@ -937,6 +942,16 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     return sendJson(res, 200, info);
   };
 
+  const handleKpis = (req: IncomingMessage, res: ServerResponse): void => {
+    if ((req.method ?? 'GET') !== 'GET') return methodNotAllowed(res, req, ['GET']);
+    const projectId = readQuery(req, 'project') ?? '';
+    const daysText = readQuery(req, 'days');
+    if (!registry.getProject(projectId)) return sendApiError(res, 404, 'PROJECT_NOT_FOUND', `No project ${projectId}`);
+    const days = daysText === undefined ? undefined : Number(daysText);
+    if (days !== undefined && !(Number.isInteger(days) && days >= 1 && days <= 366)) return sendApiError(res, 400, 'INVALID_INPUT', 'days must be an integer from 1 to 366');
+    return sendJson(res, 200, computeKpis(registry, options.draftsFile ? fileDraftStore(options.draftsFile).read() : [], projectId, new Date(), days));
+  };
+
   /** Jev sends the objectives to TypeSafe, so only this machine may turn it on. */
   const handleModelJudge = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const method = req.method ?? 'GET';
@@ -1217,6 +1232,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
       const dir = options.usageDir;
       return (req, res) => handleUsage(req, res, dir);
     }
+    if (pathname === KPI_API_PATH) return handleKpis;
     if (pathname === MODEL_JUDGE_API_PATH && options.suggestModel) return handleModelJudge;
     if (pathname === ALERTS_API_PATH) return handleAlerts;
     if (pathname === GITHUB_LINK_STATUS_PATH) return handleGithubLinkStatus;
