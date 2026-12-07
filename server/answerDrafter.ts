@@ -5,6 +5,7 @@ import { isHumanActor } from '../src/domain/workspace.ts';
 import { errorMessage } from './errorMessage.ts';
 import { type ClaudeUsage, createRunClaude, type RunClaude } from './presetExtractor.ts';
 import type { WorkspaceRegistry } from './workspaceRegistry.ts';
+import { askKind } from '../src/domain/askKind.ts';
 
 /**
  * Drafts the answer the user would give to each question an agent asks, and
@@ -142,17 +143,6 @@ function contextOf(node: GraphNode, ask: string, nodes: ReadonlyMap<string, Grap
     ...own,
     ...named.map((n) => ({ id: n.id, title: n.title, ...(n.summary ? { summary: n.summary } : {}), ...(n.detail ? { detail: n.detail.slice(0, MAX_DETAIL) } : {}) })),
   ];
-}
-
-/**
- * The kind of question, guessed from its wording. Only choice questions get drafts: on merge and PR asks the first option matched the user as often as a draft did.
- * ponytail: keyword match on Japanese and English asks; tag questions at the source if kinds multiply.
- */
-export function askKind(ask: string): 'merge' | 'pr' | 'choice' | 'other' {
-  if (/マージ|merge/i.test(ask)) return 'merge';
-  if (/PR を作|pull request|\bPR\b/i.test(ask)) return 'pr';
-  if (/どちら|どれ|方針|案|選んで|which/i.test(ask)) return 'choice';
-  return 'other';
 }
 
 interface Tally {

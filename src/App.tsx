@@ -33,7 +33,7 @@ import { IconButton } from './components/IconButton.tsx';
 import { DagCanvas, type FocusRequest } from './components/DagCanvas.tsx';
 import { FilterBar } from './components/FilterBar.tsx';
 import { GithubLinkStatusProvider } from './components/GithubLinkStatus.tsx';
-import { InspectorPanel, type SidePanelTab } from './components/InspectorPanel.tsx';
+import { InspectorPanel, StewardAssistContext, type SidePanelTab } from './components/InspectorPanel.tsx';
 import { CanvasAsks } from './components/CanvasAsks.tsx';
 import { listAwaitingHumanNodes } from './graph/inspectorSelectors.ts';
 import { isArchived } from './domain/workspace.ts';
@@ -663,11 +663,13 @@ function Workbench() {
               onReset={() => setFilter(createDefaultFilter())}
             />
             <div className="canvas-left-stack">
-              <CanvasAsks
-                archived={!!investigation && isArchived(workspaces.project ?? {}, investigation)}
-                nodes={listAwaitingHumanNodes(displayGraph)}
-                onRespond={respondHuman}
-              />
+              <StewardAssistContext.Provider value={!investigation?.stewardOptOut}>
+                <CanvasAsks
+                  archived={!!investigation && isArchived(workspaces.project ?? {}, investigation)}
+                  nodes={listAwaitingHumanNodes(displayGraph)}
+                  onRespond={respondHuman}
+                />
+              </StewardAssistContext.Provider>
               <CanvasDrafts
                 graph={graph}
                 investigation={investigation ?? undefined}
@@ -691,6 +693,7 @@ function Workbench() {
           </div>
           <GithubLinkStatusProvider nodes={githubNodes}>
             <PanelHost popout={compact ? null : popout.popout}>
+            <StewardAssistContext.Provider value={!investigation?.stewardOptOut}>
             <InspectorPanel
               graph={displayGraph}
               copyScope={streamTarget}
@@ -771,6 +774,7 @@ function Workbench() {
                     },
                   })}
             />
+            </StewardAssistContext.Provider>
             </PanelHost>
           </GithubLinkStatusProvider>
           </div>

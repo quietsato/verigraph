@@ -1,5 +1,6 @@
 import type { KpiDay, KpiReport } from '../src/sse/protocol.ts';
-import { askKind, collectAsks, type Line } from './answerDrafter.ts';
+import { askKind } from '../src/domain/askKind.ts';
+import { collectAsks, type Line } from './answerDrafter.ts';
 import type { WorkspaceRegistry } from './workspaceRegistry.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;

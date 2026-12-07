@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
 import {
   ArrowDownUp,
   Check,
+  Star,
   ChevronDown,
   Copy,
   EyeOff,
@@ -49,6 +50,7 @@ import {
   type NodeStaleInfo,
   type SymptomNode,
 } from '../domain/types.ts';
+import { recommendsFirstOption } from '../domain/askKind.ts';
 import type { GraphEvent } from '../domain/events.ts';
 import type { RequestRecord } from '../domain/requestHistory.ts';
 import { resumeCommand, type ActorMeta } from '../domain/workspace.ts';
@@ -1052,6 +1054,7 @@ function AwaitingHumanList({
               {!answered && onRespond && (
                 <AwaitingHumanForm
                   key={node.awaitingHuman!.requestedAt}
+                  ask={node.awaitingHuman!.ask}
                   options={node.awaitingHuman!.options}
                   onRespond={(answer) => onRespond(node.id, answer)}
                   labelledBy={`awaiting-title-${node.id}`}
@@ -1782,19 +1785,24 @@ function AwaitingHumanBanner({
           </div>
         </div>
       ) : (
-        onRespond && <AwaitingHumanForm options={awaiting.options} onRespond={onRespond} />
+        onRespond && <AwaitingHumanForm ask={awaiting.ask} options={awaiting.options} onRespond={onRespond} />
       )}
     </div>
   );
 }
 
+/** False in an investigation with auto-assist turned off, where the answer form marks no option as recommended. */
+export const StewardAssistContext = createContext(true);
+
 /** The answer form of a request: the offered choices, a free-text answer and the answer / decline buttons. */
 export function AwaitingHumanForm({
+  ask,
   options,
   onRespond,
   labelledBy,
   compact = false,
 }: {
+  ask: string;
   options: readonly string[] | undefined;
   onRespond: (answer: HumanAnswer) => Promise<boolean>;
   /** Names the form after its node when several forms share the overview. */
@@ -1804,6 +1812,8 @@ export function AwaitingHumanForm({
 }) {
   const { t } = useI18n();
   const hasOptions = options !== undefined && options.length > 0;
+  // Only marked, never preselected: the user still reads the choices and picks one.
+  const recommended = useContext(StewardAssistContext) && recommendsFirstOption(ask) ? options?.[0] : undefined;
   const [busy, setBusy] = useState(false);
   // With choices, nothing is picked at first, so the text-only row does not outshine the offered choices.
   const [option, setOption] = useState<string | null | undefined>(hasOptions ? undefined : null);
@@ -1849,7 +1859,14 @@ export function AwaitingHumanForm({
                 checked={option === choice}
                 onChange={() => setOption(choice)}
               />
-              <span>{choice ?? t.awaitingHuman.noOption}</span>
+              <span>
+                {choice ?? t.awaitingHuman.noOption}
+                {choice !== null && choice === recommended && (
+                  <span className="awaiting-option-recommended" title={t.awaitingHuman.recommended}>
+                    <Star className="icon-xs" role="img" aria-label={t.awaitingHuman.recommended} />
+                  </span>
+                )}
+              </span>
             </label>
           ))}
         </fieldset>

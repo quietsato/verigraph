@@ -980,6 +980,8 @@ export interface Messages {
     answeredSectionTitle: string;
     answerLabel: string;
     noOption: string;
+    /** Tooltip and accessible name of the mark on the option the user usually picks. */
+    recommended: string;
     answerPlaceholder: string;
     respond: string;
     decline: string;
@@ -1943,6 +1945,7 @@ const en: Messages = {
     answeredSectionTitle: 'Waiting on agent',
     answerLabel: 'Your answer',
     noOption: 'Reply in text',
+    recommended: 'Recommended',
     answerPlaceholder: 'Answer or note (Markdown, optional)',
     respond: 'Answer',
     decline: 'Decline',
@@ -2886,6 +2889,7 @@ const ja: Messages = {
     answeredSectionTitle: 'エージェント待ち',
     answerLabel: 'あなたの回答',
     noOption: 'テキストで回答',
+    recommended: '推奨',
     answerPlaceholder: '回答や理由 (Markdown、省略可)',
     respond: '回答する',
     decline: '見送る',
