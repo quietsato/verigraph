@@ -217,9 +217,35 @@
     padding: 6px 10px;
   }
   .app-header .header-sep,
+  .app-header .brand,
   .ws-project-name,
   .ws-slash {
     display: none;
+  }
+  /* The icons leave the title little room, so it may take a second line. */
+  .ws-investigation-title {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    font-size: 0.875rem;
+    line-height: 1.25;
+    text-align: start;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Below 360px the icons leave the title no room at all, so it takes a row of its own above them. */
+@media (max-width: 360px) {
+  .app-header {
+    flex-wrap: wrap;
+  }
+  .header-lead {
+    flex-basis: 100%;
+  }
+  .ws-investigation-title {
+    display: block;
+    white-space: nowrap;
   }
 }
 

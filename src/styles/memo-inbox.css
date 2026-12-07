@@ -32,6 +32,7 @@
 
 .memo-row-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
@@ -44,6 +45,7 @@
 }
 
 .memo-row .awaiting-secondary {
+  margin-inline-start: auto;
   padding: 2px 8px;
   font-size: 0.75rem;
 }
