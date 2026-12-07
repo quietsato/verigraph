@@ -289,6 +289,15 @@ export interface Messages {
       readOnly: string;
       saveFailed: string;
     };
+    /** Switches the user's own notification and read-aloud scripts check. */
+    alerts: {
+      section: string;
+      description: string;
+      notifications: string;
+      speech: string;
+      readOnly: string;
+      saveFailed: string;
+    };
     /** What picks the model when the launch form says auto. */
     modelJudge: {
       section: string;
@@ -1237,6 +1246,15 @@ const en: Messages = {
       readOnly: 'This setting can only be changed from a browser on the machine running the server.',
       saveFailed: 'Could not save the usage limits setting',
     },
+    alerts: {
+      section: 'Agent notifications & read-aloud',
+      description:
+        'Controls whether your own scripts on this machine play notification sounds or read aloud for agents. Your scripts must check these switches first. See the README for setup.',
+      notifications: 'Notifications',
+      speech: 'Read aloud',
+      readOnly: 'These settings can only be changed from a browser on the machine running the server.',
+      saveFailed: 'Could not save agent notification and read-aloud settings',
+    },
     modelJudge: {
       section: 'Auto model selection',
       description: 'Switches how the model is chosen when the agent launch form is set to Auto. Changes apply from the next selection.',
@@ -2142,6 +2160,15 @@ const ja: Messages = {
       waiting: 'まだ値が届いていません。Claude Code のセッションが一度応答すると、ヘッダーに表示されます。届かないときは、README のとおりステータスラインに行を足してください。',
       readOnly: 'この設定は、サーバーが動いているマシンのブラウザからだけ変えられます。',
       saveFailed: '利用枠の表示設定を保存できませんでした',
+    },
+    alerts: {
+      section: 'エージェントの通知と読み上げ',
+      description:
+        'このマシンのスクリプトが行うエージェントの通知や読み上げを、オン・オフで切り替えられます。スクリプト側で実行前にこのスイッチを確かめる必要があります。設定のしかたは README を参照してください。',
+      notifications: '通知',
+      speech: '読み上げ',
+      readOnly: 'この設定は、サーバーが動いているマシンのブラウザからだけ変えられます。',
+      saveFailed: '通知と読み上げの設定を保存できませんでした',
     },
     modelJudge: {
       section: 'モデルの自動判定',

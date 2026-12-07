@@ -231,6 +231,7 @@ export class WorkspaceRegistry {
   /** Per project, the repository a new herdr agent last started from. */
   readonly #launchDirs = new Map<string, string>();
   #modelJudge: 'haiku' | 'jev' = 'haiku';
+  #alerts = { notifications: true, speech: true };
   #presets: Preset[] = [];
   #lastPresetNumber = 0;
   #suggestions: PresetSuggestion[] = [];
@@ -263,6 +264,7 @@ export class WorkspaceRegistry {
     if (saved?.herdr) this.#herdrSettings = { watch: [...saved.herdr.watch], send: [...saved.herdr.send] };
     for (const [projectId, dir] of Object.entries(saved?.launchDirs ?? {})) this.#launchDirs.set(projectId, dir);
     if (saved?.modelJudge) this.#modelJudge = saved.modelJudge;
+    if (saved?.alerts) this.#alerts = { ...saved.alerts };
     if (saved?.presets) {
       this.#presets = saved.presets.items.map((p) => ({ ...p, projects: [...p.projects] }));
       this.#lastPresetNumber = saved.presets.lastNumber;
@@ -732,6 +734,17 @@ export class WorkspaceRegistry {
   setModelJudge(judge: 'haiku' | 'jev'): void {
     if (this.#modelJudge === judge) return;
     this.#modelJudge = judge;
+    this.#changed();
+  }
+
+  getAlerts(): { notifications: boolean; speech: boolean } {
+    return { ...this.#alerts };
+  }
+
+  setAlerts(input: Partial<{ notifications: boolean; speech: boolean }>): void {
+    const next = { ...this.#alerts, ...input };
+    if (next.notifications === this.#alerts.notifications && next.speech === this.#alerts.speech) return;
+    this.#alerts = next;
     this.#changed();
   }
 
@@ -1226,6 +1239,7 @@ export class WorkspaceRegistry {
       herdr: this.getHerdrSettings(),
       ...(this.#launchDirs.size > 0 ? { launchDirs: Object.fromEntries(this.#launchDirs) } : {}),
       ...(this.#modelJudge !== 'haiku' ? { modelJudge: this.#modelJudge } : {}),
+      ...(!this.#alerts.notifications || !this.#alerts.speech ? { alerts: this.getAlerts() } : {}),
     };
   }
 

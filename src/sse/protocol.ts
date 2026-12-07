@@ -179,6 +179,27 @@ export interface UsageInfo {
   sevenDay?: UsageWindow;
 }
 
+// ── Agent alerts ─────────────────────────────────────────────────────────
+
+/**
+ * `GET` whether the scripts on this machine that sound agent notifications or
+ * read agent updates aloud should run; `PUT` `{ notifications?, speech? }`
+ * changes either. Only a request from this machine may change them. The
+ * server only stores the switches: the scripts read them with
+ * `verigraph-cli alerts --check`.
+ */
+export const ALERTS_API_PATH = '/api/alerts';
+
+export interface AgentAlerts {
+  notifications: boolean;
+  speech: boolean;
+}
+
+export interface AlertsInfo extends AgentAlerts {
+  /** The request came from this machine. */
+  canEdit: boolean;
+}
+
 // ── Model judge ──────────────────────────────────────────────────────────
 
 /**

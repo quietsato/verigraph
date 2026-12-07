@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GraphNode } from '../../src/domain/types.ts';
 import { HUMAN_ACTOR, type HerdrAgent, type HerdrTarget, type WorkspaceSnapshot } from '../../src/domain/workspace.ts';
-import { HERDR_API_PATH, MODEL_JUDGE_API_PATH, WORKSPACE_API_PATHS, WORKSPACE_SSE_EVENT } from '../../src/sse/protocol.ts';
+import { ALERTS_API_PATH, HERDR_API_PATH, MODEL_JUDGE_API_PATH, WORKSPACE_API_PATHS, WORKSPACE_SSE_EVENT } from '../../src/sse/protocol.ts';
 import type { AgentsListener } from '../herdrAgents.ts';
 import { createScenarioServer, type ScenarioServerOptions } from '../scenarioServer.ts';
 import { agentLogin, connectSse, listen, waitUntil } from './sseTestClient.ts';
@@ -337,6 +337,19 @@ describe('herdr agents behind active sessions', () => {
     expect((await put({ judge: 'gpt' })).status).toBe(400);
     expect((await put({ judge: 'haiku' }, { 'X-Forwarded-For': '192.0.2.10' })).status).toBe(403);
     expect(await (await fetch(url, { headers: { Forwarded: 'for=192.0.2.10' } })).json()).toMatchObject({ canEdit: false });
+  });
+
+  it('turns agent alerts on and off from this machine only', async () => {
+    const { baseUrl, runtime } = await setup({});
+    const url = `${baseUrl}${ALERTS_API_PATH}`;
+    const put = (body: unknown, headers: Record<string, string> = {}) =>
+      fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+
+    expect(await (await fetch(url)).json()).toEqual({ notifications: true, speech: true, canEdit: true });
+    expect(await (await put({ speech: false })).json()).toEqual({ notifications: true, speech: false, canEdit: true });
+    expect(runtime.registry.toPersistedState()).toMatchObject({ alerts: { notifications: true, speech: false } });
+    expect((await put({ speech: 'off' })).status).toBe(400);
+    expect((await put({ speech: true }, { 'X-Forwarded-For': '192.0.2.10' })).status).toBe(403);
   });
 
   it('keeps judging with Haiku when Jev is saved but the server has no key, and refuses to choose Jev', async () => {

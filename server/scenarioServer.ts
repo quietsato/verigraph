@@ -20,6 +20,8 @@ import {
   type UsageInfo,
   MODEL_JUDGE_API_PATH,
   type ModelJudgeInfo,
+  ALERTS_API_PATH,
+  type AlertsInfo,
   PRESETS_API_PATH,
   PRESET_SUGGESTIONS_API_PATH,
   PRESET_REVIEWS_API_PATH,
@@ -916,6 +918,25 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     return sendJson(res, 200, info);
   };
 
+  const handleAlerts = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const method = req.method ?? 'GET';
+    if (method !== 'GET' && method !== 'PUT') return methodNotAllowed(res, req, ['GET', 'PUT']);
+    const canEdit = isLoopbackRequest(req);
+    if (method === 'PUT') {
+      if (!canEdit) return sendApiError(res, 403, 'FORBIDDEN', 'Agent alerts can only be turned on or off on the machine the server runs on');
+      const body = await readJsonBody(req);
+      const input: Partial<{ notifications: boolean; speech: boolean }> = {};
+      for (const key of ['notifications', 'speech'] as const) {
+        if (body[key] === undefined) continue;
+        if (typeof body[key] !== 'boolean') return sendApiError(res, 400, 'INVALID_INPUT', `body.${key} must be a boolean`);
+        input[key] = body[key];
+      }
+      registry.setAlerts(input);
+    }
+    const info: AlertsInfo = { ...registry.getAlerts(), canEdit };
+    return sendJson(res, 200, info);
+  };
+
   /** Jev sends the objectives to TypeSafe, so only this machine may turn it on. */
   const handleModelJudge = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const method = req.method ?? 'GET';
@@ -1197,6 +1218,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
       return (req, res) => handleUsage(req, res, dir);
     }
     if (pathname === MODEL_JUDGE_API_PATH && options.suggestModel) return handleModelJudge;
+    if (pathname === ALERTS_API_PATH) return handleAlerts;
     if (pathname === GITHUB_LINK_STATUS_PATH) return handleGithubLinkStatus;
     if (pathname === PRESETS_API_PATH) return (req, res) => handlePresets(req, res, undefined);
     const preset = PRESET_PATH.exec(pathname);
