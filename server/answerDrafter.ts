@@ -25,7 +25,16 @@ export interface Ask {
   ask: string;
   options?: readonly string[];
   requestedAt: string;
+  /** The asking node's detail and the nodes the question names, as they stood when it was asked. */
+  context?: readonly ContextNode[];
   answer?: { option?: string; text?: string };
+}
+
+export interface ContextNode {
+  id: string;
+  title: string;
+  summary?: string;
+  detail?: string;
 }
 
 export interface DraftLine {
@@ -37,6 +46,8 @@ export interface DraftLine {
   options?: readonly string[];
   option?: string;
   text: string;
+  /** Preset ids the draft leaned on. */
+  presets?: readonly string[];
 }
 
 export interface MatchLine {
@@ -47,6 +58,8 @@ export interface MatchLine {
   /** `option`: the picked options were compared in code; `judge`: claude compared free text. */
   by: 'option' | 'judge';
   match: boolean;
+  /** Whether the user picked the first option: what a drafter that always picks it would match. */
+  first?: boolean;
 }
 
 export type Line = DraftLine | MatchLine;
@@ -78,11 +91,18 @@ export const fileDraftStore = (file: string): DraftStore => ({
 /** Every question asked in an investigation, in its latest state; only the user's own answers count. */
 export function collectAsks(investigationId: string, events: readonly GraphEvent[]): Ask[] {
   const asks = new Map<string, Ask>();
+  const nodes = new Map<string, GraphNode>();
+  const contexts = new Map<string, ContextNode[]>();
   for (const event of events) {
-    const node = (event.payload as { node?: GraphNode }).node;
+    const payload = event.payload as { node?: GraphNode; nodes?: readonly GraphNode[]; graph?: { nodes: Record<string, GraphNode> } };
+    for (const n of [...Object.values(payload.graph?.nodes ?? {}), ...(payload.nodes ?? []), ...(payload.node ? [payload.node] : [])]) nodes.set(n.id, n);
+    const node = payload.node;
     const request = node?.awaitingHuman;
     if (!node || !request) continue;
     const key = `${investigationId}:${node.id}:${request.requestedAt}`;
+    // Taken when the question is first seen, so nothing written after it, such as the answer, leaks in.
+    const context = contexts.get(key) ?? contextOf(node, request.ask, nodes);
+    contexts.set(key, context);
     const response = request.response;
     const answered = response?.outcome === 'respond' && isHumanActor(response.respondedBy) && (response.option || response.text);
     asks.set(key, {
@@ -94,6 +114,7 @@ export function collectAsks(investigationId: string, events: readonly GraphEvent
       ask: request.ask,
       ...(request.options?.length ? { options: request.options } : {}),
       requestedAt: request.requestedAt,
+      ...(context.length > 0 ? { context } : {}),
       // A later event without the answer, such as the agent clearing the flag, keeps the one seen before.
       ...(answered ? { answer: { option: response.option, text: response.text } } : asks.get(key)?.answer ? { answer: asks.get(key)!.answer } : {}),
     });
@@ -101,19 +122,63 @@ export function collectAsks(investigationId: string, events: readonly GraphEvent
   return [...asks.values()];
 }
 
+const MAX_DETAIL = 2000;
+
+/** Node ids of this investigation the question names; `project/investigation/H4` points elsewhere. */
+const NODE_ID = /(?<![\w/])[A-Z]\d+\b/g;
+
+function contextOf(node: GraphNode, ask: string, nodes: ReadonlyMap<string, GraphNode>): ContextNode[] {
+  const named = [...new Set(ask.match(NODE_ID) ?? [])].filter((id) => id !== node.id).flatMap((id) => (nodes.has(id) ? [nodes.get(id)!] : []));
+  const own = node.detail ? [{ id: node.id, title: node.title, detail: node.detail.slice(0, MAX_DETAIL) }] : [];
+  return [
+    ...own,
+    ...named.map((n) => ({ id: n.id, title: n.title, ...(n.summary ? { summary: n.summary } : {}), ...(n.detail ? { detail: n.detail.slice(0, MAX_DETAIL) } : {}) })),
+  ];
+}
+
+/**
+ * The kind of question, guessed from its wording, to see which kinds a draft could be shown for.
+ * ponytail: keyword match on Japanese and English asks; tag questions at the source if kinds multiply.
+ */
+export function askKind(ask: string): 'merge' | 'pr' | 'choice' | 'other' {
+  if (/マージ|merge/i.test(ask)) return 'merge';
+  if (/PR を作|pull request|\bPR\b/i.test(ask)) return 'pr';
+  if (/どちら|どれ|方針|案|選んで|which/i.test(ask)) return 'choice';
+  return 'other';
+}
+
+interface Tally {
+  drafted: number;
+  compared: number;
+  matched: number;
+  byOption: [number, number];
+  byJudge: [number, number];
+  /** Per kind, over option answers that recorded the first option: [draft matched, first option matched, compared]. */
+  byKind: Record<string, [number, number, number]>;
+}
+
 /** Drafts, compared answers and how many matched, per project and by how they were compared. */
 export function summarizeDrafts(lines: readonly Line[]) {
-  const out: Record<string, { drafted: number; compared: number; matched: number; byOption: [number, number]; byJudge: [number, number] }> = {};
+  const out: Record<string, Tally> = {};
+  const asks = new Map<string, string>();
   for (const line of lines) {
-    const p = (out[line.projectId] ??= { drafted: 0, compared: 0, matched: 0, byOption: [0, 0], byJudge: [0, 0] });
-    if (line.type === 'draft') p.drafted += 1;
-    else {
+    const p = (out[line.projectId] ??= { drafted: 0, compared: 0, matched: 0, byOption: [0, 0], byJudge: [0, 0], byKind: {} });
+    if (line.type === 'draft') {
+      p.drafted += 1;
+      asks.set(line.key, line.ask);
+    } else {
       const pair = line.by === 'option' ? p.byOption : p.byJudge;
       p.compared += 1;
       pair[1] += 1;
       if (line.match) {
         p.matched += 1;
         pair[0] += 1;
+      }
+      if (line.first !== undefined) {
+        const k = (p.byKind[askKind(asks.get(line.key) ?? '')] ??= [0, 0, 0]);
+        if (line.match) k[0] += 1;
+        if (line.first) k[1] += 1;
+        k[2] += 1;
       }
     }
   }
@@ -125,7 +190,11 @@ const DRAFT_SCHEMA = {
   properties: {
     drafts: {
       type: 'array',
-      items: { type: 'object', properties: { id: { type: 'string' }, option: { type: 'string' }, text: { type: 'string' } }, required: ['id', 'text'] },
+      items: {
+        type: 'object',
+        properties: { id: { type: 'string' }, option: { type: 'string' }, text: { type: 'string' }, presets: { type: 'array', items: { type: 'string' } } },
+        required: ['id', 'text'],
+      },
     },
   },
   required: ['drafts'],
@@ -150,12 +219,13 @@ export function buildDraftPrompt(projectName: string, presets: readonly { id: st
     `Coding agents in the project "${projectName}" asked the user the questions below, as JSON lines.`,
     'For each, predict the answer the user will give, following the user\'s standing instructions.',
     'When the question offers options and one fits, copy it exactly into option. text is the answer in a sentence or two, in the language of the question.',
+    'context contains the nodes this question is based on; read them before answering. In presets, list the IDs of any standing instructions your answer follows.',
     '',
     'Standing instructions:',
-    ...(presets.length > 0 ? presets.map((p) => JSON.stringify({ text: p.text, ...(p.when ? { condition: p.when } : {}) })) : ['(none)']),
+    ...(presets.length > 0 ? presets.map((p) => JSON.stringify({ id: p.id, text: p.text, ...(p.when ? { condition: p.when } : {}) })) : ['(none)']),
     '',
     'Questions:',
-    ...asks.map((a) => JSON.stringify({ id: a.id, investigation: a.investigation, node: a.title, ...(a.summary ? { summary: a.summary } : {}), question: a.ask, ...(a.options ? { options: a.options } : {}) })),
+    ...asks.map((a) => JSON.stringify({ id: a.id, investigation: a.investigation, node: a.title, ...(a.summary ? { summary: a.summary } : {}), question: a.ask, ...(a.options ? { options: a.options } : {}), ...(a.context ? { context: a.context } : {}) })),
   ].join('\n');
 }
 
@@ -224,13 +294,24 @@ export function createAnswerDrafter({
     if (fresh.length > 0) {
       try {
         // The user's answer is never in the prompt, even when it arrived before this run.
-        const output = (await run(buildDraftPrompt(project.name, registry.presetsFor(projectId), fresh), DRAFT_SCHEMA)) as { drafts?: { id: string; option?: string; text: string }[] };
+        const output = (await run(buildDraftPrompt(project.name, registry.presetsFor(projectId), fresh), DRAFT_SCHEMA)) as { drafts?: { id: string; option?: string; text: string; presets?: string[] }[] };
         const at = now();
         for (const d of output.drafts ?? []) {
           const a = fresh.find((x) => x.id === d.id);
           if (!a || drafts.has(a.key)) continue;
           const option = d.option && a.options?.includes(d.option) ? d.option : undefined;
-          const line: DraftLine = { type: 'draft', key: a.key, projectId, at, ask: a.ask, ...(a.options ? { options: a.options } : {}), ...(option ? { option } : {}), text: d.text ?? '' };
+          const presets = d.presets?.filter((id) => typeof id === 'string');
+          const line: DraftLine = {
+            type: 'draft',
+            key: a.key,
+            projectId,
+            at,
+            ask: a.ask,
+            ...(a.options ? { options: a.options } : {}),
+            ...(option ? { option } : {}),
+            text: d.text ?? '',
+            ...(presets?.length ? { presets } : {}),
+          };
           store.append(line);
           drafts.set(a.key, line);
         }
@@ -242,7 +323,7 @@ export function createAnswerDrafter({
     for (const a of asks) {
       const d = drafts.get(a.key);
       if (!d || compared.has(a.key) || !a.answer?.option || !d.option) continue;
-      store.append({ type: 'match', key: a.key, projectId, at: now(), by: 'option', match: a.answer.option === d.option });
+      store.append({ type: 'match', key: a.key, projectId, at: now(), by: 'option', match: a.answer.option === d.option, first: a.answer.option === a.options?.[0] });
     }
   };
 
