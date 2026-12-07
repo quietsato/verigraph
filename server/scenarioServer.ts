@@ -711,7 +711,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
         if (method !== 'POST') return methodNotAllowed(res, req, ['POST']);
         if (!checkRemoteAgentAccess(req, res, 'close agents')) return;
         const { meta } = registry.requireInvestigation(projectId, investigationId);
-        if (meta.status !== 'resolved') return sendApiError(res, 409, 'NOT_RESOLVED', 'Only a resolved investigation is cleaned up by hand; archiving closes its agent on its own');
+        if (meta.status !== 'resolved' && meta.status !== 'archived') return sendApiError(res, 409, 'NOT_RESOLVED', 'Cannot remove the workspace of an open investigation; resolve or archive it first');
         return sendJson(res, 200, { outcome: await poker.cleanUp(projectId, investigationId) });
       }
       case 'launchAgent': {
