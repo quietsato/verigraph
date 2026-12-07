@@ -83,7 +83,8 @@ describe('createAnswerDrafter', () => {
     expect(run.mock.calls[1]![0]).toContain('Secret answer');
     await drafter.judge('vg');
     expect(run).toHaveBeenCalledTimes(2);
-    expect(summarizeDrafts(lines)).toEqual({ vg: { drafted: 2, compared: 2, matched: 0, byOption: [0, 1], byJudge: [0, 1] } });
+    expect(summarizeDrafts(lines)).toEqual({ vg: { drafted: 2, compared: 2, matched: 0, byOption: [0, 1], byJudge: [0, 1], byKind: { other: [0, 0, 1] } } });
+    expect(lines.find((l) => l.type === 'match' && l.by === 'option')).toMatchObject({ first: false });
   });
 
   it('ignores answers an agent gave for the user', async () => {
@@ -104,5 +105,25 @@ describe('createAnswerDrafter', () => {
     eventLog.append('vg', 'inv', asked('A1', '2026-12-07T00:30:00Z', ['Merge']));
     await createAnswerDrafter({ registry, store, run, now: () => '2026-12-07T01:00:00Z' }).draft('vg');
     expect(run).not.toHaveBeenCalled();
+  });
+
+  it('reads the nodes a question names as they stood when it was asked, and keeps the presets a draft cites', async () => {
+    const { eventLog, registry, lines, store } = setup();
+    const run = vi.fn(async (_prompt: string) => ({ drafts: [{ id: 'Q1', option: 'Merge', text: 'Merge it', presets: ['P13'] }] }));
+    const node = (id: string, detail: string) =>
+      ({ id: `evt-${id}-${detail}`, seq: 1, timestamp: '2026-12-07T00:00:00Z', type: 'node_added', payload: { node: { id, kind: 'evidence', title: `Node ${id}`, detail, createdAt: '2026-12-07T00:00:00Z', updatedAt: '2026-12-07T00:00:00Z', createdBy: agent } } }) as unknown as GraphEvent;
+    eventLog.append('vg', 'inv', node('E21', 'Diff before'));
+    const ask = asked('A1', '2026-12-07T00:30:00Z', ['Merge', 'Wait']);
+    (ask.payload as { node: { awaitingHuman: { ask: string } } }).node.awaitingHuman.ask = 'E21 is ready; see other/inv/E9. Merge?';
+    eventLog.append('vg', 'inv', ask);
+    eventLog.append('vg', 'inv', node('E21', 'User said wait'));
+    eventLog.append('vg', 'inv', node('E9', 'Elsewhere'));
+    await createAnswerDrafter({ registry, store, run, now: () => '2026-12-07T01:00:00Z' }).draft('vg');
+
+    const prompt = run.mock.calls[0]![0];
+    expect(prompt).toContain('Diff before');
+    expect(prompt).not.toContain('User said wait');
+    expect(prompt).not.toContain('Elsewhere');
+    expect(lines[0]).toMatchObject({ type: 'draft', presets: ['P13'] });
   });
 });
