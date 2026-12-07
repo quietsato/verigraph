@@ -1,6 +1,6 @@
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
-import { BellRing, ChevronRight, Hand, Hourglass, MessageSquareMore, MessageSquareReply, Pin, Send } from 'lucide-react';
-import { isArchived, type InvestigationSummary, type ProjectSummary } from '../domain/workspace.ts';
+import { BellRing, ChevronRight, CircleCheck, Hand, Hourglass, MessageSquareMore, MessageSquareReply, Pin, Send } from 'lucide-react';
+import { displayStatus, isArchived, type InvestigationSummary, type ProjectSummary } from '../domain/workspace.ts';
 import { waitingOn } from '../domain/waiting.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { loadCollapsedInboxSections, loadPinnedInvestigations, saveCollapsedInboxSections, savePinnedInvestigations } from '../layout/panelPrefs.ts';
@@ -52,7 +52,9 @@ type InboxEntry = { project: ProjectSummary; investigation: InvestigationSummary
 
 /**
  * What is waiting, across every project: first what waits on the user, then
- * answers the agent has not picked up yet, oldest first. The list below stays
+ * what an agent settled without asking, which no wait covers and the tree
+ * sorts below the work in progress, then answers the agent has not picked up
+ * yet, oldest first. The list below stays
  * quiet, so these are the only badges in the sidebar.
  */
 export function Inbox({
@@ -82,6 +84,7 @@ export function Inbox({
       return next;
     });
   const yourTurn: InboxEntry[] = [];
+  const inReview: InboxEntry[] = [];
   const agentTurn: InboxEntry[] = [];
   const unsent: InboxEntry[] = [];
   const stalled: (InboxEntry & { since: string })[] = [];
@@ -93,6 +96,7 @@ export function Inbox({
       if (isArchived(project, investigation)) continue;
       if (investigation.stopped) stoppedEntries.push({ project, investigation });
       if ((investigation.awaitingHumanCount ?? 0) > 0) yourTurn.push({ project, investigation });
+      if (displayStatus(investigation) === 'done') inReview.push({ project, investigation });
       if (investigation.agentTurnSince) agentTurn.push({ project, investigation });
       if ((investigation.draftCount ?? 0) > 0) unsent.push({ project, investigation });
       const waiting = waitingOn(investigation, now);
@@ -102,13 +106,15 @@ export function Inbox({
       if (pinnedKeys.includes(key)) pinned.set(key, { project, investigation });
     }
   }
+  // Newest first: the one that just finished is the one to notice.
+  inReview.sort((a, b) => b.investigation.updatedAt.localeCompare(a.investigation.updatedAt));
   agentTurn.sort((a, b) => a.investigation.agentTurnSince!.localeCompare(b.investigation.agentTurnSince!));
   stalled.sort((a, b) => a.since.localeCompare(b.since));
   nextStep.sort((a, b) => a.since.localeCompare(b.since));
   const since = new Map([...stalled, ...nextStep].map((e) => [e.investigation, e.since]));
   // Pin order, not tree order: the user decides what comes first.
   const pinnedEntries = pinnedKeys.flatMap((key) => pinned.get(key) ?? []);
-  if (yourTurn.length + unsent.length + agentTurn.length + nextStep.length + stalled.length + stoppedEntries.length + pinnedEntries.length === 0) return empty;
+  if (yourTurn.length + inReview.length + unsent.length + agentTurn.length + nextStep.length + stalled.length + stoppedEntries.length + pinnedEntries.length === 0) return empty;
 
   // The icons match the node pills: a hand for the user's turn, a reply for the agent's, an ellipsis for the next step, an hourglass for a stall.
   const section = (
@@ -154,6 +160,7 @@ export function Inbox({
       {section('human', t.awaitingHuman.sectionTitle, <Hand className="icon-xs ws-inbox-icon is-your-turn" strokeWidth={2.5} aria-hidden />, yourTurn, (inv) => (
         <AwaitingCount count={inv.awaitingHumanCount ?? 0} />
       ))}
+      {section('review', t.awaitingHuman.reviewSectionTitle, <CircleCheck className="icon-xs ws-inbox-icon inv-status-done" strokeWidth={2.5} aria-hidden />, inReview, () => null)}
       {section('drafts', t.drafts.sectionTitle, <Send className="icon-xs ws-inbox-icon is-drafts" strokeWidth={2.5} aria-hidden />, unsent, (inv) => (
         <span className="ws-draft-pill" title={t.drafts.button(inv.draftCount!)}>
           <Send className="icon-xs" strokeWidth={2.5} aria-hidden />
