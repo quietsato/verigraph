@@ -1,0 +1,58 @@
+import type { KpiDay, KpiReport } from '../src/sse/protocol.ts';
+import { askKind, collectAsks, type Line } from './answerDrafter.ts';
+import type { WorkspaceRegistry } from './workspaceRegistry.ts';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const quantile = (sorted: readonly number[], q: number) => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))]!;
+const median = (values: number[]) => (values.length === 0 ? null : quantile(values.sort((a, b) => a - b), 0.5));
+
+/** The steward's KPIs for one project over the last `days` days, or since the first record when `days` is absent. */
+export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[], projectId: string, now: Date, days?: number): KpiReport {
+  const answers = registry
+    .listInvestigations(projectId)
+    .flatMap((inv) => collectAsks(inv.id, registry.readHistory(projectId, inv.id)))
+    .flatMap((a) => (a.answer ? [{ at: a.answer.at, minutes: (Date.parse(a.answer.at) - Date.parse(a.requestedAt)) / 60_000 }] : []));
+  const own = lines.filter((l) => l.projectId === projectId);
+  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const first = Math.min(today, ...answers.map((a) => Date.parse(a.at)), ...own.map((l) => Date.parse(l.at)));
+  const span = days ?? Math.ceil((today - first) / DAY_MS) + 1;
+  const from = new Date(today - (span - 1) * DAY_MS).toISOString();
+  const daily = new Map<string, KpiDay & { minutes: number[] }>();
+  for (let i = 0; i < span; i += 1) {
+    const day = new Date(today - (span - 1 - i) * DAY_MS).toISOString().slice(0, 10);
+    daily.set(day, { day, answered: 0, medianMinutes: null, tokens: 0, minutes: [] });
+  }
+  const minutes: number[] = [];
+  for (const a of answers) {
+    const d = daily.get(a.at.slice(0, 10));
+    if (!d || a.at < from) continue;
+    d.answered += 1;
+    d.minutes.push(a.minutes);
+    minutes.push(a.minutes);
+  }
+  const report: KpiReport = { days: span, answered: minutes.length, answerMinutes: null, tokens: 0, costUsd: 0, draftTokens: 0, daily: [], byKind: {} };
+  const asks = new Map<string, string>();
+  for (const line of own) {
+    if (line.type === 'draft') asks.set(line.key, line.ask);
+    if (line.at < from) continue;
+    if (line.type === 'usage') {
+      report.tokens += line.tokens;
+      report.costUsd += line.costUsd;
+      if (line.by === 'draft') report.draftTokens += line.tokens;
+      const d = daily.get(line.at.slice(0, 10));
+      if (d) d.tokens += line.tokens;
+    } else if (line.type === 'match' && line.first !== undefined) {
+      const k = (report.byKind[askKind(asks.get(line.key) ?? '')] ??= { draft: 0, first: 0, compared: 0 });
+      if (line.match) k.draft += 1;
+      if (line.first) k.first += 1;
+      k.compared += 1;
+    }
+  }
+  if (minutes.length > 0) {
+    const sorted = minutes.sort((a, b) => a - b);
+    report.answerMinutes = { median: quantile(sorted, 0.5), p90: quantile(sorted, 0.9) };
+  }
+  report.daily = [...daily.values()].map(({ minutes: m, ...d }) => ({ ...d, medianMinutes: median(m) }));
+  return report;
+}

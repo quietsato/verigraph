@@ -165,6 +165,7 @@ const runtime = createScenarioServer({
   watchHerdr: (onAgents, watched) => createHerdrWatcher({ onAgents, watched, log }),
   herdrTargets: () => listHerdrTargets(),
   usageDir: process.env.VERIGRAPH_USAGE_DIR?.trim() || path.join(homedir(), '.claude', 'verigraph-usage'),
+  draftsFile: path.join(dataDir, 'drafts.jsonl'),
   claudeProjectsDir: process.env.VERIGRAPH_CLAUDE_PROJECTS_DIR?.trim() || path.join(homedir(), '.claude', 'projects'),
   // Without claude installed extraction stops after its first try.
   // Drafts stay in their own file, out of state.json, so no agent or page ever reads them.
