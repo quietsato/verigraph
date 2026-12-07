@@ -586,8 +586,21 @@
     max-height: min(70dvh, 520px);
     overflow-y: auto;
   }
+  /* The pill keeps the gauge, the window and the percentage; the bar and the reset time stay in its popover and its name. */
+  .usage-pill .usage-bar,
+  .usage-pill-remaining {
+    display: none;
+  }
   /* The touch layout bleeds the current row by the sidebar's 10px; the popover has 8px. */
   [data-input='touch'] .header-inbox-popover .ws-inbox-item:has(> .ws-inbox-row.is-current) {
     margin-inline: -8px;
+  }
+}
+
+/* A phone also drops the window's name and the age from the pill, so the buttons fit one row at 360px; a stale pill still reads faded. */
+@media (max-width: 600px) {
+  .usage-pill-label,
+  .usage-ago {
+    display: none;
   }
 }

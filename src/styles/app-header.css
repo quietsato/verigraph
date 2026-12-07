@@ -19,6 +19,15 @@
   min-width: 0;
 }
 
+.header-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: inherit;
+  flex: none;
+  margin-inline-start: auto;
+}
+
 .header-sep {
   flex: none;
   width: 1px;
@@ -203,6 +212,19 @@
   and the session count; language stays in the settings.
 */
 @media (max-width: 820px) {
+  /* When the buttons leave the title less than its basis, they move to a row of their own below it and wrap there. */
+  .app-header {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .header-lead {
+    flex-basis: 240px;
+  }
+  .header-actions {
+    flex-wrap: wrap;
+    flex-shrink: 1;
+    min-width: 0;
+  }
   .brand-name,
   .app-header .lang-toggle,
   .app-header .presence {
@@ -232,20 +254,6 @@
     text-align: start;
     white-space: normal;
     overflow-wrap: anywhere;
-  }
-}
-
-/* Below 360px the icons leave the title no room at all, so it takes a row of its own above them. */
-@media (max-width: 360px) {
-  .app-header {
-    flex-wrap: wrap;
-  }
-  .header-lead {
-    flex-basis: 100%;
-  }
-  .ws-investigation-title {
-    display: block;
-    white-space: nowrap;
   }
 }
 
