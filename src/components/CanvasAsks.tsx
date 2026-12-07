@@ -54,6 +54,7 @@ export function CanvasAsks({
           <MarkdownSummary text={node.awaitingHuman!.ask} variant="block" className="canvas-asks-ask" />
           <AwaitingHumanForm
             key={node.awaitingHuman!.requestedAt}
+            ask={node.awaitingHuman!.ask}
             options={node.awaitingHuman!.options}
             onRespond={(answer) => onRespond(node.id, answer)}
             labelledBy={`canvas-ask-${node.id}`}
