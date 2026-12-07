@@ -1,4 +1,4 @@
-import { useCallback, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ChevronDown, EyeOff, RotateCcw, Search, SlidersHorizontal, Users, X } from 'lucide-react';
 import {
   HYPOTHESIS_STATUSES,
@@ -40,6 +40,19 @@ export function FilterBar({ filter, stats, visibleCount, sessions, onFilterChang
   const [popoverOpen, setPopoverOpen] = useState(false);
   const closePopover = useCallback(() => setPopoverOpen(false), []);
   const popoverId = useId();
+  const layerRef = useRef<HTMLDivElement>(null);
+
+  // The bar wraps to as many rows as the width needs; the cards below read its bottom edge from this variable.
+  useEffect(() => {
+    const layer = layerRef.current;
+    const canvas = layer?.parentElement;
+    if (!layer || !canvas || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      canvas.style.setProperty('--canvas-toolbar-bottom', `${layer.offsetTop + layer.offsetHeight}px`);
+    });
+    observer.observe(layer);
+    return () => observer.disconnect();
+  }, []);
 
   const active = listActiveFilters(filter);
   const filtered = !isDefaultFilter(filter);
@@ -66,7 +79,7 @@ export function FilterBar({ filter, stats, visibleCount, sessions, onFilterChang
   };
 
   return (
-    <div className="canvas-toolbar-layer">
+    <div className="canvas-toolbar-layer" ref={layerRef}>
       <div className="filter-bar" role="toolbar" aria-label={t.filter.toolbar}>
         <label className="search-box">
           <Search aria-hidden />

@@ -247,6 +247,13 @@
   max-height: calc(100% - 160px);
   overflow: auto;
 }
+/* Narrow screens (COMPACT_QUERY): the toolbar above wraps, so the cards start below its last row, as FilterBar measures it. */
+@media (max-width: 820px) {
+  .canvas-left-stack {
+    top: calc(var(--canvas-toolbar-bottom, 62px) + 14px);
+    max-height: calc(100% - var(--canvas-toolbar-bottom, 62px) - 98px);
+  }
+}
 .canvas-asks {
   flex: none;
   padding: 12px 14px;

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { HumanAnswer } from '../domain/graphStore.ts';
 import type { GraphNode } from '../domain/types.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
+import { isCompactNow } from '../layout/compact.ts';
 import { AwaitingHumanForm } from './InspectorPanel.tsx';
 import { MarkdownSummary } from './MarkdownSummary.tsx';
 import { NodeRefTag } from './NodeRefTag.tsx';
@@ -21,7 +22,8 @@ export function CanvasAsks({
   onRespond: (nodeId: string, answer: HumanAnswer) => Promise<boolean>;
 }) {
   const { t } = useI18n();
-  const [collapsed, setCollapsed] = useState(false);
+  // A phone's canvas is too short to show the open card and the graph at once; the Overview tab answers the same questions.
+  const [collapsed, setCollapsed] = useState(isCompactNow);
   if (nodes.length === 0) return null;
   const title = archived ? t.awaitingHuman.archivedAsksTitle : t.awaitingHuman.sectionTitle;
   return (
