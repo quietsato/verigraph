@@ -83,7 +83,7 @@ describe('createAnswerDrafter', () => {
     expect(run.mock.calls[1]![0]).toContain('Secret answer');
     await drafter.judge('vg');
     expect(run).toHaveBeenCalledTimes(2);
-    expect(summarizeDrafts(lines)).toEqual({ vg: { drafted: 2, compared: 2, matched: 0, byOption: [0, 1], byJudge: [0, 1], byKind: { other: [0, 0, 1] } } });
+    expect(summarizeDrafts(lines)).toEqual({ vg: { drafted: 2, compared: 2, matched: 0, byOption: [0, 1], byJudge: [0, 1], byKind: { other: [0, 0, 1] }, tokens: 0, costUsd: 0 } });
     expect(lines.find((l) => l.type === 'match' && l.by === 'option')).toMatchObject({ first: false });
   });
 
@@ -125,5 +125,18 @@ describe('createAnswerDrafter', () => {
     expect(prompt).not.toContain('User said wait');
     expect(prompt).not.toContain('Elsewhere');
     expect(lines[0]).toMatchObject({ type: 'draft', presets: ['P13'] });
+  });
+
+  it('records what each run used', async () => {
+    const { eventLog, registry, lines, store } = setup();
+    eventLog.append('vg', 'inv', asked('A1', '2026-12-07T00:30:00Z', ['Merge', 'Wait']));
+    const run = vi.fn(async (_prompt: string, _schema?: object, onUsage?: (u: { tokens: number; costUsd: number }) => void) => {
+      onUsage?.({ tokens: 1200, costUsd: 0.01 });
+      return { drafts: [] };
+    });
+    await createAnswerDrafter({ registry, store, run, now: () => '2026-12-07T01:00:00Z' }).draft('vg');
+
+    expect(lines).toEqual([{ type: 'usage', projectId: 'vg', at: '2026-12-07T01:00:00Z', by: 'draft', tokens: 1200, costUsd: 0.01 }]);
+    expect(summarizeDrafts(lines).vg).toMatchObject({ tokens: 1200, costUsd: 0.01 });
   });
 });
