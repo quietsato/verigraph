@@ -149,10 +149,10 @@ export function HeaderUsage() {
         <Gauge className="icon-xs" aria-hidden />
         {pill && !pill.reset ? (
           <>
-            <span>{pill.label}</span>
+            <span className="usage-pill-label">{pill.label}</span>
             <Bar percent={pill.window.usedPercentage} tone={pill.tone} />
             <span>{Math.round(pill.window.usedPercentage)}%</span>
-            <span className="usage-muted">· {u.remaining(untilText(pill.window.resetsAt, now, u.duration))}</span>
+            <span className="usage-muted usage-pill-remaining">· {u.remaining(untilText(pill.window.resetsAt, now, u.duration))}</span>
           </>
         ) : (
           <span className="usage-muted">{pillText}</span>

@@ -543,63 +543,65 @@ function Workbench() {
           <WorkspaceBreadcrumb workspaces={workspaces} sidebarOpen={compact ? projectsShown : panels.leftOpen} onActivate={activateBreadcrumb} />
         </div>
 
-        <SearchDialog onOpen={openSearchHit} />
-        <DraftTray
-          graph={graph}
-          investigation={investigation ?? undefined}
-          onSend={sendDrafts}
-          onDiscardRequest={resolveAgent}
-          onDiscardResponse={discardResponse}
-          onDiscardMemo={withdrawMemo}
-          onSelectNode={selectNode}
-        />
-        <HeaderInbox workspaces={workspaces} />
-        <HeaderStopAll workspaces={workspaces} />
-        {targetProjectId && <HeaderKpis projectId={targetProjectId} />}
-        <SourceControl
-          connection={connection}
-          status={status}
-          error={error}
-          version={graph.version}
-          lastSeq={stream.lastSeq}
-        />
-        {investigation && <SessionPresence sessions={investigation.activeSessions} />}
-        <HeaderUsage />
-        <span className="header-sep" aria-hidden />
-        {/* A floating window has no room beside a phone's screen. */}
-        {!compact && 'documentPictureInPicture' in window && (
-          <IconButton
-            className={`header-icon-btn ${pip.pipWindow ? 'is-active' : ''}`}
-            label={pip.pipWindow ? t.pip.close : t.pip.open}
-            aria-pressed={pip.pipWindow !== null}
-            onClick={pip.toggle}
-          >
-            <PictureInPicture2 />
-          </IconButton>
-        )}
-        <LanguageToggle />
-        <ThemeToggle />
-        <IconButton
-          className="header-icon-btn"
-          label={t.settings.open}
-          aria-haspopup="dialog"
-          aria-expanded={settingsOpen}
-          onClick={() => setSettingsOpen(true)}
-        >
-          <Settings />
-        </IconButton>
-        {/* On a narrow screen the bottom tab bar shows and hides the panel instead. */}
-        {!compact && (
+        <div className="header-actions">
+          <SearchDialog onOpen={openSearchHit} />
+          <DraftTray
+            graph={graph}
+            investigation={investigation ?? undefined}
+            onSend={sendDrafts}
+            onDiscardRequest={resolveAgent}
+            onDiscardResponse={discardResponse}
+            onDiscardMemo={withdrawMemo}
+            onSelectNode={selectNode}
+          />
+          <HeaderInbox workspaces={workspaces} />
+          <HeaderStopAll workspaces={workspaces} />
+          {targetProjectId && <HeaderKpis projectId={targetProjectId} />}
+          <SourceControl
+            connection={connection}
+            status={status}
+            error={error}
+            version={graph.version}
+            lastSeq={stream.lastSeq}
+          />
+          {investigation && <SessionPresence sessions={investigation.activeSessions} />}
+          <HeaderUsage />
+          <span className="header-sep" aria-hidden />
+          {/* A floating window has no room beside a phone's screen. */}
+          {!compact && 'documentPictureInPicture' in window && (
+            <IconButton
+              className={`header-icon-btn ${pip.pipWindow ? 'is-active' : ''}`}
+              label={pip.pipWindow ? t.pip.close : t.pip.open}
+              aria-pressed={pip.pipWindow !== null}
+              onClick={pip.toggle}
+            >
+              <PictureInPicture2 />
+            </IconButton>
+          )}
+          <LanguageToggle />
+          <ThemeToggle />
           <IconButton
             className="header-icon-btn"
-            label={panels.rightOpen ? t.layout.closeRightPanel : t.layout.openRightPanel}
-            aria-controls="side-panel"
-            aria-expanded={panels.rightOpen}
-            onClick={toggleRight}
+            label={t.settings.open}
+            aria-haspopup="dialog"
+            aria-expanded={settingsOpen}
+            onClick={() => setSettingsOpen(true)}
           >
-            {panels.rightOpen ? <PanelRightClose /> : <PanelRightOpen />}
+            <Settings />
           </IconButton>
-        )}
+          {/* On a narrow screen the bottom tab bar shows and hides the panel instead. */}
+          {!compact && (
+            <IconButton
+              className="header-icon-btn"
+              label={panels.rightOpen ? t.layout.closeRightPanel : t.layout.openRightPanel}
+              aria-controls="side-panel"
+              aria-expanded={panels.rightOpen}
+              onClick={toggleRight}
+            >
+              {panels.rightOpen ? <PanelRightClose /> : <PanelRightOpen />}
+            </IconButton>
+          )}
+        </div>
       </header>
       <NetworkBanner />
       </div>
