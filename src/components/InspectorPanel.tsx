@@ -423,17 +423,19 @@ export function InspectorPanel({
         )}
         {activeTab === 'details' && node && (
           <div className="panel-dock-group" role="group" aria-label={t.layout.detailsLayout}>
-            {DETAILS_LAYOUTS.map((which) => {
+            {/* A phone is never wide enough for split and shows it as single, so it offers only the layouts it can use. */}
+            {DETAILS_LAYOUTS.filter((which) => !(compact && which === 'split')).map((which) => {
+              const active = (compact && detailsLayout === 'split' ? 'single' : detailsLayout) === which;
               const Icon = DETAILS_LAYOUT_ICON[which];
               const label = which === 'split' && !detailsWide ? t.layout.detailsLayoutTooNarrow : t.layout.detailsLayouts[which];
               return (
                 <button
                   key={which}
                   type="button"
-                  className={`panel-dock-btn ${detailsLayout === which ? 'is-active' : ''}`}
+                  className={`panel-dock-btn ${active ? 'is-active' : ''}`}
                   aria-label={label}
                   title={label}
-                  aria-pressed={detailsLayout === which}
+                  aria-pressed={active}
                   disabled={which === 'split' && !detailsWide}
                   onClick={() => onDetailsLayoutChange(which)}
                 >
