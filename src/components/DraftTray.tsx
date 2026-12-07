@@ -6,6 +6,7 @@ import { IconButton } from './IconButton.tsx';
 import { useDismiss } from './keys.ts';
 import { isPokeable, sendToAgents } from './InvestigationRow.tsx';
 import type { InvestigationSummary } from '../domain/workspace.ts';
+import { isCompactNow } from '../layout/compact.ts';
 
 const NOTIFY_KEY = 'verigraph.notifyAfterSend';
 
@@ -178,7 +179,8 @@ export function DraftTray({ graph, ...handlers }: { graph: HypothesisGraph } & D
  */
 export function CanvasDrafts({ graph, ...handlers }: { graph: HypothesisGraph } & DraftHandlers) {
   const { t } = useI18n();
-  const [collapsed, setCollapsed] = useState(false);
+  // Starts folded on a phone, as the open questions do, so the graph stays visible.
+  const [collapsed, setCollapsed] = useState(isCompactNow);
   const items = listDrafts(graph, t.drafts.memo, t.awaitingHuman.outcome);
   if (items.length === 0) return null;
   const toggle = collapsed ? t.awaitingHuman.asksExpand : t.awaitingHuman.asksCollapse;

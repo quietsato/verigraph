@@ -17,3 +17,8 @@ export function useMediaQuery(query: string): boolean {
     () => window.matchMedia?.(query).matches ?? false,
   );
 }
+
+/** Whether the screen is narrow right now, for state that only picks its starting value from it. */
+export function isCompactNow(): boolean {
+  return typeof window !== 'undefined' && (window.matchMedia?.(COMPACT_QUERY).matches ?? false);
+}
