@@ -59,6 +59,8 @@ export interface PersistedWorkspaceState {
   launchDirs?: Record<string, string>;
   /** What picks the model when the launch form says auto; absent means Haiku. */
   modelJudge?: 'haiku' | 'jev';
+  /** Agent notification and read-aloud switches; absent means both on. */
+  alerts?: { notifications: boolean; speech: boolean };
 }
 
 export interface PersistedPresets {
@@ -230,6 +232,7 @@ const PersistedStateSchema = z.object({
   herdr: z.object({ watch: z.array(z.string()), send: z.array(z.string()) }).optional(),
   launchDirs: z.record(z.string(), z.string()).optional(),
   modelJudge: z.enum(['haiku', 'jev']).optional(),
+  alerts: z.object({ notifications: z.boolean(), speech: z.boolean() }).optional(),
 });
 
 /**

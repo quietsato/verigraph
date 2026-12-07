@@ -106,6 +106,13 @@ Wait commands:
                  the server goes away. Run it in the background; re-arm with --since set to the
                  largest "at" printed. Reads only: it never counts as a session's activity.
 
+Alert commands:
+  alerts                                Print { notifications, speech } as set in Settings
+  alerts --check notifications|speech   Exit 0 when that switch is on, 1 when it is off. Prints
+                                        nothing. Exits 0 when the server is not reachable, so
+                                        scripts keep working even when Verigraph is not running.
+                                        Example: verigraph-cli alerts --check speech || exit 0
+
 Image commands:
   upload-image <file> [--alt ..]        Upload a PNG/JPEG/WebP/GIF (max 10 MB) and print { url, markdown }.
                                         Paste the markdown into --detail to show the image.
@@ -618,6 +625,31 @@ async function waitTurn(flags, base) {
   return finish(1);
 }
 
+async function alerts(flags, base) {
+  for (const name of Object.keys(flags)) {
+    if (!['check', 'url', 'help'].includes(name)) throw new UsageError(`Unknown option --${name} for alerts`);
+  }
+  const check = flags.check;
+  if (check !== undefined && check !== 'notifications' && check !== 'speech') throw new UsageError('--check must be notifications or speech');
+  let info;
+  try {
+    const res = base ? await fetch(`${base}/api/alerts`, { signal: AbortSignal.timeout(2000) }) : undefined;
+    if (res?.ok) info = await res.json();
+  } catch {
+    // Unreachable: treated as on below.
+  }
+  if (check) {
+    process.exitCode = info?.[check] === false ? 1 : 0;
+    return;
+  }
+  if (!info) {
+    process.stderr.write(`${unreachable(base)}.\n`);
+    process.exitCode = 2;
+    return;
+  }
+  process.stdout.write(`${JSON.stringify({ notifications: info.notifications, speech: info.speech }, null, 2)}\n`);
+}
+
 async function main() {
   const parsed = parseArgs(process.argv.slice(2));
   const { positionals, flags } = parsed;
@@ -627,6 +659,7 @@ async function main() {
     return;
   }
   if (command === 'wait-turn') return waitTurn(flags, baseUrl(flags));
+  if (command === 'alerts') return alerts(flags, baseUrl(flags));
   if (!Object.hasOwn(COMMANDS, command)) throw new UsageError(`Unknown command: ${command}`);
 
   const spec = COMMANDS[command];
