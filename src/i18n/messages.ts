@@ -357,7 +357,7 @@ export interface Messages {
     poke: string;
     /** Toast after a poke: how many agents were told, and why the others were not. */
     poked: (sent: number, skipped: readonly string[]) => string;
-    /** Menu item of a resolved investigation that removes its assignee's herdr worktree and workspace. */
+    /** Menu item of a resolved or archived investigation that closes its assignee's herdr workspace, removing its linked worktree if any. */
     cleanUp: string;
     /** Toast after a clean up, by `CleanUpOutcome`. */
     cleanedUp: Record<CleanUpOutcome, string>;
@@ -1289,15 +1289,16 @@ const en: Messages = {
     poke: 'Notify agent',
     poked: (sent, skipped) =>
       [sent > 0 ? `Notified ${sent} agent${sent > 1 ? 's' : ''}` : 'No agents notified', ...skipped].join(' · '),
-    cleanUp: 'Remove herdr worktree',
+    cleanUp: 'Remove herdr workspace',
     cleanedUp: {
-      closed: 'Removed herdr workspace and worktree; branch kept',
-      asked: 'Uncommitted changes — not removed; answer the question in this investigation',
-      later: 'Will remove herdr worktree once the agent is idle',
-      refused: 'Could not remove worktree in herdr',
-      kept: 'Kept herdr worktree per your choice',
-      in_use: 'Cannot remove — in use by an open investigation',
-      no_workspace: 'No herdr worktree to remove',
+      closed: 'Removed the herdr workspace. If it was a worktree, its branch was kept.',
+      asked: 'Not removed due to uncommitted changes. Answer the question in this investigation.',
+      later: 'Will remove the herdr workspace once the agent is idle',
+      refused: 'Could not remove the herdr workspace',
+      kept: 'Kept the herdr workspace as you previously chose',
+      in_use: 'Cannot remove: this workspace is in use by an open investigation',
+      protected: 'Cannot remove: this workspace is the main checkout or runs the Verigraph server',
+      no_workspace: 'No herdr workspace to remove',
     },
     ask: 'Ask agent',
     askInput: 'Question for the agent',
@@ -2193,15 +2194,16 @@ const ja: Messages = {
     usageTitle: (percent, tokens, model) => `モデル: ${model} · コンテキスト使用率: ${percent} · セッション累計トークン: ${tokens}`,
     poke: 'エージェントに通知する',
     poked: (sent, skipped) => [sent > 1 ? `${sent} 件のエージェントに通知しました` : sent === 1 ? 'エージェントに通知しました' : 'どのエージェントにも通知できませんでした', ...skipped].join(' · '),
-    cleanUp: 'herdr worktree を削除',
+    cleanUp: 'herdr ワークスペースを削除',
     cleanedUp: {
-      closed: 'herdr ワークスペースと worktree を削除しました。ブランチは残っています',
-      asked: '未コミットの変更があるため削除していません。調査の問いに答えてください',
-      later: 'エージェントが待機中になったら herdr worktree を削除します',
-      refused: 'herdr で worktree を削除できませんでした',
-      kept: '「残す」を選択済みのため、herdr worktree を残しています',
-      in_use: '進行中の調査で使用中のため削除できません',
-      no_workspace: '削除する herdr worktree がありません',
+      closed: 'herdr ワークスペースを削除しました。worktree の場合、ブランチは残っています',
+      asked: '未コミットの変更があるため削除していません。この調査の質問に回答してください',
+      later: 'エージェントが待機中になったら herdr ワークスペースを削除します',
+      refused: 'herdr ワークスペースを削除できませんでした',
+      kept: '以前に残すことを選んだため、herdr ワークスペースはそのままにしています',
+      in_use: '未解決の調査で使われているため削除できません',
+      protected: 'main チェックアウトまたは Verigraph サーバーのワークスペースのため削除できません',
+      no_workspace: '削除する herdr ワークスペースがありません',
     },
     ask: 'エージェントに質問する',
     askInput: 'エージェントへの質問',

@@ -1,7 +1,7 @@
 import { sentResponse, type NextActionNode } from '../src/domain/types.ts';
 import { waitingOn } from '../src/domain/waiting.ts';
 import { canPoke, canSend, isArchived, type CleanUpOutcome, type HerdrAgent, type InvestigationSummary, type PokeResult } from '../src/domain/workspace.ts';
-import { runHerdr, targetArgs } from './herdrAgents.ts';
+import { runHerdr, targetArgs, type RunHerdr } from './herdrAgents.ts';
 import type { WorkspaceRegistry } from './workspaceRegistry.ts';
 import { errorMessage } from './errorMessage.ts';
 
@@ -21,13 +21,13 @@ import { errorMessage } from './errorMessage.ts';
  * investigation stopped in an emergency.
  *
  * With `removeWorktree` it also closes the assignee of an archived
- * investigation once it waits for input: `herdr worktree remove` deletes its
- * checkout and its workspace, and keeps the branch. herdr refuses a checkout
- * with uncommitted changes and a workspace that is not a worktree, such as
- * the main checkout the parent agent runs in; both stay open. A checkout
- * with uncommitted changes gets a next action on the investigation asking
- * the user whether to keep it or discard the changes; only that answer makes
- * the server remove it with `--force`.
+ * investigation once it waits for input: `herdr worktree remove` deletes a
+ * worktree's checkout and its workspace, and keeps the branch; a workspace
+ * that is no worktree is closed with `herdr workspace close`. The main
+ * checkout, where the parent agent runs, and the server's own workspace stay
+ * open. herdr refuses a checkout with uncommitted changes, which gets a next
+ * action on the investigation asking the user whether to keep it or discard
+ * the changes; only that answer makes the server remove it with `--force`.
  *
  * A resolved investigation may still need its agent for review fixes, so its
  * assignee is closed the same way only when the user asks with `cleanUp`.
@@ -36,12 +36,31 @@ import { errorMessage } from './errorMessage.ts';
 /** Runs `herdr <target> agent prompt <pane> <text>`; rejects when herdr refuses, e.g. `agent_blocked`. */
 export type RunPrompt = (target: string, paneId: string, text: string) => Promise<void>;
 
-/** Runs `herdr <target> worktree remove --workspace <id>`, with `--force` only when the user chose to discard the changes; rejects when herdr refuses. */
+/**
+ * Removes the herdr workspace `workspaceId`: a worktree with `herdr worktree remove`, with `--force` only when the
+ * user chose to discard the changes, and any other workspace with `herdr workspace close`. Rejects when herdr
+ * refuses, and with `protected_workspace` for the main checkout and the workspace of the Verigraph server.
+ */
 export type RemoveWorktree = (target: string, workspaceId: string, force?: boolean) => Promise<void>;
 
-export const removeHerdrWorktree: RemoveWorktree = async (target, workspaceId, force = false) => {
-  await runHerdr([...targetArgs(target), 'worktree', 'remove', '--workspace', workspaceId, ...(force ? ['--force'] : [])]);
-};
+export const PROTECTED_WORKSPACE = 'protected_workspace';
+
+export const createRemoveHerdrWorkspace =
+  ({ run = runHerdr, ownWorkspace }: { run?: RunHerdr; ownWorkspace?: string } = {}): RemoveWorktree =>
+  async (target, workspaceId, force = false) => {
+    const on = targetArgs(target);
+    if (workspaceId === ownWorkspace) throw new Error(`${PROTECTED_WORKSPACE}: workspace ${workspaceId} runs the Verigraph server`);
+    const got = JSON.parse(await run([...on, 'workspace', 'get', workspaceId])) as {
+      result?: { workspace?: { worktree?: { is_linked_worktree?: unknown } } };
+    };
+    const tree = got.result?.workspace?.worktree;
+    if (!tree) {
+      await run([...on, 'workspace', 'close', workspaceId]);
+      return;
+    }
+    if (tree.is_linked_worktree !== true) throw new Error(`${PROTECTED_WORKSPACE}: workspace ${workspaceId} is the main checkout of a repository`);
+    await run([...on, 'worktree', 'remove', '--workspace', workspaceId, ...(force ? ['--force'] : [])]);
+  };
 
 export const KEEP_WORKSPACE = 'Keep the workspace';
 export const DISCARD_AND_CLOSE = 'Close it and discard the changes';
@@ -72,8 +91,9 @@ export interface HerdrPoker {
   /** Sends where `autoAfterMs` or `nextStepAfterMs` has passed, and closes the assignees of archived investigations with `removeWorktree`. Call after each herdr poll. */
   auto: () => Promise<void>;
   /**
-   * Closes the assignee of a resolved investigation like that of an archived one, with `removeWorktree`. An agent
-   * still working is closed once it waits, until the investigation is reopened or the server restarts.
+   * Closes the workspace of a resolved or archived investigation's assignee with `removeWorktree`.
+   * If the agent is still working, it closes once the agent waits for input; for a resolved
+   * investigation, this pending request is cleared if the investigation is reopened or the server restarts.
    */
   cleanUp: (projectId: string, investigationId: string) => Promise<CleanUpOutcome>;
 }
@@ -287,6 +307,7 @@ export function createHerdrPoker({
     } catch (error) {
       const message = errorMessage(error);
       log(`left ${what} open: ${message}`);
+      if (message.includes(PROTECTED_WORKSPACE)) return 'protected';
       if (!message.includes('dirty_worktree_requires_force')) return 'refused';
       const { node } = runtime.agent.addNextAction({ title, summary: closeAskText(agent.workspaceId) });
       runtime.agent.requestHuman(node.id, closeAskText(agent.workspaceId), [KEEP_WORKSPACE, DISCARD_AND_CLOSE]);

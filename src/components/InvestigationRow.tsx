@@ -307,7 +307,7 @@ export function PokeButton({ investigation, className }: { investigation: Invest
   );
 }
 
-/** Closes the herdr workspace of a resolved investigation's assignee, then toasts what happened. */
+/** Closes the herdr workspace of a resolved or archived investigation's assignee, then toasts what happened. */
 async function cleanUp(investigation: InvestigationSummary, t: Messages) {
   try {
     const { outcome } = await postJson<{ outcome: CleanUpOutcome }>(
@@ -470,7 +470,7 @@ function InvestigationMenu({
         />
         <hr className="ws-inv-menu-sep" />
         {/* Beside archiving, its other way to close the agent, and away from the everyday items. */}
-        {resolved && investigation.agents?.some((agent) => agent.send) && (
+        {(resolved || archived) && investigation.agents?.some((agent) => agent.send) && (
           <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(() => void cleanUp(investigation, t))}>
             <FolderX className="icon-xs" aria-hidden />
             {t.herdr.cleanUp}

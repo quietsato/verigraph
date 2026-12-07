@@ -202,12 +202,17 @@ export interface PokeResult {
 }
 
 /**
- * What cleaning up a resolved investigation did to its assignee's workspace: closed it; asked the user on the
- * investigation because the worktree has changes; will close it once its agents wait for input; or left it
- * because herdr refused, the user chose to keep it, an agent in it is in charge of an open investigation, or
- * the assignee has no workspace.
+ * Result of cleaning up a resolved or archived investigation's assignee workspace:
+ * - `closed`: removed the linked worktree or closed the workspace.
+ * - `asked`: added a next action because the worktree has uncommitted changes.
+ * - `later`: deferred until the agents in the workspace wait for input.
+ * - `refused`: herdr refused to remove or close the workspace.
+ * - `kept`: the user previously chose to keep the workspace.
+ * - `in_use`: an agent in the workspace is assigned to an open investigation.
+ * - `protected`: the workspace is the main checkout or runs the Verigraph server.
+ * - `no_workspace`: the assignee has no workspace.
  */
-export type CleanUpOutcome = 'closed' | 'asked' | 'later' | 'refused' | 'kept' | 'in_use' | 'no_workspace';
+export type CleanUpOutcome = 'closed' | 'asked' | 'later' | 'refused' | 'kept' | 'in_use' | 'protected' | 'no_workspace';
 
 export type InvestigationSummary = InvestigationMeta & {
   nodeCount: number;
