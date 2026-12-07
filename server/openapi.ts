@@ -12,6 +12,7 @@ import {
 } from '../src/domain/types.ts';
 import { INVESTIGATION_STATUSES, RESUME_CLIENTS } from '../src/domain/workspace.ts';
 import { API_VERSION } from '../src/sse/protocol.ts';
+import { findOperation, type GraphOperationName } from './graphOperations.ts';
 
 /**
  * The stable HTTP API for clients outside this repository, as OpenAPI 3.1.
@@ -258,13 +259,55 @@ export const GraphEvent = z
   ])
   .meta({ id: 'GraphEvent', description: 'The JSON in the `data` field of each event on an investigation stream.' });
 
-const ErrorBody = z
-  .object({ error: z.object({ code: z.string(), message: z.string() }) })
+export const ErrorBody = z
+  .object({
+    error: z.object({
+      code: z.string(),
+      message: z.string(),
+      currentVersion: z.number().int().optional().meta({ description: 'With VERSION_CONFLICT: the graph version to retry with.' }),
+      cyclePath: z.array(z.string()).readonly().optional().meta({ description: 'With CYCLE_DETECTED: the node ids of the cycle.' }),
+    }),
+  })
   .meta({ id: 'ApiError' });
+
+const version = z.number().int().meta({ description: 'The graph version after the change; pass it as expectedVersion next time.' });
+export const NodeResult = z.object({ node: GraphNode, version }).meta({ id: 'NodeResult' });
+export const MemoResult = z.object({ memo: Memo, version }).meta({ id: 'MemoResult' });
+export const EdgeResult = z.object({ edge: GraphEdge, version }).meta({ id: 'EdgeResult' });
+export const EdgeRemoved = z.object({ edgeId: z.string(), version }).meta({ id: 'EdgeRemoved' });
+export const DraftsSent = z.object({ sent: z.number().int(), version }).meta({ id: 'DraftsSent' });
 
 const json = (description: string, schema: z.ZodType) => ({ description, content: { 'application/json': { schema } } });
 const notFound = json('The project or investigation does not exist.', ErrorBody);
 const scope = { path: z.object({ projectId: z.string(), investigationId: z.string() }) };
+const GRAPH = '/api/projects/{projectId}/investigations/{investigationId}/graph';
+
+/** A write route: its body is the operation's input without the id taken from the path. */
+const write = (
+  operationId: string,
+  operation: GraphOperationName,
+  status: 200 | 201,
+  result: z.ZodType,
+  pathParam?: { name: 'id' | 'edgeId'; target: string },
+) => {
+  const { inputSchema } = findOperation(operation)!;
+  const path = pathParam ? scope.path.extend({ [pathParam.name]: z.string() }) : scope.path;
+  const body = pathParam ? inputSchema.omit({ [pathParam.name]: true } as Record<string, true>) : inputSchema;
+  return {
+    operationId,
+    // DELETE takes expectedVersion from the query, as it has no body.
+    ...(operation === 'verigraph_unlink_nodes'
+      ? { requestParams: { path, query: z.object({ expectedVersion: z.number().int().optional() }) } }
+      : { requestParams: { path }, requestBody: { content: { 'application/json': { schema: body } } } }),
+    responses: {
+      [status]: json('The change was made.', result),
+      '400': json('The input is invalid.', ErrorBody),
+      '404': json(`The project, investigation${pathParam ? ` or ${pathParam.target}` : ''} does not exist.`, ErrorBody),
+      '409': json('The graph changed after expectedVersion, or the edge would make a cycle.', ErrorBody),
+    },
+  };
+};
+const node = { name: 'id', target: 'node' } as const;
 
 export function buildOpenApiDocument() {
   return createDocument({
@@ -318,12 +361,39 @@ export function buildOpenApiDocument() {
           },
         },
       },
+      [`${GRAPH}/objectives`]: { post: write('addObjective', 'verigraph_add_objective', 201, NodeResult) },
+      [`${GRAPH}/symptoms`]: { post: write('addSymptom', 'verigraph_add_symptom', 201, NodeResult) },
+      [`${GRAPH}/hypotheses`]: { post: write('addHypothesis', 'verigraph_add_hypothesis', 201, NodeResult) },
+      [`${GRAPH}/evidence`]: { post: write('addEvidence', 'verigraph_add_evidence', 201, NodeResult) },
+      [`${GRAPH}/conclusions`]: { post: write('addConclusion', 'verigraph_add_conclusion', 201, NodeResult) },
+      [`${GRAPH}/next-actions`]: { post: write('addNextAction', 'verigraph_add_next_action', 201, NodeResult) },
+      [`${GRAPH}/hypotheses/{id}/status`]: {
+        patch: write('updateHypothesisStatus', 'verigraph_update_hypothesis_status', 200, NodeResult, node),
+      },
+      [`${GRAPH}/nodes/{id}`]: { patch: write('updateNode', 'verigraph_update_node', 200, NodeResult, node) },
+      [`${GRAPH}/nodes/{id}/respond-human`]: { post: write('respondHuman', 'verigraph_respond_human', 200, NodeResult, node) },
+      [`${GRAPH}/nodes/{id}/withdraw-request`]: {
+        post: write('withdrawRequest', 'verigraph_withdraw_request', 200, NodeResult, node),
+      },
+      [`${GRAPH}/nodes/{id}/discard-response`]: {
+        post: write('discardResponse', 'verigraph_discard_response', 200, NodeResult, node),
+      },
+      [`${GRAPH}/nodes/{id}/request-agent`]: { post: write('requestAgent', 'verigraph_request_agent', 200, NodeResult, node) },
+      [`${GRAPH}/drafts/send`]: { post: write('sendDrafts', 'verigraph_send_drafts', 200, DraftsSent) },
+      [`${GRAPH}/memos`]: { post: write('addMemo', 'verigraph_add_memo', 201, MemoResult) },
+      [`${GRAPH}/memos/{id}/withdraw`]: {
+        post: write('withdrawMemo', 'verigraph_withdraw_memo', 200, MemoResult, { name: 'id', target: 'memo' }),
+      },
+      [`${GRAPH}/edges`]: { post: write('linkNodes', 'verigraph_link_nodes', 201, EdgeResult) },
+      [`${GRAPH}/edges/{edgeId}`]: {
+        delete: write('unlinkNodes', 'verigraph_unlink_nodes', 200, EdgeRemoved, { name: 'edgeId', target: 'edge' }),
+      },
     },
     components: { schemas: { GraphEvent } },
   }, {
-    override: ({ jsonSchema }) => {
-      // Responses may grow fields, so objects stay open.
-      if (jsonSchema.additionalProperties === false) delete jsonSchema.additionalProperties;
+    override: ({ jsonSchema, io }) => {
+      // Responses may grow fields, so their objects stay open; request bodies stay closed as the server checks them.
+      if (io === 'output' && jsonSchema.additionalProperties === false) delete jsonSchema.additionalProperties;
       if (jsonSchema.type === 'integer' && jsonSchema.maximum === Number.MAX_SAFE_INTEGER) {
         delete jsonSchema.minimum;
         delete jsonSchema.maximum;

@@ -51,5 +51,17 @@ describe('OpenAPI document', () => {
     api.InvestigationList.parse(await get(workspacePaths.investigations('demo')));
     const { graph } = api.GraphResponse.parse(await get(`${workspacePaths.investigation('demo', 'inc-4127')}/graph`));
     expect(Object.keys(graph.nodes).length).toBeGreaterThan(0);
+
+    const graphPath = `${workspacePaths.investigation('demo', 'inc-4127')}/graph`;
+    const send = async (method: string, path: string, body: unknown, status: number) => {
+      const res = await fetch(`${http.baseUrl}${graphPath}${path}`, { method, body: JSON.stringify(body) });
+      expect(res.status).toBe(status);
+      return res.json();
+    };
+    const added = api.NodeResult.parse(await send('POST', '/hypotheses', { title: 'Cache stays cold' }, 201));
+    api.NodeResult.parse(await send('PATCH', `/nodes/${added.node.id}`, { summary: 'Edited', expectedVersion: added.version }, 200));
+    api.MemoResult.parse(await send('POST', '/memos', { text: 'Check the cache' }, 201));
+    const conflict = api.ErrorBody.parse(await send('PATCH', `/nodes/${added.node.id}`, { title: 'Stale', expectedVersion: added.version }, 409));
+    expect(conflict.error.currentVersion).toBeGreaterThan(added.version);
   });
 });
