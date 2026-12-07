@@ -148,16 +148,10 @@ export function HeaderUsage() {
       >
         <Gauge className="icon-xs" aria-hidden />
         {pill && !pill.reset ? (
-          <>
-            <span className="usage-pill-label">{pill.label}</span>
-            <Bar percent={pill.window.usedPercentage} tone={pill.tone} />
-            <span>{Math.round(pill.window.usedPercentage)}%</span>
-            <span className="usage-muted usage-pill-remaining">· {u.remaining(untilText(pill.window.resetsAt, now, u.duration))}</span>
-          </>
+          <span>{Math.round(pill.window.usedPercentage)}%</span>
         ) : (
           <span className="usage-muted">{pillText}</span>
         )}
-        {stale && <span className="usage-ago">{ago}</span>}
       </button>
       {open && (
         <div id={popoverId} className="header-usage-popover" role="dialog" aria-modal="false" aria-label={u.title}>
