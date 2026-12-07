@@ -853,6 +853,13 @@ body.is-resizing-panel .ws-sidebar {
   overflow: hidden;
 }
 
+/* The start form has no list to scroll, so it takes the window's height. */
+.ws-agent-picker:has(.ws-agent-launch) {
+  max-height: calc(100vh - 16px);
+  /* 100vh on a phone includes the browser bar, which innerHeight leaves out. */
+  max-height: calc(100dvh - 16px);
+}
+
 .ws-agent-picker:popover-open {
   display: flex;
   flex-direction: column;
@@ -908,6 +915,9 @@ body.is-resizing-panel .ws-sidebar {
   flex-direction: column;
   gap: 2px;
   padding-bottom: 4px;
+  /* The picker clips its overflow, so a form taller than it scrolls. */
+  overflow-y: auto;
+  min-height: 0;
 }
 
 .ws-agent-launch-field {
