@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HUMAN_ACTOR, type HerdrAgent } from '../../src/domain/workspace.ts';
-import { DISCARD_AND_CLOSE, KEEP_WORKSPACE, closeAskTitle, createHerdrPoker, nextStepText, pokeText } from '../herdrPoke.ts';
+import { DISCARD_AND_CLOSE, KEEP_WORKSPACE, PROTECTED_WORKSPACE, closeAskTitle, createHerdrPoker, createRemoveHerdrWorkspace, nextStepText, pokeText } from '../herdrPoke.ts';
+import { targetArgs } from '../herdrAgents.ts';
 import { WorkspaceRegistry } from '../workspaceRegistry.ts';
 
 const cleanups: (() => unknown)[] = [];
@@ -279,6 +280,30 @@ describe('createHerdrPoker', () => {
     const plain = vi.fn(async () => {});
     await createHerdrPoker({ registry, run: plain }).auto();
     expect(plain).not.toHaveBeenCalled();
+  });
+
+  it('removes a worktree, closes any other workspace, and leaves the main checkout and its own', async () => {
+    const workspaces: Record<string, unknown> = {
+      wt: { worktree: { is_linked_worktree: true } },
+      plain: {},
+      main: { worktree: { is_linked_worktree: false } },
+    };
+    const run = vi.fn(async (args: string[]) => (args.includes('get') ? JSON.stringify({ result: { workspace: workspaces[args.at(-1)!] } }) : ''));
+    const remove = createRemoveHerdrWorkspace({ run, ownWorkspace: 'own' });
+    await remove('session:default', 'wt', true);
+    expect(run).toHaveBeenLastCalledWith([...targetArgs('session:default'), 'worktree', 'remove', '--workspace', 'wt', '--force']);
+    await remove('session:default', 'plain');
+    expect(run).toHaveBeenLastCalledWith([...targetArgs('session:default'), 'workspace', 'close', 'plain']);
+    run.mockClear();
+    await expect(remove('session:default', 'main')).rejects.toThrow(PROTECTED_WORKSPACE);
+    await expect(remove('session:default', 'own')).rejects.toThrow(PROTECTED_WORKSPACE);
+    expect(run.mock.calls.some(([args]) => args.includes('close') || args.includes('remove'))).toBe(false);
+
+    // The user's clean up says why it stays.
+    const { registry } = await setup();
+    registry.setHerdrAgents(new Map([['a', { target: 'session:default', paneId: 'main:p1', workspaceId: 'main', status: 'idle' }]]));
+    registry.updateInvestigation('shop', 'cart', { assignee: 'a', status: 'archived' });
+    expect(await createHerdrPoker({ registry, run: async () => {}, removeWorktree: remove }).cleanUp('shop', 'cart')).toBe('protected');
   });
 
   it('forces a dirty worktree closed only when the user chose to discard its changes, and never retries one kept', async () => {

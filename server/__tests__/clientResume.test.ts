@@ -163,7 +163,7 @@ describe('herdr agents behind active sessions', () => {
     expect(run).toHaveBeenCalledTimes(1);
   });
 
-  it('closes the workspace of a resolved investigation when the UI asks, and only from a local page', async () => {
+  it('closes the workspace of a resolved or archived investigation when the UI asks, and only from a local page', async () => {
     const removeWorktree = vi.fn(async () => {});
     const { baseUrl, runtime } = await setup({ herdrPoke: { run: async () => {}, removeWorktree } });
     const { registry } = runtime;
@@ -172,7 +172,7 @@ describe('herdr agents behind active sessions', () => {
     registry.updateInvestigation('demo', 'inc-4127', { assignee: 'cc-done' });
     const url = `${baseUrl}/api/projects/demo/investigations/inc-4127/clean-up`;
 
-    // Only a resolved investigation; an open one keeps its agent.
+    // Only a resolved or archived investigation; an open one keeps its agent.
     expect((await fetch(url, { method: 'POST' })).status).toBe(409);
     registry.updateInvestigation('demo', 'inc-4127', { status: 'resolved' });
     expect((await fetch(url, { method: 'POST', headers: { Origin: 'https://evil.example' } })).status).toBe(403);
@@ -180,6 +180,8 @@ describe('herdr agents behind active sessions', () => {
     expect(removeWorktree).not.toHaveBeenCalled();
     expect(await (await fetch(url, { method: 'POST' })).json()).toEqual({ outcome: 'closed' });
     expect(removeWorktree).toHaveBeenCalledWith('session:default', 'w9');
+    registry.updateInvestigation('demo', 'inc-4127', { status: 'archived' });
+    expect(await (await fetch(url, { method: 'POST' })).json()).toEqual({ outcome: 'closed' });
   });
 
   it('lists the herdr servers with the settings, and saves which to watch and send to', async () => {
