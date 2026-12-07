@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { dirname, isAbsolute } from 'node:path';
 import { runHerdr, targetArgs, type RunHerdr } from './herdrAgents.ts';
 import { runCommand } from './runCommand.ts';
-import type { LaunchModel } from '../src/sse/protocol.ts';
+import type { LaunchChoice } from '../src/sse/protocol.ts';
 import { errorMessage } from './errorMessage.ts';
 
 /**
@@ -28,14 +28,15 @@ export interface LaunchInput {
   worktree: boolean;
   /** Live agent names on `target`, which the new one must not repeat. */
   takenNames: readonly string[];
-  /** claude's `--model`; absent keeps claude's default. */
-  model?: LaunchModel;
+  /** claude's `--model`, or `antigravity` to start agy on its default model; absent keeps claude's default. */
+  model?: LaunchChoice;
   /** A Claude Code session to resume in `cwd` rather than starting a new one; no worktree is made. */
   resume?: string;
 }
 
 export interface LaunchResult {
-  conversationId: string;
+  /** Absent for agy, whose conversation id herdr reports only once it has taken up the prompt. */
+  conversationId?: string;
   name: string;
   paneId: string;
   /** herdr saw the agent wait in a dialog, such as trusting the folder, before it was ready. */
@@ -82,14 +83,14 @@ export const rootPane = (stdout: string): string => {
 };
 
 /**
- * Runs claude with `args` in `paneId` as the agent `name`, and resolves with
+ * Runs claude, or the agent of `kind`, with `args` in `paneId` as the agent `name`, and resolves with
  * whether herdr saw it wait in a dialog before it was ready.
  */
-export async function startClaude(run: RunHerdr, on: string[], name: string, paneId: string, args: string[]): Promise<boolean> {
+export async function startClaude(run: RunHerdr, on: string[], name: string, paneId: string, args: string[], kind = 'claude'): Promise<boolean> {
   try {
-    // The prompt goes in as claude's argument, so it still runs once a startup dialog is answered.
+    // The prompt goes in as the agent's argument, so it still runs once a startup dialog is answered.
     await run(
-      [...on, 'agent', 'start', name, '--kind', 'claude', '--pane', paneId, '--timeout', String(READY_TIMEOUT_MS), '--', ...args],
+      [...on, 'agent', 'start', name, '--kind', kind, '--pane', paneId, '--timeout', String(READY_TIMEOUT_MS), '--', ...args],
       READY_TIMEOUT_MS + 10_000,
     );
   } catch (error) {
@@ -118,10 +119,14 @@ export function createLaunchAgent({ run = runHerdr }: { run?: RunHerdr } = {}): 
         await run([...on, 'tab', 'create', '--cwd', cwd, '--label', name, '--env', `VERIGRAPH_PROJECT=${projectId}`, '--env', `VERIGRAPH_INVESTIGATION=${investigationId}`, '--no-focus'], START_TIMEOUT_MS),
       );
     }
+    if (model === 'antigravity' && !resume) {
+      const blocked = await startClaude(run, on, name, paneId, ['-i', launchText(projectId, investigationId)], 'agy');
+      return { name, paneId, blocked };
+    }
     // A resumed session keeps its id, so it stays the one the graph already knows.
     const conversationId = resume ?? randomUUID();
     const blocked = await startClaude(run, on, name, paneId, [
-      ...(model ? ['--model', model] : []), resume ? '--resume' : '--session-id', conversationId, launchText(projectId, investigationId),
+      ...(model && model !== 'antigravity' ? ['--model', model] : []), resume ? '--resume' : '--session-id', conversationId, launchText(projectId, investigationId),
     ]);
     return { conversationId, name, paneId, blocked };
   };

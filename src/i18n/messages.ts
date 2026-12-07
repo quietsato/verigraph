@@ -425,7 +425,8 @@ export interface Messages {
     /** Checkbox: start in a new git worktree herdr names, instead of the directory itself. */
     launchWorktree: string;
     launchModel: string;
-    launchModels: Record<'auto' | 'sonnet' | 'opus', string>;
+    launchAntigravityHint: string;
+    launchModels: Record<'auto' | 'sonnet' | 'opus' | 'antigravity', string>;
     /** Under the model choice while "auto" waits for the judgment. */
     launchModelJudging: string;
     /** Under the model choice once "auto" is judged, before the judge's one-sentence reason. */
@@ -1346,8 +1347,9 @@ const en: Messages = {
     launchTarget: 'herdr server',
     launchDir: 'Repository path',
     launchWorktree: 'Create worktree',
-    launchModel: 'Model',
-    launchModels: { auto: 'Auto', sonnet: 'Sonnet', opus: 'Opus' },
+    launchModel: 'Agent / Model',
+    launchAntigravityHint: 'Starts Antigravity CLI (agy) with its default model.',
+    launchModels: { auto: 'Auto', sonnet: 'Sonnet', opus: 'Opus', antigravity: 'Antigravity' },
     launchModelJudging: 'Choosing a model…',
     launchModelSuggested: (model) => `Will use ${model}.`,
     launchModelFallback: (model) => `Couldn't auto-select a model. Will use ${model}.`,
@@ -2247,8 +2249,9 @@ const ja: Messages = {
     launchTarget: 'herdr サーバー',
     launchDir: 'リポジトリのパス',
     launchWorktree: 'worktree を作る',
-    launchModel: 'モデル',
-    launchModels: { auto: '自動', sonnet: 'Sonnet', opus: 'Opus' },
+    launchModel: 'エージェント / モデル',
+    launchAntigravityHint: 'Antigravity CLI (agy) をデフォルトモデルで起動します。',
+    launchModels: { auto: '自動', sonnet: 'Sonnet', opus: 'Opus', antigravity: 'Antigravity' },
     launchModelJudging: 'モデルを自動選択中…',
     launchModelSuggested: (model) => `${model} で起動します。`,
     launchModelFallback: (model) => `自動選択できなかったため、${model} で起動します。`,

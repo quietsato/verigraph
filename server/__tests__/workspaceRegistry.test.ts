@@ -332,6 +332,18 @@ describe('WorkspaceRegistry', () => {
     expect(summary()).not.toHaveProperty('agents');
   });
 
+  it('puts an agent started without a conversation id in charge once herdr reports one on its pane', () => {
+    const registry = createRegistry();
+    registry.openInvestigation({ projectId: 'shop', investigationId: 'inc-9001', title: 'Cart errors' });
+    registry.setHerdrSettings({ watch: ['session:default'], send: [] });
+    registry.assignOnPane('shop', 'inc-9001', 'session:default', 'w5:p1');
+    const assignee = () => registry.listInvestigations('shop')[0]!.assignee;
+    registry.setHerdrAgents(new Map([['other', { target: 'session:default', paneId: 'w6:p1', status: 'idle' }]]));
+    expect(assignee()).toBeUndefined();
+    registry.setHerdrAgents(new Map([['agy-1', { target: 'session:default', paneId: 'w5:p1', status: 'working' }]]));
+    expect(assignee()).toEqual({ conversationId: 'agy-1', linkedBy: 'human' });
+  });
+
   it('keeps the latest writer in charge past the presence window, and lets a human pick another', () => {
     const clock = manualClock();
     const registry = createRegistry({ now: clock.now });

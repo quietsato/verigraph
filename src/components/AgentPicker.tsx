@@ -6,7 +6,7 @@ import {
   type LaunchAgentInfo,
   type LaunchAgentRequest,
   type LaunchAgentResponse,
-  type LaunchModel,
+  type LaunchChoice,
   type LaunchModelSuggestion,
 } from '../sse/protocol.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
@@ -291,8 +291,8 @@ function LaunchGate({
 }
 
 /** Where and how to start the agent, filled in so that Enter starts it as suggested. */
-type ModelChoice = 'auto' | LaunchModel;
-const MODEL_CHOICES: readonly ModelChoice[] = ['auto', 'sonnet', 'opus'];
+type ModelChoice = 'auto' | LaunchChoice;
+const MODEL_CHOICES: readonly ModelChoice[] = ['auto', 'sonnet', 'opus', 'antigravity'];
 /** The last model choice, so a user who always picks Opus does not pick it every time. */
 const MODEL_KEY = 'verigraph.launchModel';
 
@@ -326,8 +326,10 @@ function LaunchForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Resuming runs claude --resume, so a saved Antigravity choice falls back to auto there.
+  const shown: ModelChoice = resume && choice === 'antigravity' ? 'auto' : choice;
   // Judged once per form, and only while "auto" is chosen, since each judgment runs Haiku.
-  const judging = choice === 'auto' && !suggestion;
+  const judging = shown === 'auto' && !suggestion;
   useEffect(() => {
     if (!judging) return;
     let live = true;
@@ -346,7 +348,7 @@ function LaunchForm({
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const model = choice === 'auto' ? suggestion?.model : choice;
+    const model = shown === 'auto' ? suggestion?.model : shown;
     if (!model) return;
     setBusy(true);
     setError(null);
@@ -430,15 +432,16 @@ function LaunchForm({
       )}
       <label className="ws-agent-launch-field is-model">
         {t.herdr.launchModel}
-        <select className="ws-agent-picker-input" value={choice} onChange={(e) => pickModel(e.target.value as ModelChoice)} disabled={busy}>
-          {MODEL_CHOICES.map((option) => (
+        <select className="ws-agent-picker-input" value={shown} onChange={(e) => pickModel(e.target.value as ModelChoice)} disabled={busy}>
+          {MODEL_CHOICES.filter((option) => !(resume && option === 'antigravity')).map((option) => (
             <option key={option} value={option}>
               {t.herdr.launchModels[option]}
             </option>
           ))}
         </select>
       </label>
-      {choice === 'auto' && (
+      {shown === 'antigravity' && <p className="ws-agent-launch-hint">{t.herdr.launchAntigravityHint}</p>}
+      {shown === 'auto' && (
         <p className="ws-agent-launch-hint" aria-live="polite">
           {!suggestion ? (
             t.herdr.launchModelJudging
