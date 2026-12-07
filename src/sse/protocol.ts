@@ -39,7 +39,7 @@ export const SERVER_UPDATE_PATH = '/api/server/update';
  * Version of the routes described in `openapi.json`. Bump the major part when
  * a change there breaks existing clients; other routes may change freely.
  */
-export const API_VERSION = '0.2.0';
+export const API_VERSION = '0.3.0';
 
 /** What `npm start`'s update check found; `updated` means the server restarts right after answering. */
 export interface ServerUpdateResult {
