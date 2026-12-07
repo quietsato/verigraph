@@ -35,6 +35,12 @@ export const WORKSPACE_API_PATHS = {
 export const SERVER_INFO_PATH = '/api/server';
 export const SERVER_UPDATE_PATH = '/api/server/update';
 
+/**
+ * Version of the routes described in `openapi.json`. Bump the major part when
+ * a change there breaks existing clients; other routes may change freely.
+ */
+export const API_VERSION = '0.1.0';
+
 /** What `npm start`'s update check found; `updated` means the server restarts right after answering. */
 export interface ServerUpdateResult {
   status: 'up_to_date' | 'updated' | 'dirty' | 'skipped' | 'error';
@@ -45,6 +51,8 @@ export interface ServerUpdateResult {
 }
 
 export interface ServerInfo {
+  /** `API_VERSION`: lets a client check it understands this server's API before using it. */
+  apiVersion: string;
   /** The code the server runs, e.g. `b49cc5d` or `b49cc5d-dirty`. Absent when git could not tell. */
   version?: string;
   /** When the server started, as an ISO 8601 time. */
