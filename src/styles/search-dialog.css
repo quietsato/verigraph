@@ -286,3 +286,27 @@
     border-color: Highlight;
   }
 }
+
+/* A phone gives the query the whole first row and moves the mode switch and Esc under it. */
+@media (max-width: 560px) {
+  .search-backdrop {
+    padding: 8px;
+  }
+
+  .search-input-row {
+    flex-wrap: wrap;
+  }
+
+  .search-input {
+    flex-basis: calc(100% - 40px);
+  }
+
+  .search-modes {
+    padding-right: 0;
+    border-right: 0;
+  }
+
+  .search-esc {
+    margin-left: auto;
+  }
+}
