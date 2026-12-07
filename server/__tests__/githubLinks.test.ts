@@ -5,7 +5,7 @@ import { DEFAULT_TTL_MS, LINKS_PER_QUERY } from '../githubLinks.ts';
 import { createScenarioServer, type ScenarioServerOptions } from '../scenarioServer.ts';
 import { listen } from './sseTestClient.ts';
 
-/** Stands in for api.github.com: answers each alias from the numbers asked, PRs even and issues odd, 404 for 9999. */
+/** Stands in for api.github.com: answers each alias from the numbers asked, PRs even and issues odd, 404 for 9999; only 8 has a title. */
 function fakeGithub() {
   const calls: { query: string; variables: Record<string, string>; auth: string | null }[] = [];
   const fetch = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
@@ -24,7 +24,7 @@ function fakeGithub() {
         num === 9999
           ? null
           : num % 2 === 0
-            ? { __typename: 'PullRequest', state: num % 4 === 0 ? 'MERGED' : 'OPEN', isDraft: num === 2 }
+            ? { __typename: 'PullRequest', state: num % 4 === 0 ? 'MERGED' : 'OPEN', isDraft: num === 2, ...(num === 8 ? { title: 'Cap retries' } : {}) }
             : { __typename: 'Issue', state: num % 3 === 0 ? 'CLOSED' : 'OPEN' };
     }
     return new Response(JSON.stringify({ data }), { status: 200, headers: { 'Content-Type': 'application/json' } });
@@ -35,8 +35,8 @@ function fakeGithub() {
 async function setup(options: ScenarioServerOptions) {
   const runtime = createScenarioServer({ registry: new WorkspaceRegistry(), ...options });
   const http = await listen((req, res) => runtime.middleware(req, res, () => res.writeHead(404).end()));
-  const post = (body: unknown) =>
-    fetch(`${http.baseUrl}${GITHUB_LINK_STATUS_PATH}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const post = (body: unknown, headers: Record<string, string> = {}) =>
+    fetch(`${http.baseUrl}${GITHUB_LINK_STATUS_PATH}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
   return { post, close: async () => (await runtime.dispose(), await http.close()) };
 }
 
@@ -81,6 +81,15 @@ describe('GitHub link status route', () => {
     now = DEFAULT_TTL_MS;
     await post({ urls });
     expect(github.calls).toHaveLength(3);
+    await close();
+  });
+
+  it('gives the title only to this machine, since the token may read repositories the caller cannot', async () => {
+    const github = fakeGithub();
+    const { post, close } = await setup({ githubLinks: { token: async () => 't', fetch: github.fetch } });
+    const url = 'https://github.com/example-org/repo-0/pull/8';
+    expect(await (await post({ urls: [url] })).json()).toEqual({ states: { [url]: { kind: 'pull', state: 'merged', title: 'Cap retries' } } });
+    expect(await (await post({ urls: [url] }, { 'X-Forwarded-For': '192.0.2.10' })).json()).toEqual({ states: { [url]: { kind: 'pull', state: 'merged' } } });
     await close();
   });
 

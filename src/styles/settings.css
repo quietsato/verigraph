@@ -685,3 +685,52 @@
 .settings-section:has(> .settings-item.is-block:last-child) + .settings-section {
   border-top: 0;
 }
+
+.settings-quick-task {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.settings-quick-task > summary {
+  padding: 8px 10px;
+  cursor: pointer;
+}
+
+.settings-quick-task > summary .settings-note {
+  margin-left: 8px;
+}
+
+.settings-quick-task-name.is-off {
+  color: var(--text-3);
+}
+
+.settings-quick-task-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 4px 10px 12px;
+  border: 0;
+}
+
+.settings-quick-input {
+  width: 100%;
+  padding: 4px 8px;
+  font: inherit;
+  color: inherit;
+  background: var(--bg-recessed);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.settings-quick-input:focus-visible {
+  outline: none;
+  border-color: var(--focus-ring);
+  box-shadow: 0 0 0 1px var(--focus-ring);
+}
+
+.settings-quick-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}

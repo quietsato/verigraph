@@ -208,6 +208,21 @@ export interface AlertsInfo extends AgentAlerts {
   canEdit: boolean;
 }
 
+// ── Quick tasks ──────────────────────────────────────────────────────────
+
+/**
+ * `GET` the user's quick tasks; `PUT` `{ tasks }` replaces the whole list.
+ * Only a request from this machine may change it, since a task names a
+ * directory and a herdr server to start agents on.
+ */
+export const QUICK_TASKS_API_PATH = '/api/quick-tasks';
+
+export interface QuickTasksInfo {
+  tasks: import('../domain/quickTasks.ts').QuickTask[];
+  /** The request came from this machine. */
+  canEdit: boolean;
+}
+
 // ── Model judge ──────────────────────────────────────────────────────────
 
 /**
@@ -528,6 +543,7 @@ export const MAX_GITHUB_LINKS_PER_REQUEST = 500;
 export interface GithubLinkState {
   kind: 'pull' | 'issue';
   state: 'open' | 'draft' | 'merged' | 'closed';
+  title?: string;
 }
 
 export interface GithubLinkStatusResponse {

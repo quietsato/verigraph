@@ -19,6 +19,7 @@ import {
   PRESET_REVIEW_KINDS,
   sameReview,
 } from '../src/domain/presets.ts';
+import type { QuickTask } from '../src/domain/quickTasks.ts';
 import { countDrafts, formatWaitTarget, isSentMemo, sentRequest, sentResponse, type Timestamp, type WaitTarget } from '../src/domain/types.ts';
 import type { AuditFinding, DecisionAudit } from '../src/domain/audit.ts';
 import { waitTargetState } from '../src/domain/waits.ts';
@@ -232,6 +233,7 @@ export class WorkspaceRegistry {
   readonly #launchDirs = new Map<string, string>();
   #modelJudge: 'haiku' | 'jev' = 'haiku';
   #alerts = { notifications: true, speech: true };
+  #quickTasks: QuickTask[] = [];
   #presets: Preset[] = [];
   #lastPresetNumber = 0;
   #suggestions: PresetSuggestion[] = [];
@@ -265,6 +267,7 @@ export class WorkspaceRegistry {
     for (const [projectId, dir] of Object.entries(saved?.launchDirs ?? {})) this.#launchDirs.set(projectId, dir);
     if (saved?.modelJudge) this.#modelJudge = saved.modelJudge;
     if (saved?.alerts) this.#alerts = { ...saved.alerts };
+    if (saved?.quickTasks) this.#quickTasks = saved.quickTasks.map((t) => ({ ...t }));
     if (saved?.presets) {
       this.#presets = saved.presets.items.map((p) => ({ ...p, projects: [...p.projects] }));
       this.#lastPresetNumber = saved.presets.lastNumber;
@@ -745,6 +748,16 @@ export class WorkspaceRegistry {
     const next = { ...this.#alerts, ...input };
     if (next.notifications === this.#alerts.notifications && next.speech === this.#alerts.speech) return;
     this.#alerts = next;
+    this.#changed();
+  }
+
+  listQuickTasks(): QuickTask[] {
+    return this.#quickTasks.map((t) => ({ ...t }));
+  }
+
+  /** Replaces the whole list; the caller has validated `tasks`. */
+  setQuickTasks(tasks: readonly QuickTask[]): void {
+    this.#quickTasks = tasks.map((t) => ({ ...t }));
     this.#changed();
   }
 
@@ -1240,6 +1253,7 @@ export class WorkspaceRegistry {
       ...(this.#launchDirs.size > 0 ? { launchDirs: Object.fromEntries(this.#launchDirs) } : {}),
       ...(this.#modelJudge !== 'haiku' ? { modelJudge: this.#modelJudge } : {}),
       ...(!this.#alerts.notifications || !this.#alerts.speech ? { alerts: this.getAlerts() } : {}),
+      ...(this.#quickTasks.length > 0 ? { quickTasks: this.listQuickTasks() } : {}),
     };
   }
 

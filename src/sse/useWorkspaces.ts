@@ -40,7 +40,8 @@ export interface WorkspaceActions {
   createProject: (name: string) => Promise<ProjectSummary | null>;
   updateProject: (projectId: string, patch: UpdateProjectRequest) => Promise<void>;
   /** With `ask`, `text` is the objective in the user's words: it also becomes O1, flagged for the agent with `ask`. */
-  createInvestigation: (projectId: string, text: string, ask?: string) => Promise<InvestigationSummary | null>;
+  /** `title` names the investigation when the first line of `text` should not. */
+  createInvestigation: (projectId: string, text: string, ask?: string, title?: string) => Promise<InvestigationSummary | null>;
   updateInvestigation: (projectId: string, investigationId: string, patch: UpdateInvestigationRequest) => Promise<void>;
 }
 
@@ -190,9 +191,9 @@ export function useWorkspaces(): WorkspacesResult {
         await refresh();
       },
 
-      createInvestigation: async (projectId, text, ask) => {
+      createInvestigation: async (projectId, text, ask, title) => {
         const objective = ask === undefined ? null : objectiveFromText(text);
-        const body: CreateInvestigationRequest = { title: objective?.title ?? text };
+        const body: CreateInvestigationRequest = { title: title ?? objective?.title ?? text };
         const created = await run(() =>
           sendJson<InvestigationResponse>('POST', workspacePaths.investigations(projectId), body),
         );

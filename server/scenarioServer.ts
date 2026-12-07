@@ -23,6 +23,8 @@ import {
   type ModelJudgeInfo,
   ALERTS_API_PATH,
   type AlertsInfo,
+  QUICK_TASKS_API_PATH,
+  type QuickTasksInfo,
   PRESETS_API_PATH,
   PRESET_SUGGESTIONS_API_PATH,
   PRESET_REVIEWS_API_PATH,
@@ -78,7 +80,8 @@ import { LAUNCH_MODELS, type SuggestModel } from './modelRouter.ts';
 import { createAgentScreen, LOGIN_TTL_MS, type AgentScreenOptions, type ScreenRead } from './herdrScreen.ts';
 import { createGithubLinkStatus, type GithubLinkStatusOptions } from './githubLinks.ts';
 import type { PresetExtractor } from './presetExtractor.ts';
-import type { WorkspacePersistence } from './persistence.ts';
+import { QuickTaskSchema, type WorkspacePersistence } from './persistence.ts';
+import { QUICK_TASK_LIMIT } from '../src/domain/quickTasks.ts';
 import { SSE_HEADERS, type SseBroker, type SseBrokerOptions } from './sseBroker.ts';
 import { WorkspaceRegistry, type InvestigationRuntime } from './workspaceRegistry.ts';
 import { errorMessage } from './errorMessage.ts';
@@ -978,6 +981,27 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     return sendJson(res, 200, info);
   };
 
+  const handleQuickTasks = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const method = req.method ?? 'GET';
+    if (method !== 'GET' && method !== 'PUT') return methodNotAllowed(res, req, ['GET', 'PUT']);
+    const canEdit = canEditSettings(req);
+    if (method === 'PUT') {
+      // A task names a directory and a herdr server to start agents on, so only this machine writes them.
+      if (!canEdit) return sendApiError(res, 403, 'FORBIDDEN', 'Quick tasks can only be changed on the machine the server runs on');
+      const parsed = z.object({ tasks: z.array(QuickTaskSchema).max(QUICK_TASK_LIMIT) }).safeParse(await readJsonBody(req));
+      if (!parsed.success) {
+        const issue = parsed.error.issues[0]!;
+        return sendApiError(res, 400, 'INVALID_INPUT', `body.${issue.path.join('.')}: ${issue.message}`);
+      }
+      if (new Set(parsed.data.tasks.map((t) => t.id)).size !== parsed.data.tasks.length) {
+        return sendApiError(res, 400, 'INVALID_INPUT', 'body.tasks: two tasks share an id');
+      }
+      registry.setQuickTasks(parsed.data.tasks);
+    }
+    const info: QuickTasksInfo = { tasks: registry.listQuickTasks(), canEdit };
+    return sendJson(res, 200, info);
+  };
+
   const handleKpis = (req: IncomingMessage, res: ServerResponse): void => {
     if ((req.method ?? 'GET') !== 'GET') return methodNotAllowed(res, req, ['GET']);
     const projectId = readQuery(req, 'project') ?? '';
@@ -1249,7 +1273,11 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     if (!Array.isArray(urls) || urls.length > MAX_GITHUB_LINKS_PER_REQUEST || !urls.every((u) => typeof u === 'string')) {
       return sendApiError(res, 400, 'INVALID_INPUT', `body.urls must be at most ${MAX_GITHUB_LINKS_PER_REQUEST} strings`);
     }
-    sendJson(res, 200, { states: await githubLinks.lookup(urls, { refresh: body.refresh === true }) });
+    const states = await githubLinks.lookup(urls, { refresh: body.refresh === true });
+    // A title says what a private repository is working on, which the server's token can read and the caller may not:
+    // only this machine, or one that logged in, gets it. The state alone goes to every page, as before.
+    const withTitles = canEditSettings(req);
+    sendJson(res, 200, { states: withTitles ? states : Object.fromEntries(Object.entries(states).map(([url, { title: _, ...state }]) => [url, state])) });
   };
 
   const route = (pathname: string): ((req: IncomingMessage, res: ServerResponse) => Promise<void> | void) | null => {
@@ -1272,6 +1300,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     if (pathname === KPI_API_PATH) return handleKpis;
     if (pathname === MODEL_JUDGE_API_PATH && options.suggestModel) return handleModelJudge;
     if (pathname === ALERTS_API_PATH) return handleAlerts;
+    if (pathname === QUICK_TASKS_API_PATH) return handleQuickTasks;
     if (pathname === GITHUB_LINK_STATUS_PATH) return handleGithubLinkStatus;
     if (pathname === PRESETS_API_PATH) return (req, res) => handlePresets(req, res, undefined);
     const preset = PRESET_PATH.exec(pathname);

@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GraphNode } from '../../src/domain/types.ts';
 import { HUMAN_ACTOR, type HerdrAgent, type HerdrTarget, type WorkspaceSnapshot } from '../../src/domain/workspace.ts';
-import { ALERTS_API_PATH, HERDR_API_PATH, MODEL_JUDGE_API_PATH, WORKSPACE_API_PATHS, WORKSPACE_SSE_EVENT } from '../../src/sse/protocol.ts';
+import { QUICK_TASKS_API_PATH, ALERTS_API_PATH, HERDR_API_PATH, MODEL_JUDGE_API_PATH, WORKSPACE_API_PATHS, WORKSPACE_SSE_EVENT } from '../../src/sse/protocol.ts';
 import type { AgentsListener } from '../herdrAgents.ts';
 import { createScenarioServer, type ScenarioServerOptions } from '../scenarioServer.ts';
 import { agentLogin, connectSse, listen, waitUntil } from './sseTestClient.ts';
@@ -350,6 +350,26 @@ describe('herdr agents behind active sessions', () => {
     expect(runtime.registry.toPersistedState()).toMatchObject({ alerts: { notifications: true, speech: false } });
     expect((await put({ speech: 'off' })).status).toBe(400);
     expect((await put({ speech: true }, { 'X-Forwarded-For': '192.0.2.10' })).status).toBe(403);
+  });
+
+  it('saves the quick tasks as one list from this machine only, and refuses a task it could not start', async () => {
+    const { baseUrl, runtime } = await setup({});
+    const url = `${baseUrl}${QUICK_TASKS_API_PATH}`;
+    const put = (body: unknown, headers: Record<string, string> = {}) =>
+      fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+    const task = {
+      id: 'q1', name: 'PR review', input: 'pr', repo: 'example/shop', prompt: 'Review {{pr.url}}', title: 'Review #{{pr.number}} {{pr.title}}',
+      projectId: 'demo', target: 'session:default', cwd: '/repos/shop', worktree: true, enabled: true, launches: 0,
+    };
+
+    expect(await (await fetch(url)).json()).toEqual({ tasks: [], canEdit: true });
+    expect(await (await put({ tasks: [task] })).json()).toEqual({ tasks: [task], canEdit: true });
+    expect(runtime.registry.toPersistedState()).toMatchObject({ quickTasks: [task] });
+    expect((await put({ tasks: [{ ...task, repo: 'not a repository' }] })).status).toBe(400);
+    expect((await put({ tasks: [{ ...task, repo: '' }] })).status).toBe(400);
+    expect((await put({ tasks: [task, task] })).status).toBe(400);
+    expect((await put({ tasks: [] }, { 'X-Forwarded-For': '192.0.2.10' })).status).toBe(403);
+    expect(runtime.registry.listQuickTasks()).toEqual([task]);
   });
 
   it('keeps judging with Haiku when Jev is saved but the server has no key, and refuses to choose Jev', async () => {
