@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { CornerDownLeft, Zap } from 'lucide-react';
-import { fillTemplate, matchPrTask, parsePrInput, quickTaskVars } from '../domain/quickTasks.ts';
+import { CornerDownLeft, Play, Zap } from 'lucide-react';
+import { fillTemplate, matchPrTask, parsePrInput, quickTaskVars, type QuickTask } from '../domain/quickTasks.ts';
 import { isArchived, slugifyId } from '../domain/workspace.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { postJson } from '../sse/http.ts';
@@ -12,10 +12,10 @@ import { showToast } from './CopyIdsMenu.tsx';
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /**
- * Starts the quick task a pasted pull request link belongs to: makes the
- * investigation, with the task's request as its objective, and launches the
- * agent with the task's settings, without asking. Shown only while a task
- * takes pull requests.
+ * Starts a quick task, from a pasted pull request link or, for a task that
+ * takes no input, from its button: makes the investigation, with the task's
+ * request as its objective, and launches the agent with the task's settings,
+ * without asking. The field shows only while a task takes pull requests.
  */
 export function QuickTaskInput({ workspaces }: { workspaces: WorkspacesResult }) {
   const { t } = useI18n();
@@ -24,24 +24,23 @@ export function QuickTaskInput({ workspaces }: { workspaces: WorkspacesResult })
   const [value, setValue] = useState('');
   const [pending, setPending] = useState(false);
   const tasks = info?.tasks ?? [];
-  if (!tasks.some((task) => task.enabled && task.input === 'pr')) return null;
+  const takesPr = tasks.some((task) => task.enabled && task.input === 'pr');
+  const buttons = tasks.filter((task) => task.enabled && task.input === 'none');
+  if (!takesPr && buttons.length === 0) return null;
 
-  const start = async (): Promise<boolean> => {
-    const pr = parsePrInput(value);
-    if (!pr) return showToast(copy.notPr, 'error'), false;
-    const match = matchPrTask(tasks, pr);
-    if ('error' in match) return showToast(match.error === 'ambiguous' ? copy.ambiguous : copy.noTask(pr.repo ?? `#${pr.number}`), 'error'), false;
-    const { task, repo } = match;
+  const run = async (task: QuickTask, pr?: { repo: string; number: number }): Promise<boolean> => {
     const project = workspaces.snapshot?.projects.find((p) => p.id === task.projectId);
     if (!project) return showToast(copy.noProject(task.projectId), 'error'), false;
 
-    const vars = quickTaskVars(new Date(), { repo, number: pr.number });
+    const vars = quickTaskVars(new Date(), pr);
     const title = fillTemplate(task.title, vars).trim();
 
-    // An investigation's id comes from its title, so one this pull request started has this id, or it with a suffix that made it unique.
+    // An investigation's id comes from its title, so one this task started has this id, or it with a suffix that made it unique.
+    // A task without input finds the one it started the same way, so a second press does not start a second agent.
     // ponytail: two repositories with the same title pattern in one project share ids; add the repository to the pattern then.
     const base = slugifyId(title, '');
-    const existing = base.includes(String(pr.number))
+    // A title without letters or digits gets a random id, which says nothing about what started it.
+    const existing = (pr ? base.includes(String(pr.number)) : /[a-z0-9]/i.test(title))
       ? project.investigations.find((inv) => (inv.id === base || inv.id.startsWith(`${base}-`)) && inv.status === 'active' && !isArchived(project, inv))
       : undefined;
     if (existing) {
@@ -64,22 +63,50 @@ export function QuickTaskInput({ workspaces }: { workspaces: WorkspacesResult })
     return true;
   };
 
+  const startPr = async (): Promise<boolean> => {
+    const pr = parsePrInput(value);
+    if (!pr) return showToast(copy.notPr, 'error'), false;
+    const match = matchPrTask(tasks, pr);
+    if ('error' in match) return showToast(match.error === 'ambiguous' ? copy.ambiguous : copy.noTask(pr.repo ?? `#${pr.number}`), 'error'), false;
+    return run(match.task, { repo: match.repo, number: pr.number });
+  };
+
+  const press = (task: QuickTask) => {
+    if (pending) return;
+    setPending(true);
+    void run(task).finally(() => setPending(false));
+  };
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!value.trim() || pending) return;
     setPending(true);
-    void start()
+    void startPr()
       .then((ok) => ok && setValue(''))
       .finally(() => setPending(false));
   };
 
   return (
-    <form className="ws-create ws-quick-task" onSubmit={submit}>
-      <Zap className="icon-xs ws-quick-task-icon" aria-hidden />
-      <input value={value} placeholder={copy.placeholder} aria-label={copy.placeholder} disabled={pending} autoComplete="off" spellCheck={false} onChange={(e) => setValue(e.target.value)} />
-      <button type="submit" className="btn ws-create-submit" aria-label={copy.start} title={copy.start} disabled={pending || !value.trim()}>
-        <CornerDownLeft className="icon-xs" aria-hidden />
-      </button>
-    </form>
+    <div className="ws-quick-task">
+      {takesPr && (
+        <form className="ws-create" onSubmit={submit}>
+          <Zap className="icon-xs ws-quick-task-icon" aria-hidden />
+          <input value={value} placeholder={copy.placeholder} aria-label={copy.placeholder} disabled={pending} autoComplete="off" spellCheck={false} onChange={(e) => setValue(e.target.value)} />
+          <button type="submit" className="btn ws-create-submit" aria-label={copy.start} title={copy.start} disabled={pending || !value.trim()}>
+            <CornerDownLeft className="icon-xs" aria-hidden />
+          </button>
+        </form>
+      )}
+      {buttons.length > 0 && (
+        <div className="ws-quick-task-buttons">
+          {buttons.map((task) => (
+            <button key={task.id} type="button" className="btn ws-quick-task-btn" disabled={pending} onClick={() => press(task)}>
+              <Play className="icon-xs" aria-hidden />
+              {task.name}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

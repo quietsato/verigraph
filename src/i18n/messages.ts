@@ -348,6 +348,8 @@ export interface Messages {
       description: string;
       add: string;
       name: string;
+      input: string;
+      inputs: Record<'none' | 'pr', string>;
       repo: string;
       title: string;
       prompt: string;
@@ -1386,6 +1388,8 @@ const en: Messages = {
       description: 'Save recurring tasks. Pasting a PR link starts the agent right away.',
       add: 'Add quick task',
       name: 'Name',
+      input: 'Starts from',
+      inputs: { none: 'Button (no input)', pr: 'Pull request link' },
       repo: 'GitHub repository',
       title: 'Investigation title',
       prompt: 'Request',
@@ -2383,6 +2387,8 @@ const ja: Messages = {
       description: '定型作業を起動設定ごと保存。PR リンクを貼ると確認なしで即起動します。',
       add: 'クイックタスクを追加',
       name: '名前',
+      input: '始め方',
+      inputs: { none: 'ボタン（入力なし）', pr: 'PR のリンク' },
       repo: 'GitHub のリポジトリ',
       title: '調査のタイトル',
       prompt: '依頼文',

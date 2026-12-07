@@ -93,6 +93,12 @@ export function QuickTasksSettingsSection() {
             <Field label={s.name}>
               <input className="settings-quick-input" value={task.name} maxLength={60} onChange={(e) => change(task.id, { name: e.target.value })} />
             </Field>
+            <Field label={s.input}>
+              <select className="settings-quick-input" value={task.input} onChange={(e) => change(task.id, e.target.value === 'pr' ? { input: 'pr' } : { input: 'none', repo: '' })}>
+                <option value="pr">{s.inputs.pr}</option>
+                <option value="none">{s.inputs.none}</option>
+              </select>
+            </Field>
             {task.input === 'pr' && (
               <Field label={s.repo}>
                 <input className="settings-quick-input" value={task.repo} placeholder="owner/name" spellCheck={false} onChange={(e) => change(task.id, { repo: e.target.value.trim() })} />
