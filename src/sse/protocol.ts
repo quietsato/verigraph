@@ -379,6 +379,9 @@ export const workspacePaths = {
   /** `GET` `LaunchAgentInfo`, `POST` `LaunchAgentRequest` to start a herdr agent in charge; this machine only. */
   launchAgent: (projectId: string, investigationId: string): string =>
     `${workspacePaths.investigation(projectId, investigationId)}/launch-agent`,
+  /** `POST` moves herdr's focus to the assignee's pane, answering `AgentFocusResponse`. */
+  agentFocus: (projectId: string, investigationId: string): string =>
+    `${workspacePaths.investigation(projectId, investigationId)}/focus`,
   /** `GET` the assignee's terminal as `AgentScreenResponse`, with the `AGENT_LOGIN_COOKIE`. */
   agentScreen: (projectId: string, investigationId: string): string =>
     `${workspacePaths.investigation(projectId, investigationId)}/agent-screen`,
@@ -435,6 +438,13 @@ export interface UpdateProjectRequest {
   name?: string;
   description?: string;
   archived?: boolean;
+}
+
+/** Body of `POST workspacePaths.agentFocus(...)`. */
+export interface AgentFocusResponse {
+  paneId: string;
+  /** True when the herdr app was also brought to the front, which only a page on the server's machine gets. */
+  raised: boolean;
 }
 
 /** Body of `GET workspacePaths.history(...)`. */

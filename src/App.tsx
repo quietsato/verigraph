@@ -57,6 +57,7 @@ import { useGraphStream, type StreamTarget } from './sse/useGraphStream.ts';
 import { useHistoryEvents } from './sse/useRequestHistory.ts';
 import { useChangesSince } from './sse/useChangesSince.ts';
 import { SinceBar } from './components/SinceBar.tsx';
+import { HeaderFocusAgent } from './components/HeaderFocusAgent.tsx';
 import { listRequestHistory } from './domain/requestHistory.ts';
 import { useWorkspaces } from './sse/useWorkspaces.ts';
 import { readNodeFromSearch, sameTarget, withNodeInUrl, type WorkspaceTarget } from './sse/workspaceTarget.ts';
@@ -549,6 +550,8 @@ function Workbench() {
         </div>
 
         <div className="header-actions">
+          {/* First in the row, beside the title it acts on: appearing and going shifts no other button. */}
+          {investigation?.agents?.length ? <HeaderFocusAgent projectId={investigation.projectId} investigationId={investigation.id} /> : null}
           <SearchDialog onOpen={openSearchHit} />
           <DraftTray
             graph={graph}

@@ -70,7 +70,7 @@ import { isSearchMode, SEARCH_MAX_LIMIT, SEARCH_MODES } from '../src/graph/searc
 import { CLAUDE_TOOL_USE_PATH, createClaudeToolUseHandler, createClaudeToolUses } from './clientResume.ts';
 import { MCP_PATH, createMcpHandler, sendMcpForbidden, type McpHandler } from './mcpHandler.ts';
 import type { EventLog } from './eventLog.ts';
-import { HERDR_TARGET, type AgentsListener, type HerdrWatcher } from './herdrAgents.ts';
+import { HERDR_TARGET, runHerdr, targetArgs, type AgentsListener, type HerdrWatcher, type RunHerdr } from './herdrAgents.ts';
 import { createHerdrPoker, type HerdrPokerOptions } from './herdrPoke.ts';
 import { createHerdrStopper, type HerdrStopperOptions } from './herdrStop.ts';
 import { repositoryOf, type LaunchAgent } from './herdrLaunch.ts';
@@ -152,6 +152,12 @@ export interface ScenarioServerOptions {
    * assignee's process, and resume them. Absent: 404.
    */
   herdrStop?: Omit<HerdrStopperOptions, 'registry'>;
+  /**
+   * Lets the UI move herdr's focus to an investigation's assignee. `raise`
+   * brings the herdr app to the front on this machine, for a page opened
+   * here; without it only the focus moves. Absent: 404.
+   */
+  herdrFocus?: { run?: RunHerdr; raise?: () => Promise<void> };
   /** Suggests the model for the launch form's "auto" choice from the investigation's objectives. Absent: always Sonnet. */
   suggestModel?: SuggestModel;
   /** TypeSafe's Jev, used instead of `suggestModel` while the settings choose it. Absent without an API key. */
@@ -328,7 +334,8 @@ type WorkspaceRouteName =
   | 'launchAgent'
   | 'launchModel'
   | 'agentScreen'
-  | 'agentStop';
+  | 'agentStop'
+  | 'agentFocus';
 
 const ID = '([^/]+)';
 const WORKSPACE_ROUTES: Array<{ name: WorkspaceRouteName; pattern: RegExp }> = [
@@ -347,6 +354,7 @@ const WORKSPACE_ROUTES: Array<{ name: WorkspaceRouteName; pattern: RegExp }> = [
   { name: 'launchModel', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/launch-agent/model$`) },
   { name: 'agentScreen', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/agent-screen$`) },
   { name: 'agentStop', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/(stop|terminate|resume)$`) },
+  { name: 'agentFocus', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/focus$`) },
 ];
 
 const isWorkspacePath = (pathname: string): boolean =>
@@ -813,6 +821,31 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
         // A restarted agent got the turn with its first prompt; one only interrupted is told once, as the poke button would.
         const told = restarted || !poker ? { sent: [], skipped: [] } : await poker.poke(projectId, investigationId);
         return sendJson(res, 200, { restarted, ...told });
+      }
+      case 'agentFocus': {
+        const focus = options.herdrFocus;
+        if (!focus) return sendApiError(res, 404, 'NOT_FOUND', 'Switching to agents in herdr is not enabled');
+        if (method !== 'POST') return methodNotAllowed(res, req, ['POST']);
+        if (!checkRemoteAgentAccess(req, res, 'focus agents')) return;
+        // Only the assignee's pane: the client never names a pane.
+        const assignee = registry.requireInvestigation(projectId, investigationId).meta.assignee;
+        if (!assignee) return sendApiError(res, 404, 'NO_ASSIGNEE', 'This investigation has no assigned agent');
+        const agent = registry.herdrAgent(assignee.conversationId);
+        if (!agent) return sendApiError(res, 404, 'AGENT_NOT_RUNNING', 'The assigned agent is not running in herdr');
+        try {
+          await (focus.run ?? runHerdr)([...targetArgs(agent.target), 'agent', 'focus', agent.paneId]);
+        } catch (error) {
+          return sendApiError(res, 502, 'HERDR_FOCUS_FAILED', errorMessage(error));
+        }
+        // A window popping up helps only whoever sits at this machine; the focus has moved either way.
+        let raised = false;
+        if (focus.raise && isLoopbackRequest(req)) {
+          raised = await focus.raise().then(
+            () => true,
+            (error) => (log(`Raising the herdr app failed: ${errorMessage(error)}`), false),
+          );
+        }
+        return sendJson(res, 200, { paneId: agent.paneId, raised });
       }
       case 'agentScreen': {
         if (!agentScreen) {

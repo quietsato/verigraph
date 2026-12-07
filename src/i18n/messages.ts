@@ -444,6 +444,10 @@ export interface Messages {
     terminateConfirm: string;
     terminateSubmit: string;
     resume: string;
+    /** Header button that moves herdr to the assignee's terminal, and its toasts. */
+    focus: string;
+    focused: (raised: boolean) => string;
+    focusFailed: (reason: string) => string;
     /** Toast after resuming: whether the ended agent was started again. */
     resumed: (restarted: boolean) => string;
     /** Pill on a stopped investigation, and its tooltip. */
@@ -1436,6 +1440,9 @@ const en: Messages = {
     terminateConfirm: 'Terminate the agent process? Worktree changes and the conversation are kept, and Resume continues it.',
     terminateSubmit: 'Terminate',
     resume: 'Resume',
+    focus: 'Switch to agent terminal in herdr',
+    focused: (raised) => (raised ? 'Switched to the agent in herdr' : 'Switched to the agent in herdr. Check herdr to view it.'),
+    focusFailed: (reason) => `Could not switch to the agent: ${reason}`,
     resumed: (restarted) => (restarted ? 'Resumed: the agent was started again' : 'Resumed'),
     stoppedPill: 'Stopped',
     terminatedPill: 'Terminated',
@@ -2393,6 +2400,9 @@ const ja: Messages = {
     terminateConfirm: 'エージェントプロセスを終了しますか？worktree の変更と会話は保持され、再開時に引き継がれます。',
     terminateSubmit: '終了する',
     resume: '再開',
+    focus: 'herdr でエージェントのターミナルに切り替え',
+    focused: (raised) => (raised ? 'herdr のエージェントに切り替えました' : 'herdr の表示をエージェントに切り替えました。herdr の画面で確認してください'),
+    focusFailed: (reason) => `エージェントに切り替えられませんでした: ${reason}`,
     resumed: (restarted) => (restarted ? 'エージェントを再起動して再開しました' : 'エージェントを再開しました'),
     stoppedPill: '停止中',
     terminatedPill: '終了済み',
