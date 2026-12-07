@@ -145,7 +145,7 @@ function contextOf(node: GraphNode, ask: string, nodes: ReadonlyMap<string, Grap
 }
 
 /**
- * The kind of question, guessed from its wording, to see which kinds a draft could be shown for.
+ * The kind of question, guessed from its wording. Only choice questions get drafts: on merge and PR asks the first option matched the user as often as a draft did.
  * ponytail: keyword match on Japanese and English asks; tag questions at the source if kinds multiply.
  */
 export function askKind(ask: string): 'merge' | 'pr' | 'choice' | 'other' {
@@ -304,7 +304,7 @@ export function createAnswerDrafter({
     const { drafts, compared } = state();
     const from = new Date(Date.parse(now()) - DRAFT_WINDOW_MS).toISOString();
     const fresh = asks
-      .filter((a) => !drafts.has(a.key) && a.requestedAt >= from)
+      .filter((a) => !drafts.has(a.key) && a.requestedAt >= from && askKind(a.ask) === 'choice')
       .sort((a, b) => a.requestedAt.localeCompare(b.requestedAt))
       .slice(-MAX_ASKS)
       .map((a, i) => ({ ...a, id: `Q${i + 1}` }));
