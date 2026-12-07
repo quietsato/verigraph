@@ -111,6 +111,21 @@ export function AgentPicker({
     inputRef.current?.focus();
   }, [at.x, at.y]);
 
+  // The start form loads after the popover opens and grows, so keep its bottom in the window.
+  useEffect(() => {
+    const menu = popoverRef.current;
+    if (!menu) return;
+    const view = menu.ownerDocument.defaultView ?? window;
+    // An observer only reports elements of its own window's document.
+    const observer = new view.ResizeObserver(() => {
+      const rect = menu.getBoundingClientRect();
+      const { innerHeight } = view;
+      if (rect.bottom > innerHeight - 8) menu.style.top = `${Math.max(8, innerHeight - rect.height - 8)}px`;
+    });
+    observer.observe(menu);
+    return () => observer.disconnect();
+  }, []);
+
   const pick = (conversationId: string | null) => {
     popoverRef.current?.hidePopover();
     onAssign(conversationId);
