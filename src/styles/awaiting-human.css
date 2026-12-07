@@ -235,14 +235,20 @@
 }
 
 /* Open questions of the open investigation, floating under the canvas toolbar. */
-.canvas-asks {
+.canvas-left-stack {
   position: absolute;
   top: 76px;
   left: 16px;
   z-index: 7;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
   width: min(440px, calc(100% - 32px));
   max-height: calc(100% - 160px);
   overflow: auto;
+}
+.canvas-asks {
+  flex: none;
   padding: 12px 14px;
   background: var(--bg-panel);
   border: 1px solid var(--line);
@@ -250,6 +256,14 @@
   box-shadow: inset 3px 0 0 var(--sig-human), var(--shadow-card);
   font-size: 0.875rem;
 }
+/* Unsent drafts keep the tray's sky instead of the amber of a human's turn. */
+.canvas-drafts { box-shadow: inset 3px 0 0 var(--sig-sky), var(--shadow-card); }
+.canvas-asks.canvas-drafts .canvas-asks-head,
+.canvas-asks.canvas-drafts .needs-review-count { color: var(--sig-sky-text); }
+.canvas-asks.canvas-drafts .needs-review-count { background: color-mix(in srgb, var(--sig-sky) 16%, transparent); }
+.canvas-drafts .draft-tray-hint { margin: 4px 0 8px; }
+.canvas-drafts .draft-tray-open { padding-inline: 0; }
+.canvas-drafts .draft-tray-foot { padding-inline: 0; }
 .canvas-asks-head {
   display: flex;
   align-items: center;
