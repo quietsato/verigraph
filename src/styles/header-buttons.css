@@ -568,3 +568,26 @@
 .awaiting-banner.is-draft .stale-banner-head {
   color: var(--sig-sky-text);
 }
+
+/* Narrow screens (COMPACT_QUERY): the popovers hang from the header's right edge instead of their button, so they stay on screen. */
+@media (max-width: 820px) {
+  .app-header {
+    position: relative;
+  }
+  .header-inbox,
+  .header-usage {
+    position: static;
+  }
+  .header-inbox-popover,
+  .header-usage-popover {
+    top: calc(100% + 6px);
+    right: 8px;
+    width: min(340px, calc(100vw - 16px));
+    max-height: min(70dvh, 520px);
+    overflow-y: auto;
+  }
+  /* The touch layout bleeds the current row by the sidebar's 10px; the popover has 8px. */
+  [data-input='touch'] .header-inbox-popover .ws-inbox-item:has(> .ws-inbox-row.is-current) {
+    margin-inline: -8px;
+  }
+}
