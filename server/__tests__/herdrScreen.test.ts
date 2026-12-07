@@ -184,3 +184,19 @@ describe('server update route', () => {
     await open.close();
   });
 });
+
+describe('settings from another machine', () => {
+  const remote = { 'X-Forwarded-For': '192.0.2.10', 'Content-Type': 'application/json' };
+  const put = (baseUrl: string, path: string, body: unknown, headers: Record<string, string>) =>
+    fetch(`${baseUrl}/api/${path}`, { method: 'PUT', headers, body: JSON.stringify(body) });
+
+  it('lets a logged-in machine change alerts and the model judge, and refuses one that is not', async () => {
+    const { baseUrl, login, close } = await setup({ agentScreen: { password: 'pw' }, suggestModel: vi.fn() });
+    expect((await put(baseUrl, 'alerts', { speech: true }, remote)).status).toBe(403);
+    const { cookie } = await login('pw');
+    const authed = { ...remote, Cookie: cookie! };
+    expect(await (await put(baseUrl, 'alerts', { speech: true }, authed)).json()).toMatchObject({ speech: true, canEdit: true });
+    expect((await put(baseUrl, 'model-judge', { judge: 'haiku' }, authed)).status).toBe(200);
+    await close();
+  });
+});

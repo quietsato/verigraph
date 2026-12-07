@@ -492,6 +492,8 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   const agentScreen = options.agentScreen ? createAgentScreen(options.agentScreen) : undefined;
 
   const loggedIn = (req: IncomingMessage): boolean => agentScreen!.verify(readCookie(req, AGENT_LOGIN_COOKIE));
+  /** Settings may be changed on this machine, or from another one that logged in with the agent view password. Trusted networks stay on this machine. */
+  const canEditSettings = (req: IncomingMessage): boolean => isLoopbackRequest(req) || (agentScreen !== undefined && loggedIn(req));
 
   /** Answers 401 and returns false unless this browser logged in with the agent view password. */
   const checkAgentViewPassword = (req: IncomingMessage, res: ServerResponse): boolean => {
@@ -846,9 +848,9 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   const handleHerdr = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const method = req.method ?? 'GET';
     if (method !== 'GET' && method !== 'PUT') return methodNotAllowed(res, req, ['GET', 'PUT']);
-    const canEdit = isLoopbackRequest(req);
+    const canEdit = canEditSettings(req);
     if (method === 'PUT') {
-      if (!canEdit) return sendApiError(res, 403, 'FORBIDDEN', 'herdr settings can only be changed on the machine the server runs on');
+      if (!canEdit) return sendApiError(res, 403, 'FORBIDDEN', 'herdr settings can only be changed on the machine the server runs on, or after logging in');
       const body = await readJsonBody(req);
       validateInput(HERDR_SETTINGS_SCHEMA, body, 'body');
       registry.setHerdrSettings(body as unknown as HerdrSettings);
@@ -911,7 +913,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   const handleUsage = async (req: IncomingMessage, res: ServerResponse, dir: string): Promise<void> => {
     const method = req.method ?? 'GET';
     if (method !== 'GET' && method !== 'PUT') return methodNotAllowed(res, req, ['GET', 'PUT']);
-    const canEdit = isLoopbackRequest(req);
+    const canEdit = canEditSettings(req);
     if (method === 'PUT') {
       if (!canEdit) return sendApiError(res, 403, 'FORBIDDEN', 'The usage display can only be turned on or off on the machine the server runs on');
       const body = await readJsonBody(req);
@@ -926,7 +928,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   const handleAlerts = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const method = req.method ?? 'GET';
     if (method !== 'GET' && method !== 'PUT') return methodNotAllowed(res, req, ['GET', 'PUT']);
-    const canEdit = isLoopbackRequest(req);
+    const canEdit = canEditSettings(req);
     if (method === 'PUT') {
       if (!canEdit) return sendApiError(res, 403, 'FORBIDDEN', 'Agent alerts can only be turned on or off on the machine the server runs on');
       const body = await readJsonBody(req);
@@ -952,11 +954,11 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     return sendJson(res, 200, computeKpis(registry, options.draftsFile ? fileDraftStore(options.draftsFile).read() : [], projectId, new Date(), days));
   };
 
-  /** Jev sends the objectives to TypeSafe, so only this machine may turn it on. */
+  /** Jev sends the objectives to TypeSafe: turning it on needs this machine or a login. */
   const handleModelJudge = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const method = req.method ?? 'GET';
     if (method !== 'GET' && method !== 'PUT') return methodNotAllowed(res, req, ['GET', 'PUT']);
-    const canEdit = isLoopbackRequest(req);
+    const canEdit = canEditSettings(req);
     const jevAvailable = options.jevSuggestModel !== undefined;
     if (method === 'PUT') {
       if (!canEdit) return sendApiError(res, 403, 'FORBIDDEN', 'The model judge can only be changed on the machine the server runs on');
