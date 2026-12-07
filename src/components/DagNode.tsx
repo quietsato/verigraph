@@ -62,6 +62,8 @@ export type DagNodeData = {
   evidence?: EvidenceCounts;
   /** Evidence folded into this hypothesis card, in attached mode. */
   attached?: readonly AttachedEvidence[];
+  /** Spike: nodes that changed since the reader's baseline, by id; absent when there are none. */
+  since?: ReadonlyMap<string, { kind: 'added' | 'updated' }>;
 };
 
 export type DagFlowNode = Node<DagNodeData, 'dag'>;
@@ -132,15 +134,17 @@ function AttachedEvidenceList({
   hostId,
   rows,
   interaction,
+  since,
 }: {
   hostId: string;
   rows: readonly AttachedEvidence[];
   interaction: EvidenceInteraction | undefined;
+  since?: DagNodeData['since'];
 }) {
   const { t } = useI18n();
   const hover = useContext(CanvasHoverContext);
   return (
-    <ul className="attached-evidence" aria-label={t.evidence.attachedList}>
+    <ul className={`attached-evidence${rows.some((r) => since?.has(r.evidence.id)) ? ' has-since' : ''}`} aria-label={t.evidence.attachedList}>
       {rows.map(({ evidence, relation, hostCount }) => {
         const active = interaction?.activeEvidenceId === evidence.id;
         const selected = interaction?.selectedId === evidence.id;
@@ -154,7 +158,7 @@ function AttachedEvidenceList({
           <li key={evidence.id}>
             <button
               type="button"
-              className={`attached-evidence-row relation-${relation} ${active ? 'is-active' : ''} ${selected ? 'is-selected' : ''}`}
+              className={`attached-evidence-row relation-${relation} ${active ? 'is-active' : ''} ${selected ? 'is-selected' : ''}${since?.has(evidence.id) ? ` is-since-${since.get(evidence.id)!.kind}` : ''}`}
               onClick={select}
               onMouseEnter={(e) => {
                 interaction?.onHover(evidence.id);
@@ -232,7 +236,7 @@ export function AwaitingHumanPill({ awaiting }: { awaiting: AwaitingHumanInfo })
 }
 
 function DagNodeComponent({ data, selected }: NodeProps<DagFlowNode>) {
-  const { node, direction, related, pulse, change, evidence, attached } = data;
+  const { node, direction, related, pulse, change, evidence, attached, since } = data;
   const interaction = useContext(EvidenceInteractionContext);
   const { t } = useI18n();
   const Icon = nodeIcon(node);
@@ -256,6 +260,7 @@ function DagNodeComponent({ data, selected }: NodeProps<DagFlowNode>) {
     attached && attached.length > 0 ? 'has-attached' : '',
     node.stale ? 'is-stale' : '',
     isAwaitingHuman(node) ? 'is-awaiting-human' : '',
+    since?.has(node.id) ? `is-since-${since.get(node.id)!.kind}` : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -321,7 +326,7 @@ function DagNodeComponent({ data, selected }: NodeProps<DagFlowNode>) {
         </div>
       )}
 
-      {attached && attached.length > 0 && <AttachedEvidenceList hostId={node.id} rows={attached} interaction={interaction} />}
+      {attached && attached.length > 0 && <AttachedEvidenceList hostId={node.id} rows={attached} interaction={interaction} since={since} />}
 
       <Handle
         id={HANDLE_IDS.RIGHT.source}

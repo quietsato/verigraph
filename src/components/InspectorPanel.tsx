@@ -93,6 +93,7 @@ import {
   nodeSource,
 } from './presentation.ts';
 import { MarkdownSummary } from './MarkdownSummary.tsx';
+import type { SinceChange } from '../graph/changesSince.ts';
 import { ObjectiveDetails, Objectives } from './ObjectiveEditor.tsx';
 import { isSubmitChord } from './keys.ts';
 import { AgentRequestBanner, AgentRequestComposer, AwaitingAgentPill, AwaitingNodePill, useActorName } from './AgentRequest.tsx';
@@ -140,6 +141,8 @@ export interface EventStreamInfo {
 
 interface InspectorPanelProps {
   graph: HypothesisGraph;
+  /** Spike: how the nodes that changed since the reader's baseline read before. */
+  sinceChanges?: ReadonlyMap<string, SinceChange>;
   /** The investigation on screen, for the node header's copy button; omit to hide the button. */
   copyScope?: { projectId: string; investigationId: string } | null;
   stats: GraphStats;
@@ -220,6 +223,7 @@ interface InspectorPanelProps {
 /** The right side panel: node details, plus the event stream as a second tab. */
 export function InspectorPanel({
   graph,
+  sinceChanges,
   copyScope = null,
   stats,
   selectedId,
@@ -552,6 +556,7 @@ export function InspectorPanel({
                   graph={graph}
                   copyScope={copyScope}
                   node={node}
+                  since={sinceChanges?.get(node.id)}
                   hidden={!visibleIds.has(node.id)}
                   onSelect={onSelect}
                   layout={detailsLayout}
@@ -1256,6 +1261,7 @@ interface NodeDetailsProps {
   mentionedBy: readonly string[];
   copyScope: { projectId: string; investigationId: string } | null;
   node: GraphNode;
+  since?: SinceChange | undefined;
   hidden: boolean;
   onSelect: (id: string | null) => void;
   layout: DetailsLayout;
@@ -1278,6 +1284,7 @@ function NodeDetails({
   graph,
   copyScope,
   node,
+  since,
   hidden,
   onSelect,
   layout,
@@ -1377,6 +1384,8 @@ function NodeDetails({
         <NodeTitle node={node} statusClass={statusClass} onRename={onRename} />
 
         <Contributors createdBy={node.createdBy} updatedBy={node.updatedBy} />
+
+        {since?.kind === 'updated' && <SinceBefore change={since} />}
 
         {hidden && (
           <p className="hidden-note">
@@ -1689,6 +1698,24 @@ function ActorChip({ actor, text }: { actor: ActorMeta; text: string }) {
         </button>
       )}
     </span>
+  );
+}
+
+/** Spike: what the changed fields of a node said at the reader's baseline. */
+// ponytail: the old text sits above the new one; add a word diff (jsdiff) if readers have to hunt for the change.
+function SinceBefore({ change }: { change: Extract<SinceChange, { kind: 'updated' }> }) {
+  const { t } = useI18n();
+  const before = change.before as unknown as Record<string, string | undefined>;
+  return (
+    <details className="since-before" open>
+      <summary>{t.since.before}</summary>
+      {change.fields.map((field) => (
+        <div key={field} className="since-before-field">
+          <div className="since-before-label">{t.since.field[field]}</div>
+          {before[field] ? <MarkdownSummary text={before[field]} plainRefs /> : <span className="since-none">—</span>}
+        </div>
+      ))}
+    </details>
   );
 }
 

@@ -352,6 +352,18 @@ export interface Messages {
     enableTitle: string;
     disableTitle: string;
   };
+  /** Spike: what changed since a baseline, so a reader who looked away finds it again. */
+  since: {
+    region: string;
+    mode: Record<'seen' | 'burst' | 'window', string>;
+    modeTitle: Record<'seen' | 'burst' | 'window', string>;
+    markSeen: string;
+    none: string;
+    added: (count: number) => string;
+    updated: (count: number) => string;
+    before: string;
+    field: Record<'title' | 'summary' | 'detail' | 'status' | 'polarity' | 'doneWhen', string>;
+  };
   /** Slow mode: streamed writes are shown one at a time instead of as they arrive. */
   slowMode: {
     ariaLabel: string;
@@ -1337,6 +1349,21 @@ const en: Messages = {
     enableTitle: 'Auto-follow off · click to focus each newly updated node',
     disableTitle: 'Auto-follow on · click to stop following updates',
   },
+  since: {
+    region: 'Changes',
+    mode: { seen: 'Since last seen', burst: 'Latest batch', window: 'Last 10 min' },
+    modeTitle: {
+      seen: 'Keep changes highlighted until you mark them as seen',
+      burst: 'Show changes from the latest batch of updates (a 90-second pause starts a new batch)',
+      window: 'Show changes from the last 10 minutes',
+    },
+    markSeen: 'Mark as seen',
+    none: 'No changes',
+    added: (count) => `${count} added`,
+    updated: (count) => `${count} changed`,
+    before: 'Previous',
+    field: { title: 'Title', summary: 'Summary', detail: 'Verification details', status: 'Status', polarity: 'Polarity', doneWhen: 'Done criteria' },
+  },
   slowMode: {
     ariaLabel: 'Show streamed writes one at a time',
     enableTitle: 'Slow mode off · click to show incoming writes one at a time',
@@ -2283,6 +2310,21 @@ const ja: Messages = {
     ariaLabel: '直近更新ノードを自動追従',
     enableTitle: '自動追従: オフ · クリックすると更新されたノードへ自動でフォーカスします',
     disableTitle: '自動追従: オン · クリックで追従を止めます',
+  },
+  since: {
+    region: '変更の表示',
+    mode: { seen: '前回確認から', burst: '直近の更新', window: '直近 10 分' },
+    modeTitle: {
+      seen: '確認済みにするまで、すべての変更をハイライトします',
+      burst: '直近の連続した更新による変更を表示します（90 秒以上あくと別の更新として区切られます）',
+      window: '直近 10 分間の変更を表示します',
+    },
+    markSeen: '確認済みにする',
+    none: '変更なし',
+    added: (count) => `追加 ${count}`,
+    updated: (count) => `変更 ${count}`,
+    before: '変更前',
+    field: { title: 'タイトル', summary: '検証サマリー', detail: '検証詳細', status: '状態', polarity: '極性', doneWhen: '完了条件' },
   },
   slowMode: {
     ariaLabel: '受信した書き込みを 1 件ずつ反映',

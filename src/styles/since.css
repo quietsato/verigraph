@@ -1,0 +1,69 @@
+/* Spike: changes since a baseline. Added in emerald and changed in amber, as the one-shot change glow. */
+.since-bar {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  z-index: 6;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  max-width: 46%;
+  padding: 6px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--bg-raised);
+  font-size: 12px;
+}
+
+.since-modes { display: flex; gap: 2px; }
+
+.since-mode,
+.since-seen-btn,
+.since-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.since-mode.is-active,
+.since-seen-btn { border-color: var(--line-strong); background: color-mix(in srgb, currentColor 8%, transparent); }
+
+.since-count { display: inline-flex; gap: 8px; }
+.since-added { color: var(--sig-emerald-text); }
+.since-updated { color: var(--sig-amber-text); }
+.since-none,
+.since-more { opacity: 0.6; }
+
+.since-chips { display: inline-flex; flex-wrap: wrap; gap: 3px; }
+.since-chip { padding: 1px 6px; font-family: var(--font-mono, monospace); }
+.since-chip.is-added { border-color: var(--sig-emerald); color: var(--sig-emerald-text); }
+.since-chip.is-updated { border-color: var(--sig-amber); color: var(--sig-amber-text); }
+
+/* Cards outside the diff step back; the selection's own dimming still wins. */
+.react-flow__node-dag.is-since-old:not(.is-dimmed) { opacity: 0.6; }
+
+.dag-node.is-since-added { box-shadow: 0 0 0 3px var(--sig-emerald); }
+.dag-node.is-since-updated { box-shadow: 0 0 0 3px var(--sig-amber); }
+.attached-evidence-row.is-since-added { box-shadow: inset 3px 0 0 var(--sig-emerald); background: color-mix(in srgb, var(--sig-emerald) 14%, transparent); }
+.attached-evidence-row.is-since-updated { box-shadow: inset 3px 0 0 var(--sig-amber); background: color-mix(in srgb, var(--sig-amber) 12%, transparent); }
+/* Inside a card that itself is not new, rows outside the diff step back. */
+.attached-evidence.has-since .attached-evidence-row:not(.is-since-added, .is-since-updated) { opacity: 0.5; }
+
+.since-before {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border-left: 3px solid var(--sig-amber);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--sig-amber) 8%, transparent);
+}
+.since-before > summary { cursor: pointer; font-size: 12px; color: var(--sig-amber-text); }
+.since-before-field { margin-top: 8px; }
+.since-before-label { font-size: 11px; opacity: 0.7; }

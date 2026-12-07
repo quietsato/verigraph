@@ -54,7 +54,10 @@ import { PokeButton } from './components/InvestigationRow.tsx';
 import { localizeEdge, localizeGraph, localizeNode, localizedSearchText } from './i18n/demoContent.ts';
 import { LanguageToggle, useI18n } from './i18n/I18nContext.tsx';
 import { useGraphStream, type StreamTarget } from './sse/useGraphStream.ts';
-import { useRequestHistory } from './sse/useRequestHistory.ts';
+import { useHistoryEvents } from './sse/useRequestHistory.ts';
+import { useChangesSince } from './sse/useChangesSince.ts';
+import { SinceBar } from './components/SinceBar.tsx';
+import { listRequestHistory } from './domain/requestHistory.ts';
 import { useWorkspaces } from './sse/useWorkspaces.ts';
 import { readNodeFromSearch, sameTarget, withNodeInUrl, type WorkspaceTarget } from './sse/workspaceTarget.ts';
 import type { SearchHit } from './graph/search.ts';
@@ -152,7 +155,9 @@ function Workbench() {
     withdrawMemo,
     sendDrafts,
   } = useGraphStream(streamTarget, slowMode, slowModeStepMs);
-  const requests = useRequestHistory(streamTarget, stream.lastSeq);
+  const history = useHistoryEvents(streamTarget, stream.lastSeq);
+  const requests = useMemo(() => (history ? listRequestHistory(history) : null), [history]);
+  const since = useChangesSince(targetKey, history, graph);
 
   // The tab title carries how many nodes wait on the user, so a background tab still shows it.
   const awaitingHumanCount = useMemo(
@@ -654,8 +659,12 @@ function Workbench() {
               backlog={backlog}
               onFlushBacklog={flushBacklog}
               changeMarks={changeMarks}
+              sinceChanges={since.changes}
               copyScope={streamTarget}
             />
+            {streamTarget && (
+              <SinceBar mode={since.mode} onModeChange={since.setMode} changes={since.changes} onMarkSeen={since.markSeen} onSelect={selectNode} />
+            )}
             <FilterBar
               filter={filter}
               stats={stats}
@@ -698,6 +707,7 @@ function Workbench() {
             <StewardAssistContext.Provider value={!investigation?.stewardOptOut}>
             <InspectorPanel
               graph={displayGraph}
+              sinceChanges={since.changes}
               copyScope={streamTarget}
               stats={stats}
               selectedId={selectedId}
