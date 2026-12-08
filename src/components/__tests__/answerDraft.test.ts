@@ -94,6 +94,13 @@ describe('answer form', () => {
     expect(html.indexOf('Save draft')).toBeLessThan(html.indexOf('>Answer<'));
   });
 
+  it('puts a quiet Decline first, before Close silently and the send buttons', () => {
+    const html = inEnglish(createElement(AwaitingHumanForm, { ask: ask.ask, options: ask.options, onRespond: async () => true, onDismiss: async () => true }));
+    expect(html).toMatch(/class="awaiting-secondary is-quiet"[^>]*><svg[^>]*lucide-ban[\s\S]*?Decline<\/button>/);
+    expect(html.indexOf('Decline')).toBeLessThan(html.indexOf('Close silently'));
+    expect(html.indexOf('Close silently')).toBeLessThan(html.indexOf('awaiting-submit-group'));
+  });
+
   it('fills in a draft being edited', () => {
     const html = inEnglish(
       createElement(AwaitingHumanForm, { ask: ask.ask, options: ask.options, onRespond: async () => true, initial: { option: 'Close it', text: 'after the release' } }),
