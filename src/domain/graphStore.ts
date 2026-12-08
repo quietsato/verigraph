@@ -21,6 +21,7 @@ import {
   isEvidentialRelation,
   isSettledStatus,
   type ConclusionPolarity,
+  type AwaitingHumanInfo,
   type GraphEdge,
   type GraphNode,
   type HypothesisGraph,
@@ -119,6 +120,7 @@ export type GraphMutation =
   | { type: 'respondHuman'; nodeId: string; answer: HumanAnswer; draft?: boolean }
   | { type: 'discardResponse'; nodeId: string }
   | { type: 'resolveHuman'; nodeId: string }
+  | { type: 'restoreHuman'; nodeId: string; request: AwaitingHumanInfo }
   | { type: 'requestAgent'; nodeId: string; ask: string; draft?: boolean }
   | { type: 'resolveAgent'; nodeId: string }
   | { type: 'waitOn'; nodeId: string; target: WaitTarget; reason: string }
@@ -390,6 +392,16 @@ export class GraphStore {
   resolveHuman(nodeId: string, options: MutationOptions = {}): GraphNode | null {
     const events = this.commit([{ type: 'resolveHuman', nodeId }], options);
     return events.length > 0 ? this.#graph.nodes[nodeId]! : null;
+  }
+
+  /**
+   * Puts back a request the human dismissed, as it was: the same ask, choices,
+   * time and asker, so an answer goes back to the agent that asked. Fails with
+   * `ALREADY_AWAITING_HUMAN` when the node has a request again.
+   */
+  restoreHuman(nodeId: string, request: AwaitingHumanInfo, options: MutationOptions = {}): GraphNode {
+    this.commit([{ type: 'restoreHuman', nodeId, request }], options);
+    return this.#graph.nodes[nodeId]!;
   }
 
   /**
@@ -848,6 +860,25 @@ function applyMutation(
       draft.nodes[node.id] = node;
       draft.version += 1;
       return [{ type: 'node_updated', payload: { nodeId: node.id, patch: {}, node }, version: draft.version }];
+    }
+
+    case 'restoreHuman': {
+      const current = requireNode(draft, mutation.nodeId);
+      if (current.awaitingHuman !== undefined) {
+        throw new DagValidationError('ALREADY_AWAITING_HUMAN', `${current.id} already waits on a human`, { nodeId: current.id });
+      }
+      const { ask, options, requestedAt, requestedBy } = mutation.request;
+      const awaitingHuman = Object.freeze({
+        ask,
+        ...(options !== undefined ? { options: Object.freeze([...options]) } : {}),
+        requestedAt,
+        ...(requestedBy ? { requestedBy } : {}),
+      });
+      const node = Object.freeze({ ...current, awaitingHuman });
+      assertNodeFields(node);
+      draft.nodes[node.id] = node;
+      draft.version += 1;
+      return [{ type: 'node_updated', payload: { nodeId: node.id, patch: { awaitingHuman }, node }, version: draft.version }];
     }
 
     case 'requestAgent': {

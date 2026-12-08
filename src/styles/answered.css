@@ -160,6 +160,9 @@
 
 .awaiting-secondary {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   padding: 4px 10px;
   font: inherit;
   font-size: 0.8125rem;
@@ -169,6 +172,11 @@
   border: 1px solid var(--line-control);
   border-radius: var(--radius);
   cursor: pointer;
+}
+
+.awaiting-secondary.is-quiet {
+  color: var(--text-2);
+  border-color: transparent;
 }
 
 .awaiting-secondary:hover {
@@ -286,6 +294,14 @@
 
 .past-request-answer.outcome-decline,
 .past-request-answer.is-unanswered {
+  color: var(--text-2);
+}
+
+/* Closed by the user without telling the agent: grey like no answer, told apart by its muted-bell mark. */
+.past-request-answer.is-dismissed {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   color: var(--text-2);
 }
 

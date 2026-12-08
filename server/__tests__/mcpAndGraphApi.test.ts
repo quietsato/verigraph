@@ -1232,6 +1232,28 @@ describe('stale propagation over REST, MCP and CLI', () => {
     expect(byId.H2.response).toBeUndefined();
   });
 
+  it('lets the user dismiss a question without telling the agent, and restore it as it was', async () => {
+    const { api, callTool, baseUrl } = await setup();
+    await seedChain(api);
+    const human = (path: string) =>
+      fetch(`${baseUrl}/api/graph${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Verigraph-Human': '1' }, body: '{}' })
+        .then(async (res) => ({ status: res.status, body: (await res.json()) as any }));
+    const asked = (await callTool('verigraph_request_human', { id: 'H2', ask: 'Which port?', options: ['7070', '8374'] })).structuredContent.node.awaitingHuman;
+
+    expect((await human('/nodes/H2/resolve-human')).status).toBe(200);
+    expect((await callTool('verigraph_get_graph')).structuredContent).not.toHaveProperty('awaitingHumanNodes');
+
+    const restored = await human('/nodes/H2/restore-human');
+    expect(restored.status).toBe(200);
+    expect(restored.body.node.awaitingHuman).toEqual(asked);
+    expect(JSON.stringify((await human('/nodes/H2/restore-human')).body)).toContain('ALREADY_AWAITING_HUMAN');
+
+    // A question the agent cleared itself was not dismissed, and agents cannot restore.
+    await callTool('verigraph_resolve_human', { id: 'H2' });
+    expect(JSON.stringify((await human('/nodes/H2/restore-human')).body)).toContain('NOT_DISMISSED');
+    expect((await callTool('verigraph_restore_human', { id: 'H2' }))).toBeUndefined();
+  });
+
   it('carries a human answer back to the agent until the agent clears it', async () => {
     const { api, callTool, rpc } = await setup();
     await seedChain(api);

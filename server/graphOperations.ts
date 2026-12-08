@@ -11,7 +11,8 @@ import type {
 } from '../src/agent/investigationAgent.ts';
 import { hasVerificationDetail } from '../src/domain/verificationDetail.ts';
 import { CycleDetectedError, DagValidationError, VersionConflictError } from '../src/domain/dagValidator.ts';
-import { isStaleMarkEvent } from '../src/domain/events.ts';
+import { isStaleMarkEvent, type GraphEvent } from '../src/domain/events.ts';
+import { isDismissed, listRequestHistory, type RequestRecord } from '../src/domain/requestHistory.ts';
 import type { GraphStore, MutationOptions, NodePatch } from '../src/domain/graphStore.ts';
 import type {
   ConclusionPolarity,
@@ -479,8 +480,22 @@ export interface GraphContext {
   recordActivity?: () => void;
   /** Throws when `nodeId` may not wait on `target` (missing, settled, itself, a loop). Waits are refused without it. */
   assertWaitable?: (nodeId: string, target: WaitTarget) => void;
+  /** The investigation's event log, oldest first; dismissed requests cannot be restored without it. */
+  history?: () => Iterable<GraphEvent>;
   /** Mentions of this investigation in other investigations' nodes; get_nodes reports none without it. */
   mentionedBy?: () => readonly CrossMention[];
+}
+
+/** The node's latest request to a human, when the human dismissed it. */
+function dismissedRequest(ctx: GraphContext, nodeId: string): RequestRecord {
+  if (ctx.store.getNode(nodeId)?.awaitingHuman) {
+    throw new DagValidationError('ALREADY_AWAITING_HUMAN', `${nodeId} already waits on a human`, { nodeId });
+  }
+  const last = listRequestHistory(ctx.history?.() ?? []).filter((r) => r.nodeId === nodeId && r.turn === 'human').at(-1);
+  if (!last || !isDismissed(last)) {
+    throw new DagValidationError('NOT_DISMISSED', `${nodeId} has no dismissed request to restore`, { nodeId });
+  }
+  return last;
 }
 
 export interface GraphOperation {
@@ -962,6 +977,28 @@ export const GRAPH_OPERATIONS = [
       const node = ctx.store.getNode(input.id as string);
       if (node?.awaitingHuman?.response?.draft) return { node: withoutDrafts(ctx.store.getGraph()).nodes[node.id], version: ctx.store.version };
       return { node: agentOf(ctx).resolveHuman(input.id as string, versionGuard(input)), version: ctx.store.version };
+    },
+  },
+  {
+    // The human's side: puts back a request the human dismissed. Never offered to agents.
+    name: 'verigraph_restore_human',
+    description: 'Restore the request on a node that the human dismissed without answering. Returns { node, version }.',
+    inputSchema: objectSchema({ id: str('Node id.', 1), expectedVersion: FIELDS.expectedVersion }, ['id']),
+    write: true,
+    mcp: false,
+    precheck: (ctx, input) => {
+      dismissedRequest(ctx, input.id as string);
+    },
+    run: (ctx, input) => {
+      const { ask, options, requestedAt, requestedBy } = dismissedRequest(ctx, input.id as string);
+      return {
+        node: agentOf(ctx).restoreHuman(
+          input.id as string,
+          { ask, ...(options ? { options } : {}), requestedAt, ...(requestedBy ? { requestedBy } : {}) },
+          versionGuard(input),
+        ),
+        version: ctx.store.version,
+      };
     },
   },
   {

@@ -1047,6 +1047,9 @@ export interface Messages {
     /** Mark on a node whose answer the user has not sent yet. */
     draftBadge: string;
     discard: string;
+    /** Closes the question without an answer; the agent is not told. */
+    dismiss: string;
+    dismissHint: string;
   };
   requestHistory: {
     /** Closed requests, on a node and in the overview. */
@@ -1054,6 +1057,11 @@ export interface Messages {
     turn: Record<RequestTurn, string>;
     replaced: string;
     unanswered: string;
+    /** A question the user closed without telling the agent. */
+    dismissed: string;
+    dismissedHint: string;
+    restore: string;
+    restoreHint: string;
     ended: (time: string) => string;
   };
 }
@@ -2061,12 +2069,18 @@ const en: Messages = {
     draftHint: 'Send it to the agent from Drafts in the header.',
     draftBadge: 'Answer draft',
     discard: 'Discard answer',
+    dismiss: 'Close silently',
+    dismissHint: 'Close without telling the agent',
   },
   requestHistory: {
     title: 'Past requests',
     turn: { human: 'Asked of you', agent: 'Asked of the agent' },
     replaced: 'Replaced',
     unanswered: 'No answer',
+    dismissed: 'Closed silently',
+    dismissedHint: 'You closed this without telling the agent',
+    restore: 'Restore',
+    restoreHint: 'Reopen this question as originally asked',
     ended: (time) => `Closed ${time}`,
   },
 };
@@ -3057,12 +3071,18 @@ const ja: Messages = {
     draftHint: 'ヘッダーの「下書き」からエージェントへまとめて送信できます。',
     draftBadge: '回答下書き',
     discard: '回答を破棄',
+    dismiss: '通知せず閉じる',
+    dismissHint: 'エージェントに知らせずに閉じる',
   },
   requestHistory: {
     title: '過去の依頼',
     turn: { human: 'あなたへの依頼', agent: 'エージェントへの依頼' },
     replaced: '置き換え',
     unanswered: '回答なし',
+    dismissed: '通知せず終了',
+    dismissedHint: 'エージェントに知らせずに閉じた問いです',
+    restore: '元に戻す',
+    restoreHint: 'この問いを元の状態で開き直す',
     ended: (time) => `${time} に完了`,
   },
 };

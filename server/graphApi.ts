@@ -95,6 +95,14 @@ const ROUTES: Route[] = [
   },
   {
     method: 'POST',
+    pattern: /^\/nodes\/([^/]+)\/restore-human$/,
+    operation: 'verigraph_restore_human',
+    status: 200,
+    input: ([id], body) => ({ ...body, id }),
+    inPath: 'NODE_NOT_FOUND',
+  },
+  {
+    method: 'POST',
     pattern: /^\/nodes\/([^/]+)\/request-agent$/,
     operation: 'verigraph_request_agent',
     status: 200,

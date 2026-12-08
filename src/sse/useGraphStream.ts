@@ -69,6 +69,7 @@ export interface GraphStreamResult {
   clearNodeStale: (nodeId: string) => Promise<boolean>;
   /** Records that the human did what the node was waiting for: clears its `awaitingHuman` flag. */
   resolveHuman: (nodeId: string) => Promise<boolean>;
+  restoreHuman: (nodeId: string) => Promise<boolean>;
   /** Writes received but not shown yet; always 0 unless slow mode is on. */
   backlog: number;
   /** Shows every held-back write at once. */
@@ -417,6 +418,11 @@ export function useGraphStream(
     [writeGraph],
   );
 
+  const restoreHuman = useCallback(
+    (nodeId: string) => writeGraph((pid, iid) => postJson(workspacePaths.graphNodeRestoreHuman(pid, iid, nodeId))),
+    [writeGraph],
+  );
+
   const respondHuman = useCallback(
     (nodeId: string, answer: HumanAnswer) =>
       writeGraph((pid, iid) => postJson(workspacePaths.graphNodeRespondHuman(pid, iid, nodeId), { ...answer, draft: true })),
@@ -491,6 +497,7 @@ export function useGraphStream(
     updateNodeTitle,
     clearNodeStale,
     resolveHuman,
+    restoreHuman,
     backlog,
     flushBacklog,
     respondHuman,

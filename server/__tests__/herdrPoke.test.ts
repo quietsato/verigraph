@@ -63,6 +63,12 @@ describe('agentTurns', () => {
     expect(panes()).toEqual(['pane-b']);
   });
 
+  it('gives no agent a turn when the human dismisses the only question', async () => {
+    const { runtime, panes } = await setup();
+    runtime.agent.withActor(HUMAN_ACTOR).resolveHuman('S1');
+    expect(panes()).toEqual([]);
+  });
+
   it('sends a human request to the assignee, not to whoever was seen last', async () => {
     const { registry, runtime, panes } = await setup();
     runtime.agent.withActor(HUMAN_ACTOR).respondHuman('S1', { outcome: 'respond', text: 'yes' });

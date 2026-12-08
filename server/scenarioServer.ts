@@ -486,6 +486,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     assertWaitable: (nodeId, target) =>
       registry.assertWaitable({ projectId: runtime.meta.projectId, investigationId: runtime.meta.id, nodeId }, target),
     mentionedBy: () => registry.crossMentions(runtime.meta.projectId, runtime.meta.id).mentionedBy,
+    history: () => registry.readHistory(runtime.meta.projectId, runtime.meta.id),
   });
 
   const defaultGraphApi = createGraphApi((req) => contextFor(registry.getDefaultInvestigation(), readActor(req)), log);

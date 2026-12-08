@@ -17,6 +17,8 @@ import {
   RectangleVertical,
   PanelBottom,
   PanelBottomClose,
+  BellOff,
+  RotateCcw,
   PanelRight,
   PanelRightClose,
   PanelTop,
@@ -52,7 +54,7 @@ import {
 } from '../domain/types.ts';
 import { recommendsFirstOption } from '../domain/askKind.ts';
 import type { GraphEvent } from '../domain/events.ts';
-import type { RequestRecord } from '../domain/requestHistory.ts';
+import { isDismissed, type RequestRecord } from '../domain/requestHistory.ts';
 import { resumeCommand, type ActorMeta } from '../domain/workspace.ts';
 import { actorLabel, computeEvidenceCounts, evidenceCountsOf, type EvidenceCounts, type GraphStats } from '../graph/filter.ts';
 import {
@@ -154,6 +156,8 @@ interface InspectorPanelProps {
   /** Clears a node's `awaitingHuman` flag; omit to hide the button. */
   onResolveHuman?: (nodeId: string) => Promise<boolean>;
   onDiscardResponse?: (nodeId: string) => Promise<boolean>;
+  /** Puts back a question the user dismissed; omit to hide the button. */
+  onRestoreHuman?: (nodeId: string) => Promise<boolean>;
   /** Sends the user's answer to a node's request; omit to make the banner read-only. */
   onRespondHuman?: (nodeId: string, answer: HumanAnswer) => Promise<boolean>;
   /** Adds an objective written by the user and asks an agent to act on it; omit to hide the add button. */
@@ -232,6 +236,7 @@ export function InspectorPanel({
   onRenameNode,
   onResolveHuman,
   onDiscardResponse,
+  onRestoreHuman,
   onRespondHuman,
   onAddObjective,
   onUpdateObjective,
@@ -498,7 +503,12 @@ export function InspectorPanel({
             {...(onWithdrawMemo ? { onWithdraw: onWithdrawMemo } : {})}
           />
           <MemoArchive memos={archivedMemos} formatTime={formatTime} />
-          <PastRequestList records={pastRequests(requests)} visibleIds={visibleIds} />
+          <PastRequestList
+            records={pastRequests(requests)}
+            visibleIds={visibleIds}
+            {...(onRestoreHuman ? { onRestore: onRestoreHuman } : {})}
+            isOpen={(id) => graph.nodes[id]?.awaitingHuman !== undefined}
+          />
         </div>
       ) : activeTab === 'events' && stream ? (
         <div className="panel-body panel-body-events" role="tabpanel" id={panelId('events')} aria-labelledby={tabId('events')}>
@@ -533,6 +543,7 @@ export function InspectorPanel({
                 visibleIds={visibleIds}
                 selectedId={selectedId}
                 {...(onRespondHuman ? { onRespond: onRespondHuman } : {})}
+                {...(onResolveHuman ? { onDismiss: onResolveHuman } : {})}
               />
               <AwaitingHumanList nodes={listAnsweredNodes(graph)} memos={pendingMemos} visibleIds={visibleIds} selectedId={selectedId} answered />
               <NeedsReview nodes={listStaleNodes(graph)} visibleIds={visibleIds} selectedId={selectedId} />
@@ -566,6 +577,7 @@ export function InspectorPanel({
                   {...(onRenameNode ? { onRename: onRenameNode } : {})}
                   {...(onResolveHuman ? { onResolveHuman } : {})}
                   {...(onDiscardResponse ? { onDiscardResponse } : {})}
+                  {...(onRestoreHuman ? { onRestoreHuman } : {})}
                   {...(onRespondHuman ? { onRespondHuman } : {})}
                   {...(onUpdateObjective
                     ? { onUpdateObjective: (id: string, draft: ObjectiveDraft) => onUpdateObjective(id, draft, t.agentRequest.objectiveChangedAsk) }
@@ -998,6 +1010,7 @@ function AwaitingHumanList({
   selectedId,
   answered = false,
   onRespond,
+  onDismiss,
 }: {
   nodes: readonly GraphNode[];
   memos?: readonly Memo[];
@@ -1006,6 +1019,7 @@ function AwaitingHumanList({
   answered?: boolean;
   /** Puts the answer form in each row, so the user can answer without opening the node. */
   onRespond?: (nodeId: string, answer: HumanAnswer) => Promise<boolean>;
+  onDismiss?: (nodeId: string) => Promise<boolean>;
 }) {
   const { t } = useI18n();
   const { jumpTo } = useNodeRefs();
@@ -1062,6 +1076,7 @@ function AwaitingHumanList({
                   ask={node.awaitingHuman!.ask}
                   options={node.awaitingHuman!.options}
                   onRespond={(answer) => onRespond(node.id, answer)}
+                  {...(onDismiss ? { onDismiss: () => onDismiss(node.id) } : {})}
                   labelledBy={`awaiting-title-${node.id}`}
                   compact
                 />
@@ -1075,9 +1090,27 @@ function AwaitingHumanList({
 }
 
 /** The investigation's closed requests in the overview, so answers stay visible after the agent clears them. */
-function PastRequestList({ records, visibleIds }: { records: readonly RequestRecord[]; visibleIds: ReadonlySet<string> }) {
+/** Each node's newest question to the human, from records listed newest first: only that one can be restored. */
+function latestHumanRequests(records: readonly RequestRecord[]): ReadonlySet<RequestRecord> {
+  const seen = new Set<string>();
+  return new Set(records.filter((r) => r.turn === 'human' && !seen.has(r.nodeId) && seen.add(r.nodeId)));
+}
+
+function PastRequestList({
+  records,
+  visibleIds,
+  onRestore,
+  isOpen,
+}: {
+  records: readonly RequestRecord[];
+  visibleIds: ReadonlySet<string>;
+  onRestore?: (nodeId: string) => Promise<boolean>;
+  /** Whether the node asks something again, so its dismissed question cannot come back. */
+  isOpen: (nodeId: string) => boolean;
+}) {
   const { t } = useI18n();
   if (records.length === 0) return null;
+  const latest = latestHumanRequests(records);
   return (
     <section className="needs-review past-requests" aria-label={t.requestHistory.title}>
       <h3 className="panel-eyebrow">
@@ -1087,17 +1120,36 @@ function PastRequestList({ records, visibleIds }: { records: readonly RequestRec
       </h3>
       <ol className="past-request-list">
         {records.map((record) => (
-          <PastRequestRow key={`${record.nodeId} ${record.turn} ${record.requestedAt}`} record={record} hidden={!visibleIds.has(record.nodeId)} showNode />
+          <PastRequestRow
+            key={`${record.nodeId} ${record.turn} ${record.requestedAt}`}
+            record={record}
+            hidden={!visibleIds.has(record.nodeId)}
+            showNode
+            {...(onRestore && latest.has(record) && !isOpen(record.nodeId) ? { onRestore: () => onRestore(record.nodeId) } : {})}
+          />
         ))}
       </ol>
     </section>
   );
 }
 
-function PastRequestRow({ record, showNode = false, hidden = false }: { record: RequestRecord; showNode?: boolean; hidden?: boolean }) {
+function PastRequestRow({
+  record,
+  showNode = false,
+  hidden = false,
+  onRestore,
+}: {
+  record: RequestRecord;
+  showNode?: boolean;
+  hidden?: boolean;
+  /** Offered on a dismissed question; the server refuses it when the node has a newer one. */
+  onRestore?: () => Promise<boolean>;
+}) {
   const { t } = useI18n();
   const actorName = useActorName();
+  const [busy, setBusy] = useState(false);
   const { response } = record;
+  const dismissed = isDismissed(record);
   return (
     <li className={`past-request turn-${record.turn}${hidden ? ' is-hidden' : ''}`}>
       <div className="past-request-head">
@@ -1109,14 +1161,37 @@ function PastRequestRow({ record, showNode = false, hidden = false }: { record: 
       </div>
       <MarkdownSummary text={record.ask} variant="compact" className="past-request-ask" />
       {record.turn === 'human' && (
-        <div className={`past-request-answer${response ? ` outcome-${response.outcome}` : ' is-unanswered'}`}>
-          {response ? answerGist(response, t) : t.requestHistory.unanswered}
-        </div>
+        dismissed ? (
+          <div className="past-request-answer is-dismissed" title={t.requestHistory.dismissedHint}>
+            <BellOff className="icon-xs" aria-hidden />
+            {t.requestHistory.dismissed}
+            <span className="visually-hidden">{t.requestHistory.dismissedHint}</span>
+          </div>
+        ) : (
+          <div className={`past-request-answer${response ? ` outcome-${response.outcome}` : ' is-unanswered'}`}>
+            {response ? answerGist(response, t) : t.requestHistory.unanswered}
+          </div>
+        )
       )}
       <div className="past-request-foot">
         {record.requestedBy && <span className="awaiting-by">{t.awaitingHuman.requestedBy(actorName(record.requestedBy))}</span>}
         <span className="dag-node-spacer" />
         <span className="awaiting-by">{t.requestHistory.ended(formatTime(record.endedAt!))}</span>
+        {dismissed && onRestore && (
+          <button
+            type="button"
+            className="awaiting-secondary is-quiet"
+            title={t.requestHistory.restoreHint}
+            disabled={busy}
+            onClick={() => {
+              setBusy(true);
+              void onRestore().finally(() => setBusy(false));
+            }}
+          >
+            <RotateCcw className="icon-xs" aria-hidden />
+            {t.requestHistory.restore}
+          </button>
+        )}
       </div>
     </li>
   );
@@ -1273,6 +1348,7 @@ interface NodeDetailsProps {
   onRename?: (nodeId: string, title: string) => Promise<boolean>;
   onResolveHuman?: (nodeId: string) => Promise<boolean>;
   onDiscardResponse?: (nodeId: string) => Promise<boolean>;
+  onRestoreHuman?: (nodeId: string) => Promise<boolean>;
   onRespondHuman?: (nodeId: string, answer: HumanAnswer) => Promise<boolean>;
   onUpdateObjective?: (nodeId: string, draft: ObjectiveDraft) => Promise<boolean>;
   onRequestAgent?: (nodeId: string, ask: string) => Promise<boolean>;
@@ -1294,6 +1370,7 @@ function NodeDetails({
   onRename,
   onResolveHuman,
   onDiscardResponse,
+  onRestoreHuman,
   onRespondHuman,
   onUpdateObjective,
   onRequestAgent,
@@ -1496,7 +1573,11 @@ function NodeDetails({
           <Section icon={<History className="icon-xs" />} title={`${t.requestHistory.title} (${past.length})`} className="inspector-past-requests">
             <ol className="past-request-list">
               {past.map((record) => (
-                <PastRequestRow key={`${record.turn} ${record.requestedAt}`} record={record} />
+                <PastRequestRow
+                  key={`${record.turn} ${record.requestedAt}`}
+                  record={record}
+                  {...(onRestoreHuman && !node.awaitingHuman && latestHumanRequests(past).has(record) ? { onRestore: () => onRestoreHuman(node.id) } : {})}
+                />
               ))}
             </ol>
           </Section>
@@ -1812,7 +1893,9 @@ function AwaitingHumanBanner({
           </div>
         </div>
       ) : (
-        onRespond && <AwaitingHumanForm ask={awaiting.ask} options={awaiting.options} onRespond={onRespond} />
+        onRespond && (
+          <AwaitingHumanForm ask={awaiting.ask} options={awaiting.options} onRespond={onRespond} {...(onResolve ? { onDismiss: onResolve } : {})} />
+        )
       )}
     </div>
   );
@@ -1826,12 +1909,15 @@ export function AwaitingHumanForm({
   ask,
   options,
   onRespond,
+  onDismiss,
   labelledBy,
   compact = false,
 }: {
   ask: string;
   options: readonly string[] | undefined;
   onRespond: (answer: HumanAnswer) => Promise<boolean>;
+  /** Closes the question without an answer, so the agent is never told; omit to hide the button. */
+  onDismiss?: () => Promise<boolean>;
   /** Names the form after its node when several forms share the overview. */
   labelledBy?: string;
   /** A shorter text box, for a form inside the overview. */
@@ -1910,6 +1996,18 @@ export function AwaitingHumanForm({
         }}
       />
       <div className="awaiting-banner-foot">
+        {onDismiss && (
+          <button
+            type="button"
+            className="awaiting-secondary is-quiet"
+            title={t.awaitingHuman.dismissHint}
+            disabled={busy}
+            onClick={() => run(onDismiss)}
+          >
+            <BellOff className="icon-xs" aria-hidden />
+            {t.awaitingHuman.dismiss}
+          </button>
+        )}
         <button
           type="button"
           className="awaiting-secondary"
