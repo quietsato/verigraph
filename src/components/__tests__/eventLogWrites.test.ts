@@ -83,6 +83,20 @@ describe('removed edges', () => {
     const removed = ev(3, 2, 'edge_removed', { edgeId: 'x1' });
     const known = render(newestFirst({ ...edge(1, 1), payload: { edge: { id: 'x1', source: 'H3', target: 'H5', relation: 'derives', createdAt: at(1) } } } as GraphEvent, removed));
     expect(known).toContain('H3 —derives→ H5');
+    expect(known).toContain('is-removed');
     expect(render([removed])).toContain('x1');
+  });
+});
+
+describe('type icons', () => {
+  it('name the event type for tooltips and screen readers, and mark folded outdated lines with their own icon', () => {
+    const html = render(newestFirst(status(1, 1), mark(2, 1, 'H2', true)));
+    expect(html).toContain('aria-label="Status changed"');
+    expect(html).toContain('title="Status changed · status_changed"');
+    expect(html).toContain('event-pill tone-amber');
+    expect(html).not.toContain('>status_changed<');
+    const cleared = render(newestFirst(status(1, 1), mark(2, 1, 'H2', false)));
+    expect(cleared).toContain('event-pill tone-muted');
+    expect(cleared).not.toContain('tone-amber');
   });
 });

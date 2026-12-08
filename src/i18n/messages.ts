@@ -1,6 +1,7 @@
 import type { InvestigationPhase } from '../agent/scenarioRunner.ts';
 import type { EdgeRelation, HumanResponseOutcome, HypothesisStatus, NextActionStatus, NodeKind, Severity, StaleReason } from '../domain/types.ts';
 import type { RequestTurn } from '../domain/requestHistory.ts';
+import type { GraphEventType } from '../domain/events.ts';
 import type { PresetReviewKind } from '../domain/presets.ts';
 import type { AgentDecisionKind, AuditFindingKind } from '../domain/audit.ts';
 import type { CleanUpOutcome, HerdrAgentStatus, InvestigationDisplayStatus } from '../domain/workspace.ts';
@@ -759,6 +760,8 @@ export interface Messages {
     select: (id: string) => string;
     actorTitle: (label: string) => string;
   };
+  /** Event type names for the icon's tooltip and accessible name. */
+  eventType: Record<GraphEventType, string>;
   events: {
     snapshot: (nodes: number, edges: number, version: number) => string;
     updated: string;
@@ -1810,6 +1813,17 @@ const en: Messages = {
     select: (id) => `Select ${id}`,
     actorTitle: (label) => `Written by ${label}`,
   },
+  eventType: {
+    snapshot: 'Snapshot',
+    node_added: 'Node added',
+    node_updated: 'Node updated',
+    status_changed: 'Status changed',
+    edge_added: 'Link added',
+    edge_removed: 'Link removed',
+    memo_added: 'Memo added',
+    memo_resolved: 'Memo resolved',
+    drafts_sent: 'Drafts sent',
+  },
   events: {
     snapshot: (nodes, edges, version) => `${nodes} nodes · ${edges} edges · v${version}`,
     updated: 'updated',
@@ -2818,6 +2832,17 @@ const ja: Messages = {
     empty: 'イベントはまだ受信していません。「再生」または「1ステップ」で調査を開始してください。',
     select: (id) => `${id} を選択`,
     actorTitle: (label) => `書き込み元: ${label}`,
+  },
+  eventType: {
+    snapshot: 'スナップショット',
+    node_added: 'ノード追加',
+    node_updated: 'ノード更新',
+    status_changed: '状態変更',
+    edge_added: 'リンク追加',
+    edge_removed: 'リンク削除',
+    memo_added: 'メモ追加',
+    memo_resolved: 'メモ解決',
+    drafts_sent: '下書き送信',
   },
   events: {
     snapshot: (nodes, edges, version) => `${nodes} ノード · ${edges} エッジ · v${version}`,

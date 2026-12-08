@@ -1,4 +1,23 @@
-import { CircleCheck, CircleX, Lightbulb, ListTodo, ShieldAlert, Siren, Target, Terminal, type LucideIcon } from 'lucide-react';
+import {
+  Archive,
+  Camera,
+  CircleArrowRight,
+  CircleCheck,
+  CirclePlus,
+  CircleX,
+  Lightbulb,
+  Link2,
+  Link2Off,
+  ListTodo,
+  Pencil,
+  Send,
+  ShieldAlert,
+  Siren,
+  StickyNote,
+  Target,
+  Terminal,
+  type LucideIcon,
+} from 'lucide-react';
 import type { InvestigationPhase } from '../agent/scenarioRunner.ts';
 import type { GraphEventType } from '../domain/events.ts';
 import {
@@ -295,16 +314,17 @@ export function formatCanvasEdgeLabel(
 }
 
 /** Event type names are SSE protocol identifiers, so they are never translated. */
-export const EVENT_TYPE_META: Record<GraphEventType, { label: string; color: string }> = {
-  snapshot: { label: 'snapshot', color: SIGNAL.slateLight },
-  node_added: { label: 'node_added', color: '#cbd5e1' },
-  node_updated: { label: 'node_updated', color: SIGNAL.slateLight },
-  status_changed: { label: 'status_changed', color: SIGNAL.sky },
-  edge_added: { label: 'edge_added', color: SIGNAL.slateLight },
-  edge_removed: { label: 'edge_removed', color: SIGNAL.rose },
-  memo_added: { label: 'memo_added', color: SIGNAL.slateLight },
-  memo_resolved: { label: 'memo_resolved', color: SIGNAL.violet },
-  drafts_sent: { label: 'drafts_sent', color: SIGNAL.sky },
+/** Icon and tone per event type; the type's name goes in the tooltip. Tones map to theme-aware colours in event-log.css. */
+export const EVENT_TYPE_META: Record<GraphEventType, { icon: LucideIcon; tone: 'muted' | 'sky' | 'emerald' | 'rose' }> = {
+  snapshot: { icon: Camera, tone: 'muted' },
+  node_added: { icon: CirclePlus, tone: 'emerald' },
+  node_updated: { icon: Pencil, tone: 'muted' },
+  status_changed: { icon: CircleArrowRight, tone: 'sky' },
+  edge_added: { icon: Link2, tone: 'muted' },
+  edge_removed: { icon: Link2Off, tone: 'rose' },
+  memo_added: { icon: StickyNote, tone: 'muted' },
+  memo_resolved: { icon: Archive, tone: 'muted' },
+  drafts_sent: { icon: Send, tone: 'muted' },
 };
 
 const PHASE_LETTER: Record<InvestigationPhase, string> = {
