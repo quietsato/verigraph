@@ -5,7 +5,8 @@ import { ReactFlowProvider } from '@xyflow/react';
 import { FolderTree, GitFork, LayoutList, Network, PanelLeftClose, PictureInPicture2, PanelLeftOpen, PanelRightClose, PanelRightOpen, Settings } from 'lucide-react';
 import { SCENARIO_INCIDENT } from './agent/scenarioRunner.ts';
 import type { GraphEvent } from './domain/events.ts';
-import { isAwaitingHuman, type WaitTarget } from './domain/types.ts';
+import type { HumanAnswer } from './domain/graphStore.ts';
+import { isAwaitingHuman, stillAsking, type WaitTarget } from './domain/types.ts';
 import type { LayoutDirection } from './graph/direction.ts';
 import {
   applyFilter,
@@ -50,7 +51,7 @@ import { WorkspaceBreadcrumb } from './components/WorkspaceBreadcrumb.tsx';
 import { StopStateIcon } from './components/HerdrAgentBadge.tsx';
 import { WorkspaceSidebar, WORKSPACE_SIDEBAR_ID, focusCurrentInvestigation } from './components/WorkspaceSidebar.tsx';
 import { AwaitingCount } from './components/WaitPill.tsx';
-import { PokeButton } from './components/InvestigationRow.tsx';
+import { PokeButton, isPokeable, sendToAgents } from './components/InvestigationRow.tsx';
 import { localizeEdge, localizeGraph, localizeNode, localizedSearchText } from './i18n/demoContent.ts';
 import { LanguageToggle, useI18n } from './i18n/I18nContext.tsx';
 import { useGraphStream, type StreamTarget } from './sse/useGraphStream.ts';
@@ -66,7 +67,7 @@ import { ThemeToggle } from './theme/ThemeContext.tsx';
 import { usePanelLayout } from './layout/usePanelLayout.ts';
 import { COMPACT_QUERY, useMediaQuery } from './layout/compact.ts';
 import { PipHud } from './pip/PipHud.tsx';
-import { ToastHost } from './components/CopyIdsMenu.tsx';
+import { ToastHost, showToast } from './components/CopyIdsMenu.tsx';
 import { usePipWindow } from './pip/usePipWindow.ts';
 import { usePopoutWindow } from './pip/usePopoutWindow.ts';
 import { useCrossMentions } from './components/useCrossMentions.ts';
@@ -160,6 +161,18 @@ function Workbench() {
   const history = useHistoryEvents(streamTarget, stream.lastSeq);
   const requests = useMemo(() => (history ? listRequestHistory(history) : null), [history]);
   const since = useChangesSince(targetKey, history, graph);
+
+  // A sent answer to the last open ask hands the turn back, so the agent is told at once.
+  const answerHuman = useCallback(
+    async (nodeId: string, answer: HumanAnswer, draft: boolean) => {
+      const ok = await respondHuman(nodeId, answer, draft);
+      if (ok && !draft && investigation && isPokeable(investigation) && !stillAsking(graph, nodeId)) {
+        if ((await sendToAgents(investigation, t, { question: undefined })) === 'password') showToast(t.awaitingHuman.sentNotTold, 'unsent');
+      }
+      return ok;
+    },
+    [respondHuman, investigation, graph, t],
+  );
 
   // The tab title carries how many nodes wait on the user, so a background tab still shows it.
   const awaitingHumanCount = useMemo(
@@ -688,7 +701,7 @@ function Workbench() {
                 <CanvasAsks
                   archived={!!investigation && isArchived(workspaces.project ?? {}, investigation)}
                   nodes={listAwaitingHumanNodes(displayGraph)}
-                  onRespond={respondHuman}
+                  onRespond={answerHuman}
                   onDismiss={resolveHuman}
                 />
               </StewardAssistContext.Provider>
@@ -728,7 +741,7 @@ function Workbench() {
               onResolveHuman={resolveHuman}
               onDiscardResponse={discardResponse}
               onRestoreHuman={restoreHuman}
-              onRespondHuman={respondHuman}
+              onRespondHuman={answerHuman}
               onAddObjective={addObjective}
               onUpdateObjective={updateObjective}
               onRequestAgent={requestAgent}

@@ -13,6 +13,11 @@ export function isSubmitChord(e: Pick<ReactKeyboardEvent, 'key' | 'metaKey' | 'c
   return e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !isImeKey(e);
 }
 
+/** True for the submit chord with Shift, which keeps an answer as a draft instead of sending it. */
+export function isDraftChord(e: Pick<ReactKeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'shiftKey' | 'nativeEvent' | 'keyCode'>): boolean {
+  return isSubmitChord(e) && e.shiftKey;
+}
+
 /**
  * Closes a popover on Escape or on a pointer press outside `ref`, while `enabled`. `ignore` is a
  * selector for what also counts as inside, e.g. the toggle that closes it on its own. Listens on the

@@ -75,7 +75,7 @@ export interface GraphStreamResult {
   /** Shows every held-back write at once. */
   flushBacklog: () => void;
   /** Sends the user's answer to a node's request. */
-  respondHuman: (nodeId: string, answer: HumanAnswer) => Promise<boolean>;
+  respondHuman: (nodeId: string, answer: HumanAnswer, draft: boolean) => Promise<boolean>;
   discardResponse: (nodeId: string) => Promise<boolean>;
   /** Adds an objective the user wrote and asks an agent to act on it with `ask`. */
   addObjective: (draft: ObjectiveDraft, ask: string) => Promise<boolean>;
@@ -424,8 +424,8 @@ export function useGraphStream(
   );
 
   const respondHuman = useCallback(
-    (nodeId: string, answer: HumanAnswer) =>
-      writeGraph((pid, iid) => postJson(workspacePaths.graphNodeRespondHuman(pid, iid, nodeId), { ...answer, draft: true })),
+    (nodeId: string, answer: HumanAnswer, draft: boolean) =>
+      writeGraph((pid, iid) => postJson(workspacePaths.graphNodeRespondHuman(pid, iid, nodeId), { ...answer, draft })),
     [writeGraph],
   );
 

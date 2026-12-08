@@ -1052,6 +1052,15 @@ export interface Messages {
     /** Closes the question without an answer; the agent is not told. */
     dismiss: string;
     dismissHint: string;
+    /** Keeps the answer as a draft instead of sending it. */
+    saveDraft: string;
+    saveDraftHint: string;
+    /** The form's keyboard hint: send, or keep as a draft. */
+    submitHint: string;
+    editDraft: string;
+    sendDraft: string;
+    /** Toast when the answer went out but this page may not tell the agent. */
+    sentNotTold: string;
   };
   requestHistory: {
     /** Closed requests, on a node and in the overview. */
@@ -2065,11 +2074,17 @@ const en: Messages = {
     answeredHint: 'The agent picks this up from the graph and clears it once handled.',
     clear: 'Clear request',
     draftTitle: 'Unsent answer',
-    draftHint: 'Send it to the agent from Drafts in the header.',
+    draftHint: 'Send it here, or with the rest from Drafts in the header.',
     draftBadge: 'Answer draft',
     discard: 'Discard answer',
     dismiss: 'Close silently',
     dismissHint: 'Close without telling the agent',
+    saveDraft: 'Save draft',
+    saveDraftHint: 'Keep as a draft without telling the agent',
+    submitHint: '⌘↵ answer · ⇧⌘↵ draft',
+    editDraft: 'Edit',
+    sendDraft: 'Send',
+    sentNotTold: 'Answer sent. Log in on this page to notify the agent.',
   },
   requestHistory: {
     title: 'Past requests',
@@ -3064,11 +3079,17 @@ const ja: Messages = {
     answeredHint: 'エージェントがグラフから読み取り、処理が済むと消えます。',
     clear: '依頼を解除',
     draftTitle: '未送信の回答',
-    draftHint: 'ヘッダーの「下書き」からエージェントへまとめて送信できます。',
+    draftHint: 'ここで送信するか、ヘッダーの「下書き」からまとめて送信できます。',
     draftBadge: '回答下書き',
     discard: '回答を破棄',
     dismiss: '通知せず閉じる',
     dismissHint: 'エージェントに知らせずに閉じる',
+    saveDraft: '下書き保存',
+    saveDraftHint: 'エージェントに知らせず下書きとして残す',
+    submitHint: '⌘↵ 回答 · ⇧⌘↵ 下書き',
+    editDraft: '編集',
+    sendDraft: '送信',
+    sentNotTold: '回答を送信しました。エージェントに知らせるには、このページでログインしてください。',
   },
   requestHistory: {
     title: '過去の依頼',
