@@ -634,6 +634,14 @@ export interface InspectTrigger {
   target?: string;
 }
 
+/** What the inspector says should happen to a feature. `extend`: it had no chances yet, look again later. */
+export const INSPECT_VERDICTS = ['keep', 'fix', 'remove', 'extend'] as const;
+export type InspectVerdict = (typeof INSPECT_VERDICTS)[number];
+
+/** How one chance to use a feature went: used and kept, used and undone, used and done over, or not used. */
+export const SCENE_LABELS = ['kept', 'reverted', 'redone', 'unused'] as const;
+export type SceneLabel = (typeof SCENE_LABELS)[number];
+
 export interface KpiDay {
   /** `YYYY-MM-DD` in UTC. */
   day: string;

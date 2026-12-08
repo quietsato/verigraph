@@ -6,7 +6,7 @@ import { errorMessage } from './errorMessage.ts';
 import { type ClaudeUsage, createRunClaude, type RunClaude } from './presetExtractor.ts';
 import type { WorkspaceRegistry } from './workspaceRegistry.ts';
 import { askKind } from '../src/domain/askKind.ts';
-import type { InspectTrigger, UiVariant } from '../src/sse/protocol.ts';
+import type { InspectMetric, InspectTrigger, InspectVerdict, SceneLabel, UiVariant } from '../src/sse/protocol.ts';
 
 /**
  * Drafts the answer the user would give to each question an agent asks, and
@@ -69,7 +69,7 @@ export interface UsageLine extends ClaudeUsage {
   type: 'usage';
   projectId: string;
   at: string;
-  by: 'draft' | 'judge';
+  by: 'draft' | 'judge' | 'inspect';
 }
 
 /** One "mark as seen": how many changed nodes the reader had, and how many of them they opened first. */
@@ -100,7 +100,28 @@ export interface InspectLine {
   triggers: InspectTrigger[];
 }
 
-export type Line = DraftLine | MatchLine | UsageLine | SinceLine | UiLine | InspectLine;
+/**
+ * What the inspector made of one trigger. Like the drafts, it stays in this
+ * file, out of every graph: the user judges the feature before seeing it.
+ */
+export interface InspectionLine {
+  type: 'inspection';
+  projectId: string;
+  at: string;
+  /** The trigger's key. */
+  key: string;
+  metric: InspectMetric;
+  /** Absent when the run failed; `error` says why. */
+  verdict?: InspectVerdict;
+  reason?: string;
+  /** The label the inspector gave each scene it read. */
+  scenes?: { id: string; label: SceneLabel }[];
+  /** The investigation opened to ask the user, unless the verdict was to keep the feature. */
+  investigationId?: string;
+  error?: string;
+}
+
+export type Line = DraftLine | MatchLine | UsageLine | SinceLine | UiLine | InspectLine | InspectionLine;
 
 export interface DraftStore {
   read: () => Line[];
@@ -192,7 +213,7 @@ export function summarizeDrafts(lines: readonly Line[]) {
   const out: Record<string, Tally> = {};
   const asks = new Map<string, string>();
   for (const line of lines) {
-    if (line.type === 'since' || line.type === 'ui' || line.type === 'inspect') continue;
+    if (line.type === 'since' || line.type === 'ui' || line.type === 'inspect' || line.type === 'inspection') continue;
     const p = (out[line.projectId] ??= { drafted: 0, compared: 0, matched: 0, byOption: [0, 0], byJudge: [0, 0], byKind: {}, tokens: 0, costUsd: 0 });
     if (line.type === 'draft') {
       p.drafted += 1;
