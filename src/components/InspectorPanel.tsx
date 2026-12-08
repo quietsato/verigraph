@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
 import {
   ArrowDownUp,
   Check,
@@ -107,9 +107,18 @@ import { FieldDiff } from './FieldDiff.tsx';
 import { ObjectiveDetails, Objectives } from './ObjectiveEditor.tsx';
 import { isDraftChord, isSubmitChord } from './keys.ts';
 import { AgentRequestBanner, AgentRequestComposer, AwaitingAgentPill, AwaitingNodePill, useActorName } from './AgentRequest.tsx';
-import { ReferenceCard, ReferenceList } from './ReferenceList.tsx';
+import { LinkSortMenu, ReferenceCard, ReferenceList } from './ReferenceList.tsx';
 import { AgentScreenPanel } from './AgentScreenPanel.tsx';
-import { collectCitedLinks } from './references.ts';
+import {
+  collectCitedLinks,
+  LINK_SORTS,
+  linkFirstSeen,
+  REFERENCE_SORTS,
+  sortCitedLinks,
+  sortReferences,
+  type LinkSort,
+  type ReferenceSort,
+} from './references.ts';
 import { ArchivedMemos, listAllArchivedMemos, listArchivedMemos, listMemos, MemoArchive, MemoInbox } from './MemoInbox.tsx';
 import { activePresetCount, isDraftDirty, PresetsPanel, type PresetDraft, type PresetsTabProps } from './PresetsPanel.tsx';
 import { DetailsSplitHandle, OverviewSplitHandle, PanelResizeHandle } from './PanelResizeHandle.tsx';
@@ -122,8 +131,12 @@ import {
   OVERVIEW_SPLIT_MIN_WIDTH,
   PANEL_DOCKS,
   clampFloatRect,
+  loadLinkSort,
+  loadReferenceSort,
   loadRelatedNodeSort,
   resizeFloatRect,
+  saveLinkSort,
+  saveReferenceSort,
   saveRelatedNodeSort,
   type RelatedNodeSort,
   type DetailsLayout,
@@ -292,6 +305,8 @@ export function InspectorPanel({
   popout,
 }: InspectorPanelProps) {
   const { t } = useI18n();
+  // ponytail: re-scans the whole log whenever it grows; cache per event if long logs get slow.
+  const linkSeen = useMemo(() => linkFirstSeen(stream ? [...stream.events].reverse() : []), [stream?.events]);
   const { jumpTo } = useNodeRefs();
   const node = selectedId ? graph.nodes[selectedId] : undefined;
   const pendingMemos = listMemos(graph);
@@ -563,7 +578,7 @@ export function InspectorPanel({
               <KeyHypotheses graph={graph} visibleIds={visibleIds} selectedId={selectedId} />
               <Symptoms nodes={listSymptoms(graph)} visibleIds={visibleIds} selectedId={selectedId} />
               <RelatedInvestigations mentions={crossMentions} />
-              <CitedLinks graph={graph} visibleIds={visibleIds} />
+              <CitedLinks graph={graph} visibleIds={visibleIds} seen={linkSeen} />
               {!node && <EmptyState />}
             </div>
           )}
@@ -597,6 +612,7 @@ export function InspectorPanel({
                   {...(onResolveAgent ? { onResolveAgent } : {})}
                   pastRequests={pastRequests(requests, node.id)}
                   stream={stream}
+                  linkSeen={linkSeen}
                   mentionedBy={crossMentions?.mentionedBy.filter((m) => m.toNodeId === node.id).map((m) => m.from) ?? []}
                 />
               </div>
@@ -1370,6 +1386,8 @@ interface NodeDetailsProps {
   pastRequests: readonly RequestRecord[];
   /** The event log, for the node's change history; absent hides that section. */
   stream: EventStreamInfo | null;
+  /** When each node first cited each link, for ordering the references by when they were added. */
+  linkSeen: ReadonlyMap<string, number>;
 }
 
 function NodeDetails({
@@ -1393,6 +1411,7 @@ function NodeDetails({
   onResolveAgent,
   pastRequests: past,
   stream,
+  linkSeen,
   mentionedBy,
 }: NodeDetailsProps) {
   const { t } = useI18n();
@@ -1411,6 +1430,7 @@ function NodeDetails({
   const attachedEvidence = listAttachedEvidence(graph, node);
   // One order for every neighbour list in the panel; the switch sits in the related nodes section.
   const [relatedOrder, setRelatedOrder] = useState<RelatedNodeSort>(loadRelatedNodeSort);
+  const [referenceOrder, setReferenceOrder] = useState<ReferenceSort>(loadReferenceSort);
   const tabsId = useId();
   const tabbed = layout === 'tabs';
   const tabId = (which: DetailsTab) => `${tabsId}-tab-${which}`;
@@ -1571,8 +1591,22 @@ function NodeDetails({
           icon={<Link2 className="icon-xs" />}
           title={node.references?.length ? `${t.inspector.references} (${node.references.length})` : t.inspector.references}
           className="inspector-references"
+          {...((node.references?.length ?? 0) > 1
+            ? {
+                action: (
+                  <LinkSortMenu
+                    orders={REFERENCE_SORTS}
+                    order={referenceOrder}
+                    onChange={(next) => {
+                      setReferenceOrder(next);
+                      saveReferenceSort(next);
+                    }}
+                  />
+                ),
+              }
+            : {})}
         >
-          <ReferenceList references={node.references} />
+          <ReferenceList references={sortReferences(node, referenceOrder, graph.nodes, linkSeen)} />
         </Section>
 
         {/* 4. Neighbours not already listed in the header, grouped by relation */}
@@ -2459,20 +2493,31 @@ function formatTime(iso: string): string {
  * citing it, so sources can be reviewed without opening each node. Links
  * cited only by filtered-out nodes are left out.
  */
-function CitedLinks({ graph, visibleIds }: { graph: HypothesisGraph; visibleIds: ReadonlySet<string> }) {
+function CitedLinks({ graph, visibleIds, seen }: { graph: HypothesisGraph; visibleIds: ReadonlySet<string>; seen: ReadonlyMap<string, number> }) {
   const { t } = useI18n();
-  const links = collectCitedLinks(Object.values(graph.nodes).sort(byNumericId))
+  const [order, setOrder] = useState<LinkSort>(loadLinkSort);
+  const cited = collectCitedLinks(Object.values(graph.nodes).sort(byNumericId))
     .map((link) => ({ ...link, nodeIds: link.nodeIds.filter((id) => visibleIds.has(id)) }))
-    .filter((link) => link.nodeIds.length > 0)
-    .sort((a, b) => b.nodeIds.length - a.nodeIds.length);
+    .filter((link) => link.nodeIds.length > 0);
+  const links = sortCitedLinks(cited, order, graph.nodes, seen);
   if (links.length === 0) return null;
   return (
     <section className="cited-links" aria-label={t.inspector.citedLinks}>
-      <h3 className="panel-eyebrow">
-        <Link2 className="icon-xs" />
-        {t.inspector.citedLinks}
-        <span className="related-nodes-count">{links.length}</span>
-      </h3>
+      <div className="cited-links-head">
+        <h3 className="panel-eyebrow">
+          <Link2 className="icon-xs" />
+          {t.inspector.citedLinks}
+          <span className="related-nodes-count">{links.length}</span>
+        </h3>
+        <LinkSortMenu
+          orders={LINK_SORTS}
+          order={order}
+          onChange={(next) => {
+            setOrder(next);
+            saveLinkSort(next);
+          }}
+        />
+      </div>
       <ol className="ref-list">
         {links.map((link) => (
           <li key={link.url} className="cited-link">

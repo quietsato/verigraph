@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { FAVICON_SERVICE, collectCitedLinks, describeReferenceUrl, parseHttpUrl, resolveFaviconUrl } from '../references.ts';
+import {
+  FAVICON_SERVICE,
+  collectCitedLinks,
+  describeReferenceUrl,
+  linkFirstSeen,
+  parseHttpUrl,
+  resolveFaviconUrl,
+  sortCitedLinks,
+  sortReferences,
+} from '../references.ts';
+import type { GraphEvent } from '../../domain/events.ts';
 import type { GraphNode } from '../../domain/types.ts';
 
 describe('resolveFaviconUrl', () => {
@@ -67,5 +77,55 @@ describe('collectCitedLinks', () => {
       }),
     ]);
     expect(links).toEqual([{ url: 'https://a.test/x', title: 'https://a.test/x', nodeIds: ['E1'], fromReferences: false }]);
+  });
+});
+
+describe('sorting links and references', () => {
+  const A = 'https://a.test/x';
+  const B = 'https://b.test/y';
+  const C = 'https://c.test/z';
+  const ref = (url: string) => ({ title: url, url });
+  const node = (id: string, createdAt: string, updatedAt: string, extra: Partial<GraphNode> = {}) =>
+    ({ id, kind: 'evidence', title: id, createdAt, updatedAt, ...extra }) as GraphNode;
+  // E1 is old but got C added late; E2 is newer and cites A and B.
+  const e1 = node('E1', '2026-01-01T00:00:00Z', '2026-01-05T00:00:00Z', { references: [ref(A), ref(C)] });
+  const e2 = node('E2', '2026-01-02T00:00:00Z', '2026-01-02T00:00:00Z', { references: [ref(B), ref(A)] });
+  const nodes = { E1: e1, E2: e2 };
+  const event = (seq: number, type: GraphEvent['type'], timestamp: string, payload: unknown) =>
+    ({ id: `ev${seq}`, seq, type, timestamp, version: seq, payload }) as GraphEvent;
+  const events = [
+    event(1, 'node_added', '2026-01-01T00:00:00Z', { node: { ...e1, references: [ref(A)] } }),
+    event(2, 'node_added', '2026-01-02T00:00:00Z', { node: e2 }),
+    event(3, 'node_updated', '2026-01-05T00:00:00Z', { nodeId: 'E1', patch: {}, node: e1 }),
+  ];
+  const seen = linkFirstSeen(events);
+  const urls = (items: readonly { url: string }[]) => items.map((l) => l.url);
+
+  it('orders Links by citations, first citation time and citing node update', () => {
+    const links = collectCitedLinks([e1, e2]);
+    expect(urls(sortCitedLinks(links, 'cited', nodes, seen))).toEqual([A, C, B]);
+    expect(urls(sortCitedLinks(links, 'added', nodes, seen))).toEqual([C, B, A]);
+    expect(urls(sortCitedLinks(links, 'updated', nodes, seen))).toEqual([A, C, B]);
+  });
+
+  it('falls back to the citing node creation time without a log', () => {
+    const links = collectCitedLinks([e1, e2]);
+    expect(urls(sortCitedLinks(links, 'added', nodes, new Map()))).toEqual([B, A, C]);
+  });
+
+  it('orders a node\'s references as written or by the same keys', () => {
+    expect(urls(sortReferences(e1, 'written', nodes, seen))).toEqual([A, C]);
+    expect(urls(sortReferences(e1, 'added', nodes, seen))).toEqual([C, A]);
+    expect(urls(sortReferences(e2, 'cited', nodes, seen))).toEqual([A, B]);
+    expect(urls(sortReferences(e2, 'updated', nodes, seen))).toEqual([A, B]);
+  });
+
+  it('counts when a link entered references, not when the body first mentioned it', () => {
+    const body = node('E3', '2026-01-01T00:00:00Z', '2026-01-03T00:00:00Z', { detail: `see ${B}`, references: [ref(A), ref(B)] });
+    const log = [
+      event(1, 'node_added', '2026-01-01T00:00:00Z', { node: { ...body, references: [ref(A)] } }),
+      event(2, 'node_updated', '2026-01-03T00:00:00Z', { nodeId: 'E3', patch: {}, node: body }),
+    ];
+    expect(urls(sortReferences(body, 'added', { E3: body }, linkFirstSeen(log)))).toEqual([B, A]);
   });
 });
