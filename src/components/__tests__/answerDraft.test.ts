@@ -5,6 +5,7 @@ import { stillAsking, unansweredAsks, type AwaitingHumanInfo, type GraphNode, ty
 import { I18nProvider } from '../../i18n/I18nContext.tsx';
 import { NodeRefProvider } from '../NodeRefContext.tsx';
 import { AwaitingHumanBanner, AwaitingHumanForm } from '../InspectorPanel.tsx';
+import { MemoInbox } from '../MemoInbox.tsx';
 import { isDraftChord, isSubmitChord } from '../keys.ts';
 
 const at = '2026-12-01T00:00:00.000Z';
@@ -131,5 +132,26 @@ describe('answer banner', () => {
     const open = banner(ask);
     expect(open).toContain('Save draft');
     expect(open).not.toContain('>Edit</button>');
+  });
+});
+
+describe('memo form', () => {
+  const form = (graph: HypothesisGraph) =>
+    inEnglish(createElement(MemoInbox, { memos: [], onAdd: async () => true, formatTime: (iso: string) => iso }), graph);
+
+  it('offers Send beside Add to draft while no question is unanswered', () => {
+    for (const graph of [graphOf(), graphOf(asking('A1', {})), graphOf(asking('A1', { draft: true }))]) {
+      const html = form(graph);
+      expect(html).toContain('Send</button>');
+      expect(html).toContain('Add to draft');
+      expect(html).toContain('⌘↵ Send · ⇧⌘↵ Add to draft');
+    }
+  });
+
+  it('offers only Add to draft while a question is unanswered', () => {
+    const html = form(graphOf(asking('A1')));
+    expect(html).toContain('Add to draft');
+    expect(html).toContain('Sent with your answers');
+    expect(html).not.toContain('Send</button>');
   });
 });

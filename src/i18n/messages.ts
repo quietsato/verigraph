@@ -966,7 +966,16 @@ export interface Messages {
     pendingTitle: string;
     label: string;
     placeholder: string;
+    /** Sends the memo and tells the agent. */
     submit: string;
+    submitTitle: string;
+    /** Keeps the memo unsent with the other drafts. */
+    addToDraft: string;
+    addToDraftHint: string;
+    submitHint: string;
+    /** The button's tooltip and the hint while a question is unanswered, when a memo only joins the drafts. */
+    waitingTitle: string;
+    waitingHint: string;
     withdraw: string;
     hint: string;
     /** Mark on a memo the user has not sent yet. */
@@ -2039,7 +2048,13 @@ const en: Messages = {
     pendingTitle: 'Pending memos',
     label: 'Memo to the agent',
     placeholder: 'Anything: a hunch, something you noticed, a request. The agent decides where it belongs.',
-    submit: 'Add to drafts',
+    submit: 'Send',
+    submitTitle: 'Send with your other drafts and notify the agent',
+    addToDraft: 'Add to draft',
+    addToDraftHint: 'Save without notifying the agent',
+    submitHint: '⌘↵ Send · ⇧⌘↵ Add to draft',
+    waitingTitle: 'Sent with your answers once all questions are answered',
+    waitingHint: '⌘↵ Add to draft · Sent with your answers',
     withdraw: 'Withdraw',
     draftBadge: 'Not sent',
     hint: 'The agent applies each memo by updating or adding nodes, then moves it to Applied memos below. It also appears in the details of those nodes.',
@@ -3068,7 +3083,13 @@ const ja: Messages = {
     pendingTitle: '処理待ちのメモ',
     label: 'エージェントへのメモ',
     placeholder: '思いつき、気づいたこと、頼みたいことなど何でも。どこに反映するかはエージェントが決めます。',
-    submit: '下書きに追加',
+    submit: '送信',
+    submitTitle: 'ほかの下書きとまとめて送信し、エージェントに通知します',
+    addToDraft: '下書きに追加',
+    addToDraftHint: 'エージェントに通知せず保存',
+    submitHint: '⌘↵ 送信 · ⇧⌘↵ 下書きに追加',
+    waitingTitle: 'すべての問いに回答すると、まとめて送信されます',
+    waitingHint: '⌘↵ 下書きに追加 · 回答とまとめて送信',
     withdraw: '取り下げる',
     draftBadge: '未送信',
     hint: 'エージェントがメモをもとにノードを更新・追加すると、下の「反映済みメモ」に移ります。反映先のノードの詳細にも残ります。',

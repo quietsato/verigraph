@@ -86,7 +86,7 @@ export interface GraphStreamResult {
   /** Withdraws the user's request on a node. */
   resolveAgent: (nodeId: string) => Promise<boolean>;
   /** Drops a memo in the inbox for an agent to place. Live and mock modes only. */
-  addMemo: (text: string) => Promise<boolean>;
+  addMemo: (text: string, draft: boolean) => Promise<boolean>;
   /** Takes back a memo no agent has handled yet. Live and mock modes only. */
   withdrawMemo: (memoId: string) => Promise<boolean>;
   /** Sends every draft request and memo of the investigation at once. */
@@ -469,7 +469,7 @@ export function useGraphStream(
   );
 
   const addMemo = useCallback(
-    (text: string) => writeGraph((pid, iid) => postJson(workspacePaths.graph(pid, iid, '/memos'), { text, draft: true })),
+    (text: string, draft: boolean) => writeGraph((pid, iid) => postJson(workspacePaths.graph(pid, iid, '/memos'), { text, draft })),
     [writeGraph],
   );
 
