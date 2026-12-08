@@ -33,19 +33,20 @@ export function MemoInbox({
 }) {
   const { t } = useI18n();
   const [text, setText] = useState('');
-  const [busy, setBusy] = useState(false);
+  // Which button sent the memo, so only that one spins while both wait.
+  const [busy, setBusy] = useState<'draft' | 'send' | null>(null);
   // While a question is unanswered the agent waits for it, so a memo only joins the drafts.
   const waiting = unansweredAsks(useNodeRefs().graph) > 0;
   if (!onAdd && memos.length === 0) return null;
 
   const submit = (draft: boolean) => {
     if (!onAdd || busy || !text.trim()) return;
-    setBusy(true);
+    setBusy(draft ? 'draft' : 'send');
     void onAdd(text.trim(), draft || waiting)
       .then((ok) => {
         if (ok) setText('');
       })
-      .finally(() => setBusy(false));
+      .finally(() => setBusy(null));
   };
 
   return (
@@ -83,17 +84,17 @@ export function MemoInbox({
             <span className="submit-hint">{waiting ? t.memo.waitingHint : t.memo.submitHint}</span>
             <span className="dag-node-spacer" />
             {waiting ? (
-              <button type="submit" className="awaiting-secondary" title={t.memo.waitingTitle} disabled={busy || !text.trim()}>
+              <button type="submit" className="awaiting-secondary" title={t.memo.waitingTitle} disabled={busy !== null || !text.trim()} aria-busy={busy !== null}>
                 <FilePlus className="icon-xs" aria-hidden />
                 {t.memo.addToDraft}
               </button>
             ) : (
               <span className="awaiting-submit-group">
-                <button type="button" className="awaiting-secondary" title={t.memo.addToDraftHint} disabled={busy || !text.trim()} onClick={() => submit(true)}>
+                <button type="button" className="awaiting-secondary" title={t.memo.addToDraftHint} disabled={busy !== null || !text.trim()} aria-busy={busy === 'draft'} onClick={() => submit(true)}>
                   <FilePlus className="icon-xs" aria-hidden />
                   {t.memo.addToDraft}
                 </button>
-                <button type="submit" className="awaiting-resolve" title={t.memo.submitTitle} disabled={busy || !text.trim()}>
+                <button type="submit" className="awaiting-resolve" title={t.memo.submitTitle} disabled={busy !== null || !text.trim()} aria-busy={busy === 'send'}>
                   <Send className="icon-xs" aria-hidden />
                   {t.memo.submit}
                 </button>
@@ -146,6 +147,7 @@ function MemoRow({
             type="button"
             className="awaiting-secondary"
             disabled={busy}
+            aria-busy={busy}
             onClick={() => {
               setBusy(true);
               void onWithdraw(memo.id).finally(() => setBusy(false));

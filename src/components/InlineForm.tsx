@@ -39,17 +39,19 @@ export function InlineForm({
 }) {
   const { t } = useI18n();
   const [value, setValue] = useState(initialValue);
-  const [pending, setPending] = useState(false);
+  // Which button started the request: both wait, only that one spins.
+  const [busy, setBusy] = useState<'submit' | 'secondary' | null>(null);
+  const pending = busy !== null;
   const [open, setOpen] = useState(false);
 
-  const submit = async (e: Pick<FormEvent, 'preventDefault'>, handler = onSubmit) => {
+  const submit = async (e: Pick<FormEvent, 'preventDefault'>, handler = onSubmit, key: 'submit' | 'secondary' = 'submit') => {
     e.preventDefault();
     // A password's spaces are part of it.
     const trimmed = type === 'password' ? value : value.trim();
     if (!trimmed || pending) return;
-    setPending(true);
+    setBusy(key);
     const ok = await handler(trimmed);
-    setPending(false);
+    setBusy(null);
     if (ok) setValue('');
   };
 
@@ -106,13 +108,14 @@ export function InlineForm({
         type="submit"
         className="btn btn-primary ws-create-submit"
         disabled={!value.trim() || pending}
+        aria-busy={busy === 'submit'}
         {...(multiline && secondary ? { title: t.submitHint, 'aria-keyshortcuts': 'Meta+Enter Control+Enter' } : {})}
       >
         {submitIcon}
         {submitLabel ?? t.workspace.create}
       </button>
       {secondary && (
-        <button type="button" className="btn ws-create-submit ws-create-secondary" disabled={!value.trim() || pending} onClick={(e) => void submit(e, secondary.onSubmit)}>
+        <button type="button" className="btn ws-create-submit ws-create-secondary" disabled={!value.trim() || pending} aria-busy={busy === 'secondary'} onClick={(e) => void submit(e, secondary.onSubmit, 'secondary')}>
           {secondary.label}
         </button>
       )}

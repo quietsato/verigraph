@@ -551,7 +551,6 @@ export interface Messages {
     launchSubmit: string;
     /** Button in the form's heading that goes back to the list of agents. */
     launchBack: string;
-    launching: string;
     launchChecking: string;
     launchDirPlaceholder: string;
     launchLocalOnly: string;
@@ -1648,7 +1647,6 @@ const en: Messages = {
     launchModelFallback: (model) => `Couldn't auto-select a model. Will use ${model}.`,
     launchSubmit: 'Start',
     launchBack: 'Back to agents',
-    launching: 'Starting…',
     launchChecking: 'Checking…',
     launchDirPlaceholder: '/path/to/repo',
     launchLocalOnly: "Can't start agents from this device. Set VERIGRAPH_AGENT_VIEW_PASSWORD when starting the Verigraph server to allow remote access.",
@@ -2714,7 +2712,6 @@ const ja: Messages = {
     launchModelFallback: (model) => `自動選択できなかったため、${model} で起動します。`,
     launchSubmit: '起動',
     launchBack: 'エージェントの一覧に戻る',
-    launching: '起動中…',
     launchChecking: '確認中…',
     launchDirPlaceholder: '/path/to/repo',
     launchLocalOnly: 'この端末からはエージェントを起動できません。リモートから起動するには、Verigraph サーバー起動時に環境変数 VERIGRAPH_AGENT_VIEW_PASSWORD を設定してください。',

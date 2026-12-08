@@ -254,6 +254,7 @@ function ConfirmBar({ message, submitLabel, onConfirm, onCancel }: { message: st
           type="button"
           className="btn presets-danger"
           disabled={pending}
+          aria-busy={pending}
           onClick={() => {
             setPending(true);
             void onConfirm().finally(() => setPending(false));

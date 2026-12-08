@@ -52,13 +52,17 @@ type DraftHandlers = {
 };
 
 /** The list and the send footer, shared by the header popover and the canvas panel. */
+/** The send button's key in `busy`; item keys are never empty. */
+const SEND = '';
+
 function DraftBody({ items, investigation, onSend, onDiscardRequest, onDiscardResponse, onDiscardMemo, onSelectNode, afterSelect }: DraftHandlers & { items: DraftItem[]; afterSelect?: () => void }) {
   const { t, content } = useI18n();
-  const [busy, setBusy] = useState(false);
+  // The key of the button that started the request: every button waits, only that one spins.
+  const [busy, setBusy] = useState<string | null>(null);
   const [notify, setNotify] = useState(storedNotify);
-  const run = (action: () => Promise<boolean>) => {
-    setBusy(true);
-    void action().finally(() => setBusy(false));
+  const run = (key: string, action: () => Promise<boolean>) => {
+    setBusy(key);
+    void action().finally(() => setBusy(null));
   };
   return (
     <>
@@ -84,8 +88,9 @@ function DraftBody({ items, investigation, onSend, onDiscardRequest, onDiscardRe
           <IconButton
             className="draft-tray-discard"
             label={t.drafts.discard}
-            disabled={busy}
-            onClick={() => run(() => (item.answer ? onDiscardResponse(item.nodeId!) : item.nodeId ? onDiscardRequest(item.nodeId) : onDiscardMemo(item.memoId!)))}
+            disabled={busy !== null}
+            aria-busy={busy === item.key}
+            onClick={() => run(item.key, () => (item.answer ? onDiscardResponse(item.nodeId!) : item.nodeId ? onDiscardRequest(item.nodeId) : onDiscardMemo(item.memoId!)))}
           >
             <Trash2 />
           </IconButton>
@@ -113,9 +118,10 @@ function DraftBody({ items, investigation, onSend, onDiscardRequest, onDiscardRe
       <button
         type="button"
         className="awaiting-resolve"
-        disabled={busy}
+        disabled={busy !== null}
+        aria-busy={busy === SEND}
         onClick={() =>
-          run(async () => {
+          run(SEND, async () => {
             const sent = await onSend();
             // A refused page (another machine not logged in) is left to the poke button, which asks for the password.
             if (sent && notify && investigation) await sendToAgents(investigation, t, { question: undefined });

@@ -609,8 +609,8 @@ function LaunchForm({
           {error}
         </p>
       )}
-      <button type="submit" className="btn btn-primary ws-agent-launch-submit" disabled={busy || judging}>
-        {busy ? t.herdr.launching : resume ? t.herdr.launchResumeSubmit : t.herdr.launchSubmit}
+      <button type="submit" className="btn btn-primary ws-agent-launch-submit" disabled={busy || judging} aria-busy={busy}>
+        {resume ? t.herdr.launchResumeSubmit : t.herdr.launchSubmit}
       </button>
     </form>
   );
