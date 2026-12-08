@@ -158,9 +158,9 @@ describe('changed fields', () => {
 
   it('name the field as a button that opens it in the details only when a handler is given', () => {
     const linked = render([update], null, undefined, { before, onSelectField: () => {} });
-    expect(linked).toMatch(/<button[^>]*class="event-diff-label is-link"[^>]*title="Show Summary in the node details"[^>]*>Summary</);
+    expect(linked).toMatch(/<button[^>]*class="event-diff-label"[^>]*title="Show Summary in Inspector"[^>]*>Summary</);
     const plain = render([update], null, undefined, { before });
     expect(plain).toContain('<span class="event-diff-label">Summary</span>');
-    expect(plain).not.toContain('is-link');
+    expect(plain).not.toContain('<button type="button" class="event-diff-label"');
   });
 });

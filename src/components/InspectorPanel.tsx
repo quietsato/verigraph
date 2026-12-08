@@ -386,19 +386,31 @@ export function InspectorPanel({
     setFieldFocus({ nodeId, field });
   };
   useEffect(() => {
-    if (!fieldFocus || fieldFocus.nodeId !== node?.id || activeTab !== 'details') return;
+    if (!fieldFocus) return;
+    // Selected along with the pick; any other node means the user moved on, so drop it.
+    if (fieldFocus.nodeId !== node?.id || activeTab !== 'details') {
+      setFieldFocus(null);
+      return;
+    }
     const half = fieldFocus.field === 'detail' ? 'verification' : 'overview';
-    if (detailsLayout === 'tabs' && detailsTab !== half) return onDetailsTabChange(half);
+    if (detailsLayout === 'tabs' && detailsTab !== half) {
+      onDetailsTabChange(half);
+      return;
+    }
     setFieldFocus(null);
     const pane = detailsScrollRef.current;
-    // A field left empty has nothing to show, so the title stands in for it.
-    const el = pane?.querySelector(FIELD_SELECTOR[fieldFocus.field]) ?? pane?.querySelector(FIELD_SELECTOR.title);
+    // Polarity shows only in the title colour, and a field left empty is gone, so the title stands in for both.
+    const el = pane?.querySelector<HTMLElement>(`[data-field="${fieldFocus.field}"]`) ?? pane?.querySelector<HTMLElement>('[data-field="title"]');
     if (!el) return;
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    el.scrollIntoView({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' });
+    el.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' });
+    // The picked button may be gone with the events tab, so focus follows to the field.
+    if (!el.hasAttribute('tabindex')) el.tabIndex = -1;
+    el.focus({ preventScroll: true });
     el.classList.remove('is-field-flash');
-    void (el as HTMLElement).offsetWidth; // restart the animation on a repeated pick
+    void el.offsetWidth; // restart the animation on a repeated pick
     el.classList.add('is-field-flash');
+    el.addEventListener('animationend', () => el.classList.remove('is-field-flash'), { once: true });
   }, [fieldFocus, node?.id, activeTab, detailsLayout, detailsTab, onDetailsTabChange]);
   const CollapseIcon = DOCK_CLOSE_ICON[dock];
   const panelWidthEstimate = dock === 'top' || dock === 'bottom' ? Number.POSITIVE_INFINITY : dock === 'right' ? width : floatRect.width;
@@ -695,16 +707,6 @@ export function InspectorPanel({
     </aside>
   );
 }
-
-/** Where each field the event log diffs sits in the node details. Polarity shows only in the title's colour. */
-const FIELD_SELECTOR: Record<ChangedField, string> = {
-  title: '.inspector-title-row',
-  polarity: '.inspector-title-row',
-  status: '.conclusion-card',
-  summary: '.summary-block',
-  detail: '.detail-section',
-  doneWhen: '[data-field="doneWhen"]',
-};
 
 const DETAILS_LAYOUT_ICON = { single: RectangleVertical, split: Columns2, tabs: PanelsTopLeft } as const;
 
@@ -1618,7 +1620,7 @@ function NodeDetails({
         )}
 
         {node.kind === 'conclusion' || node.kind === 'objective' ? null : node.kind === 'next_action' ? (
-          <div className={`conclusion-card action-status-${nextActionStatus(node)}`}>
+          <div className={`conclusion-card action-status-${nextActionStatus(node)}`} data-field="status">
             <div className="conclusion-row">
               <ActionStatusBadge status={nextActionStatus(node)} />
               <span className="conclusion-label">{t.inspector.evidenceCounts}</span>
@@ -1626,7 +1628,7 @@ function NodeDetails({
             <EvidenceCountPills counts={evidenceCountsOf(computeEvidenceCounts(graph), node.id)} size="hero" />
           </div>
         ) : node.kind === 'hypothesis' ? (
-          <div className={`conclusion-card status-${node.status}${risk ? ' is-risk' : ''}`}>
+          <div className={`conclusion-card status-${node.status}${risk ? ' is-risk' : ''}`} data-field="status">
             <div className="conclusion-row">
               <StatusBadge status={node.status} risk={risk} />
               <span className="conclusion-label">{t.inspector.evidenceCounts}</span>
@@ -1647,7 +1649,7 @@ function NodeDetails({
         )}
 
         {node.summary && (
-          <div className="summary-block">
+          <div className="summary-block" data-field="summary">
             <h3 className="panel-eyebrow">{node.kind === 'objective' ? t.objective.background : t.inspector.summary}</h3>
             <MarkdownSummary text={node.summary} placement="left" className="summary-text" />
           </div>
@@ -1911,7 +1913,7 @@ function NodeTitle({
   }
 
   return (
-    <div className="inspector-title-row">
+    <div className="inspector-title-row" data-field="title">
       <h2
         className={`inspector-title ${statusClass}`}
         onDoubleClick={onRename ? () => setEditing(true) : undefined}

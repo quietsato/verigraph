@@ -112,8 +112,9 @@ export function EventLog({
                 {onSelectField ? (
                   <button
                     type="button"
-                    className="event-diff-label is-link"
+                    className="event-diff-label"
                     title={t.eventLog.showField(t.since.field[field])}
+                    aria-label={t.eventLog.showField(t.since.field[field])}
                     onClick={(e) => {
                       // The row would select the node only; the field does that and more.
                       e.stopPropagation();

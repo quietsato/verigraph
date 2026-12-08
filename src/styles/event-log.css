@@ -207,7 +207,9 @@ li:first-child > .event-row {
 }
 
 button.event-diff-label {
+  width: fit-content;
   padding: 0;
+  color: var(--text-2);
   border: 0;
   background: none;
   font: inherit;
@@ -221,6 +223,11 @@ button.event-diff-label {
 button.event-diff-label:hover,
 button.event-diff-label:focus-visible {
   color: var(--link);
+}
+
+button.event-diff-label:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 .event-diff .since-diff {
