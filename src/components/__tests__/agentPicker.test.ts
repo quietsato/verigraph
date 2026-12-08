@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { LinkableAgent } from '../../domain/workspace.ts';
-import { filterAgents, storedModelChoice } from '../AgentPicker.tsx';
+import { filterAgents, launchWithDefaults, storedModelChoice } from '../AgentPicker.tsx';
+import { MESSAGES } from '../../i18n/messages.ts';
 
 const agent = (conversationId: string, status: LinkableAgent['status'], name?: string, title?: string): LinkableAgent => ({
   conversationId,
@@ -40,5 +41,43 @@ describe('storedModelChoice', () => {
     expect(storedModelChoice('opus')).toBe('opus');
     expect(storedModelChoice(null)).toBe('auto');
     expect(storedModelChoice('haiku')).toBe('auto');
+  });
+});
+
+describe('launchWithDefaults', () => {
+  const t = MESSAGES.en;
+  const path = '/api/projects/demo/investigations/inc-4127/launch-agent';
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** Answers GET with `info` and records each POST body. */
+  const serve = (info: unknown, stored: string | null) => {
+    const posted: unknown[] = [];
+    vi.stubGlobal('localStorage', { getItem: () => stored });
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') posted.push(JSON.parse(String(init.body)));
+      const body = init?.method === 'POST' ? { name: 'agent-1', paneId: 'p1', blocked: false } : url.endsWith('/model?locale=en') ? { model: 'opus' } : info;
+      return new Response(JSON.stringify(body), { status: 200 });
+    });
+    return posted;
+  };
+
+  it('starts on the first server, in a new worktree of the project directory, with the stored model', async () => {
+    const posted = serve({ targets: [{ id: 'local' }, { id: 'other' }], cwd: '/repo' }, 'sonnet');
+    await expect(launchWithDefaults(path, 'en', t)).resolves.toMatchObject({ name: 'agent-1' });
+    expect(posted).toEqual([{ target: 'local', cwd: '/repo', worktree: true, model: 'sonnet' }]);
+  });
+
+  it('asks the server for the model when the stored choice is auto', async () => {
+    const posted = serve({ targets: [{ id: 'local' }], cwd: '/repo' }, null);
+    await launchWithDefaults(path, 'en', t);
+    expect(posted).toEqual([{ target: 'local', cwd: '/repo', worktree: true, model: 'opus' }]);
+  });
+
+  it('starts nothing and says why when the project has no directory or no server', async () => {
+    const posted = serve({ targets: [{ id: 'local' }] }, 'sonnet');
+    await expect(launchWithDefaults(path, 'en', t)).rejects.toThrow(t.herdr.launchNoDir);
+    serve({ targets: [], cwd: '/repo' }, 'sonnet');
+    await expect(launchWithDefaults(path, 'en', t)).rejects.toThrow(t.herdr.launchNoTarget);
+    expect(posted).toEqual([]);
   });
 });

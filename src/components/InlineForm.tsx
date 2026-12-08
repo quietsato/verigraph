@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { isImeKey, isSubmitChord } from './keys.ts';
@@ -13,6 +13,8 @@ export function InlineForm({
   initialValue = '',
   invalid = false,
   multiline = false,
+  submitIcon,
+  secondary,
   onSubmit,
   onCancel,
 }: {
@@ -25,6 +27,9 @@ export function InlineForm({
   invalid?: boolean;
   placeholder: string;
   submitLabel?: string;
+  submitIcon?: ReactNode;
+  /** A second way to submit, beside the main one; the keyboard submits with the main one. */
+  secondary?: { label: string; onSubmit: (value: string) => Promise<boolean> };
   maxLength?: number;
   onSubmit: (value: string) => Promise<boolean>;
   onCancel: () => void;
@@ -33,13 +38,13 @@ export function InlineForm({
   const [value, setValue] = useState(initialValue);
   const [pending, setPending] = useState(false);
 
-  const submit = async (e: Pick<FormEvent, 'preventDefault'>) => {
+  const submit = async (e: Pick<FormEvent, 'preventDefault'>, handler = onSubmit) => {
     e.preventDefault();
     // A password's spaces are part of it.
     const trimmed = type === 'password' ? value : value.trim();
     if (!trimmed || pending) return;
     setPending(true);
-    const ok = await onSubmit(trimmed);
+    const ok = await handler(trimmed);
     setPending(false);
     if (ok) setValue('');
   };
@@ -79,7 +84,13 @@ export function InlineForm({
         />
       )}
       {multiline && <span className="submit-hint">{t.submitHint}</span>}
+      {secondary && (
+        <button type="button" className="btn ws-create-submit" disabled={!value.trim() || pending} onClick={(e) => void submit(e, secondary.onSubmit)}>
+          {secondary.label}
+        </button>
+      )}
       <button type="submit" className="btn btn-primary ws-create-submit" disabled={!value.trim() || pending}>
+        {submitIcon}
         {submitLabel ?? t.workspace.create}
       </button>
       <button type="button" className="ws-icon-btn" aria-label={t.workspace.cancel} title={t.workspace.cancel} onClick={onCancel}>

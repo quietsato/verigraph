@@ -181,6 +181,9 @@ export interface Messages {
     projectNamePlaceholder: string;
     investigationTitlePlaceholder: string;
     startInvestigation: string;
+    /** The new investigation form's main button where agents can start: creates it and starts one. */
+    startWithAgent: string;
+    createOnly: string;
     create: string;
     cancel: string;
     moreActions: (title: string) => string;
@@ -546,6 +549,10 @@ export interface Messages {
     launchDirPlaceholder: string;
     launchLocalOnly: string;
     launchNoTarget: string;
+    /** One-click start found no directory the project's agents use. */
+    launchNoDir: string;
+    /** One-click start needs the login the launch form asks for. */
+    launchLoginFirst: string;
     launchResume: string;
     launchNew: string;
     /** The session to resume: a short id, its directory and when it last wrote, already formatted. */
@@ -1302,6 +1309,8 @@ const en: Messages = {
     projectNamePlaceholder: 'Project name',
     investigationTitlePlaceholder: 'What do you want to investigate or build? The first line becomes the title.',
     startInvestigation: 'Start investigation',
+    startWithAgent: 'Start with agent',
+    createOnly: 'Create only',
     create: 'Create',
     cancel: 'Cancel',
     moreActions: (title) => `Actions for “${title}”`,
@@ -1628,6 +1637,8 @@ const en: Messages = {
     launchDirPlaceholder: '/path/to/repo',
     launchLocalOnly: "Can't start agents from this device. Set VERIGRAPH_AGENT_VIEW_PASSWORD when starting the Verigraph server to allow remote access.",
     launchNoTarget: 'No herdr server is available to start agents. Choose "View & send" in herdr settings.',
+    launchNoDir: "This project has no directory for agents yet. Start the first one from the investigation's menu.",
+    launchLoginFirst: "Log in to start agents from this device. Start the agent from the investigation's menu.",
     launchResume: 'Resume the previous session',
     launchNew: 'Start a new session',
     launchResumeDetail: (id, ago) => `${id} · last written ${ago}`,
@@ -2359,6 +2370,8 @@ const ja: Messages = {
     projectNamePlaceholder: 'プロジェクト名',
     investigationTitlePlaceholder: '調べたいことや作りたいこと。1 行目がタイトルになります',
     startInvestigation: '調査を開始',
+    startWithAgent: 'エージェントと開始',
+    createOnly: '作成のみ',
     create: '作成',
     cancel: 'キャンセル',
     moreActions: (title) => `「${title}」の操作`,
@@ -2682,6 +2695,8 @@ const ja: Messages = {
     launchDirPlaceholder: '/path/to/repo',
     launchLocalOnly: 'この端末からはエージェントを起動できません。リモートから起動するには、Verigraph サーバー起動時に環境変数 VERIGRAPH_AGENT_VIEW_PASSWORD を設定してください。',
     launchNoTarget: 'エージェントを起動できる herdr サーバーが見つかりません。herdr の設定で「表示と送信」を選んでください。',
+    launchNoDir: 'このプロジェクトでエージェントを起動するディレクトリがまだ分かりません。初回は調査のメニューから起動してください。',
+    launchLoginFirst: 'この端末からエージェントを起動するにはログインが必要です。調査のメニューから起動してください。',
     launchResume: '前回のセッションを再開',
     launchNew: '新しいセッションで始める',
     launchResumeDetail: (id, ago) => `${id} ・ 最終書き込み ${ago}`,

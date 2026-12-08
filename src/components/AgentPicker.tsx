@@ -313,6 +313,33 @@ const MODEL_KEY = 'verigraph.launchModel';
 
 export const storedModelChoice = (stored: string | null): ModelChoice => MODEL_CHOICES.find((c) => c === stored) ?? 'auto';
 
+/**
+ * Starts a new agent with what the launch form would offer: the first server, the project's
+ * directory, a new worktree and the last model choice. Throws, with the form's wording, when
+ * the server leaves something to choose, so the caller can send the user to the form.
+ */
+export async function launchWithDefaults(path: string, locale: string, t: ReturnType<typeof useI18n>['t']): Promise<LaunchAgentResponse> {
+  let info: LaunchAgentInfo;
+  try {
+    info = await requestJson<LaunchAgentInfo>(path);
+  } catch (error) {
+    const refusal = agentAuthRefusal(error);
+    if (refusal?.kind === 'disabled') throw new Error(t.herdr.launchLocalOnly);
+    // A password to type or a lockout: the form shows the login.
+    if (refusal) throw new Error(t.herdr.launchLoginFirst);
+    throw error;
+  }
+  const target = info.targets[0];
+  if (!target) throw new Error(t.herdr.launchNoTarget);
+  if (!info.cwd) throw new Error(t.herdr.launchNoDir);
+  const choice = storedModelChoice(localStorage.getItem(MODEL_KEY));
+  const model =
+    choice === 'auto'
+      ? (await requestJson<LaunchModelSuggestion>(`${path}/model?locale=${locale}`).catch((): LaunchModelSuggestion => ({ model: 'sonnet' }))).model
+      : choice;
+  return postJson<LaunchAgentResponse>(path, { target: target.id, cwd: info.cwd, worktree: true, model } satisfies LaunchAgentRequest);
+}
+
 /** A session that wrote this recently may still be running outside herdr, where two copies would lose messages. */
 const RECENT_WRITE_MS = 10 * 60_000;
 

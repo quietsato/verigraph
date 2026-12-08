@@ -20,6 +20,7 @@ import {
   Plus,
   RefreshCw,
   Hand,
+  Play,
 } from 'lucide-react';
 import { type AgentUsage, displayStatus, isArchived, type InvestigationSummary, type ProjectSummary } from '../domain/workspace.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
@@ -50,6 +51,9 @@ import { InvestigationStatusIcon } from './InvestigationStatusIcon.tsx';
 import { Inbox, useInvestigationHandlers } from './Inbox.tsx';
 import { QuickTaskInput } from './QuickTaskInput.tsx';
 import { InlineForm } from './InlineForm.tsx';
+import { launchWithDefaults } from './AgentPicker.tsx';
+import { showToast } from './CopyIdsMenu.tsx';
+import { workspacePaths } from '../sse/protocol.ts';
 import { closeMenuThen, isPokeable, useInvestigationRow, type InvestigationHandlers } from './InvestigationRow.tsx';
 
 export const WORKSPACE_SIDEBAR_ID = 'workspace-sidebar';
@@ -215,6 +219,7 @@ export function WorkspaceSidebar({
       isCurrentProject={p.id === project?.id}
       currentInvestigationId={p.id === project?.id ? (investigation?.id ?? null) : null}
       adding={addingTo === p.id}
+      canLaunch={snapshot?.linkableAgents !== undefined}
       actions={actions}
       handlersFor={handlersFor}
       onToggle={() => toggleProject(p.id)}
@@ -412,6 +417,8 @@ interface ProjectNodeProps {
   isCurrentProject: boolean;
   currentInvestigationId: string | null;
   adding: boolean;
+  /** herdr can start agents, so the new investigation form starts one with it. */
+  canLaunch: boolean;
   actions: WorkspacesResult['actions'];
   handlersFor: (project: ProjectSummary, investigation: InvestigationSummary) => InvestigationHandlers;
   onToggle: () => void;
@@ -491,6 +498,7 @@ function ProjectNode({
   isCurrentProject,
   currentInvestigationId,
   adding,
+  canLaunch,
   actions,
   handlersFor,
   onToggle,
@@ -508,6 +516,19 @@ function ProjectNode({
   const oldestWaits = projectOldestWaits(project, now);
   const awaitingHumanCount = projectAwaitingHumanCount(project);
   const [live, archived] = splitArchived(project.investigations, (inv) => inv.status === 'archived');
+  const create = async (text: string, launch: boolean) => {
+    const created = await actions.createInvestigation(project.id, text, t.agentRequest.objectiveFromTextAsk);
+    if (!created) return false;
+    onStopAdding();
+    onNavigate();
+    if (launch) {
+      // The investigation stays when this fails, so its menu can start the agent with the full form.
+      launchWithDefaults(workspacePaths.launchAgent(project.id, created.id), locale, t)
+        .then((r) => showToast(t.herdr.launched(r.name, r.blocked)))
+        .catch((error: unknown) => showToast(`${t.workspace.quickTask.launchFailed}: ${error instanceof Error ? error.message : String(error)}`, 'error'));
+    }
+    return true;
+  };
   const renderInvestigation = (inv: InvestigationSummary) => (
     <InvestigationNode
       key={inv.id}
@@ -621,16 +642,16 @@ function ProjectNode({
               <InlineForm
                 label={t.workspace.newInvestigation}
                 placeholder={t.workspace.investigationTitlePlaceholder}
-                submitLabel={t.workspace.startInvestigation}
                 multiline
                 onCancel={onStopAdding}
-                onSubmit={async (text) => {
-                  const created = await actions.createInvestigation(project.id, text, t.agentRequest.objectiveFromTextAsk);
-                  if (!created) return false;
-                  onStopAdding();
-                  onNavigate();
-                  return true;
-                }}
+                {...(canLaunch
+                  ? {
+                      submitLabel: t.workspace.startWithAgent,
+                      submitIcon: <Play className="icon-xs" aria-hidden />,
+                      onSubmit: (text: string) => create(text, true),
+                      secondary: { label: t.workspace.createOnly, onSubmit: (text: string) => create(text, false) },
+                    }
+                  : { submitLabel: t.workspace.startInvestigation, onSubmit: (text: string) => create(text, false) })}
               />
             </div>
           )}
