@@ -14,7 +14,7 @@
   border-radius: var(--radius);
   cursor: pointer;
   white-space: nowrap;
-  transition: background 120ms, border-color 120ms, color 120ms;
+  transition: background 120ms, border-color 120ms, color 120ms, transform 80ms;
 }
 
 .btn svg {
@@ -22,8 +22,18 @@
   color: var(--text-2);
 }
 
-.btn:hover:not(:disabled) {
-  background: var(--bg-hover);
+/* A touchscreen keeps :hover after a tap, so the button would look held until the next tap elsewhere. */
+@media (hover: hover) {
+  .btn:hover:not(:disabled) {
+    background: var(--bg-hover);
+    border-color: var(--line-strong);
+    color: var(--text-0);
+  }
+}
+
+/* A finger has no hover, so the press itself has to show. */
+.btn:active:not(:disabled) {
+  background: var(--bg-active);
   border-color: var(--line-strong);
   color: var(--text-0);
 }
@@ -68,7 +78,15 @@
   color: inherit;
 }
 
-.btn-primary:hover:not(:disabled) {
+@media (hover: hover) {
+  .btn-primary:hover:not(:disabled) {
+    color: var(--primary-fg);
+    background: var(--primary-bg-hover);
+    border-color: transparent;
+  }
+}
+
+.btn-primary:active:not(:disabled) {
   color: var(--primary-fg);
   background: var(--primary-bg-hover);
   border-color: transparent;
@@ -86,10 +104,39 @@
   border: 1px solid transparent;
   border-radius: var(--radius);
   cursor: pointer;
+  transition: transform 80ms;
 }
 
-.icon-btn:hover {
+@media (hover: hover) {
+  .icon-btn:hover {
+    color: var(--text-0);
+    background: var(--bg-hover);
+    border-color: var(--line);
+  }
+}
+
+.icon-btn:active:not(:disabled) {
   color: var(--text-0);
-  background: var(--bg-hover);
+  background: var(--bg-active);
   border-color: var(--line);
+}
+
+/* These buttons draw their own press, so the browser's tap highlight would only double it. */
+:is(.btn, .icon-btn, .header-icon-btn, .ws-breadcrumb) {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* The press shows at once; only the release eases back. */
+:is(.btn, .icon-btn, .header-icon-btn, .ws-breadcrumb):active {
+  transition-duration: 0s;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .btn:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+
+  .icon-btn:active:not(:disabled) {
+    transform: scale(0.94);
+  }
 }
