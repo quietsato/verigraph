@@ -68,21 +68,21 @@ export function buildQuery(keys: readonly string[]): { query: string; variables:
     variables[`n${r}`] = refs[0]!.name;
     const items = refs.map((ref, i) => {
       aliases.set(`r${r}.i${i}`, `${ref.owner}/${ref.name}#${ref.number}`);
-      return `i${i}: issueOrPullRequest(number: ${ref.number}) { __typename ... on PullRequest { state isDraft title } ... on Issue { state title } }`;
+      return `i${i}: issueOrPullRequest(number: ${ref.number}) { __typename ... on PullRequest { state isDraft } ... on Issue { state } }`;
     });
     fields.push(`r${r}: repository(owner: $o${r}, name: $n${r}) { ${items.join(' ')} }`);
   });
   return { query: `query(${params.join(', ')}) { ${fields.join(' ')} }`, variables, aliases };
 }
 
-type Item = { __typename?: string; state?: string; isDraft?: boolean; title?: string } | null;
+type Item = { __typename?: string; state?: string; isDraft?: boolean } | null;
 
 const toState = (item: Item): GithubLinkState | null => {
   if (!item?.state) return null;
   const kind = item.__typename === 'PullRequest' ? 'pull' : 'issue';
   const state =
     item.state === 'MERGED' ? 'merged' : item.state === 'CLOSED' ? 'closed' : item.isDraft ? 'draft' : 'open';
-  return { kind, state, ...(item.title ? { title: item.title } : {}) };
+  return { kind, state };
 };
 
 export function createGithubLinkStatus(options: GithubLinkStatusOptions = {}): GithubLinkStatus {

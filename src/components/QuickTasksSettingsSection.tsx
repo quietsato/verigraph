@@ -54,7 +54,7 @@ export function QuickTasksSettingsSection() {
         input: 'pr',
         repo: '',
         prompt: s.defaultPrompt,
-        title: 'Review #{{pr.number}} {{pr.title}}',
+        title: 'Review #{{pr.number}}',
         projectId: projects[0]?.id ?? '',
         target: targets[0]?.id ?? '',
         cwd: '',
@@ -101,11 +101,11 @@ export function QuickTasksSettingsSection() {
             <Field label={s.title}>
               <input className="settings-quick-input" value={task.title} maxLength={200} onChange={(e) => change(task.id, { title: e.target.value })} />
             </Field>
-            <p className="settings-note">{s.titleVariables}</p>
+            <p className="settings-note">{s.variables}</p>
             <Field label={s.prompt}>
               <textarea className="settings-quick-input" rows={4} value={task.prompt} maxLength={4000} onChange={(e) => change(task.id, { prompt: e.target.value })} />
             </Field>
-            <p className="settings-note">{s.promptVariables}</p>
+            <p className="settings-note">{s.variables}</p>
             <Field label={s.project}>
               <select className="settings-quick-input" value={task.projectId} onChange={(e) => change(task.id, { projectId: e.target.value })}>
                 {/* Keeps a project or server that is gone selectable, so opening the form does not silently change the task. */}

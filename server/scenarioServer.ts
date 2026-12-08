@@ -1273,11 +1273,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     if (!Array.isArray(urls) || urls.length > MAX_GITHUB_LINKS_PER_REQUEST || !urls.every((u) => typeof u === 'string')) {
       return sendApiError(res, 400, 'INVALID_INPUT', `body.urls must be at most ${MAX_GITHUB_LINKS_PER_REQUEST} strings`);
     }
-    const states = await githubLinks.lookup(urls, { refresh: body.refresh === true });
-    // A title says what a private repository is working on, which the server's token can read and the caller may not:
-    // only this machine, or one that logged in, gets it. The state alone goes to every page, as before.
-    const withTitles = canEditSettings(req);
-    sendJson(res, 200, { states: withTitles ? states : Object.fromEntries(Object.entries(states).map(([url, { title: _, ...state }]) => [url, state])) });
+    sendJson(res, 200, { states: await githubLinks.lookup(urls, { refresh: body.refresh === true }) });
   };
 
   const route = (pathname: string): ((req: IncomingMessage, res: ServerResponse) => Promise<void> | void) | null => {

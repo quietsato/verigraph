@@ -543,7 +543,6 @@ export const MAX_GITHUB_LINKS_PER_REQUEST = 500;
 export interface GithubLinkState {
   kind: 'pull' | 'issue';
   state: 'open' | 'draft' | 'merged' | 'closed';
-  title?: string;
 }
 
 export interface GithubLinkStatusResponse {

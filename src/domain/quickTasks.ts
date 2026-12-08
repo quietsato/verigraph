@@ -67,22 +67,12 @@ export function matchPrTask(tasks: readonly QuickTask[], pr: PrInput): PrTaskMat
   return { task: candidates[0]!, repo: candidates[0]!.repo };
 }
 
-export const PR_TITLE_MAX = 120;
-
 /**
- * The values a task's `title` can use. A pull request's title is whatever its
- * author typed, so it is flattened to one short line here and, by
- * `promptVars`, kept out of the request the agent works from.
+ * The values a task's title and instructions can use. A pull request's own title is left out on purpose:
+ * its author can be anyone, and both texts end up where an agent reads them.
  */
-export function quickTaskVars(now: Date, pr?: { repo: string; number: number; title?: string }): Record<string, string> {
+export function quickTaskVars(now: Date, pr?: { repo: string; number: number }): Record<string, string> {
   const date = `${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')}`;
   if (!pr) return { date };
-  const title = (pr.title ?? '').replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim().slice(0, PR_TITLE_MAX);
-  return { date, 'pr.number': String(pr.number), 'pr.title': title, 'pr.url': `https://github.com/${pr.repo}/pull/${pr.number}` };
-}
-
-/** The values a task's `prompt` can use: those of the title without the pull request's own title. */
-export function promptVars(vars: Readonly<Record<string, string>>): Record<string, string> {
-  const { 'pr.title': _, ...rest } = vars;
-  return rest;
+  return { date, 'pr.number': String(pr.number), 'pr.url': `https://github.com/${pr.repo}/pull/${pr.number}` };
 }

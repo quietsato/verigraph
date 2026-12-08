@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fillTemplate, matchPrTask, parsePrInput, promptVars, quickTaskVars, type QuickTask } from '../quickTasks.ts';
+import { fillTemplate, matchPrTask, parsePrInput, quickTaskVars, type QuickTask } from '../quickTasks.ts';
 
 const task = (id: string, patch: Partial<QuickTask> = {}): QuickTask => ({
   id, name: id, input: 'pr', repo: 'example/shop', prompt: 'p', title: 't', projectId: 'demo',
@@ -26,16 +26,9 @@ describe('quick tasks', () => {
     expect(matchPrTask([shop], { number: 1 })).toEqual({ task: shop, repo: 'example/shop' });
   });
 
-  it('fills the names it knows and leaves a mistyped one visible', () => {
-    const vars = quickTaskVars(new Date(2026, 11, 8), { repo: 'example/shop', number: 44, title: 'Cap retries' });
-    expect(fillTemplate('Review #{{pr.number}} {{ pr.title }} {{pr.titel}}', vars)).toBe('Review #44 Cap retries {{pr.titel}}');
-    expect(fillTemplate('{{pr.url}} on {{date}}', vars)).toBe('https://github.com/example/shop/pull/44 on 12/08');
+  it('fills the names it knows and leaves the rest visible, a pull request title included', () => {
+    const vars = quickTaskVars(new Date(2026, 11, 8), { repo: 'example/shop', number: 44 });
+    expect(fillTemplate('Review #{{pr.number}} {{ pr.url }} {{pr.title}}', vars)).toBe('Review #44 https://github.com/example/shop/pull/44 {{pr.title}}');
     expect(fillTemplate('Schedule {{date}}', quickTaskVars(new Date(2026, 0, 5)))).toBe('Schedule 01/05');
-  });
-
-  it('flattens and shortens a pull request title, and keeps it out of the request the agent reads', () => {
-    const vars = quickTaskVars(new Date(2026, 11, 8), { repo: 'example/shop', number: 44, title: `Cap\nretries\u0007 \u202e${'x'.repeat(200)}` });
-    expect(vars['pr.title']).toBe(`Cap retries ${'x'.repeat(108)}`);
-    expect(fillTemplate('Review {{pr.url}}: {{pr.title}}', promptVars(vars))).toBe('Review https://github.com/example/shop/pull/44: {{pr.title}}');
   });
 });

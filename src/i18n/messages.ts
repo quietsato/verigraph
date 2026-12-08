@@ -351,8 +351,7 @@ export interface Messages {
       repo: string;
       title: string;
       prompt: string;
-      titleVariables: string;
-      promptVariables: string;
+      variables: string;
       project: string;
       modelDefault: string;
       enabled: string;
@@ -1390,8 +1389,7 @@ const en: Messages = {
       repo: 'GitHub repository',
       title: 'Investigation title',
       prompt: 'Request',
-      titleVariables: 'Fills in {{pr.number}}, {{pr.title}} and {{date}}.',
-      promptVariables: "Fills in {{pr.number}}, {{pr.url}} and {{date}}. {{pr.title}} isn't available because external authors can edit the title.",
+      variables: 'Supports {{pr.number}}, {{pr.url}}, and {{date}}.',
       project: 'Project',
       modelDefault: 'Default',
       enabled: 'Enabled',
@@ -2388,8 +2386,7 @@ const ja: Messages = {
       repo: 'GitHub のリポジトリ',
       title: '調査のタイトル',
       prompt: '依頼文',
-      titleVariables: '{{pr.number}}、{{pr.title}}、{{date}} が置き換わります。',
-      promptVariables: '{{pr.number}}、{{pr.url}}、{{date}} が置き換わります。PR のタイトルは外部の人も書けるため、{{pr.title}} は使えません。',
+      variables: '{{pr.number}}、{{pr.url}}、{{date}} が使えます。',
       project: 'プロジェクト',
       modelDefault: '既定',
       enabled: '有効',

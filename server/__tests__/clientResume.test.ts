@@ -358,7 +358,7 @@ describe('herdr agents behind active sessions', () => {
     const put = (body: unknown, headers: Record<string, string> = {}) =>
       fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
     const task = {
-      id: 'q1', name: 'PR review', input: 'pr', repo: 'example/shop', prompt: 'Review {{pr.url}}', title: 'Review #{{pr.number}} {{pr.title}}',
+      id: 'q1', name: 'PR review', input: 'pr', repo: 'example/shop', prompt: 'Review {{pr.url}}', title: 'Review #{{pr.number}}',
       projectId: 'demo', target: 'session:default', cwd: '/repos/shop', worktree: true, enabled: true, launches: 0,
     };
 
