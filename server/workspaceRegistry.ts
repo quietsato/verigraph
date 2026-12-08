@@ -20,7 +20,7 @@ import {
   sameReview,
 } from '../src/domain/presets.ts';
 import type { QuickTask } from '../src/domain/quickTasks.ts';
-import { countDrafts, formatWaitTarget, isSentMemo, sentRequest, sentResponse, type Timestamp, type WaitTarget } from '../src/domain/types.ts';
+import { countDrafts, formatWaitTarget, isSentMemo, sentRequest, sentResponse, stillAsking, type Timestamp, type WaitTarget } from '../src/domain/types.ts';
 import type { AuditFinding, DecisionAudit } from '../src/domain/audit.ts';
 import { waitTargetState } from '../src/domain/waits.ts';
 import { Worker } from 'node:worker_threads';
@@ -867,7 +867,7 @@ export class WorkspaceRegistry {
     const runtime = this.#requireEntry(projectId, investigationId).runtime;
     const graph = runtime.store.getGraph();
     const nodes = Object.values(graph.nodes);
-    const asking = nodes.some((node) => node.awaitingHuman && !sentResponse(node));
+    const asking = stillAsking(graph);
     const turns: { at: Timestamp; conversationId?: string }[] = [];
     for (const node of asking ? [] : nodes) {
       const answer = sentResponse(node);

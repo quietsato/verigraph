@@ -1052,6 +1052,18 @@ export interface Messages {
     /** Closes the question without an answer; the agent is not told. */
     dismiss: string;
     dismissHint: string;
+    /** Keeps the answer as a draft instead of sending it. */
+    saveDraft: string;
+    saveDraftHint: string;
+    /** The form's keyboard hint: send, or keep as a draft. */
+    submitHint: string;
+    editDraft: string;
+    sendDraft: string;
+    /** Banner title, and the button that leaves the draft as it was, while a draft answer is edited. */
+    editingDraft: string;
+    cancelEdit: string;
+    /** Toast when the answer went out but this page may not tell the agent. */
+    sentNotTold: string;
   };
   requestHistory: {
     /** Closed requests, on a node and in the overview. */
@@ -2065,11 +2077,19 @@ const en: Messages = {
     answeredHint: 'The agent picks this up from the graph and clears it once handled.',
     clear: 'Clear request',
     draftTitle: 'Unsent answer',
-    draftHint: 'Send it to the agent from Drafts in the header.',
+    draftHint: 'Send here, or send all from Drafts in the header.',
     draftBadge: 'Answer draft',
-    discard: 'Discard answer',
+    discard: 'Discard draft',
     dismiss: 'Close silently',
     dismissHint: 'Close without telling the agent',
+    saveDraft: 'Save draft',
+    saveDraftHint: 'Save without notifying the agent',
+    submitHint: '⌘↵ Answer · ⇧⌘↵ Save draft',
+    editDraft: 'Edit',
+    sendDraft: 'Send',
+    editingDraft: 'Editing draft',
+    cancelEdit: 'Cancel',
+    sentNotTold: 'Answer sent. Log in on this page to notify the agent.',
   },
   requestHistory: {
     title: 'Past requests',
@@ -3064,11 +3084,19 @@ const ja: Messages = {
     answeredHint: 'エージェントがグラフから読み取り、処理が済むと消えます。',
     clear: '依頼を解除',
     draftTitle: '未送信の回答',
-    draftHint: 'ヘッダーの「下書き」からエージェントへまとめて送信できます。',
+    draftHint: 'ここで送信、またはヘッダーの「下書き」から一括送信できます。',
     draftBadge: '回答下書き',
-    discard: '回答を破棄',
+    discard: '下書きを破棄',
     dismiss: '通知せず閉じる',
     dismissHint: 'エージェントに知らせずに閉じる',
+    saveDraft: '下書き保存',
+    saveDraftHint: 'エージェントに通知せず下書きとして保存',
+    submitHint: '⌘↵ 回答 · ⇧⌘↵ 下書き保存',
+    editDraft: '編集',
+    sendDraft: '送信',
+    editingDraft: '下書きを編集中',
+    cancelEdit: 'キャンセル',
+    sentNotTold: '回答を送信しました。エージェントに通知するには、このページでログインしてください。',
   },
   requestHistory: {
     title: '過去の依頼',

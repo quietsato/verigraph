@@ -20,7 +20,7 @@ export function CanvasAsks({
 }: {
   archived: boolean;
   nodes: readonly GraphNode[];
-  onRespond: (nodeId: string, answer: HumanAnswer) => Promise<boolean>;
+  onRespond: (nodeId: string, answer: HumanAnswer, draft: boolean) => Promise<boolean>;
   onDismiss: (nodeId: string) => Promise<boolean>;
 }) {
   const { t } = useI18n();
@@ -58,7 +58,7 @@ export function CanvasAsks({
             key={node.awaitingHuman!.requestedAt}
             ask={node.awaitingHuman!.ask}
             options={node.awaitingHuman!.options}
-            onRespond={(answer) => onRespond(node.id, answer)}
+            onRespond={(answer, draft) => onRespond(node.id, answer, draft)}
             onDismiss={() => onDismiss(node.id)}
             labelledBy={`canvas-ask-${node.id}`}
             compact

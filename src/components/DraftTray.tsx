@@ -12,9 +12,10 @@ const NOTIFY_KEY = 'verigraph.notifyAfterSend';
 
 function storedNotify(): boolean {
   try {
-    return localStorage.getItem(NOTIFY_KEY) === '1';
+    // On unless the user turned it off.
+    return localStorage.getItem(NOTIFY_KEY) !== '0';
   } catch {
-    return false;
+    return true;
   }
 }
 

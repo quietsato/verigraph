@@ -18,6 +18,8 @@ import {
   PanelBottom,
   PanelBottomClose,
   BellOff,
+  FilePen,
+  Send,
   RotateCcw,
   PanelRight,
   PanelRightClose,
@@ -98,7 +100,7 @@ import { MarkdownSummary } from './MarkdownSummary.tsx';
 import type { SinceChange } from '../graph/changesSince.ts';
 import { diffText, foldContext, type DiffPart } from '../graph/textDiff.ts';
 import { ObjectiveDetails, Objectives } from './ObjectiveEditor.tsx';
-import { isSubmitChord } from './keys.ts';
+import { isDraftChord, isSubmitChord } from './keys.ts';
 import { AgentRequestBanner, AgentRequestComposer, AwaitingAgentPill, AwaitingNodePill, useActorName } from './AgentRequest.tsx';
 import { ReferenceCard, ReferenceList } from './ReferenceList.tsx';
 import { AgentScreenPanel } from './AgentScreenPanel.tsx';
@@ -160,7 +162,7 @@ interface InspectorPanelProps {
   /** Puts back a question the user dismissed; omit to hide the button. */
   onRestoreHuman?: (nodeId: string) => Promise<boolean>;
   /** Sends the user's answer to a node's request; omit to make the banner read-only. */
-  onRespondHuman?: (nodeId: string, answer: HumanAnswer) => Promise<boolean>;
+  onRespondHuman?: (nodeId: string, answer: HumanAnswer, draft: boolean) => Promise<boolean>;
   /** Adds an objective written by the user and asks an agent to act on it; omit to hide the add button. */
   onAddObjective?: (draft: ObjectiveDraft, ask: string) => Promise<boolean>;
   /** Saves the user's edit of an objective and asks an agent to review; omit to make objectives read-only. */
@@ -1019,7 +1021,7 @@ function AwaitingHumanList({
   selectedId?: string | null;
   answered?: boolean;
   /** Puts the answer form in each row, so the user can answer without opening the node. */
-  onRespond?: (nodeId: string, answer: HumanAnswer) => Promise<boolean>;
+  onRespond?: (nodeId: string, answer: HumanAnswer, draft: boolean) => Promise<boolean>;
   onDismiss?: (nodeId: string) => Promise<boolean>;
 }) {
   const { t } = useI18n();
@@ -1076,7 +1078,7 @@ function AwaitingHumanList({
                   key={node.awaitingHuman!.requestedAt}
                   ask={node.awaitingHuman!.ask}
                   options={node.awaitingHuman!.options}
-                  onRespond={(answer) => onRespond(node.id, answer)}
+                  onRespond={(answer, draft) => onRespond(node.id, answer, draft)}
                   {...(onDismiss ? { onDismiss: () => onDismiss(node.id) } : {})}
                   labelledBy={`awaiting-title-${node.id}`}
                   compact
@@ -1159,6 +1161,7 @@ function PastRequestRow({
           {t.requestHistory.turn[record.turn]}
         </time>
         {record.replaced && <span className="past-request-tag">{t.requestHistory.replaced}</span>}
+        {response?.draft && <span className="past-request-tag">{t.awaitingHuman.draftBadge}</span>}
       </div>
       <MarkdownSummary text={record.ask} variant="compact" className="past-request-ask" />
       {record.turn === 'human' && (
@@ -1350,7 +1353,7 @@ interface NodeDetailsProps {
   onResolveHuman?: (nodeId: string) => Promise<boolean>;
   onDiscardResponse?: (nodeId: string) => Promise<boolean>;
   onRestoreHuman?: (nodeId: string) => Promise<boolean>;
-  onRespondHuman?: (nodeId: string, answer: HumanAnswer) => Promise<boolean>;
+  onRespondHuman?: (nodeId: string, answer: HumanAnswer, draft: boolean) => Promise<boolean>;
   onUpdateObjective?: (nodeId: string, draft: ObjectiveDraft) => Promise<boolean>;
   onRequestAgent?: (nodeId: string, ask: string) => Promise<boolean>;
   onResolveAgent?: (nodeId: string) => Promise<boolean>;
@@ -1477,7 +1480,7 @@ function NodeDetails({
             awaiting={node.awaitingHuman}
             {...(onResolveHuman ? { onResolve: () => onResolveHuman(node.id) } : {})}
             {...(onDiscardResponse ? { onDiscard: () => onDiscardResponse(node.id) } : {})}
-            {...(onRespondHuman ? { onRespond: (answer: HumanAnswer) => onRespondHuman(node.id, answer) } : {})}
+            {...(onRespondHuman ? { onRespond: (answer: HumanAnswer, draft: boolean) => onRespondHuman(node.id, answer, draft) } : {})}
           />
         )}
         {node.awaitingAgent ? (
@@ -1861,7 +1864,7 @@ function Section({
  * choices, a free-text answer and the answer / decline buttons. Once
  * answered: the answer, until the agent acts on it and clears the flag.
  */
-function AwaitingHumanBanner({
+export function AwaitingHumanBanner({
   awaiting,
   onResolve,
   onDiscard,
@@ -1870,21 +1873,23 @@ function AwaitingHumanBanner({
   awaiting: AwaitingHumanInfo;
   onResolve?: () => Promise<boolean>;
   onDiscard?: () => Promise<boolean>;
-  onRespond?: (answer: HumanAnswer) => Promise<boolean>;
+  onRespond?: (answer: HumanAnswer, draft: boolean) => Promise<boolean>;
 }) {
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
+  // Reopens the form on a draft answer, filled with it.
+  const [editing, setEditing] = useState(false);
   const run = (action: () => Promise<boolean>) => {
     setBusy(true);
     void action().finally(() => setBusy(false));
   };
-  const { response } = awaiting;
+  const response = editing ? undefined : awaiting.response;
 
   return (
     <div className={`awaiting-banner${response ? (response.draft ? ' is-draft' : ' is-answered') : ''}`} role="status">
       <div className="stale-banner-head">
         {response ? <MessageSquareReply className="icon-xs" strokeWidth={2.5} aria-hidden /> : <Hand className="icon-xs" strokeWidth={2.5} aria-hidden />}
-        <span className="stale-banner-title">{response ? (response.draft ? t.awaitingHuman.draftTitle : t.awaitingHuman.answeredBannerTitle) : t.awaitingHuman.bannerTitle}</span>
+        <span className="stale-banner-title">{response ? (response.draft ? t.awaitingHuman.draftTitle : t.awaitingHuman.answeredBannerTitle) : editing ? t.awaitingHuman.editingDraft : t.awaitingHuman.bannerTitle}</span>
         <span className="dag-node-spacer" />
         <time className="inspector-time" dateTime={awaiting.requestedAt}>
           {formatTime(awaiting.requestedAt)}
@@ -1914,6 +1919,34 @@ function AwaitingHumanBanner({
                 {t.awaitingHuman.discard}
               </button>
             )}
+            {response.draft && onRespond && (
+              <>
+                <button type="button" className="awaiting-secondary" disabled={busy} onClick={() => setEditing(true)}>
+                  <Pencil className="icon-xs" aria-hidden />
+                  {t.awaitingHuman.editDraft}
+                </button>
+                <button
+                  type="button"
+                  className="awaiting-resolve"
+                  disabled={busy}
+                  onClick={() =>
+                    run(() =>
+                      onRespond(
+                        {
+                          outcome: response.outcome,
+                          ...(response.text ? { text: response.text } : {}),
+                          ...(response.option ? { option: response.option } : {}),
+                        },
+                        false,
+                      ),
+                    )
+                  }
+                >
+                  <Send className="icon-xs" aria-hidden />
+                  {t.awaitingHuman.sendDraft}
+                </button>
+              </>
+            )}
             {!response.draft && onResolve && (
               <button type="button" className="awaiting-secondary" disabled={busy} onClick={() => run(onResolve)}>
                 {t.awaitingHuman.clear}
@@ -1923,7 +1956,18 @@ function AwaitingHumanBanner({
         </div>
       ) : (
         onRespond && (
-          <AwaitingHumanForm ask={awaiting.ask} options={awaiting.options} onRespond={onRespond} {...(onResolve ? { onDismiss: onResolve } : {})} />
+          <AwaitingHumanForm
+            ask={awaiting.ask}
+            options={awaiting.options}
+            initial={editing ? awaiting.response : undefined}
+            onCancel={editing ? () => setEditing(false) : undefined}
+            onRespond={async (answer, draft) => {
+              const ok = await onRespond(answer, draft);
+              if (ok) setEditing(false);
+              return ok;
+            }}
+            {...(onResolve ? { onDismiss: onResolve } : {})}
+          />
         )
       )}
     </div>
@@ -1941,16 +1985,23 @@ export function AwaitingHumanForm({
   onDismiss,
   labelledBy,
   compact = false,
+  initial,
+  onCancel,
 }: {
   ask: string;
   options: readonly string[] | undefined;
-  onRespond: (answer: HumanAnswer) => Promise<boolean>;
+  /** `draft`: keep the answer from the agent until it is sent. */
+  onRespond: (answer: HumanAnswer, draft: boolean) => Promise<boolean>;
   /** Closes the question without an answer, so the agent is never told; omit to hide the button. */
   onDismiss?: () => Promise<boolean>;
   /** Names the form after its node when several forms share the overview. */
   labelledBy?: string;
   /** A shorter text box, for a form inside the overview. */
   compact?: boolean;
+  /** A saved draft to edit. */
+  initial?: { option?: string; text?: string } | undefined;
+  /** Leaves the draft as it was, in place of closing the question. */
+  onCancel?: (() => void) | undefined;
 }) {
   const { t } = useI18n();
   const hasOptions = options !== undefined && options.length > 0;
@@ -1958,9 +2009,9 @@ export function AwaitingHumanForm({
   const recommended = useContext(StewardAssistContext) && recommendsFirstOption(ask) ? options?.[0] : undefined;
   const [busy, setBusy] = useState(false);
   // With choices, nothing is picked at first, so the text-only row does not outshine the offered choices.
-  const [option, setOption] = useState<string | null | undefined>(hasOptions ? undefined : null);
+  const [option, setOption] = useState<string | null | undefined>(initial?.option ?? (hasOptions && !initial ? undefined : null));
   const radioName = useId();
-  const [text, setText] = useState('');
+  const [text, setText] = useState(initial?.text ?? '');
   // Answering needs a choice or some text; without choices an empty answer still acknowledges the ask.
   const canRespond = option !== undefined || text.trim() !== '';
   const run = (action: () => Promise<boolean>) => {
@@ -1979,11 +2030,15 @@ export function AwaitingHumanForm({
       aria-labelledby={labelledBy}
       onSubmit={(e) => {
         e.preventDefault();
-        if (canRespond) run(() => onRespond(answer('respond')));
+        if (canRespond) run(() => onRespond(answer('respond'), false));
       }}
       onKeyDown={(e) => {
-        // Cmd/Ctrl+Enter answers from the text box or a focused choice, like the submit button.
-        if (isSubmitChord(e)) {
+        // Cmd/Ctrl+Shift+Enter keeps it as a draft, like the draft button.
+        if (isDraftChord(e)) {
+          e.preventDefault();
+          if (canRespond) run(() => onRespond(answer('respond'), true));
+        } else if (isSubmitChord(e)) {
+          // Cmd/Ctrl+Enter answers from the text box or a focused choice, like the submit button.
           e.preventDefault();
           e.currentTarget.requestSubmit();
         }
@@ -2025,7 +2080,12 @@ export function AwaitingHumanForm({
         }}
       />
       <div className="awaiting-banner-foot">
-        {onDismiss && (
+        {onCancel && (
+          <button type="button" className="awaiting-secondary is-quiet" disabled={busy} onClick={onCancel}>
+            {t.awaitingHuman.cancelEdit}
+          </button>
+        )}
+        {onDismiss && !onCancel && (
           <button
             type="button"
             className="awaiting-secondary is-quiet"
@@ -2041,17 +2101,29 @@ export function AwaitingHumanForm({
           type="button"
           className="awaiting-secondary"
           disabled={busy}
-          onClick={() => run(() => onRespond(answer('decline')))}
+          onClick={() => run(() => onRespond(answer('decline'), false))}
         >
           {t.awaitingHuman.decline}
         </button>
-        <span className="dag-node-spacer" />
-        <span className="submit-hint">{t.submitHint}</span>
-        <button type="submit" className="awaiting-resolve" disabled={busy || !canRespond}>
-          <Check className="icon-xs" aria-hidden />
-          {t.awaitingHuman.respond}
-        </button>
+        {/* Wraps as one, so in a narrow panel Answer never ends up alone on its own row. */}
+        <span className="awaiting-submit-group">
+          <button
+            type="button"
+            className="awaiting-secondary"
+            title={t.awaitingHuman.saveDraftHint}
+            disabled={busy || !canRespond}
+            onClick={() => run(() => onRespond(answer('respond'), true))}
+          >
+            <FilePen className="icon-xs" aria-hidden />
+            {t.awaitingHuman.saveDraft}
+          </button>
+          <button type="submit" className="awaiting-resolve" disabled={busy || !canRespond}>
+            <Check className="icon-xs" aria-hidden />
+            {t.awaitingHuman.respond}
+          </button>
+        </span>
       </div>
+      <p className="submit-hint awaiting-form-hint">{t.awaitingHuman.submitHint}</p>
     </form>
   );
 }

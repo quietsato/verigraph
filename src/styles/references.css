@@ -433,6 +433,7 @@
 .submit-hint {
   font-size: 0.75rem;
   color: var(--text-3);
+  white-space: nowrap;
 }
 
 /* Phones have no ⌘/Ctrl + Enter, and the hint crowds the buttons. */

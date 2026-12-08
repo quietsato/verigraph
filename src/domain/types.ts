@@ -277,6 +277,11 @@ export function sentResponse(node: GraphNode): HumanResponse | undefined {
   return node.awaitingHuman?.response?.draft ? undefined : node.awaitingHuman?.response;
 }
 
+/** True while some ask other than `exceptId` has no sent answer: the agents wait for it before their turn. */
+export function stillAsking(graph: HypothesisGraph, exceptId?: string): boolean {
+  return Object.values(graph.nodes).some((node) => node.id !== exceptId && node.awaitingHuman && !sentResponse(node));
+}
+
 /** How many requests, answers and memos the user wrote but has not sent. */
 export function countDrafts(graph: HypothesisGraph): number {
   let count = 0;
