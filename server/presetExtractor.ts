@@ -254,7 +254,7 @@ export interface PresetExtractorOptions {
   intervalHours?: number;
   /** Drafts answers to the user's open questions every hour and compares free-text answers with the audit. */
   drafter?: AnswerDrafter;
-  /** Counts every hour what is due for an inspection; never calls claude. */
+  /** Counts every hour what is due for an inspection, and has claude inspect only that. */
   inspector?: LoopInspector;
   log?: (message: string) => void;
   now?: () => string;
@@ -427,11 +427,7 @@ export function createPresetExtractor({
     const dueBefore = Date.parse(now()) - intervalHours * HOUR_MS;
     const due = (last: { ranAt: string } | undefined) => !last || Date.parse(last.ranAt) <= dueBefore;
     for (const { id } of registry.listProjects().projects) {
-      try {
-        inspector?.inspect(id);
-      } catch (error) {
-        log(`loop inspection for ${id} failed: ${errorMessage(error)}`);
-      }
+      await inspector?.inspect(id).catch((error: unknown) => log(`loop inspection for ${id} failed: ${errorMessage(error)}`));
       if (unavailable) continue;
       await drafter?.draft(id).catch(() => {});
       if (due(registry.getExtraction(id))) await extract(id).catch(() => {});

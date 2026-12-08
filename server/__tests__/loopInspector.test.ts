@@ -3,6 +3,7 @@ import type { GraphNode } from '../../src/domain/types.ts';
 import type { DraftStore, Line } from '../answerDrafter.ts';
 import { MemoryEventLog } from '../eventLog.ts';
 import { createLoopInspector, evaluate, parseDeclaration, type Declaration } from '../loopInspector.ts';
+import type { RunClaude } from '../presetExtractor.ts';
 import { WorkspaceRegistry } from '../workspaceRegistry.ts';
 
 const NOW = '2026-03-20T12:00:00.000Z';
@@ -21,7 +22,7 @@ it('fires a metric nobody declared when it had enough chances and was never used
 });
 
 it('fires a declared change on its count or its date, and leaves its metric alone otherwise', () => {
-  const declared = (opportunities: number, deadline: string): Declaration => ({ investigationId: 'i', nodeId: 'H2', metric: 'since-review', opportunities, deadline, since: '2026-03-15T00:00:00.000Z' });
+  const declared = (opportunities: number, deadline: string): Declaration => ({ investigationId: 'i', nodeId: 'H2', metric: 'since-review', opportunities, deadline, since: '2026-03-15T00:00:00.000Z', subject: 'What the change is for' });
   expect(evaluate(days(5, 0), [declared(5, '2026-04-01')], 'p', NOW)).toEqual([{ key: 'i/H2', metric: 'since-review', reason: 'due-count', opportunities: 5, uses: 0, target: 'p/i/H2' }]);
   expect(reasons(days(5, 0), [declared(10, '2026-03-20')])).toEqual(['due-date']);
   // Not due yet: the unused metric stays quiet, since the declaration says when to look.
@@ -32,14 +33,14 @@ it('fires a declared change on its count or its date, and leaves its metric alon
 
 it('reads a declaration only from an open hypothesis that names a known metric', () => {
   const node = (patch: object) => ({ id: 'H2', kind: 'hypothesis', status: 'pending', title: 't', createdAt: NOW, updatedAt: NOW, detail: 'Why.\n\ninspect: since-review 10 2026-12-23\n', ...patch }) as unknown as GraphNode;
-  expect(parseDeclaration('i', node({}))).toEqual({ investigationId: 'i', nodeId: 'H2', metric: 'since-review', opportunities: 10, deadline: '2026-12-23', since: NOW });
+  expect(parseDeclaration('i', node({}))).toEqual({ investigationId: 'i', nodeId: 'H2', metric: 'since-review', opportunities: 10, deadline: '2026-12-23', since: NOW, subject: 't\n\nWhy.\n\ninspect: since-review 10 2026-12-23\n' });
   expect(parseDeclaration('i', node({ status: 'validated' }))).toBeUndefined();
   expect(parseDeclaration('i', node({ kind: 'evidence' }))).toBeUndefined();
   expect(parseDeclaration('i', node({ detail: 'inspect: unknown-metric 10 2026-12-23' }))).toBeUndefined();
   expect(parseDeclaration('i', node({ detail: 'We will inspect: since-review 10 2026-12-23' }))).toBeUndefined();
 });
 
-it('counts only after the user did something, and records the same trigger once a week', () => {
+it('counts only after the user did something, and records the same trigger once a week', async () => {
   const registry = new WorkspaceRegistry({ eventLog: new MemoryEventLog() });
   const { id: projectId } = registry.createProject({ name: 'P' });
   const lines: Line[] = [];
@@ -48,23 +49,100 @@ it('counts only after the user did something, and records the same trigger once 
   const inspector = createLoopInspector({ registry, store, now: () => now });
   const runs = () => lines.filter((l) => l.type === 'inspect');
 
-  inspector.inspect(projectId);
+  await inspector.inspect(projectId);
   expect(runs()).toEqual([]);
 
   lines.push(...days(5, 0).map((l) => ({ ...l, projectId })));
-  inspector.inspect(projectId);
+  await inspector.inspect(projectId);
   expect(runs()).toHaveLength(1);
   expect(runs()[0]).toMatchObject({ projectId, at: NOW, triggers: [{ key: 'since-review:unused', opportunities: 5, uses: 0 }] });
 
   // Nothing new from the user: the next hour does not even count.
   now = '2026-03-20T13:00:00.000Z';
-  inspector.inspect(projectId);
+  await inspector.inspect(projectId);
   expect(runs()).toHaveLength(1);
 
   // The user is back, the feature still unused: the run is recorded, the trigger is not repeated.
   lines.push({ ...since('2026-03-20T13:30:00.000Z', 0), projectId });
   now = '2026-03-20T14:00:00.000Z';
-  inspector.inspect(projectId);
+  await inspector.inspect(projectId);
   expect(runs()).toHaveLength(2);
   expect(runs()[1]).toMatchObject({ triggers: [] });
+});
+
+it('has claude inspect what became due, and asks the user in a new investigation without saying what claude concluded', async () => {
+  const registry = new WorkspaceRegistry({ eventLog: new MemoryEventLog() });
+  const { id: projectId } = registry.createProject({ name: 'P' });
+  const read = registry.createInvestigation(projectId, { title: 'Checkout latency' });
+  const lines: Line[] = days(5, 0).map((l) => ({ ...l, projectId, investigationId: read.meta.id }));
+  const store: DraftStore = { read: () => lines, append: (line) => void lines.push(line) };
+  const prompts: string[] = [];
+  let verdict = 'remove';
+  const run: RunClaude = async (prompt, _schema, onUsage) => {
+    prompts.push(prompt);
+    onUsage?.({ tokens: 1200, costUsd: 0.01 });
+    return { labels: [{ sceneId: 'S1', label: 'unused' }, { sceneId: 'S9', label: 'unused' }, { sceneId: 'S2', label: 'bogus' }], verdict, reason: 'SECRET-REASON', show: ['S5', 'S9'] };
+  };
+  let now = NOW;
+  const inspector = createLoopInspector({ registry, store, run, now: () => now });
+  const inspections = () => lines.filter((l) => l.type === 'inspection');
+
+  await inspector.inspect(projectId);
+  expect(prompts).toHaveLength(1);
+  expect(prompts[0]).toContain('"id":"S5"');
+  expect(prompts[0]).toContain('In \\"Checkout latency\\", the user marked 2 changed nodes as seen after opening 0 of them.');
+  // Ids and labels claude made up are dropped.
+  expect(inspections()).toMatchObject([{ key: 'since-review:unused', verdict: 'remove', reason: 'SECRET-REASON', scenes: [{ id: 'S1', label: 'unused' }] }]);
+  expect(lines).toContainEqual({ type: 'usage', projectId, at: NOW, by: 'inspect', tokens: 1200, costUsd: 0.01 });
+
+  const opened = (inspections()[0] as { investigationId: string }).investigationId;
+  const graph = registry.getInvestigation(projectId, opened)!.store.getGraph();
+  const nodes = Object.values(graph.nodes);
+  expect(nodes.map((n) => n.kind).sort()).toEqual(['evidence', 'hypothesis', 'next_action', 'objective']);
+  const action = nodes.find((n) => n.kind === 'next_action')!;
+  expect(action.awaitingHuman).toMatchObject({ options: ['Keep', 'Fix', 'Remove'] });
+  expect(nodes.find((n) => n.kind === 'evidence')!.detail).toContain('| Chances when due | 5 |');
+  // The user chooses before seeing the verdict: nothing in the graph gives it away.
+  expect(JSON.stringify(graph)).not.toMatch(/SECRET-REASON|"unused"|"label":"(kept|reverted|redone)"/);
+
+  // While the user has yet to choose, the same thing is not inspected again, however long it takes.
+  lines.push(...days(5, 0, 29).map((l) => ({ ...l, projectId, investigationId: read.meta.id })));
+  now = '2026-03-30T12:00:00.000Z';
+  await inspector.inspect(projectId);
+  expect(prompts).toHaveLength(1);
+});
+
+it('opens nothing when claude says to keep the feature, and tries a failed inspection again a day later', async () => {
+  const registry = new WorkspaceRegistry({ eventLog: new MemoryEventLog() });
+  const { id: projectId } = registry.createProject({ name: 'P' });
+  const before = registry.listInvestigations(projectId).length;
+  const lines: Line[] = days(5, 0).map((l) => ({ ...l, projectId }));
+  const store: DraftStore = { read: () => lines, append: (line) => void lines.push(line) };
+  let fail = true;
+  let calls = 0;
+  const run: RunClaude = async () => {
+    calls += 1;
+    if (fail) throw new Error('claude timed out');
+    return { labels: [], verdict: 'keep', reason: 'fine', show: [] };
+  };
+  let now = NOW;
+  const inspector = createLoopInspector({ registry, store, run, now: () => now });
+  const again = (at: string) => {
+    now = at;
+    lines.push({ ...since(new Date(Date.parse(at) - 60_000).toISOString(), 0), projectId });
+    return inspector.inspect(projectId);
+  };
+
+  await inspector.inspect(projectId);
+  expect(lines.at(-1)).toMatchObject({ type: 'inspection', error: 'claude timed out' });
+  await again('2026-03-20T14:00:00.000Z');
+  expect(calls).toBe(1);
+
+  fail = false;
+  await again('2026-03-21T13:00:00.000Z');
+  expect(calls).toBe(2);
+  expect(lines.at(-1)).toMatchObject({ type: 'inspection', verdict: 'keep' });
+  expect(registry.listInvestigations(projectId)).toHaveLength(before);
+  await again('2026-03-22T14:00:00.000Z');
+  expect(calls).toBe(2);
 });

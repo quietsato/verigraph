@@ -16,7 +16,8 @@ import { createRemoveHerdrWorkspace } from './herdrPoke.ts';
 import { createJevSuggestModel, createSuggestModel } from './modelRouter.ts';
 import { allowedHostNames, isAllowedHost, isLocalHostname } from './http.ts';
 import { createAnswerDrafter, fileDraftStore } from './answerDrafter.ts';
-import { createPresetExtractor } from './presetExtractor.ts';
+import { createPresetExtractor, createRunClaude } from './presetExtractor.ts';
+import { INSPECT_SYSTEM_PROMPT } from './loopInspection.ts';
 import { createLoopInspector } from './loopInspector.ts';
 import { createScenarioServer } from './scenarioServer.ts';
 import type { ServerUpdateResult } from '../src/sse/protocol.ts';
@@ -39,7 +40,8 @@ import { createTrustedNetworks } from './trustedNetworks.ts';
  *                       schedule off, the UI buttons still work). Every hour, the same schedule also drafts
  *                       answers to the user's new questions into drafts.jsonl, hidden from the UI and agents;
  *                       `npm run drafts:stats` shows how often they matched
- *                       and counts, without claude, which features became due for an inspection
+ *                       and counts, without claude, which features became due for an inspection; claude
+ *                       then inspects only those, and may open an investigation asking what to do with one
  *   VERIGRAPH_HERDR_AUTO_POKE_MINUTES
  *                       tell an idle herdr agent on its own once its turn has waited this many minutes,
  *                       on the herdr servers sending is turned on for in the settings
@@ -178,7 +180,7 @@ const runtime = createScenarioServer({
       log,
       intervalHours: presetExtractHours(),
       drafter: createAnswerDrafter({ registry, log, store: fileDraftStore(path.join(dataDir, 'drafts.jsonl')) }),
-      inspector: createLoopInspector({ registry, store: fileDraftStore(path.join(dataDir, 'drafts.jsonl')) }),
+      inspector: createLoopInspector({ registry, log, store: fileDraftStore(path.join(dataDir, 'drafts.jsonl')), run: createRunClaude(INSPECT_SYSTEM_PROMPT) }),
     }),
   ...(loopbackOnly ? {} : { trustedNetworks: createTrustedNetworks({ file: path.join(dataDir, 'trusted-networks.json'), log }) }),
   allowedHosts,

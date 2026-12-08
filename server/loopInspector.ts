@@ -1,7 +1,9 @@
 import type { GraphNode } from '../src/domain/types.ts';
 import { INSPECT_METRICS, type InspectMetric, type InspectTrigger } from '../src/sse/protocol.ts';
 import type { DraftStore, Line } from './answerDrafter.ts';
-import { collectHumanInput } from './presetExtractor.ts';
+import { errorMessage } from './errorMessage.ts';
+import { METRIC_LABELS, METRIC_SUBJECTS, collectScenes, openInspectionInvestigation, runInspection } from './loopInspection.ts';
+import { collectHumanInput, type RunClaude } from './presetExtractor.ts';
 import type { WorkspaceRegistry } from './workspaceRegistry.ts';
 
 /**
@@ -9,8 +11,7 @@ import type { WorkspaceRegistry } from './workspaceRegistry.ts';
  * inspection: a change that declared when to look at it, or a metric whose
  * feature had chances to be used and was not, or is used less than before.
  * Counting is plain code over the records, so a quiet hour costs nothing.
- * For now a trigger is only recorded, to see how often the conditions fire
- * before anything acts on them.
+ * Only what became due is handed to claude, see `loopInspection.ts`.
  */
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -18,8 +19,10 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const WINDOW_DAYS = 7;
 /** Fewer chances than this say nothing about a metric. */
 const MIN_OPPORTUNITIES = 5;
-/** The same trigger is not recorded again within this many days. */
+/** The same trigger is not recorded, or inspected, again within this many days. */
 const REPEAT_DAYS = 7;
+/** An inspection that failed is tried again after this many days. */
+const RETRY_DAYS = 1;
 
 export interface Counts {
   /** Times the feature could have been used. */
@@ -59,6 +62,8 @@ export interface Declaration {
   deadline: string;
   /** When the declaring node was created; chances before it do not count. */
   since: string;
+  /** The declaring node's title and detail: what the change is for, in its author's words from before it was judged. */
+  subject: string;
 }
 
 /** `inspect: <metric> <opportunities> <YYYY-MM-DD>` on a line of its own. */
@@ -69,7 +74,7 @@ export function parseDeclaration(investigationId: string, node: GraphNode): Decl
   if (node.kind !== 'hypothesis' || (node.status !== 'pending' && node.status !== 'investigating')) return undefined;
   const m = DECLARATION.exec(node.detail ?? '');
   if (!m || !(INSPECT_METRICS as readonly string[]).includes(m[1]!)) return undefined;
-  return { investigationId, nodeId: node.id, metric: m[1] as InspectMetric, opportunities: Number(m[2]), deadline: m[3]!, since: node.createdAt };
+  return { investigationId, nodeId: node.id, metric: m[1] as InspectMetric, opportunities: Number(m[2]), deadline: m[3]!, since: node.createdAt, subject: `${node.title}\n\n${node.detail}` };
 }
 
 /** What is due at `now`: declared inspections first, then the metrics nobody declared anything about. */
@@ -99,19 +104,22 @@ export function evaluate(lines: readonly Line[], declarations: readonly Declarat
 }
 
 export interface LoopInspector {
-  /** Counts the project's metrics and records what became due, unless the user did nothing since the last run. */
-  inspect: (projectId: string) => void;
+  /** Counts the project's metrics, records what became due and inspects it, unless the user did nothing since the last run. */
+  inspect: (projectId: string) => Promise<void>;
 }
 
 export interface LoopInspectorOptions {
   registry: WorkspaceRegistry;
   store: DraftStore;
+  /** Inspects what became due; without it triggers are only recorded. */
+  run?: RunClaude;
+  log?: (message: string) => void;
   now?: () => string;
 }
 
-export function createLoopInspector({ registry, store, now = () => new Date().toISOString() }: LoopInspectorOptions): LoopInspector {
+export function createLoopInspector({ registry, store, run, log = () => {}, now = () => new Date().toISOString() }: LoopInspectorOptions): LoopInspector {
   return {
-    inspect: (projectId) => {
+    inspect: async (projectId) => {
       const at = now();
       const lines = store.read();
       const runs = lines.filter((l) => l.type === 'inspect' && l.projectId === projectId);
@@ -127,8 +135,32 @@ export function createLoopInspector({ registry, store, now = () => new Date().to
         .flatMap((inv) => Object.values(registry.getInvestigation(projectId, inv.id)?.store.getGraph().nodes ?? {}).flatMap((node) => parseDeclaration(inv.id, node) ?? []));
       const repeatedAfter = new Date(Date.parse(at) - REPEAT_DAYS * DAY_MS).toISOString();
       const recent = new Set(runs.filter((l) => l.at > repeatedAfter).flatMap((l) => (l.type === 'inspect' ? l.triggers.map((t) => t.key) : [])));
-      const triggers = evaluate(lines, declarations, projectId, at).filter((t) => !recent.has(t.key));
-      store.append({ type: 'inspect', projectId, at, triggers });
+      const due = evaluate(lines, declarations, projectId, at);
+      store.append({ type: 'inspect', projectId, at, triggers: due.filter((t) => !recent.has(t.key)) });
+      if (!run) return;
+      const retryAfter = new Date(Date.parse(at) - RETRY_DAYS * DAY_MS).toISOString();
+      for (const trigger of due) {
+        const past = lines.filter((l) => l.type === 'inspection' && l.projectId === projectId && l.key === trigger.key);
+        const last = past.at(-1);
+        if (last && last.at > (last.type === 'inspection' && last.error ? retryAfter : repeatedAfter)) continue;
+        // The user has yet to choose in the investigation an earlier inspection opened.
+        if (past.some((l) => l.type === 'inspection' && l.investigationId && registry.getInvestigation(projectId, l.investigationId)?.meta.status === 'active')) continue;
+        const declaration = declarations.find((d) => `${d.investigationId}/${d.nodeId}` === trigger.key);
+        const from = declaration?.since ?? new Date(Date.parse(at) - WINDOW_DAYS * DAY_MS).toISOString();
+        const line = { type: 'inspection' as const, projectId, at, key: trigger.key, metric: trigger.metric };
+        try {
+          const scenes = collectScenes(trigger.metric, { registry, lines, projectId, from, to: at });
+          const result = await runInspection(run, declaration?.subject ?? METRIC_SUBJECTS[trigger.metric], trigger, scenes, (usage) =>
+            store.append({ type: 'usage', projectId, at: now(), by: 'inspect', ...usage }),
+          );
+          const investigationId = result.verdict === 'keep' ? undefined : openInspectionInvestigation(registry, projectId, METRIC_LABELS[trigger.metric], trigger, scenes, result.show);
+          store.append({ ...line, verdict: result.verdict, reason: result.reason, scenes: result.scenes, ...(investigationId ? { investigationId } : {}) });
+        } catch (error) {
+          const message = errorMessage(error);
+          log(`loop inspection of ${trigger.key} in ${projectId} failed: ${message}`);
+          store.append({ ...line, error: message.slice(0, 500) });
+        }
+      }
     },
   };
 }
