@@ -26,7 +26,7 @@ const render = (asks: GraphNode[], drafts: GraphNode[]) => {
         children: createElement(
           'div',
           { className: 'canvas-left-stack' },
-          createElement(CanvasAsks, { archived: false, nodes: asks, onRespond: noop }),
+          createElement(CanvasAsks, { archived: false, nodes: asks, onRespond: noop, onDismiss: noop }),
           createElement(CanvasDrafts, { graph, onSend: noop, onDiscardRequest: noop, onDiscardResponse: noop, onDiscardMemo: noop, onSelectNode: () => {} }),
         ),
       }),

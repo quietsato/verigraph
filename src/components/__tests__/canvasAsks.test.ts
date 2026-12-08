@@ -26,7 +26,7 @@ const render = (archived: boolean, nodes: GraphNode[], assist = true) =>
         graph: { nodes: Object.fromEntries(nodes.map((n) => [n.id, n])), edges: {}, version: 1 },
         visibleIds: new Set(nodes.map((n) => n.id)),
         jumpTo: () => {},
-        children: createElement(CanvasAsks, { archived, nodes, onRespond: async () => true }),
+        children: createElement(CanvasAsks, { archived, nodes, onRespond: async () => true, onDismiss: async () => true }),
       }),
     }) }),
   );
@@ -48,6 +48,9 @@ describe('CanvasAsks', () => {
     expect(html).toContain('<span class="needs-review-count">1</span>');
     expect(html).not.toContain('アーカイブ済み');
     expect(html).toContain('Close the workspace?');
+    // Beside Decline, a way to close it without telling the agent.
+    expect(html).toContain('title="エージェントに知らせずに閉じる"');
+    expect(html).toContain('通知せず閉じる');
   });
 
   it('marks the first option of a merge ask as recommended, without picking it', () => {

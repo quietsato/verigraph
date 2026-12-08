@@ -144,6 +144,7 @@ function Workbench() {
     scenarioAvailable,
     updateNodeTitle,
     resolveHuman,
+    restoreHuman,
     backlog,
     flushBacklog,
     respondHuman,
@@ -682,6 +683,7 @@ function Workbench() {
                   archived={!!investigation && isArchived(workspaces.project ?? {}, investigation)}
                   nodes={listAwaitingHumanNodes(displayGraph)}
                   onRespond={respondHuman}
+                  onDismiss={resolveHuman}
                 />
               </StewardAssistContext.Provider>
               <CanvasDrafts
@@ -719,6 +721,7 @@ function Workbench() {
               onRenameNode={updateNodeTitle}
               onResolveHuman={resolveHuman}
               onDiscardResponse={discardResponse}
+              onRestoreHuman={restoreHuman}
               onRespondHuman={respondHuman}
               onAddObjective={addObjective}
               onUpdateObjective={updateObjective}

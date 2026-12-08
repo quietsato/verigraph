@@ -418,6 +418,9 @@ export const workspacePaths = {
   /** `POST` target recording that the human did what the node was waiting for. */
   graphNodeResolveHuman: (projectId: string, investigationId: string, nodeId: string): string =>
     `${workspacePaths.graphNode(projectId, investigationId, nodeId)}/resolve-human`,
+  /** `POST` target putting back a request the user dismissed without answering. */
+  graphNodeRestoreHuman: (projectId: string, investigationId: string, nodeId: string): string =>
+    `${workspacePaths.graphNode(projectId, investigationId, nodeId)}/restore-human`,
   /** `POST` target asking an agent to act on the node (the user's side of `request-human`). */
   graphNodeRequestAgent: (projectId: string, investigationId: string, nodeId: string): string =>
     `${workspacePaths.graphNode(projectId, investigationId, nodeId)}/request-agent`,

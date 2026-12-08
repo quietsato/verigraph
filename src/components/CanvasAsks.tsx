@@ -16,10 +16,12 @@ export function CanvasAsks({
   archived,
   nodes,
   onRespond,
+  onDismiss,
 }: {
   archived: boolean;
   nodes: readonly GraphNode[];
   onRespond: (nodeId: string, answer: HumanAnswer) => Promise<boolean>;
+  onDismiss: (nodeId: string) => Promise<boolean>;
 }) {
   const { t } = useI18n();
   // A phone's canvas is too short to show the open card and the graph at once; the Overview tab answers the same questions.
@@ -57,6 +59,7 @@ export function CanvasAsks({
             ask={node.awaitingHuman!.ask}
             options={node.awaitingHuman!.options}
             onRespond={(answer) => onRespond(node.id, answer)}
+            onDismiss={() => onDismiss(node.id)}
             labelledBy={`canvas-ask-${node.id}`}
             compact
           />

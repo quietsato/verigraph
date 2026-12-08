@@ -1,6 +1,7 @@
 import { DagValidationError } from '../domain/dagValidator.ts';
 import type { GraphMutation, GraphStore, HumanAnswer, MemoResolution, MutationOptions, NodePatch } from '../domain/graphStore.ts';
 import type {
+  AwaitingHumanInfo,
   ConclusionNode,
   ConclusionPolarity,
   EdgeRelation,
@@ -376,6 +377,11 @@ export class InvestigationAgent {
 
   resolveHuman(nodeId: string, options?: AgentCallOptions): GraphNode {
     return this.#store.resolveHuman(nodeId, this.#options(options)) ?? this.#store.getNode(nodeId)!;
+  }
+
+  /** Puts back a request the human dismissed, as it was. */
+  restoreHuman(nodeId: string, request: AwaitingHumanInfo, options?: AgentCallOptions): GraphNode {
+    return this.#store.restoreHuman(nodeId, request, this.#options(options));
   }
 
   /** `draft`: keep it from agents until `sendDrafts`. */

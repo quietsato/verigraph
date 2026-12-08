@@ -1,5 +1,5 @@
 import type { GraphEvent } from './events.ts';
-import type { ActorMeta } from './workspace.ts';
+import { isHumanActor, type ActorMeta } from './workspace.ts';
 import type { GraphNode, HumanResponse, Timestamp } from './types.ts';
 
 /**
@@ -30,6 +30,14 @@ export interface RequestRecord {
   replaced?: true;
 }
 
+/**
+ * A question the human closed without answering: the agent was never told,
+ * and it can be put back with `restoreHuman`.
+ */
+export function isDismissed(record: RequestRecord): boolean {
+  return record.turn === 'human' && !record.response && !record.replaced && record.endedAt !== undefined && isHumanActor(record.endedBy);
+}
+
 type Flag = NonNullable<GraphNode['awaitingHuman']> | NonNullable<GraphNode['awaitingAgent']>;
 
 const flagOf = (node: GraphNode | undefined, turn: RequestTurn): Flag | undefined =>
@@ -40,6 +48,8 @@ export function listRequestHistory(events: Iterable<GraphEvent>): RequestRecord[
   const records: RequestRecord[] = [];
   /** Open record per `${turn} ${nodeId}`. */
   const open = new Map<string, RequestRecord>();
+  /** Last ended record per key, which a restore reopens. */
+  const ended = new Map<string, RequestRecord>();
 
   const observe = (nodeId: string, node: GraphNode | undefined, event: GraphEvent) => {
     for (const turn of ['human', 'agent'] as const) {
@@ -55,6 +65,16 @@ export function listRequestHistory(events: Iterable<GraphEvent>): RequestRecord[
         if (event.actor) current.endedBy = event.actor;
         if (flag) current.replaced = true;
         open.delete(key);
+        ended.set(key, current);
+      }
+      const last = ended.get(key);
+      if (flag && last && !last.replaced && last.requestedAt === flag.requestedAt) {
+        // The same request put back (`restoreHuman`): it is open again, not a new one.
+        delete last.endedAt;
+        delete last.endedBy;
+        open.set(key, last);
+        ended.delete(key);
+        continue;
       }
       if (flag) {
         const record: RequestRecord = {

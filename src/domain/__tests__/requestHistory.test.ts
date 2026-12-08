@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { InvestigationAgent } from '../../agent/investigationAgent.ts';
 import type { GraphEvent } from '../events.ts';
 import { GraphStore } from '../graphStore.ts';
-import { listRequestHistory } from '../requestHistory.ts';
+import { isDismissed, listRequestHistory } from '../requestHistory.ts';
 import { HUMAN_ACTOR } from '../workspace.ts';
 
 function recordedStore() {
@@ -36,6 +36,28 @@ describe('listRequestHistory', () => {
     });
     expect(record!.endedAt).toBeDefined();
     expect(record!.replaced).toBeUndefined();
+  });
+
+  it('marks a question the human closed without an answer as dismissed, not one an agent cleared', () => {
+    const { events, agent, human } = recordedStore();
+    agent.addSymptom({ title: 'Slow' });
+    agent.addSymptom({ title: 'Down' });
+    agent.requestHuman('S1', 'Still slow?');
+    agent.requestHuman('S2', 'Still down?');
+    human.resolveHuman('S1');
+    agent.resolveHuman('S2');
+    expect(listRequestHistory(events).map((r) => [r.nodeId, isDismissed(r)])).toEqual([
+      ['S1', true],
+      ['S2', false],
+    ]);
+
+    // Restoring reopens the same record rather than adding one.
+    const [dismissed] = listRequestHistory(events);
+    human.restoreHuman('S1', dismissed!);
+    expect(listRequestHistory(events).map((r) => [r.nodeId, r.endedAt === undefined])).toEqual([
+      ['S1', true],
+      ['S2', false],
+    ]);
   });
 
   it('tells a replaced request from a resolved one and tracks agent requests separately', () => {

@@ -378,6 +378,9 @@ export function buildOpenApiDocument() {
       [`${GRAPH}/nodes/{id}/discard-response`]: {
         post: write('discardResponse', 'verigraph_discard_response', 200, NodeResult, node),
       },
+      [`${GRAPH}/nodes/{id}/restore-human`]: {
+        post: write('restoreHuman', 'verigraph_restore_human', 200, NodeResult, node),
+      },
       [`${GRAPH}/nodes/{id}/request-agent`]: { post: write('requestAgent', 'verigraph_request_agent', 200, NodeResult, node) },
       [`${GRAPH}/drafts/send`]: { post: write('sendDrafts', 'verigraph_send_drafts', 200, DraftsSent) },
       [`${GRAPH}/memos`]: { post: write('addMemo', 'verigraph_add_memo', 201, MemoResult) },
