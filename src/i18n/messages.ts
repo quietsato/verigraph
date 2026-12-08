@@ -173,6 +173,18 @@ export interface Messages {
     cancel: string;
     moreActions: (title: string) => string;
     pinnedSection: string;
+    quickTask: {
+      placeholder: string;
+      start: string;
+      notPr: string;
+      noTask: (repo: string) => string;
+      ambiguous: string;
+      noProject: (id: string) => string;
+      opened: string;
+      launchFailed: string;
+      /** Beside a task in the settings. */
+      launches: (count: number) => string;
+    };
     pinInvestigation: string;
     unpinInvestigation: string;
     investigationCount: (n: number) => string;
@@ -329,6 +341,26 @@ export interface Messages {
       speech: string;
       readOnly: string;
       saveFailed: string;
+    };
+    /** Saved ways to start an agent, edited as one list. */
+    quickTasks: {
+      section: string;
+      description: string;
+      add: string;
+      name: string;
+      repo: string;
+      title: string;
+      prompt: string;
+      variables: string;
+      project: string;
+      modelDefault: string;
+      enabled: string;
+      save: string;
+      saved: string;
+      saveFailed: string;
+      readOnly: string;
+      defaultName: string;
+      defaultPrompt: string;
     };
     /** What picks the model when the launch form says auto. */
     modelJudge: {
@@ -1188,6 +1220,17 @@ const en: Messages = {
     cancel: 'Cancel',
     moreActions: (title) => `Actions for “${title}”`,
     pinnedSection: 'Pinned',
+    quickTask: {
+      placeholder: 'Paste a PR link to start',
+      start: 'Start',
+      notPr: 'Paste a GitHub pull request link.',
+      noTask: (repo) => `No enabled task for ${repo}.`,
+      ambiguous: 'Multiple tasks match. Paste the full link or disable duplicates.',
+      noProject: (id) => `The quick task's project ${id} no longer exists.`,
+      opened: 'Opened the investigation already in progress.',
+      launchFailed: 'Created the investigation, but could not start the agent',
+      launches: (count) => `Started ${count} time${count === 1 ? '' : 's'}`,
+    },
     pinInvestigation: 'Pin',
     unpinInvestigation: 'Unpin',
     investigationCount: (n) => `${n}`,
@@ -1337,6 +1380,26 @@ const en: Messages = {
       speech: 'Read aloud',
       readOnly: 'These settings can only be changed from a browser on the machine running the server.',
       saveFailed: 'Could not save agent notification and read-aloud settings',
+    },
+    quickTasks: {
+      section: 'Quick tasks',
+      description: 'Save recurring tasks. Pasting a PR link starts the agent right away.',
+      add: 'Add quick task',
+      name: 'Name',
+      repo: 'GitHub repository',
+      title: 'Investigation title',
+      prompt: 'Request',
+      variables: 'Supports {{pr.number}}, {{pr.url}}, and {{date}}.',
+      project: 'Project',
+      modelDefault: 'Default',
+      enabled: 'Enabled',
+      save: 'Save',
+      saved: 'Saved quick tasks',
+      saveFailed: 'Could not save quick tasks',
+      readOnly: 'Quick tasks can only be changed from a browser on the machine running the server.',
+      defaultName: 'PR review',
+      defaultPrompt:
+        'Review the pull request {{pr.url}}. Record what you find as a conclusion, then ask with verigraph_request_human whether to post it to the pull request. Do not post to GitHub before the user answers.',
     },
     modelJudge: {
       section: 'Auto model selection',
@@ -2154,6 +2217,17 @@ const ja: Messages = {
     cancel: 'キャンセル',
     moreActions: (title) => `「${title}」の操作`,
     pinnedSection: 'ピン留め',
+    quickTask: {
+      placeholder: 'PR リンクを貼って開始',
+      start: '起動',
+      notPr: 'GitHub の PR のリンクを貼ってください。',
+      noTask: (repo) => `${repo} 用の有効なタスクがありません。`,
+      ambiguous: '複数タスクが一致。全リンクを貼るか重複を無効にしてください。',
+      noProject: (id) => `クイックタスクのプロジェクト ${id} がありません。`,
+      opened: '進行中の調査を開きました。',
+      launchFailed: '調査は作りましたが、エージェントを起動できませんでした',
+      launches: (count) => `起動 ${count} 回`,
+    },
     pinInvestigation: 'ピン留め',
     unpinInvestigation: 'ピン留めを外す',
     investigationCount: (n) => `${n}`,
@@ -2303,6 +2377,26 @@ const ja: Messages = {
       speech: '読み上げ',
       readOnly: 'この設定は、サーバーが動いているマシンのブラウザからだけ変えられます。',
       saveFailed: '通知と読み上げの設定を保存できませんでした',
+    },
+    quickTasks: {
+      section: 'クイックタスク',
+      description: '定型作業を起動設定ごと保存。PR リンクを貼ると確認なしで即起動します。',
+      add: 'クイックタスクを追加',
+      name: '名前',
+      repo: 'GitHub のリポジトリ',
+      title: '調査のタイトル',
+      prompt: '依頼文',
+      variables: '{{pr.number}}、{{pr.url}}、{{date}} が使えます。',
+      project: 'プロジェクト',
+      modelDefault: '既定',
+      enabled: '有効',
+      save: '保存',
+      saved: 'クイックタスクを保存しました',
+      saveFailed: 'クイックタスクを保存できませんでした',
+      readOnly: 'クイックタスクは、サーバーが動いているマシンのブラウザからだけ変えられます。',
+      defaultName: 'PR レビュー',
+      defaultPrompt:
+        'PR {{pr.url}} をレビューしてください。指摘は conclusion に記録し、PR に投稿するかどうかを verigraph_request_human で尋ねてください。ユーザーが答えるまで GitHub には投稿しないでください。',
     },
     modelJudge: {
       section: 'モデルの自動判定',

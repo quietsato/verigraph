@@ -1172,3 +1172,14 @@ body.is-resizing-panel .ws-sidebar {
   flex: none;
   color: var(--text-2);
 }
+
+/* Fixed above the lists, so pasting a link is always one step away. */
+.ws-quick-task {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.ws-quick-task-icon {
+  flex: none;
+  color: var(--text-3);
+}

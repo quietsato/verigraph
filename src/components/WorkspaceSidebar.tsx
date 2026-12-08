@@ -48,6 +48,7 @@ import type { WorkspacesResult } from '../sse/useWorkspaces.ts';
 import { InvestigationSelectionProvider, SelectionBar, selectionKey, useInvestigationSelection, WithoutInvestigationSelection } from './InvestigationSelection.tsx';
 import { InvestigationStatusIcon } from './InvestigationStatusIcon.tsx';
 import { Inbox, useInvestigationHandlers } from './Inbox.tsx';
+import { QuickTaskInput } from './QuickTaskInput.tsx';
 import { InlineForm } from './InlineForm.tsx';
 import { closeMenuThen, isPokeable, useInvestigationRow, type InvestigationHandlers } from './InvestigationRow.tsx';
 
@@ -350,6 +351,8 @@ export function WorkspaceSidebar({
             {error}
           </p>
         )}
+
+        <QuickTaskInput workspaces={workspaces} />
 
         <div className="ws-tree" ref={treeRef}>
           {snapshot && (

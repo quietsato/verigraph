@@ -33,6 +33,7 @@ import { useInputMode } from './InputModeContext.tsx';
 import { HerdrSettingsSection } from './HerdrSettingsSection.tsx';
 import { ModelJudgeSettingsSection } from './ModelJudgeSettingsSection.tsx';
 import { AlertsSettingsSection } from './AlertsSettingsSection.tsx';
+import { QuickTasksSettingsSection } from './QuickTasksSettingsSection.tsx';
 import { UsageSettingsSection } from './UsageSettingsSection.tsx';
 import { isImeKey } from './keys.ts';
 
@@ -340,6 +341,7 @@ export function SettingsModal({
     { id: 'usage', category: 'integrations', terms: [s.usage.section, s.usage.label], node: <UsageSettingsSection /> },
     { id: 'modelJudge', category: 'integrations', terms: [s.modelJudge.section, s.modelJudge.label], node: <ModelJudgeSettingsSection /> },
     { id: 'alerts', category: 'integrations', terms: [s.alerts.section, s.alerts.notifications, s.alerts.speech], node: <AlertsSettingsSection /> },
+    { id: 'quickTasks', category: 'integrations', terms: [s.quickTasks.section, s.quickTasks.add], node: <QuickTasksSettingsSection /> },
   ];
   const query = search.trim().toLowerCase();
   // A search looks across every category; otherwise only the chosen one shows.

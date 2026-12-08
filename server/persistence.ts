@@ -20,6 +20,7 @@ import {
   type PresetSuggestion,
 } from '../src/domain/presets.ts';
 import { AGENT_DECISION_KINDS, AUDIT_FINDING_KINDS, type AuditFinding, type DecisionAudit } from '../src/domain/audit.ts';
+import { QUICK_TASK_LIMIT, type QuickTask } from '../src/domain/quickTasks.ts';
 import { upgradePersistedState } from './migrations/index.ts';
 import { z } from 'zod';
 import { errorMessage } from './errorMessage.ts';
@@ -61,6 +62,8 @@ export interface PersistedWorkspaceState {
   modelJudge?: 'haiku' | 'jev';
   /** Agent notification and read-aloud switches; absent means both on. */
   alerts?: { notifications: boolean; speech: boolean };
+  /** The user's quick tasks; absent means none. */
+  quickTasks?: QuickTask[];
 }
 
 export interface PersistedPresets {
@@ -203,6 +206,23 @@ const AuditFindingSchema = z.object({
   createdAt: z.string(),
 });
 
+/** Also what `PUT /api/quick-tasks` accepts. */
+export const QuickTaskSchema = z.object({
+  id: z.string().min(1).max(64),
+  name: z.string().trim().min(1).max(60),
+  input: z.enum(['none', 'pr']),
+  repo: z.string().max(140).regex(/^([A-Za-z0-9-]+\/[A-Za-z0-9._-]+)?$/),
+  prompt: z.string().trim().min(1).max(4000),
+  title: z.string().trim().min(1).max(200),
+  projectId: z.string().min(1).max(64),
+  target: z.string().min(1).max(200),
+  cwd: z.string().trim().min(1).max(1000),
+  worktree: z.boolean(),
+  model: z.enum(['sonnet', 'opus', 'antigravity']).optional(),
+  enabled: z.boolean(),
+  launches: z.number().int().min(0),
+}).refine((task) => task.input !== 'pr' || task.repo !== '', { path: ['repo'], message: 'a task started from a pull request needs its repository' });
+
 const PersistedStateSchema = z.object({
   savedAt: z.string(),
   projects: z.array(ProjectMetaSchema),
@@ -233,6 +253,7 @@ const PersistedStateSchema = z.object({
   launchDirs: z.record(z.string(), z.string()).optional(),
   modelJudge: z.enum(['haiku', 'jev']).optional(),
   alerts: z.object({ notifications: z.boolean(), speech: z.boolean() }).optional(),
+  quickTasks: z.array(QuickTaskSchema).max(QUICK_TASK_LIMIT).optional(),
 });
 
 /**
