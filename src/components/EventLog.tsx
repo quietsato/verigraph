@@ -4,7 +4,7 @@ import type { GraphNode } from '../domain/types.ts';
 import { CHANGED_FIELDS } from '../graph/changesSince.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { actorLabel } from '../graph/filter.ts';
-import { eventDay, formatEventTime, summarizeEvent } from './eventSummary.ts';
+import { eventDay, formatEventTime, groupWrites, onlyOutdatedMark, summarizeEvent } from './eventSummary.ts';
 import { EVENT_TYPE_META } from './presentation.ts';
 import { FieldDiff } from './FieldDiff.tsx';
 import { RichNodeText } from './RichNodeText.tsx';
@@ -39,6 +39,61 @@ export function EventLog({
     if (field !== 'status') return value;
     return (t.status as Record<string, string>)[value] ?? (t.actionStatus as Record<string, string>)[value] ?? value;
   };
+  const edges = new Map(events.flatMap((e) => (e.type === 'edge_added' ? [[e.payload.edge.id, e.payload.edge] as const] : [])));
+  /** One event; `sub` rows belong to the write above and drop its time and actor. */
+  const row = (event: GraphEvent, sub: boolean, override?: string) => {
+    const summary = summarizeEvent(event, t, localize, edges);
+    const text = override ?? summary.text;
+    const nodeId = summary.nodeId;
+    const meta = EVENT_TYPE_META[event.type];
+    const actor = event.actor ? actorLabel(event.actor) : null;
+    const prev = event.type === 'node_updated' ? before.get(event.id) : undefined;
+    const changed =
+      prev && event.type === 'node_updated'
+        ? CHANGED_FIELDS.filter((f) => f in event.payload.patch && read(prev, f) !== read(event.payload.node, f))
+        : [];
+    // The row is a plain container so the NodeRefTag buttons inside stay valid,
+    // individually focusable HTML. Clicking elsewhere on the row is a mouse shortcut.
+    return (
+      <div
+        key={event.id}
+        className={`event-row ${sub ? 'is-sub' : ''} ${nodeId ? 'is-clickable' : ''} ${nodeId && nodeId === selectedId ? 'is-selected' : ''}`}
+        onClick={nodeId ? () => onSelectNode(nodeId) : undefined}
+        title={nodeId ? t.eventLog.select(nodeId) : undefined}
+      >
+        <span className="event-seq">#{event.seq}</span>
+        <span className="event-pill" style={{ '--pill-color': meta.color } as CSSProperties}>
+          {meta.label}
+        </span>
+        <span className="event-target">
+          {/* Only node-scoped events carry IDs; edge IDs and snapshot counts stay plain. */}
+          {nodeId ? <RichNodeText text={text} placement="left" /> : text}
+        </span>
+        {!sub && (
+          <span className="event-meta">
+            {actor && (
+              <span className="actor-chip" title={t.eventLog.actorTitle(actor)}>
+                {actor}
+              </span>
+            )}
+            <time className="event-time" dateTime={event.timestamp}>
+              {formatEventTime(event.timestamp)}
+            </time>
+          </span>
+        )}
+        {prev && event.type === 'node_updated' && changed.length > 0 && (
+          <div className="event-diff">
+            {changed.map((field) => (
+              <div key={field} className="event-diff-field">
+                <span className="event-diff-label">{t.since.field[field]}</span>
+                <FieldDiff field={field} before={read(prev, field)} after={read(event.payload.node, field)} keep={40} />
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  };
   return (
     <section className="event-log" aria-label={t.eventLog.region}>
       <header className="event-log-header">
@@ -54,63 +109,37 @@ export function EventLog({
         <p className="event-log-empty">{t.eventLog.empty}</p>
       ) : (
         <ol className="event-log-list">
-          {events.map((event, index) => {
-            // Newest first: a day heading opens each run of events from the same local day.
-            const day = eventDay(event.timestamp, locale);
-            const previousDay = index > 0 ? eventDay(events[index - 1]!.timestamp, locale) : null;
+          {groupWrites(events).map((write, index, writes) => {
+            // Newest first: a day heading opens each run of writes from the same local day.
+            const lead = write[0]!;
+            const day = eventDay(lead.timestamp, locale);
+            const previousDay = index > 0 ? eventDay(writes[index - 1]![0]!.timestamp, locale) : null;
             const showDay = day !== null && day.key !== previousDay?.key;
-            const { text, nodeId } = summarizeEvent(event, t, localize);
-            const meta = EVENT_TYPE_META[event.type];
-            const actor = event.actor ? actorLabel(event.actor) : null;
-            const prev = event.type === 'node_updated' ? before.get(event.id) : undefined;
-            const changed =
-              prev && event.type === 'node_updated'
-                ? CHANGED_FIELDS.filter((f) => f in event.payload.patch && read(prev, f) !== read(event.payload.node, f))
-                : [];
-            const content = (
-              <>
-                <span className="event-seq">#{event.seq}</span>
-                <span className="event-pill" style={{ '--pill-color': meta.color } as CSSProperties}>
-                  {meta.label}
-                </span>
-                <span className="event-target">
-                  {/* Only node-scoped events carry IDs; edge IDs and snapshot counts stay plain. */}
-                  {nodeId ? <RichNodeText text={text} placement="left" /> : text}
-                </span>
-                <span className="event-meta">
-                  {actor && (
-                    <span className="actor-chip" title={t.eventLog.actorTitle(actor)}>
-                      {actor}
-                    </span>
-                  )}
-                  <time className="event-time" dateTime={event.timestamp}>
-                    {formatEventTime(event.timestamp)}
-                  </time>
-                </span>
-                {prev && event.type === 'node_updated' && changed.length > 0 && (
-                  <div className="event-diff">
-                    {changed.map((field) => (
-                      <div key={field} className="event-diff-field">
-                        <span className="event-diff-label">{t.since.field[field]}</span>
-                        <FieldDiff field={field} before={read(prev, field)} after={read(event.payload.node, field)} keep={40} />
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </>
-            );
-            // The row is a plain container so the NodeRefTag buttons inside stay valid,
-            // individually focusable HTML. Clicking elsewhere on the row is a mouse shortcut.
+            // Updates that only move the outdated mark fold into one line per direction.
+            const marks = write.length > 1 ? write.filter(onlyOutdatedMark) : [];
+            const rows = write.filter((e) => !(marks as readonly GraphEvent[]).includes(e));
+            const marked = marks.filter((e) => e.payload.patch.stale).map((e) => e.payload.nodeId);
+            const cleared = marks.filter((e) => !e.payload.patch.stale).map((e) => e.payload.nodeId);
+            const seqs = (set: boolean) => marks.filter((e) => Boolean(e.payload.patch.stale) === set).map((e) => e.seq);
+            const range = (s: number[]) => `#${s[0]}${s.length > 1 ? `–${s.at(-1)}` : ''}`;
+            const folded = [
+              ...(marked.length > 0 ? [{ seq: range(seqs(true)), text: t.events.markedOutdated(marked) }] : []),
+              ...(cleared.length > 0 ? [{ seq: range(seqs(false)), text: t.events.clearedOutdated(cleared) }] : []),
+            ];
             return (
-              <li key={event.id}>
+              <li key={lead.id} className={write.length > 1 ? 'event-write' : undefined}>
                 {showDay && <h3 className="event-day">{day.label}</h3>}
-                <div
-                  className={`event-row ${nodeId ? 'is-clickable' : ''} ${nodeId && nodeId === selectedId ? 'is-selected' : ''}`}
-                  onClick={nodeId ? () => onSelectNode(nodeId) : undefined}
-                  title={nodeId ? t.eventLog.select(nodeId) : undefined}
-                >
-                  {content}
-                </div>
+                {rows.length > 0
+                  ? rows.map((event, i) => row(event, i > 0))
+                  : row(lead, false, folded.shift()?.text)}
+                {folded.map(({ seq, text }) => (
+                  <div key={text} className="event-row is-sub is-folded">
+                    <span className="event-seq">{seq}</span>
+                    <span className="event-target">
+                      <RichNodeText text={text} placement="left" />
+                    </span>
+                  </div>
+                ))}
               </li>
             );
           })}

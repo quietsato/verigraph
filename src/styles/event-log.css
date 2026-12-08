@@ -176,3 +176,24 @@ li:first-child > .event-row {
   max-height: 8lh;
   overflow-y: auto;
 }
+
+/* One write: its later events and folded outdated marks sit under the first, without repeating time and actor. */
+.event-row.is-sub {
+  width: auto;
+  margin-left: 14px;
+  padding-top: 0;
+  border-left: 2px solid var(--line);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  grid-template-areas: 'seq pill target';
+  grid-template-columns: auto auto minmax(0, 1fr);
+}
+
+.event-row.is-sub .event-target {
+  white-space: normal;
+}
+
+.event-row.is-folded {
+  grid-template-areas: 'seq target';
+  grid-template-columns: auto minmax(0, 1fr);
+  color: var(--text-3);
+}

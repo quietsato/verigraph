@@ -762,6 +762,9 @@ export interface Messages {
   events: {
     snapshot: (nodes: number, edges: number, version: number) => string;
     updated: string;
+    /** Updates that only set or cleared the outdated mark, folded into one line per write. */
+    markedOutdated: (nodeIds: readonly string[]) => string;
+    clearedOutdated: (nodeIds: readonly string[]) => string;
     memoAdded: (memoId: string, firstLine: string) => string;
     memoDrafted: (memoId: string, firstLine: string) => string;
     draftsSent: (n: number) => string;
@@ -1810,6 +1813,8 @@ const en: Messages = {
   events: {
     snapshot: (nodes, edges, version) => `${nodes} nodes · ${edges} edges · v${version}`,
     updated: 'updated',
+    markedOutdated: (ids) => `Marked outdated: ${ids.join(' ')}`,
+    clearedOutdated: (ids) => `Outdated cleared: ${ids.join(' ')}`,
     memoAdded: (memoId, firstLine) => `${memoId} sent · ${firstLine}`,
     memoDrafted: (memoId, firstLine) => `${memoId} drafted · ${firstLine}`,
     draftsSent: (n) => `Sent ${n} drafts`,
@@ -2817,6 +2822,8 @@ const ja: Messages = {
   events: {
     snapshot: (nodes, edges, version) => `${nodes} ノード · ${edges} エッジ · v${version}`,
     updated: '更新',
+    markedOutdated: (ids) => `Outdated に設定: ${ids.join(' ')}`,
+    clearedOutdated: (ids) => `Outdated を解除: ${ids.join(' ')}`,
     memoAdded: (memoId, firstLine) => `${memoId} を送信 · ${firstLine}`,
     memoDrafted: (memoId, firstLine) => `${memoId} を下書きに追加 · ${firstLine}`,
     draftsSent: (n) => `下書き ${n} 件を送信`,
