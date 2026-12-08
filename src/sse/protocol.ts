@@ -601,8 +601,8 @@ export interface SinceReviewRequest {
  */
 export const UI_USE_API_PATH = '/api/kpis/ui-use';
 
-/** `node-history`: the history section in the node details. */
-export type UiVariant = 'node-history';
+/** `node-history`: the history section in the node details. `events-split`: the events listed below the details. */
+export type UiVariant = 'node-history' | 'events-split';
 
 export interface UiUseRequest {
   projectId: string;

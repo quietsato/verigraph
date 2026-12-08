@@ -342,6 +342,17 @@ export function saveOverviewSplitOpen(open: boolean, storage: PrefsStorage | und
   return saveBoolean(OVERVIEW_SPLIT_OPEN_KEY, open, storage);
 }
 
+/** Whether the details tab lists the events below the node details. */
+export const EVENTS_SPLIT_OPEN_KEY = 'verigraph.eventsSplitOpen';
+
+export function loadEventsSplitOpen(storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
+  return loadBoolean(EVENTS_SPLIT_OPEN_KEY, false, storage);
+}
+
+export function saveEventsSplitOpen(open: boolean, storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
+  return saveBoolean(EVENTS_SPLIT_OPEN_KEY, open, storage);
+}
+
 /** Share of the inspector's width given to the overview pane in overview-split mode. */
 export const OVERVIEW_SPLIT_KEY = 'verigraph.overviewSplit';
 export const DEFAULT_OVERVIEW_SPLIT = 0.36;

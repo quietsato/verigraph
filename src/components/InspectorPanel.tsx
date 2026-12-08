@@ -7,6 +7,7 @@ import {
   Copy,
   EyeOff,
   LayoutList,
+  Rows2,
   Link2,
   Waypoints,
   MousePointerClick,
@@ -85,7 +86,7 @@ import { idsForChat, showToast, type IdTarget } from './CopyIdsMenu.tsx';
 import { EventLog } from './EventLog.tsx';
 import { addedEdges, filterEvents } from './eventSummary.ts';
 import { postJson } from '../sse/http.ts';
-import { UI_USE_API_PATH, type UiUseRequest } from '../sse/protocol.ts';
+import { UI_USE_API_PATH, type UiUseRequest, type UiVariant } from '../sse/protocol.ts';
 import { InlineRenameForm } from './InlineRenameForm.tsx';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { useNodeRefs } from './NodeRefContext.tsx';
@@ -136,6 +137,8 @@ import {
   loadReferenceSort,
   loadRelatedNodeSort,
   resizeFloatRect,
+  loadEventsSplitOpen,
+  saveEventsSplitOpen,
   saveLinkSort,
   saveReferenceSort,
   saveRelatedNodeSort,
@@ -336,6 +339,8 @@ export function InspectorPanel({
     collapse();
   };
   const activeTab: SidePanelTab = tabs.includes(tab) ? tab : 'details';
+  const [eventsSplitOpen, setEventsSplitOpen] = useState(loadEventsSplitOpen);
+  const eventsSplitActive = eventsSplitOpen && activeTab === 'details' && Boolean(node) && Boolean(stream) && !compact;
   const tabLabel = (which: SidePanelTab): string =>
     which === 'details'
       ? t.panel.details
@@ -382,7 +387,7 @@ export function InspectorPanel({
     <aside
       ref={setAsideNode}
       id="side-panel"
-      className={`side-panel dock-${dock}${poppedOut ? ' is-popout' : ''}`}
+      className={`side-panel dock-${dock}${poppedOut ? ' is-popout' : ''}${eventsSplitActive ? ' is-events-split' : ''}`}
       aria-label={t.inspector.panel}
       hidden={!open}
       style={
@@ -456,6 +461,23 @@ export function InspectorPanel({
             onClick={() => onOverviewSplitOpenChange(!overviewSplitOpen)}
           >
             <LayoutList strokeWidth={2} />
+          </button>
+        )}
+        {activeTab === 'details' && node && stream && !compact && (
+          <button
+            type="button"
+            className={`panel-dock-btn panel-overview-split-btn ${eventsSplitOpen ? 'is-active' : ''}`}
+            aria-label={t.layout.eventsSplit}
+            title={t.layout.eventsSplit}
+            aria-pressed={eventsSplitOpen}
+            onClick={() => {
+              const next = !eventsSplitOpen;
+              setEventsSplitOpen(next);
+              saveEventsSplitOpen(next);
+              if (next) recordUiUse(copyScope, 'events-split', 'open');
+            }}
+          >
+            <Rows2 strokeWidth={2} />
           </button>
         )}
         {activeTab === 'details' && node && (
@@ -619,6 +641,25 @@ export function InspectorPanel({
               </div>
             </div>
           )}
+        </div>
+      )}
+      {eventsSplitActive && stream && (
+        <div
+          className="panel-body panel-body-events panel-events-split"
+          role="region"
+          aria-label={t.layout.eventsSplit}
+          onClickCapture={(e) => isEventUse(e.target) && recordUiUse(copyScope, 'events-split', 'use')}
+        >
+          <EventLog
+            events={stream.events}
+            received={stream.received}
+            ignored={stream.ignored}
+            version={stream.version}
+            lastSeq={stream.lastSeq}
+            before={stream.before}
+            selectedId={selectedId}
+            onSelectNode={jumpTo}
+          />
         </div>
       )}
     </aside>
@@ -1646,6 +1687,16 @@ function NodeDetails({
  * The node's own events, folded by default. Opening it and clicking a row are
  * counted, to compare with reading the events tab beside the details.
  */
+/** Counts how often a way of showing events is opened and used, to compare the ways. */
+function recordUiUse(scope: { projectId: string; investigationId: string } | null, variant: UiVariant, action: UiUseRequest['action']) {
+  if (!scope) return;
+  const body: UiUseRequest = { projectId: scope.projectId, investigationId: scope.investigationId, variant, action };
+  postJson(UI_USE_API_PATH, body).catch(() => {});
+}
+
+/** A click that selects a node from the event log: a row or a node chip in one. Capture it, since chips stop the click before the row. */
+const isEventUse = (target: EventTarget) => Boolean((target as Element).closest('button, .event-row.is-clickable'));
+
 function NodeHistory({
   stream,
   nodeId,
@@ -1661,11 +1712,7 @@ function NodeHistory({
   const [open, setOpen] = useState(false);
   const count = filterEvents(stream.events, { type: '', actorId: '', nodeId }, addedEdges(stream.events)).length;
   if (count === 0) return null;
-  const record = (action: UiUseRequest['action']) => {
-    if (!scope) return;
-    const body: UiUseRequest = { projectId: scope.projectId, investigationId: scope.investigationId, variant: 'node-history', action };
-    postJson(UI_USE_API_PATH, body).catch(() => {});
-  };
+  const record = (action: UiUseRequest['action']) => recordUiUse(scope, 'node-history', action);
   return (
     <details
       className="inspector-section related-nodes-section node-history-section"
@@ -1687,11 +1734,7 @@ function NodeHistory({
       </summary>
       {open && (
         // Capture, since the node chips in a row stop the click before it reaches the row.
-        <div
-          onClickCapture={(e) => {
-            if ((e.target as Element).closest('button, .event-row.is-clickable')) record('use');
-          }}
-        >
+        <div onClickCapture={(e) => isEventUse(e.target) && record('use')}>
           <EventLog
             events={stream.events}
             received={stream.received}

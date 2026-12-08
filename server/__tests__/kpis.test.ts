@@ -100,10 +100,11 @@ it('records opening the node history and clicks in it, and refuses an unknown va
     const use = { projectId: 'demo', investigationId: 'inc-4127', variant: 'node-history', action: 'open' };
     expect((await post(use)).status).toBe(200);
     expect((await post({ ...use, action: 'use' })).status).toBe(200);
+    expect((await post({ ...use, variant: 'events-split' })).status).toBe(200);
     expect((await post({ ...use, variant: 'other' })).status).toBe(400);
     expect((await post({ ...use, investigationId: 'missing' })).status).toBe(404);
     const lines = readFileSync(draftsFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as Line);
-    expect(lines.map((l) => (l.type === 'ui' ? l.action : l.type))).toEqual(['open', 'use']);
+    expect(lines.map((l) => (l.type === 'ui' ? `${l.variant}:${l.action}` : l.type))).toEqual(['node-history:open', 'node-history:use', 'events-split:open']);
   } finally {
     await http.close();
     server.dispose();

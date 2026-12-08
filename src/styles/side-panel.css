@@ -470,3 +470,12 @@ body.is-moving-panel * {
   border-radius: 0;
   box-shadow: none;
 }
+
+/* Details above, events below: each half scrolls on its own. */
+.side-panel.is-events-split > .panel-body {
+  flex: 1 1 0;
+}
+
+.panel-events-split {
+  border-top: 1px solid var(--line);
+}

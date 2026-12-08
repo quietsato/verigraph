@@ -274,6 +274,7 @@ export interface Messages {
     overviewSplit: string;
     /** Why the overview split toggle is disabled. */
     overviewSplitTooNarrow: string;
+    eventsSplit: string;
     detailsLayout: string;
     detailsLayouts: Record<'single' | 'split' | 'tabs', string>;
     /** Why the two-column button is disabled. */
@@ -1388,6 +1389,7 @@ const en: Messages = {
     dock: { right: 'Dock to right', bottom: 'Dock to bottom', top: 'Dock to top', float: 'Float panel' },
     overviewSplit: 'Keep overview alongside node details',
     overviewSplitTooNarrow: 'Show overview alongside details (widen the panel or dock top/bottom)',
+    eventsSplit: 'Show events below details',
     detailsLayout: 'Display layout',
     detailsLayouts: { single: 'Single-column view', split: 'Two-column view', tabs: 'Tabbed view' },
     detailsLayoutTooNarrow: 'Two-column view (widen the panel to use it)',
@@ -2442,6 +2444,7 @@ const ja: Messages = {
     dock: { right: '右にドッキング', bottom: '下にドッキング', top: '上にドッキング', float: 'フローティング表示' },
     overviewSplit: '概要とノード詳細を並べて表示',
     overviewSplitTooNarrow: '概要との並置表示はパネルの幅を広げるか上下ドッキングで使えます',
+    eventsSplit: '詳細の下にイベントを表示',
     detailsLayout: '表示レイアウト',
     detailsLayouts: { single: '1 列表示', split: '2 列表示', tabs: 'タブ表示' },
     detailsLayoutTooNarrow: '2 列表示はパネルの幅を広げると使えます',
