@@ -467,7 +467,7 @@ describe('node change history', () => {
   });
   it('lists the events below the details only when switched on with a node selected and a log', () => {
     const events = stream([added(1, 'H1')]);
-    const button = 'aria-label="詳細の下にイベントを表示"';
+    const button = 'aria-label="ノード詳細の下にイベントを表示"';
     const off = render('H1', { stream: events });
     expect(off).toContain(button);
     expect(off).toContain('aria-pressed="false"');
@@ -478,6 +478,10 @@ describe('node change history', () => {
     try {
       const on = render('H1', { stream: events });
       expect(on).toContain('is-events-split');
+      expect(on).toContain('aria-label="下のイベント表示を閉じる"');
+      const docked = render('H1', { stream: events, dock: 'bottom' });
+      expect(docked).not.toContain('panel-events-split');
+      expect(docked).toMatch(/<button[^>]*aria-label="ノード詳細の下へのイベント表示は[^"]*"[^>]*disabled=""/);
       expect(on).toMatch(/class="panel-body panel-body-events panel-events-split"[^>]*>.*event-log-header/);
       const none = render(null, { stream: events });
       expect(none).not.toContain(button);

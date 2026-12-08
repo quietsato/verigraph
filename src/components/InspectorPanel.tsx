@@ -340,7 +340,14 @@ export function InspectorPanel({
   };
   const activeTab: SidePanelTab = tabs.includes(tab) ? tab : 'details';
   const [eventsSplitOpen, setEventsSplitOpen] = useState(loadEventsSplitOpen);
-  const eventsSplitActive = eventsSplitOpen && activeTab === 'details' && Boolean(node) && Boolean(stream) && !compact;
+  // A panel docked to the top or bottom is too short to split again.
+  const eventsSplitTall = dock !== 'top' && dock !== 'bottom';
+  const eventsSplitActive = eventsSplitOpen && eventsSplitTall && activeTab === 'details' && Boolean(node) && Boolean(stream) && !compact;
+  // Count each time the split comes into view, as the history section counts each time it is unfolded.
+  useEffect(() => {
+    if (eventsSplitActive) recordUiUse(copyScope, 'events-split', 'open');
+  }, [eventsSplitActive, copyScope?.projectId, copyScope?.investigationId]);
+  const eventsSplitLabel = !eventsSplitTall ? t.layout.eventsSplitTooShort : eventsSplitOpen ? t.layout.eventsSplitHide : t.layout.eventsSplit;
   const tabLabel = (which: SidePanelTab): string =>
     which === 'details'
       ? t.panel.details
@@ -467,14 +474,13 @@ export function InspectorPanel({
           <button
             type="button"
             className={`panel-dock-btn panel-overview-split-btn ${eventsSplitOpen ? 'is-active' : ''}`}
-            aria-label={t.layout.eventsSplit}
-            title={t.layout.eventsSplit}
+            aria-label={eventsSplitLabel}
+            title={eventsSplitLabel}
             aria-pressed={eventsSplitOpen}
+            disabled={!eventsSplitTall}
             onClick={() => {
-              const next = !eventsSplitOpen;
-              setEventsSplitOpen(next);
-              saveEventsSplitOpen(next);
-              if (next) recordUiUse(copyScope, 'events-split', 'open');
+              setEventsSplitOpen(!eventsSplitOpen);
+              saveEventsSplitOpen(!eventsSplitOpen);
             }}
           >
             <Rows2 strokeWidth={2} />
@@ -646,8 +652,6 @@ export function InspectorPanel({
       {eventsSplitActive && stream && (
         <div
           className="panel-body panel-body-events panel-events-split"
-          role="region"
-          aria-label={t.layout.eventsSplit}
           onClickCapture={(e) => isEventUse(e.target) && recordUiUse(copyScope, 'events-split', 'use')}
         >
           <EventLog
@@ -1694,8 +1698,8 @@ function recordUiUse(scope: { projectId: string; investigationId: string } | nul
   postJson(UI_USE_API_PATH, body).catch(() => {});
 }
 
-/** A click that selects a node from the event log: a row or a node chip in one. Capture it, since chips stop the click before the row. */
-const isEventUse = (target: EventTarget) => Boolean((target as Element).closest('button, .event-row.is-clickable'));
+/** A click that selects a node from the event log: a row or a node chip in one, not a filter. Capture it, since chips stop the click before the row. */
+const isEventUse = (target: EventTarget) => Boolean((target as Element).closest('.event-row.is-clickable, .event-row button'));
 
 function NodeHistory({
   stream,
