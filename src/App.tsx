@@ -6,7 +6,7 @@ import { FolderTree, GitFork, LayoutList, Network, PanelLeftClose, PictureInPict
 import { SCENARIO_INCIDENT } from './agent/scenarioRunner.ts';
 import type { GraphEvent } from './domain/events.ts';
 import type { HumanAnswer } from './domain/graphStore.ts';
-import { isAwaitingHuman, stillAsking, type WaitTarget } from './domain/types.ts';
+import { isAwaitingHuman, stillAsking, type GraphNode, type WaitTarget } from './domain/types.ts';
 import type { LayoutDirection } from './graph/direction.ts';
 import {
   applyFilter,
@@ -26,6 +26,7 @@ import {
 } from './graph/followLatest.ts';
 import { HeaderUsage } from './components/HeaderUsage.tsx';
 import { eventLogEntries } from './components/eventSummary.ts';
+import { nodesBeforeUpdates } from './graph/changesSince.ts';
 import { HeaderInbox } from './components/HeaderInbox.tsx';
 import { HeaderStopAll } from './components/HeaderStopAll.tsx';
 import { HeaderKpis } from './components/HeaderKpis.tsx';
@@ -162,6 +163,7 @@ function Workbench() {
   const history = useHistoryEvents(streamTarget, stream.lastSeq);
   const requests = useMemo(() => (history ? listRequestHistory(history) : null), [history]);
   const eventLog = useMemo(() => eventLogEntries(history, stream.recentEvents), [history, stream.recentEvents]);
+  const beforeUpdates = useMemo(() => (history ? nodesBeforeUpdates(history) : new Map<string, GraphNode>()), [history]);
   const since = useChangesSince(targetKey, history, graph);
 
   // A sent answer to the last open ask hands the turn back, so the agent is told at once.
@@ -753,7 +755,7 @@ function Workbench() {
               presets={{ state: presets, projects: presetProjects, currentProjectId: targetProjectId ?? undefined }}
               tab={panelTab}
               onTabChange={setPanelTab}
-              stream={{ events: eventLog, received, ignored, version: graph.version, lastSeq: stream.lastSeq }}
+              stream={{ events: eventLog, before: beforeUpdates, received, ignored, version: graph.version, lastSeq: stream.lastSeq }}
               open={compact ? compactView === 'overview' : panels.rightOpen || popout.popout !== null}
               width={panels.rightWidth}
               onResize={panels.setRightWidth}

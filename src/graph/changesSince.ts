@@ -7,53 +7,72 @@ import type { GraphNode, HypothesisGraph } from '../domain/types.ts';
  */
 
 /** Fields a reader sees on a card or in the details. Flags such as `awaitingHuman` or `stale` are not changes of content. */
-const FIELDS = ['title', 'summary', 'detail', 'status', 'polarity', 'doneWhen'] as const;
-export type ChangedField = (typeof FIELDS)[number];
+export const CHANGED_FIELDS = ['title', 'summary', 'detail', 'status', 'polarity', 'doneWhen'] as const;
+export type ChangedField = (typeof CHANGED_FIELDS)[number];
 
 export type SinceChange = { kind: 'added' } | { kind: 'updated'; before: GraphNode; fields: readonly ChangedField[] };
 
 const timeOf = (event: GraphEvent): number => Date.parse(event.timestamp);
+
+/** Replays one logged event onto `nodes`, the graph's nodes by id. */
+function applyEvent(nodes: Map<string, GraphNode>, event: GraphEvent): void {
+  switch (event.type) {
+    case 'snapshot':
+      nodes.clear();
+      for (const node of Object.values((event.payload as { graph: HypothesisGraph }).graph.nodes)) nodes.set(node.id, node);
+      break;
+    case 'node_added':
+    case 'node_updated': {
+      const { node } = event.payload as { node: GraphNode };
+      nodes.set(node.id, node);
+      break;
+    }
+    case 'status_changed': {
+      const { hypothesisId, status, summary, detail } = event.payload as {
+        hypothesisId: string;
+        status: string;
+        summary?: string;
+        detail?: string;
+      };
+      const prev = nodes.get(hypothesisId);
+      if (prev) {
+        nodes.set(hypothesisId, {
+          ...prev,
+          status,
+          ...(summary !== undefined ? { summary } : {}),
+          ...(detail !== undefined ? { detail } : {}),
+        } as GraphNode);
+      }
+      break;
+    }
+    case 'drafts_sent':
+      for (const node of (event.payload as { nodes: readonly GraphNode[] }).nodes) nodes.set(node.id, node);
+      break;
+  }
+}
 
 /** Nodes as they were at `baseline`, replayed from the event log (oldest first). */
 function nodesAt(events: readonly GraphEvent[], baseline: number): Map<string, GraphNode> {
   const nodes = new Map<string, GraphNode>();
   for (const event of events) {
     if (timeOf(event) > baseline) break;
-    switch (event.type) {
-      case 'snapshot':
-        nodes.clear();
-        for (const node of Object.values((event.payload as { graph: HypothesisGraph }).graph.nodes)) nodes.set(node.id, node);
-        break;
-      case 'node_added':
-      case 'node_updated': {
-        const { node } = event.payload as { node: GraphNode };
-        nodes.set(node.id, node);
-        break;
-      }
-      case 'status_changed': {
-        const { hypothesisId, status, summary, detail } = event.payload as {
-          hypothesisId: string;
-          status: string;
-          summary?: string;
-          detail?: string;
-        };
-        const prev = nodes.get(hypothesisId);
-        if (prev) {
-          nodes.set(hypothesisId, {
-            ...prev,
-            status,
-            ...(summary !== undefined ? { summary } : {}),
-            ...(detail !== undefined ? { detail } : {}),
-          } as GraphNode);
-        }
-        break;
-      }
-      case 'drafts_sent':
-        for (const node of (event.payload as { nodes: readonly GraphNode[] }).nodes) nodes.set(node.id, node);
-        break;
-    }
+    applyEvent(nodes, event);
   }
   return nodes;
+}
+
+/** For each `node_updated` in the log (oldest first), the node as it read just before, by event id; absent when the log does not reach back to it. */
+export function nodesBeforeUpdates(events: readonly GraphEvent[]): Map<string, GraphNode> {
+  const nodes = new Map<string, GraphNode>();
+  const before = new Map<string, GraphNode>();
+  for (const event of events) {
+    if (event.type === 'node_updated') {
+      const prev = nodes.get(event.payload.nodeId);
+      if (prev) before.set(event.id, prev);
+    }
+    applyEvent(nodes, event);
+  }
+  return before;
 }
 
 /**
@@ -76,7 +95,7 @@ export function changesSince(events: readonly GraphEvent[], baseline: number, gr
       continue;
     }
     const read = (n: GraphNode, f: ChangedField): unknown => (n as unknown as Record<string, unknown>)[f];
-    const fields = FIELDS.filter((f) => read(prev, f) !== read(node, f));
+    const fields = CHANGED_FIELDS.filter((f) => read(prev, f) !== read(node, f));
     if (fields.length > 0) changes.set(node.id, { kind: 'updated', before: prev, fields });
   }
   return changes;

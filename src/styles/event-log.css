@@ -153,3 +153,26 @@ li:first-child > .event-row {
   color: var(--text-2);
   background: var(--bg-panel);
 }
+
+/* Before and after of the fields a node_updated changed, under the summary. */
+.event-diff {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 2px;
+  padding-left: 8px;
+  border-left: 2px solid var(--line);
+}
+
+.event-diff-label {
+  font-size: 0.71875rem;
+  color: var(--text-3);
+}
+
+.event-diff .since-diff {
+  font-size: 0.8125rem;
+  /* A long new text scrolls in place so one row cannot fill the log. */
+  max-height: 8lh;
+  overflow-y: auto;
+}
