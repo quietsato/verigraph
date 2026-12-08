@@ -52,9 +52,9 @@ describe('stillAsking', () => {
 describe('answer form', () => {
   it('offers Save draft beside Answer, with both chords in the hint', () => {
     const html = inEnglish(createElement(AwaitingHumanForm, { ask: ask.ask, options: ask.options, onRespond: async () => true }));
-    expect(html).toContain('title="Keep as a draft without telling the agent"');
+    expect(html).toContain('title="Save without notifying the agent"');
     expect(html).toContain('Save draft');
-    expect(html).toContain('⌘↵ answer · ⇧⌘↵ draft');
+    expect(html).toContain('⌘↵ Answer · ⇧⌘↵ Save draft');
     expect(html.indexOf('Save draft')).toBeLessThan(html.indexOf('>Answer<'));
   });
 
@@ -66,6 +66,15 @@ describe('answer form', () => {
     expect(html.match(/checked=""/g)).toHaveLength(1);
     expect(html).toContain('checked=""/><span>Close it');
   });
+
+  it('offers Cancel in place of Close silently while a draft is edited', () => {
+    const form = (onCancel?: () => void) =>
+      inEnglish(createElement(AwaitingHumanForm, { ask: ask.ask, options: ask.options, onRespond: async () => true, onDismiss: async () => true, onCancel }));
+    expect(form(() => {})).toContain('>Cancel</button>');
+    expect(form(() => {})).not.toContain('Close silently');
+    expect(form()).toContain('Close silently');
+    expect(form()).not.toContain('>Cancel</button>');
+  });
 });
 
 describe('answer banner', () => {
@@ -74,7 +83,7 @@ describe('answer banner', () => {
   it('lets a draft be edited or sent on its own', () => {
     const html = banner({ ...ask, response: { ...response, draft: true } });
     expect(html).toContain('Unsent answer');
-    expect(html).toContain('Discard answer');
+    expect(html).toContain('Discard draft');
     expect(html).toContain('>Edit</button>');
     expect(html).toContain('>Send</button>');
   });

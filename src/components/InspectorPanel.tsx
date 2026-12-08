@@ -1889,7 +1889,7 @@ export function AwaitingHumanBanner({
     <div className={`awaiting-banner${response ? (response.draft ? ' is-draft' : ' is-answered') : ''}`} role="status">
       <div className="stale-banner-head">
         {response ? <MessageSquareReply className="icon-xs" strokeWidth={2.5} aria-hidden /> : <Hand className="icon-xs" strokeWidth={2.5} aria-hidden />}
-        <span className="stale-banner-title">{response ? (response.draft ? t.awaitingHuman.draftTitle : t.awaitingHuman.answeredBannerTitle) : t.awaitingHuman.bannerTitle}</span>
+        <span className="stale-banner-title">{response ? (response.draft ? t.awaitingHuman.draftTitle : t.awaitingHuman.answeredBannerTitle) : editing ? t.awaitingHuman.editingDraft : t.awaitingHuman.bannerTitle}</span>
         <span className="dag-node-spacer" />
         <time className="inspector-time" dateTime={awaiting.requestedAt}>
           {formatTime(awaiting.requestedAt)}
@@ -1960,6 +1960,7 @@ export function AwaitingHumanBanner({
             ask={awaiting.ask}
             options={awaiting.options}
             initial={editing ? awaiting.response : undefined}
+            onCancel={editing ? () => setEditing(false) : undefined}
             onRespond={async (answer, draft) => {
               const ok = await onRespond(answer, draft);
               if (ok) setEditing(false);
@@ -1985,6 +1986,7 @@ export function AwaitingHumanForm({
   labelledBy,
   compact = false,
   initial,
+  onCancel,
 }: {
   ask: string;
   options: readonly string[] | undefined;
@@ -1998,6 +2000,8 @@ export function AwaitingHumanForm({
   compact?: boolean;
   /** A saved draft to edit. */
   initial?: { option?: string; text?: string } | undefined;
+  /** Leaves the draft as it was, in place of closing the question. */
+  onCancel?: (() => void) | undefined;
 }) {
   const { t } = useI18n();
   const hasOptions = options !== undefined && options.length > 0;
@@ -2076,7 +2080,12 @@ export function AwaitingHumanForm({
         }}
       />
       <div className="awaiting-banner-foot">
-        {onDismiss && (
+        {onCancel && (
+          <button type="button" className="awaiting-secondary is-quiet" disabled={busy} onClick={onCancel}>
+            {t.awaitingHuman.cancelEdit}
+          </button>
+        )}
+        {onDismiss && !onCancel && (
           <button
             type="button"
             className="awaiting-secondary is-quiet"
@@ -2096,23 +2105,25 @@ export function AwaitingHumanForm({
         >
           {t.awaitingHuman.decline}
         </button>
-        <span className="dag-node-spacer" />
-        <span className="submit-hint">{t.awaitingHuman.submitHint}</span>
-        <button
-          type="button"
-          className="awaiting-secondary"
-          title={t.awaitingHuman.saveDraftHint}
-          disabled={busy || !canRespond}
-          onClick={() => run(() => onRespond(answer('respond'), true))}
-        >
-          <FilePen className="icon-xs" aria-hidden />
-          {t.awaitingHuman.saveDraft}
-        </button>
-        <button type="submit" className="awaiting-resolve" disabled={busy || !canRespond}>
-          <Check className="icon-xs" aria-hidden />
-          {t.awaitingHuman.respond}
-        </button>
+        {/* Wraps as one, so in a narrow panel Answer never ends up alone on its own row. */}
+        <span className="awaiting-submit-group">
+          <button
+            type="button"
+            className="awaiting-secondary"
+            title={t.awaitingHuman.saveDraftHint}
+            disabled={busy || !canRespond}
+            onClick={() => run(() => onRespond(answer('respond'), true))}
+          >
+            <FilePen className="icon-xs" aria-hidden />
+            {t.awaitingHuman.saveDraft}
+          </button>
+          <button type="submit" className="awaiting-resolve" disabled={busy || !canRespond}>
+            <Check className="icon-xs" aria-hidden />
+            {t.awaitingHuman.respond}
+          </button>
+        </span>
       </div>
+      <p className="submit-hint awaiting-form-hint">{t.awaitingHuman.submitHint}</p>
     </form>
   );
 }
