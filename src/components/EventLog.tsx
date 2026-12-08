@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import { Check, RefreshCw } from 'lucide-react';
 import type { GraphEvent } from '../domain/events.ts';
 import type { GraphNode } from '../domain/types.ts';
 import { CHANGED_FIELDS } from '../graph/changesSince.ts';
@@ -41,11 +41,13 @@ export function EventLog({
   };
   const edges = new Map(events.flatMap((e) => (e.type === 'edge_added' ? [[e.payload.edge.id, e.payload.edge] as const] : [])));
   /** One event; `sub` rows belong to the write above and drop its time and actor. */
-  const row = (event: GraphEvent, sub: boolean, override?: string) => {
+  const row = (event: GraphEvent, sub: boolean, fold?: { text: string; set: boolean }) => {
+    const override = fold?.text;
+    const Icon = fold ? (fold.set ? RefreshCw : Check) : EVENT_TYPE_META[event.type].icon;
     const summary = summarizeEvent(event, t, localize, edges);
     const text = override ?? summary.text;
     const nodeId = summary.nodeId;
-    const meta = EVENT_TYPE_META[event.type];
+    const tone = fold ? (fold.set ? 'amber' : 'muted') : EVENT_TYPE_META[event.type].tone;
     const actor = event.actor ? actorLabel(event.actor) : null;
     const prev = event.type === 'node_updated' ? before.get(event.id) : undefined;
     const changed =
@@ -57,13 +59,13 @@ export function EventLog({
     return (
       <div
         key={event.id}
-        className={`event-row ${sub ? 'is-sub' : ''} ${nodeId ? 'is-clickable' : ''} ${nodeId && nodeId === selectedId ? 'is-selected' : ''}`}
+        className={`event-row ${sub ? 'is-sub' : ''} ${event.type === 'edge_removed' ? 'is-removed' : ''} ${nodeId ? 'is-clickable' : ''} ${nodeId && nodeId === selectedId ? 'is-selected' : ''}`}
         onClick={nodeId ? () => onSelectNode(nodeId) : undefined}
         title={nodeId ? t.eventLog.select(nodeId) : undefined}
       >
         <span className="event-seq">#{event.seq}</span>
-        <span className="event-pill" style={{ '--pill-color': meta.color } as CSSProperties}>
-          {meta.label}
+        <span className={`event-pill tone-${tone}`} title={`${t.eventType[event.type]} · ${event.type}`} role="img" aria-label={t.eventType[event.type]}>
+          <Icon className="icon-xs" strokeWidth={2.25} aria-hidden />
         </span>
         <span className="event-target">
           {/* Only node-scoped events carry IDs; edge IDs and snapshot counts stay plain. */}
@@ -123,18 +125,21 @@ export function EventLog({
             const seqs = (set: boolean) => marks.filter((e) => Boolean(e.payload.patch.stale) === set).map((e) => e.seq);
             const range = (s: number[]) => `#${s[0]}${s.length > 1 ? `–${s.at(-1)}` : ''}`;
             const folded = [
-              ...(marked.length > 0 ? [{ seq: range(seqs(true)), text: t.events.markedOutdated(marked) }] : []),
-              ...(cleared.length > 0 ? [{ seq: range(seqs(false)), text: t.events.clearedOutdated(cleared) }] : []),
+              ...(marked.length > 0 ? [{ seq: range(seqs(true)), text: t.events.markedOutdated(marked), set: true }] : []),
+              ...(cleared.length > 0 ? [{ seq: range(seqs(false)), text: t.events.clearedOutdated(cleared), set: false }] : []),
             ];
             return (
               <li key={lead.id} className={write.length > 1 ? 'event-write' : undefined}>
                 {showDay && <h3 className="event-day">{day.label}</h3>}
                 {rows.length > 0
                   ? rows.map((event, i) => row(event, i > 0))
-                  : row(lead, false, folded.shift()?.text)}
-                {folded.map(({ seq, text }) => (
+                    : row(lead, false, folded.shift())}
+                {folded.map(({ seq, text, set }) => (
                   <div key={text} className="event-row is-sub is-folded">
                     <span className="event-seq">{seq}</span>
+                    <span className={`event-pill ${set ? 'tone-amber' : 'tone-muted'}`} aria-hidden>
+                      {set ? <RefreshCw className="icon-xs" strokeWidth={2.25} /> : <Check className="icon-xs" strokeWidth={2.25} />}
+                    </span>
                     <span className="event-target">
                       <RichNodeText text={text} placement="left" />
                     </span>

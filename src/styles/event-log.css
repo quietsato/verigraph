@@ -119,13 +119,18 @@
 }
 
 .event-pill {
-  --pill-color: var(--text-2);
+  display: inline-flex;
   justify-self: start;
-  font-family: var(--font-mono);
-  font-size: 0.78125rem;
-  font-weight: 500;
-  color: var(--pill-color);
+  color: var(--text-3);
 }
+.event-pill.tone-sky { color: var(--sig-sky-text); }
+.event-pill.tone-emerald { color: var(--sig-emerald-text); }
+.event-pill.tone-rose { color: var(--sig-rose-text); }
+.event-pill.tone-amber { color: var(--sig-amber-text); }
+/* Rows inside a write stay quieter than the row that opens it. */
+.event-row.is-sub .event-pill { opacity: 0.75; }
+/* The same "A —rel→ B" text as the added link, struck through so removal reads without the icon. */
+.event-row.is-removed .event-target { text-decoration: line-through; color: var(--text-3); }
 
 .event-target {
   overflow: hidden;
@@ -193,7 +198,7 @@ li:first-child > .event-row {
 }
 
 .event-row.is-folded {
-  grid-template-areas: 'seq target';
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: 'seq pill target';
+  grid-template-columns: auto auto minmax(0, 1fr);
   color: var(--text-3);
 }
