@@ -1,17 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type { GraphEvent } from '../domain/events.ts';
 import type { HypothesisGraph } from '../domain/types.ts';
-import { burstBaseline, changesSince, SINCE_MODES, WINDOW_MS, type SinceChange, type SinceMode } from '../graph/changesSince.ts';
+import { changesSince, type SinceChange } from '../graph/changesSince.ts';
 
-const MODE_KEY = 'verigraph:since-mode';
 const seenKey = (key: string) => `verigraph:since-seen:${key}`;
 
 const NONE: ReadonlyMap<string, SinceChange> = new Map();
-
-function loadMode(): SinceMode {
-  const raw = localStorage.getItem(MODE_KEY);
-  return SINCE_MODES.includes(raw as SinceMode) ? (raw as SinceMode) : 'seen';
-}
 
 /** When the reader last marked `key` as seen; the first visit counts as seen now. */
 function loadSeen(key: string): number {
@@ -23,33 +17,17 @@ function loadSeen(key: string): number {
 }
 
 /**
- * Spike: the nodes of `graph` that changed since the baseline of the chosen
- * mode. `key` names the investigation; `events` is its log, oldest first.
+ * The nodes of `graph` that changed since the reader last marked the
+ * investigation `key` as seen. `events` is its log, oldest first.
  */
 export function useChangesSince(key: string | null, events: readonly GraphEvent[] | null, graph: HypothesisGraph) {
-  const [mode, setModeState] = useState<SinceMode>(loadMode);
   const [seenBump, setSeenBump] = useState(0);
-  const [now, setNow] = useState(() => Date.now());
-
-  // The window slides with the clock, not with writes.
-  useEffect(() => {
-    if (mode !== 'window') return;
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(timer);
-  }, [mode]);
 
   const changes = useMemo(() => {
     if (!key || !events) return NONE;
-    const baseline = mode === 'seen' ? loadSeen(key) : mode === 'burst' ? burstBaseline(events) : now - WINDOW_MS;
-    return changesSince(events, baseline, graph);
+    return changesSince(events, loadSeen(key), graph);
     // `seenBump` re-reads the stored time after "mark as seen".
-  }, [key, events, graph, mode, now, seenBump]);
-
-  const setMode = useCallback((next: SinceMode) => {
-    localStorage.setItem(MODE_KEY, next);
-    setModeState(next);
-  }, []);
+  }, [key, events, graph, seenBump]);
 
   const markSeen = useCallback(() => {
     if (!key) return;
@@ -57,5 +35,5 @@ export function useChangesSince(key: string | null, events: readonly GraphEvent[
     setSeenBump((n) => n + 1);
   }, [key]);
 
-  return { mode, setMode, changes, markSeen };
+  return { changes, markSeen };
 }

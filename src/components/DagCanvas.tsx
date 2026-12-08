@@ -128,7 +128,7 @@ interface DagCanvasProps {
   onFlushBacklog?: () => void;
   /** Cards a streamed write added or changed, keyed by node id. */
   changeMarks?: ReadonlyMap<string, NonNullable<DagNodeData['change']>>;
-  /** Spike: nodes that changed since the reader's baseline; the rest step back while there are any. */
+  /** Nodes that changed since the reader's baseline; the rest step back while there are any. */
   sinceChanges?: NonNullable<DagNodeData['since']>;
   /** The open investigation; right-clicking a card then offers to copy its ids. */
   copyScope?: { projectId: string; investigationId: string } | null;

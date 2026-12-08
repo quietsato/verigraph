@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GraphEvent } from '../domain/events.ts';
 import type { GraphNode, HypothesisGraph } from '../domain/types.ts';
-import { burstBaseline, changesSince } from './changesSince.ts';
+import { changesSince } from './changesSince.ts';
 
 const at = (minute: number) => new Date(Date.UTC(2026, 0, 1, 0, minute)).toISOString();
 const node = (id: string, title: string, minute: number): GraphNode =>
@@ -27,10 +27,5 @@ describe('changesSince', () => {
 
   it('is empty once the baseline is past the last change', () => {
     expect(changesSince(events, Date.parse(at(11)), graph).size).toBe(0);
-  });
-
-  it('puts the burst baseline before the latest run of writes', () => {
-    expect(burstBaseline(events)).toBe(Date.parse(at(1)));
-    expect([...changesSince(events, burstBaseline(events), graph).keys()]).toEqual(['C1', 'C3']);
   });
 });
