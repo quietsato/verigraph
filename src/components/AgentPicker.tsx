@@ -307,7 +307,7 @@ function LaunchGate({
 
 /** Where and how to start the agent, filled in so that Enter starts it as suggested. */
 type ModelChoice = 'auto' | LaunchChoice;
-const MODEL_CHOICES: readonly ModelChoice[] = ['auto', 'sonnet', 'opus', 'antigravity'];
+const MODEL_CHOICES: readonly ModelChoice[] = ['auto', 'sonnet', 'opus', 'fable', 'antigravity'];
 /** The last model choice, so a user who always picks Opus does not pick it every time. */
 const MODEL_KEY = 'verigraph.launchModel';
 

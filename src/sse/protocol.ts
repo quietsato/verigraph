@@ -276,7 +276,7 @@ export interface LaunchAgentRequest {
 
 export type LaunchModel = 'sonnet' | 'opus';
 /** What the launch form starts: a Claude model, or Antigravity CLI. */
-export type LaunchChoice = LaunchModel | 'antigravity';
+export type LaunchChoice = LaunchModel | 'fable' | 'antigravity';
 
 /** `GET <launchAgent>/model?locale=ja|en`: the model the launch form's "auto" choice starts with. */
 export interface LaunchModelSuggestion {
