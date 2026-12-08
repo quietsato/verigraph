@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Archive, NotebookPen, Send } from 'lucide-react';
-import { isPendingMemo, type HypothesisGraph, type Memo } from '../domain/types.ts';
+import { Archive, FilePlus, NotebookPen, Send } from 'lucide-react';
+import { isPendingMemo, unansweredAsks, type HypothesisGraph, type Memo } from '../domain/types.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { MarkdownSummary } from './MarkdownSummary.tsx';
 import { NodeRefTag } from './NodeRefTag.tsx';
-import { isSubmitChord } from './keys.ts';
+import { isDraftChord, isSubmitChord } from './keys.ts';
+import { useNodeRefs } from './NodeRefContext.tsx';
 
 /** Memos still waiting for an agent, newest first. */
 export function listMemos(graph: HypothesisGraph): Memo[] {
@@ -25,19 +26,22 @@ export function MemoInbox({
   formatTime,
 }: {
   memos: readonly Memo[];
-  onAdd?: (text: string) => Promise<boolean>;
+  /** Sends the memo and tells the agent, or with `draft` keeps it unsent. */
+  onAdd?: (text: string, draft: boolean) => Promise<boolean>;
   onWithdraw?: (memoId: string) => Promise<boolean>;
   formatTime: (iso: string) => string;
 }) {
   const { t } = useI18n();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
+  // While a question is unanswered the agent waits for it, so a memo only joins the drafts.
+  const waiting = unansweredAsks(useNodeRefs().graph) > 0;
   if (!onAdd && memos.length === 0) return null;
 
-  const submit = () => {
+  const submit = (draft: boolean) => {
     if (!onAdd || busy || !text.trim()) return;
     setBusy(true);
-    void onAdd(text.trim())
+    void onAdd(text.trim(), draft || waiting)
       .then((ok) => {
         if (ok) setText('');
       })
@@ -55,12 +59,15 @@ export function MemoInbox({
           className="objective-form"
           onSubmit={(e) => {
             e.preventDefault();
-            submit();
+            submit(false);
           }}
           onKeyDown={(e) => {
-            if (isSubmitChord(e)) {
+            if (isDraftChord(e)) {
               e.preventDefault();
-              submit();
+              submit(true);
+            } else if (isSubmitChord(e)) {
+              e.preventDefault();
+              submit(false);
             }
           }}
         >
@@ -73,12 +80,25 @@ export function MemoInbox({
             onChange={(e) => setText(e.target.value)}
           />
           <div className="awaiting-banner-foot">
-            <span className="submit-hint">{t.submitHint}</span>
+            <span className="submit-hint">{waiting ? t.memo.waitingHint : t.memo.submitHint}</span>
             <span className="dag-node-spacer" />
-            <button type="submit" className="awaiting-resolve" disabled={busy || !text.trim()}>
-              <Send size={12} aria-hidden />
-              {t.memo.submit}
-            </button>
+            {waiting ? (
+              <button type="submit" className="awaiting-secondary" title={t.memo.waitingTitle} disabled={busy || !text.trim()}>
+                <FilePlus className="icon-xs" aria-hidden />
+                {t.memo.addToDraft}
+              </button>
+            ) : (
+              <span className="awaiting-submit-group">
+                <button type="button" className="awaiting-secondary" title={t.memo.addToDraftHint} disabled={busy || !text.trim()} onClick={() => submit(true)}>
+                  <FilePlus className="icon-xs" aria-hidden />
+                  {t.memo.addToDraft}
+                </button>
+                <button type="submit" className="awaiting-resolve" title={t.memo.submitTitle} disabled={busy || !text.trim()}>
+                  <Send className="icon-xs" aria-hidden />
+                  {t.memo.submit}
+                </button>
+              </span>
+            )}
           </div>
         </form>
       )}

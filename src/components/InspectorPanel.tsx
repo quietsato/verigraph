@@ -179,7 +179,7 @@ interface InspectorPanelProps {
   /** Withdraws the user's request on a node; omit to hide the button. */
   onResolveAgent?: (nodeId: string) => Promise<boolean>;
   /** Drops a memo in the inbox for an agent to place; omit to hide the memo form. */
-  onAddMemo?: (text: string) => Promise<boolean>;
+  onAddMemo?: (text: string, draft: boolean) => Promise<boolean>;
   /** Takes back a memo no agent has handled yet; omit to hide the button. */
   onWithdrawMemo?: (memoId: string) => Promise<boolean>;
   /** The user's presets; omit to hide the presets tab. */

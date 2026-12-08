@@ -166,19 +166,32 @@ function Workbench() {
   const beforeUpdates = useMemo(() => (history ? nodesBeforeUpdates(history) : new Map<string, GraphNode>()), [history]);
   const since = useChangesSince(targetKey, history, graph);
 
-  // The answer to the last unanswered ask sends the other drafts with it and hands the turn back, so the agent is told at once.
-  const answerHuman = useCallback(
-    async (nodeId: string, answer: HumanAnswer, draft: boolean) => {
-      const ok = await respondHuman(nodeId, answer, draft);
-      if (!ok || draft || unansweredAsks(graph, nodeId) > 0) return ok;
-      const ownDraft = graph.nodes[nodeId]?.awaitingHuman?.response?.draft ? 1 : 0;
-      if (countDrafts(graph) > ownDraft && !(await sendDrafts())) return ok;
+  // Sends the user's other drafts along and hands the turn back, so the agent is told at once. `ownDrafts` counts drafts the write itself just sent.
+  const sendAllAndTell = useCallback(
+    async (ownDrafts: number) => {
+      if (countDrafts(graph) > ownDrafts && !(await sendDrafts())) return;
       if (investigation && isPokeable(investigation)) {
         if ((await sendToAgents(investigation, t, { question: undefined })) === 'password') showToast(t.awaitingHuman.sentNotTold, 'unsent');
       }
+    },
+    [sendDrafts, investigation, graph, t],
+  );
+  // Only the answer to the last unanswered ask ends the user's turn.
+  const answerHuman = useCallback(
+    async (nodeId: string, answer: HumanAnswer, draft: boolean) => {
+      const ok = await respondHuman(nodeId, answer, draft);
+      if (ok && !draft && unansweredAsks(graph, nodeId) === 0) await sendAllAndTell(graph.nodes[nodeId]?.awaitingHuman?.response?.draft ? 1 : 0);
       return ok;
     },
-    [respondHuman, sendDrafts, investigation, graph, t],
+    [respondHuman, sendAllAndTell, graph],
+  );
+  const sendMemo = useCallback(
+    async (text: string, draft: boolean) => {
+      const ok = await addMemo(text, draft);
+      if (ok && !draft) await sendAllAndTell(0);
+      return ok;
+    },
+    [addMemo, sendAllAndTell],
   );
 
   // The tab title carries how many nodes wait on the user, so a background tab still shows it.
@@ -753,7 +766,7 @@ function Workbench() {
               onUpdateObjective={updateObjective}
               onRequestAgent={requestAgent}
               onResolveAgent={resolveAgent}
-              onAddMemo={addMemo}
+              onAddMemo={sendMemo}
               onWithdrawMemo={withdrawMemo}
               presets={{ state: presets, projects: presetProjects, currentProjectId: targetProjectId ?? undefined }}
               tab={panelTab}
