@@ -45,6 +45,9 @@ export interface Messages {
     answered: string;
     perDay: (n: number) => string;
     answeredNote: (total: number, days: number) => string;
+    sinceChecked: string;
+    sinceCheckedNote: (viewed: number, updated: number) => string;
+    noSinceReviews: string;
     tokens: string;
     tokensNote: (usd: string, draftPercent: number) => string;
     byKind: string;
@@ -392,7 +395,9 @@ export interface Messages {
     markSeen: string;
     added: (count: number) => string;
     updated: (count: number) => string;
-    before: string;
+    diff: string;
+    /** Read out for the mark that stands for unchanged text left out of a diff. */
+    folded: string;
     field: Record<'title' | 'summary' | 'detail' | 'status' | 'polarity' | 'doneWhen', string>;
   };
   /** Slow mode: streamed writes are shown one at a time instead of as they arrive. */
@@ -1093,6 +1098,9 @@ const en: Messages = {
     answered: 'Questions answered by humans',
     perDay: (n) => `${n}/day`,
     answeredNote: (total, days) => `${total} total in ${days} ${days === 1 ? 'day' : 'days'}`,
+    sinceChecked: 'Changes reviewed',
+    sinceCheckedNote: (viewed, updated) => `Opened ${viewed} of ${updated} changed ${updated === 1 ? 'node' : 'nodes'} before marking as seen`,
+    noSinceReviews: 'No changes marked as seen yet',
     tokens: 'Tokens used',
     tokensNote: (usd, draftPercent) => `$${usd} · ${draftPercent}% for drafting`,
     byKind: 'Matches by question type',
@@ -1432,7 +1440,8 @@ const en: Messages = {
     markSeen: 'Mark as seen',
     added: (count) => `${count} added`,
     updated: (count) => `${count} changed`,
-    before: 'Previous',
+    diff: 'What changed',
+    folded: 'Unchanged text omitted',
     field: { title: 'Title', summary: 'Summary', detail: 'Verification details', status: 'Status', polarity: 'Polarity', doneWhen: 'Done criteria' },
   },
   slowMode: {
@@ -2105,6 +2114,9 @@ const ja: Messages = {
     answered: '人が回答した質問',
     perDay: (n) => `${n} 件/日`,
     answeredNote: (total, days) => `${days} 日間で計 ${total} 件`,
+    sinceChecked: '変更の確認率',
+    sinceCheckedNote: (viewed, updated) => `確認済みにする前に、変更された ${updated} 件のうち ${viewed} 件を開きました`,
+    noSinceReviews: '確認済みにした変更はまだありません',
     tokens: 'トークン消費量',
     tokensNote: (usd, draftPercent) => `$${usd}・うち案の作成 ${draftPercent}%`,
     byKind: '質問の種類別の一致数',
@@ -2430,7 +2442,8 @@ const ja: Messages = {
     markSeen: '確認済みにする',
     added: (count) => `追加 ${count}`,
     updated: (count) => `変更 ${count}`,
-    before: '変更前',
+    diff: '変更内容',
+    folded: '変更のない部分を省略',
     field: { title: 'タイトル', summary: '検証サマリー', detail: '検証詳細', status: '状態', polarity: '極性', doneWhen: '完了条件' },
   },
   slowMode: {

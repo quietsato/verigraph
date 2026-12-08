@@ -19,10 +19,10 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
   const first = Math.min(today, ...answers.map((a) => Date.parse(a.at)), ...own.map((l) => Date.parse(l.at)));
   const span = days ?? Math.ceil((today - first) / DAY_MS) + 1;
   const from = new Date(today - (span - 1) * DAY_MS).toISOString();
-  const daily = new Map<string, KpiDay & { minutes: number[] }>();
+  const daily = new Map<string, KpiDay & { minutes: number[]; updated: number; viewed: number }>();
   for (let i = 0; i < span; i += 1) {
     const day = new Date(today - (span - 1 - i) * DAY_MS).toISOString().slice(0, 10);
-    daily.set(day, { day, answered: 0, medianMinutes: null, tokens: 0, minutes: [] });
+    daily.set(day, { day, answered: 0, medianMinutes: null, tokens: 0, sinceViewedRate: null, minutes: [], updated: 0, viewed: 0 });
   }
   const minutes: number[] = [];
   for (const a of answers) {
@@ -32,7 +32,7 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
     d.minutes.push(a.minutes);
     minutes.push(a.minutes);
   }
-  const report: KpiReport = { days: span, answered: minutes.length, answerMinutes: null, tokens: 0, costUsd: 0, draftTokens: 0, daily: [], byKind: {} };
+  const report: KpiReport = { days: span, answered: minutes.length, answerMinutes: null, tokens: 0, costUsd: 0, draftTokens: 0, sinceReview: { updated: 0, viewed: 0 }, daily: [], byKind: {} };
   const asks = new Map<string, string>();
   for (const line of own) {
     if (line.type === 'draft') asks.set(line.key, line.ask);
@@ -43,6 +43,14 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
       if (line.by === 'draft') report.draftTokens += line.tokens;
       const d = daily.get(line.at.slice(0, 10));
       if (d) d.tokens += line.tokens;
+    } else if (line.type === 'since') {
+      report.sinceReview.updated += line.updated;
+      report.sinceReview.viewed += line.viewed;
+      const d = daily.get(line.at.slice(0, 10));
+      if (d) {
+        d.updated += line.updated;
+        d.viewed += line.viewed;
+      }
     } else if (line.type === 'match' && line.first !== undefined) {
       const k = (report.byKind[askKind(asks.get(line.key) ?? '')] ??= { draft: 0, first: 0, compared: 0 });
       if (line.match) k.draft += 1;
@@ -54,6 +62,6 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
     const sorted = minutes.sort((a, b) => a - b);
     report.answerMinutes = { median: quantile(sorted, 0.5), p90: quantile(sorted, 0.9) };
   }
-  report.daily = [...daily.values()].map(({ minutes: m, ...d }) => ({ ...d, medianMinutes: median(m) }));
+  report.daily = [...daily.values()].map(({ minutes: m, updated, viewed, ...d }) => ({ ...d, medianMinutes: median(m), sinceViewedRate: updated ? viewed / updated : null }));
   return report;
 }

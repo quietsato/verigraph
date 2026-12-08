@@ -2,8 +2,11 @@ import { useCallback, useMemo, useState } from 'react';
 import type { GraphEvent } from '../domain/events.ts';
 import type { HypothesisGraph } from '../domain/types.ts';
 import { changesSince, type SinceChange } from '../graph/changesSince.ts';
+import { postJson } from './http.ts';
+import { SINCE_REVIEW_API_PATH, type SinceReviewRequest } from './protocol.ts';
 
 const seenKey = (key: string) => `verigraph:since-seen:${key}`;
+const viewedKey = (key: string) => `verigraph:since-viewed:${key}`;
 
 const NONE: ReadonlyMap<string, SinceChange> = new Map();
 
@@ -16,9 +19,21 @@ function loadSeen(key: string): number {
   return now;
 }
 
+/** Ids of the nodes whose changes the reader opened since they last marked `key` as seen. Kept across reloads. */
+function loadViewed(key: string): string[] {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(viewedKey(key)) ?? '[]');
+    return Array.isArray(stored) ? stored.filter((id) => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
 /**
  * The nodes of `graph` that changed since the reader last marked the
- * investigation `key` as seen. `events` is its log, oldest first.
+ * investigation `key` (`project/investigation`) as seen. `events` is its log,
+ * oldest first. Marking as seen reports how many of the changed nodes the
+ * reader had opened, for the "changes checked" KPI.
  */
 export function useChangesSince(key: string | null, events: readonly GraphEvent[] | null, graph: HypothesisGraph) {
   const [seenBump, setSeenBump] = useState(0);
@@ -29,11 +44,35 @@ export function useChangesSince(key: string | null, events: readonly GraphEvent[
     // `seenBump` re-reads the stored time after "mark as seen".
   }, [key, events, graph, seenBump]);
 
+  /** The reader opened the changes of node `id`. */
+  const markViewed = useCallback(
+    (id: string) => {
+      if (!key) return;
+      const viewed = loadViewed(key);
+      if (!viewed.includes(id)) localStorage.setItem(viewedKey(key), JSON.stringify([...viewed, id]));
+    },
+    [key],
+  );
+
   const markSeen = useCallback(() => {
     if (!key) return;
+    const updated = [...changes].filter(([, change]) => change.kind === 'updated').map(([id]) => id);
+    if (updated.length > 0) {
+      const viewed = new Set(loadViewed(key));
+      const slash = key.indexOf('/');
+      const review: SinceReviewRequest = {
+        projectId: key.slice(0, slash),
+        investigationId: key.slice(slash + 1),
+        updated: updated.length,
+        viewed: updated.filter((id) => viewed.has(id)).length,
+      };
+      // A KPI record only: marking as seen must work on a server that keeps none.
+      postJson(SINCE_REVIEW_API_PATH, review).catch(() => {});
+    }
+    localStorage.removeItem(viewedKey(key));
     localStorage.setItem(seenKey(key), String(Date.now()));
     setSeenBump((n) => n + 1);
-  }, [key]);
+  }, [key, changes]);
 
-  return { changes, markSeen };
+  return { changes, markSeen, markViewed };
 }

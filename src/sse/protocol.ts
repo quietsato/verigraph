@@ -578,6 +578,22 @@ export function githubLinkKey(raw: string): string | null {
  */
 export const KPI_API_PATH = '/api/kpis';
 
+/**
+ * `POST` when the reader marks an investigation's changes as seen: how many
+ * changed nodes there were and how many of them the reader had opened, for
+ * the "changes checked" KPI. A server that keeps no KPI records answers 404.
+ */
+export const SINCE_REVIEW_API_PATH = '/api/kpis/since-review';
+
+export interface SinceReviewRequest {
+  projectId: string;
+  investigationId: string;
+  /** Nodes that read differently than when the reader last marked the investigation as seen. */
+  updated: number;
+  /** Those of them whose changes the reader opened in the details. */
+  viewed: number;
+}
+
 export interface KpiDay {
   /** `YYYY-MM-DD` in UTC. */
   day: string;
@@ -587,6 +603,8 @@ export interface KpiDay {
   medianMinutes: number | null;
   /** Tokens the answer drafts used that day. */
   tokens: number;
+  /** Share of the changed nodes the reader opened before marking them as seen that day, 0 to 1, or null on a day without any. */
+  sinceViewedRate: number | null;
 }
 
 export interface KpiReport {
@@ -598,6 +616,8 @@ export interface KpiReport {
   tokens: number;
   costUsd: number;
   draftTokens: number;
+  /** Changed nodes the reader marked as seen, and how many of them they had opened first. */
+  sinceReview: { updated: number; viewed: number };
   daily: KpiDay[];
   /** Per kind of question, over option answers: how many the draft matched, how many the first option matched, how many were compared. */
   byKind: Record<string, { draft: number; first: number; compared: number }>;

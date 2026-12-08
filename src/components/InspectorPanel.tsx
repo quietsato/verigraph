@@ -96,6 +96,7 @@ import {
 } from './presentation.ts';
 import { MarkdownSummary } from './MarkdownSummary.tsx';
 import type { SinceChange } from '../graph/changesSince.ts';
+import { diffText, foldContext, type DiffPart } from '../graph/textDiff.ts';
 import { ObjectiveDetails, Objectives } from './ObjectiveEditor.tsx';
 import { isSubmitChord } from './keys.ts';
 import { AgentRequestBanner, AgentRequestComposer, AwaitingAgentPill, AwaitingNodePill, useActorName } from './AgentRequest.tsx';
@@ -1462,7 +1463,7 @@ function NodeDetails({
 
         <Contributors createdBy={node.createdBy} updatedBy={node.updatedBy} />
 
-        {since?.kind === 'updated' && <SinceBefore change={since} />}
+        {since?.kind === 'updated' && <SinceDiff change={since} node={node} />}
 
         {hidden && (
           <p className="hidden-note">
@@ -1784,18 +1785,46 @@ function ActorChip({ actor, text }: { actor: ActorMeta; text: string }) {
 
 /** What the changed fields of a node said at the reader's baseline. */
 // ponytail: the old text sits above the new one; add a word diff (jsdiff) if readers have to hunt for the change.
-function SinceBefore({ change }: { change: Extract<SinceChange, { kind: 'updated' }> }) {
+/** Fields whose text is compared word by word; the others are short values shown as before and after. */
+const DIFFED_FIELDS: ReadonlySet<string> = new Set(['title', 'summary', 'detail', 'doneWhen']);
+
+/** What changed in `node` since the reader's baseline: the raw text of each changed field, with the removed and added words marked. */
+function SinceDiff({ change, node }: { change: Extract<SinceChange, { kind: 'updated' }>; node: GraphNode }) {
   const { t } = useI18n();
-  const before = change.before as unknown as Record<string, string | undefined>;
+  const read = (n: GraphNode, field: string) => (n as unknown as Record<string, string | undefined>)[field] ?? '';
   return (
     <details className="since-before" open>
-      <summary>{t.since.before}</summary>
-      {change.fields.map((field) => (
-        <div key={field} className="since-before-field">
-          <div className="since-before-label">{t.since.field[field]}</div>
-          {before[field] ? <MarkdownSummary text={before[field]} plainRefs /> : <span className="since-none">—</span>}
-        </div>
-      ))}
+      <summary>{t.since.diff}</summary>
+      {change.fields.map((field) => {
+        const before = read(change.before, field);
+        const after = read(node, field);
+        const parts: DiffPart[] = DIFFED_FIELDS.has(field)
+          ? foldContext(diffText(before, after))
+          : [
+              { value: before, kind: 'removed' },
+              { value: after, kind: 'added' },
+            ];
+        return (
+          <div key={field} className="since-before-field">
+            <div className="since-before-label">{t.since.field[field]}</div>
+            <p className="since-diff">
+              {parts.map((part, i) =>
+                !part.value ? null : part.kind === 'added' ? (
+                  <ins key={i}>{part.value}</ins>
+                ) : part.kind === 'removed' ? (
+                  <del key={i}>{part.value}</del>
+                ) : part.kind === 'folded' ? (
+                  <span key={i} className="since-diff-folded" role="img" aria-label={t.since.folded} title={t.since.folded}>
+                    {part.value}
+                  </span>
+                ) : (
+                  <span key={i}>{part.value}</span>
+                ),
+              )}
+            </p>
+          </div>
+        );
+      })}
     </details>
   );
 }
