@@ -67,8 +67,32 @@ function firstLine(text: string): string {
   return text.trim().split('\n', 1)[0]!;
 }
 
-/** `HH:MM:SS` in UTC, matching the scenario's virtual clock. */
+/** `HH:MM:SS` in the viewer's time zone. */
 export function formatEventTime(timestamp: string): string {
   const date = new Date(timestamp);
-  return Number.isNaN(date.getTime()) ? timestamp : date.toISOString().slice(11, 19);
+  if (Number.isNaN(date.getTime())) return timestamp;
+  return [date.getHours(), date.getMinutes(), date.getSeconds()].map((n) => String(n).padStart(2, '0')).join(':');
+}
+
+/** The local calendar day of an event, for the day headings; null when the timestamp is unreadable. */
+export function eventDay(timestamp: string, locale: string): { key: string; label: string } | null {
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return null;
+  return {
+    key: `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`,
+    label: new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(date),
+  };
+}
+
+/**
+ * The events tab's list, newest first: the investigation's whole logged
+ * history, plus live events it does not have yet. Without the history (not
+ * loaded yet or unreadable) only the live events are shown. Snapshots are
+ * dropped next to the history, since they restate the graph rather than change it.
+ */
+export function eventLogEntries(history: readonly GraphEvent[] | null, live: readonly GraphEvent[]): readonly GraphEvent[] {
+  if (!history) return live;
+  const logged = new Set(history.map((e) => e.id));
+  const newer = live.filter((e) => e.type !== 'snapshot' && !logged.has(e.id));
+  return [...newer, ...[...history].reverse()];
 }

@@ -140,3 +140,16 @@ li:first-child > .event-row {
 @keyframes event-in {
   from { background: var(--flash); }
 }
+
+.event-day {
+  position: sticky;
+  top: -4px;
+  z-index: 1;
+  margin: 0;
+  padding: 6px 8px 4px;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.78125rem;
+  font-weight: 600;
+  color: var(--text-2);
+  background: var(--bg-panel);
+}

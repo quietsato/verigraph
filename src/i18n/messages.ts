@@ -1802,7 +1802,7 @@ const en: Messages = {
   eventLog: {
     region: 'Event log',
     title: 'Event stream',
-    meta: (received, ignored, shown) => `${received} received · ${ignored} ignored · showing latest ${shown}`,
+    meta: (received, ignored, shown) => `${shown} total · ${received} live${ignored > 0 ? ` · ${ignored} duplicates skipped` : ''}`,
     empty: 'No events yet. Press Play or Step to drive the investigation.',
     select: (id) => `Select ${id}`,
     actorTitle: (label) => `Written by ${label}`,
@@ -2809,7 +2809,7 @@ const ja: Messages = {
   eventLog: {
     region: 'イベントログ',
     title: 'イベントストリーム',
-    meta: (received, ignored, shown) => `受信 ${received} 件 · 冪等スキップ ${ignored} 件 · 最新 ${shown} 件を表示`,
+    meta: (received, ignored, shown) => `全 ${shown} 件 · ライブ ${received} 件${ignored > 0 ? ` · 重複スキップ ${ignored} 件` : ''}`,
     empty: 'イベントはまだ受信していません。「再生」または「1ステップ」で調査を開始してください。',
     select: (id) => `${id} を選択`,
     actorTitle: (label) => `書き込み元: ${label}`,
