@@ -701,6 +701,12 @@ export interface Messages {
     relatedSort: { id: string; updated: string };
     /** Tooltip of the order button, keyed by the order a click switches to. */
     relatedSortSwitch: { id: string; updated: string };
+    /** Order menu of the Links list and of a node's References; the button shows the current one. */
+    linkSort: Record<'written' | 'cited' | 'added' | 'updated', string>;
+    /** Accessible name and tooltip of that order button. */
+    linkSortLabel: string;
+    /** Tooltip on the updated order: whose update it goes by. */
+    linkSortUpdatedHint: string;
     /** Group heading per relation, seen from the selected node: `in` for incoming edges, `out` for outgoing. */
     relatedGroup: { in: Record<EdgeRelation, string>; out: Record<EdgeRelation, string> };
     /** Toggle that expands the node-kind and status counts under the overview stats strip. */
@@ -1767,6 +1773,9 @@ const en: Messages = {
     relatedNodes: 'Related nodes',
     relatedSort: { id: 'ID', updated: 'Updated' },
     relatedSortSwitch: { id: 'Sort by ID', updated: 'Sort by last updated' },
+    linkSort: { written: 'As written', cited: 'Most cited', added: 'Recently added', updated: 'Recently updated' },
+    linkSortLabel: 'Sort links',
+    linkSortUpdatedHint: "By the citing nodes' last update",
     relatedGroup: {
       in: {
         supports: 'Supported by',
@@ -2802,6 +2811,9 @@ const ja: Messages = {
     relatedNodes: '関連ノード',
     relatedSort: { id: 'ID 順', updated: '更新順' },
     relatedSortSwitch: { id: 'ID 順に並べ替える', updated: '更新順に並べ替える' },
+    linkSort: { written: '書かれた順', cited: '引用が多い順', added: '追加が新しい順', updated: '更新が新しい順' },
+    linkSortLabel: 'リンクの並び替え',
+    linkSortUpdatedHint: '引用ノードの最終更新が新しい順',
     relatedGroup: {
       in: {
         supports: '支持元',

@@ -1,9 +1,10 @@
-import { useState } from 'react';
-import { ExternalLink, Globe } from 'lucide-react';
+import { useId, useRef, useState } from 'react';
+import { ArrowDownUp, Check, ChevronDown, ExternalLink, Globe } from 'lucide-react';
 import type { NodeReference } from '../domain/types.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { GithubLinkStatus } from './GithubLinkStatus.tsx';
-import { describeReferenceUrl, parseHttpUrl, resolveFaviconUrl } from './references.ts';
+import { closeMenuThen } from './InvestigationRow.tsx';
+import { describeReferenceUrl, parseHttpUrl, resolveFaviconUrl, type ReferenceSort } from './references.ts';
 
 /**
  * Cited sources of a node as a stack of link cards. With no references it
@@ -74,5 +75,72 @@ function Favicon({ src }: { src: string | null }) {
         />
       )}
     </span>
+  );
+}
+
+/** Button showing the current order of a link list; it opens a menu of `orders` to pick from. */
+export function LinkSortMenu<T extends ReferenceSort>({
+  orders,
+  order,
+  onChange,
+}: {
+  orders: readonly T[];
+  order: T;
+  onChange: (order: T) => void;
+}) {
+  const { t } = useI18n();
+  const menuRef = useRef<HTMLDivElement>(null);
+  const menuId = useId();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const openMenu = (button: HTMLElement) => {
+    const menu = menuRef.current;
+    if (!menu) return;
+    const r = button.getBoundingClientRect();
+    menu.style.top = `${r.bottom + 4}px`;
+    menu.showPopover();
+    // Right-align with the button, which sits at the right end of its header.
+    menu.style.left = `${Math.max(8, r.right - menu.getBoundingClientRect().width)}px`;
+  };
+  return (
+    <>
+      <button
+        type="button"
+        className="related-nodes-sort link-sort"
+        title={t.inspector.linkSortLabel}
+        aria-label={`${t.inspector.linkSortLabel}: ${t.inspector.linkSort[order]}`}
+        aria-haspopup="menu"
+        aria-controls={menuId}
+        aria-expanded={menuOpen}
+        onClick={(e) => (menuOpen ? menuRef.current?.hidePopover() : openMenu(e.currentTarget))}
+      >
+        <ArrowDownUp className="icon-xs" aria-hidden />
+        {t.inspector.linkSort[order]}
+        <ChevronDown className="icon-xs" aria-hidden />
+      </button>
+      <div
+        ref={menuRef}
+        id={menuId}
+        className="ws-inv-menu"
+        role="menu"
+        aria-label={t.inspector.linkSortLabel}
+        popover="auto"
+        onToggle={(e) => setMenuOpen(e.newState === 'open')}
+      >
+        {orders.map((o) => (
+          <button
+            key={o}
+            type="button"
+            role="menuitemradio"
+            aria-checked={o === order}
+            className="ws-inv-menu-item"
+            title={o === 'updated' ? t.inspector.linkSortUpdatedHint : undefined}
+            onClick={closeMenuThen(menuRef, () => onChange(o))}
+          >
+            {o === order ? <Check className="icon-xs" aria-hidden /> : <span className="ws-menu-check-space" aria-hidden />}
+            {t.inspector.linkSort[o]}
+          </button>
+        ))}
+      </div>
+    </>
   );
 }

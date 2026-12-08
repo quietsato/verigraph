@@ -152,6 +152,20 @@ describe('selected node inspector hierarchy', () => {
     expect(html).not.toContain('edge-list');
   });
 
+  it('offers a sort menu for Links, and for References only when a node has more than one', () => {
+    const refsOf = (html: string) => html.slice(html.indexOf('inspector-references'), html.indexOf('related-nodes-section'));
+    expect(render(null)).toMatch(/cited-links-head.*related-nodes-sort.*引用が多い順/s);
+    expect(refsOf(render('H1'))).not.toContain('related-nodes-sort');
+    const two: HypothesisGraph = {
+      ...graph,
+      nodes: {
+        ...graph.nodes,
+        H1: { ...graph.nodes.H1!, references: [...graph.nodes.H1!.references!, { title: 'Docs', url: 'https://example.com/docs' }] },
+      },
+    };
+    expect(refsOf(render('H1', {}, two))).toMatch(/related-nodes-sort.*書かれた順/s);
+  });
+
   it('groups related nodes by relation and direction as compact chips', () => {
     const html = render('H1');
     expect(html).toContain('<details class="inspector-section related-nodes-section" open="">');

@@ -574,6 +574,22 @@
   border-bottom: 1px solid var(--line);
 }
 
+.cited-links-head {
+  display: flex;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.cited-links-head .panel-eyebrow {
+  margin: 0;
+}
+
+/* Line the menu button up with the cards' right edge; keep it whole in a narrow panel. */
+.link-sort {
+  flex-shrink: 0;
+  margin-right: 0;
+}
+
 .cited-links .related-nodes-count {
   letter-spacing: 0;
 }

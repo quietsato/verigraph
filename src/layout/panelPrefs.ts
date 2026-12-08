@@ -1,5 +1,6 @@
 import type { LayoutDirection } from '../graph/direction.ts';
 import { isSearchMode, type SearchMode } from '../graph/search.ts';
+import { LINK_SORTS, REFERENCE_SORTS, type LinkSort, type ReferenceSort } from '../components/references.ts';
 import { DEFAULT_WORKSPACE_SORT, isWorkspaceSortOrder, type WorkspaceSortOrder } from './workspaceSort.ts';
 
 /**
@@ -421,6 +422,29 @@ export function loadRelatedNodeSort(storage: PrefsStorage | undefined = getDefau
 
 export function saveRelatedNodeSort(order: RelatedNodeSort, storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
   return write(RELATED_NODE_SORT_KEY, order, storage);
+}
+
+// ── Order of the Links list and of a node's References ──────────────────
+
+export const LINK_SORT_KEY = 'verigraph.linkSort';
+export const REFERENCE_SORT_KEY = 'verigraph.referenceSort';
+
+export function loadLinkSort(storage: PrefsStorage | undefined = getDefaultStorage()): LinkSort {
+  const stored = read(LINK_SORT_KEY, storage);
+  return LINK_SORTS.find((o) => o === stored) ?? 'cited';
+}
+
+export function saveLinkSort(order: LinkSort, storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
+  return write(LINK_SORT_KEY, order, storage);
+}
+
+export function loadReferenceSort(storage: PrefsStorage | undefined = getDefaultStorage()): ReferenceSort {
+  const stored = read(REFERENCE_SORT_KEY, storage);
+  return REFERENCE_SORTS.find((o) => o === stored) ?? 'written';
+}
+
+export function saveReferenceSort(order: ReferenceSort, storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
+  return write(REFERENCE_SORT_KEY, order, storage);
 }
 
 // ── Workspace sidebar grouping ───────────────────────────────────────────
