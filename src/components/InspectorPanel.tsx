@@ -319,7 +319,7 @@ export function InspectorPanel({
       : which === 'screen'
         ? t.panel.screen
         : which === 'events'
-          ? t.panel.events(stream?.received ?? 0)
+          ? t.panel.events(stream?.events.length ?? 0)
           : which === 'memos'
             ? t.panel.memos(pendingMemos.length)
             : t.presets.tab(activePresetCount(presets?.state.presets ?? null, presets?.currentProjectId));

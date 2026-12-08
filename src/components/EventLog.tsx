@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react';
 import type { GraphEvent } from '../domain/events.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { actorLabel } from '../graph/filter.ts';
-import { formatEventTime, summarizeEvent } from './eventSummary.ts';
+import { eventDay, formatEventTime, summarizeEvent } from './eventSummary.ts';
 import { EVENT_TYPE_META } from './presentation.ts';
 import { RichNodeText } from './RichNodeText.tsx';
 
@@ -27,7 +27,7 @@ export function EventLog({
   selectedId,
   onSelectNode,
 }: EventLogProps) {
-  const { t, content: localize } = useI18n();
+  const { t, locale, content: localize } = useI18n();
   return (
     <section className="event-log" aria-label={t.eventLog.region}>
       <header className="event-log-header">
@@ -43,7 +43,11 @@ export function EventLog({
         <p className="event-log-empty">{t.eventLog.empty}</p>
       ) : (
         <ol className="event-log-list">
-          {events.map((event) => {
+          {events.map((event, index) => {
+            // Newest first: a day heading opens each run of events from the same local day.
+            const day = eventDay(event.timestamp, locale);
+            const previousDay = index > 0 ? eventDay(events[index - 1]!.timestamp, locale) : null;
+            const showDay = day !== null && day.key !== previousDay?.key;
             const { text, nodeId } = summarizeEvent(event, t, localize);
             const meta = EVENT_TYPE_META[event.type];
             const actor = event.actor ? actorLabel(event.actor) : null;
@@ -73,6 +77,7 @@ export function EventLog({
             // individually focusable HTML. Clicking elsewhere on the row is a mouse shortcut.
             return (
               <li key={event.id}>
+                {showDay && <h3 className="event-day">{day.label}</h3>}
                 <div
                   className={`event-row ${nodeId ? 'is-clickable' : ''} ${nodeId && nodeId === selectedId ? 'is-selected' : ''}`}
                   onClick={nodeId ? () => onSelectNode(nodeId) : undefined}

@@ -25,6 +25,7 @@ import {
   type NodeChangeKind,
 } from './graph/followLatest.ts';
 import { HeaderUsage } from './components/HeaderUsage.tsx';
+import { eventLogEntries } from './components/eventSummary.ts';
 import { HeaderInbox } from './components/HeaderInbox.tsx';
 import { HeaderStopAll } from './components/HeaderStopAll.tsx';
 import { HeaderKpis } from './components/HeaderKpis.tsx';
@@ -160,6 +161,7 @@ function Workbench() {
   } = useGraphStream(streamTarget, slowMode, slowModeStepMs);
   const history = useHistoryEvents(streamTarget, stream.lastSeq);
   const requests = useMemo(() => (history ? listRequestHistory(history) : null), [history]);
+  const eventLog = useMemo(() => eventLogEntries(history, stream.recentEvents), [history, stream.recentEvents]);
   const since = useChangesSince(targetKey, history, graph);
 
   // A sent answer to the last open ask hands the turn back, so the agent is told at once.
@@ -751,7 +753,7 @@ function Workbench() {
               presets={{ state: presets, projects: presetProjects, currentProjectId: targetProjectId ?? undefined }}
               tab={panelTab}
               onTabChange={setPanelTab}
-              stream={{ events: stream.recentEvents, received, ignored, version: graph.version, lastSeq: stream.lastSeq }}
+              stream={{ events: eventLog, received, ignored, version: graph.version, lastSeq: stream.lastSeq }}
               open={compact ? compactView === 'overview' : panels.rightOpen || popout.popout !== null}
               width={panels.rightWidth}
               onResize={panels.setRightWidth}
