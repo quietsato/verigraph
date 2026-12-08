@@ -399,7 +399,7 @@ function Workbench() {
   // Newest event already looked at. Tracking the event object rather than its
   // seq also copes with resets and snapshots that reuse or lower the seq.
   const followedEventRef = useRef<GraphEvent | null>(null);
-  // Set when an investigation opens with `?node=`: that explicit target beats the latest node.
+  // Set whenever an investigation opens: it opens on the overview or the `?node=` target, never the latest node.
   const suppressInitialFollowRef = useRef(false);
   useEffect(() => {
     const events = stream.recentEvents;
@@ -407,7 +407,7 @@ function Workbench() {
     if (newest === followedEventRef.current) return;
     const seenAt = followedEventRef.current ? events.indexOf(followedEventRef.current) : -1;
     followedEventRef.current = newest;
-    // The first populated graph of an investigation opened with `?node=` is never followed,
+    // The first populated graph of an investigation is never followed,
     // whether or not follow is on yet, so the flag cannot linger into later updates.
     if (suppressInitialFollowRef.current) {
       if (Object.keys(graph.nodes).length > 0) suppressInitialFollowRef.current = false;
@@ -434,14 +434,16 @@ function Workbench() {
     }
   }, [graph, selectedId, nodeCount, connection]);
 
-  // Another investigation is another graph: align selection with URL (supports Back/Forward) and clear session filter.
+  // Another investigation is another graph: align selection with URL (supports Back/Forward), open on the Details tab, and clear session filter.
   useEffect(() => {
     const urlNode = readNodeFromSearch(window.location.search);
     setSelectedId(urlNode);
-    suppressInitialFollowRef.current = urlNode !== null;
+    suppressInitialFollowRef.current = true;
     if (urlNode !== null) {
       revealDetails();
       setFocusRequest((prev) => ({ id: urlNode, nonce: (prev?.nonce ?? 0) + 1 }));
+    } else {
+      setPanelTab('details');
     }
     setFilter((f) => (f.sessionId === null ? f : { ...f, sessionId: null }));
   }, [targetKey, revealDetails]);
