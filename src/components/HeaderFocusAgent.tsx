@@ -1,4 +1,4 @@
-import { SquareArrowOutUpRight } from 'lucide-react';
+import { Terminal } from 'lucide-react';
 import { useState } from 'react';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { postJson } from '../sse/http.ts';
@@ -19,8 +19,8 @@ export function HeaderFocusAgent({ projectId, investigationId }: { projectId: st
   };
   return (
     <IconButton className="header-icon-btn" label={t.herdr.focus} disabled={busy} onClick={focus}>
-      {/* Leaves the page for another app; the terminal icon already opens the in-page agent screen. */}
-      <SquareArrowOutUpRight />
+      {/* Unframed, unlike the in-page Screen panel's SquareTerminal, so the two read apart. */}
+      <Terminal />
     </IconButton>
   );
 }
