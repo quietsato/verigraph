@@ -1185,7 +1185,7 @@ const en: Messages = {
     inspectionMetric: 'Metric',
     inspectionReason: 'Why',
     inspectionCounts: 'Used / chances',
-    inspectMetrics: { 'since-review': 'Changes reviewed', 'draft-match': 'Draft matches' },
+    inspectMetrics: { 'since-review': 'Changes reviewed', 'draft-match': 'Draft matches', 'new-investigation': 'New investigation (overview)' },
     inspectReasons: {
       'due-count': 'Reached target number of chances',
       'due-date': 'Reached target date',
@@ -2267,7 +2267,7 @@ const ja: Messages = {
     inspectionMetric: '指標',
     inspectionReason: '理由',
     inspectionCounts: '使用 / 機会',
-    inspectMetrics: { 'since-review': '変更の確認', 'draft-match': '案の一致' },
+    inspectMetrics: { 'since-review': '変更の確認', 'draft-match': '案の一致', 'new-investigation': '概要から調査を開始' },
     inspectReasons: {
       'due-count': '設定した機会数に達しました',
       'due-date': '設定した期日に達しました',

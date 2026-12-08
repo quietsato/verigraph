@@ -37,6 +37,11 @@ const COUNTERS: Record<InspectMetric, (line: Line) => Counts | undefined> = {
   'since-review': (line) => (line.type === 'since' ? { opportunities: 1, uses: line.viewed > 0 ? 1 : 0 } : undefined),
   // One answer compared with its draft is a chance for the draft to be right.
   'draft-match': (line) => (line.type === 'match' ? { opportunities: 1, uses: line.match ? 1 : 0 } : undefined),
+  // Opening the form from the overview is a chance to start an investigation; creating one uses it.
+  'new-investigation': (line) =>
+    line.type === 'ui' && line.variant === 'new-investigation'
+      ? { opportunities: line.action === 'open' ? 1 : 0, uses: line.action === 'use' ? 1 : 0 }
+      : undefined,
 };
 
 /** A metric's counts over the lines of one project written in `[from, to)`. */
