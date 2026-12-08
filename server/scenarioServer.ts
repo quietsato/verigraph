@@ -18,6 +18,7 @@ import {
   NETWORK_API_PATH,
   USAGE_API_PATH,
   KPI_API_PATH,
+  SINCE_REVIEW_API_PATH,
   type UsageInfo,
   MODEL_JUDGE_API_PATH,
   type ModelJudgeInfo,
@@ -1013,6 +1014,26 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     return sendJson(res, 200, computeKpis(registry, options.draftsFile ? fileDraftStore(options.draftsFile).read() : [], projectId, new Date(), days));
   };
 
+  const SinceReviewSchema = z
+    .object({ projectId: z.string(), investigationId: z.string(), updated: z.number().int().min(1).max(10_000), viewed: z.number().int().min(0) })
+    .refine((r) => r.viewed <= r.updated, { path: ['viewed'], message: 'must not exceed updated' });
+
+  const handleSinceReview = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    if (req.method !== 'POST') return methodNotAllowed(res, req, ['POST']);
+    if (!options.draftsFile) return sendApiError(res, 404, 'KPIS_DISABLED', 'This server keeps no KPI records');
+    const parsed = SinceReviewSchema.safeParse(await readJsonBody(req));
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0]!;
+      return sendApiError(res, 400, 'INVALID_INPUT', `body.${issue.path.join('.')}: ${issue.message}`);
+    }
+    const { projectId, investigationId } = parsed.data;
+    if (!registry.listInvestigations(projectId).some((inv) => inv.id === investigationId)) {
+      return sendApiError(res, 404, 'INVESTIGATION_NOT_FOUND', `No investigation ${projectId}/${investigationId}`);
+    }
+    fileDraftStore(options.draftsFile).append({ type: 'since', at: new Date().toISOString(), ...parsed.data });
+    return sendJson(res, 200, {});
+  };
+
   /** Jev sends the objectives to TypeSafe: turning it on needs this machine or a login. */
   const handleModelJudge = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const method = req.method ?? 'GET';
@@ -1295,6 +1316,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
       return (req, res) => handleUsage(req, res, dir);
     }
     if (pathname === KPI_API_PATH) return handleKpis;
+    if (pathname === SINCE_REVIEW_API_PATH) return handleSinceReview;
     if (pathname === MODEL_JUDGE_API_PATH && options.suggestModel) return handleModelJudge;
     if (pathname === ALERTS_API_PATH) return handleAlerts;
     if (pathname === QUICK_TASKS_API_PATH) return handleQuickTasks;

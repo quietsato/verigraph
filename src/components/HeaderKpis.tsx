@@ -115,6 +115,13 @@ export function HeaderKpis({ projectId }: { projectId: string }) {
                   days={r.daily}
                 />
                 <Tile
+                  title={k.sinceChecked}
+                  value={r.sinceReview.updated ? `${Math.round((r.sinceReview.viewed / r.sinceReview.updated) * 100)}%` : '—'}
+                  note={r.sinceReview.updated ? k.sinceCheckedNote(r.sinceReview.viewed, r.sinceReview.updated) : k.noSinceReviews}
+                  series={r.daily.map((d) => d.sinceViewedRate)}
+                  days={r.daily}
+                />
+                <Tile
                   title={k.tokens}
                   value={r.tokens.toLocaleString()}
                   note={k.tokensNote(r.costUsd.toFixed(2), r.tokens ? Math.round((r.draftTokens / r.tokens) * 100) : 0)}

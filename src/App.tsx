@@ -216,6 +216,12 @@ function Workbench() {
   const closeSettings = useCallback(() => setSettingsOpen(false), []);
   const [expandEvidence, setExpandEvidence] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(() => readNodeFromSearch(window.location.search));
+
+  // The details show a changed node's diff as soon as it is selected: that is the reader checking the change.
+  const { changes: sinceChanges, markViewed: markSinceViewed } = since;
+  useEffect(() => {
+    if (selectedId && sinceChanges.get(selectedId)?.kind === 'updated') markSinceViewed(selectedId);
+  }, [selectedId, sinceChanges, markSinceViewed]);
   const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
   const [panelTab, setPanelTab] = useState<SidePanelTab>('details');
   const presets = usePresets(workspaces.snapshot?.presetsRevision);

@@ -21,6 +21,7 @@
     "@modelcontextprotocol/node": "^2.1.2",
     "@modelcontextprotocol/server": "^2.4.0",
     "@xyflow/react": "^13.0.3",
+    "diff": "^9.0.0",
     "elkjs": "^0.12.2",
     "lucide-react": "^1.84.0",
     "react": "^19.3.1",

@@ -71,7 +71,17 @@ export interface UsageLine extends ClaudeUsage {
   by: 'draft' | 'judge';
 }
 
-export type Line = DraftLine | MatchLine | UsageLine;
+/** One "mark as seen": how many changed nodes the reader had, and how many of them they opened first. */
+export interface SinceLine {
+  type: 'since';
+  projectId: string;
+  investigationId: string;
+  at: string;
+  updated: number;
+  viewed: number;
+}
+
+export type Line = DraftLine | MatchLine | UsageLine | SinceLine;
 
 export interface DraftStore {
   read: () => Line[];
@@ -163,6 +173,7 @@ export function summarizeDrafts(lines: readonly Line[]) {
   const out: Record<string, Tally> = {};
   const asks = new Map<string, string>();
   for (const line of lines) {
+    if (line.type === 'since') continue;
     const p = (out[line.projectId] ??= { drafted: 0, compared: 0, matched: 0, byOption: [0, 0], byJudge: [0, 0], byKind: {}, tokens: 0, costUsd: 0 });
     if (line.type === 'draft') {
       p.drafted += 1;
