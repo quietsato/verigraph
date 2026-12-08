@@ -6,7 +6,7 @@ import type { GraphNode } from '../../domain/types.ts';
 import { I18nProvider } from '../../i18n/I18nContext.tsx';
 import { NodeRefProvider } from '../NodeRefContext.tsx';
 import { EventLog } from '../EventLog.tsx';
-import { groupWrites } from '../eventSummary.ts';
+import { filterEvents, groupWrites } from '../eventSummary.ts';
 
 const at = (minute: number) => new Date(Date.UTC(2026, 11, 1, 0, minute)).toISOString();
 const node = (id: string) => ({ id, kind: 'hypothesis', title: id, status: 'pending', createdAt: at(0), updatedAt: at(0) }) as GraphNode;
@@ -23,7 +23,7 @@ const status = (seq: number, minute: number) =>
 /** Newest first, as the log is shown. */
 const newestFirst = (...events: GraphEvent[]) => [...events].reverse();
 
-const render = (events: GraphEvent[]) =>
+const render = (events: GraphEvent[], selectedId: string | null = null) =>
   renderToStaticMarkup(
     createElement(I18nProvider, {
       initialLocale: 'en',
@@ -31,7 +31,7 @@ const render = (events: GraphEvent[]) =>
         graph: { nodes: {}, edges: {}, version: 1 },
         visibleIds: new Set<string>(),
         jumpTo: () => {},
-        children: createElement(EventLog, { events, received: 0, ignored: 0, version: 9, lastSeq: 9, before: new Map(), selectedId: null, onSelectNode: () => {} }),
+        children: createElement(EventLog, { events, received: 0, ignored: 0, version: 9, lastSeq: 9, before: new Map(), selectedId, onSelectNode: () => {} }),
       }),
     }),
   );
@@ -53,7 +53,7 @@ describe('groupWrites', () => {
 describe('event log writes', () => {
   it('shows a write as one item with time once, and folds its outdated marks into one line', () => {
     const html = render(newestFirst(status(1, 1), mark(2, 1, 'H4', true), mark(3, 1, 'H5', true)));
-    expect(html.match(/<li/g)).toHaveLength(1);
+    expect(html.match(/<li[ >]/g)).toHaveLength(1);
     expect(html.match(/<time/g)).toHaveLength(1);
     expect(html).toContain('Marked outdated');
     expect(html).toContain('#2–3');
@@ -98,5 +98,37 @@ describe('type icons', () => {
     const cleared = render(newestFirst(status(1, 1), mark(2, 1, 'H2', false)));
     expect(cleared).toContain('event-pill tone-muted');
     expect(cleared).not.toContain('tone-amber');
+  });
+});
+
+describe('filters', () => {
+  const removed = ev(5, 3, 'edge_removed', { edgeId: 'x2' });
+  const log = newestFirst(added(1, 1, 'H1'), edge(2, 1), added(3, 2, 'H3', 's2'), status(4, 2), removed);
+  const edges = new Map([['x2', { id: 'x2', source: 'H1', target: 'H2', relation: 'derives', createdAt: at(1) } as const]]);
+  const seqs = (filter: Partial<Parameters<typeof filterEvents>[1]>) =>
+    filterEvents(log, { type: '', actorId: '', nodeId: null, ...filter }, edges).map((e) => e.seq);
+
+  it('keep everything when none is set, and apply each one alone', () => {
+    expect(seqs({})).toEqual([5, 4, 3, 2, 1]);
+    expect(seqs({ type: 'node_added' })).toEqual([3, 1]);
+    expect(seqs({ actorId: 's2' })).toEqual([3]);
+    // Links count for both ends, removed ones through the edge they removed.
+    expect(seqs({ nodeId: 'H2' })).toEqual([5, 2]);
+  });
+
+  it('combine as AND, down to nothing', () => {
+    expect(seqs({ type: 'edge_added', nodeId: 'H1' })).toEqual([2]);
+    expect(seqs({ type: 'node_added', actorId: 's1', nodeId: 'H1' })).toEqual([1]);
+    expect(seqs({ type: 'status_changed', actorId: 's2' })).toEqual([]);
+  });
+
+  it('show the writer filter only with two writers, and the node toggle disabled until a node is selected', () => {
+    const one = render(newestFirst(added(1, 1, 'H1')));
+    expect(one).not.toContain('All sessions');
+    expect(one).toMatch(/<button[^>]*disabled=""[^>]*title="Select a node to filter to its events"/);
+    const two = render(log, 'H1');
+    expect(two).toContain('All sessions');
+    expect(two).toContain('title="Show only H1 events"');
+    expect(two).not.toMatch(/<button[^>]*disabled=""/);
   });
 });

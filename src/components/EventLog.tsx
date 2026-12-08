@@ -1,10 +1,11 @@
-import { Check, RefreshCw } from 'lucide-react';
-import type { GraphEvent } from '../domain/events.ts';
+import { Check, ChevronDown, Funnel, ListFilter, RefreshCw, Users } from 'lucide-react';
+import { useState } from 'react';
+import { GRAPH_EVENT_TYPES, type GraphEvent, type GraphEventType } from '../domain/events.ts';
 import type { GraphNode } from '../domain/types.ts';
 import { CHANGED_FIELDS } from '../graph/changesSince.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { actorLabel } from '../graph/filter.ts';
-import { eventDay, formatEventTime, groupWrites, onlyOutdatedMark, summarizeEvent } from './eventSummary.ts';
+import { eventDay, filterEvents, formatEventTime, groupWrites, onlyOutdatedMark, summarizeEvent } from './eventSummary.ts';
 import { EVENT_TYPE_META } from './presentation.ts';
 import { FieldDiff } from './FieldDiff.tsx';
 import { RichNodeText } from './RichNodeText.tsx';
@@ -40,6 +41,13 @@ export function EventLog({
     return (t.status as Record<string, string>)[value] ?? (t.actionStatus as Record<string, string>)[value] ?? value;
   };
   const edges = new Map(events.flatMap((e) => (e.type === 'edge_added' ? [[e.payload.edge.id, e.payload.edge] as const] : [])));
+  const [type, setType] = useState<GraphEventType | ''>('');
+  const [actorId, setActorId] = useState('');
+  const [onlySelected, setOnlySelected] = useState(false);
+  const types = GRAPH_EVENT_TYPES.filter((ty) => events.some((e) => e.type === ty));
+  const actors = [...new Map(events.flatMap((e) => (e.actor ? [[e.actor.sessionId, e.actor] as const] : []))).values()];
+  const focusId = onlySelected ? selectedId : null;
+  const shown = filterEvents(events, { type, actorId, nodeId: focusId }, edges);
   /** One event; `sub` rows belong to the write above and drop its time and actor. */
   const row = (event: GraphEvent, sub: boolean, fold?: { text: string; set: boolean }) => {
     const override = fold?.text;
@@ -59,7 +67,7 @@ export function EventLog({
     return (
       <div
         key={event.id}
-        className={`event-row ${sub ? 'is-sub' : ''} ${event.type === 'edge_removed' ? 'is-removed' : ''} ${nodeId ? 'is-clickable' : ''} ${nodeId && nodeId === selectedId ? 'is-selected' : ''}`}
+        className={`event-row ${sub ? 'is-sub' : ''} ${event.type === 'edge_removed' ? 'is-removed' : ''} ${nodeId ? 'is-clickable' : ''} ${nodeId && nodeId === selectedId && !focusId ? 'is-selected' : ''}`}
         onClick={nodeId ? () => onSelectNode(nodeId) : undefined}
         title={nodeId ? t.eventLog.select(nodeId) : undefined}
       >
@@ -105,13 +113,62 @@ export function EventLog({
             v{version} · seq {lastSeq}
           </span>
         </div>
-        <span className="event-log-meta">{t.eventLog.meta(received, ignored, events.length)}</span>
+        <span className="event-log-meta">
+          {t.eventLog.meta(received, ignored, events.length)}
+          {shown.length < events.length && ` · ${t.eventLog.filtered(shown.length, events.length)}`}
+        </span>
+        {events.length > 0 && (
+          <div className="event-log-filters">
+            <label className={`session-select ${type ? 'is-filtered' : ''}`}>
+              <ListFilter className="icon-xs" aria-hidden />
+              <span className="visually-hidden">{t.eventLog.typeFilter}</span>
+              <select value={type} onChange={(e) => setType(e.target.value as GraphEventType | '')}>
+                <option value="">{t.eventLog.allTypes}</option>
+                {types.map((ty) => (
+                  <option key={ty} value={ty}>
+                    {t.eventType[ty]}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="icon-xs" aria-hidden />
+            </label>
+            {(actors.length >= 2 || actorId) && (
+              <label className={`session-select ${actorId ? 'is-filtered' : ''}`}>
+                <Users className="icon-xs" aria-hidden />
+                <span className="visually-hidden">{t.filter.session}</span>
+                <select value={actorId} onChange={(e) => setActorId(e.target.value)}>
+                  <option value="">{t.filter.allSessions}</option>
+                  {actors.map((a) => (
+                    <option key={a.sessionId} value={a.sessionId}>
+                      {actorLabel(a)}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="icon-xs" aria-hidden />
+              </label>
+            )}
+            <button
+              type="button"
+              className={`event-log-only-selected ${focusId ? 'is-filtered' : ''}`}
+              aria-pressed={onlySelected}
+              disabled={!selectedId}
+              title={t.eventLog.selectedOnly(selectedId)}
+              aria-label={t.eventLog.selectedOnly(selectedId)}
+              onClick={() => setOnlySelected((v) => !v)}
+            >
+              <Funnel className="icon-xs" aria-hidden />
+              {focusId}
+            </button>
+          </div>
+        )}
       </header>
       {events.length === 0 ? (
         <p className="event-log-empty">{t.eventLog.empty}</p>
+      ) : shown.length === 0 ? (
+        <p className="event-log-empty">{t.eventLog.noMatch}</p>
       ) : (
         <ol className="event-log-list">
-          {groupWrites(events).map((write, index, writes) => {
+          {groupWrites(shown).map((write, index, writes) => {
             // Newest first: a day heading opens each run of writes from the same local day.
             const lead = write[0]!;
             const day = eventDay(lead.timestamp, locale);

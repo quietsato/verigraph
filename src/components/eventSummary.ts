@@ -1,4 +1,4 @@
-import type { GraphEvent } from '../domain/events.ts';
+import type { GraphEvent, GraphEventType } from '../domain/events.ts';
 import type { GraphEdge } from '../domain/types.ts';
 import type { Messages } from '../i18n/messages.ts';
 
@@ -131,4 +131,42 @@ export function groupWrites(events: readonly GraphEvent[]): GraphEvent[][] {
     }
   }
   return groups;
+}
+
+/** Whether `event` concerns node `id`: adds, changes or links it. `edges` resolves removed links, whose payload carries only the edge id. */
+export function eventTouches(event: GraphEvent, id: string, edges: ReadonlyMap<string, GraphEdge>): boolean {
+  switch (event.type) {
+    case 'node_added':
+      return event.payload.node.id === id;
+    case 'node_updated':
+      return event.payload.nodeId === id;
+    case 'status_changed':
+      return event.payload.hypothesisId === id;
+    case 'edge_added':
+      return event.payload.edge.source === id || event.payload.edge.target === id;
+    case 'edge_removed': {
+      const edge = edges.get(event.payload.edgeId);
+      return edge !== undefined && (edge.source === id || edge.target === id);
+    }
+    case 'memo_resolved':
+      return event.payload.nodeIds.includes(id);
+    case 'drafts_sent':
+      return event.payload.nodes.some((n) => n.id === id);
+    default:
+      return false;
+  }
+}
+
+export interface EventFilter {
+  type: GraphEventType | '';
+  /** Session id of the writer; empty for all. */
+  actorId: string;
+  /** Node whose events to keep; null for all. */
+  nodeId: string | null;
+}
+
+/** Events that pass every filter that is set. */
+export function filterEvents(events: readonly GraphEvent[], filter: EventFilter, edges: ReadonlyMap<string, GraphEdge>): GraphEvent[] {
+  const { type, actorId, nodeId } = filter;
+  return events.filter((e) => (!type || e.type === type) && (!actorId || e.actor?.sessionId === actorId) && (!nodeId || eventTouches(e, nodeId, edges)));
 }
