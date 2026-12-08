@@ -6,7 +6,7 @@ import { FolderTree, GitFork, LayoutList, Network, PanelLeftClose, PictureInPict
 import { SCENARIO_INCIDENT } from './agent/scenarioRunner.ts';
 import type { GraphEvent } from './domain/events.ts';
 import type { HumanAnswer } from './domain/graphStore.ts';
-import { isAwaitingHuman, stillAsking, type GraphNode, type WaitTarget } from './domain/types.ts';
+import { countDrafts, isAwaitingHuman, unansweredAsks, type GraphNode, type WaitTarget } from './domain/types.ts';
 import type { LayoutDirection } from './graph/direction.ts';
 import {
   applyFilter,
@@ -166,16 +166,19 @@ function Workbench() {
   const beforeUpdates = useMemo(() => (history ? nodesBeforeUpdates(history) : new Map<string, GraphNode>()), [history]);
   const since = useChangesSince(targetKey, history, graph);
 
-  // A sent answer to the last open ask hands the turn back, so the agent is told at once.
+  // The answer to the last unanswered ask sends the other drafts with it and hands the turn back, so the agent is told at once.
   const answerHuman = useCallback(
     async (nodeId: string, answer: HumanAnswer, draft: boolean) => {
       const ok = await respondHuman(nodeId, answer, draft);
-      if (ok && !draft && investigation && isPokeable(investigation) && !stillAsking(graph, nodeId)) {
+      if (!ok || draft || unansweredAsks(graph, nodeId) > 0) return ok;
+      const ownDraft = graph.nodes[nodeId]?.awaitingHuman?.response?.draft ? 1 : 0;
+      if (countDrafts(graph) > ownDraft && !(await sendDrafts())) return ok;
+      if (investigation && isPokeable(investigation)) {
         if ((await sendToAgents(investigation, t, { question: undefined })) === 'password') showToast(t.awaitingHuman.sentNotTold, 'unsent');
       }
       return ok;
     },
-    [respondHuman, investigation, graph, t],
+    [respondHuman, sendDrafts, investigation, graph, t],
   );
 
   // The tab title carries how many nodes wait on the user, so a background tab still shows it.
