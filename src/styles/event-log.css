@@ -206,6 +206,30 @@ li:first-child > .event-row {
   color: var(--text-3);
 }
 
+button.event-diff-label {
+  width: fit-content;
+  padding: 0;
+  color: var(--text-2);
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 0.71875rem;
+  text-align: left;
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+}
+
+button.event-diff-label:hover,
+button.event-diff-label:focus-visible {
+  color: var(--link);
+}
+
+button.event-diff-label:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
 .event-diff .since-diff {
   font-size: 0.8125rem;
   /* A long new text scrolls in place so one row cannot fill the log. */

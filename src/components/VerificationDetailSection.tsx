@@ -17,7 +17,7 @@ export function VerificationDetailSection({ node }: { node: GraphNode }) {
   const text = verificationDetailText(node);
 
   return (
-    <section className="inspector-section detail-section" aria-label={m.title}>
+    <section className="inspector-section detail-section" aria-label={m.title} data-field="detail">
       <div className="section-header">
         <span className="section-title">
           <ScrollText className="icon-xs" />

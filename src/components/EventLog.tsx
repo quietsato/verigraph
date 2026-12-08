@@ -2,7 +2,7 @@ import { Check, ChevronDown, Funnel, ListFilter, RefreshCw, Users } from 'lucide
 import { useState } from 'react';
 import { GRAPH_EVENT_TYPES, type GraphEvent, type GraphEventType } from '../domain/events.ts';
 import type { GraphEdge, GraphNode } from '../domain/types.ts';
-import { CHANGED_FIELDS } from '../graph/changesSince.ts';
+import { CHANGED_FIELDS, type ChangedField } from '../graph/changesSince.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { actorLabel } from '../graph/filter.ts';
 import { addedEdges, eventDay, filterEvents, formatEventTime, groupWrites, onlyOutdatedMark, summarizeEvent } from './eventSummary.ts';
@@ -21,6 +21,8 @@ interface EventLogProps {
   before: ReadonlyMap<string, GraphNode>;
   selectedId: string | null;
   onSelectNode: (id: string) => void;
+  /** Opens a changed field of a node in its details; absent leaves the field names as plain text. */
+  onSelectField?: (nodeId: string, field: ChangedField) => void;
   /** Shows only this node's events, without the header, as the history in its details. */
   nodeId?: string;
 }
@@ -42,6 +44,7 @@ export function EventLog({
   before,
   selectedId,
   onSelectNode,
+  onSelectField,
   nodeId: fixedId,
 }: EventLogProps) {
   const { t, locale, content: localize } = useI18n();
@@ -106,7 +109,23 @@ export function EventLog({
           <div className="event-diff">
             {changed.map((field) => (
               <div key={field} className="event-diff-field">
-                <span className="event-diff-label">{t.since.field[field]}</span>
+                {onSelectField ? (
+                  <button
+                    type="button"
+                    className="event-diff-label"
+                    title={t.eventLog.showField(t.since.field[field])}
+                    aria-label={t.eventLog.showField(t.since.field[field])}
+                    onClick={(e) => {
+                      // The row would select the node only; the field does that and more.
+                      e.stopPropagation();
+                      onSelectField(event.payload.nodeId, field);
+                    }}
+                  >
+                    {t.since.field[field]}
+                  </button>
+                ) : (
+                  <span className="event-diff-label">{t.since.field[field]}</span>
+                )}
                 <FieldDiff field={field} before={read(prev, field)} after={read(event.payload.node, field)} keep={40} />
               </div>
             ))}
