@@ -343,3 +343,15 @@
 .server-popover-network-remove {
   margin-left: auto;
 }
+
+/* On a phone the popover is held inside the screen, and long values such as the MCP URL wrap. */
+@media (max-width: 600px) {
+  .server-popover {
+    width: calc(100vw - 16px);
+    white-space: normal;
+  }
+  .server-popover-value {
+    flex-wrap: wrap;
+    overflow-wrap: anywhere;
+  }
+}

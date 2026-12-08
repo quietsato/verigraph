@@ -134,10 +134,10 @@
 /*
  * On a phone, 44px header buttons would leave no room for the investigation title. The theme is also
  * in Settings and the ids in the investigation's ⋯ menu, so those two buttons step aside. The server
- * button steps aside only while the connection is healthy; it comes back as soon as there is news.
+ * button stays: its menu has no other way in.
  */
 @media (max-width: 600px) {
-  [data-input='touch'] .app-header :is(.theme-toggle, .ws-copy-ids, .server-status.tone-ok) {
+  [data-input='touch'] .app-header :is(.theme-toggle, .ws-copy-ids) {
     display: none;
   }
 }
