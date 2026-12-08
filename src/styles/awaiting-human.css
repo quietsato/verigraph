@@ -115,6 +115,11 @@
   flex: 1 1 100%;
 }
 
+/* Decline and Close silently keep to the left, away from the send buttons, even when those wrap onto the row below. */
+.awaiting-banner-foot.is-form {
+  justify-content: flex-start;
+}
+
 /* Answer stays beside Save draft when the row wraps. */
 .awaiting-submit-group {
   display: inline-flex;

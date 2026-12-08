@@ -17,6 +17,7 @@ import {
   RectangleVertical,
   PanelBottom,
   PanelBottomClose,
+  Ban,
   BellOff,
   FilePen,
   FilePlus,
@@ -2175,7 +2176,17 @@ export function AwaitingHumanForm({
           if (option === undefined && e.target.value.trim() !== '') setOption(null);
         }}
       />
-      <div className="awaiting-banner-foot">
+      <div className="awaiting-banner-foot is-form">
+        {/* First and quiet, as far from the send buttons as the row allows, so it is hard to hit by mistake. */}
+        <button
+          type="button"
+          className="awaiting-secondary is-quiet"
+          disabled={busy}
+          onClick={() => run(() => onRespond(answer('decline'), later))}
+        >
+          <Ban className="icon-xs" aria-hidden />
+          {t.awaitingHuman.decline}
+        </button>
         {onCancel && (
           <button type="button" className="awaiting-secondary is-quiet" disabled={busy} onClick={onCancel}>
             {t.awaitingHuman.cancelEdit}
@@ -2193,14 +2204,6 @@ export function AwaitingHumanForm({
             {t.awaitingHuman.dismiss}
           </button>
         )}
-        <button
-          type="button"
-          className="awaiting-secondary"
-          disabled={busy}
-          onClick={() => run(() => onRespond(answer('decline'), later))}
-        >
-          {t.awaitingHuman.decline}
-        </button>
         {/* Wraps as one, so in a narrow panel Answer never ends up alone on its own row. */}
         <span className="awaiting-submit-group">
           {later ? (
