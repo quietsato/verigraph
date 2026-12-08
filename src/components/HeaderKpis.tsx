@@ -6,6 +6,8 @@ import { requestJson } from '../sse/http.ts';
 import { IconButton } from './IconButton.tsx';
 
 const PERIODS = [7, 30, 0] as const;
+// The two node history layouts compared side by side; other UI uses get their own tile.
+const LAYOUT_VARIANTS: UiVariant[] = ['node-history', 'events-split'];
 type Period = (typeof PERIODS)[number];
 
 /** A single-series trend; days without a value leave a gap. The tile's value and note say it in words, so it stays out of the reading order. */
@@ -117,6 +119,13 @@ export function HeaderKpis({ projectId }: { projectId: string }) {
                   days={r.daily}
                 />
                 <Tile
+                  title={k.uiVariants['new-investigation']}
+                  value={r.uiUse['new-investigation'].open ? r.uiUse['new-investigation'].use.toLocaleString() : '—'}
+                  note={r.uiUse['new-investigation'].open ? k.newInvestigationNote(r.uiUse['new-investigation'].open) : k.uiNotShown}
+                  series={r.daily.map((d) => d.uiUse['new-investigation'])}
+                  days={r.daily}
+                />
+                <Tile
                   title={k.sinceChecked}
                   value={r.sinceReview.updated ? `${Math.round((r.sinceReview.viewed / r.sinceReview.updated) * 100)}%` : '—'}
                   note={r.sinceReview.updated ? k.sinceCheckedNote(r.sinceReview.viewed, r.sinceReview.updated) : k.noSinceReviews}
@@ -133,7 +142,7 @@ export function HeaderKpis({ projectId }: { projectId: string }) {
               </div>
               <h3 className="kpi-sub">{k.uiCompare}</h3>
               <div className="kpi-tiles">
-                {(Object.keys(r.uiUse) as UiVariant[]).map((variant) => {
+                {LAYOUT_VARIANTS.map((variant) => {
                   const { open: shown, use } = r.uiUse[variant];
                   return (
                     <Tile
@@ -142,7 +151,7 @@ export function HeaderKpis({ projectId }: { projectId: string }) {
                       value={shown ? use.toLocaleString() : '—'}
                       note={shown ? k.uiUseNote(use, shown) : k.uiNotShown}
                       series={shown ? r.daily.map((d) => d.uiUse[variant]) : undefined}
-                      top={Math.max(1, ...r.daily.flatMap((d) => Object.values(d.uiUse)))}
+                      top={Math.max(1, ...r.daily.flatMap((d) => LAYOUT_VARIANTS.map((v) => d.uiUse[v])))}
                       days={r.daily}
                     />
                   );
