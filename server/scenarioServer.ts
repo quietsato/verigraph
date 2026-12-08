@@ -338,6 +338,7 @@ type WorkspaceRouteName =
   | 'cleanUp'
   | 'launchAgent'
   | 'launchModel'
+  | 'launchDefaults'
   | 'agentScreen'
   | 'agentStop'
   | 'agentFocus';
@@ -356,6 +357,7 @@ const WORKSPACE_ROUTES: Array<{ name: WorkspaceRouteName; pattern: RegExp }> = [
   { name: 'poke', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/poke$`) },
   { name: 'cleanUp', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/clean-up$`) },
   { name: 'launchAgent', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/launch-agent$`) },
+  { name: 'launchDefaults', pattern: new RegExp(`^/api/projects/${ID}/launch-agent$`) },
   { name: 'launchModel', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/launch-agent/model$`) },
   { name: 'agentScreen', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/agent-screen$`) },
   { name: 'agentStop', pattern: new RegExp(`^/api/projects/${ID}/investigations/${ID}/(stop|terminate|resume)$`) },
@@ -638,6 +640,16 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   const methodNotAllowed = (res: ServerResponse, req: IncomingMessage, allowed: string[]): void =>
     sendApiError(res, 405, 'METHOD_NOT_ALLOWED', `Method ${req.method ?? '?'} not allowed`, { Allow: allowed.join(', ') });
 
+  /** What the launch form starts with in a project: the servers sending is on for, and the repository to start from. */
+  const launchDefaults = async (projectId: string): Promise<LaunchAgentInfo> => {
+    const send = registry.getHerdrSettings().send;
+    const targets = ((await options.herdrTargets?.()) ?? []).filter((target) => send.includes(target.id));
+    const recent = registry.recentCwd(projectId);
+    const saved = registry.getLaunchDir(projectId);
+    const cwd = (saved && existsSync(saved) ? saved : undefined) ?? (recent ? await repositoryOf(recent) : undefined);
+    return { targets, ...(cwd ? { cwd } : {}) };
+  };
+
   const handleWorkspaceRequest = async (req: IncomingMessage, res: ServerResponse, pathname: string): Promise<void> => {
     const hit = WORKSPACE_ROUTES.map((route) => ({ route, match: route.pattern.exec(pathname) })).find((m) => m.match);
     if (!hit) {
@@ -746,13 +758,9 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
         registry.requireInvestigation(projectId, investigationId);
         const send = registry.getHerdrSettings().send;
         if (method === 'GET') {
-          const targets = ((await options.herdrTargets?.()) ?? []).filter((target) => send.includes(target.id));
-          const recent = registry.recentCwd(projectId);
-          const saved = registry.getLaunchDir(projectId);
-          const cwd = (saved && existsSync(saved) ? saved : undefined) ?? (recent ? await repositoryOf(recent) : undefined);
           const candidate = registry.resumeCandidate(projectId, investigationId);
           const resume = candidate && { ...candidate, missing: !existsSync(candidate.cwd) };
-          const info: LaunchAgentInfo = { targets, ...(cwd ? { cwd } : {}), ...(resume ? { resume } : {}) };
+          const info: LaunchAgentInfo = { ...(await launchDefaults(projectId)), ...(resume ? { resume } : {}) };
           return sendJson(res, 200, info);
         }
         const body = await readJsonBody(req);
@@ -788,6 +796,13 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
         else registry.assignOnPane(projectId, investigationId, input.target, launched.paneId);
         const response: LaunchAgentResponse = { name: launched.name, paneId: launched.paneId, blocked: launched.blocked };
         return sendJson(res, 200, response);
+      }
+      case 'launchDefaults': {
+        if (!options.launchAgent) return sendApiError(res, 404, 'NOT_FOUND', 'Starting agents through herdr is not enabled');
+        if (method !== 'GET') return methodNotAllowed(res, req, ['GET']);
+        if (!checkRemoteAgentAccess(req, res, 'start agents')) return;
+        if (!registry.getProject(projectId)) return sendApiError(res, 404, 'NOT_FOUND', `Project ${projectId} not found`);
+        return sendJson(res, 200, await launchDefaults(projectId));
       }
       case 'launchModel': {
         if (!options.launchAgent) return sendApiError(res, 404, 'NOT_FOUND', 'Starting agents through herdr is not enabled');

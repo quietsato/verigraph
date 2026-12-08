@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { ChevronLeft, History, Plus, Unlink } from 'lucide-react';
-import type { LinkableAgent } from '../domain/workspace.ts';
+import type { HerdrTarget, LinkableAgent } from '../domain/workspace.ts';
 import { postJson, requestJson } from '../sse/http.ts';
 import {
   type LaunchAgentInfo,
@@ -313,31 +313,184 @@ const MODEL_KEY = 'verigraph.launchModel';
 
 export const storedModelChoice = (stored: string | null): ModelChoice => MODEL_CHOICES.find((c) => c === stored) ?? 'auto';
 
+/** The launch form's wording for a refusal to start agents from this page, or undefined for other errors. */
+function refusalMessage(error: unknown, t: ReturnType<typeof useI18n>['t']): string | undefined {
+  const refusal = agentAuthRefusal(error);
+  if (refusal?.kind === 'disabled') return t.herdr.launchLocalOnly;
+  // A password to type or a lockout: the form shows the login.
+  if (refusal) return t.herdr.launchLoginFirst;
+  return undefined;
+}
+
+/** What the launch form sets for a new session, chosen before the investigation exists. */
+export interface LaunchSettingsValue {
+  target: string;
+  cwd: string;
+  worktree: boolean;
+  model: ModelChoice;
+}
+
 /**
- * Starts a new agent with what the launch form would offer: the first server, the project's
- * directory, a new worktree and the last model choice. Throws, with the form's wording, when
- * the server leaves something to choose, so the caller can send the user to the form.
+ * Starts a new agent with `settings`, or else with what the launch form would offer: the first
+ * server, the project's directory, a new worktree and the last model choice. Throws, with the
+ * form's wording, when the server leaves something to choose, so the caller can send the user to the form.
  */
-export async function launchWithDefaults(path: string, locale: string, t: ReturnType<typeof useI18n>['t']): Promise<LaunchAgentResponse> {
-  let info: LaunchAgentInfo;
-  try {
-    info = await requestJson<LaunchAgentInfo>(path);
-  } catch (error) {
-    const refusal = agentAuthRefusal(error);
-    if (refusal?.kind === 'disabled') throw new Error(t.herdr.launchLocalOnly);
-    // A password to type or a lockout: the form shows the login.
-    if (refusal) throw new Error(t.herdr.launchLoginFirst);
-    throw error;
+export async function launchWithDefaults(
+  path: string,
+  locale: string,
+  t: ReturnType<typeof useI18n>['t'],
+  settings?: LaunchSettingsValue | null,
+): Promise<LaunchAgentResponse> {
+  let chosen = settings;
+  if (!chosen) {
+    let info: LaunchAgentInfo;
+    try {
+      info = await requestJson<LaunchAgentInfo>(path);
+    } catch (error) {
+      const message = refusalMessage(error, t);
+      throw message ? new Error(message) : error;
+    }
+    const target = info.targets[0];
+    if (!target) throw new Error(t.herdr.launchNoTarget);
+    chosen = { target: target.id, cwd: info.cwd ?? '', worktree: true, model: storedModelChoice(localStorage.getItem(MODEL_KEY)) };
   }
-  const target = info.targets[0];
-  if (!target) throw new Error(t.herdr.launchNoTarget);
-  if (!info.cwd) throw new Error(t.herdr.launchNoDir);
-  const choice = storedModelChoice(localStorage.getItem(MODEL_KEY));
+  const cwd = chosen.cwd.trim();
+  if (!cwd.startsWith('/')) throw new Error(t.herdr.launchNoDir);
   const model =
-    choice === 'auto'
+    chosen.model === 'auto'
       ? (await requestJson<LaunchModelSuggestion>(`${path}/model?locale=${locale}`).catch((): LaunchModelSuggestion => ({ model: 'sonnet' }))).model
-      : choice;
-  return postJson<LaunchAgentResponse>(path, { target: target.id, cwd: info.cwd, worktree: true, model } satisfies LaunchAgentRequest);
+      : chosen.model;
+  return postJson<LaunchAgentResponse>(path, { target: chosen.target, cwd, worktree: chosen.worktree, model } satisfies LaunchAgentRequest);
+}
+
+function TargetField({ targets, value, onChange, busy }: { targets: readonly HerdrTarget[]; value: string; onChange: (target: string) => void; busy: boolean }) {
+  const { t } = useI18n();
+  if (targets.length < 2) return null;
+  return (
+    <label className="ws-agent-launch-field">
+      {t.herdr.launchTarget}
+      <select className="ws-agent-picker-input" value={value} onChange={(e) => onChange(e.target.value)} disabled={busy}>
+        {targets.map((option) => (
+          <option key={option.id} value={option.id}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function DirFields({
+  cwd,
+  worktree,
+  onCwd,
+  onWorktree,
+  busy,
+  autoFocus,
+}: {
+  cwd: string;
+  worktree: boolean;
+  onCwd: (cwd: string) => void;
+  onWorktree: (worktree: boolean) => void;
+  busy: boolean;
+  autoFocus: boolean;
+}) {
+  const { t } = useI18n();
+  return (
+    <>
+      <label className="ws-agent-launch-field">
+        {t.herdr.launchDir}
+        <input
+          className="ws-agent-picker-input"
+          required
+          pattern="/.*"
+          autoFocus={autoFocus}
+          spellCheck={false}
+          placeholder={t.herdr.launchDirPlaceholder}
+          value={cwd}
+          onChange={(e) => onCwd(e.target.value)}
+          disabled={busy}
+        />
+      </label>
+      <label className="ws-agent-launch-check">
+        <input type="checkbox" checked={worktree} onChange={(e) => onWorktree(e.target.checked)} disabled={busy} />
+        {t.herdr.launchWorktree}
+      </label>
+    </>
+  );
+}
+
+/** The model to start; the choice is kept for the next launch. */
+function ModelField({ value, onChange, busy, resume = false }: { value: ModelChoice; onChange: (model: ModelChoice) => void; busy: boolean; resume?: boolean }) {
+  const { t } = useI18n();
+  return (
+    <>
+      <label className="ws-agent-launch-field is-model">
+        {t.herdr.launchModel}
+        <select
+          className="ws-agent-picker-input"
+          value={value}
+          onChange={(e) => {
+            const next = e.target.value as ModelChoice;
+            localStorage.setItem(MODEL_KEY, next);
+            onChange(next);
+          }}
+          disabled={busy}
+        >
+          {MODEL_CHOICES.filter((option) => !(resume && option === 'antigravity')).map((option) => (
+            <option key={option} value={option}>
+              {t.herdr.launchModels[option]}
+            </option>
+          ))}
+        </select>
+      </label>
+      {value === 'antigravity' && <p className="ws-agent-launch-hint">{t.herdr.launchAntigravityHint}</p>}
+    </>
+  );
+}
+
+/**
+ * The launch form's fields for an investigation not created yet, filled in from the project's
+ * defaults at `path`; `value` stays null until they load or when this page cannot start agents.
+ */
+export function LaunchSettings({ path, value, onChange }: { path: string; value: LaunchSettingsValue | null; onChange: (value: LaunchSettingsValue) => void }) {
+  const { t } = useI18n();
+  const [targets, setTargets] = useState<readonly HerdrTarget[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    requestJson<LaunchAgentInfo>(path)
+      .then((info) => {
+        if (!live) return;
+        const target = info.targets[0];
+        if (!target) return setError(t.herdr.launchNoTarget);
+        setTargets(info.targets);
+        // Choices made before a reopening are kept.
+        if (!value) onChange({ target: target.id, cwd: info.cwd ?? '', worktree: true, model: storedModelChoice(localStorage.getItem(MODEL_KEY)) });
+      })
+      .catch((err: unknown) => live && setError(refusalMessage(err, t) ?? (err instanceof Error ? err.message : String(err))));
+    return () => {
+      live = false;
+    };
+  }, [path]);
+
+  if (error) {
+    return (
+      <p className="ws-agent-launch-error" role="alert">
+        {error}
+      </p>
+    );
+  }
+  if (!value) return <p className="ws-agent-launch-hint">{t.herdr.launchChecking}</p>;
+  const set = (patch: Partial<LaunchSettingsValue>) => onChange({ ...value, ...patch });
+  return (
+    <>
+      <TargetField targets={targets} value={value.target} onChange={(target) => set({ target })} busy={false} />
+      <DirFields cwd={value.cwd} worktree={value.worktree} onCwd={(cwd) => set({ cwd })} onWorktree={(worktree) => set({ worktree })} busy={false} autoFocus={false} />
+      <ModelField value={value.model} onChange={(model) => set({ model })} busy={false} />
+      {value.model === 'auto' && <p className="ws-agent-launch-hint">{t.herdr.launchModelAfterCreate}</p>}
+    </>
+  );
 }
 
 /** A session that wrote this recently may still be running outside herdr, where two copies would lose messages. */
@@ -383,11 +536,6 @@ function LaunchForm({
     };
   }, [judging, path, locale]);
 
-  const pickModel = (next: ModelChoice) => {
-    setChoice(next);
-    localStorage.setItem(MODEL_KEY, next);
-  };
-
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const model = shown === 'auto' ? suggestion?.model : shown;
@@ -407,18 +555,7 @@ function LaunchForm({
   return (
     <form className="ws-agent-launch" onSubmit={submit} aria-labelledby={`${id}-label`}>
       <LaunchHead labelId={`${id}-label`} busy={busy} onBack={onBack} />
-      {info.targets.length > 1 && (
-        <label className="ws-agent-launch-field">
-          {t.herdr.launchTarget}
-          <select className="ws-agent-picker-input" value={target} onChange={(e) => setTarget(e.target.value)} disabled={busy}>
-            {info.targets.map((option) => (
-              <option key={option.id} value={option.id}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
+      <TargetField targets={info.targets} value={target} onChange={setTarget} busy={busy} />
       {candidate && (
         <div className="ws-agent-launch-modes" role="radiogroup" aria-label={t.herdr.launchAgent}>
           <label className="ws-agent-launch-mode">
@@ -449,40 +586,9 @@ function LaunchForm({
           </label>
         </div>
       )}
-      {!resume && (
-        <>
-          <label className="ws-agent-launch-field">
-            {t.herdr.launchDir}
-            {/* The form takes the popover's focus, so the first field gets it. */}
-            <input
-              className="ws-agent-picker-input"
-              required
-              pattern="/.*"
-              autoFocus
-              spellCheck={false}
-              placeholder={t.herdr.launchDirPlaceholder}
-              value={cwd}
-              onChange={(e) => setCwd(e.target.value)}
-              disabled={busy}
-            />
-          </label>
-          <label className="ws-agent-launch-check">
-            <input type="checkbox" checked={worktree} onChange={(e) => setWorktree(e.target.checked)} disabled={busy} />
-            {t.herdr.launchWorktree}
-          </label>
-        </>
-      )}
-      <label className="ws-agent-launch-field is-model">
-        {t.herdr.launchModel}
-        <select className="ws-agent-picker-input" value={shown} onChange={(e) => pickModel(e.target.value as ModelChoice)} disabled={busy}>
-          {MODEL_CHOICES.filter((option) => !(resume && option === 'antigravity')).map((option) => (
-            <option key={option} value={option}>
-              {t.herdr.launchModels[option]}
-            </option>
-          ))}
-        </select>
-      </label>
-      {shown === 'antigravity' && <p className="ws-agent-launch-hint">{t.herdr.launchAntigravityHint}</p>}
+      {/* The form takes the popover's focus, so the first field gets it. */}
+      {!resume && <DirFields cwd={cwd} worktree={worktree} onCwd={setCwd} onWorktree={setWorktree} busy={busy} autoFocus />}
+      <ModelField value={shown} onChange={setChoice} busy={busy} resume={resume} />
       {shown === 'auto' && (
         <p className="ws-agent-launch-hint" aria-live="polite">
           {!suggestion ? (

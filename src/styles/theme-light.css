@@ -185,8 +185,8 @@
   background: var(--bg-active);
 }
 
-[data-theme='light'] .ws-create input,
-[data-theme='light'] .ws-create textarea {
+[data-theme='light'] .ws-create > input,
+[data-theme='light'] .ws-create > textarea {
   background: var(--bg-panel);
 }
 

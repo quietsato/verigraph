@@ -80,4 +80,12 @@ describe('launchWithDefaults', () => {
     await expect(launchWithDefaults(path, 'en', t)).rejects.toThrow(t.herdr.launchNoTarget);
     expect(posted).toEqual([]);
   });
+
+  it('starts with the settings chosen in the form, without asking for the defaults', async () => {
+    const posted = serve({ targets: [{ id: 'local' }], cwd: '/repo' }, 'sonnet');
+    await launchWithDefaults(path, 'en', t, { target: 'other', cwd: ' /work ', worktree: false, model: 'auto' });
+    expect(posted).toEqual([{ target: 'other', cwd: '/work', worktree: false, model: 'opus' }]);
+    await expect(launchWithDefaults(path, 'en', t, { target: 'other', cwd: 'work', worktree: false, model: 'opus' })).rejects.toThrow(t.herdr.launchNoDir);
+    expect(posted).toHaveLength(1);
+  });
 });

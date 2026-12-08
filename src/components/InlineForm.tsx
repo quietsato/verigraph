@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
-import { X } from 'lucide-react';
+import { SlidersHorizontal, X } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { isImeKey, isSubmitChord } from './keys.ts';
 
@@ -15,6 +15,7 @@ export function InlineForm({
   multiline = false,
   submitIcon,
   secondary,
+  details,
   onSubmit,
   onCancel,
 }: {
@@ -30,6 +31,8 @@ export function InlineForm({
   submitIcon?: ReactNode;
   /** A second way to submit, beside the main one; the keyboard submits with the main one. */
   secondary?: { label: string; onSubmit: (value: string) => Promise<boolean> };
+  /** Fields shown under the buttons on demand, such as how the main button does its work. */
+  details?: { label: string; content: ReactNode };
   maxLength?: number;
   onSubmit: (value: string) => Promise<boolean>;
   onCancel: () => void;
@@ -37,6 +40,7 @@ export function InlineForm({
   const { t } = useI18n();
   const [value, setValue] = useState(initialValue);
   const [pending, setPending] = useState(false);
+  const [open, setOpen] = useState(false);
 
   const submit = async (e: Pick<FormEvent, 'preventDefault'>, handler = onSubmit) => {
     e.preventDefault();
@@ -99,9 +103,20 @@ export function InlineForm({
           {secondary.label}
         </button>
       )}
+      {details && (
+        <button type="button" className="ws-icon-btn" aria-label={details.label} title={details.label} aria-expanded={open} onClick={() => setOpen(!open)}>
+          <SlidersHorizontal className="icon-xs" aria-hidden />
+        </button>
+      )}
       <button type="button" className="ws-icon-btn" aria-label={t.workspace.cancel} title={t.workspace.cancel} onClick={onCancel}>
         <X className="icon-xs" />
       </button>
+      {details && open && (
+        <fieldset className="ws-agent-launch ws-create-details" disabled={pending}>
+          <legend className="visually-hidden">{details.label}</legend>
+          {details.content}
+        </fieldset>
+      )}
     </form>
   );
 }

@@ -786,8 +786,8 @@ body.is-resizing-panel .ws-sidebar {
   flex: none;
 }
 
-.ws-create input,
-.ws-create textarea {
+.ws-create > input,
+.ws-create > textarea {
   flex: 1 1 auto;
   min-width: 0;
   min-height: 26px;
@@ -806,7 +806,7 @@ body.is-resizing-panel .ws-sidebar {
 }
 
 /* The text takes the whole row; the buttons sit under it. */
-.ws-create textarea {
+.ws-create > textarea {
   flex-basis: 100%;
   padding: 4px 8px;
   font: inherit;
@@ -833,8 +833,17 @@ body.is-resizing-panel .ws-sidebar {
   margin-right: auto;
 }
 
-.ws-create input:focus,
-.ws-create textarea:focus {
+/* The agent settings take the whole width under the buttons. */
+.ws-create-details {
+  flex-basis: 100%;
+  margin: 2px 0 0;
+  padding: 6px 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.ws-create > input:focus,
+.ws-create > textarea:focus {
   border-color: var(--line-focus);
 }
 
