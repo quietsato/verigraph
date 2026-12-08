@@ -22,7 +22,7 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
   const daily = new Map<string, KpiDay & { minutes: number[]; updated: number; viewed: number }>();
   for (let i = 0; i < span; i += 1) {
     const day = new Date(today - (span - 1 - i) * DAY_MS).toISOString().slice(0, 10);
-    daily.set(day, { day, answered: 0, medianMinutes: null, tokens: 0, sinceViewedRate: null, minutes: [], updated: 0, viewed: 0 });
+    daily.set(day, { day, answered: 0, medianMinutes: null, tokens: 0, sinceViewedRate: null, uiUse: { 'node-history': 0, 'events-split': 0 }, minutes: [], updated: 0, viewed: 0 });
   }
   const minutes: number[] = [];
   for (const a of answers) {
@@ -32,7 +32,7 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
     d.minutes.push(a.minutes);
     minutes.push(a.minutes);
   }
-  const report: KpiReport = { days: span, answered: minutes.length, answerMinutes: null, tokens: 0, costUsd: 0, draftTokens: 0, sinceReview: { updated: 0, viewed: 0 }, inspections: { runs: 0, triggers: [] }, daily: [], byKind: {} };
+  const report: KpiReport = { days: span, answered: minutes.length, answerMinutes: null, tokens: 0, costUsd: 0, draftTokens: 0, sinceReview: { updated: 0, viewed: 0 }, uiUse: { 'node-history': { open: 0, use: 0 }, 'events-split': { open: 0, use: 0 } }, inspections: { runs: 0, triggers: [] }, daily: [], byKind: {} };
   const asks = new Map<string, string>();
   for (const line of own) {
     if (line.type === 'draft') asks.set(line.key, line.ask);
@@ -51,6 +51,10 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
         d.updated += line.updated;
         d.viewed += line.viewed;
       }
+    } else if (line.type === 'ui') {
+      report.uiUse[line.variant][line.action] += 1;
+      const d = daily.get(line.at.slice(0, 10));
+      if (d && line.action === 'use') d.uiUse[line.variant] += 1;
     } else if (line.type === 'inspect') {
       report.inspections.runs += 1;
       report.inspections.triggers.unshift(...line.triggers.map((t) => ({ ...t, at: line.at })));

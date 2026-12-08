@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { ChartLine, CircleCheck, CircleMinus, X } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext.tsx';
-import { KPI_API_PATH, type KpiDay, type KpiReport } from '../sse/protocol.ts';
+import { KPI_API_PATH, type KpiDay, type KpiReport, type UiVariant } from '../sse/protocol.ts';
 import { requestJson } from '../sse/http.ts';
 import { IconButton } from './IconButton.tsx';
 
@@ -9,8 +9,8 @@ const PERIODS = [7, 30, 0] as const;
 type Period = (typeof PERIODS)[number];
 
 /** A single-series trend; days without a value leave a gap. The tile's value and note say it in words, so it stays out of the reading order. */
-function Sparkline({ values }: { values: readonly (number | null)[] }) {
-  const max = Math.max(1, ...values.map((v) => v ?? 0));
+function Sparkline({ values, top }: { values: readonly (number | null)[]; top?: number }) {
+  const max = top ?? Math.max(1, ...values.map((v) => v ?? 0));
   const step = values.length > 1 ? 100 / (values.length - 1) : 0;
   let d = '';
   values.forEach((v, i) => {
@@ -26,13 +26,14 @@ function Sparkline({ values }: { values: readonly (number | null)[] }) {
   );
 }
 
-function Tile({ title, value, note, series, days }: { title: string; value: string; note: string; series?: (number | null)[]; days: KpiDay[] }) {
+/** `top` sets the sparkline's scale, so tiles compared side by side share it. */
+function Tile({ title, value, note, series, top, days }: { title: string; value: string; note: string; series?: (number | null)[]; top?: number; days: KpiDay[] }) {
   return (
     <section className="kpi-tile">
       <h3>{title}</h3>
       <p className="kpi-value">{value}</p>
       <p className="kpi-note">{note}</p>
-      {series && days.length > 1 && <Sparkline values={series} />}
+      {series && days.length > 1 && <Sparkline values={series} top={top} />}
     </section>
   );
 }
@@ -129,6 +130,23 @@ export function HeaderKpis({ projectId }: { projectId: string }) {
                   series={r.daily.map((d) => d.tokens)}
                   days={r.daily}
                 />
+              </div>
+              <h3 className="kpi-sub">{k.uiCompare}</h3>
+              <div className="kpi-tiles">
+                {(Object.keys(r.uiUse) as UiVariant[]).map((variant) => {
+                  const { open: shown, use } = r.uiUse[variant];
+                  return (
+                    <Tile
+                      key={variant}
+                      title={k.uiVariants[variant]}
+                      value={shown ? use.toLocaleString() : '—'}
+                      note={shown ? k.uiUseNote(use, shown) : k.uiNotShown}
+                      series={shown ? r.daily.map((d) => d.uiUse[variant]) : undefined}
+                      top={Math.max(1, ...r.daily.flatMap((d) => Object.values(d.uiUse)))}
+                      days={r.daily}
+                    />
+                  );
+                })}
               </div>
               <h3 className="kpi-sub" id={kindsId}>
                 {k.byKind}
