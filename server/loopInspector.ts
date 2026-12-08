@@ -1,0 +1,134 @@
+import type { GraphNode } from '../src/domain/types.ts';
+import { INSPECT_METRICS, type InspectMetric, type InspectTrigger } from '../src/sse/protocol.ts';
+import type { DraftStore, Line } from './answerDrafter.ts';
+import { collectHumanInput } from './presetExtractor.ts';
+import type { WorkspaceRegistry } from './workspaceRegistry.ts';
+
+/**
+ * Counts, every hour the user was around, whether a feature is due for an
+ * inspection: a change that declared when to look at it, or a metric whose
+ * feature had chances to be used and was not, or is used less than before.
+ * Counting is plain code over the records, so a quiet hour costs nothing.
+ * For now a trigger is only recorded, to see how often the conditions fire
+ * before anything acts on them.
+ */
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** A metric is compared over this many days against the same span before it. */
+const WINDOW_DAYS = 7;
+/** Fewer chances than this say nothing about a metric. */
+const MIN_OPPORTUNITIES = 5;
+/** The same trigger is not recorded again within this many days. */
+const REPEAT_DAYS = 7;
+
+export interface Counts {
+  /** Times the feature could have been used. */
+  opportunities: number;
+  /** Times it was. */
+  uses: number;
+}
+
+/** Counts one line toward a metric, or not at all. */
+const COUNTERS: Record<InspectMetric, (line: Line) => Counts | undefined> = {
+  // One "mark as seen" with changed nodes is a chance to read what changed; opening any of them uses it.
+  'since-review': (line) => (line.type === 'since' ? { opportunities: 1, uses: line.viewed > 0 ? 1 : 0 } : undefined),
+  // One answer compared with its draft is a chance for the draft to be right.
+  'draft-match': (line) => (line.type === 'match' ? { opportunities: 1, uses: line.match ? 1 : 0 } : undefined),
+};
+
+/** A metric's counts over the lines of one project written in `[from, to)`. */
+export function countMetric(metric: InspectMetric, lines: readonly Line[], projectId: string, from: string, to: string): Counts {
+  const out = { opportunities: 0, uses: 0 };
+  for (const line of lines) {
+    if (line.projectId !== projectId || line.at < from || line.at >= to) continue;
+    const c = COUNTERS[metric](line);
+    if (!c) continue;
+    out.opportunities += c.opportunities;
+    out.uses += c.uses;
+  }
+  return out;
+}
+
+export interface Declaration {
+  investigationId: string;
+  nodeId: string;
+  metric: InspectMetric;
+  /** Inspect once the metric had this many chances since the declaration... */
+  opportunities: number;
+  /** ...or on this day, `YYYY-MM-DD`, whichever comes first. */
+  deadline: string;
+  /** When the declaring node was created; chances before it do not count. */
+  since: string;
+}
+
+/** `inspect: <metric> <opportunities> <YYYY-MM-DD>` on a line of its own. */
+const DECLARATION = /^inspect:[ \t]+(\S+)[ \t]+(\d+)[ \t]+(\d{4}-\d{2}-\d{2})[ \t]*$/m;
+
+/** The inspection an open hypothesis declares in its detail, if any. */
+export function parseDeclaration(investigationId: string, node: GraphNode): Declaration | undefined {
+  if (node.kind !== 'hypothesis' || (node.status !== 'pending' && node.status !== 'investigating')) return undefined;
+  const m = DECLARATION.exec(node.detail ?? '');
+  if (!m || !(INSPECT_METRICS as readonly string[]).includes(m[1]!)) return undefined;
+  return { investigationId, nodeId: node.id, metric: m[1] as InspectMetric, opportunities: Number(m[2]), deadline: m[3]!, since: node.createdAt };
+}
+
+/** What is due at `now`: declared inspections first, then the metrics nobody declared anything about. */
+export function evaluate(lines: readonly Line[], declarations: readonly Declaration[], projectId: string, now: string): InspectTrigger[] {
+  const out: InspectTrigger[] = [];
+  for (const d of declarations) {
+    const counts = countMetric(d.metric, lines, projectId, d.since, now);
+    const reason = counts.opportunities >= d.opportunities ? 'due-count' : now.slice(0, 10) >= d.deadline ? 'due-date' : undefined;
+    if (reason) out.push({ key: `${d.investigationId}/${d.nodeId}`, metric: d.metric, reason, ...counts, target: `${projectId}/${d.investigationId}/${d.nodeId}` });
+  }
+  const declared = new Set(declarations.map((d) => d.metric));
+  const at = Date.parse(now);
+  const from = new Date(at - WINDOW_DAYS * DAY_MS).toISOString();
+  const before = new Date(at - 2 * WINDOW_DAYS * DAY_MS).toISOString();
+  for (const metric of INSPECT_METRICS) {
+    // A declared change is inspected on its own terms, not on the metric's.
+    if (declared.has(metric)) continue;
+    const recent = countMetric(metric, lines, projectId, from, now);
+    if (recent.opportunities < MIN_OPPORTUNITIES) continue;
+    const earlier = countMetric(metric, lines, projectId, before, from);
+    if (recent.uses === 0) out.push({ key: `${metric}:unused`, metric, reason: 'unused', ...recent });
+    else if (earlier.opportunities >= MIN_OPPORTUNITIES && recent.uses / recent.opportunities < earlier.uses / earlier.opportunities) {
+      out.push({ key: `${metric}:declined`, metric, reason: 'declined', ...recent });
+    }
+  }
+  return out;
+}
+
+export interface LoopInspector {
+  /** Counts the project's metrics and records what became due, unless the user did nothing since the last run. */
+  inspect: (projectId: string) => void;
+}
+
+export interface LoopInspectorOptions {
+  registry: WorkspaceRegistry;
+  store: DraftStore;
+  now?: () => string;
+}
+
+export function createLoopInspector({ registry, store, now = () => new Date().toISOString() }: LoopInspectorOptions): LoopInspector {
+  return {
+    inspect: (projectId) => {
+      const at = now();
+      const lines = store.read();
+      const runs = lines.filter((l) => l.type === 'inspect' && l.projectId === projectId);
+      const last = runs.at(-1)?.at;
+      const investigations = registry.listInvestigations(projectId);
+      // The user answering, writing a memo or marking changes as seen is what says they were around.
+      const active =
+        lines.some((l) => l.type === 'since' && l.projectId === projectId && (last === undefined || l.at > last)) ||
+        investigations.some((inv) => collectHumanInput(inv.id, registry.readHistory(projectId, inv.id), last).length > 0);
+      if (!active) return;
+      const declarations = investigations
+        .filter((inv) => inv.status === 'active')
+        .flatMap((inv) => Object.values(registry.getInvestigation(projectId, inv.id)?.store.getGraph().nodes ?? {}).flatMap((node) => parseDeclaration(inv.id, node) ?? []));
+      const repeatedAfter = new Date(Date.parse(at) - REPEAT_DAYS * DAY_MS).toISOString();
+      const recent = new Set(runs.filter((l) => l.at > repeatedAfter).flatMap((l) => (l.type === 'inspect' ? l.triggers.map((t) => t.key) : [])));
+      const triggers = evaluate(lines, declarations, projectId, at).filter((t) => !recent.has(t.key));
+      store.append({ type: 'inspect', projectId, at, triggers });
+    },
+  };
+}

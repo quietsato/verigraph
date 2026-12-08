@@ -17,6 +17,7 @@ import { createJevSuggestModel, createSuggestModel } from './modelRouter.ts';
 import { allowedHostNames, isAllowedHost, isLocalHostname } from './http.ts';
 import { createAnswerDrafter, fileDraftStore } from './answerDrafter.ts';
 import { createPresetExtractor } from './presetExtractor.ts';
+import { createLoopInspector } from './loopInspector.ts';
 import { createScenarioServer } from './scenarioServer.ts';
 import type { ServerUpdateResult } from '../src/sse/protocol.ts';
 import { createTrustedNetworks } from './trustedNetworks.ts';
@@ -38,6 +39,7 @@ import { createTrustedNetworks } from './trustedNetworks.ts';
  *                       schedule off, the UI buttons still work). Every hour, the same schedule also drafts
  *                       answers to the user's new questions into drafts.jsonl, hidden from the UI and agents;
  *                       `npm run drafts:stats` shows how often they matched
+ *                       and counts, without claude, which features became due for an inspection
  *   VERIGRAPH_HERDR_AUTO_POKE_MINUTES
  *                       tell an idle herdr agent on its own once its turn has waited this many minutes,
  *                       on the herdr servers sending is turned on for in the settings
@@ -176,6 +178,7 @@ const runtime = createScenarioServer({
       log,
       intervalHours: presetExtractHours(),
       drafter: createAnswerDrafter({ registry, log, store: fileDraftStore(path.join(dataDir, 'drafts.jsonl')) }),
+      inspector: createLoopInspector({ registry, store: fileDraftStore(path.join(dataDir, 'drafts.jsonl')) }),
     }),
   ...(loopbackOnly ? {} : { trustedNetworks: createTrustedNetworks({ file: path.join(dataDir, 'trusted-networks.json'), log }) }),
   allowedHosts,
