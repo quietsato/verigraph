@@ -1,4 +1,5 @@
 import type { GraphEvent } from '../domain/events.ts';
+import type { GraphEdge } from '../domain/types.ts';
 import type { Messages } from '../i18n/messages.ts';
 
 export interface EventSummary {
@@ -15,6 +16,8 @@ export function summarizeEvent(
   event: GraphEvent,
   t: Messages,
   content: ContentLocalizer = (text) => text,
+  /** Edges known from earlier in the log, so a removed one reads like it was added. */
+  removed?: ReadonlyMap<string, GraphEdge>,
 ): EventSummary {
   switch (event.type) {
     case 'snapshot': {
@@ -27,8 +30,8 @@ export function summarizeEvent(
     }
     case 'node_updated': {
       const { nodeId, patch } = event.payload;
-      // Patch keys are field names from the wire format, kept verbatim for engineers.
-      const fields = Object.keys(patch);
+      if (onlyOutdatedMark(event)) return { text: (patch.stale ? t.events.markedOutdated : t.events.clearedOutdated)([nodeId]), nodeId };
+      const fields = Object.keys(patch).map((f) => (t.since.field as Record<string, string>)[f] ?? f);
       return { text: `${nodeId} · ${fields.length > 0 ? fields.join(', ') : t.events.updated}`, nodeId };
     }
     case 'status_changed': {
@@ -42,8 +45,10 @@ export function summarizeEvent(
       const { edge } = event.payload;
       return { text: `${edge.source} —${t.relation[edge.relation]}→ ${edge.target}`, nodeId: edge.target };
     }
-    case 'edge_removed':
-      return { text: event.payload.edgeId };
+    case 'edge_removed': {
+      const edge = removed?.get(event.payload.edgeId);
+      return edge ? { text: `${edge.source} —${t.relation[edge.relation]}→ ${edge.target}`, nodeId: edge.target } : { text: event.payload.edgeId };
+    }
     case 'memo_added': {
       const { memo } = event.payload;
       return { text: (memo.draft ? t.events.memoDrafted : t.events.memoAdded)(memo.id, firstLine(memo.text)) };
@@ -95,4 +100,35 @@ export function eventLogEntries(history: readonly GraphEvent[] | null, live: rea
   const logged = new Set(history.map((e) => e.id));
   const newer = live.filter((e) => e.type !== 'snapshot' && !logged.has(e.id));
   return [...newer, ...[...history].reverse()];
+}
+
+/** A `node_updated` that only set or cleared the outdated mark; clearing logs `stale` as undefined live and drops it from the stored log. */
+export function onlyOutdatedMark(event: GraphEvent): event is GraphEvent & { type: 'node_updated' } {
+  return event.type === 'node_updated' && Object.keys(event.payload.patch).every((k) => k === 'stale');
+}
+
+/**
+ * Splits the log (newest first) into writes, newest first, each oldest
+ * first. One write commits all its events under one timestamp and actor
+ * with consecutive seqs, so a run sharing those is taken as one write.
+ */
+export function groupWrites(events: readonly GraphEvent[]): GraphEvent[][] {
+  const groups: GraphEvent[][] = [];
+  for (const event of events) {
+    const group = groups.at(-1);
+    const head = group?.[0];
+    if (
+      head &&
+      event.type !== 'snapshot' &&
+      head.type !== 'snapshot' &&
+      event.seq === head.seq - 1 &&
+      event.timestamp === head.timestamp &&
+      event.actor?.sessionId === head.actor?.sessionId
+    ) {
+      group.unshift(event);
+    } else {
+      groups.push([event]);
+    }
+  }
+  return groups;
 }
