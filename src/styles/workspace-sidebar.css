@@ -823,6 +823,16 @@ body.is-resizing-panel .ws-sidebar {
   margin-right: auto;
 }
 
+/* The primary takes a row of its own; the secondary and cancel sit under it. */
+.ws-create.has-secondary .btn-primary {
+  flex-basis: 100%;
+  justify-content: center;
+}
+
+.ws-create-secondary {
+  margin-right: auto;
+}
+
 .ws-create input:focus,
 .ws-create textarea:focus {
   border-color: var(--line-focus);

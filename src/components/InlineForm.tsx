@@ -71,7 +71,7 @@ export function InlineForm({
   };
 
   return (
-    <form className={`ws-create${multiline ? ' is-multiline' : ''}`} onSubmit={(e) => void submit(e)}>
+    <form className={`ws-create${multiline ? ' is-multiline' : ''}${secondary ? ' has-secondary' : ''}`} onSubmit={(e) => void submit(e)}>
       {multiline ? (
         <textarea {...fieldProps} maxLength={4000} onChange={(e) => setValue(e.target.value)} />
       ) : (
@@ -83,16 +83,22 @@ export function InlineForm({
           onChange={(e) => setValue(e.target.value)}
         />
       )}
-      {multiline && <span className="submit-hint">{t.submitHint}</span>}
-      {secondary && (
-        <button type="button" className="btn ws-create-submit" disabled={!value.trim() || pending} onClick={(e) => void submit(e, secondary.onSubmit)}>
-          {secondary.label}
-        </button>
-      )}
-      <button type="submit" className="btn btn-primary ws-create-submit" disabled={!value.trim() || pending}>
+      {/* With two buttons the hint would push the primary onto its own row anyway, so it moves into the primary's tooltip. */}
+      {multiline && !secondary && <span className="submit-hint">{t.submitHint}</span>}
+      <button
+        type="submit"
+        className="btn btn-primary ws-create-submit"
+        disabled={!value.trim() || pending}
+        {...(multiline && secondary ? { title: t.submitHint, 'aria-keyshortcuts': 'Meta+Enter Control+Enter' } : {})}
+      >
         {submitIcon}
         {submitLabel ?? t.workspace.create}
       </button>
+      {secondary && (
+        <button type="button" className="btn ws-create-submit ws-create-secondary" disabled={!value.trim() || pending} onClick={(e) => void submit(e, secondary.onSubmit)}>
+          {secondary.label}
+        </button>
+      )}
       <button type="button" className="ws-icon-btn" aria-label={t.workspace.cancel} title={t.workspace.cancel} onClick={onCancel}>
         <X className="icon-xs" />
       </button>
