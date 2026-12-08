@@ -786,8 +786,8 @@ body.is-resizing-panel .ws-sidebar {
   flex: none;
 }
 
-.ws-create input,
-.ws-create textarea {
+.ws-create > input,
+.ws-create > textarea {
   flex: 1 1 auto;
   min-width: 0;
   min-height: 26px;
@@ -806,7 +806,7 @@ body.is-resizing-panel .ws-sidebar {
 }
 
 /* The text takes the whole row; the buttons sit under it. */
-.ws-create textarea {
+.ws-create > textarea {
   flex-basis: 100%;
   padding: 4px 8px;
   font: inherit;
@@ -823,8 +823,49 @@ body.is-resizing-panel .ws-sidebar {
   margin-right: auto;
 }
 
-.ws-create input:focus,
-.ws-create textarea:focus {
+/* The primary takes a row of its own; the secondary and cancel sit under it. */
+.ws-create.has-secondary .btn-primary {
+  flex-basis: 100%;
+  justify-content: center;
+}
+
+.ws-create-secondary {
+  margin-right: auto;
+}
+
+/* The form ends with a line, so its last row does not run into the list under it. */
+.ws-create.has-secondary {
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.ws-create-details-toggle {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  gap: 4px;
+  min-height: 26px;
+  padding: 0 2px;
+  font-size: var(--text-xs);
+  color: var(--text-2);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.ws-create-details-toggle:hover {
+  color: var(--text-0);
+}
+
+.ws-create-details {
+  flex-basis: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ws-create > input:focus,
+.ws-create > textarea:focus {
   border-color: var(--line-focus);
 }
 

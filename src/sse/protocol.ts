@@ -391,6 +391,8 @@ export const workspacePaths = {
   /** `POST` emergency stop (`stop`, `terminate`) or `resume` of the investigation's herdr agents. */
   agentControl: (projectId: string, investigationId: string, action: 'stop' | 'terminate' | 'resume'): string =>
     `${workspacePaths.investigation(projectId, investigationId)}/${action}`,
+  /** `GET` the project's `LaunchAgentInfo` without `resume`, for settings chosen before the investigation exists. */
+  launchDefaults: (projectId: string): string => `${workspacePaths.project(projectId)}/launch-agent`,
   /** `GET` `LaunchAgentInfo`, `POST` `LaunchAgentRequest` to start a herdr agent in charge; this machine only. */
   launchAgent: (projectId: string, investigationId: string): string =>
     `${workspacePaths.investigation(projectId, investigationId)}/launch-agent`,

@@ -1,5 +1,5 @@
-import { useState, type FormEvent, type KeyboardEvent } from 'react';
-import { X } from 'lucide-react';
+import { useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { ChevronDown, ChevronRight, X } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { isImeKey, isSubmitChord } from './keys.ts';
 
@@ -13,6 +13,9 @@ export function InlineForm({
   initialValue = '',
   invalid = false,
   multiline = false,
+  submitIcon,
+  secondary,
+  details,
   onSubmit,
   onCancel,
 }: {
@@ -25,6 +28,11 @@ export function InlineForm({
   invalid?: boolean;
   placeholder: string;
   submitLabel?: string;
+  submitIcon?: ReactNode;
+  /** A second way to submit, beside the main one; the keyboard submits with the main one. */
+  secondary?: { label: string; onSubmit: (value: string) => Promise<boolean> };
+  /** Fields shown under the buttons on demand, such as how the main button does its work. */
+  details?: { label: string; content: ReactNode };
   maxLength?: number;
   onSubmit: (value: string) => Promise<boolean>;
   onCancel: () => void;
@@ -32,14 +40,15 @@ export function InlineForm({
   const { t } = useI18n();
   const [value, setValue] = useState(initialValue);
   const [pending, setPending] = useState(false);
+  const [open, setOpen] = useState(false);
 
-  const submit = async (e: Pick<FormEvent, 'preventDefault'>) => {
+  const submit = async (e: Pick<FormEvent, 'preventDefault'>, handler = onSubmit) => {
     e.preventDefault();
     // A password's spaces are part of it.
     const trimmed = type === 'password' ? value : value.trim();
     if (!trimmed || pending) return;
     setPending(true);
-    const ok = await onSubmit(trimmed);
+    const ok = await handler(trimmed);
     setPending(false);
     if (ok) setValue('');
   };
@@ -66,7 +75,7 @@ export function InlineForm({
   };
 
   return (
-    <form className={`ws-create${multiline ? ' is-multiline' : ''}`} onSubmit={(e) => void submit(e)}>
+    <form className={`ws-create${multiline ? ' is-multiline' : ''}${secondary ? ' has-secondary' : ''}`} onSubmit={(e) => void submit(e)}>
       {multiline ? (
         <textarea {...fieldProps} maxLength={4000} onChange={(e) => setValue(e.target.value)} />
       ) : (
@@ -78,10 +87,35 @@ export function InlineForm({
           onChange={(e) => setValue(e.target.value)}
         />
       )}
-      {multiline && <span className="submit-hint">{t.submitHint}</span>}
-      <button type="submit" className="btn btn-primary ws-create-submit" disabled={!value.trim() || pending}>
+      {/* Above the buttons, so the fields are filled before the button that uses them. */}
+      {details && (
+        <button type="button" className="ws-create-details-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? <ChevronDown className="icon-xs" aria-hidden /> : <ChevronRight className="icon-xs" aria-hidden />}
+          {details.label}
+        </button>
+      )}
+      {details && open && (
+        <fieldset className="ws-agent-launch ws-create-details" disabled={pending}>
+          <legend className="visually-hidden">{details.label}</legend>
+          {details.content}
+        </fieldset>
+      )}
+      {/* With two buttons the hint would push the primary onto its own row anyway, so it moves into the primary's tooltip. */}
+      {multiline && !secondary && <span className="submit-hint">{t.submitHint}</span>}
+      <button
+        type="submit"
+        className="btn btn-primary ws-create-submit"
+        disabled={!value.trim() || pending}
+        {...(multiline && secondary ? { title: t.submitHint, 'aria-keyshortcuts': 'Meta+Enter Control+Enter' } : {})}
+      >
+        {submitIcon}
         {submitLabel ?? t.workspace.create}
       </button>
+      {secondary && (
+        <button type="button" className="btn ws-create-submit ws-create-secondary" disabled={!value.trim() || pending} onClick={(e) => void submit(e, secondary.onSubmit)}>
+          {secondary.label}
+        </button>
+      )}
       <button type="button" className="ws-icon-btn" aria-label={t.workspace.cancel} title={t.workspace.cancel} onClick={onCancel}>
         <X className="icon-xs" />
       </button>

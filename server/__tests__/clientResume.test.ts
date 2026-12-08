@@ -257,6 +257,11 @@ describe('herdr agents behind active sessions', () => {
 
     expect((await post({ target: 'session:default', cwd: tmpdir(), worktree: true })).status).toBe(200);
     expect((await (await fetch(url)).json()).cwd).toBe(tmpdir());
+    // The project's defaults are the same, for settings chosen before the investigation exists.
+    const defaults = `${baseUrl}/api/projects/demo/launch-agent`;
+    expect(await (await fetch(defaults)).json()).toEqual({ targets: [local], cwd: tmpdir() });
+    expect((await fetch(defaults, { headers: { 'X-Forwarded-For': '192.0.2.10' } })).status).toBe(403);
+    expect((await fetch(`${baseUrl}/api/projects/nope/launch-agent`)).status).toBe(404);
   });
 
   it('offers the last Claude Code writer to resume, and resumes only that one, in its own directory, while herdr does not run it', async () => {
