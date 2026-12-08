@@ -594,6 +594,24 @@ export interface SinceReviewRequest {
   viewed: number;
 }
 
+/**
+ * `POST` when the reader opens one of the ways to read a node beside its
+ * history, or clicks inside it, for the KPI that picks which way to keep.
+ * A server that keeps no KPI records answers 404.
+ */
+export const UI_USE_API_PATH = '/api/kpis/ui-use';
+
+/** `node-history`: the history section in the node details. */
+export type UiVariant = 'node-history';
+
+export interface UiUseRequest {
+  projectId: string;
+  investigationId: string;
+  variant: UiVariant;
+  /** `open` when the reader opens it, `use` when they click a row inside. */
+  action: 'open' | 'use';
+}
+
 export interface KpiDay {
   /** `YYYY-MM-DD` in UTC. */
   day: string;

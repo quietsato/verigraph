@@ -19,6 +19,7 @@ import {
   USAGE_API_PATH,
   KPI_API_PATH,
   SINCE_REVIEW_API_PATH,
+  UI_USE_API_PATH,
   type UsageInfo,
   MODEL_JUDGE_API_PATH,
   type ModelJudgeInfo,
@@ -86,7 +87,7 @@ import { QUICK_TASK_LIMIT } from '../src/domain/quickTasks.ts';
 import { SSE_HEADERS, type SseBroker, type SseBrokerOptions } from './sseBroker.ts';
 import { WorkspaceRegistry, type InvestigationRuntime } from './workspaceRegistry.ts';
 import { errorMessage } from './errorMessage.ts';
-import { fileDraftStore } from './answerDrafter.ts';
+import { fileDraftStore, type Line } from './answerDrafter.ts';
 import { computeKpis } from './kpis.ts';
 
 /**
@@ -1018,21 +1019,33 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     .object({ projectId: z.string(), investigationId: z.string(), updated: z.number().int().min(1).max(10_000), viewed: z.number().int().min(0) })
     .refine((r) => r.viewed <= r.updated, { path: ['viewed'], message: 'must not exceed updated' });
 
-  const handleSinceReview = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
-    if (req.method !== 'POST') return methodNotAllowed(res, req, ['POST']);
-    if (!options.draftsFile) return sendApiError(res, 404, 'KPIS_DISABLED', 'This server keeps no KPI records');
-    const parsed = SinceReviewSchema.safeParse(await readJsonBody(req));
-    if (!parsed.success) {
-      const issue = parsed.error.issues[0]!;
-      return sendApiError(res, 400, 'INVALID_INPUT', `body.${issue.path.join('.')}: ${issue.message}`);
-    }
-    const { projectId, investigationId } = parsed.data;
-    if (!registry.listInvestigations(projectId).some((inv) => inv.id === investigationId)) {
-      return sendApiError(res, 404, 'INVESTIGATION_NOT_FOUND', `No investigation ${projectId}/${investigationId}`);
-    }
-    fileDraftStore(options.draftsFile).append({ type: 'since', at: new Date().toISOString(), ...parsed.data });
-    return sendJson(res, 200, {});
-  };
+  const UiUseSchema = z.object({
+    projectId: z.string(),
+    investigationId: z.string(),
+    variant: z.enum(['node-history']),
+    action: z.enum(['open', 'use']),
+  });
+
+  /** Appends a KPI record the page sends, after checking its body and investigation. */
+  const kpiRecord =
+    <T extends { projectId: string; investigationId: string }>(schema: z.ZodType<T>, line: (body: T, at: string) => Line) =>
+    async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+      if (req.method !== 'POST') return methodNotAllowed(res, req, ['POST']);
+      if (!options.draftsFile) return sendApiError(res, 404, 'KPIS_DISABLED', 'This server keeps no KPI records');
+      const parsed = schema.safeParse(await readJsonBody(req));
+      if (!parsed.success) {
+        const issue = parsed.error.issues[0]!;
+        return sendApiError(res, 400, 'INVALID_INPUT', `body.${issue.path.join('.')}: ${issue.message}`);
+      }
+      const { projectId, investigationId } = parsed.data;
+      if (!registry.listInvestigations(projectId).some((inv) => inv.id === investigationId)) {
+        return sendApiError(res, 404, 'INVESTIGATION_NOT_FOUND', `No investigation ${projectId}/${investigationId}`);
+      }
+      fileDraftStore(options.draftsFile).append(line(parsed.data, new Date().toISOString()));
+      return sendJson(res, 200, {});
+    };
+  const handleSinceReview = kpiRecord(SinceReviewSchema, (body, at) => ({ type: 'since', at, ...body }));
+  const handleUiUse = kpiRecord(UiUseSchema, (body, at) => ({ type: 'ui', at, ...body }));
 
   /** Jev sends the objectives to TypeSafe: turning it on needs this machine or a login. */
   const handleModelJudge = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
@@ -1317,6 +1330,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     }
     if (pathname === KPI_API_PATH) return handleKpis;
     if (pathname === SINCE_REVIEW_API_PATH) return handleSinceReview;
+    if (pathname === UI_USE_API_PATH) return handleUiUse;
     if (pathname === MODEL_JUDGE_API_PATH && options.suggestModel) return handleModelJudge;
     if (pathname === ALERTS_API_PATH) return handleAlerts;
     if (pathname === QUICK_TASKS_API_PATH) return handleQuickTasks;

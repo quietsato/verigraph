@@ -23,7 +23,7 @@ const status = (seq: number, minute: number) =>
 /** Newest first, as the log is shown. */
 const newestFirst = (...events: GraphEvent[]) => [...events].reverse();
 
-const render = (events: GraphEvent[], selectedId: string | null = null) =>
+const render = (events: GraphEvent[], selectedId: string | null = null, nodeId?: string) =>
   renderToStaticMarkup(
     createElement(I18nProvider, {
       initialLocale: 'en',
@@ -31,7 +31,7 @@ const render = (events: GraphEvent[], selectedId: string | null = null) =>
         graph: { nodes: {}, edges: {}, version: 1 },
         visibleIds: new Set<string>(),
         jumpTo: () => {},
-        children: createElement(EventLog, { events, received: 0, ignored: 0, version: 9, lastSeq: 9, before: new Map(), selectedId, onSelectNode: () => {} }),
+        children: createElement(EventLog, { events, received: 0, ignored: 0, version: 9, lastSeq: 9, before: new Map(), selectedId, onSelectNode: () => {}, ...(nodeId ? { nodeId } : {}) }),
       }),
     }),
   );
@@ -130,5 +130,24 @@ describe('filters', () => {
     expect(two).toContain('All sessions');
     expect(two).toContain('title="Show only H1 events"');
     expect(two).not.toMatch(/<button[^>]*disabled=""/);
+  });
+});
+
+describe('node history', () => {
+  it('lists only that node without the header and filters, while the full log keeps them', () => {
+    const log = newestFirst(added(1, 1, 'H1'), edge(2, 1), added(3, 2, 'H3'));
+    const history = render(log, 'H1', 'H1');
+    expect(history).not.toContain('event-log-header');
+    expect(history).toContain('aria-label="Event history"');
+    expect(history).toContain('#1');
+    expect(history).toContain('#2');
+    expect(history).not.toContain('#3');
+    expect(history).not.toContain('is-selected');
+    // Its own rows lead nowhere; a link row leads to the other end.
+    expect(history).not.toContain('title="Select H1"');
+    expect(history).toContain('title="Select H2"');
+    const full = render(log, 'H1');
+    expect(full).toContain('event-log-header');
+    expect(full).toContain('#3');
   });
 });

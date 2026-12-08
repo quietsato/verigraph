@@ -2,6 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { EdgeRelation, GraphEdge, GraphNode, HypothesisGraph } from '../../domain/types.ts';
+import type { GraphEvent } from '../../domain/events.ts';
 import { computeStats } from '../../graph/filter.ts';
 import { I18nProvider } from '../../i18n/I18nContext.tsx';
 import { InspectorPanel } from '../InspectorPanel.tsx';
@@ -434,5 +435,20 @@ describe('overview + node details split mode', () => {
     expect(html).not.toContain('is-overview-split');
     expect(html).not.toContain('panel-overview-split-btn');
     expect(html).not.toContain('class="inspector-overview-pane"');
+  });
+});
+
+describe('node change history', () => {
+  const at = (minute: number) => new Date(Date.UTC(2026, 0, 1, 0, minute)).toISOString();
+  const added = (seq: number, id: string) =>
+    ({ id: `e${seq}`, seq, type: 'node_added', timestamp: at(seq), version: seq, payload: { node: graph.nodes[id] } }) as GraphEvent;
+  const stream = (events: GraphEvent[]) => ({ events, received: 0, ignored: 0, version: 1, lastSeq: 1, before: new Map() });
+
+  it('appears folded with the count when the log has the node, and not without a log or events for it', () => {
+    const html = render('H1', { stream: stream([added(2, 'H2'), added(1, 'H1')]) });
+    expect(html).toMatch(/<details class="[^"]*node-history-section"><summary/);
+    expect(html).toMatch(/イベント履歴<\/span><span class="related-nodes-count">1</);
+    expect(render('H1')).not.toContain('node-history-section');
+    expect(render('H1', { stream: stream([added(2, 'H2')]) })).not.toContain('node-history-section');
   });
 });
