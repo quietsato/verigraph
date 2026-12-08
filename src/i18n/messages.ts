@@ -759,6 +759,13 @@ export interface Messages {
     empty: string;
     select: (id: string) => string;
     actorTitle: (label: string) => string;
+    typeFilter: string;
+    allTypes: string;
+    /** Shown under the totals while a filter hides some events. */
+    filtered: (shown: number, total: number) => string;
+    /** Toggle that keeps only the selected node's events; `null` when nothing is selected. */
+    selectedOnly: (id: string | null) => string;
+    noMatch: string;
   };
   /** Event type names for the icon's tooltip and accessible name. */
   eventType: Record<GraphEventType, string>;
@@ -1812,6 +1819,11 @@ const en: Messages = {
     empty: 'No events yet. Press Play or Step to drive the investigation.',
     select: (id) => `Select ${id}`,
     actorTitle: (label) => `Written by ${label}`,
+    typeFilter: 'Event type',
+    allTypes: 'All types',
+    filtered: (shown, total) => `${shown} of ${total} shown`,
+    selectedOnly: (id) => (id ? `Show only ${id} events` : 'Select a node to filter to its events'),
+    noMatch: 'No matching events',
   },
   eventType: {
     snapshot: 'Snapshot',
@@ -2832,6 +2844,11 @@ const ja: Messages = {
     empty: 'イベントはまだ受信していません。「再生」または「1ステップ」で調査を開始してください。',
     select: (id) => `${id} を選択`,
     actorTitle: (label) => `書き込み元: ${label}`,
+    typeFilter: '種別',
+    allTypes: 'すべての種別',
+    filtered: (shown, total) => `${total} 件中 ${shown} 件を表示`,
+    selectedOnly: (id) => (id ? `${id} に関わるイベントだけを表示` : 'ノードを選ぶとそのイベントだけに絞り込めます'),
+    noMatch: '条件に合うイベントはありません。',
   },
   eventType: {
     snapshot: 'スナップショット',
