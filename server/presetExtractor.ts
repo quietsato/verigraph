@@ -5,6 +5,7 @@ import { PRESET_REVIEW_KINDS, type Preset, type PresetExtraction, type PresetRev
 import type { GraphNode } from '../src/domain/types.ts';
 import type { AuditFinding, DecisionAudit } from '../src/domain/audit.ts';
 import type { AnswerDrafter } from './answerDrafter.ts';
+import type { LoopInspector } from './loopInspector.ts';
 import { claudeJudge, collectAgentDecisions, type DecisionJudge } from './decisionAuditor.ts';
 import { WorkspaceError, type WorkspaceRegistry } from './workspaceRegistry.ts';
 import { errorMessage } from './errorMessage.ts';
@@ -253,6 +254,8 @@ export interface PresetExtractorOptions {
   intervalHours?: number;
   /** Drafts answers to the user's open questions every hour and compares free-text answers with the audit. */
   drafter?: AnswerDrafter;
+  /** Counts every hour what is due for an inspection; never calls claude. */
+  inspector?: LoopInspector;
   log?: (message: string) => void;
   now?: () => string;
 }
@@ -272,6 +275,7 @@ export function createPresetExtractor({
   judge = claudeJudge(run === runClaude ? createRunClaude(AUDIT_SYSTEM_PROMPT) : run),
   intervalHours = 24,
   drafter,
+  inspector,
   log = () => {},
   now = () => new Date().toISOString(),
 }: PresetExtractorOptions): PresetExtractor {
@@ -423,7 +427,12 @@ export function createPresetExtractor({
     const dueBefore = Date.parse(now()) - intervalHours * HOUR_MS;
     const due = (last: { ranAt: string } | undefined) => !last || Date.parse(last.ranAt) <= dueBefore;
     for (const { id } of registry.listProjects().projects) {
-      if (unavailable) return;
+      try {
+        inspector?.inspect(id);
+      } catch (error) {
+        log(`loop inspection for ${id} failed: ${errorMessage(error)}`);
+      }
+      if (unavailable) continue;
       await drafter?.draft(id).catch(() => {});
       if (due(registry.getExtraction(id))) await extract(id).catch(() => {});
       if (!unavailable && due(registry.getAudit(id))) {

@@ -32,7 +32,7 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
     d.minutes.push(a.minutes);
     minutes.push(a.minutes);
   }
-  const report: KpiReport = { days: span, answered: minutes.length, answerMinutes: null, tokens: 0, costUsd: 0, draftTokens: 0, sinceReview: { updated: 0, viewed: 0 }, daily: [], byKind: {} };
+  const report: KpiReport = { days: span, answered: minutes.length, answerMinutes: null, tokens: 0, costUsd: 0, draftTokens: 0, sinceReview: { updated: 0, viewed: 0 }, inspections: { runs: 0, triggers: [] }, daily: [], byKind: {} };
   const asks = new Map<string, string>();
   for (const line of own) {
     if (line.type === 'draft') asks.set(line.key, line.ask);
@@ -51,6 +51,9 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
         d.updated += line.updated;
         d.viewed += line.viewed;
       }
+    } else if (line.type === 'inspect') {
+      report.inspections.runs += 1;
+      report.inspections.triggers.unshift(...line.triggers.map((t) => ({ ...t, at: line.at })));
     } else if (line.type === 'match' && line.first !== undefined) {
       const k = (report.byKind[askKind(asks.get(line.key) ?? '')] ??= { draft: 0, first: 0, compared: 0 });
       if (line.match) k.draft += 1;

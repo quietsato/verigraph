@@ -6,7 +6,7 @@ import { errorMessage } from './errorMessage.ts';
 import { type ClaudeUsage, createRunClaude, type RunClaude } from './presetExtractor.ts';
 import type { WorkspaceRegistry } from './workspaceRegistry.ts';
 import { askKind } from '../src/domain/askKind.ts';
-import type { UiVariant } from '../src/sse/protocol.ts';
+import type { InspectTrigger, UiVariant } from '../src/sse/protocol.ts';
 
 /**
  * Drafts the answer the user would give to each question an agent asks, and
@@ -92,7 +92,15 @@ export interface UiLine {
   action: 'open' | 'use';
 }
 
-export type Line = DraftLine | MatchLine | UsageLine | SinceLine | UiLine;
+/** One run of the loop inspector, with the inspections that became due in it. */
+export interface InspectLine {
+  type: 'inspect';
+  projectId: string;
+  at: string;
+  triggers: InspectTrigger[];
+}
+
+export type Line = DraftLine | MatchLine | UsageLine | SinceLine | UiLine | InspectLine;
 
 export interface DraftStore {
   read: () => Line[];
@@ -184,7 +192,7 @@ export function summarizeDrafts(lines: readonly Line[]) {
   const out: Record<string, Tally> = {};
   const asks = new Map<string, string>();
   for (const line of lines) {
-    if (line.type === 'since' || line.type === 'ui') continue;
+    if (line.type === 'since' || line.type === 'ui' || line.type === 'inspect') continue;
     const p = (out[line.projectId] ??= { drafted: 0, compared: 0, matched: 0, byOption: [0, 0], byJudge: [0, 0], byKind: {}, tokens: 0, costUsd: 0 });
     if (line.type === 'draft') {
       p.drafted += 1;

@@ -6,7 +6,7 @@ import type { PresetReviewKind } from '../domain/presets.ts';
 import type { AgentDecisionKind, AuditFindingKind } from '../domain/audit.ts';
 import type { CleanUpOutcome, HerdrAgentStatus, InvestigationDisplayStatus } from '../domain/workspace.ts';
 import type { StreamConnection } from '../sse/useGraphStream.ts';
-import type { ServerUpdateResult } from '../sse/protocol.ts';
+import type { InspectMetric, InspectTrigger, ServerUpdateResult } from '../sse/protocol.ts';
 import type { LayoutDirection } from '../graph/direction.ts';
 import type { FontScalePresetId, InputModePref, SlowModeStepMs } from '../layout/panelPrefs.ts';
 import type { Theme } from '../theme/theme.ts';
@@ -49,6 +49,14 @@ export interface Messages {
     sinceChecked: string;
     sinceCheckedNote: (viewed: number, updated: number) => string;
     noSinceReviews: string;
+    inspections: string;
+    inspectionsNote: (runs: number) => string;
+    noInspections: string;
+    inspectionMetric: string;
+    inspectionReason: string;
+    inspectionCounts: string;
+    inspectMetrics: Record<InspectMetric, string>;
+    inspectReasons: Record<InspectTrigger['reason'], string>;
     tokens: string;
     tokensNote: (usd: string, draftPercent: number) => string;
     byKind: string;
@@ -1148,6 +1156,19 @@ const en: Messages = {
     sinceChecked: 'Changes reviewed',
     sinceCheckedNote: (viewed, updated) => `Opened ${viewed} of ${updated} changed ${updated === 1 ? 'node' : 'nodes'} before marking as seen`,
     noSinceReviews: 'No changes marked as seen yet',
+    inspections: 'Due for inspection',
+    inspectionsNote: (runs) => `Checked ${runs} ${runs === 1 ? 'time' : 'times'} in this period, only while you were active. Nothing is inspected automatically yet.`,
+    noInspections: 'Nothing due for inspection in this period.',
+    inspectionMetric: 'Metric',
+    inspectionReason: 'Why',
+    inspectionCounts: 'Used / chances',
+    inspectMetrics: { 'since-review': 'Changes reviewed', 'draft-match': 'Draft matches' },
+    inspectReasons: {
+      'due-count': 'Reached target number of chances',
+      'due-date': 'Reached target date',
+      unused: 'Had chances but was never used',
+      declined: 'Used less often than in the previous period',
+    },
     tokens: 'Tokens used',
     tokensNote: (usd, draftPercent) => `$${usd} · ${draftPercent}% for drafting`,
     byKind: 'Matches by question type',
@@ -2203,6 +2224,19 @@ const ja: Messages = {
     sinceChecked: '変更の確認率',
     sinceCheckedNote: (viewed, updated) => `確認済みにする前に、変更された ${updated} 件のうち ${viewed} 件を開きました`,
     noSinceReviews: '確認済みにした変更はまだありません',
+    inspections: '検査時期に達した項目',
+    inspectionsNote: (runs) => `この期間に ${runs} 回集計しました。集計するのは操作があった時間だけです。自動検査はまだ行いません。`,
+    noInspections: 'この期間に検査時期に達した項目はありません。',
+    inspectionMetric: '指標',
+    inspectionReason: '理由',
+    inspectionCounts: '使用 / 機会',
+    inspectMetrics: { 'since-review': '変更の確認', 'draft-match': '案の一致' },
+    inspectReasons: {
+      'due-count': '設定した機会数に達しました',
+      'due-date': '設定した期日に達しました',
+      unused: '機会はありましたが未使用です',
+      declined: '前の期間より使用頻度が下がっています',
+    },
     tokens: 'トークン消費量',
     tokensNote: (usd, draftPercent) => `$${usd}・うち案の作成 ${draftPercent}%`,
     byKind: '質問の種類別の一致数',

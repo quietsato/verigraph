@@ -612,6 +612,26 @@ export interface UiUseRequest {
   action: 'open' | 'use';
 }
 
+/** The metrics the loop inspector counts: each has chances for a feature to be used and the times it was. */
+export const INSPECT_METRICS = ['since-review', 'draft-match'] as const;
+export type InspectMetric = (typeof INSPECT_METRICS)[number];
+
+/** One condition that says a feature is due for an inspection. */
+export interface InspectTrigger {
+  /** What fired, so the same trigger is not recorded twice in a row. */
+  key: string;
+  metric: InspectMetric;
+  /**
+   * `due-count` and `due-date`: a change declared it would be inspected after this many chances, or on this day.
+   * `unused`: the feature had chances and was never used. `declined`: it is used less often than in the span before.
+   */
+  reason: 'due-count' | 'due-date' | 'unused' | 'declined';
+  opportunities: number;
+  uses: number;
+  /** `project/investigation/node` of the declaring hypothesis, for the two `due` reasons. */
+  target?: string;
+}
+
 export interface KpiDay {
   /** `YYYY-MM-DD` in UTC. */
   day: string;
@@ -636,6 +656,8 @@ export interface KpiReport {
   draftTokens: number;
   /** Changed nodes the reader marked as seen, and how many of them they had opened first. */
   sinceReview: { updated: number; viewed: number };
+  /** The inspector's runs in the period, and what became due for an inspection, newest first. */
+  inspections: { runs: number; triggers: (InspectTrigger & { at: string })[] };
   daily: KpiDay[];
   /** Per kind of question, over option answers: how many the draft matched, how many the first option matched, how many were compared. */
   byKind: Record<string, { draft: number; first: number; compared: number }>;

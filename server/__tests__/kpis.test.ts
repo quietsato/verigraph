@@ -54,11 +54,14 @@ it('counts the user\'s own answers, their wait and the drafts\' tokens within th
     { type: 'since', projectId: 'vg', investigationId: 'inv', at: '2026-12-07T11:00:00Z', updated: 3, viewed: 2 },
     { type: 'since', projectId: 'vg', investigationId: 'inv', at: '2026-12-07T11:30:00Z', updated: 1, viewed: 1 },
     { type: 'since', projectId: 'vg', investigationId: 'inv', at: '2026-12-01T11:00:00Z', updated: 9, viewed: 0 },
+    { type: 'inspect', projectId: 'vg', at: '2026-12-07T12:00:00Z', triggers: [{ key: 'since-review:unused', metric: 'since-review', reason: 'unused', opportunities: 5, uses: 0 }] },
+    { type: 'inspect', projectId: 'vg', at: '2026-12-07T13:00:00Z', triggers: [] },
+    { type: 'inspect', projectId: 'vg', at: '2026-12-01T12:00:00Z', triggers: [] },
   ];
 
   const report = computeKpis(registry, lines, 'vg', new Date('2026-12-07T12:00:00Z'), 2);
 
-  expect(report).toMatchObject({ days: 2, answered: 2, answerMinutes: { median: 10, p90: 10 }, tokens: 400, draftTokens: 300, sinceReview: { updated: 4, viewed: 3 }, byKind: { merge: { draft: 1, first: 0, compared: 1 } } });
+  expect(report).toMatchObject({ days: 2, answered: 2, answerMinutes: { median: 10, p90: 10 }, tokens: 400, draftTokens: 300, sinceReview: { updated: 4, viewed: 3 }, inspections: { runs: 2, triggers: [{ key: 'since-review:unused', at: '2026-12-07T12:00:00Z' }] }, byKind: { merge: { draft: 1, first: 0, compared: 1 } } });
   expect(report.costUsd).toBeCloseTo(0.03);
   expect(report.daily).toEqual([
     { day: '2026-12-06', answered: 1, medianMinutes: 2, tokens: 0, sinceViewedRate: null },

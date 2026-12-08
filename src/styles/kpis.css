@@ -168,6 +168,39 @@
   font-weight: 500;
 }
 
+/* Mostly words rather than numbers: read from the left, with only the counts kept to the right. */
+.kpi-due th,
+.kpi-due td {
+  text-align: left;
+  vertical-align: top;
+}
+
+/* The reason takes the room the two short columns leave, and is the only one that wraps. */
+.kpi-due th:first-child,
+.kpi-due th:last-child,
+.kpi-due td:last-child {
+  white-space: nowrap;
+}
+
+.kpi-due th:last-child,
+.kpi-due td:last-child {
+  text-align: right;
+}
+
+.kpi-due td:nth-child(2) {
+  width: 100%;
+}
+
+.kpi-due-sub {
+  display: block;
+  font-weight: 400;
+  color: var(--text-3);
+}
+
+.kpi-due-target {
+  font-family: var(--font-mono);
+}
+
 .kpi-kinds thead th {
   font-weight: 500;
   color: var(--text-3);

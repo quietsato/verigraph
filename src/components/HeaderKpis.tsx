@@ -39,7 +39,7 @@ function Tile({ title, value, note, series, days }: { title: string; value: stri
 
 /** The steward's KPIs for the project on screen, in a panel the header opens. */
 export function HeaderKpis({ projectId }: { projectId: string }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const k = t.kpis;
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
@@ -48,6 +48,7 @@ export function HeaderKpis({ projectId }: { projectId: string }) {
   const [loading, setLoading] = useState(false);
   const titleId = useId();
   const kindsId = useId();
+  const inspectionsId = useId();
 
   useEffect(() => {
     if (!open) return;
@@ -166,6 +167,42 @@ export function HeaderKpis({ projectId }: { projectId: string }) {
                     </tbody>
                   </table>
                 </>
+              )}
+              <h3 className="kpi-sub" id={inspectionsId}>
+                {k.inspections}
+              </h3>
+              <p className="kpi-note">{k.inspectionsNote(r.inspections.runs)}</p>
+              {r.inspections.triggers.length === 0 ? (
+                <p className="kpi-empty">{k.noInspections}</p>
+              ) : (
+                <table className="kpi-kinds kpi-due" aria-labelledby={inspectionsId}>
+                  <thead>
+                    <tr>
+                      <th scope="col">{k.inspectionMetric}</th>
+                      <th scope="col">{k.inspectionReason}</th>
+                      <th scope="col">{k.inspectionCounts}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {r.inspections.triggers.map((trigger) => (
+                      <tr key={`${trigger.at}:${trigger.key}`}>
+                        <th scope="row">
+                          {k.inspectMetrics[trigger.metric]}
+                          <time className="kpi-due-sub" dateTime={trigger.at}>
+                            {new Date(trigger.at).toLocaleString(locale, { dateStyle: 'short', timeStyle: 'short' })}
+                          </time>
+                        </th>
+                        <td>
+                          {k.inspectReasons[trigger.reason]}
+                          {trigger.target && <span className="kpi-due-sub kpi-due-target">{trigger.target.split('/').slice(1).join('/')}</span>}
+                        </td>
+                        <td>
+                          {trigger.uses} / {trigger.opportunities}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               )}
             </>
           )}
