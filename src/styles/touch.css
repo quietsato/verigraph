@@ -48,7 +48,7 @@
 }
 
 /* List rows keep their width and grow only in height. */
-[data-input='touch'] :is(.ws-inbox-summary, .ws-inbox-row, .ws-tree-project-btn, .ws-tree-inv-btn) {
+[data-input='touch'] :is(.ws-inbox-summary, .ws-inbox-row, .ws-tree-project-btn, .ws-tree-inv-btn, .ws-create-details-toggle, .ws-create > input, .ws-agent-picker-input, .ws-agent-launch-check, .ws-agent-launch-mode) {
   min-height: 44px;
 }
 
@@ -168,4 +168,22 @@
   height: 7px;
   border-radius: 50%;
   background: var(--sig-sky);
+}
+
+/* Fields take at least 16px text, which keeps iOS from zooming in when one gets focus. */
+[data-input='touch'] :is(.ws-create > input, .ws-create > textarea, .ws-agent-picker-input) {
+  font-size: max(16px, 1rem);
+}
+
+[data-input='touch'] :is(.ws-create-details-toggle, .ws-agent-launch-field, .ws-agent-launch-hint, .ws-agent-launch-error) {
+  font-size: var(--text-md);
+}
+
+[data-input='touch'] .ws-agent-launch-check {
+  padding-block: 0;
+}
+
+[data-input='touch'] :is(.ws-agent-launch-check, .ws-agent-launch-mode) > input {
+  width: 20px;
+  height: 20px;
 }
