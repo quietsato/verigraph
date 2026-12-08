@@ -29,7 +29,7 @@ const MAX_SCENES = 30;
 const AFTERMATH_MS = 30 * 60 * 1000;
 const clip = (text: string, max = 600) => (text.length > max ? `${text.slice(0, max)}…` : text);
 
-export const METRIC_LABELS: Record<InspectMetric, string> = { 'since-review': 'Changes reviewed', 'draft-match': 'Draft matches' };
+export const METRIC_LABELS: Record<InspectMetric, string> = { 'since-review': 'Changes reviewed', 'draft-match': 'Draft matches', 'new-investigation': 'New investigations from overview' };
 
 /** What a metric counts, for an inspection nobody declared anything about. */
 export const METRIC_SUBJECTS: Record<InspectMetric, string> = {
@@ -37,6 +37,8 @@ export const METRIC_SUBJECTS: Record<InspectMetric, string> = {
     'Feature: when nodes were rewritten after the user last read them, the details panel shows what changed inside the text. Chance: the user marks an investigation with changed nodes as seen. Used: they opened at least one changed node first.',
   'draft-match':
     'Feature: the server drafts the answer the user would give to a question an agent asked. Chance: the user answered a question that had a draft. Used: the draft said the same as the answer.',
+  'new-investigation':
+    'Feature: a button beside the project name in the investigation overview opens the new-investigation form for that project. Chance: the user pressed the button. Used: they created an investigation using that form.',
 };
 
 type SceneSource = (input: { registry: WorkspaceRegistry; lines: readonly Line[]; projectId: string; from: string; to: string }) => Omit<Scene, 'id'>[];
@@ -71,6 +73,18 @@ const SCENES: Record<InspectMetric, SceneSource> = {
       if (!draft) return [];
       const text = [`Question: ${draft.ask}`, `Draft: ${[draft.option, draft.text].filter(Boolean).join(' / ')}`, `The user answered: ${answers.get(line.key) ?? '(not kept)'}`].join('\n');
       return [{ at: line.at, used: line.match, text }];
+    });
+  },
+  'new-investigation': ({ registry, lines, projectId, from, to }) => {
+    const titles = new Map(registry.listInvestigations(projectId).map((inv) => [inv.id, inv.title]));
+    const ui = lines.filter((l) => l.type === 'ui' && l.variant === 'new-investigation' && l.projectId === projectId);
+    return ui.flatMap((line, i) => {
+      if (line.type !== 'ui' || line.action !== 'open' || line.at < from || line.at >= to) return [];
+      // A form counts as used when a creation is recorded before the next form is opened.
+      const next = ui.slice(i + 1).find((l) => l.type === 'ui' && l.action === 'open');
+      const used = ui.slice(i + 1).some((l) => l.type === 'ui' && l.action === 'use' && (!next || l.at < next.at));
+      const text = `In the overview of "${titles.get(line.investigationId) ?? line.investigationId}", the user pressed the button to open the new-investigation form and ${used ? 'created an investigation' : 'did not create an investigation'}.`;
+      return [{ at: line.at, used, text }];
     });
   },
 };

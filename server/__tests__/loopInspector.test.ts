@@ -4,6 +4,7 @@ import type { DraftStore, Line } from '../answerDrafter.ts';
 import { MemoryEventLog } from '../eventLog.ts';
 import { countMetric, createLoopInspector, evaluate, parseDeclaration, type Declaration } from '../loopInspector.ts';
 import type { RunClaude } from '../presetExtractor.ts';
+import { collectScenes } from '../loopInspection.ts';
 import { WorkspaceRegistry } from '../workspaceRegistry.ts';
 
 const NOW = '2026-03-20T12:00:00.000Z';
@@ -151,4 +152,13 @@ it('opens nothing when claude says to keep the feature, and tries a failed inspe
   expect(registry.listInvestigations(projectId)).toHaveLength(before);
   await again('2026-03-22T14:00:00.000Z');
   expect(calls).toBe(2);
+});
+
+it('shows each overview form as a scene, used when an investigation was created before the next form opened', () => {
+  const registry = new WorkspaceRegistry({ eventLog: new MemoryEventLog() });
+  const { id: projectId } = registry.createProject({ name: 'P' });
+  const ui = (at: string, action: 'open' | 'use'): Line => ({ type: 'ui', projectId, investigationId: 'i', at, variant: 'new-investigation', action });
+  const lines = [ui('2026-03-19T09:00:00.000Z', 'open'), ui('2026-03-19T09:01:00.000Z', 'open'), ui('2026-03-19T09:02:00.000Z', 'use'), ui('2026-03-19T09:03:00.000Z', 'open')];
+  const scenes = collectScenes('new-investigation', { registry, lines, projectId, from: '2026-03-01', to: NOW });
+  expect(scenes.map((s) => s.used)).toEqual([false, true, false]);
 });
