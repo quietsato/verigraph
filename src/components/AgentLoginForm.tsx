@@ -84,7 +84,7 @@ export function AgentLoginForm({ onLoggedIn, onCancel }: { onLoggedIn: () => voi
       <p className="ws-agent-launch-hint" id={`${id}-note`}>
         {t.agentLogin.note}
       </p>
-      <button type="submit" className="btn btn-primary ws-agent-launch-submit" disabled={busy}>
+      <button type="submit" className="btn btn-primary ws-agent-launch-submit" disabled={busy} aria-busy={busy}>
         <LogIn className="icon-xs" aria-hidden />
         {t.agentLogin.submit}
       </button>

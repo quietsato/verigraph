@@ -129,7 +129,7 @@ export function ObjectiveForm({
         <button type="button" className="awaiting-secondary" disabled={busy} onClick={onCancel}>
           {t.objective.cancel}
         </button>
-        <button type="submit" className="awaiting-resolve" disabled={!canSubmit}>
+        <button type="submit" className="awaiting-resolve" disabled={!canSubmit} aria-busy={busy}>
           <Check className="icon-xs" aria-hidden />
           {initial ? t.objective.save : t.objective.create}
         </button>

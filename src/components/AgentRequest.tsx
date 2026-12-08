@@ -91,6 +91,7 @@ export function AgentRequestBanner({
             type="button"
             className="awaiting-secondary"
             disabled={busy}
+            aria-busy={busy}
             onClick={() => {
               setBusy(true);
               void onWithdraw().finally(() => setBusy(false));
@@ -162,7 +163,7 @@ export function AgentRequestComposer({ onRequest }: { onRequest: (ask: string) =
         <button type="button" className="awaiting-secondary" disabled={busy} onClick={() => setOpen(false)}>
           {t.agentRequest.cancel}
         </button>
-        <button type="submit" className="awaiting-resolve" disabled={busy || !text.trim()}>
+        <button type="submit" className="awaiting-resolve" disabled={busy || !text.trim()} aria-busy={busy}>
           <Check size={12} aria-hidden />
           {t.agentRequest.submit}
         </button>

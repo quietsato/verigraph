@@ -1315,6 +1315,7 @@ function PastRequestRow({
             className="awaiting-secondary is-quiet"
             title={t.requestHistory.restoreHint}
             disabled={busy}
+            aria-busy={busy}
             onClick={() => {
               setBusy(true);
               void onRestore().finally(() => setBusy(false));
@@ -2074,12 +2075,13 @@ export function AwaitingHumanBanner({
   onRespond?: (answer: HumanAnswer, draft: boolean) => Promise<boolean>;
 }) {
   const { t } = useI18n();
-  const [busy, setBusy] = useState(false);
+  // Which button started the request: every button waits, only that one spins.
+  const [busy, setBusy] = useState<'discard' | 'send' | 'clear' | null>(null);
   // Reopens the form on a draft answer, filled with it.
   const [editing, setEditing] = useState(false);
-  const run = (action: () => Promise<boolean>) => {
-    setBusy(true);
-    void action().finally(() => setBusy(false));
+  const run = (key: 'discard' | 'send' | 'clear', action: () => Promise<boolean>) => {
+    setBusy(key);
+    void action().finally(() => setBusy(null));
   };
   const response = editing ? undefined : awaiting.response;
 
@@ -2113,22 +2115,23 @@ export function AwaitingHumanBanner({
             <span className="awaiting-by">{response.draft ? t.awaitingHuman.draftHint : t.awaitingHuman.answeredHint}</span>
             <span className="dag-node-spacer" />
             {response.draft && onDiscard && (
-              <button type="button" className="awaiting-secondary" disabled={busy} onClick={() => run(onDiscard)}>
+              <button type="button" className="awaiting-secondary" disabled={busy !== null} aria-busy={busy === 'discard'} onClick={() => run('discard', onDiscard)}>
                 {t.awaitingHuman.discard}
               </button>
             )}
             {response.draft && onRespond && (
               <>
-                <button type="button" className="awaiting-secondary" disabled={busy} onClick={() => setEditing(true)}>
+                <button type="button" className="awaiting-secondary" disabled={busy !== null} onClick={() => setEditing(true)}>
                   <Pencil className="icon-xs" aria-hidden />
                   {t.awaitingHuman.editDraft}
                 </button>
                 <button
                   type="button"
                   className="awaiting-resolve"
-                  disabled={busy}
+                  disabled={busy !== null}
+                  aria-busy={busy === 'send'}
                   onClick={() =>
-                    run(() =>
+                    run('send', () =>
                       onRespond(
                         {
                           outcome: response.outcome,
@@ -2146,7 +2149,7 @@ export function AwaitingHumanBanner({
               </>
             )}
             {!response.draft && onResolve && (
-              <button type="button" className="awaiting-secondary" disabled={busy} onClick={() => run(onResolve)}>
+              <button type="button" className="awaiting-secondary" disabled={busy !== null} aria-busy={busy === 'clear'} onClick={() => run('clear', onResolve)}>
                 {t.awaitingHuman.clear}
               </button>
             )}
@@ -2212,17 +2215,18 @@ export function AwaitingHumanForm({
   const hasOptions = options !== undefined && options.length > 0;
   // Only marked, never preselected: the user still reads the choices and picks one.
   const recommended = useContext(StewardAssistContext) && recommendsFirstOption(ask) ? options?.[0] : undefined;
-  const [busy, setBusy] = useState(false);
+  // Which button started the request: every button waits, only that one spins.
+  const [busy, setBusy] = useState<'decline' | 'dismiss' | 'draft' | 'send' | null>(null);
   // With choices, nothing is picked at first, so the text-only row does not outshine the offered choices.
   const [option, setOption] = useState<string | null | undefined>(initial?.option ?? (hasOptions && !initial ? undefined : null));
   const radioName = useId();
   const [text, setText] = useState(initial?.text ?? '');
   // Answering needs a choice or some text; without choices an empty answer still acknowledges the ask.
   const canRespond = option !== undefined || text.trim() !== '';
-  const run = (action: () => Promise<boolean>) => {
+  const run = (key: NonNullable<typeof busy>, action: () => Promise<boolean>) => {
     if (busy) return;
-    setBusy(true);
-    void action().finally(() => setBusy(false));
+    setBusy(key);
+    void action().finally(() => setBusy(null));
   };
   const answer = (outcome: HumanAnswer['outcome']): HumanAnswer => ({
     outcome,
@@ -2235,13 +2239,13 @@ export function AwaitingHumanForm({
       aria-labelledby={labelledBy}
       onSubmit={(e) => {
         e.preventDefault();
-        if (canRespond) run(() => onRespond(answer('respond'), later));
+        if (canRespond) run(later ? 'draft' : 'send', () => onRespond(answer('respond'), later));
       }}
       onKeyDown={(e) => {
         // Cmd/Ctrl+Shift+Enter keeps it as a draft, like the draft button.
         if (isDraftChord(e)) {
           e.preventDefault();
-          if (canRespond) run(() => onRespond(answer('respond'), true));
+          if (canRespond) run('draft', () => onRespond(answer('respond'), true));
         } else if (isSubmitChord(e)) {
           // Cmd/Ctrl+Enter answers from the text box or a focused choice, like the submit button.
           e.preventDefault();
@@ -2251,7 +2255,7 @@ export function AwaitingHumanForm({
     >
       {hasOptions && (
         // Native radios: arrow keys move between choices, and the last row lets the user answer in text only.
-        <fieldset className="awaiting-options" disabled={busy}>
+        <fieldset className="awaiting-options" disabled={busy !== null}>
           <legend className="visually-hidden">{t.awaitingHuman.answerLabel}</legend>
           {[...options, null].map((choice) => (
             <label key={choice ?? ''} className={`awaiting-option-row${choice === null ? ' is-none' : ''}`}>
@@ -2289,14 +2293,15 @@ export function AwaitingHumanForm({
         <button
           type="button"
           className="awaiting-secondary is-quiet"
-          disabled={busy}
-          onClick={() => run(() => onRespond(answer('decline'), later))}
+          disabled={busy !== null}
+          aria-busy={busy === 'decline'}
+          onClick={() => run('decline', () => onRespond(answer('decline'), later))}
         >
           <Ban className="icon-xs" aria-hidden />
           {t.awaitingHuman.decline}
         </button>
         {onCancel && (
-          <button type="button" className="awaiting-secondary is-quiet" disabled={busy} onClick={onCancel}>
+          <button type="button" className="awaiting-secondary is-quiet" disabled={busy !== null} onClick={onCancel}>
             {t.awaitingHuman.cancelEdit}
           </button>
         )}
@@ -2305,8 +2310,9 @@ export function AwaitingHumanForm({
             type="button"
             className="awaiting-secondary is-quiet"
             title={t.awaitingHuman.dismissHint}
-            disabled={busy}
-            onClick={() => run(onDismiss)}
+            disabled={busy !== null}
+            aria-busy={busy === 'dismiss'}
+            onClick={() => run('dismiss', onDismiss)}
           >
             <BellOff className="icon-xs" aria-hidden />
             {t.awaitingHuman.dismiss}
@@ -2315,7 +2321,7 @@ export function AwaitingHumanForm({
         {/* Wraps as one, so in a narrow panel Answer never ends up alone on its own row. */}
         <span className="awaiting-submit-group">
           {later ? (
-            <button type="submit" className="awaiting-secondary is-add-draft" title={t.awaitingHuman.addToDraftHint} disabled={busy || !canRespond}>
+            <button type="submit" className="awaiting-secondary is-add-draft" title={t.awaitingHuman.addToDraftHint} disabled={busy !== null || !canRespond} aria-busy={busy === 'draft'}>
               <FilePlus className="icon-xs" aria-hidden />
               {t.awaitingHuman.addToDraft}
             </button>
@@ -2325,13 +2331,14 @@ export function AwaitingHumanForm({
                 type="button"
                 className="awaiting-secondary"
                 title={t.awaitingHuman.saveDraftHint}
-                disabled={busy || !canRespond}
-                onClick={() => run(() => onRespond(answer('respond'), true))}
+                disabled={busy !== null || !canRespond}
+                aria-busy={busy === 'draft'}
+                onClick={() => run('draft', () => onRespond(answer('respond'), true))}
               >
                 <FilePen className="icon-xs" aria-hidden />
                 {t.awaitingHuman.saveDraft}
               </button>
-              <button type="submit" className="awaiting-resolve" disabled={busy || !canRespond}>
+              <button type="submit" className="awaiting-resolve" disabled={busy !== null || !canRespond} aria-busy={busy === 'send'}>
                 <Send className="icon-xs" aria-hidden />
                 {t.awaitingHuman.respond}
               </button>

@@ -171,7 +171,7 @@ export function SourceControl({ connection, status, error, version, lastSeq }: S
             <>
               <dt>{t.stream.server.updateRow}</dt>
               <dd className="server-popover-value">
-                <button type="button" className="btn btn-quiet" disabled={updating} onClick={update}>
+                <button type="button" className="btn btn-quiet" disabled={updating} aria-busy={updating} onClick={update}>
                   <Download className="icon-xs" aria-hidden />
                   {updating ? t.stream.server.updating : t.stream.server.update}
                 </button>

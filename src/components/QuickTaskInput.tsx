@@ -17,12 +17,16 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
  * request as its objective, and launches the agent with the task's settings,
  * without asking. The field shows only while a task takes pull requests.
  */
+/** Marks the PR form's submit in `pending`; task ids never collide with it. */
+const SUBMIT = '';
+
 export function QuickTaskInput({ workspaces }: { workspaces: WorkspacesResult }) {
   const { t } = useI18n();
   const copy = t.workspace.quickTask;
   const { info, save } = useQuickTasks();
   const [value, setValue] = useState('');
-  const [pending, setPending] = useState(false);
+  // Which button started the request: the PR form's submit or a task's id. Every button waits, only that one spins.
+  const [pending, setPending] = useState<string | null>(null);
   const tasks = info?.tasks ?? [];
   const takesPr = tasks.some((task) => task.enabled && task.input === 'pr');
   const buttons = tasks.filter((task) => task.enabled && task.input === 'none');
@@ -72,18 +76,18 @@ export function QuickTaskInput({ workspaces }: { workspaces: WorkspacesResult })
   };
 
   const press = (task: QuickTask) => {
-    if (pending) return;
-    setPending(true);
-    void run(task).finally(() => setPending(false));
+    if (pending !== null) return;
+    setPending(task.id);
+    void run(task).finally(() => setPending(null));
   };
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (!value.trim() || pending) return;
-    setPending(true);
+    if (!value.trim() || pending !== null) return;
+    setPending(SUBMIT);
     void startPr()
       .then((ok) => ok && setValue(''))
-      .finally(() => setPending(false));
+      .finally(() => setPending(null));
   };
 
   return (
@@ -91,8 +95,8 @@ export function QuickTaskInput({ workspaces }: { workspaces: WorkspacesResult })
       {takesPr && (
         <form className="ws-create" onSubmit={submit}>
           <Zap className="icon-xs ws-quick-task-icon" aria-hidden />
-          <input value={value} placeholder={copy.placeholder} aria-label={copy.placeholder} disabled={pending} autoComplete="off" spellCheck={false} onChange={(e) => setValue(e.target.value)} />
-          <button type="submit" className="btn ws-create-submit" aria-label={copy.start} title={copy.start} disabled={pending || !value.trim()}>
+          <input value={value} placeholder={copy.placeholder} aria-label={copy.placeholder} disabled={pending !== null} autoComplete="off" spellCheck={false} onChange={(e) => setValue(e.target.value)} />
+          <button type="submit" className="btn ws-create-submit" aria-label={copy.start} title={copy.start} disabled={pending !== null || !value.trim()} aria-busy={pending === SUBMIT}>
             <CornerDownLeft className="icon-xs" aria-hidden />
           </button>
         </form>
@@ -100,7 +104,7 @@ export function QuickTaskInput({ workspaces }: { workspaces: WorkspacesResult })
       {buttons.length > 0 && (
         <div className="ws-quick-task-buttons">
           {buttons.map((task) => (
-            <button key={task.id} type="button" className="btn ws-quick-task-btn" disabled={pending} onClick={() => press(task)}>
+            <button key={task.id} type="button" className="btn ws-quick-task-btn" disabled={pending !== null} aria-busy={pending === task.id} onClick={() => press(task)}>
               <Play className="icon-xs" aria-hidden />
               {task.name}
             </button>

@@ -18,7 +18,7 @@ export function HeaderFocusAgent({ projectId, investigationId }: { projectId: st
       .finally(() => setBusy(false));
   };
   return (
-    <IconButton className="header-icon-btn" label={t.herdr.focus} disabled={busy} onClick={focus}>
+    <IconButton className="header-icon-btn" label={t.herdr.focus} disabled={busy} aria-busy={busy} onClick={focus}>
       {/* Unframed, unlike the in-page Screen panel's SquareTerminal, so the two read apart. */}
       <Terminal />
     </IconButton>

@@ -112,6 +112,7 @@ export function InlineRenameForm({ initialValue, label, onSubmit, onCancel, size
           aria-label={t.rename.save}
           title={t.rename.save}
           disabled={!trimmed || saving}
+          aria-busy={saving}
         >
           <Check className={size === 'title' ? undefined : 'icon-xs'} strokeWidth={2.4} />
         </button>
