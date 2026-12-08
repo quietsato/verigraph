@@ -39,6 +39,7 @@ describe('filterAgents', () => {
 describe('storedModelChoice', () => {
   it('keeps a known choice and starts from auto otherwise', () => {
     expect(storedModelChoice('opus')).toBe('opus');
+    expect(storedModelChoice('fable')).toBe('fable');
     expect(storedModelChoice(null)).toBe('auto');
     expect(storedModelChoice('haiku')).toBe('auto');
   });

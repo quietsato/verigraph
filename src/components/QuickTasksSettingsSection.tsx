@@ -9,7 +9,7 @@ import { useQuickTasks } from '../sse/useQuickTasks.ts';
 import { showToast } from './CopyIdsMenu.tsx';
 import { SettingSwitch } from './SettingSwitch.tsx';
 
-const MODELS: readonly LaunchChoice[] = ['sonnet', 'opus', 'antigravity'];
+const MODELS: readonly LaunchChoice[] = ['sonnet', 'opus', 'fable', 'antigravity'];
 
 const Field = ({ label, children }: { label: string; children: ReactNode }) => (
   <label className="settings-row">

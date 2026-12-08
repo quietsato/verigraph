@@ -218,7 +218,7 @@ export const QuickTaskSchema = z.object({
   target: z.string().min(1).max(200),
   cwd: z.string().trim().min(1).max(1000),
   worktree: z.boolean(),
-  model: z.enum(['sonnet', 'opus', 'antigravity']).optional(),
+  model: z.enum(['sonnet', 'opus', 'fable', 'antigravity']).optional(),
   enabled: z.boolean(),
   launches: z.number().int().min(0),
 }).refine((task) => task.input !== 'pr' || task.repo !== '', { path: ['repo'], message: 'a task started from a pull request needs its repository' });

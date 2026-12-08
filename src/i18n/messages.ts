@@ -540,7 +540,7 @@ export interface Messages {
     launchWorktree: string;
     launchModel: string;
     launchAntigravityHint: string;
-    launchModels: Record<'auto' | 'sonnet' | 'opus' | 'antigravity', string>;
+    launchModels: Record<'auto' | 'sonnet' | 'opus' | 'fable' | 'antigravity', string>;
     /** Under the model choice while "auto" waits for the judgment. */
     launchModelJudging: string;
     /** Under the model choice once "auto" is judged, before the judge's one-sentence reason. */
@@ -1640,7 +1640,7 @@ const en: Messages = {
     launchWorktree: 'Create worktree',
     launchModel: 'Agent / Model',
     launchAntigravityHint: 'Starts Antigravity CLI (agy) with its default model.',
-    launchModels: { auto: 'Auto', sonnet: 'Sonnet', opus: 'Opus', antigravity: 'Antigravity' },
+    launchModels: { auto: 'Auto', sonnet: 'Sonnet', opus: 'Opus', fable: 'Fable', antigravity: 'Antigravity' },
     launchModelJudging: 'Choosing a model…',
     launchModelSuggested: (model) => `Will use ${model}.`,
     launchModelFallback: (model) => `Couldn't auto-select a model. Will use ${model}.`,
@@ -2705,7 +2705,7 @@ const ja: Messages = {
     launchWorktree: 'worktree を作る',
     launchModel: 'エージェント / モデル',
     launchAntigravityHint: 'Antigravity CLI (agy) をデフォルトモデルで起動します。',
-    launchModels: { auto: '自動', sonnet: 'Sonnet', opus: 'Opus', antigravity: 'Antigravity' },
+    launchModels: { auto: '自動', sonnet: 'Sonnet', opus: 'Opus', fable: 'Fable', antigravity: 'Antigravity' },
     launchModelJudging: 'モデルを自動選択中…',
     launchModelSuggested: (model) => `${model} で起動します。`,
     launchModelFallback: (model) => `自動選択できなかったため、${model} で起動します。`,
