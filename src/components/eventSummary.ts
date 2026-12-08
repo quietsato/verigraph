@@ -1,5 +1,5 @@
-import type { GraphEvent, GraphEventType } from '../domain/events.ts';
-import type { GraphEdge } from '../domain/types.ts';
+import type { GraphEvent, GraphEventType, NodeUpdatedEvent } from '../domain/events.ts';
+import type { GraphEdge, GraphNode } from '../domain/types.ts';
 import type { Messages } from '../i18n/messages.ts';
 
 export interface EventSummary {
@@ -18,6 +18,8 @@ export function summarizeEvent(
   content: ContentLocalizer = (text) => text,
   /** Edges known from earlier in the log, so a removed one reads like it was added. */
   removed?: ReadonlyMap<string, GraphEdge>,
+  /** For a `node_updated`, the node as it read just before, which tells what an update with an empty patch cleared. */
+  prev?: GraphNode,
 ): EventSummary {
   switch (event.type) {
     case 'snapshot': {
@@ -30,7 +32,11 @@ export function summarizeEvent(
     }
     case 'node_updated': {
       const { nodeId, patch } = event.payload;
-      if (onlyOutdatedMark(event)) return { text: (patch.stale ? t.events.markedOutdated : t.events.clearedOutdated)([nodeId]), nodeId };
+      const kind = updateKind(event, prev);
+      if (kind === 'outdated_set' || kind === 'outdated_cleared') {
+        return { text: (kind === 'outdated_set' ? t.events.markedOutdated : t.events.clearedOutdated)([nodeId]), nodeId };
+      }
+      if (kind !== 'fields') return { text: `${nodeId} · ${t.events.update[kind]}`, nodeId };
       const fields = Object.keys(patch).map((f) => (t.since.field as Record<string, string>)[f] ?? f);
       return { text: `${nodeId} · ${fields.length > 0 ? fields.join(', ') : t.events.updated}`, nodeId };
     }
@@ -102,9 +108,66 @@ export function eventLogEntries(history: readonly GraphEvent[] | null, live: rea
   return [...newer, ...[...history].reverse()];
 }
 
-/** A `node_updated` that only set or cleared the outdated mark; clearing logs `stale` as undefined live and drops it from the stored log. */
-export function onlyOutdatedMark(event: GraphEvent): event is GraphEvent & { type: 'node_updated' } {
-  return event.type === 'node_updated' && Object.keys(event.payload.patch).every((k) => k === 'stale');
+/** Flags a `node_updated` may set or clear on its own, apart from the content a reader sees. */
+const FLAGS = ['stale', 'awaitingHuman', 'awaitingAgent', 'awaitingNode'] as const;
+
+/** What a `node_updated` did: set or cleared one flag, or changed content (`fields`, also an empty patch the log cannot reach back from). */
+export type UpdateKind =
+  | 'outdated_set'
+  | 'outdated_cleared'
+  | 'human_asked'
+  | 'human_answered'
+  | 'human_declined'
+  | 'answer_drafted'
+  | 'answer_discarded'
+  | 'human_closed'
+  | 'agent_asked'
+  | 'agent_drafted'
+  | 'agent_draft_discarded'
+  | 'agent_closed'
+  | 'wait_started'
+  | 'wait_released'
+  | 'wait_cancelled'
+  | 'fields';
+
+/**
+ * Reads a `node_updated` by comparing the node before and after: the store
+ * writes every cleared flag as an empty patch, so the patch alone cannot tell
+ * them apart. No store write sets more than one flag in the patch.
+ */
+export function updateKind(event: NodeUpdatedEvent, prev?: GraphNode): UpdateKind {
+  const { patch, node } = event.payload;
+  const keys = Object.keys(patch);
+  if (keys.some((k) => !(FLAGS as readonly string[]).includes(k))) return 'fields';
+  const flag = keys.length > 0 ? (keys[0] as (typeof FLAGS)[number]) : FLAGS.find((f) => prev?.[f] !== undefined && node[f] === undefined);
+  switch (flag) {
+    case 'stale':
+      return node.stale ? 'outdated_set' : 'outdated_cleared';
+    case 'awaitingHuman': {
+      const ask = node.awaitingHuman;
+      if (!ask) return 'human_closed';
+      if (ask.response) return ask.response.draft ? 'answer_drafted' : ask.response.outcome === 'decline' ? 'human_declined' : 'human_answered';
+      const answer = prev?.awaitingHuman;
+      // Throwing a draft answer away keeps the request it answered.
+      return answer?.response?.draft && answer.requestedAt === ask.requestedAt && answer.ask === ask.ask ? 'answer_discarded' : 'human_asked';
+    }
+    case 'awaitingAgent':
+      if (!node.awaitingAgent) return prev?.awaitingAgent?.draft ? 'agent_draft_discarded' : 'agent_closed';
+      // A wait that ends turns into a request, logged under `awaitingAgent` alone.
+      if (prev?.awaitingNode && !node.awaitingNode) return 'wait_released';
+      return node.awaitingAgent.draft ? 'agent_drafted' : 'agent_asked';
+    case 'awaitingNode':
+      return node.awaitingNode ? 'wait_started' : 'wait_cancelled';
+    default:
+      return 'fields';
+  }
+}
+
+/** A `node_updated` that only set or cleared the outdated mark. */
+export function onlyOutdatedMark(event: GraphEvent, prev?: GraphNode): event is NodeUpdatedEvent {
+  if (event.type !== 'node_updated') return false;
+  const kind = updateKind(event, prev);
+  return kind === 'outdated_set' || kind === 'outdated_cleared';
 }
 
 /**

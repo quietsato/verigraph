@@ -36,8 +36,10 @@ function applyEvent(nodes: Map<string, GraphNode>, event: GraphEvent): void {
       };
       const prev = nodes.get(hypothesisId);
       if (prev) {
+        // The store clears the node's own outdated mark when it changes status.
+        const { stale: _stale, ...rest } = prev;
         nodes.set(hypothesisId, {
-          ...prev,
+          ...rest,
           status,
           ...(summary !== undefined ? { summary } : {}),
           ...(detail !== undefined ? { detail } : {}),
