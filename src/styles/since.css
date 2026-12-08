@@ -1,4 +1,4 @@
-/* Spike: changes since a baseline. Added in emerald and changed in amber, as the one-shot change glow. */
+/* Changes since the reader last marked the investigation as seen. Added in emerald and changed in amber, as the one-shot change glow. */
 .since-bar {
   position: absolute;
   top: 10px;
@@ -16,9 +16,6 @@
   font-size: 12px;
 }
 
-.since-modes { display: flex; gap: 2px; }
-
-.since-mode,
 .since-seen-btn,
 .since-chip {
   display: inline-flex;
@@ -33,13 +30,11 @@
   cursor: pointer;
 }
 
-.since-mode.is-active,
 .since-seen-btn { border-color: var(--line-strong); background: color-mix(in srgb, currentColor 8%, transparent); }
 
 .since-count { display: inline-flex; gap: 8px; }
 .since-added { color: var(--sig-emerald-text); }
 .since-updated { color: var(--sig-amber-text); }
-.since-none,
 .since-more { opacity: 0.6; }
 
 .since-chips { display: inline-flex; flex-wrap: wrap; gap: 3px; }

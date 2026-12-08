@@ -143,7 +143,7 @@ export interface EventStreamInfo {
 
 interface InspectorPanelProps {
   graph: HypothesisGraph;
-  /** Spike: how the nodes that changed since the reader's baseline read before. */
+  /** How the nodes that changed since the reader's baseline read before. */
   sinceChanges?: ReadonlyMap<string, SinceChange>;
   /** The investigation on screen, for the node header's copy button; omit to hide the button. */
   copyScope?: { projectId: string; investigationId: string } | null;
@@ -1782,7 +1782,7 @@ function ActorChip({ actor, text }: { actor: ActorMeta; text: string }) {
   );
 }
 
-/** Spike: what the changed fields of a node said at the reader's baseline. */
+/** What the changed fields of a node said at the reader's baseline. */
 // ponytail: the old text sits above the new one; add a word diff (jsdiff) if readers have to hunt for the change.
 function SinceBefore({ change }: { change: Extract<SinceChange, { kind: 'updated' }> }) {
   const { t } = useI18n();

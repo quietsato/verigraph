@@ -667,7 +667,7 @@ function Workbench() {
               copyScope={streamTarget}
             />
             {streamTarget && (
-              <SinceBar mode={since.mode} onModeChange={since.setMode} changes={since.changes} onMarkSeen={since.markSeen} onSelect={selectNode} />
+              <SinceBar changes={since.changes} onMarkSeen={since.markSeen} onSelect={selectNode} />
             )}
             <FilterBar
               filter={filter}

@@ -386,13 +386,10 @@ export interface Messages {
     enableTitle: string;
     disableTitle: string;
   };
-  /** Spike: what changed since a baseline, so a reader who looked away finds it again. */
+  /** What changed since the reader last marked the investigation as seen, so a reader who looked away finds it again. */
   since: {
     region: string;
-    mode: Record<'seen' | 'burst' | 'window', string>;
-    modeTitle: Record<'seen' | 'burst' | 'window', string>;
     markSeen: string;
-    none: string;
     added: (count: number) => string;
     updated: (count: number) => string;
     before: string;
@@ -1431,15 +1428,8 @@ const en: Messages = {
     disableTitle: 'Auto-follow on · click to stop following updates',
   },
   since: {
-    region: 'Changes',
-    mode: { seen: 'Since last seen', burst: 'Latest batch', window: 'Last 10 min' },
-    modeTitle: {
-      seen: 'Keep changes highlighted until you mark them as seen',
-      burst: 'Show changes from the latest batch of updates (a 90-second pause starts a new batch)',
-      window: 'Show changes from the last 10 minutes',
-    },
+    region: 'Unseen changes',
     markSeen: 'Mark as seen',
-    none: 'No changes',
     added: (count) => `${count} added`,
     updated: (count) => `${count} changed`,
     before: 'Previous',
@@ -2436,15 +2426,8 @@ const ja: Messages = {
     disableTitle: '自動追従: オン · クリックで追従を止めます',
   },
   since: {
-    region: '変更の表示',
-    mode: { seen: '前回確認から', burst: '直近の更新', window: '直近 10 分' },
-    modeTitle: {
-      seen: '確認済みにするまで、すべての変更をハイライトします',
-      burst: '直近の連続した更新による変更を表示します（90 秒以上あくと別の更新として区切られます）',
-      window: '直近 10 分間の変更を表示します',
-    },
+    region: '前回確認からの変更',
     markSeen: '確認済みにする',
-    none: '変更なし',
     added: (count) => `追加 ${count}`,
     updated: (count) => `変更 ${count}`,
     before: '変更前',

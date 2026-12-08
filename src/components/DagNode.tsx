@@ -62,7 +62,7 @@ export type DagNodeData = {
   evidence?: EvidenceCounts;
   /** Evidence folded into this hypothesis card, in attached mode. */
   attached?: readonly AttachedEvidence[];
-  /** Spike: nodes that changed since the reader's baseline, by id; absent when there are none. */
+  /** Nodes that changed since the reader's baseline, by id; absent when there are none. */
   since?: ReadonlyMap<string, { kind: 'added' | 'updated' }>;
 };
 
