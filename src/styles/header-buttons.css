@@ -6,12 +6,20 @@
   border: 1px solid transparent;
   border-radius: var(--radius);
   cursor: pointer;
-  transition: color 120ms, background 120ms, border-color 120ms;
+  transition: color 120ms, background 120ms, border-color 120ms, transform 80ms;
 }
 
-.header-icon-btn:hover {
+@media (hover: hover) {
+  .header-icon-btn:hover {
+    color: var(--text-0);
+    background: var(--bg-hover);
+    border-color: var(--line);
+  }
+}
+
+.header-icon-btn:active:not(:disabled) {
   color: var(--text-0);
-  background: var(--bg-hover);
+  background: var(--bg-active);
   border-color: var(--line);
 }
 
@@ -36,8 +44,15 @@
   transition: background 120ms, border-color 120ms;
 }
 
-.ws-breadcrumb:hover {
-  background: var(--bg-hover);
+@media (hover: hover) {
+  .ws-breadcrumb:hover {
+    background: var(--bg-hover);
+    border-color: var(--line);
+  }
+}
+
+.ws-breadcrumb:active {
+  background: var(--bg-active);
   border-color: var(--line);
 }
 
@@ -582,5 +597,11 @@
   /* The touch layout bleeds the current row by the sidebar's 10px; the popover has 8px. */
   [data-input='touch'] .header-inbox-popover .ws-inbox-item:has(> .ws-inbox-row.is-current) {
     margin-inline: -8px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .header-icon-btn:active:not(:disabled) {
+    transform: scale(0.94);
   }
 }
