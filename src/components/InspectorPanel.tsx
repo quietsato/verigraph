@@ -80,6 +80,9 @@ import type { HumanAnswer, ObjectiveDraft } from '../domain/graphStore.ts';
 import type { Messages } from '../i18n/messages.ts';
 import { idsForChat, showToast, type IdTarget } from './CopyIdsMenu.tsx';
 import { EventLog } from './EventLog.tsx';
+import { addedEdges, filterEvents } from './eventSummary.ts';
+import { postJson } from '../sse/http.ts';
+import { UI_USE_API_PATH, type UiUseRequest } from '../sse/protocol.ts';
 import { InlineRenameForm } from './InlineRenameForm.tsx';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { useNodeRefs } from './NodeRefContext.tsx';
@@ -591,6 +594,7 @@ export function InspectorPanel({
                   {...(onRequestAgent ? { onRequestAgent } : {})}
                   {...(onResolveAgent ? { onResolveAgent } : {})}
                   pastRequests={pastRequests(requests, node.id)}
+                  stream={stream}
                   mentionedBy={crossMentions?.mentionedBy.filter((m) => m.toNodeId === node.id).map((m) => m.from) ?? []}
                 />
               </div>
@@ -1361,6 +1365,8 @@ interface NodeDetailsProps {
   onRequestAgent?: (nodeId: string, ask: string) => Promise<boolean>;
   onResolveAgent?: (nodeId: string) => Promise<boolean>;
   pastRequests: readonly RequestRecord[];
+  /** The event log, for the node's change history; absent hides that section. */
+  stream: EventStreamInfo | null;
 }
 
 function NodeDetails({
@@ -1383,6 +1389,7 @@ function NodeDetails({
   onRequestAgent,
   onResolveAgent,
   pastRequests: past,
+  stream,
   mentionedBy,
 }: NodeDetailsProps) {
   const { t } = useI18n();
@@ -1575,6 +1582,7 @@ function NodeDetails({
           }}
         />
         <MentionedFrom from={mentionedBy} />
+        {stream && <NodeHistory stream={stream} nodeId={node.id} scope={copyScope} />}
         {/* 5. Requests already closed: the banners above only show the open one */}
         {past.length > 0 && (
           <Section icon={<History className="icon-xs" />} title={`${t.requestHistory.title} (${past.length})`} className="inspector-past-requests">
@@ -1592,6 +1600,73 @@ function NodeDetails({
         {splitHandle}
       </div>
     </div>
+  );
+}
+
+/**
+ * The node's own events, folded by default. Opening it and clicking a row are
+ * counted, to compare with reading the events tab beside the details.
+ */
+function NodeHistory({
+  stream,
+  nodeId,
+  scope,
+}: {
+  stream: EventStreamInfo;
+  nodeId: string;
+  scope: { projectId: string; investigationId: string } | null;
+}) {
+  const { t } = useI18n();
+  const { jumpTo } = useNodeRefs();
+  // Mounted only while open, so a folded history costs nothing as events stream in.
+  const [open, setOpen] = useState(false);
+  const count = filterEvents(stream.events, { type: '', actorId: '', nodeId }, addedEdges(stream.events)).length;
+  if (count === 0) return null;
+  const record = (action: UiUseRequest['action']) => {
+    if (!scope) return;
+    const body: UiUseRequest = { projectId: scope.projectId, investigationId: scope.investigationId, variant: 'node-history', action };
+    postJson(UI_USE_API_PATH, body).catch(() => {});
+  };
+  return (
+    <details
+      className="inspector-section related-nodes-section node-history-section"
+      onToggle={(e) => {
+        const el = e.currentTarget;
+        setOpen(el.open);
+        if (!el.open) return;
+        record('open');
+        requestAnimationFrame(() => el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+      }}
+    >
+      <summary className="related-nodes-summary">
+        <span className="section-title">
+          <History className="icon-xs" />
+          {t.eventLog.nodeHistory}
+        </span>
+        <span className="related-nodes-count">{count}</span>
+        <ChevronDown className="related-nodes-chevron icon-xs" aria-hidden />
+      </summary>
+      {open && (
+        // Capture, since the node chips in a row stop the click before it reaches the row.
+        <div
+          onClickCapture={(e) => {
+            if ((e.target as Element).closest('button, .event-row.is-clickable')) record('use');
+          }}
+        >
+          <EventLog
+            events={stream.events}
+            received={stream.received}
+            ignored={stream.ignored}
+            version={stream.version}
+            lastSeq={stream.lastSeq}
+            before={stream.before}
+            selectedId={nodeId}
+            nodeId={nodeId}
+            onSelectNode={jumpTo}
+          />
+        </div>
+      )}
+    </details>
   );
 }
 

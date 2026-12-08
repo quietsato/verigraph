@@ -1,8 +1,8 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, it } from 'vitest';
-import { KPI_API_PATH, SINCE_REVIEW_API_PATH, type KpiReport } from '../../src/sse/protocol.ts';
+import { KPI_API_PATH, SINCE_REVIEW_API_PATH, UI_USE_API_PATH, type KpiReport } from '../../src/sse/protocol.ts';
 import { createScenarioServer } from '../scenarioServer.ts';
 import { listen } from './sseTestClient.ts';
 import type { GraphEvent } from '../../src/domain/events.ts';
@@ -80,6 +80,27 @@ it('records a "mark as seen" for the KPIs and refuses one that claims more opene
     expect((await post({ ...review, investigationId: 'missing' })).status).toBe(404);
     const report = (await (await fetch(`${http.baseUrl}${KPI_API_PATH}?project=demo&days=7`)).json()) as KpiReport;
     expect(report.sinceReview).toEqual({ updated: 4, viewed: 3 });
+  } finally {
+    await http.close();
+    server.dispose();
+    rmSync(dir, { recursive: true });
+  }
+});
+
+it('records opening the node history and clicks in it, and refuses an unknown variant or investigation', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'vg-kpis-'));
+  const draftsFile = path.join(dir, 'drafts.jsonl');
+  const server = createScenarioServer({ intervalMs: 20, draftsFile });
+  const http = await listen((req, res) => server.middleware(req, res, () => res.writeHead(404).end()));
+  try {
+    const post = (body: object) => fetch(`${http.baseUrl}${UI_USE_API_PATH}`, { method: 'POST', body: JSON.stringify(body) });
+    const use = { projectId: 'demo', investigationId: 'inc-4127', variant: 'node-history', action: 'open' };
+    expect((await post(use)).status).toBe(200);
+    expect((await post({ ...use, action: 'use' })).status).toBe(200);
+    expect((await post({ ...use, variant: 'other' })).status).toBe(400);
+    expect((await post({ ...use, investigationId: 'missing' })).status).toBe(404);
+    const lines = readFileSync(draftsFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as Line);
+    expect(lines.map((l) => (l.type === 'ui' ? l.action : l.type))).toEqual(['open', 'use']);
   } finally {
     await http.close();
     server.dispose();

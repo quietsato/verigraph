@@ -170,3 +170,8 @@ export function filterEvents(events: readonly GraphEvent[], filter: EventFilter,
   const { type, actorId, nodeId } = filter;
   return events.filter((e) => (!type || e.type === type) && (!actorId || e.actor?.sessionId === actorId) && (!nodeId || eventTouches(e, nodeId, edges)));
 }
+
+/** The links the log has seen added, by id, so removals and node filters can read them. */
+export function addedEdges(events: readonly GraphEvent[]): Map<string, GraphEdge> {
+  return new Map(events.flatMap((e) => (e.type === 'edge_added' ? [[e.payload.edge.id, e.payload.edge] as const] : [])));
+}

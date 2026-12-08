@@ -233,3 +233,26 @@ li:first-child > .event-row {
   grid-template-columns: auto auto minmax(0, 1fr);
   color: var(--text-3);
 }
+
+/* The node's history inside its details: the inspector scrolls, so the list flows in it. */
+.node-history-section .related-nodes-chevron {
+  margin-left: auto;
+}
+
+.event-log.is-node-history .event-log-list {
+  /* Rows keep their hover inset while their text lines up with the section heading. */
+  margin: 0 -8px;
+  padding: 6px 0 0;
+  overflow: visible;
+}
+
+.event-log.is-node-history .event-day {
+  position: static;
+  margin: 0 8px;
+  padding-inline: 0;
+}
+
+/* Opening the history is not a new event arriving. */
+.event-log.is-node-history li:first-child > .event-row {
+  animation: none;
+}

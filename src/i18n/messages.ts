@@ -766,6 +766,8 @@ export interface Messages {
     /** Toggle that keeps only the selected node's events; `null` when nothing is selected. */
     selectedOnly: (id: string | null) => string;
     noMatch: string;
+    /** The section in a node's details that lists that node's events. */
+    nodeHistory: string;
   };
   /** Event type names for the icon's tooltip and accessible name. */
   eventType: Record<GraphEventType, string>;
@@ -1824,6 +1826,7 @@ const en: Messages = {
     filtered: (shown, total) => `${shown} of ${total} shown`,
     selectedOnly: (id) => (id ? `Show only ${id} events` : 'Select a node to filter to its events'),
     noMatch: 'No matching events',
+    nodeHistory: 'Event history',
   },
   eventType: {
     snapshot: 'Snapshot',
@@ -2849,6 +2852,7 @@ const ja: Messages = {
     filtered: (shown, total) => `${total} 件中 ${shown} 件を表示`,
     selectedOnly: (id) => (id ? `${id} に関わるイベントだけを表示` : 'ノードを選ぶとそのイベントだけに絞り込めます'),
     noMatch: '条件に合うイベントはありません。',
+    nodeHistory: 'イベント履歴',
   },
   eventType: {
     snapshot: 'スナップショット',
