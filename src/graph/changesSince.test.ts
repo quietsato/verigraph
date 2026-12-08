@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GraphEvent } from '../domain/events.ts';
 import type { GraphNode, HypothesisGraph } from '../domain/types.ts';
-import { changesSince } from './changesSince.ts';
+import { changesSince, nodesBeforeUpdates } from './changesSince.ts';
 
 const at = (minute: number) => new Date(Date.UTC(2026, 0, 1, 0, minute)).toISOString();
 const node = (id: string, title: string, minute: number): GraphNode =>
@@ -27,5 +27,14 @@ describe('changesSince', () => {
 
   it('is empty once the baseline is past the last change', () => {
     expect(changesSince(events, Date.parse(at(11)), graph).size).toBe(0);
+  });
+});
+
+describe('nodesBeforeUpdates', () => {
+  it('keeps the node as it read before each update, and nothing for an update the log cannot reach back from', () => {
+    const orphan = event(5, 11, 'node_updated', { nodeId: 'X9', patch: { title: 'x' }, node: node('X9', 'x', 11) });
+    const before = nodesBeforeUpdates([...events, orphan]);
+    expect(before.get('e3')?.title).toBe('old');
+    expect(before.has('e5')).toBe(false);
   });
 });
