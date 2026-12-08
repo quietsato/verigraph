@@ -406,6 +406,7 @@ function DirFields({
           pattern="/.*"
           autoFocus={autoFocus}
           spellCheck={false}
+          title={cwd}
           placeholder={t.herdr.launchDirPlaceholder}
           value={cwd}
           onChange={(e) => onCwd(e.target.value)}

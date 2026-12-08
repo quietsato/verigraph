@@ -833,13 +833,35 @@ body.is-resizing-panel .ws-sidebar {
   margin-right: auto;
 }
 
-/* The agent settings take the whole width under the buttons. */
+/* The form ends with a line, so its last row does not run into the list under it. */
+.ws-create.has-secondary {
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.ws-create-details-toggle {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  gap: 4px;
+  min-height: 26px;
+  padding: 0 2px;
+  font-size: var(--text-xs);
+  color: var(--text-2);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.ws-create-details-toggle:hover {
+  color: var(--text-0);
+}
+
 .ws-create-details {
   flex-basis: 100%;
-  margin: 2px 0 0;
-  padding: 6px 0 0;
+  margin: 0;
+  padding: 0;
   border: 0;
-  border-top: 1px solid var(--line);
 }
 
 .ws-create > input:focus,

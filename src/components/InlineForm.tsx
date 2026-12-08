@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
-import { SlidersHorizontal, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, X } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { isImeKey, isSubmitChord } from './keys.ts';
 
@@ -87,6 +87,19 @@ export function InlineForm({
           onChange={(e) => setValue(e.target.value)}
         />
       )}
+      {/* Above the buttons, so the fields are filled before the button that uses them. */}
+      {details && (
+        <button type="button" className="ws-create-details-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? <ChevronDown className="icon-xs" aria-hidden /> : <ChevronRight className="icon-xs" aria-hidden />}
+          {details.label}
+        </button>
+      )}
+      {details && open && (
+        <fieldset className="ws-agent-launch ws-create-details" disabled={pending}>
+          <legend className="visually-hidden">{details.label}</legend>
+          {details.content}
+        </fieldset>
+      )}
       {/* With two buttons the hint would push the primary onto its own row anyway, so it moves into the primary's tooltip. */}
       {multiline && !secondary && <span className="submit-hint">{t.submitHint}</span>}
       <button
@@ -103,20 +116,9 @@ export function InlineForm({
           {secondary.label}
         </button>
       )}
-      {details && (
-        <button type="button" className="ws-icon-btn" aria-label={details.label} title={details.label} aria-expanded={open} onClick={() => setOpen(!open)}>
-          <SlidersHorizontal className="icon-xs" aria-hidden />
-        </button>
-      )}
       <button type="button" className="ws-icon-btn" aria-label={t.workspace.cancel} title={t.workspace.cancel} onClick={onCancel}>
         <X className="icon-xs" />
       </button>
-      {details && open && (
-        <fieldset className="ws-agent-launch ws-create-details" disabled={pending}>
-          <legend className="visually-hidden">{details.label}</legend>
-          {details.content}
-        </fieldset>
-      )}
     </form>
   );
 }
