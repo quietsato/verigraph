@@ -282,6 +282,11 @@ export function stillAsking(graph: HypothesisGraph, exceptId?: string): boolean 
   return Object.values(graph.nodes).some((node) => node.id !== exceptId && node.awaitingHuman && !sentResponse(node));
 }
 
+/** Asks other than `exceptId` with no answer at all, not even a draft: while any is left, a new answer waits as a draft. */
+export function unansweredAsks(graph: HypothesisGraph, exceptId?: string): number {
+  return Object.values(graph.nodes).filter((node) => node.id !== exceptId && node.awaitingHuman && !node.awaitingHuman.response).length;
+}
+
 /** How many requests, answers and memos the user wrote but has not sent. */
 export function countDrafts(graph: HypothesisGraph): number {
   let count = 0;

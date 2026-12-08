@@ -19,6 +19,7 @@ import {
   PanelBottomClose,
   BellOff,
   FilePen,
+  FilePlus,
   Send,
   RotateCcw,
   PanelRight,
@@ -53,6 +54,7 @@ import {
   type NextActionNode,
   type NodeStaleInfo,
   type SymptomNode,
+  unansweredAsks,
 } from '../domain/types.ts';
 import { recommendsFirstOption } from '../domain/askKind.ts';
 import type { GraphEvent } from '../domain/events.ts';
@@ -1085,6 +1087,7 @@ function AwaitingHumanList({
                   key={node.awaitingHuman!.requestedAt}
                   ask={node.awaitingHuman!.ask}
                   options={node.awaitingHuman!.options}
+                  nodeId={node.id}
                   onRespond={(answer, draft) => onRespond(node.id, answer, draft)}
                   {...(onDismiss ? { onDismiss: () => onDismiss(node.id) } : {})}
                   labelledBy={`awaiting-title-${node.id}`}
@@ -1487,6 +1490,7 @@ function NodeDetails({
         {node.awaitingHuman && (
           <AwaitingHumanBanner
             key={node.awaitingHuman.requestedAt}
+            nodeId={node.id}
             awaiting={node.awaitingHuman}
             {...(onResolveHuman ? { onResolve: () => onResolveHuman(node.id) } : {})}
             {...(onDiscardResponse ? { onDiscard: () => onDiscardResponse(node.id) } : {})}
@@ -1918,8 +1922,10 @@ export function AwaitingHumanBanner({
   onResolve,
   onDiscard,
   onRespond,
+  nodeId,
 }: {
   awaiting: AwaitingHumanInfo;
+  nodeId?: string;
   onResolve?: () => Promise<boolean>;
   onDiscard?: () => Promise<boolean>;
   onRespond?: (answer: HumanAnswer, draft: boolean) => Promise<boolean>;
@@ -2008,6 +2014,7 @@ export function AwaitingHumanBanner({
           <AwaitingHumanForm
             ask={awaiting.ask}
             options={awaiting.options}
+            nodeId={nodeId}
             initial={editing ? awaiting.response : undefined}
             onCancel={editing ? () => setEditing(false) : undefined}
             onRespond={async (answer, draft) => {
@@ -2036,6 +2043,7 @@ export function AwaitingHumanForm({
   compact = false,
   initial,
   onCancel,
+  nodeId,
 }: {
   ask: string;
   options: readonly string[] | undefined;
@@ -2051,8 +2059,13 @@ export function AwaitingHumanForm({
   initial?: { option?: string; text?: string } | undefined;
   /** Leaves the draft as it was, in place of closing the question. */
   onCancel?: (() => void) | undefined;
+  /** The asking node: while other questions are unanswered, the answer waits as a draft until the last one. */
+  nodeId?: string | undefined;
 }) {
   const { t } = useI18n();
+  const { graph } = useNodeRefs();
+  const others = nodeId === undefined ? 0 : unansweredAsks(graph, nodeId);
+  const later = others > 0;
   const hasOptions = options !== undefined && options.length > 0;
   // Only marked, never preselected: the user still reads the choices and picks one.
   const recommended = useContext(StewardAssistContext) && recommendsFirstOption(ask) ? options?.[0] : undefined;
@@ -2079,7 +2092,7 @@ export function AwaitingHumanForm({
       aria-labelledby={labelledBy}
       onSubmit={(e) => {
         e.preventDefault();
-        if (canRespond) run(() => onRespond(answer('respond'), false));
+        if (canRespond) run(() => onRespond(answer('respond'), later));
       }}
       onKeyDown={(e) => {
         // Cmd/Ctrl+Shift+Enter keeps it as a draft, like the draft button.
@@ -2150,29 +2163,38 @@ export function AwaitingHumanForm({
           type="button"
           className="awaiting-secondary"
           disabled={busy}
-          onClick={() => run(() => onRespond(answer('decline'), false))}
+          onClick={() => run(() => onRespond(answer('decline'), later))}
         >
           {t.awaitingHuman.decline}
         </button>
         {/* Wraps as one, so in a narrow panel Answer never ends up alone on its own row. */}
         <span className="awaiting-submit-group">
-          <button
-            type="button"
-            className="awaiting-secondary"
-            title={t.awaitingHuman.saveDraftHint}
-            disabled={busy || !canRespond}
-            onClick={() => run(() => onRespond(answer('respond'), true))}
-          >
-            <FilePen className="icon-xs" aria-hidden />
-            {t.awaitingHuman.saveDraft}
-          </button>
-          <button type="submit" className="awaiting-resolve" disabled={busy || !canRespond}>
-            <Check className="icon-xs" aria-hidden />
-            {t.awaitingHuman.respond}
-          </button>
+          {later ? (
+            <button type="submit" className="awaiting-secondary is-add-draft" title={t.awaitingHuman.addToDraftHint} disabled={busy || !canRespond}>
+              <FilePlus className="icon-xs" aria-hidden />
+              {t.awaitingHuman.addToDraft}
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="awaiting-secondary"
+                title={t.awaitingHuman.saveDraftHint}
+                disabled={busy || !canRespond}
+                onClick={() => run(() => onRespond(answer('respond'), true))}
+              >
+                <FilePen className="icon-xs" aria-hidden />
+                {t.awaitingHuman.saveDraft}
+              </button>
+              <button type="submit" className="awaiting-resolve" disabled={busy || !canRespond}>
+                <Send className="icon-xs" aria-hidden />
+                {t.awaitingHuman.respond}
+              </button>
+            </>
+          )}
         </span>
       </div>
-      <p className="submit-hint awaiting-form-hint">{t.awaitingHuman.submitHint}</p>
+      <p className="submit-hint awaiting-form-hint">{later ? t.awaitingHuman.remainingHint(others) : t.awaitingHuman.submitHint}</p>
     </form>
   );
 }

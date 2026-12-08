@@ -58,6 +58,7 @@ export function CanvasAsks({
             key={node.awaitingHuman!.requestedAt}
             ask={node.awaitingHuman!.ask}
             options={node.awaitingHuman!.options}
+            nodeId={node.id}
             onRespond={(answer, draft) => onRespond(node.id, answer, draft)}
             onDismiss={() => onDismiss(node.id)}
             labelledBy={`canvas-ask-${node.id}`}

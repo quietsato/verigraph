@@ -1079,6 +1079,11 @@ export interface Messages {
     cancelEdit: string;
     /** Toast when the answer went out but this page may not tell the agent. */
     sentNotTold: string;
+    /** The main button while other questions are still unanswered: the answer waits as a draft. */
+    addToDraft: string;
+    addToDraftHint: string;
+    /** The form's keyboard hint while `n` other questions are unanswered. */
+    remainingHint: (n: number) => string;
   };
   requestHistory: {
     /** Closed requests, on a node and in the overview. */
@@ -2124,6 +2129,9 @@ const en: Messages = {
     editingDraft: 'Editing draft',
     cancelEdit: 'Cancel',
     sentNotTold: 'Answer sent. Log in on this page to notify the agent.',
+    addToDraft: 'Add to draft',
+    addToDraftHint: 'All answers are sent together when you answer the last question',
+    remainingHint: (n) => `⌘↵ Add to draft · ${n} more to send all`,
   },
   requestHistory: {
     title: 'Past requests',
@@ -3150,6 +3158,9 @@ const ja: Messages = {
     editingDraft: '下書きを編集中',
     cancelEdit: 'キャンセル',
     sentNotTold: '回答を送信しました。エージェントに通知するには、このページでログインしてください。',
+    addToDraft: '下書きに追加',
+    addToDraftHint: '最後の問いに回答すると、まとめて送信されます',
+    remainingHint: (n) => `⌘↵ 下書きに追加 · あと ${n} 件でまとめて送信`,
   },
   requestHistory: {
     title: '過去の依頼',
