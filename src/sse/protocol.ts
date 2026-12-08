@@ -603,8 +603,12 @@ export interface SinceReviewRequest {
  */
 export const UI_USE_API_PATH = '/api/kpis/ui-use';
 
-/** `node-history`: the history section in the node details. `events-split`: the events listed below the details. */
-export type UiVariant = 'node-history' | 'events-split';
+/**
+ * `node-history`: the history section in the node details.
+ * `events-split`: the events listed below the details.
+ * `new-investigation`: the overview's button that opens the new investigation form; `use` when the form creates one.
+ */
+export type UiVariant = 'node-history' | 'events-split' | 'new-investigation';
 
 export interface UiUseRequest {
   projectId: string;
@@ -615,7 +619,7 @@ export interface UiUseRequest {
 }
 
 /** The metrics the loop inspector counts: each has chances for a feature to be used and the times it was. */
-export const INSPECT_METRICS = ['since-review', 'draft-match'] as const;
+export const INSPECT_METRICS = ['since-review', 'draft-match', 'new-investigation'] as const;
 export type InspectMetric = (typeof INSPECT_METRICS)[number];
 
 /** One condition that says a feature is due for an inspection. */

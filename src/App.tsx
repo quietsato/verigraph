@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { ReactNode } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
-import { FolderTree, GitFork, LayoutList, Network, PanelLeftClose, PictureInPicture2, PanelLeftOpen, PanelRightClose, PanelRightOpen, Settings } from 'lucide-react';
+import { FolderTree, GitFork, LayoutList, Network, PanelLeftClose, PictureInPicture2, PanelLeftOpen, PanelRightClose, PanelRightOpen, Plus, Settings } from 'lucide-react';
 import { SCENARIO_INCIDENT } from './agent/scenarioRunner.ts';
 import type { GraphEvent } from './domain/events.ts';
 import type { HumanAnswer } from './domain/graphStore.ts';
@@ -51,7 +51,9 @@ import { NetworkBanner } from './components/TrustedNetworks.tsx';
 import { StreamEmptyState } from './components/StreamEmptyState.tsx';
 import { WorkspaceBreadcrumb } from './components/WorkspaceBreadcrumb.tsx';
 import { StopStateIcon } from './components/HerdrAgentBadge.tsx';
-import { WorkspaceSidebar, WORKSPACE_SIDEBAR_ID, focusCurrentInvestigation } from './components/WorkspaceSidebar.tsx';
+import { WorkspaceSidebar, WORKSPACE_SIDEBAR_ID, focusCurrentInvestigation, type NewInvestigationRequest } from './components/WorkspaceSidebar.tsx';
+import { postJson } from './sse/http.ts';
+import { UI_USE_API_PATH, type UiUseRequest } from './sse/protocol.ts';
 import { AwaitingCount } from './components/WaitPill.tsx';
 import { PokeButton, isPokeable, sendToAgents } from './components/InvestigationRow.tsx';
 import { localizeEdge, localizeGraph, localizeNode, localizedSearchText } from './i18n/demoContent.ts';
@@ -498,6 +500,22 @@ function Workbench() {
     setCompactView((view) => (view === 'projects' ? 'overview' : view));
   }, [targetProjectId, targetInvestigationId]);
 
+  const [newInvestigationRequest, setNewInvestigationRequest] = useState<NewInvestigationRequest | null>(null);
+  // The overview's button opens the form in the project list, where every new investigation starts.
+  const startInvestigationHere = useCallback(
+    (projectId: string, investigationId: string) => {
+      const record = (action: UiUseRequest['action']) => {
+        const body: UiUseRequest = { projectId, investigationId, variant: 'new-investigation', action };
+        postJson(UI_USE_API_PATH, body).catch(() => {});
+      };
+      record('open');
+      setNewInvestigationRequest({ projectId, onCreated: () => record('use') });
+      if (compact) setCompactView('projects');
+      else setLeftOpen(true);
+    },
+    [compact, setLeftOpen],
+  );
+
   const activateBreadcrumb = useCallback(() => {
     if (compact) {
       setCompactView((view) => (view === 'projects' ? lastContentViewRef.current : 'projects'));
@@ -674,6 +692,7 @@ function Workbench() {
             onCollapse={compact ? leaveProjectsTab : collapseLeft}
             pinned={leftPinned}
             {...(compact ? { onNavigate: showOverviewTab } : { onTogglePin: panels.toggleLeftPinned })}
+            newInvestigationRequest={newInvestigationRequest}
           />
           {/* An overlay sidebar floats over the canvas; a click anywhere outside it dismisses it. */}
           {panels.leftOpen && !leftPinned && !compact && (
@@ -811,6 +830,21 @@ function Workbench() {
                     // Stopped is said in words beside the project, so the title keeps its width and the header its height.
                     ...(workspaces.project
                       ? {
+                          ...(workspaces.project.archived
+                            ? {}
+                            : {
+                                projectAction: (
+                                  <button
+                                    type="button"
+                                    className="ws-icon-btn"
+                                    aria-label={t.workspace.newInvestigationIn(workspaces.project.name)}
+                                    title={t.workspace.newInvestigationIn(workspaces.project.name)}
+                                    onClick={() => startInvestigationHere(investigation.projectId, investigation.id)}
+                                  >
+                                    <Plus />
+                                  </button>
+                                ),
+                              }),
                           projectName: investigation.stopped ? (
                             <>
                               {workspaces.project.name} · <StopStateIcon terminated={investigation.stopped.terminated !== undefined} />

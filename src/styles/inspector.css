@@ -115,6 +115,14 @@
   color: var(--text-3);
 }
 
+/* The new investigation button follows the project name, which gives way to it when long. */
+.overview-project-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
 /* The notify button sits at the title's first line, the title wrapping beside it. */
 .overview-title-row {
   display: flex;

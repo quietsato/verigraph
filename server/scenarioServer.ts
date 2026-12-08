@@ -1037,7 +1037,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   const UiUseSchema = z.object({
     projectId: z.string(),
     investigationId: z.string(),
-    variant: z.enum(['node-history', 'events-split']),
+    variant: z.enum(['node-history', 'events-split', 'new-investigation']),
     action: z.enum(['open', 'use']),
   });
 

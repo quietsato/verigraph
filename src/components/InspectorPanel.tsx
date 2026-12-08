@@ -239,6 +239,8 @@ interface InspectorPanelProps {
   investigationTitle?: string;
   /** Eyebrow above `investigationTitle`. */
   projectName?: ReactNode;
+  /** Beside `projectName`, e.g. the button that starts an investigation in the project. */
+  projectAction?: ReactNode;
   /** Beside `investigationTitle`, e.g. the button that notifies the agent. */
   overviewAction?: ReactNode;
   /** Requests rebuilt from the event log, oldest first; null hides past requests. */
@@ -302,6 +304,7 @@ export function InspectorPanel({
   onDetailsTabChange,
   investigationTitle,
   projectName,
+  projectAction,
   overviewAction,
   requests = null,
   crossMentions = null,
@@ -621,7 +624,7 @@ export function InspectorPanel({
           {/* In wide panels with overview-split enabled, the overview stays visible beside the selected node details. */}
           {showOverview && (
             <div className="inspector-overview-pane">
-              {investigationTitle && <OverviewHeader title={investigationTitle} projectName={projectName} action={overviewAction} />}
+              {investigationTitle && <OverviewHeader title={investigationTitle} projectName={projectName} projectAction={projectAction} action={overviewAction} />}
               <Objectives
                 nodes={listObjectives(graph)}
                 visibleIds={visibleIds}
@@ -1039,10 +1042,25 @@ function TakeawayRow({
 }
 
 /** Project eyebrow and investigation title atop the overview. */
-function OverviewHeader({ title, projectName, action }: { title: string; projectName: ReactNode | undefined; action: ReactNode }) {
+function OverviewHeader({
+  title,
+  projectName,
+  projectAction,
+  action,
+}: {
+  title: string;
+  projectName: ReactNode | undefined;
+  projectAction: ReactNode;
+  action: ReactNode;
+}) {
   return (
     <header className="overview-header">
-      {projectName && <span className="overview-project">{projectName}</span>}
+      {projectName && (
+        <div className="overview-project-row">
+          <span className="overview-project">{projectName}</span>
+          {projectAction}
+        </div>
+      )}
       <div className="overview-title-row">
         <h2 className="overview-title" title={title}>
           {title}

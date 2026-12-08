@@ -2,8 +2,9 @@ import { expect, it } from 'vitest';
 import type { GraphNode } from '../../src/domain/types.ts';
 import type { DraftStore, Line } from '../answerDrafter.ts';
 import { MemoryEventLog } from '../eventLog.ts';
-import { createLoopInspector, evaluate, parseDeclaration, type Declaration } from '../loopInspector.ts';
+import { countMetric, createLoopInspector, evaluate, parseDeclaration, type Declaration } from '../loopInspector.ts';
 import type { RunClaude } from '../presetExtractor.ts';
+import { collectScenes } from '../loopInspection.ts';
 import { WorkspaceRegistry } from '../workspaceRegistry.ts';
 
 const NOW = '2026-03-20T12:00:00.000Z';
@@ -19,6 +20,12 @@ it('fires a metric nobody declared when it had enough chances and was never used
   expect(reasons([...days(5, 1, 12), ...days(3, 1), ...days(2, 0, 16)])).toEqual(['declined']);
   // Another project's records do not count.
   expect(reasons(days(5, 0).map((l) => ({ ...l, projectId: 'q' })))).toEqual([]);
+});
+
+it('counts each form opened from the overview as a chance and each investigation it creates as a use', () => {
+  const ui = (variant: 'new-investigation' | 'node-history', action: 'open' | 'use'): Line => ({ type: 'ui', projectId: 'p', investigationId: 'i', at: '2026-03-19T09:00:00.000Z', variant, action });
+  const lines = [ui('new-investigation', 'open'), ui('new-investigation', 'use'), ui('new-investigation', 'open'), ui('node-history', 'open')];
+  expect(countMetric('new-investigation', lines, 'p', '2026-03-01', NOW)).toEqual({ opportunities: 2, uses: 1 });
 });
 
 it('fires a declared change on its count or its date, and leaves its metric alone otherwise', () => {
@@ -145,4 +152,13 @@ it('opens nothing when claude says to keep the feature, and tries a failed inspe
   expect(registry.listInvestigations(projectId)).toHaveLength(before);
   await again('2026-03-22T14:00:00.000Z');
   expect(calls).toBe(2);
+});
+
+it('shows each overview form as a scene, used when an investigation was created before the next form opened', () => {
+  const registry = new WorkspaceRegistry({ eventLog: new MemoryEventLog() });
+  const { id: projectId } = registry.createProject({ name: 'P' });
+  const ui = (at: string, action: 'open' | 'use'): Line => ({ type: 'ui', projectId, investigationId: 'i', at, variant: 'new-investigation', action });
+  const lines = [ui('2026-03-19T09:00:00.000Z', 'open'), ui('2026-03-19T09:01:00.000Z', 'open'), ui('2026-03-19T09:02:00.000Z', 'use'), ui('2026-03-19T09:03:00.000Z', 'open')];
+  const scenes = collectScenes('new-investigation', { registry, lines, projectId, from: '2026-03-01', to: NOW });
+  expect(scenes.map((s) => s.used)).toEqual([false, true, false]);
 });

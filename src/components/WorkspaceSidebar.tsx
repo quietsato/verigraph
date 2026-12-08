@@ -184,6 +184,14 @@ interface WorkspaceSidebarProps {
   onTogglePin?: () => void;
   /** Runs after an investigation is opened from the list, in place of collapsing it. */
   onNavigate?: () => void;
+  /** Opens the new investigation form of a project from outside the list; a new object opens it again. */
+  newInvestigationRequest?: NewInvestigationRequest | null;
+}
+
+export interface NewInvestigationRequest {
+  projectId: string;
+  /** Runs when this form creates the investigation. */
+  onCreated: () => void;
 }
 
 /** Left sidebar: every project with its investigations, sort order, status bar, and resize handle. */
@@ -197,6 +205,7 @@ export function WorkspaceSidebar({
   pinned = false,
   onTogglePin,
   onNavigate,
+  newInvestigationRequest,
 }: WorkspaceSidebarProps) {
   const { t, content, locale } = useI18n();
   const { snapshot, state, project, investigation, actions, error } = workspaces;
@@ -224,7 +233,14 @@ export function WorkspaceSidebar({
       handlersFor={handlersFor}
       onToggle={() => toggleProject(p.id)}
       onStartAdding={() => startInvestigation(p.id)}
-      onStopAdding={() => setAddingTo(null)}
+      onStopAdding={() => {
+        requestRef.current = null;
+        setAddingTo(null);
+      }}
+      onCreated={() => {
+        if (requestRef.current?.projectId === p.id) requestRef.current.onCreated();
+      }}
+      formKey={requestCount}
       onNavigate={afterNavigate}
     />
   );
@@ -243,6 +259,10 @@ export function WorkspaceSidebar({
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
   const [creatingProject, setCreatingProject] = useState(false);
   const [addingTo, setAddingTo] = useState<string | null>(null);
+  // The request that opened the form on screen, if one did.
+  const requestRef = useRef<NewInvestigationRequest | null>(null);
+  // Remounts the form for each request, so one already open takes the focus again.
+  const [requestCount, setRequestCount] = useState(0);
 
   const handleSortChange = (next: WorkspaceSortOrder) => {
     setSortOrder(next);
@@ -265,15 +285,33 @@ export function WorkspaceSidebar({
       return next;
     });
 
-  const startInvestigation = (projectId: string) => {
+  const expandProject = (projectId: string) =>
     setCollapsed((prev) => {
       if (!prev.has(projectId)) return prev;
       const next = new Set(prev);
       next.delete(projectId);
       return next;
     });
+
+  const startInvestigation = (projectId: string) => {
+    requestRef.current = null;
+    expandProject(projectId);
     setAddingTo((prev) => (prev === projectId ? null : projectId));
   };
+
+  // The form lives in the project's row, so a flat list switches to projects to show it.
+  useEffect(() => {
+    if (!newInvestigationRequest) return;
+    requestRef.current = newInvestigationRequest;
+    if (!groupByProject) {
+      setGroupByProject(true);
+      saveWorkspaceGroupByProject(true);
+    }
+    expandProject(newInvestigationRequest.projectId);
+    setAddingTo(newInvestigationRequest.projectId);
+    setRequestCount((n) => n + 1);
+    // Only a new request opens the form; switching the grouping later must not reopen it.
+  }, [newInvestigationRequest]);
 
   const afterNavigate = () => {
     if (onNavigate) onNavigate();
@@ -424,6 +462,8 @@ interface ProjectNodeProps {
   onToggle: () => void;
   onStartAdding: () => void;
   onStopAdding: () => void;
+  onCreated: () => void;
+  formKey: number;
   onNavigate: () => void;
 }
 
@@ -504,6 +544,8 @@ function ProjectNode({
   onToggle,
   onStartAdding,
   onStopAdding,
+  onCreated,
+  formKey,
   onNavigate,
 }: ProjectNodeProps) {
   const { t, content, locale } = useI18n();
@@ -521,6 +563,7 @@ function ProjectNode({
   const create = async (text: string, launch: boolean) => {
     const created = await actions.createInvestigation(project.id, text, t.agentRequest.objectiveFromTextAsk);
     if (!created) return false;
+    onCreated();
     onStopAdding();
     onNavigate();
     setSettings(null);
@@ -643,6 +686,7 @@ function ProjectNode({
           {adding && (
             <div className="ws-tree-create">
               <InlineForm
+                key={formKey}
                 label={t.workspace.newInvestigation}
                 placeholder={t.workspace.investigationTitlePlaceholder}
                 multiline
