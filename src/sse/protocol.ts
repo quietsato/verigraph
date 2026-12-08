@@ -643,6 +643,8 @@ export interface KpiDay {
   tokens: number;
   /** Share of the changed nodes the reader opened before marking them as seen that day, 0 to 1, or null on a day without any. */
   sinceViewedRate: number | null;
+  /** Clicks inside each way to read a node beside its history that day. */
+  uiUse: Record<UiVariant, number>;
 }
 
 export interface KpiReport {
@@ -656,6 +658,8 @@ export interface KpiReport {
   draftTokens: number;
   /** Changed nodes the reader marked as seen, and how many of them they had opened first. */
   sinceReview: { updated: number; viewed: number };
+  /** How often each way to read a node beside its history came into view and was clicked inside. */
+  uiUse: Record<UiVariant, { open: number; use: number }>;
   /** The inspector's runs in the period, and what became due for an inspection, newest first. */
   inspections: { runs: number; triggers: (InspectTrigger & { at: string })[] };
   daily: KpiDay[];

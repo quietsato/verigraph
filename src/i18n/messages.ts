@@ -6,7 +6,7 @@ import type { PresetReviewKind } from '../domain/presets.ts';
 import type { AgentDecisionKind, AuditFindingKind } from '../domain/audit.ts';
 import type { CleanUpOutcome, HerdrAgentStatus, InvestigationDisplayStatus } from '../domain/workspace.ts';
 import type { StreamConnection } from '../sse/useGraphStream.ts';
-import type { InspectMetric, InspectTrigger, ServerUpdateResult } from '../sse/protocol.ts';
+import type { InspectMetric, InspectTrigger, ServerUpdateResult, UiVariant } from '../sse/protocol.ts';
 import type { LayoutDirection } from '../graph/direction.ts';
 import type { FontScalePresetId, InputModePref, SlowModeStepMs } from '../layout/panelPrefs.ts';
 import type { Theme } from '../theme/theme.ts';
@@ -49,6 +49,10 @@ export interface Messages {
     sinceChecked: string;
     sinceCheckedNote: (viewed: number, updated: number) => string;
     noSinceReviews: string;
+    uiCompare: string;
+    uiVariants: Record<UiVariant, string>;
+    uiUseNote: (uses: number, opens: number) => string;
+    uiNotShown: string;
     inspections: string;
     inspectionsNote: (runs: number) => string;
     noInspections: string;
@@ -1159,6 +1163,10 @@ const en: Messages = {
     sinceChecked: 'Changes reviewed',
     sinceCheckedNote: (viewed, updated) => `Opened ${viewed} of ${updated} changed ${updated === 1 ? 'node' : 'nodes'} before marking as seen`,
     noSinceReviews: 'No changes marked as seen yet',
+    uiCompare: 'Node history layout comparison',
+    uiVariants: { 'node-history': 'History inside node details', 'events-split': 'Event list below node details' },
+    uiUseNote: (uses, opens) => `${uses === 1 ? 'Row click' : 'Row clicks'} · shown ${opens.toLocaleString()} ${opens === 1 ? 'time' : 'times'}`,
+    uiNotShown: 'Not shown yet',
     inspections: 'Due for inspection',
     inspectionsNote: (runs) => `Checked ${runs} ${runs === 1 ? 'time' : 'times'} in this period, only while you were active. Nothing is inspected automatically yet.`,
     noInspections: 'Nothing due for inspection in this period.',
@@ -2230,6 +2238,10 @@ const ja: Messages = {
     sinceChecked: '変更の確認率',
     sinceCheckedNote: (viewed, updated) => `確認済みにする前に、変更された ${updated} 件のうち ${viewed} 件を開きました`,
     noSinceReviews: '確認済みにした変更はまだありません',
+    uiCompare: 'ノード履歴レイアウトの比較',
+    uiVariants: { 'node-history': 'ノード詳細内の履歴', 'events-split': 'ノード詳細下のイベント一覧' },
+    uiUseNote: (_uses, opens) => `行クリック · 表示 ${opens.toLocaleString()} 回`,
+    uiNotShown: 'まだ表示されていません',
     inspections: '検査時期に達した項目',
     inspectionsNote: (runs) => `この期間に ${runs} 回集計しました。集計するのは操作があった時間だけです。自動検査はまだ行いません。`,
     noInspections: 'この期間に検査時期に達した項目はありません。',
