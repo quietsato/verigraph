@@ -104,7 +104,7 @@ import {
   nodeSource,
 } from './presentation.ts';
 import { MarkdownSummary } from './MarkdownSummary.tsx';
-import type { SinceChange } from '../graph/changesSince.ts';
+import type { ChangedField, SinceChange } from '../graph/changesSince.ts';
 import { FieldDiff } from './FieldDiff.tsx';
 import { ObjectiveDetails, Objectives } from './ObjectiveEditor.tsx';
 import { isDraftChord, isSubmitChord } from './keys.ts';
@@ -377,6 +377,29 @@ export function InspectorPanel({
   useEffect(() => {
     if (detailsScrollRef.current) detailsScrollRef.current.scrollTop = 0;
   }, [node?.id]);
+  // A changed field picked in the event log: show the details, then scroll to the field and flash it.
+  // Declared after the reset above, so the scroll lands after it.
+  const [fieldFocus, setFieldFocus] = useState<{ nodeId: string; field: ChangedField } | null>(null);
+  const selectField = (nodeId: string, field: ChangedField) => {
+    jumpTo(nodeId);
+    if (activeTab !== 'details') onTabChange('details');
+    setFieldFocus({ nodeId, field });
+  };
+  useEffect(() => {
+    if (!fieldFocus || fieldFocus.nodeId !== node?.id || activeTab !== 'details') return;
+    const half = fieldFocus.field === 'detail' ? 'verification' : 'overview';
+    if (detailsLayout === 'tabs' && detailsTab !== half) return onDetailsTabChange(half);
+    setFieldFocus(null);
+    const pane = detailsScrollRef.current;
+    // A field left empty has nothing to show, so the title stands in for it.
+    const el = pane?.querySelector(FIELD_SELECTOR[fieldFocus.field]) ?? pane?.querySelector(FIELD_SELECTOR.title);
+    if (!el) return;
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    el.scrollIntoView({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' });
+    el.classList.remove('is-field-flash');
+    void (el as HTMLElement).offsetWidth; // restart the animation on a repeated pick
+    el.classList.add('is-field-flash');
+  }, [fieldFocus, node?.id, activeTab, detailsLayout, detailsTab, onDetailsTabChange]);
   const CollapseIcon = DOCK_CLOSE_ICON[dock];
   const panelWidthEstimate = dock === 'top' || dock === 'bottom' ? Number.POSITIVE_INFINITY : dock === 'right' ? width : floatRect.width;
   const overviewWideFallback = !compact && panelWidthEstimate >= OVERVIEW_SPLIT_MIN_WIDTH;
@@ -575,6 +598,7 @@ export function InspectorPanel({
             before={stream.before}
             selectedId={selectedId}
             onSelectNode={jumpTo}
+            onSelectField={selectField}
           />
         </div>
       ) : (
@@ -641,6 +665,7 @@ export function InspectorPanel({
                   {...(onResolveAgent ? { onResolveAgent } : {})}
                   pastRequests={pastRequests(requests, node.id)}
                   stream={stream}
+                  onSelectField={selectField}
                   linkSeen={linkSeen}
                   mentionedBy={crossMentions?.mentionedBy.filter((m) => m.toNodeId === node.id).map((m) => m.from) ?? []}
                 />
@@ -663,12 +688,23 @@ export function InspectorPanel({
             before={stream.before}
             selectedId={selectedId}
             onSelectNode={jumpTo}
+            onSelectField={selectField}
           />
         </div>
       )}
     </aside>
   );
 }
+
+/** Where each field the event log diffs sits in the node details. Polarity shows only in the title's colour. */
+const FIELD_SELECTOR: Record<ChangedField, string> = {
+  title: '.inspector-title-row',
+  polarity: '.inspector-title-row',
+  status: '.conclusion-card',
+  summary: '.summary-block',
+  detail: '.detail-section',
+  doneWhen: '[data-field="doneWhen"]',
+};
 
 const DETAILS_LAYOUT_ICON = { single: RectangleVertical, split: Columns2, tabs: PanelsTopLeft } as const;
 
@@ -1432,6 +1468,7 @@ interface NodeDetailsProps {
   pastRequests: readonly RequestRecord[];
   /** The event log, for the node's change history; absent hides that section. */
   stream: EventStreamInfo | null;
+  onSelectField: (nodeId: string, field: ChangedField) => void;
   /** When each node first cited each link, for ordering the references by when they were added. */
   linkSeen: ReadonlyMap<string, number>;
 }
@@ -1459,6 +1496,7 @@ function NodeDetails({
   stream,
   linkSeen,
   mentionedBy,
+  onSelectField,
 }: NodeDetailsProps) {
   const { t } = useI18n();
   const Icon = nodeIcon(node);
@@ -1666,7 +1704,7 @@ function NodeDetails({
           }}
         />
         <MentionedFrom from={mentionedBy} />
-        {stream && <NodeHistory stream={stream} nodeId={node.id} scope={copyScope} />}
+        {stream && <NodeHistory stream={stream} nodeId={node.id} scope={copyScope} onSelectField={onSelectField} />}
         {/* 5. Requests already closed: the banners above only show the open one */}
         {past.length > 0 && (
           <Section icon={<History className="icon-xs" />} title={`${t.requestHistory.title} (${past.length})`} className="inspector-past-requests">
@@ -1705,10 +1743,12 @@ function NodeHistory({
   stream,
   nodeId,
   scope,
+  onSelectField,
 }: {
   stream: EventStreamInfo;
   nodeId: string;
   scope: { projectId: string; investigationId: string } | null;
+  onSelectField: (nodeId: string, field: ChangedField) => void;
 }) {
   const { t } = useI18n();
   const { jumpTo } = useNodeRefs();
@@ -1749,6 +1789,7 @@ function NodeHistory({
             selectedId={nodeId}
             nodeId={nodeId}
             onSelectNode={jumpTo}
+            onSelectField={onSelectField}
           />
         </div>
       )}

@@ -797,6 +797,7 @@ export interface Messages {
     filtered: (shown: number, total: number) => string;
     /** Toggle that keeps only the selected node's events; `null` when nothing is selected. */
     selectedOnly: (id: string | null) => string;
+    showField: (field: string) => string;
     noMatch: string;
     /** The section in a node's details that lists that node's events. */
     nodeHistory: string;
@@ -1900,6 +1901,7 @@ const en: Messages = {
     allTypes: 'All types',
     filtered: (shown, total) => `${shown} of ${total} shown`,
     selectedOnly: (id) => (id ? `Show only ${id} events` : 'Select a node to filter to its events'),
+    showField: (field) => `Show ${field} in the node details`,
     noMatch: 'No matching events',
     nodeHistory: 'Event history',
   },
@@ -2964,6 +2966,7 @@ const ja: Messages = {
     allTypes: 'すべての種別',
     filtered: (shown, total) => `${total} 件中 ${shown} 件を表示`,
     selectedOnly: (id) => (id ? `${id} に関わるイベントだけを表示` : 'ノードを選ぶとそのイベントだけに絞り込めます'),
+    showField: (field) => `ノード詳細で${field}を表示`,
     noMatch: '条件に合うイベントはありません。',
     nodeHistory: 'イベント履歴',
   },

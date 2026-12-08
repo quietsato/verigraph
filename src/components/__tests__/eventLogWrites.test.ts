@@ -23,7 +23,7 @@ const status = (seq: number, minute: number) =>
 /** Newest first, as the log is shown. */
 const newestFirst = (...events: GraphEvent[]) => [...events].reverse();
 
-const render = (events: GraphEvent[], selectedId: string | null = null, nodeId?: string) =>
+const render = (events: GraphEvent[], selectedId: string | null = null, nodeId?: string, extra: object = {}) =>
   renderToStaticMarkup(
     createElement(I18nProvider, {
       initialLocale: 'en',
@@ -31,7 +31,7 @@ const render = (events: GraphEvent[], selectedId: string | null = null, nodeId?:
         graph: { nodes: {}, edges: {}, version: 1 },
         visibleIds: new Set<string>(),
         jumpTo: () => {},
-        children: createElement(EventLog, { events, received: 0, ignored: 0, version: 9, lastSeq: 9, before: new Map(), selectedId, onSelectNode: () => {}, ...(nodeId ? { nodeId } : {}) }),
+        children: createElement(EventLog, { events, received: 0, ignored: 0, version: 9, lastSeq: 9, before: new Map(), selectedId, onSelectNode: () => {}, ...(nodeId ? { nodeId } : {}), ...extra }),
       }),
     }),
   );
@@ -149,5 +149,18 @@ describe('node history', () => {
     const full = render(log, 'H1');
     expect(full).toContain('event-log-header');
     expect(full).toContain('#3');
+  });
+});
+
+describe('changed fields', () => {
+  const update = ev(2, 1, 'node_updated', { nodeId: 'H1', patch: { summary: 'after' }, node: { ...node('H1'), summary: 'after' } });
+  const before = new Map([['e2', { ...node('H1'), summary: 'before' }]]);
+
+  it('name the field as a button that opens it in the details only when a handler is given', () => {
+    const linked = render([update], null, undefined, { before, onSelectField: () => {} });
+    expect(linked).toMatch(/<button[^>]*class="event-diff-label is-link"[^>]*title="Show Summary in the node details"[^>]*>Summary</);
+    const plain = render([update], null, undefined, { before });
+    expect(plain).toContain('<span class="event-diff-label">Summary</span>');
+    expect(plain).not.toContain('is-link');
   });
 });

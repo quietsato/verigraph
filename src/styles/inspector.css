@@ -985,3 +985,17 @@
   border-radius: var(--radius-sm);
   overflow-wrap: anywhere;
 }
+
+/* A field picked from a diff in the event log. */
+.is-field-flash {
+  border-radius: 6px;
+  animation: field-flash 1.8s ease-out;
+}
+
+@keyframes field-flash {
+  0%,
+  40% {
+    background: color-mix(in srgb, var(--link) 16%, transparent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--link) 70%, transparent);
+  }
+}

@@ -144,7 +144,7 @@ export function ObjectiveTerms({ node }: { node: ObjectiveNode }) {
   return (
     <>
       {node.doneWhen && (
-        <div className="objective-term">
+        <div className="objective-term" data-field="doneWhen">
           <span className="objective-field">{t.objective.doneWhen}</span>
           <MarkdownSummary text={node.doneWhen} variant="compact" placement="left" />
         </div>
