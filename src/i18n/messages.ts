@@ -2,6 +2,7 @@ import type { InvestigationPhase } from '../agent/scenarioRunner.ts';
 import type { EdgeRelation, HumanResponseOutcome, HypothesisStatus, NextActionStatus, NodeKind, Severity, StaleReason } from '../domain/types.ts';
 import type { RequestTurn } from '../domain/requestHistory.ts';
 import type { GraphEventType } from '../domain/events.ts';
+import type { UpdateKind } from '../components/eventSummary.ts';
 import type { PresetReviewKind } from '../domain/presets.ts';
 import type { AgentDecisionKind, AuditFindingKind } from '../domain/audit.ts';
 import type { CleanUpOutcome, HerdrAgentStatus, InvestigationDisplayStatus } from '../domain/workspace.ts';
@@ -810,6 +811,8 @@ export interface Messages {
     /** Updates that only set or cleared the outdated mark, folded into one line per write. */
     markedOutdated: (nodeIds: readonly string[]) => string;
     clearedOutdated: (nodeIds: readonly string[]) => string;
+    /** What an update that set or cleared a request did. */
+    update: Record<Exclude<UpdateKind, 'outdated_set' | 'outdated_cleared' | 'fields'>, string>;
     memoAdded: (memoId: string, firstLine: string) => string;
     memoDrafted: (memoId: string, firstLine: string) => string;
     draftsSent: (n: number) => string;
@@ -1921,6 +1924,21 @@ const en: Messages = {
     updated: 'updated',
     markedOutdated: (ids) => `Marked outdated: ${ids.join(' ')}`,
     clearedOutdated: (ids) => `Outdated cleared: ${ids.join(' ')}`,
+    update: {
+      human_asked: 'Asked a human',
+      human_answered: 'Answered',
+      human_declined: 'Declined',
+      answer_drafted: 'Draft answer saved',
+      answer_discarded: 'Draft answer discarded',
+      human_closed: 'Human request closed',
+      agent_asked: 'Asked an agent',
+      agent_drafted: 'Draft request saved',
+      agent_draft_discarded: 'Draft request discarded',
+      agent_closed: 'Agent request closed',
+      wait_started: 'Wait started',
+      wait_released: 'Wait ended — asked an agent',
+      wait_cancelled: 'Wait cancelled',
+    },
     memoAdded: (memoId, firstLine) => `${memoId} sent · ${firstLine}`,
     memoDrafted: (memoId, firstLine) => `${memoId} drafted · ${firstLine}`,
     draftsSent: (n) => `Sent ${n} drafts`,
@@ -2986,6 +3004,21 @@ const ja: Messages = {
     updated: '更新',
     markedOutdated: (ids) => `Outdated に設定: ${ids.join(' ')}`,
     clearedOutdated: (ids) => `Outdated を解除: ${ids.join(' ')}`,
+    update: {
+      human_asked: '人に依頼',
+      human_answered: '回答を送信',
+      human_declined: '見送り',
+      answer_drafted: '回答を下書き保存',
+      answer_discarded: '回答の下書きを破棄',
+      human_closed: '人への依頼を解除',
+      agent_asked: 'エージェントに依頼',
+      agent_drafted: 'エージェントへの依頼を下書き保存',
+      agent_draft_discarded: '依頼の下書きを破棄',
+      agent_closed: 'エージェントへの依頼を解除',
+      wait_started: '待機を開始',
+      wait_released: '待機終了・エージェントに依頼',
+      wait_cancelled: '待機を取り消し',
+    },
     memoAdded: (memoId, firstLine) => `${memoId} を送信 · ${firstLine}`,
     memoDrafted: (memoId, firstLine) => `${memoId} を下書きに追加 · ${firstLine}`,
     draftsSent: (n) => `下書き ${n} 件を送信`,

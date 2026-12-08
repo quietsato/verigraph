@@ -65,13 +65,13 @@ export function EventLog({
   const row = (event: GraphEvent, sub: boolean, fold?: { text: string; set: boolean }) => {
     const override = fold?.text;
     const Icon = fold ? (fold.set ? RefreshCw : Check) : EVENT_TYPE_META[event.type].icon;
-    const summary = summarizeEvent(event, t, localize, edges);
+    const prev = event.type === 'node_updated' ? before.get(event.id) : undefined;
+    const summary = summarizeEvent(event, t, localize, edges, prev);
     const text = override ?? summary.text;
     // In a node's history, rows about that node lead nowhere new: a link row leads to its other end instead.
     const nodeId = !fixedId || summary.nodeId !== fixedId ? summary.nodeId : otherEnd(event, fixedId, edges);
     const tone = fold ? (fold.set ? 'amber' : 'muted') : EVENT_TYPE_META[event.type].tone;
     const actor = event.actor ? actorLabel(event.actor) : null;
-    const prev = event.type === 'node_updated' ? before.get(event.id) : undefined;
     const changed =
       prev && event.type === 'node_updated'
         ? CHANGED_FIELDS.filter((f) => f in event.payload.patch && read(prev, f) !== read(event.payload.node, f))
@@ -207,11 +207,11 @@ export function EventLog({
             const previousDay = index > 0 ? eventDay(writes[index - 1]![0]!.timestamp, locale) : null;
             const showDay = day !== null && day.key !== previousDay?.key;
             // Updates that only move the outdated mark fold into one line per direction.
-            const marks = write.length > 1 ? write.filter(onlyOutdatedMark) : [];
+            const marks = write.length > 1 ? write.filter((e) => onlyOutdatedMark(e, before.get(e.id))) : [];
             const rows = write.filter((e) => !(marks as readonly GraphEvent[]).includes(e));
-            const marked = marks.filter((e) => e.payload.patch.stale).map((e) => e.payload.nodeId);
-            const cleared = marks.filter((e) => !e.payload.patch.stale).map((e) => e.payload.nodeId);
-            const seqs = (set: boolean) => marks.filter((e) => Boolean(e.payload.patch.stale) === set).map((e) => e.seq);
+            const marked = marks.filter((e) => e.payload.node.stale).map((e) => e.payload.nodeId);
+            const cleared = marks.filter((e) => !e.payload.node.stale).map((e) => e.payload.nodeId);
+            const seqs = (set: boolean) => marks.filter((e) => Boolean(e.payload.node.stale) === set).map((e) => e.seq);
             const range = (s: number[]) => `#${s[0]}${s.length > 1 ? `–${s.at(-1)}` : ''}`;
             const folded = [
               ...(marked.length > 0 ? [{ seq: range(seqs(true)), text: t.events.markedOutdated(marked), set: true }] : []),

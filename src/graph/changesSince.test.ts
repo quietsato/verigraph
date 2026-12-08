@@ -37,4 +37,16 @@ describe('nodesBeforeUpdates', () => {
     expect(before.get('e3')?.title).toBe('old');
     expect(before.has('e5')).toBe(false);
   });
+
+  it('drops the outdated mark when a status change clears it, so a later empty update is not read as clearing it', () => {
+    const stale = { fromNodeIds: ['H2'], reason: 'status_changed', markedAt: at(1) };
+    const h = { id: 'H1', kind: 'hypothesis', title: 'h', status: 'pending', createdAt: at(0), updatedAt: at(0) } as GraphNode;
+    const before = nodesBeforeUpdates([
+      event(1, 0, 'node_added', { node: h }),
+      event(2, 1, 'node_updated', { nodeId: 'H1', patch: { stale }, node: { ...h, stale } }),
+      event(3, 2, 'status_changed', { hypothesisId: 'H1', previousStatus: 'pending', status: 'investigating', updatedAt: at(2) }),
+      event(4, 3, 'node_updated', { nodeId: 'H1', patch: {}, node: { ...h, status: 'investigating' } }),
+    ]);
+    expect(before.get('e4')?.stale).toBeUndefined();
+  });
 });

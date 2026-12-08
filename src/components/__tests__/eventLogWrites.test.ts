@@ -6,7 +6,7 @@ import type { GraphNode } from '../../domain/types.ts';
 import { I18nProvider } from '../../i18n/I18nContext.tsx';
 import { NodeRefProvider } from '../NodeRefContext.tsx';
 import { EventLog } from '../EventLog.tsx';
-import { filterEvents, groupWrites } from '../eventSummary.ts';
+import { filterEvents, groupWrites, updateKind } from '../eventSummary.ts';
 
 const at = (minute: number) => new Date(Date.UTC(2026, 11, 1, 0, minute)).toISOString();
 const node = (id: string) => ({ id, kind: 'hypothesis', title: id, status: 'pending', createdAt: at(0), updatedAt: at(0) }) as GraphNode;
@@ -15,8 +15,14 @@ const ev = (seq: number, minute: number, type: string, payload: unknown, session
 const added = (seq: number, minute: number, id: string, session?: string) => ev(seq, minute, 'node_added', { node: node(id) }, session);
 const edge = (seq: number, minute: number) =>
   ev(seq, minute, 'edge_added', { edge: { id: `x${seq}`, source: 'H1', target: 'H2', relation: 'derives', createdAt: at(minute) } });
-const mark = (seq: number, minute: number, id: string, set: boolean) =>
-  ev(seq, minute, 'node_updated', { nodeId: id, patch: set ? { stale: { fromNodeIds: ['H1'], reason: 'status_changed', markedAt: at(minute) } } : {}, node: node(id) });
+// Clearing a mark writes an empty patch, so the fold reads it from the node before, passed as `before`.
+const mark = (seq: number, minute: number, id: string, set: boolean) => {
+  const stale = { fromNodeIds: ['H1'], reason: 'status_changed', markedAt: at(minute) };
+  return ev(seq, minute, 'node_updated', { nodeId: id, patch: set ? { stale } : {}, node: { ...node(id), ...(set ? { stale } : {}) } });
+};
+/** `before` for the events at `seqs`, each a node that carried the mark the event clears. */
+const markedBefore = (...seqs: number[]) =>
+  ({ before: new Map(seqs.map((seq) => [`e${seq}`, { ...node('H9'), stale: { fromNodeIds: ['H1'], reason: 'status_changed', markedAt: at(0) } } as GraphNode])) });
 const status = (seq: number, minute: number) =>
   ev(seq, minute, 'status_changed', { hypothesisId: 'H1', previousStatus: 'investigating', status: 'validated' });
 
@@ -61,10 +67,10 @@ describe('event log writes', () => {
   });
 
   it('folds a write of marks alone, and names a lone cleared mark', () => {
-    const marks = render(newestFirst(mark(1, 1, 'H4', false), mark(2, 1, 'H5', false)));
+    const marks = render(newestFirst(mark(1, 1, 'H4', false), mark(2, 1, 'H5', false)), null, undefined, markedBefore(1, 2));
     expect(marks.match(/class="event-row/g)).toHaveLength(1);
     expect(marks).toContain('Outdated cleared');
-    const lone = render([mark(1, 1, 'H5', false)]);
+    const lone = render([mark(1, 1, 'H5', false)], null, undefined, markedBefore(1));
     expect(lone).toContain('Outdated cleared');
     expect(lone).not.toContain('· updated');
   });
@@ -95,7 +101,7 @@ describe('type icons', () => {
     expect(html).toContain('title="Status changed · status_changed"');
     expect(html).toContain('event-pill tone-amber');
     expect(html).not.toContain('>status_changed<');
-    const cleared = render(newestFirst(status(1, 1), mark(2, 1, 'H2', false)));
+    const cleared = render(newestFirst(status(1, 1), mark(2, 1, 'H2', false)), null, undefined, markedBefore(2));
     expect(cleared).toContain('event-pill tone-muted');
     expect(cleared).not.toContain('tone-amber');
   });
@@ -162,5 +168,50 @@ describe('changed fields', () => {
     const plain = render([update], null, undefined, { before });
     expect(plain).toContain('<span class="event-diff-label">Summary</span>');
     expect(plain).not.toContain('<button type="button" class="event-diff-label"');
+  });
+});
+
+describe('update kinds', () => {
+  const ask = { ask: 'Check the device', requestedAt: at(1) };
+  const drafted = { ...ask, response: { outcome: 'respond', option: 'OK', respondedAt: at(2), draft: true } };
+  const answered = { ...ask, response: { outcome: 'respond', option: 'OK', respondedAt: at(2) } };
+  const declined = { ...ask, response: { outcome: 'decline', respondedAt: at(2) } };
+  const wait = { target: { investigationId: 'x' }, reason: 'later', requestedAt: at(1) };
+  const update = (patch: object, after: object) =>
+    ev(9, 3, 'node_updated', { nodeId: 'H1', patch, node: { ...node('H1'), ...after } }) as GraphEvent & { type: 'node_updated' };
+  const before = (fields: object) => ({ ...node('H1'), ...fields }) as GraphNode;
+
+  it('tell what an empty patch cleared from the node before it, and nothing without it', () => {
+    expect(updateKind(update({}, {}), before({ stale: { fromNodeIds: [], reason: 'node_updated', markedAt: at(0) } }))).toBe('outdated_cleared');
+    expect(updateKind(update({}, {}), before({ awaitingHuman: answered }))).toBe('human_closed');
+    expect(updateKind(update({}, {}), before({ awaitingAgent: ask }))).toBe('agent_closed');
+    expect(updateKind(update({}, {}), before({ awaitingNode: wait }))).toBe('wait_cancelled');
+    expect(updateKind(update({}, {}), before({ awaitingAgent: { ...ask, draft: true } }))).toBe('agent_draft_discarded');
+    expect(updateKind(update({}, {}))).toBe('fields');
+  });
+
+  it('read requests, answers and waits from the patch and the nodes around it', () => {
+    expect(updateKind(update({ awaitingHuman: ask }, { awaitingHuman: ask }), before({}))).toBe('human_asked');
+    expect(updateKind(update({ awaitingHuman: answered }, { awaitingHuman: answered }))).toBe('human_answered');
+    expect(updateKind(update({ awaitingHuman: declined }, { awaitingHuman: declined }))).toBe('human_declined');
+    expect(updateKind(update({ awaitingHuman: drafted }, { awaitingHuman: drafted }))).toBe('answer_drafted');
+    expect(updateKind(update({ awaitingHuman: ask }, { awaitingHuman: ask }), before({ awaitingHuman: drafted }))).toBe('answer_discarded');
+    // The same request asked again over a sent answer is a new ask.
+    expect(updateKind(update({ awaitingHuman: ask }, { awaitingHuman: ask }), before({ awaitingHuman: answered }))).toBe('human_asked');
+    const again = { ...ask, ask: 'Once more', requestedAt: at(3) };
+    expect(updateKind(update({ awaitingHuman: again }, { awaitingHuman: again }), before({ awaitingHuman: drafted }))).toBe('human_asked');
+    expect(updateKind(update({ awaitingAgent: ask }, { awaitingAgent: ask }), before({ awaitingNode: wait }))).toBe('wait_released');
+    expect(updateKind(update({ awaitingAgent: ask }, { awaitingAgent: ask }), before({}))).toBe('agent_asked');
+    const draft = { ...ask, draft: true };
+    expect(updateKind(update({ awaitingAgent: draft }, { awaitingAgent: draft }), before({}))).toBe('agent_drafted');
+    expect(updateKind(update({ awaitingNode: wait }, { awaitingNode: wait }))).toBe('wait_started');
+    expect(updateKind(update({ summary: 'x' }, { summary: 'x' }))).toBe('fields');
+  });
+
+  it('keep a closed request out of the outdated fold, and name it', () => {
+    const closed = ev(2, 1, 'node_updated', { nodeId: 'H5', patch: {}, node: node('H5') });
+    const html = render(newestFirst(status(1, 1), closed), null, undefined, { before: new Map([['e2', before({ awaitingHuman: answered })]]) });
+    expect(html).not.toContain('Outdated cleared');
+    expect(html).toContain('H5 · Human request closed');
   });
 });
