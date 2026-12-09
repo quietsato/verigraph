@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { I18nProvider } from '../../i18n/I18nContext.tsx';
-import { CopyIdsMenuItems, idsForChat, openMenuAt, type IdTarget } from '../CopyIdsMenu.tsx';
+import { CopyIdsMenuItems, idsForChat, nextToasts, openMenuAt, type IdTarget, type Toast } from '../CopyIdsMenu.tsx';
 
 function items(target: IdTarget) {
   const html = renderToStaticMarkup(
@@ -56,5 +56,22 @@ describe('openMenuAt', () => {
     openMenuAt(menu, 280, 240);
     expect(style.left).toBe('192px');
     expect(style.top).toBe('190px');
+  });
+});
+
+describe('nextToasts', () => {
+  const plain = (key: number): Toast => ({ key, message: `m${key}`, kind: 'copy' });
+  const undo = (key: number): Toast => ({ key, message: `m${key}`, kind: 'info', action: { label: 'Undo', run: () => {} } });
+  const keys = (toasts: Toast[]) => toasts.map((t) => t.key);
+
+  it('replaces a toast without a button', () => {
+    expect(keys(nextToasts([plain(1)], plain(2)))).toEqual([2]);
+    expect(keys(nextToasts([plain(1)], undo(2)))).toEqual([2]);
+  });
+
+  it('keeps earlier undo toasts, dropping the oldest past three', () => {
+    expect(keys(nextToasts([undo(1)], plain(2)))).toEqual([1, 2]);
+    expect(keys(nextToasts([undo(1), undo(2)], undo(3)))).toEqual([1, 2, 3]);
+    expect(keys(nextToasts([undo(1), undo(2), undo(3)], undo(4)))).toEqual([2, 3, 4]);
   });
 });

@@ -1202,6 +1202,14 @@ export interface Messages {
     /** Checkbox beside the send button: tell the agents to read what was sent. */
     notifyAfterSend: string;
     discard: string;
+    /** Toast after a draft is discarded, naming the node it was on, and its button that puts the draft back. */
+    discardedAnswer: (nodeId: string) => string;
+    discardedRequest: (nodeId: string) => string;
+    /** `excerpt` is the memo's first line, shortened. */
+    discardedMemo: (excerpt: string) => string;
+    /** Error when the undo would replace an answer or request written since, or its node is gone. */
+    undoStale: string;
+    undo: string;
     memo: string;
     /** Inbox section of investigations with drafts left unsent. */
     sectionTitle: string;
@@ -2494,6 +2502,11 @@ const en: Messages = {
     sendAll: (n) => `Send all ${n}`,
     notifyAfterSend: 'Notify agent',
     discard: 'Discard',
+    discardedAnswer: (nodeId) => `Draft answer for ${nodeId} discarded`,
+    discardedRequest: (nodeId) => `Draft request on ${nodeId} discarded`,
+    discardedMemo: (excerpt) => `Draft memo discarded: “${excerpt}”`,
+    undoStale: 'Cannot undo: something newer is already there',
+    undo: 'Undo',
     memo: 'Memo',
     pill: (n) => `${n}`,
   },
@@ -3739,6 +3752,11 @@ const ja: Messages = {
     sendAll: (n) => `${n} 件をまとめて送信`,
     notifyAfterSend: 'エージェントに通知',
     discard: '破棄',
+    discardedAnswer: (nodeId) => `${nodeId} の回答の下書きを破棄しました`,
+    discardedRequest: (nodeId) => `${nodeId} の依頼の下書きを破棄しました`,
+    discardedMemo: (excerpt) => `メモの下書き「${excerpt}」を破棄しました`,
+    undoStale: '新しい回答や依頼があるため、元に戻せません',
+    undo: '元に戻す',
     memo: 'メモ',
     pill: (n) => `${n} 件`,
   },

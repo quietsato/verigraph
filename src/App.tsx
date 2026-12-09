@@ -72,7 +72,7 @@ import { ThemeToggle } from './theme/ThemeContext.tsx';
 import { usePanelLayout } from './layout/usePanelLayout.ts';
 import { COMPACT_QUERY, useMediaQuery } from './layout/compact.ts';
 import { PipHud } from './pip/PipHud.tsx';
-import { ToastHost, showToast } from './components/CopyIdsMenu.tsx';
+import { ToastHost, clearActionToasts, showToast } from './components/CopyIdsMenu.tsx';
 import { usePipWindow } from './pip/usePipWindow.ts';
 import { usePopoutWindow } from './pip/usePopoutWindow.ts';
 import { useCrossMentions } from './components/useCrossMentions.ts';
@@ -99,6 +99,12 @@ import {
   saveSlowModeStepMs,
   type SlowModeStepMs,
 } from './layout/panelPrefs.ts';
+
+/** A memo's first line, shortened, to tell stacked undo toasts apart. */
+function excerpt(text: string): string {
+  const line = text.trim().split('\n', 1)[0]!;
+  return line.length > 24 ? `${line.slice(0, 24)}…` : line;
+}
 
 export function App() {
   return (
@@ -198,6 +204,63 @@ function Workbench() {
       return ok;
     },
     [addMemo, sendAllAndTell],
+  );
+
+  // Discarding a draft offers to put it back: the toast's undo writes the same content as a new draft.
+  // The undo stays only while the same investigation is shown, and never replaces a newer answer or request.
+  const latestGraph = useRef(graph);
+  latestGraph.current = graph;
+  useEffect(() => clearActionToasts(), [targetKey]);
+  const offerUndo = useCallback(
+    (message: string, stale: () => boolean, undo: () => Promise<boolean>) =>
+      showToast(message, 'info', {
+        label: t.drafts.undo,
+        run: () => {
+          if (stale()) showToast(t.drafts.undoStale, 'error');
+          else void undo();
+        },
+      }),
+    [t],
+  );
+  const discardDraftResponse = useCallback(
+    async (nodeId: string) => {
+      const response = graph.nodes[nodeId]?.awaitingHuman?.response;
+      const ok = await discardResponse(nodeId);
+      if (ok && response?.draft) {
+        const { outcome, text, option } = response;
+        offerUndo(
+          t.drafts.discardedAnswer(nodeId),
+          () => !latestGraph.current.nodes[nodeId]?.awaitingHuman || !!latestGraph.current.nodes[nodeId]?.awaitingHuman?.response,
+          () => respondHuman(nodeId, { outcome, ...(text ? { text } : {}), ...(option ? { option } : {}) }, true),
+        );
+      }
+      return ok;
+    },
+    [graph, discardResponse, respondHuman, offerUndo, t],
+  );
+  const discardDraftRequest = useCallback(
+    async (nodeId: string) => {
+      const request = graph.nodes[nodeId]?.awaitingAgent;
+      const ok = await resolveAgent(nodeId);
+      if (ok && request?.draft) {
+        offerUndo(
+          t.drafts.discardedRequest(nodeId),
+          () => !latestGraph.current.nodes[nodeId] || !!latestGraph.current.nodes[nodeId]?.awaitingAgent,
+          () => requestAgent(nodeId, request.ask),
+        );
+      }
+      return ok;
+    },
+    [graph, resolveAgent, requestAgent, offerUndo, t],
+  );
+  const discardDraftMemo = useCallback(
+    async (memoId: string) => {
+      const memo = graph.memos?.[memoId];
+      const ok = await withdrawMemo(memoId);
+      if (ok && memo?.draft) offerUndo(t.drafts.discardedMemo(excerpt(memo.text)), () => false, () => addMemo(memo.text, true));
+      return ok;
+    },
+    [graph, withdrawMemo, addMemo, offerUndo, t],
   );
 
   // The tab title carries how many nodes wait on the user, so a background tab still shows it.
@@ -638,9 +701,9 @@ function Workbench() {
             graph={graph}
             investigation={investigation ?? undefined}
             onSend={sendDrafts}
-            onDiscardRequest={resolveAgent}
-            onDiscardResponse={discardResponse}
-            onDiscardMemo={withdrawMemo}
+            onDiscardRequest={discardDraftRequest}
+            onDiscardResponse={discardDraftResponse}
+            onDiscardMemo={discardDraftMemo}
             onSelectNode={selectNode}
           />
           <HeaderInbox workspaces={workspaces} />
@@ -771,9 +834,9 @@ function Workbench() {
                 graph={graph}
                 investigation={investigation ?? undefined}
                 onSend={sendDrafts}
-                onDiscardRequest={resolveAgent}
-                onDiscardResponse={discardResponse}
-                onDiscardMemo={withdrawMemo}
+                onDiscardRequest={discardDraftRequest}
+                onDiscardResponse={discardDraftResponse}
+                onDiscardMemo={discardDraftMemo}
                 onSelectNode={selectNode}
               />
             </div>
@@ -801,7 +864,7 @@ function Workbench() {
               onSelect={selectNode}
               onRenameNode={updateNodeTitle}
               onResolveHuman={resolveHuman}
-              onDiscardResponse={discardResponse}
+              onDiscardResponse={discardDraftResponse}
               onRestoreHuman={restoreHuman}
               onKeepProxy={keepProxy}
               onFlagGateMiss={flagGateMiss}
@@ -810,9 +873,9 @@ function Workbench() {
               onAddObjective={addObjective}
               onUpdateObjective={updateObjective}
               onRequestAgent={requestAgent}
-              onResolveAgent={resolveAgent}
+              onResolveAgent={discardDraftRequest}
               onAddMemo={sendMemo}
-              onWithdrawMemo={withdrawMemo}
+              onWithdrawMemo={discardDraftMemo}
               presets={{ state: presets, projects: presetProjects, currentProjectId: targetProjectId ?? undefined }}
               tab={panelTab}
               onTabChange={setPanelTab}
