@@ -75,10 +75,10 @@ const closeAskText = (workspaceId: string): string =>
 export interface HerdrPokerOptions {
   registry: WorkspaceRegistry;
   run?: RunPrompt;
-  /** Send without a human after the turn has waited this long. Absent: only the button sends. */
-  autoAfterMs?: number;
-  /** Ask the assignee once what the user must decide after the investigation has needed a next step this long. Absent: only the button asks. */
-  nextStepAfterMs?: number;
+  /** Send without a human after the turn has waited this long, read on every pass. Absent or undefined: only the button sends. */
+  autoAfterMs?: number | (() => number | undefined);
+  /** Ask the assignee once what the user must decide after the investigation has needed a next step this long, read on every pass. Absent or undefined: only the button asks. */
+  nextStepAfterMs?: number | (() => number | undefined);
   /** Close the assignee of an archived investigation with this. Absent: archiving closes nothing. */
   removeWorktree?: RemoveWorktree;
   now?: () => number;
@@ -182,11 +182,13 @@ export function createHerdrPoker({
       return inv?.closable ? closeAssignee(removeWorktree, inv, busy, true) : 'in_use';
     },
     auto: async () => {
-      if ((autoAfterMs === undefined && nextStepAfterMs === undefined && removeWorktree === undefined) || autoRunning) return;
+      const autoMs = typeof autoAfterMs === 'function' ? autoAfterMs() : autoAfterMs;
+      const nextStepMs = typeof nextStepAfterMs === 'function' ? nextStepAfterMs() : nextStepAfterMs;
+      if ((autoMs === undefined && nextStepMs === undefined && removeWorktree === undefined) || autoRunning) return;
       autoRunning = true;
       try {
-        if (autoAfterMs !== undefined) await autoOnce(autoAfterMs);
-        if (nextStepAfterMs !== undefined) await askNextStep(nextStepAfterMs);
+        if (autoMs !== undefined) await autoOnce(autoMs);
+        if (nextStepMs !== undefined) await askNextStep(nextStepMs);
         if (removeWorktree !== undefined) await closeArchived(removeWorktree);
       } finally {
         autoRunning = false;

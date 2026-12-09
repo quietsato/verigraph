@@ -486,6 +486,21 @@ export interface Messages {
       readOnly: string;
       saveFailed: string;
     };
+    /** What the server does on its own, applied without a restart. */
+    behavior: {
+      section: string;
+      description: string;
+      autoPokeMinutes: { label: string; help: string };
+      nextStepAskMinutes: { label: string; help: string };
+      presetExtractHours: { label: string; help: string };
+      invariantsMode: { label: string; help: string; modes: Record<'off' | 'warn' | 'enforce', string> };
+      /** {env} is the environment variable that fixes the setting. */
+      locked: string;
+      wholeNumber: string;
+      saved: string;
+      readOnly: string;
+      saveFailed: string;
+    };
     /** Saved ways to start an agent, edited as one list. */
     /** The PR gate of one project. */
     prGate: {
@@ -1809,6 +1824,32 @@ const en: Messages = {
       readOnly: 'These settings can only be changed from a browser on the machine running the server.',
       saveFailed: 'Could not save agent notification and read-aloud settings',
     },
+    behavior: {
+      section: 'Automatic actions',
+      description: 'What the server does on its own. Changes apply right away, without a restart.',
+      autoPokeMinutes: {
+        label: 'Nudge idle agents after (minutes)',
+        help: 'Sends a message to an idle herdr agent once an investigation has waited on it this long, on herdr servers set to Send. 0 turns this off; the sidebar button still works.',
+      },
+      nextStepAskMinutes: {
+        label: 'Ask for the next step after (minutes)',
+        help: 'Once an investigation has had open next actions this long, asks its idle agent once what you need to decide. 0 turns this off.',
+      },
+      presetExtractHours: {
+        label: 'Suggest presets and audit decisions every (hours)',
+        help: 'Runs claude -p on this schedule, which uses tokens. 0 turns off the hourly schedule, including answer drafts and loop checks; the buttons still work.',
+      },
+      invariantsMode: {
+        label: 'Graph checks on writes',
+        help: 'Checks every write to a graph, such as a hypothesis validated without supporting evidence. Warn records the problem, and Enforce rejects the write.',
+        modes: { off: 'Off', warn: 'Warn', enforce: 'Enforce' },
+      },
+      locked: 'Set by {env}. Unset it and restart the server to change this here.',
+      wholeNumber: 'Enter a whole number, 0 or more',
+      saved: 'Saved',
+      readOnly: 'These settings can only be changed from a browser on the machine running the server.',
+      saveFailed: 'Could not save automatic actions',
+    },
     prGate: {
       section: 'PR gate',
       description: 'When on, an agent that reports every check with proof can open a pull request without asking.',
@@ -3067,6 +3108,32 @@ const ja: Messages = {
       speech: '読み上げ',
       readOnly: 'この設定は、サーバーが動いているマシンのブラウザからだけ変えられます。',
       saveFailed: '通知と読み上げの設定を保存できませんでした',
+    },
+    behavior: {
+      section: '自動の動作',
+      description: 'サーバーが自動で行う動作です。変更は再起動なしで、すぐに反映されます。',
+      autoPokeMinutes: {
+        label: '待機中のエージェントに声をかけるまで（分）',
+        help: '調査がエージェントを待ったままこの時間が過ぎると、待機中の herdr のエージェントに知らせます。送信が有効な herdr サーバーだけが対象です。0 で止まります。サイドバーのボタンはそのまま使えます。',
+      },
+      nextStepAskMinutes: {
+        label: '次の一手を尋ねるまで（分）',
+        help: '未完了の next action が残ったままこの時間が過ぎると、待機中の担当エージェントに、あなたが決めることを 1 回だけ尋ねます。0 で止まります。',
+      },
+      presetExtractHours: {
+        label: 'プリセットの提案と判断の監査の間隔（時間）',
+        help: 'この間隔で claude -p を実行するので、トークンを使います。0 にすると、回答の下書きやループの検査も含めて 1 時間ごとの処理が止まります。ボタンからの実行はそのまま使えます。',
+      },
+      invariantsMode: {
+        label: '書き込み時のグラフ検査',
+        help: '裏付けのないまま検証済みにした仮説など、グラフへの書き込みを毎回検査します。警告では記録だけを行い、拒否では書き込みを受け付けません。',
+        modes: { off: 'オフ', warn: '警告', enforce: '拒否' },
+      },
+      locked: '{env} で設定されています。ここで変えるには、この変数を外してサーバーを再起動してください。',
+      wholeNumber: '0 以上の整数を入れてください',
+      saved: '保存しました',
+      readOnly: 'この設定は、サーバーが動いているマシンのブラウザからだけ変えられます。',
+      saveFailed: '自動の動作の設定を保存できませんでした',
     },
     prGate: {
       section: 'PR の関門',

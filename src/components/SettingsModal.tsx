@@ -33,6 +33,7 @@ import { useInputMode } from './InputModeContext.tsx';
 import { HerdrSettingsSection } from './HerdrSettingsSection.tsx';
 import { ModelJudgeSettingsSection } from './ModelJudgeSettingsSection.tsx';
 import { AlertsSettingsSection } from './AlertsSettingsSection.tsx';
+import { BehaviorSettingsSection } from './BehaviorSettingsSection.tsx';
 import { QuickTasksSettingsSection } from './QuickTasksSettingsSection.tsx';
 import { PrGateSettingsSection } from './PrGateSettingsSection.tsx';
 import { UsageSettingsSection } from './UsageSettingsSection.tsx';
@@ -341,6 +342,12 @@ export function SettingsModal({
     { id: 'herdr', category: 'integrations', terms: [s.herdr.section, ...Object.values(s.herdr.mode)], node: <HerdrSettingsSection /> },
     { id: 'usage', category: 'integrations', terms: [s.usage.section, s.usage.label], node: <UsageSettingsSection /> },
     { id: 'modelJudge', category: 'integrations', terms: [s.modelJudge.section, s.modelJudge.label], node: <ModelJudgeSettingsSection /> },
+    {
+      id: 'behavior',
+      category: 'integrations',
+      terms: [s.behavior.section, s.behavior.autoPokeMinutes.label, s.behavior.nextStepAskMinutes.label, s.behavior.presetExtractHours.label, s.behavior.invariantsMode.label],
+      node: <BehaviorSettingsSection />,
+    },
     { id: 'alerts', category: 'integrations', terms: [s.alerts.section, s.alerts.notifications, s.alerts.speech], node: <AlertsSettingsSection /> },
     { id: 'quickTasks', category: 'integrations', terms: [s.quickTasks.section, s.quickTasks.add], node: <QuickTasksSettingsSection /> },
     { id: 'prGate', category: 'integrations', terms: [s.prGate.section, s.prGate.enabled], node: <PrGateSettingsSection /> },

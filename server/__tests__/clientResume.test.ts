@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GraphNode } from '../../src/domain/types.ts';
 import { HUMAN_ACTOR, type HerdrAgent, type HerdrTarget, type WorkspaceSnapshot } from '../../src/domain/workspace.ts';
-import { QUICK_TASKS_API_PATH, ALERTS_API_PATH, HERDR_API_PATH, MODEL_JUDGE_API_PATH, WORKSPACE_API_PATHS, WORKSPACE_SSE_EVENT } from '../../src/sse/protocol.ts';
+import { QUICK_TASKS_API_PATH, ALERTS_API_PATH, BEHAVIOR_API_PATH, HERDR_API_PATH, MODEL_JUDGE_API_PATH, WORKSPACE_API_PATHS, WORKSPACE_SSE_EVENT } from '../../src/sse/protocol.ts';
+import { createPresetExtractor } from '../presetExtractor.ts';
 import type { AgentsListener } from '../herdrAgents.ts';
 import { createScenarioServer, type ScenarioServerOptions } from '../scenarioServer.ts';
 import { agentLogin, connectSse, listen, waitUntil } from './sseTestClient.ts';
@@ -356,6 +357,43 @@ describe('herdr agents behind active sessions', () => {
     expect(runtime.registry.toPersistedState()).toMatchObject({ alerts: { notifications: true, speech: false } });
     expect((await put({ speech: 'off' })).status).toBe(400);
     expect((await put({ speech: true }, { 'X-Forwarded-For': '192.0.2.10' })).status).toBe(403);
+  });
+
+  it('changes the behavior settings without a restart, keeps the ones an environment variable fixes, and checks what it stores', async () => {
+    let extractHours = () => -1;
+    const { baseUrl, runtime } = await setup({
+      behaviorEnv: { autoPokeMinutes: 5 },
+      extractPresets: (registry, behavior) => {
+        extractHours = () => behavior().presetExtractHours;
+        return createPresetExtractor({ registry, run: async () => '', intervalHours: extractHours });
+      },
+    });
+    const url = `${baseUrl}${BEHAVIOR_API_PATH}`;
+    const put = (body: unknown, headers: Record<string, string> = {}) =>
+      fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+
+    expect(await (await fetch(url)).json()).toEqual({
+      autoPokeMinutes: 5,
+      nextStepAskMinutes: 15,
+      presetExtractHours: 24,
+      invariantsMode: 'warn',
+      locked: { autoPokeMinutes: 'VERIGRAPH_HERDR_AUTO_POKE_MINUTES' },
+      canEdit: true,
+    });
+    expect(await (await put({ presetExtractHours: 0, invariantsMode: 'enforce' })).json()).toMatchObject({ presetExtractHours: 0, invariantsMode: 'enforce' });
+    expect(extractHours()).toBe(0);
+    expect(runtime.registry.toPersistedState()).toMatchObject({ behavior: { presetExtractHours: 0, invariantsMode: 'enforce' } });
+
+    const added = (await (await fetch(`${baseUrl}/api/graph/hypotheses`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: 'Cache eviction race' }) })).json()) as { node: { id: string } };
+    const validate = await fetch(`${baseUrl}/api/graph/hypotheses/${added.node.id}/status`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'validated' }) });
+    expect(validate.status).toBe(422);
+
+    const fixed = await put({ autoPokeMinutes: 0 });
+    expect(fixed.status).toBe(409);
+    expect(await fixed.text()).toContain('VERIGRAPH_HERDR_AUTO_POKE_MINUTES');
+    expect((await put({ nextStepAskMinutes: 1.5 })).status).toBe(400);
+    expect((await put({ invariantsMode: 'strict' })).status).toBe(400);
+    expect((await put({ nextStepAskMinutes: 30 }, { 'X-Forwarded-For': '192.0.2.10' })).status).toBe(403);
   });
 
   it('saves the quick tasks as one list from this machine only, and refuses a task it could not start', async () => {

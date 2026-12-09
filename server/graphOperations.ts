@@ -46,7 +46,6 @@ import { HttpError } from './http.ts';
 import {
   GraphInvariantError,
   parseEnforceCodes,
-  parseInvariantsMode,
   validateGraphInvariants,
   type InvariantCode,
   type InvariantReport,
@@ -514,7 +513,7 @@ export interface GraphContext {
   history?: () => Iterable<GraphEvent>;
   /** Mentions of this investigation in other investigations' nodes; get_nodes reports none without it. */
   mentionedBy?: () => readonly CrossMention[];
-  /** Override mode for deterministic graph invariant checks; defaults to `VERIGRAPH_INVARIANTS_MODE` (or `'warn'`). */
+  /** Override mode for deterministic graph invariant checks; defaults to `'warn'`. */
   invariantsMode?: InvariantsMode;
   /** Error codes that block even in `warn` mode; defaults to `VERIGRAPH_INVARIANTS_ENFORCE_CODES`. */
   invariantEnforceCodes?: ReadonlySet<InvariantCode>;
@@ -1499,7 +1498,7 @@ export function commitGraphMutation(
   mutate: (candidate: HypothesisGraph) => void,
   options: CommitGraphMutationOptions = {},
 ): CommitGraphMutationResult {
-  const mode = options.mode ?? parseInvariantsMode(process.env.VERIGRAPH_INVARIANTS_MODE);
+  const mode = options.mode ?? 'warn';
   const enforceCodes = options.enforceCodes ?? envEnforceCodes();
   // Plain `enforce` here keeps blocking pre-existing errors as it always has;
   // the baseline only spares them for the codes raised in `warn`.
@@ -1540,7 +1539,7 @@ export function runOperation(ctx: GraphContext, name: GraphOperationName, input:
   ctx.recordActivity?.();
   if (!op.write) return op.run(ctx, args);
   ctx.beforeWrite();
-  const mode = ctx.invariantsMode ?? parseInvariantsMode(process.env.VERIGRAPH_INVARIANTS_MODE);
+  const mode = ctx.invariantsMode ?? 'warn';
   const validation: ValidationOptions = {
     ...(isHumanActor(ctx.actor) ? { isHuman: true } : {}),
     ...ctx.invariantValidation,
