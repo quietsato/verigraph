@@ -191,6 +191,7 @@ const PrGateConfig = z
     checks: z.array(
       z.object({ id: z.string(), title: z.string(), when: z.string().optional(), optional: z.literal(true).optional(), needsImage: z.literal(true).optional() }),
     ),
+    seal: z.string().optional(),
   })
   .meta({ id: 'PrGateConfig', description: 'The checks that let an agent open a PR without asking.' });
 
@@ -221,7 +222,7 @@ export const InvestigationSummary = z
   })
   .meta({ id: 'InvestigationSummary' });
 
-export const InvestigationList = z.object({ project: ProjectMeta, investigations: z.array(InvestigationSummary).readonly() });
+export const InvestigationList = z.object({ project: ProjectMeta, investigations: z.array(InvestigationSummary).readonly(), prGateUnconfirmed: z.literal(true).optional() });
 
 export const ProjectList = z.object({
   projects: z.array(ProjectMeta.extend({ investigations: z.array(InvestigationSummary).readonly() }).meta({ id: 'ProjectSummary' })).readonly(),

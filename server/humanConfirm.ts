@@ -42,6 +42,11 @@ export interface HumanConfirm {
   issue: () => string;
   /** Whether `token` came from `issue` under the current password and has not expired. */
   verify: (token: string | undefined) => boolean;
+  /**
+   * A mark over `text` that only this password yields, or undefined before one is chosen. Kept beside a
+   * setting the user confirmed, it shows later whether the setting is still the one they confirmed.
+   */
+  seal: (text: string) => string | undefined;
 }
 
 const hashOf = (password: string, salt: string): Buffer => scryptSync(password, Buffer.from(salt, 'base64url'), 32);
@@ -85,6 +90,7 @@ export function createHumanConfirm({ file, now = Date.now }: HumanConfirmOptions
       const expiresAt = String(now() + CONFIRM_TTL_MS);
       return `${expiresAt}.${sign(expiresAt).toString('base64url')}`;
     },
+    seal: (text) => (saved ? createHmac('sha256', saved.hash).update(`verigraph-seal:${text}`).digest('base64url') : undefined),
     verify: (token) => {
       if (!saved) return false;
       const [expiresAt = '', mac = ''] = token?.split('.') ?? [];

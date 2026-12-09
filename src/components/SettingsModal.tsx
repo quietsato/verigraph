@@ -34,6 +34,7 @@ import { HerdrSettingsSection } from './HerdrSettingsSection.tsx';
 import { ModelJudgeSettingsSection } from './ModelJudgeSettingsSection.tsx';
 import { AlertsSettingsSection } from './AlertsSettingsSection.tsx';
 import { QuickTasksSettingsSection } from './QuickTasksSettingsSection.tsx';
+import { PrGateSettingsSection } from './PrGateSettingsSection.tsx';
 import { UsageSettingsSection } from './UsageSettingsSection.tsx';
 import { isImeKey } from './keys.ts';
 
@@ -342,6 +343,7 @@ export function SettingsModal({
     { id: 'modelJudge', category: 'integrations', terms: [s.modelJudge.section, s.modelJudge.label], node: <ModelJudgeSettingsSection /> },
     { id: 'alerts', category: 'integrations', terms: [s.alerts.section, s.alerts.notifications, s.alerts.speech], node: <AlertsSettingsSection /> },
     { id: 'quickTasks', category: 'integrations', terms: [s.quickTasks.section, s.quickTasks.add], node: <QuickTasksSettingsSection /> },
+    { id: 'prGate', category: 'integrations', terms: [s.prGate.section, s.prGate.enabled, s.prGate.password], node: <PrGateSettingsSection /> },
   ];
   const query = search.trim().toLowerCase();
   // A search looks across every category; otherwise only the chosen one shows.

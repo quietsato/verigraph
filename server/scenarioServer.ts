@@ -88,6 +88,7 @@ import { repositoryOf, type LaunchAgent } from './herdrLaunch.ts';
 import { LAUNCH_MODELS, type SuggestModel } from './modelRouter.ts';
 import { createAgentScreen, LOGIN_TTL_MS, type AgentScreenOptions, type ScreenRead } from './herdrScreen.ts';
 import { CONFIRM_TTL_MS, createHumanConfirm, type HumanConfirmOptions } from './humanConfirm.ts';
+import { prGateSealText, type PrGateConfig } from '../src/domain/prGate.ts';
 import { createGithubLinkStatus, type GithubLinkStatusOptions } from './githubLinks.ts';
 import type { ClaudeUsage, PresetExtractor } from './presetExtractor.ts';
 import { JourneyInputSchema, QuickTaskSchema, type WorkspacePersistence } from './persistence.ts';
@@ -507,7 +508,11 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
       registry.assertWaitable({ projectId: runtime.meta.projectId, investigationId: runtime.meta.id, nodeId }, target),
     mentionedBy: () => registry.crossMentions(runtime.meta.projectId, runtime.meta.id).mentionedBy,
     history: () => registry.readHistory(runtime.meta.projectId, runtime.meta.id),
-    prGate: () => registry.getProject(runtime.meta.projectId)?.prGate,
+    prGate: () => {
+      const gate = registry.getProject(runtime.meta.projectId)?.prGate;
+      // Settings the user did not confirm, or that changed since, never open the gate.
+      return gate && { ...gate, ...(gateUnconfirmed(gate) ? { unconfirmed: true } : {}) };
+    },
   });
 
   const defaultGraphApi = createGraphApi((req) => contextFor(registry.getDefaultInvestigation(), readActor(req)), log);
@@ -531,6 +536,9 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
 
   const humanConfirm = createHumanConfirm(options.humanConfirm);
   /** Whether this browser confirmed with the user's password a short while ago. */
+  /** True when the gate settings carry no seal, or one that no longer fits them. */
+  const gateUnconfirmed = (gate: PrGateConfig): boolean => gate.seal === undefined || gate.seal !== humanConfirm.seal(prGateSealText(gate));
+
   const humanConfirmed = (req: IncomingMessage): boolean => humanConfirm.verify(readCookie(req, HUMAN_CONFIRM_COOKIE));
 
   /** Chooses the confirmation password, trades it for a short-lived cookie, or reports where this browser stands. */
@@ -722,7 +730,9 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
       case 'project': {
         if (method === 'GET') {
           const investigations = registry.listInvestigations(projectId);
-          return sendJson(res, 200, { project: registry.getProject(projectId), investigations });
+          const project = registry.getProject(projectId);
+          // Lets the settings screen say that the gate settings changed without the user's confirmation.
+          return sendJson(res, 200, { project, investigations, ...(project?.prGate && gateUnconfirmed(project.prGate) ? { prGateUnconfirmed: true } : {}) });
         }
         if (method === 'PATCH') {
           const body = await readJsonBody(req);
@@ -732,7 +742,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
           if ((body as UpdateProjectRequest).prGate !== undefined && !humanConfirmed(req)) {
             return sendApiError(res, 403, 'CONFIRMATION_REQUIRED', 'Changing the PR gate requires the confirmation password');
           }
-          const project = registry.updateProject(projectId, body as UpdateProjectRequest);
+          const project = registry.updateProject(projectId, body as UpdateProjectRequest, (config) => humanConfirm.seal(prGateSealText(config)));
           return sendJson(res, 200, { project });
         }
         return methodNotAllowed(res, req, ['GET', 'PATCH']);

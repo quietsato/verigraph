@@ -82,6 +82,10 @@
                       "items": {
                         "$ref": "#/components/schemas/InvestigationSummary"
                       }
+                    },
+                    "prGateUnconfirmed": {
+                      "type": "boolean",
+                      "const": true
                     }
                   },
                   "required": [
@@ -135,6 +139,10 @@
                       "items": {
                         "$ref": "#/components/schemas/InvestigationSummary"
                       }
+                    },
+                    "prGateUnconfirmed": {
+                      "type": "boolean",
+                      "const": true
                     }
                   },
                   "required": [
@@ -5652,6 +5660,9 @@
                 "title"
               ]
             }
+          },
+          "seal": {
+            "type": "string"
           }
         },
         "required": [

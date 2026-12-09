@@ -195,7 +195,7 @@ describe('project & investigation REST API', () => {
   });
 
   it('lets an agent skip asking for a PR only when the user turned the gate on and every check is reported', async () => {
-    const { request } = await setup();
+    const { request, server } = await setup();
     await request('POST', WORKSPACE_API_PATHS.projects, { id: 'shop', name: 'Shop' });
     await request('POST', workspacePaths.investigations('shop'), { id: 'cart', title: 'Cart' });
     const graph = workspacePaths.graph('shop', 'cart');
@@ -233,6 +233,18 @@ describe('project & investigation REST API', () => {
     const on = await request('PATCH', workspacePaths.project('shop'), { prGate: gate }, user);
     expect(on.body.project.prGate.enabled).toBe(true);
     expect((await request('PATCH', workspacePaths.project('shop'), { prGate: { enabled: true, checks: [] } }, user)).status).toBe(400);
+
+    // Settings that changed without the user's confirmation, such as by editing the data, never open the gate.
+    const sealed = server.registry.getProject('shop')!.prGate!;
+    expect(sealed.seal).toEqual(expect.any(String));
+    server.registry.updateProject('shop', { prGate: { enabled: true, checks: [{ id: 'tests', title: 'Tests pass' }] } });
+    expect((await report([{ check: 'tests', result: 'pass', evidence: 'E1' }])).body).toMatchObject({
+      decision: 'ask',
+      missing: ['The PR gate settings have not been confirmed by the user; ask the user first'],
+    });
+    expect((await request('GET', workspacePaths.project('shop'))).body.prGateUnconfirmed).toBe(true);
+    await request('PATCH', workspacePaths.project('shop'), { prGate: gate }, user);
+    expect((await request('GET', workspacePaths.project('shop'))).body.prGateUnconfirmed).toBeUndefined();
 
     const stopped = await report(always);
     expect(stopped.body).toMatchObject({ decision: 'ask', missing: ['demo: not reported', 'review: not reported'] });
