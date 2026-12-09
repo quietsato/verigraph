@@ -48,5 +48,6 @@ describe('nodesBeforeUpdates', () => {
       event(4, 3, 'node_updated', { nodeId: 'H1', patch: {}, node: { ...h, status: 'investigating' } }),
     ]);
     expect(before.get('e4')?.stale).toBeUndefined();
+    expect(before.get('e3')?.stale).toBeDefined();
   });
 });

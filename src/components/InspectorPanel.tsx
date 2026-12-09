@@ -1762,9 +1762,11 @@ function recordUiUse(scope: { projectId: string; investigationId: string } | nul
 /** A click that selects a node from the event log: a row or a node chip in one, not a filter. Capture it, since chips stop the click before the row. */
 const isEventUse = (target: EventTarget) => Boolean((target as Element).closest('.event-row.is-clickable, .event-row button'));
 
-/** Counts a click that opens a node from a request, answer or wait row, in any of the event lists. */
+/** Counts a click that opens a node from a request, answer or wait row, or from a row that shows a diff, in any of the event lists. */
 function recordCauseUse(scope: { projectId: string; investigationId: string } | null, target: EventTarget) {
-  if ((target as Element).closest('.event-row[data-request].is-clickable, .event-row[data-request] button')) recordUiUse(scope, 'event-cause', 'use');
+  const el = target as Element;
+  if (el.closest('.event-row[data-request].is-clickable, .event-row[data-request] button')) recordUiUse(scope, 'event-cause', 'use');
+  if (el.closest('.event-row[data-diff].is-clickable, .event-row[data-diff] button')) recordUiUse(scope, 'event-diff', 'use');
 }
 
 function NodeHistory({

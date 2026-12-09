@@ -169,6 +169,20 @@ describe('changed fields', () => {
     expect(plain).toContain('<span class="event-diff-label">Summary</span>');
     expect(plain).not.toContain('<button type="button" class="event-diff-label"');
   });
+
+  it('show on a status change only the summary and details it really changed, and nothing without the node before', () => {
+    const prev = new Map([['e2', { ...node('H1'), summary: 'same', detail: 'old steps' } as GraphNode]]);
+    const change = (payload: object) =>
+      ev(2, 1, 'status_changed', { hypothesisId: 'H1', previousStatus: 'investigating', status: 'validated', summary: 'same', updatedAt: at(1), ...payload });
+    const html = render([change({ detail: 'new steps' })], null, undefined, { before: prev, onSelectField: () => {} });
+    expect(html).toContain('H1 · Investigating → Validated');
+    expect(html).toContain('>Verification details<');
+    expect(html).not.toContain('>Summary<');
+    expect(html).toContain('data-diff=""');
+    const unchanged = render([change({ detail: 'old steps' })], null, undefined, { before: prev });
+    expect(unchanged).not.toContain('event-diff');
+    expect(render([change({ detail: 'new steps' })])).not.toContain('event-diff');
+  });
 });
 
 describe('update kinds', () => {

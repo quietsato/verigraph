@@ -18,7 +18,7 @@ interface EventLogProps {
   ignored: number;
   version: number;
   lastSeq: number;
-  /** The node as it read just before each `node_updated`, by event id; updates missing here list only the changed field names. */
+  /** The node as it read just before each `node_updated` and `status_changed`, by event id; updates missing here list only the changed field names, and status changes show no diff. */
   before: ReadonlyMap<string, GraphNode>;
   selectedId: string | null;
   onSelectNode: (id: string) => void;
@@ -68,7 +68,7 @@ export function EventLog({
   /** One event; `sub` rows belong to the write above and drop its time and actor. */
   const row = (event: GraphEvent, sub: boolean, fold?: { text: string; set: boolean }) => {
     const override = fold?.text;
-    const prev = event.type === 'node_updated' ? before.get(event.id) : undefined;
+    const prev = event.type === 'node_updated' || event.type === 'status_changed' ? before.get(event.id) : undefined;
     const summary = summarizeEvent(event, t, localize, edges, prev);
     const meta = summary.kind ? REQUEST_KIND_META[summary.kind] : EVENT_TYPE_META[event.type];
     const Icon = fold ? (fold.set ? RefreshCw : Check) : meta.icon;
@@ -78,16 +78,17 @@ export function EventLog({
     const nodeId = !fixedId || summary.nodeId !== fixedId ? summary.nodeId : otherEnd(event, fixedId, edges);
     const tone = fold ? (fold.set ? 'amber' : 'muted') : meta.tone;
     const actor = event.actor ? actorLabel(event.actor) : null;
-    const changed =
-      prev && event.type === 'node_updated'
-        ? CHANGED_FIELDS.filter((f) => f in event.payload.patch && read(prev, f) !== read(event.payload.node, f))
-        : [];
+    // A status change carries the summary every time and the details when it replaced them, so compare to keep what really changed; the status itself is in the text.
+    const after = event.type === 'node_updated' ? event.payload.node : event.type === 'status_changed' && prev ? ({ ...prev, ...event.payload } as GraphNode) : undefined;
+    const fields: readonly ChangedField[] = event.type === 'node_updated' ? CHANGED_FIELDS.filter((f) => f in event.payload.patch) : ['summary', 'detail'];
+    const changed = prev && after ? fields.filter((f) => read(prev, f) !== read(after, f)) : [];
     // The row is a plain container so the NodeRefTag buttons inside stay valid,
     // individually focusable HTML. Clicking elsewhere on the row is a mouse shortcut.
     return (
       <div
         key={event.id}
         data-request={summary.kind}
+        data-diff={changed.length > 0 ? '' : undefined}
         className={`event-row ${sub ? 'is-sub' : ''} ${event.type === 'edge_removed' || (summary.kind && WITHDRAWN.has(summary.kind)) ? 'is-removed' : ''} ${nodeId ? 'is-clickable' : ''} ${nodeId && nodeId === selectedId && !focusId ? 'is-selected' : ''}`}
         onClick={nodeId ? () => onSelectNode(nodeId) : undefined}
         title={nodeId ? t.eventLog.select(nodeId) : undefined}
@@ -112,7 +113,7 @@ export function EventLog({
             </time>
           </span>
         )}
-        {prev && event.type === 'node_updated' && changed.length > 0 && (
+        {prev && after && changed.length > 0 && (
           <div className="event-diff">
             {changed.map((field) => (
               <div key={field} className="event-diff-field">
@@ -125,7 +126,7 @@ export function EventLog({
                     onClick={(e) => {
                       // The row would select the node only; the field does that and more.
                       e.stopPropagation();
-                      onSelectField(event.payload.nodeId, field);
+                      if (summary.nodeId) onSelectField(summary.nodeId, field);
                     }}
                   >
                     {t.since.field[field]}
@@ -133,7 +134,7 @@ export function EventLog({
                 ) : (
                   <span className="event-diff-label">{t.since.field[field]}</span>
                 )}
-                <FieldDiff field={field} before={read(prev, field)} after={read(event.payload.node, field)} keep={40} />
+                <FieldDiff field={field} before={read(prev, field)} after={read(after, field)} keep={40} />
               </div>
             ))}
           </div>
