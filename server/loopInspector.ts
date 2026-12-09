@@ -192,12 +192,22 @@ export function createLoopInspector({ registry, store, run, log = () => {}, now 
         const line = { type: 'inspection' as const, projectId, at, key: trigger.key, metric: trigger.metric };
         try {
           const scenes = collectScenes(trigger.metric, { registry, lines, projectId, from, to: at });
-          const result = await runInspection(run, declaration?.subject ?? METRIC_SUBJECTS[trigger.metric], trigger, scenes, (usage) =>
-            store.append({ type: 'usage', projectId, at: now(), by: 'inspect', ...usage }),
+          // The journeys in use that name this metric say what the feature is for beyond itself.
+          const journeys = registry
+            .listJourneys(projectId)
+            .items.filter((j) => !j.archived && j.metrics?.includes(trigger.metric))
+            .map((j) => j.title);
+          const result = await runInspection(
+            run,
+            declaration?.subject ?? METRIC_SUBJECTS[trigger.metric],
+            trigger,
+            scenes,
+            (usage) => store.append({ type: 'usage', projectId, at: now(), by: 'inspect', ...usage }),
+            journeys,
           );
           // Keep needs nothing from the user, and extend has nothing to show them yet.
-          const opened = result.verdict === 'fix' || result.verdict === 'remove' ? openInspectionInvestigation(registry, projectId, METRIC_LABELS[trigger.metric], trigger, scenes) : {};
-          store.append({ ...line, verdict: result.verdict, reason: result.reason, scenes: result.scenes, ...opened });
+          const opened = result.verdict === 'fix' || result.verdict === 'remove' ? openInspectionInvestigation(registry, projectId, METRIC_LABELS[trigger.metric], trigger, scenes, journeys) : {};
+          store.append({ ...line, verdict: result.verdict, reason: result.reason, scenes: result.scenes, ...opened, ...(journeys.length > 0 ? { journeys: journeys.length } : {}) });
         } catch (error) {
           const message = errorMessage(error);
           log(`loop inspection of ${trigger.key} in ${projectId} failed: ${message}`);

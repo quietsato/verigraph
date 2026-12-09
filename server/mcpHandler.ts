@@ -32,7 +32,8 @@ import { SEARCH_DEFAULT_LIMIT, SEARCH_MAX_LIMIT, SEARCH_MODES, type SearchHit, t
 import { HttpError, decodeHeaderText, readBodyText, readHeader, sendJson } from './http.ts';
 import { WorkspaceError, type InvestigationRuntime, type WorkspaceRegistry } from './workspaceRegistry.ts';
 import { errorMessage } from './errorMessage.ts';
-import { JOURNEYS_GUIDANCE, JOURNEY_BODY_MAX, JOURNEY_TITLE_MAX, journeyTitles } from '../src/domain/journeys.ts';
+import { INSPECT_METRICS } from '../src/sse/protocol.ts';
+import { JOURNEYS_GUIDANCE, JOURNEY_BODY_MAX, JOURNEY_METRICS_MAX, JOURNEY_METRIC_NAME_MAX, JOURNEY_TITLE_MAX, journeyTitles } from '../src/domain/journeys.ts';
 
 /**
  * MCP Streamable HTTP endpoint (`POST /mcp`), JSON-only.
@@ -198,14 +199,14 @@ const WORKSPACE_TOOLS = [
   {
     name: 'verigraph_list_journeys',
     description:
-      "List a project's critical user journeys, most important first: who does what, step by step, and what success looks like. Returns { journeys } with each item's id, title, body, archived status, and last editor.",
+      "List a project's critical user journeys, most important first: who does what, step by step, and what success looks like. Returns { journeys, metrics }: each journey has id, title, body, archived, metrics, and last editor; top-level metrics lists the valid metric names a journey can be measured by.",
     schema: objectSchema({ projectId: idText('Project id.') }, ['projectId']),
     annotations: { readOnlyHint: true, destructiveHint: false },
   },
   {
     name: 'verigraph_save_journey',
     description:
-      "Add a critical user journey (omit id) or update an existing one (pass id, with the whole title and body). Write body in Markdown: who and when, numbered steps, and what success looks like. Journeys are never deleted: set archived: true to retire one or archived: false to restore it. Returns { journey }.",
+      "Add a critical user journey (omit id) or update an existing one (pass id, with the whole title and body). Write body in Markdown: who and when, numbered steps, and what success looks like. Journeys are never deleted: set archived: true to retire one or archived: false to restore it. metrics lists the metric names that measure the journey (from verigraph_list_journeys); pass [] to clear. Omitting archived or metrics keeps the current value. Returns { journey }.",
     schema: objectSchema(
       {
         projectId: idText('Project id.'),
@@ -213,6 +214,7 @@ const WORKSPACE_TOOLS = [
         title: z.string().trim().min(1).max(JOURNEY_TITLE_MAX).describe('What the user gets done, in a few words.'),
         body: z.string().max(JOURNEY_BODY_MAX).describe('Markdown: who and when, the steps, what success looks like.'),
         archived: z.boolean().describe('True retires the journey; false brings it back.'),
+        metrics: z.array(z.string().trim().min(1).max(JOURNEY_METRIC_NAME_MAX)).max(JOURNEY_METRICS_MAX).describe('Names of the metrics that measure it; [] clears.'),
       },
       ['projectId', 'title', 'body'],
     ),
@@ -423,14 +425,14 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
         const projectId = args.projectId as string;
         const journeys = registry.listJourneys(projectId).items;
         onJourney(projectId, 'read');
-        return { journeys };
+        return { journeys, metrics: INSPECT_METRICS };
       }
       case 'verigraph_save_journey': {
         const projectId = args.projectId as string;
         const id = args.id as string | undefined;
         const { items } = registry.saveJourney(
           projectId,
-          { ...(id !== undefined ? { id } : {}), title: args.title as string, body: args.body as string, ...(args.archived !== undefined ? { archived: args.archived as boolean } : {}) },
+          { ...(id !== undefined ? { id } : {}), title: args.title as string, body: args.body as string, ...(args.archived !== undefined ? { archived: args.archived as boolean } : {}), ...(args.metrics !== undefined ? { metrics: args.metrics as string[] } : {}) },
           resolveActor(scope)?.label ?? 'agent',
         );
         onJourney(projectId, 'write');

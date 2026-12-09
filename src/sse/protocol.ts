@@ -720,8 +720,10 @@ export interface KpiReport {
     acted: number;
     tokens: number;
   };
-  /** How the project's journeys were used in the period: reads and writes by agents, writes by the user; and the investigations that name one, ever. */
-  journeys: { reads: number; agentWrites: number; humanWrites: number; investigations: number };
+  /** How the project's journeys were used in the period: reads and writes by agents, writes by the user, the inspections told which journey their metric measures; and the investigations that name one, ever. */
+  journeys: { reads: number; agentWrites: number; humanWrites: number; inspections: number; investigations: number };
+  /** Each metric's chances and uses in the period, counted the way the inspector counts them, so a journey shows the numbers an inspection would be opened on. */
+  metrics: Record<InspectMetric, { opportunities: number; uses: number }>;
   /**
    * Investigations the new investigation form created, counted once each: `started` got an agent from it,
    * `failed` tried and did not, `recovered` of those got one from their menu later, `custom` started with changed options.

@@ -15,6 +15,8 @@ export interface Journey {
   body: string;
   /** Kept but out of use; nothing is ever deleted. */
   archived?: true;
+  /** Names of the metrics that measure it, as the code counts them; a name the code no longer knows stays until someone removes it. */
+  metrics?: string[];
   updatedAt: Timestamp;
   /** `human` for the user, otherwise the agent session's label. */
   updatedBy: string;
@@ -26,31 +28,49 @@ export interface ProjectJourneys {
   lastNumber: number;
 }
 
-/** What a writer sends for one journey; without `id` it is a new one. */
+/** What a writer sends for one journey; without `id` it is a new one. Leaving out `archived` or `metrics` keeps what the journey had. */
 export interface JourneyInput {
   id?: string;
   title: string;
   body: string;
   archived?: boolean;
+  metrics?: string[];
 }
 
 export const JOURNEY_LIMIT = 50;
 export const JOURNEY_TITLE_MAX = 200;
 export const JOURNEY_BODY_MAX = 8000;
+export const JOURNEY_METRICS_MAX = 10;
+export const JOURNEY_METRIC_NAME_MAX = 60;
 
 export const JOURNEYS_GUIDANCE =
   "journeys[] lists this project's active critical user journeys (id and title), most important first. When starting a product change, cite the exact journey id (e.g. J1) in the objective or a hypothesis, or state that it serves none (maintenance). Call verigraph_list_journeys to read full steps; use verigraph_save_journey to add, update, or archive a journey when the product's journeys change.";
 
-const same = (a: Journey, input: JourneyInput) => a.title === input.title && a.body === input.body && (a.archived === true) === (input.archived === true);
-
-const made = (id: string, input: JourneyInput, by: string, now: Timestamp): Journey => ({
-  id,
+/** The input with what it left out taken from the journey it changes, so a writer that knows only some fields drops none. */
+const filled = (input: JourneyInput, before?: Journey): Required<Omit<JourneyInput, 'id'>> => ({
   title: input.title,
   body: input.body,
-  ...(input.archived ? { archived: true as const } : {}),
-  updatedAt: now,
-  updatedBy: by,
+  archived: input.archived ?? before?.archived === true,
+  metrics: [...new Set(input.metrics ?? before?.metrics ?? [])],
 });
+
+const same = (a: Journey, input: JourneyInput) => {
+  const next = filled(input, a);
+  return a.title === next.title && a.body === next.body && (a.archived === true) === next.archived && (a.metrics ?? []).join('\n') === next.metrics.join('\n');
+};
+
+const made = (id: string, input: JourneyInput, by: string, now: Timestamp, before?: Journey): Journey => {
+  const next = filled(input, before);
+  return {
+    id,
+    title: next.title,
+    body: next.body,
+    ...(next.archived ? { archived: true as const } : {}),
+    ...(next.metrics.length > 0 ? { metrics: next.metrics } : {}),
+    updatedAt: now,
+    updatedBy: by,
+  };
+};
 
 /**
  * Replaces the list with `inputs`, in their order. An item that reads the
@@ -73,7 +93,7 @@ export function replaceJourneys(current: ProjectJourneys, inputs: readonly Journ
     }
     const before = known.get(input.id);
     if (!before) return { unknown: input.id };
-    items.push(same(before, input) ? before : made(before.id, input, by, now));
+    items.push(same(before, input) ? before : made(before.id, input, by, now, before));
   }
   return { items, lastNumber };
 }
@@ -82,7 +102,7 @@ export function replaceJourneys(current: ProjectJourneys, inputs: readonly Journ
 export function saveJourney(current: ProjectJourneys, input: JourneyInput, by: string, now: Timestamp): ProjectJourneys | { unknown: string } {
   if (input.id === undefined) return { items: [...current.items, made(`J${current.lastNumber + 1}`, input, by, now)], lastNumber: current.lastNumber + 1 };
   if (!current.items.some((j) => j.id === input.id)) return { unknown: input.id };
-  return { ...current, items: current.items.map((j) => (j.id !== input.id || same(j, input) ? j : made(j.id, input, by, now))) };
+  return { ...current, items: current.items.map((j) => (j.id !== input.id || same(j, input) ? j : made(j.id, input, by, now, j))) };
 }
 
 /** What an agent gets when it opens an investigation: the journeys in use, by id and title. */

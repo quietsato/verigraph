@@ -21,7 +21,7 @@ import {
 } from '../src/domain/presets.ts';
 import { AGENT_DECISION_KINDS, AUDIT_FINDING_KINDS, type AuditFinding, type DecisionAudit } from '../src/domain/audit.ts';
 import { QUICK_TASK_LIMIT, type QuickTask } from '../src/domain/quickTasks.ts';
-import { JOURNEY_BODY_MAX, JOURNEY_LIMIT, JOURNEY_TITLE_MAX, type ProjectJourneys } from '../src/domain/journeys.ts';
+import { JOURNEY_BODY_MAX, JOURNEY_LIMIT, JOURNEY_METRICS_MAX, JOURNEY_METRIC_NAME_MAX, JOURNEY_TITLE_MAX, type ProjectJourneys } from '../src/domain/journeys.ts';
 import { upgradePersistedState } from './migrations/index.ts';
 import { z } from 'zod';
 import { errorMessage } from './errorMessage.ts';
@@ -232,6 +232,8 @@ export const JourneyInputSchema = z.object({
   title: z.string().trim().min(1).max(JOURNEY_TITLE_MAX),
   body: z.string().max(JOURNEY_BODY_MAX),
   archived: z.boolean().optional(),
+  // Any short name is taken: one the code dropped must not make the whole list unsavable.
+  metrics: z.array(z.string().trim().min(1).max(JOURNEY_METRIC_NAME_MAX)).max(JOURNEY_METRICS_MAX).optional(),
 });
 
 const JourneySchema = z.object({
@@ -239,6 +241,7 @@ const JourneySchema = z.object({
   title: z.string().min(1),
   body: z.string(),
   archived: z.literal(true).optional(),
+  metrics: z.array(z.string()).optional(),
   updatedAt: z.string(),
   updatedBy: z.string(),
 });

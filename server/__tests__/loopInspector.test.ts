@@ -82,6 +82,8 @@ it('has claude inspect what became due, and asks the user in a new investigation
   const registry = new WorkspaceRegistry({ eventLog: new MemoryEventLog() });
   const { id: projectId } = registry.createProject({ name: 'P' });
   const read = registry.createInvestigation(projectId, { title: 'Checkout latency' });
+  // Only a journey in use that names the metric is passed on, by its title.
+  registry.setJourneys(projectId, [{ title: 'Check what "changed"', body: 'BODY', metrics: ['since-review'] }, { title: 'Other', body: '', metrics: ['draft-match'] }, { title: 'Retired', body: '', archived: true, metrics: ['since-review'] }], 'human');
   const lines: Line[] = days(5, 0).map((l) => ({ ...l, projectId, investigationId: read.meta.id }));
   const store: DraftStore = { read: () => lines, append: (line) => void lines.push(line) };
   const prompts: string[] = [];
@@ -99,8 +101,10 @@ it('has claude inspect what became due, and asks the user in a new investigation
   expect(prompts).toHaveLength(1);
   expect(prompts[0]).toContain('"id":"S5"');
   expect(prompts[0]).toContain('In \\"Checkout latency\\", the user marked 2 changed nodes as seen after opening 0 of them.');
+  expect(prompts[0]).toContain('Journeys:\n{"title":"Check what \\"changed\\""}\n');
+  expect(prompts[0]).not.toMatch(/Other|Retired|BODY/);
   // Ids and labels claude made up are dropped.
-  expect(inspections()).toMatchObject([{ key: 'since-review:unused', verdict: 'remove', reason: 'SECRET-REASON', scenes: [{ id: 'S1', label: 'unused' }] }]);
+  expect(inspections()).toMatchObject([{ key: 'since-review:unused', verdict: 'remove', reason: 'SECRET-REASON', scenes: [{ id: 'S1', label: 'unused' }], journeys: 1 }]);
   expect(lines).toContainEqual({ type: 'usage', projectId, at: NOW, by: 'inspect', tokens: 1200, costUsd: 0.01 });
 
   const opened = (inspections()[0] as { investigationId: string }).investigationId;
@@ -110,6 +114,8 @@ it('has claude inspect what became due, and asks the user in a new investigation
   const action = nodes.find((n) => n.kind === 'next_action')!;
   expect(action.awaitingHuman).toMatchObject({ options: ['Keep', 'Fix', 'Remove'] });
   expect(nodes.find((n) => n.kind === 'evidence')!.detail).toContain('| Chances when due | 5 |');
+  expect(nodes.find((n) => n.kind === 'evidence')!.detail).toContain('## Journeys served\n\n> Check what "changed"\n');
+  expect(JSON.stringify(graph)).not.toMatch(/\bJ1\b/);
   // The user chooses before seeing the verdict: nothing in the graph gives it away.
   expect(JSON.stringify(graph)).not.toMatch(/SECRET-REASON|"unused"|"label":"(kept|reverted|redone)"/);
 

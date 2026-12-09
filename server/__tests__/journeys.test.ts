@@ -94,7 +94,23 @@ it('gives agents the titles on opening an investigation, the bodies on asking, a
   expect(records().filter((r) => r.type === 'journey').map((r) => `${r.by} ${r.action}`)).toEqual(['human write', 'agent write', 'agent write', 'agent read']);
   await call('verigraph_add_objective', { projectId: 'shop', investigationId: again.investigationId, title: 'Make paying faster (J1)' });
   const kpis = (await request('GET', `${KPI_API_PATH}?project=shop`)).body as unknown as KpiReport;
-  expect(kpis.journeys).toEqual({ reads: 1, agentWrites: 2, humanWrites: 1, investigations: 1 });
+  expect(kpis.journeys).toEqual({ reads: 1, agentWrites: 2, humanWrites: 1, inspections: 0, investigations: 1 });
+});
+
+it('ties a journey to metrics, keeps them through writes that leave them out, and takes a name the code does not know', async () => {
+  const { request, call, url } = await setup();
+  const saved = await call('verigraph_save_journey', { projectId: 'shop', title: 'Buy a book', body: '', metrics: ['since-review', 'gone'] });
+  expect(saved.journey.metrics).toEqual(['since-review', 'gone']);
+  // The screen sends no metrics when it reorders, archives or edits the text; an agent may leave them out too.
+  await request('PUT', url, { journeys: [{ id: 'J1', title: 'Buy a book', body: 'steps', archived: true }] });
+  expect((await call('verigraph_save_journey', { projectId: 'shop', id: 'J1', title: 'Buy a novel', body: 'steps' })).journey).toMatchObject({ archived: true, metrics: ['since-review', 'gone'] });
+  const put = await request('PUT', url, { journeys: [{ id: 'J1', title: 'Buy a novel', body: 'steps', archived: false, metrics: ['draft-match'] }] });
+  expect((put.body as Json).journeys[0]).toMatchObject({ metrics: ['draft-match'] });
+  expect((put.body as Json).journeys[0]).not.toHaveProperty('archived');
+  const listed = await call('verigraph_list_journeys', { projectId: 'shop' });
+  expect(listed.metrics).toEqual(['since-review', 'draft-match', 'new-investigation']);
+  const kpis = (await request('GET', `${KPI_API_PATH}?project=shop`)).body as unknown as KpiReport;
+  expect(kpis.metrics).toEqual({ 'since-review': { opportunities: 0, uses: 0 }, 'draft-match': { opportunities: 0, uses: 0 }, 'new-investigation': { opportunities: 0, uses: 0 } });
 });
 
 it('keeps journeys and their numbering across a restart', async () => {
