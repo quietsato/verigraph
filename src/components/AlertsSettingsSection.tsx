@@ -10,6 +10,8 @@ export function AlertsSettingsSection() {
   const { t } = useI18n();
   const s = t.settings.alerts;
   const [info, setInfo] = useState<AlertsInfo | null>(null);
+  // The switch flips at once; taps while it saves are ignored, and a failure puts it back.
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -24,9 +26,17 @@ export function AlertsSettingsSection() {
   if (!info) return null;
 
   const change = (input: Partial<AgentAlerts>) => {
+    if (saving) return;
+    const before = info;
+    setSaving(true);
+    setInfo({ ...info, ...input });
     sendJson<AlertsInfo>('PUT', ALERTS_API_PATH, input)
       .then(setInfo)
-      .catch((error: unknown) => showToast(`${s.saveFailed}: ${error instanceof Error ? error.message : String(error)}`, 'error'));
+      .catch((error: unknown) => {
+        setInfo(before);
+        showToast(`${s.saveFailed}: ${error instanceof Error ? error.message : String(error)}`, 'error');
+      })
+      .finally(() => setSaving(false));
   };
 
   return (

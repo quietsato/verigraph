@@ -74,11 +74,11 @@ export function useInvestigationHandlers(workspaces: WorkspacesResult, afterNavi
       afterNavigate();
     },
     onOpenWaitTarget: (ref) => selectWaitRef(actions, ref, afterNavigate),
-    onStatus: (status) => void actions.updateInvestigation(p.id, inv.id, { status }),
+    onStatus: (status) => actions.updateInvestigation(p.id, inv.id, { status }),
     onRename: (title) => actions.updateInvestigation(p.id, inv.id, { title }),
     linkableAgents: snapshot?.linkableAgents,
-    onAssign: (assignee) => void actions.updateInvestigation(p.id, inv.id, { assignee }),
-    onStewardOptOut: (stewardOptOut) => void actions.updateInvestigation(p.id, inv.id, { stewardOptOut }),
+    onAssign: (assignee) => actions.updateInvestigation(p.id, inv.id, { assignee }),
+    onStewardOptOut: (stewardOptOut) => actions.updateInvestigation(p.id, inv.id, { stewardOptOut }),
   });
   return { pinnedKeys, handlersFor };
 }

@@ -11,6 +11,8 @@ export function UsageSettingsSection() {
   const { t } = useI18n();
   const s = t.settings.usage;
   const [info, setInfo] = useState<UsageInfo | null>(null);
+  // The switch flips at once; taps while it saves are ignored, and a failure puts it back.
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -26,12 +28,20 @@ export function UsageSettingsSection() {
   if (!info) return null;
 
   const change = (enabled: boolean) => {
+    if (saving) return;
+    const before = info;
+    setSaving(true);
+    setInfo({ ...info, enabled });
     sendJson<UsageInfo>('PUT', USAGE_API_PATH, { enabled })
       .then((next) => {
         setInfo(next);
         window.dispatchEvent(new CustomEvent(USAGE_CHANGED_EVENT, { detail: next }));
       })
-      .catch((error: unknown) => showToast(`${s.saveFailed}: ${error instanceof Error ? error.message : String(error)}`, 'error'));
+      .catch((error: unknown) => {
+        setInfo(before);
+        showToast(`${s.saveFailed}: ${error instanceof Error ? error.message : String(error)}`, 'error');
+      })
+      .finally(() => setSaving(false));
   };
 
   return (
