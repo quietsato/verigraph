@@ -1,4 +1,4 @@
-import { displayStatus, type InvestigationSummary, type ProjectSummary } from '../domain/workspace.ts';
+import { type InvestigationSummary, type ProjectSummary } from '../domain/workspace.ts';
 import type { Locale } from '../i18n/locale.ts';
 
 export type WorkspaceSortOrder = 'updated' | 'name' | 'created';
@@ -34,31 +34,16 @@ export function projectDagUpdatedAt(project: ProjectSummary): string {
   return latest;
 }
 
-/** An open investigation whose agent is busy and asks nothing of the user: nothing there needs the user until its turn ends. */
-function isAgentWorking(investigation: InvestigationSummary): boolean {
-  const agents = investigation.agents ?? [];
-  return (
-    displayStatus(investigation) === 'active' &&
-    (investigation.awaitingHumanCount ?? 0) === 0 &&
-    agents.some((a) => a.status === 'working') &&
-    !agents.some((a) => a.status === 'blocked')
-  );
-}
-
 /**
- * Whatever the order, those an agent is working on come first, then the rest
- * in progress, then those that read as done and wait for the user's review,
- * then those a person resolved.
+ * Whatever the order, resolved investigations follow open ones and archived ones come last.
+ * Only the saved status counts: the agent working or every action read as done change on each
+ * turn, and ranking by them made rows jump while several investigations ran side by side.
  */
-const STATUS_RANK = { working: 0, active: 1, done: 2, resolved: 3, archived: 4 } as const;
-const rankOf = (investigation: InvestigationSummary): number =>
-  STATUS_RANK[isAgentWorking(investigation) ? 'working' : displayStatus(investigation)];
+const STATUS_RANK = { active: 0, resolved: 1, archived: 2 } as const;
 
 function compareInvestigations(a: InvestigationSummary, b: InvestigationSummary, order: WorkspaceSortOrder, locale: Locale): number {
-  const rank = rankOf(a) - rankOf(b);
+  const rank = STATUS_RANK[a.status] - STATUS_RANK[b.status];
   if (rank !== 0) return rank;
-  // A working agent writes every few seconds; ordering those by update time would reshuffle the rows on every write.
-  if (order === 'updated' && isAgentWorking(a)) order = 'created';
   if (order === 'updated') {
     const diff = timestampMs(b.updatedAt) - timestampMs(a.updatedAt);
     if (diff !== 0) return diff;
@@ -117,4 +102,30 @@ export function flattenInvestigations(
     return a.project.name.localeCompare(b.project.name, locale, { sensitivity: 'base' });
   });
   return entries;
+}
+
+/** A row's place in the sidebar: its key, and what a person changes on it (saved status, names). */
+export interface RowPlace {
+  key: string;
+  status: InvestigationSummary['status'];
+  label: string;
+}
+
+/**
+ * Whether `key` moved between two orders of the sidebar on its own: the rows
+ * above it, among those in both, changed while no row's saved status or name did.
+ * Rows added or removed do not count, nor does a resolve, archive or rename.
+ */
+export function movedOnItsOwn(before: readonly RowPlace[], after: readonly RowPlace[], key: string): boolean {
+  const was = new Map(before.map((r) => [r.key, r]));
+  const kept = after.filter((r) => was.has(r.key));
+  if (kept.some((r) => was.get(r.key)?.status !== r.status || was.get(r.key)?.label !== r.label)) return false;
+  const keptKeys = new Set(kept.map((r) => r.key));
+  const above = (rows: readonly RowPlace[]) => {
+    const i = rows.findIndex((r) => r.key === key);
+    return i < 0 ? null : rows.slice(0, i).filter((r) => keptKeys.has(r.key)).map((r) => r.key).sort().join('\n');
+  };
+  const from = above(before.filter((r) => keptKeys.has(r.key)));
+  const to = above(kept);
+  return from !== null && to !== null && from !== to;
 }

@@ -35,8 +35,10 @@ import {
 import {
   WORKSPACE_SORT_ORDERS,
   flattenInvestigations,
+  movedOnItsOwn,
   projectDagUpdatedAt,
   sortProjects,
+  type RowPlace,
   type WorkspaceSortOrder,
 } from '../layout/workspaceSort.ts';
 import { HerdrAgentBadge, HerdrAgentCounts, StopStateIcon, isStalled, primaryAgent } from './HerdrAgentBadge.tsx';
@@ -53,7 +55,8 @@ import { QuickTaskInput } from './QuickTaskInput.tsx';
 import { InlineForm } from './InlineForm.tsx';
 import { LaunchSettings, LaunchSummary, launchOutcome, launchWithDefaults, recordLaunch, startedOutcome, useLaunchDefaults, type LaunchSettingsValue } from './AgentPicker.tsx';
 import { showToast } from './CopyIdsMenu.tsx';
-import { workspacePaths } from '../sse/protocol.ts';
+import { UI_USE_API_PATH, workspacePaths, type UiUseRequest } from '../sse/protocol.ts';
+import { postJson } from '../sse/http.ts';
 import { closeMenuThen, isPokeable, useInvestigationRow, type InvestigationHandlers } from './InvestigationRow.tsx';
 
 export const WORKSPACE_SIDEBAR_ID = 'workspace-sidebar';
@@ -194,6 +197,23 @@ export interface NewInvestigationRequest {
   onCreated: () => void;
 }
 
+/** Counts each investigation opened, and each time its row then moves while the user changed neither the view nor a status. */
+function useRowMoves(rows: readonly RowPlace[], open: { projectId: string; investigationId: string } | null, view: string, visible: boolean) {
+  const last = useRef<{ rows: readonly RowPlace[]; key: string; view: string } | null>(null);
+  const key = open ? `${open.projectId}/${open.investigationId}` : '';
+  useEffect(() => {
+    const before = last.current;
+    last.current = { rows, key, view };
+    if (!open || !visible) return;
+    const record = (action: UiUseRequest['action']) => {
+      const body: UiUseRequest = { ...open, variant: 'row-moved', action };
+      postJson(UI_USE_API_PATH, body).catch(() => {});
+    };
+    if (before?.key !== key) record('open');
+    else if (before.view === view && movedOnItsOwn(before.rows, rows, key)) record('use');
+  }, [rows, key, view, visible]);
+}
+
 /** Left sidebar: every project with its investigations, sort order, status bar, and resize handle. */
 export function WorkspaceSidebar({
   workspaces,
@@ -220,6 +240,23 @@ export function WorkspaceSidebar({
   );
   const [flatLive, flatArchived] = splitArchived(flatInvestigations, (e) => isArchived(e.project, e.investigation));
   const [liveProjects, archivedProjects] = splitArchived(projects, (p) => p.archived === true);
+  const rowPlaces = useMemo(() => {
+    const place = (p: ProjectSummary, inv: InvestigationSummary): RowPlace => ({
+      key: `${p.id}/${inv.id}`,
+      status: isArchived(p, inv) ? 'archived' : inv.status,
+      label: `${p.name}\n${inv.title}`,
+    });
+    return groupByProject
+      ? [...liveProjects, ...archivedProjects].flatMap((p) => p.investigations.map((inv) => place(p, inv)))
+      : [...flatLive, ...flatArchived].map((e) => place(e.project, e.investigation));
+    // The split arrays are rebuilt each render; these are what they derive from.
+  }, [groupByProject, projects, flatInvestigations]);
+  useRowMoves(
+    rowPlaces,
+    project && investigation ? { projectId: project.id, investigationId: investigation.id } : null,
+    `${sortOrder}:${groupByProject}:${locale}`,
+    open,
+  );
   const renderProject = (p: ProjectSummary) => (
     <ProjectNode
       key={p.id}

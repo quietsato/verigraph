@@ -114,6 +114,7 @@ export interface Messages {
     noStarts: string;
     eventDiffNote: string;
     eventViewNote: (opened: number) => string;
+    rowMovedNote: (opened: number) => string;
     inspections: string;
     inspectionsNote: (runs: number) => string;
     noInspections: string;
@@ -1308,7 +1309,7 @@ const en: Messages = {
     sinceCheckedNote: (viewed, updated) => `Opened ${viewed} of ${updated} changed ${updated === 1 ? 'node' : 'nodes'} before marking as seen`,
     noSinceReviews: 'No changes marked as seen yet',
     uiCompare: 'Node history layout comparison',
-    uiVariants: { 'node-history': 'History inside node details', 'events-split': 'Event list below node details', 'new-investigation': 'New investigations from overview', 'event-cause': 'Nodes opened from request rows', 'event-diff': 'Nodes opened from diff rows', 'event-milestones': 'Nodes opened in milestones view', 'event-oldest': 'Nodes opened in oldest-first order' },
+    uiVariants: { 'node-history': 'History inside node details', 'events-split': 'Event list below node details', 'new-investigation': 'New investigations from overview', 'event-cause': 'Nodes opened from request rows', 'event-diff': 'Nodes opened from diff rows', 'event-milestones': 'Nodes opened in milestones view', 'event-oldest': 'Nodes opened in oldest-first order', 'row-moved': 'Current investigation row moves' },
     uiUseNote: (uses, opens) => `${uses === 1 ? 'Row click' : 'Row clicks'} · shown ${opens.toLocaleString()} ${opens === 1 ? 'time' : 'times'}`,
     uiNotShown: 'Not shown yet',
     newInvestigationNote: (opened) => `Created · form opened ${opened.toLocaleString()} ${opened === 1 ? 'time' : 'times'}`,
@@ -1336,6 +1337,7 @@ const en: Messages = {
     noStarts: 'No agents started from the form yet',
     eventDiffNote: 'Clicks on update and status change rows that show a diff',
     eventViewNote: (opened) => `Event row clicks · turned on ${opened.toLocaleString()} ${opened === 1 ? 'time' : 'times'}`,
+    rowMovedNote: (opened) => `Sidebar moves with no sort or status change · opened an investigation ${opened.toLocaleString()} ${opened === 1 ? 'time' : 'times'}`,
     inspections: 'Due for inspection',
     inspectionsNote: (runs) => `Checked ${runs} ${runs === 1 ? 'time' : 'times'} in this period (only while you were active). Items are inspected as they come due, and you're asked when one may need fixing or removing.`,
     noInspections: 'Nothing due for inspection in this period.',
@@ -2491,7 +2493,7 @@ const ja: Messages = {
     sinceCheckedNote: (viewed, updated) => `確認済みにする前に、変更された ${updated} 件のうち ${viewed} 件を開きました`,
     noSinceReviews: '確認済みにした変更はまだありません',
     uiCompare: 'ノード履歴レイアウトの比較',
-    uiVariants: { 'node-history': 'ノード詳細内の履歴', 'events-split': 'ノード詳細下のイベント一覧', 'new-investigation': '概要からの新規調査', 'event-cause': '依頼の行から開いたノード', 'event-diff': '差分の行から開いたノード', 'event-milestones': '節目表示で開いたノード', 'event-oldest': '古い順で開いたノード' },
+    uiVariants: { 'node-history': 'ノード詳細内の履歴', 'events-split': 'ノード詳細下のイベント一覧', 'new-investigation': '概要からの新規調査', 'event-cause': '依頼の行から開いたノード', 'event-diff': '差分の行から開いたノード', 'event-milestones': '節目表示で開いたノード', 'event-oldest': '古い順で開いたノード', 'row-moved': '開いている調査の行の移動' },
     uiUseNote: (_uses, opens) => `行クリック · 表示 ${opens.toLocaleString()} 回`,
     uiNotShown: 'まだ表示されていません',
     newInvestigationNote: (opened) => `作成 · フォーム表示 ${opened.toLocaleString()} 回`,
@@ -2519,6 +2521,7 @@ const ja: Messages = {
     noStarts: 'フォームから起動したエージェントはまだありません',
     eventDiffNote: 'イベント一覧で差分のある更新・状態変更の行をクリックした回数',
     eventViewNote: (opened) => `イベント行クリック · オン ${opened.toLocaleString()} 回`,
+    rowMovedNote: (opened) => `サイドバーで並び順・状態の変更なし · 調査表示 ${opened.toLocaleString()} 回`,
     inspections: '検査時期に達した項目',
     inspectionsNote: (runs) => `この期間に ${runs} 回集計しました。集計するのは操作があった時間だけです。時期が来た項目を検査し、修正か削除が必要そうなときに判断を尋ねます。`,
     noInspections: 'この期間に検査時期に達した項目はありません。',

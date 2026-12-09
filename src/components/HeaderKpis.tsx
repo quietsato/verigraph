@@ -193,6 +193,13 @@ export function HeaderKpis({ projectId }: { projectId: string }) {
                   days={r.daily}
                 />
                 <Tile
+                  title={k.uiVariants['row-moved']}
+                  value={r.uiUse['row-moved'].open ? r.uiUse['row-moved'].use.toLocaleString() : '—'}
+                  note={r.uiUse['row-moved'].open ? k.rowMovedNote(r.uiUse['row-moved'].open) : k.uiNotShown}
+                  series={r.daily.map((d) => d.uiUse['row-moved'])}
+                  days={r.daily}
+                />
+                <Tile
                   title={k.asksEndedUnseen}
                   value={r.askMarks.marks ? r.askMarks.endedUnseen.toLocaleString() : '—'}
                   note={r.askMarks.marks ? k.asksEndedUnseenNote(r.askMarks.endedUnseen, r.askMarks.ended, r.askMarks.marks) : k.noAskMarks}
