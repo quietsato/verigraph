@@ -314,7 +314,7 @@ describe('herdr agents behind active sessions', () => {
       id: 'O1', kind: 'objective', title: 'Rework sync', detail: 'Writes collide', doneWhen: 'No conflicts', createdAt: at, updatedAt: at,
     });
     expect(await (await fetch(`${url}/model?locale=en`)).json()).toEqual({ model: 'opus', reason: 'Redesign across parts' });
-    expect(suggestModel).toHaveBeenCalledWith('Rework sync\nWrites collide\nNo conflicts', 'en');
+    expect(suggestModel).toHaveBeenCalledWith('Rework sync\nWrites collide\nNo conflicts', 'en', undefined);
     expect((await fetch(`${url}/model`, { headers: { 'X-Forwarded-For': '192.0.2.10' } })).status).toBe(403);
 
     suggestModel.mockRejectedValueOnce(new Error('claude is not installed'));

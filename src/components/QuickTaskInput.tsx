@@ -8,6 +8,7 @@ import { workspacePaths, type LaunchAgentRequest, type LaunchAgentResponse } fro
 import { useQuickTasks } from '../sse/useQuickTasks.ts';
 import type { WorkspacesResult } from '../sse/useWorkspaces.ts';
 import { showToast } from './CopyIdsMenu.tsx';
+import { launchOutcome, recordLaunch, startedOutcome } from './AgentPicker.tsx';
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -54,14 +55,17 @@ export function QuickTaskInput({ workspaces }: { workspaces: WorkspacesResult })
     }
     const created = await workspaces.actions.createInvestigation(project.id, fillTemplate(task.prompt, vars), t.agentRequest.objectiveFromTextAsk, title);
     if (!created) return false;
+    const record = { projectId: project.id, investigationId: created.id, via: 'quick-task' } as const;
     try {
       const request: LaunchAgentRequest = { target: task.target, cwd: task.cwd, worktree: task.worktree, ...(task.model ? { model: task.model } : {}) };
       const launched = await postJson<LaunchAgentResponse>(workspacePaths.launchAgent(project.id, created.id), request);
+      recordLaunch({ ...record, outcome: startedOutcome(launched) });
       showToast(t.herdr.launched(launched.name, launched.blocked));
       // ponytail: counts on the client, so two tabs starting at once lose one; move to the server if the number ever matters.
       void save(tasks.map((other) => (other.id === task.id ? { ...other, launches: other.launches + 1 } : other))).catch(() => {});
     } catch (error) {
       // The investigation stays, so its menu can start the agent once the cause is fixed.
+      recordLaunch({ ...record, outcome: launchOutcome(error) });
       showToast(`${copy.launchFailed}: ${message(error)}`, 'error');
     }
     return true;

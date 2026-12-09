@@ -3,11 +3,14 @@ import { ChevronLeft, History, Plus, Unlink } from 'lucide-react';
 import type { HerdrTarget, LinkableAgent } from '../domain/workspace.ts';
 import { postJson, requestJson } from '../sse/http.ts';
 import {
+  LAUNCH_KPI_API_PATH,
   type LaunchAgentInfo,
   type LaunchAgentRequest,
   type LaunchAgentResponse,
   type LaunchChoice,
+  type LaunchKpiRequest,
   type LaunchModelSuggestion,
+  type LaunchOutcome,
 } from '../sse/protocol.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { agentAuthRefusal } from '../sse/agentAuth.ts';
@@ -53,6 +56,7 @@ export function AgentPicker({
   onAssign,
   launchPath,
   onLaunched,
+  onLaunchOutcome,
   startLaunching = false,
   onClose,
 }: {
@@ -64,6 +68,8 @@ export function AgentPicker({
   /** `workspacePaths.launchAgent` of the investigation; offers starting a new agent when the server allows it. */
   launchPath?: string;
   onLaunched?: (result: LaunchAgentResponse) => void;
+  /** Hears how each start from the form went, for the KPIs. */
+  onLaunchOutcome?: (outcome: LaunchOutcome) => void;
   /** Opens on the start form rather than the list, for the menu's own start item. */
   startLaunching?: boolean;
   onClose: () => void;
@@ -171,6 +177,7 @@ export function AgentPicker({
           info={launch.info}
           path={launchPath}
           onBack={back}
+          onOutcome={onLaunchOutcome}
           onLaunched={(result) => {
             popoverRef.current?.hidePopover();
             onLaunched?.(result);
@@ -322,6 +329,29 @@ function refusalMessage(error: unknown, t: ReturnType<typeof useI18n>['t']): str
   return undefined;
 }
 
+/** A launch that did not start, with the reason the KPIs record. */
+export class LaunchFailure extends Error {
+  readonly outcome: LaunchOutcome;
+  constructor(message: string, outcome: LaunchOutcome) {
+    super(message);
+    this.outcome = outcome;
+  }
+}
+
+/** The KPIs' reason for a failed launch. */
+export function launchOutcome(error: unknown): LaunchOutcome {
+  if (error instanceof LaunchFailure) return error.outcome;
+  const refusal = agentAuthRefusal(error);
+  return refusal ? (refusal.kind === 'disabled' ? 'local-only' : 'login') : 'failed';
+}
+
+export const startedOutcome = (result: LaunchAgentResponse): LaunchOutcome => (result.blocked ? 'blocked' : 'ok');
+
+/** Records how a start went, or a creation without one; a server that keeps no KPIs ignores it. */
+export function recordLaunch(body: LaunchKpiRequest) {
+  postJson(LAUNCH_KPI_API_PATH, body).catch(() => {});
+}
+
 /** What the launch form sets for a new session, chosen before the investigation exists. */
 export interface LaunchSettingsValue {
   target: string;
@@ -348,14 +378,14 @@ export async function launchWithDefaults(
       info = await requestJson<LaunchAgentInfo>(path);
     } catch (error) {
       const message = refusalMessage(error, t);
-      throw message ? new Error(message) : error;
+      throw message ? new LaunchFailure(message, launchOutcome(error)) : error;
     }
     const target = info.targets[0];
-    if (!target) throw new Error(t.herdr.launchNoTarget);
+    if (!target) throw new LaunchFailure(t.herdr.launchNoTarget, 'no-target');
     chosen = { target: target.id, cwd: info.cwd ?? '', worktree: true, model: storedModelChoice(localStorage.getItem(MODEL_KEY)) };
   }
   const cwd = chosen.cwd.trim();
-  if (!cwd.startsWith('/')) throw new Error(t.herdr.launchNoDir);
+  if (!cwd.startsWith('/')) throw new LaunchFailure(t.herdr.launchNoDir, 'no-dir');
   const model =
     chosen.model === 'auto'
       ? (await requestJson<LaunchModelSuggestion>(`${path}/model?locale=${locale}`).catch((): LaunchModelSuggestion => ({ model: 'sonnet' }))).model
@@ -502,11 +532,13 @@ function LaunchForm({
   path,
   onBack,
   onLaunched,
+  onOutcome,
 }: {
   info: LaunchAgentInfo;
   path: string;
   onBack?: () => void;
   onLaunched: (result: LaunchAgentResponse) => void;
+  onOutcome?: (outcome: LaunchOutcome) => void;
 }) {
   const { t, locale } = useI18n();
   const id = useId();
@@ -546,8 +578,12 @@ function LaunchForm({
     const body: LaunchAgentRequest =
       resume && candidate ? { target, cwd: candidate.cwd, worktree: false, model, resume: candidate.sessionId } : { target, cwd: cwd.trim(), worktree, model };
     postJson<LaunchAgentResponse>(path, body)
-      .then(onLaunched)
+      .then((result) => {
+        onOutcome?.(startedOutcome(result));
+        onLaunched(result);
+      })
       .catch((err: unknown) => {
+        onOutcome?.(launchOutcome(err));
         setError(err instanceof Error ? err.message : String(err));
         setBusy(false);
       });
