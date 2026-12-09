@@ -4,6 +4,7 @@ import { useI18n } from '../i18n/I18nContext.tsx';
 import { KPI_API_PATH, type KpiDay, type KpiReport, type UiVariant } from '../sse/protocol.ts';
 import { requestJson } from '../sse/http.ts';
 import { IconButton } from './IconButton.tsx';
+import { Journeys } from './Journeys.tsx';
 
 const PERIODS = [7, 30, 0] as const;
 // The two node history layouts compared side by side; other UI uses get their own tile.
@@ -95,6 +96,7 @@ export function HeaderKpis({ projectId }: { projectId: string }) {
               </button>
             ))}
           </div>
+          {open && <Journeys projectId={projectId} use={r?.journeys} />}
           {report === 'error' && (
             <p className="kpi-empty" role="alert">
               {k.error}

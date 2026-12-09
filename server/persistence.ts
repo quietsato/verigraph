@@ -21,6 +21,7 @@ import {
 } from '../src/domain/presets.ts';
 import { AGENT_DECISION_KINDS, AUDIT_FINDING_KINDS, type AuditFinding, type DecisionAudit } from '../src/domain/audit.ts';
 import { QUICK_TASK_LIMIT, type QuickTask } from '../src/domain/quickTasks.ts';
+import { JOURNEY_BODY_MAX, JOURNEY_LIMIT, JOURNEY_TITLE_MAX, type ProjectJourneys } from '../src/domain/journeys.ts';
 import { upgradePersistedState } from './migrations/index.ts';
 import { z } from 'zod';
 import { errorMessage } from './errorMessage.ts';
@@ -64,6 +65,8 @@ export interface PersistedWorkspaceState {
   alerts?: { notifications: boolean; speech: boolean };
   /** The user's quick tasks; absent means none. */
   quickTasks?: QuickTask[];
+  /** Each project's critical user journeys, by project id; absent means none. */
+  journeys?: Record<string, ProjectJourneys>;
 }
 
 export interface PersistedPresets {
@@ -223,6 +226,23 @@ export const QuickTaskSchema = z.object({
   launches: z.number().int().min(0),
 }).refine((task) => task.input !== 'pr' || task.repo !== '', { path: ['repo'], message: 'a task started from a pull request needs its repository' });
 
+/** What a writer sends for one journey; also what `PUT /api/journeys` accepts per item. */
+export const JourneyInputSchema = z.object({
+  id: z.string().regex(/^J\d+$/).optional(),
+  title: z.string().trim().min(1).max(JOURNEY_TITLE_MAX),
+  body: z.string().max(JOURNEY_BODY_MAX),
+  archived: z.boolean().optional(),
+});
+
+const JourneySchema = z.object({
+  id: z.string().regex(/^J\d+$/),
+  title: z.string().min(1),
+  body: z.string(),
+  archived: z.literal(true).optional(),
+  updatedAt: z.string(),
+  updatedBy: z.string(),
+});
+
 const PersistedStateSchema = z.object({
   savedAt: z.string(),
   projects: z.array(ProjectMetaSchema),
@@ -254,6 +274,7 @@ const PersistedStateSchema = z.object({
   modelJudge: z.enum(['haiku', 'jev']).optional(),
   alerts: z.object({ notifications: z.boolean(), speech: z.boolean() }).optional(),
   quickTasks: z.array(QuickTaskSchema).max(QUICK_TASK_LIMIT).optional(),
+  journeys: z.record(z.string(), z.object({ items: z.array(JourneySchema).max(JOURNEY_LIMIT), lastNumber: count })).optional(),
 });
 
 /**

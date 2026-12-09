@@ -28,6 +28,33 @@ export interface Messages {
     inboxScope: string;
     inboxEmpty: string;
   };
+  /** The project's critical user journeys, in the KPI panel. */
+  journeys: {
+    title: string;
+    note: string;
+    use: (reads: number, agentWrites: number, humanWrites: number, investigations: number) => string;
+    empty: string;
+    loadFailed: string;
+    saveFailed: string;
+    add: string;
+    edit: string;
+    up: string;
+    down: string;
+    archive: string;
+    restore: string;
+    archived: string;
+    noBody: string;
+    updated: (by: string, when: string) => string;
+    byYou: string;
+    newHeading: string;
+    editHeading: (id: string) => string;
+    titleLabel: string;
+    titlePlaceholder: string;
+    bodyLabel: string;
+    bodyPlaceholder: string;
+    save: string;
+    cancel: string;
+  };
   /** The steward's KPIs panel the header opens. */
   kpis: {
     open: string;
@@ -1158,6 +1185,32 @@ const en: Messages = {
     inboxScope: 'All projects',
     inboxEmpty: 'Inbox is empty',
   },
+  journeys: {
+    title: 'Critical user journeys',
+    note: 'What users must be able to get done, most important first. Both you and agents edit this list; product changes are judged against it.',
+    use: (reads, agentWrites, humanWrites, investigations) => `In this period, agent reads: ${reads} · edits: ${agentWrites} by agents, ${humanWrites} by you. Cited in ${investigations} ${investigations === 1 ? 'investigation' : 'investigations'} overall.`,
+    empty: 'No journeys yet. Add the first one.',
+    loadFailed: 'Could not load the journeys.',
+    saveFailed: 'Could not save. Please try again.',
+    add: 'Add a journey',
+    edit: 'Edit',
+    up: 'Move up',
+    down: 'Move down',
+    archive: 'Archive',
+    restore: 'Restore',
+    archived: 'Archived',
+    noBody: 'No steps written yet.',
+    updated: (by, when) => `Last updated by ${by} · ${when}`,
+    byYou: 'you',
+    newHeading: 'New journey',
+    editHeading: (id) => `Edit ${id}`,
+    titleLabel: 'Title',
+    titlePlaceholder: 'What the user gets done',
+    bodyLabel: 'Details (Markdown)',
+    bodyPlaceholder: 'Who and when, the numbered steps, and what success looks like',
+    save: 'Save',
+    cancel: 'Cancel',
+  },
   kpis: {
     open: 'Steward KPIs',
     close: 'Close',
@@ -2255,6 +2308,32 @@ const ja: Messages = {
     inboxWithCount: (n) => `インボックス（要対応 ${n}件）`,
     inboxScope: '全プロジェクト',
     inboxEmpty: 'インボックスは空です',
+  },
+  journeys: {
+    title: 'CUJ',
+    note: 'CUJ は、利用者が達成できなければならないことです。重要な順に並べます。あなたとエージェントの両方が更新し、プロダクトの変更はこの一覧に照らして評価します。',
+    use: (reads, agentWrites, humanWrites, investigations) => `この期間のエージェント参照 ${reads} 回・編集: エージェント ${agentWrites} 回 / あなた ${humanWrites} 回。言及のある調査は全期間で ${investigations} 件です。`,
+    empty: 'まだ登録されていません。最初の 1 件を追加してください。',
+    loadFailed: 'CUJ を読み込めませんでした。',
+    saveFailed: '保存できませんでした。もう一度お試しください。',
+    add: 'CUJ を追加',
+    edit: '編集',
+    up: '上へ',
+    down: '下へ',
+    archive: 'アーカイブ',
+    restore: 'アーカイブ解除',
+    archived: 'アーカイブ済み',
+    noBody: '手順はまだ書かれていません。',
+    updated: (by, when) => `最終更新: ${by}・${when}`,
+    byYou: 'あなた',
+    newHeading: '新しい CUJ',
+    editHeading: (id) => `${id} を編集`,
+    titleLabel: 'タイトル',
+    titlePlaceholder: '利用者が達成すること',
+    bodyLabel: '詳細 (Markdown)',
+    bodyPlaceholder: '誰がどんなときに、番号つきの手順、成功の条件',
+    save: '保存',
+    cancel: 'キャンセル',
   },
   kpis: {
     open: '取りまとめ役の指標',

@@ -32,6 +32,7 @@ import { SEARCH_DEFAULT_LIMIT, SEARCH_MAX_LIMIT, SEARCH_MODES, type SearchHit, t
 import { HttpError, decodeHeaderText, readBodyText, readHeader, sendJson } from './http.ts';
 import { WorkspaceError, type InvestigationRuntime, type WorkspaceRegistry } from './workspaceRegistry.ts';
 import { errorMessage } from './errorMessage.ts';
+import { JOURNEYS_GUIDANCE, JOURNEY_BODY_MAX, JOURNEY_TITLE_MAX, journeyTitles } from '../src/domain/journeys.ts';
 
 /**
  * MCP Streamable HTTP endpoint (`POST /mcp`), JSON-only.
@@ -79,6 +80,7 @@ const INSTRUCTIONS =
   'verigraph_open_investigation returns presets: the user\'s standing preferences for this project; follow each whenever its when applies, and expect an updated list from verigraph_get_graph after the user edits them. ' +
   SUGGEST_PRESET_GUIDANCE +
   ' ' +
+  'verigraph_open_investigation also returns journeys: the project\'s critical user journeys by id and title; name the one a product change serves in its objective or a hypothesis, read their steps with verigraph_list_journeys, and add or correct one with verigraph_save_journey. ' +
   'Objectives are roots like symptoms: they state the goal, doneWhen and constraints, often written by the user. Read every objective with verigraph_get_nodes before planning, keep its constraints, link hypotheses to it with suggests, and judge completion by doneWhen. ' +
   'Converge rather than duplicate: link multiple objectives, symptoms or parent hypotheses to one hypothesis, root-cause and mechanism hypotheses to a conclusion (multiple conclusions allowed), and multiple conclusions or hypotheses to one next action. ' +
   'Markdown detail: put queries, log excerpts, tables, and images (![alt](url)) in detail; upload images with verigraph_upload_image and embed its returned markdown. ' +
@@ -193,6 +195,29 @@ const WORKSPACE_TOOLS = [
     ),
     annotations: { readOnlyHint: false, destructiveHint: false },
   },
+  {
+    name: 'verigraph_list_journeys',
+    description:
+      "List a project's critical user journeys, most important first: who does what, step by step, and what success looks like. Returns { journeys } with each item's id, title, body, archived status, and last editor.",
+    schema: objectSchema({ projectId: idText('Project id.') }, ['projectId']),
+    annotations: { readOnlyHint: true, destructiveHint: false },
+  },
+  {
+    name: 'verigraph_save_journey',
+    description:
+      "Add a critical user journey (omit id) or update an existing one (pass id, with the whole title and body). Write body in Markdown: who and when, numbered steps, and what success looks like. Journeys are never deleted: set archived: true to retire one or archived: false to restore it. Returns { journey }.",
+    schema: objectSchema(
+      {
+        projectId: idText('Project id.'),
+        id: idText('Journey id (J1, ...) to change; omit to add one.'),
+        title: z.string().trim().min(1).max(JOURNEY_TITLE_MAX).describe('What the user gets done, in a few words.'),
+        body: z.string().max(JOURNEY_BODY_MAX).describe('Markdown: who and when, the steps, what success looks like.'),
+        archived: z.boolean().describe('True retires the journey; false brings it back.'),
+      },
+      ['projectId', 'title', 'body'],
+    ),
+    annotations: { readOnlyHint: false, destructiveHint: false },
+  },
 ] as const;
 
 type WorkspaceToolName = (typeof WORKSPACE_TOOLS)[number]['name'];
@@ -268,6 +293,8 @@ export interface McpHandlerOptions {
   maxSessions?: number;
   /** Claude Code tool uses registered by its hook. Defaults to an empty, private registry. */
   claudeToolUses?: ClaudeToolUses;
+  /** Hears each read or write of a project's journeys by an agent. */
+  onJourney?: (projectId: string, action: 'read' | 'write') => void;
 }
 
 export interface McpHandler {
@@ -280,6 +307,7 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
   const { registry, contextFor } = options;
   const assets = options.assets ?? new MemoryAssetStore();
   const log = options.log ?? (() => {});
+  const onJourney = options.onJourney ?? (() => {});
   const maxSessions = options.maxSessions ?? DEFAULT_MAX_SESSIONS;
   const claudeToolUses = options.claudeToolUses ?? createClaudeToolUses();
   /** Insertion order doubles as LRU order. */
@@ -318,6 +346,12 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
    * given that exact list: `always` on open_investigation, else only after a
    * change, so a routine get_graph does not repeat them.
    */
+  /** The project's journeys in use, by id and title, with what to do with them; nothing when it has none. */
+  const journeysOf = (projectId: string): Record<string, unknown> => {
+    const journeys = journeyTitles(registry.listJourneys(projectId).items);
+    return journeys.length > 0 ? { journeys, journeysGuidance: JOURNEYS_GUIDANCE } : {};
+  };
+
   const presetsDelta = (key: string | undefined, projectId: string, always: boolean): Record<string, unknown> => {
     const presets = registry.presetsFor(projectId);
     const json = JSON.stringify(presets);
@@ -382,7 +416,25 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
           graphVersion: runtime.store.version,
           activeSessions: registry.getActiveSessions(runtime),
           ...presetsDelta(sessionKey(scope), projectId, true),
+          ...journeysOf(projectId),
         };
+      }
+      case 'verigraph_list_journeys': {
+        const projectId = args.projectId as string;
+        const journeys = registry.listJourneys(projectId).items;
+        onJourney(projectId, 'read');
+        return { journeys };
+      }
+      case 'verigraph_save_journey': {
+        const projectId = args.projectId as string;
+        const id = args.id as string | undefined;
+        const { items } = registry.saveJourney(
+          projectId,
+          { ...(id !== undefined ? { id } : {}), title: args.title as string, body: args.body as string, ...(args.archived !== undefined ? { archived: args.archived as boolean } : {}) },
+          resolveActor(scope)?.label ?? 'agent',
+        );
+        onJourney(projectId, 'write');
+        return { journey: id !== undefined ? items.find((j) => j.id === id) : items.at(-1) };
       }
       case 'verigraph_suggest_preset': {
         const { projectId, id: investigationId } = resolveTarget(args as Required<TargetSelector>).meta;

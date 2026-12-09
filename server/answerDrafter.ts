@@ -135,7 +135,16 @@ export interface InspectionOutcomeLine {
   final?: 'keep' | 'fix' | 'remove' | 'other' | 'unanswered';
 }
 
-export type Line = DraftLine | MatchLine | UsageLine | SinceLine | UiLine | InspectLine | InspectionLine | InspectionOutcomeLine;
+/** One read or write of a project's journeys, to see whether the list is used. */
+export interface JourneyLine {
+  type: 'journey';
+  projectId: string;
+  at: string;
+  action: 'read' | 'write';
+  by: 'agent' | 'human';
+}
+
+export type Line = DraftLine | MatchLine | UsageLine | SinceLine | UiLine | InspectLine | InspectionLine | InspectionOutcomeLine | JourneyLine;
 
 export interface DraftStore {
   read: () => Line[];
@@ -227,7 +236,7 @@ export function summarizeDrafts(lines: readonly Line[]) {
   const out: Record<string, Tally> = {};
   const asks = new Map<string, string>();
   for (const line of lines) {
-    if (line.type === 'since' || line.type === 'ui' || line.type === 'inspect' || line.type === 'inspection' || line.type === 'inspection-outcome') continue;
+    if (line.type === 'since' || line.type === 'ui' || line.type === 'inspect' || line.type === 'inspection' || line.type === 'inspection-outcome' || line.type === 'journey') continue;
     const p = (out[line.projectId] ??= { drafted: 0, compared: 0, matched: 0, byOption: [0, 0], byJudge: [0, 0], byKind: {}, tokens: 0, costUsd: 0 });
     if (line.type === 'draft') {
       p.drafted += 1;
