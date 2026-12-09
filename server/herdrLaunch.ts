@@ -129,7 +129,8 @@ export function createLaunchAgent({ run = runHerdr }: { run?: RunHerdr } = {}): 
       );
     }
     if (model === 'antigravity' && !resume) {
-      const blocked = await startClaude(run, on, name, paneId, ['-i', launchText(projectId, investigationId)], 'agy');
+      // agy asks before every tool call it has no allow rule for, which stalls an agent nobody watches.
+      const blocked = await startClaude(run, on, name, paneId, ['--dangerously-skip-permissions', '-i', launchText(projectId, investigationId)], 'agy');
       return { name, paneId, blocked };
     }
     // A resumed session keeps its id, so it stays the one the graph already knows.
