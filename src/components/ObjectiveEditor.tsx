@@ -10,13 +10,24 @@ import { useNodePreview } from './NodePreviewPopover.tsx';
 import { isImeKey, isSubmitChord } from './keys.ts';
 
 
+/** The node's fields normalized like a submitted form, so an untouched field compares equal. */
 export function draftOf(node: ObjectiveNode): ObjectiveDraft {
   return {
-    title: node.title,
-    summary: node.summary ?? '',
-    doneWhen: node.doneWhen ?? '',
-    constraints: [...(node.constraints ?? [])],
+    title: node.title.trim(),
+    summary: (node.summary ?? '').trim(),
+    doneWhen: (node.doneWhen ?? '').trim(),
+    constraints: parseConstraints((node.constraints ?? []).join('\n')),
   };
+}
+
+/** Fields the user changed since `base`, so a save does not overwrite what others changed meanwhile. A cleared field stays in as `''` or `[]`. */
+export function changedFields(base: ObjectiveDraft, draft: ObjectiveDraft): Partial<ObjectiveDraft> {
+  const patch: Partial<ObjectiveDraft> = {};
+  if (draft.title !== base.title) patch.title = draft.title;
+  if (draft.summary !== base.summary) patch.summary = draft.summary;
+  if (draft.doneWhen !== base.doneWhen) patch.doneWhen = draft.doneWhen;
+  if (draft.constraints.join('\n') !== base.constraints.join('\n')) patch.constraints = draft.constraints;
+  return patch;
 }
 
 /** One constraint per non-blank line. */
@@ -242,16 +253,17 @@ export function ObjectiveDetails({
   onUpdate,
 }: {
   node: ObjectiveNode;
-  onUpdate?: (nodeId: string, draft: ObjectiveDraft) => Promise<boolean>;
+  onUpdate?: (nodeId: string, patch: Partial<ObjectiveDraft>) => Promise<boolean>;
 }) {
   const { t } = useI18n();
-  const [editing, setEditing] = useState(false);
-  if (editing && onUpdate) {
+  // The node as it was when editing began; later updates from others must not count as the user's edits.
+  const [base, setBase] = useState<ObjectiveDraft | null>(null);
+  if (base && onUpdate) {
     return (
       <ObjectiveForm
-        initial={draftOf(node)}
-        onSubmit={(draft) => onUpdate(node.id, draft)}
-        onCancel={() => setEditing(false)}
+        initial={base}
+        onSubmit={(draft) => onUpdate(node.id, changedFields(base, draft))}
+        onCancel={() => setBase(null)}
       />
     );
   }
@@ -259,7 +271,7 @@ export function ObjectiveDetails({
     <div className="objective-details">
       <ObjectiveTerms node={node} />
       {onUpdate && (
-        <button type="button" className="objective-add" onClick={() => setEditing(true)}>
+        <button type="button" className="objective-add" onClick={() => setBase(draftOf(node))}>
           <Pencil className="icon-xs" aria-hidden />
           {t.objective.edit}
         </button>

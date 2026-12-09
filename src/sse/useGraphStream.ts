@@ -83,7 +83,7 @@ export interface GraphStreamResult {
   /** Adds an objective the user wrote and asks an agent to act on it with `ask`. */
   addObjective: (draft: ObjectiveDraft, ask: string) => Promise<boolean>;
   /** Saves the user's edit of an objective and asks an agent to act on it with `ask`. */
-  updateObjective: (nodeId: string, draft: ObjectiveDraft, ask: string) => Promise<boolean>;
+  updateObjective: (nodeId: string, patch: Partial<ObjectiveDraft>, ask: string) => Promise<boolean>;
   /** Asks an agent to act on a node, e.g. to re-check a verdict. */
   requestAgent: (nodeId: string, ask: string) => Promise<boolean>;
   /** Withdraws the user's request on a node. */
@@ -453,25 +453,31 @@ export function useGraphStream(
     [writeGraph],
   );
 
+  // Once the node is written, a failed request to the agent is only shown as an error.
+  // Reporting the save as failed would keep the form open, and a resend would write the objective twice.
   const addObjective = useCallback(
-    (draft: ObjectiveDraft, ask: string) => {
-      const body = objectiveFields(draft);
-      return writeGraph(async (pid, iid) => {
-        const { node } = await postJson<{ node: GraphNode }>(workspacePaths.graph(pid, iid, '/objectives'), body);
+    async (draft: ObjectiveDraft, ask: string) => {
+      let saved = false;
+      await writeGraph(async (pid, iid) => {
+        const { node } = await postJson<{ node: GraphNode }>(workspacePaths.graph(pid, iid, '/objectives'), objectiveFields(draft));
+        saved = true;
         await postJson(workspacePaths.graphNodeRequestAgent(pid, iid, node.id), { ask, draft: true });
       });
+      return saved;
     },
     [writeGraph],
   );
 
   const updateObjective = useCallback(
-    (nodeId: string, draft: ObjectiveDraft, ask: string) => {
-      // Edits send every field so a cleared field is cleared on the server too.
-      const patch = { title: draft.title, summary: draft.summary, doneWhen: draft.doneWhen, constraints: draft.constraints };
-      return writeGraph(async (pid, iid) => {
+    async (nodeId: string, patch: Partial<ObjectiveDraft>, ask: string) => {
+      if (Object.keys(patch).length === 0) return true;
+      let saved = false;
+      await writeGraph(async (pid, iid) => {
         await sendJson('PATCH', workspacePaths.graphNode(pid, iid, nodeId), patch);
+        saved = true;
         await postJson(workspacePaths.graphNodeRequestAgent(pid, iid, nodeId), { ask, draft: true });
       });
+      return saved;
     },
     [writeGraph],
   );
