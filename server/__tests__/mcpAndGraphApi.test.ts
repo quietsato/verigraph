@@ -270,11 +270,13 @@ describe('references', () => {
       references: [DOCS],
       evaluations: [{ targetId: 'H1', relation: 'supports' }],
     });
-    expect(evidence.structuredContent.node.references).toEqual([DOCS]);
-    const status = await callTool('verigraph_update_hypothesis_status', { id: 'H1', status: 'validated', references: [PR] });
-    expect(status.structuredContent.node.references).toEqual([PR]);
-    const update = await callTool('verigraph_update_node', { id: 'S1', references: [] });
-    expect(update.structuredContent.node.references).toEqual([]);
+    // A write replies with the node's outline; the text and sources are read back with verigraph_get_nodes.
+    expect(evidence.structuredContent.node).toEqual({ id: 'E1', kind: 'evidence', title: 'pg_stat_activity', refCount: 1 });
+    expect((await callTool('verigraph_get_nodes', { ids: ['E1'] })).structuredContent.nodes[0].references).toEqual([DOCS]);
+    await callTool('verigraph_update_hypothesis_status', { id: 'H1', status: 'validated', references: [PR] });
+    expect((await callTool('verigraph_get_nodes', { ids: ['H1'] })).structuredContent.nodes[0].references).toEqual([PR]);
+    await callTool('verigraph_update_node', { id: 'S1', references: [] });
+    expect((await callTool('verigraph_get_nodes', { ids: ['S1'] })).structuredContent.nodes[0].references).toEqual([]);
 
     const bad = await callTool('verigraph_add_evidence', { title: 'x', references: [{ title: 'x', url: 'javascript:void(0)' }] });
     expect(bad.isError).toBe(true);
@@ -368,7 +370,8 @@ describe('/mcp Streamable HTTP', () => {
     const status = await callTool('verigraph_update_hypothesis_status', { id: 'H1', status: 'validated' });
     expect(status.structuredContent.node).toMatchObject({ status: 'validated' });
     const update = await callTool('verigraph_update_node', { id: 'E1', detail: 'Reason: OOMKilled' });
-    expect(update.structuredContent.node.detail).toBe('Reason: OOMKilled');
+    expect(update.structuredContent.node).toEqual({ id: 'E1', kind: 'evidence', title: 'OOMKilled events', hasDetail: true });
+    expect((await callTool('verigraph_get_nodes', { ids: ['E1'] })).structuredContent.nodes[0].detail).toBe('Reason: OOMKilled');
 
     await callTool('verigraph_link_nodes', { source: 'H1', target: 'H2', relation: 'derives' });
     const cycle = await callTool('verigraph_link_nodes', { source: 'H2', target: 'H1', relation: 'derives' });
@@ -611,7 +614,8 @@ describe('conclusions over REST, MCP and CLI', () => {
     const { baseUrl, api, callTool } = await setup();
     const added = await callTool('verigraph_add_objective', { title: 'Pick a scanner', doneWhen: 'One model chosen', constraints: ['Mac'] });
     expect(added.isError).toBeFalsy();
-    expect(added.structuredContent.node).toMatchObject({ id: 'O1', kind: 'objective', constraints: ['Mac'] });
+    expect(added.structuredContent.node).toMatchObject({ id: 'O1', kind: 'objective' });
+    expect((await callTool('verigraph_get_nodes', { ids: ['O1'] })).structuredContent.nodes[0]).toMatchObject({ doneWhen: 'One model chosen', constraints: ['Mac'] });
 
     const posted = await api<{ node: { id: string } }>('POST', '/objectives', { title: 'Also scores' });
     expect(posted.status).toBe(201);
@@ -749,7 +753,8 @@ describe('conclusions over REST, MCP and CLI', () => {
     expect(viaMcp.isError).toBeFalsy();
     expect(viaMcp.structuredContent.node).toMatchObject({ id: 'H4', risk: true });
     const updated = await callTool('verigraph_update_node', { id: 'H4', risk: false });
-    expect(updated.structuredContent.node).toMatchObject({ id: 'H4', risk: false });
+    expect(updated.structuredContent.node).not.toHaveProperty('risk');
+    expect((await callTool('verigraph_get_nodes', { ids: ['H4'] })).structuredContent.nodes[0]).toMatchObject({ id: 'H4', risk: false });
     const rejected = await callTool('verigraph_update_node', { id: 'H4', risk: 'true' });
     expect(rejected.isError).toBe(true);
 
@@ -969,7 +974,8 @@ describe('stale propagation over REST, MCP and CLI', () => {
     const updated = await callTool('verigraph_update_node', { id: 'H2', summary: 'revised after the thread dump' });
     expect(updated.isError).toBeFalsy();
     const content = updated.structuredContent;
-    expect(content.node).toMatchObject({ id: 'H2', summary: 'revised after the thread dump' });
+    expect(content.node).toMatchObject({ id: 'H2' });
+    expect((await callTool('verigraph_get_nodes', { ids: ['H2'] })).structuredContent.nodes[0].summary).toBe('revised after the thread dump');
     expect(content.node).not.toHaveProperty('stale');
     expect(content.staleNodes).toEqual([
       {
@@ -1019,7 +1025,7 @@ describe('stale propagation over REST, MCP and CLI', () => {
     expect(requested.structuredContent.node).toMatchObject({
       id: 'H2',
       status: 'investigating',
-      awaitingHuman: { ask: 'Check the pool size on the device', requestedAt: expect.any(String) },
+      awaitingHuman: 'asked',
     });
     expect(requested.structuredContent).not.toHaveProperty('staleNodes');
 
@@ -1099,7 +1105,7 @@ describe('stale propagation over REST, MCP and CLI', () => {
     const refused = await callTool('verigraph_wait_on', { id: 'S1', target: 'p/target/Z9', reason: 'x', ...waiter });
     expect(refused.isError).toBe(true);
     const waited = await callTool('verigraph_wait_on', { id: 'S1', target: 'p/target/A1', reason: 'needs the build', ...waiter });
-    expect(waited.structuredContent.node.awaitingNode).toMatchObject({ target: { projectId: 'p', investigationId: 'target', nodeId: 'A1' } });
+    expect(waited.structuredContent.node.awaitingNode).toBe('p/target/A1');
     const outline = (await callTool('verigraph_get_graph', waiter)).structuredContent.nodes as Array<{ id: string; awaitingNode?: string }>;
     expect(outline.find((n) => n.id === 'S1')?.awaitingNode).toBe('p/target/A1');
 
@@ -1220,6 +1226,8 @@ describe('stale propagation over REST, MCP and CLI', () => {
 
     expect((await human('/nodes/H1/respond-human', { outcome: 'respond', text: 'pool-a', draft: true })).status).toBe(200);
     expect((await human('/nodes/H2/respond-human', { outcome: 'respond', text: 'eu', draft: true })).status).toBe(200);
+    // A write on the node replies with its outline, which must not show the unsent answer either.
+    expect((await callTool('verigraph_update_node', { id: 'H1', summary: 'still open' })).structuredContent.node.awaitingHuman).toBe('asked');
 
     // The agent still sees both questions as open, and cannot clear a flag over a draft answer.
     const before = (await callTool('verigraph_get_graph')).structuredContent;
@@ -1242,7 +1250,8 @@ describe('stale propagation over REST, MCP and CLI', () => {
     const human = (path: string) =>
       fetch(`${baseUrl}/api/graph${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Verigraph-Human': '1' }, body: '{}' })
         .then(async (res) => ({ status: res.status, body: (await res.json()) as any }));
-    const asked = (await callTool('verigraph_request_human', { id: 'H2', ask: 'Which port?', options: ['7070', '8374'] })).structuredContent.node.awaitingHuman;
+    await callTool('verigraph_request_human', { id: 'H2', ask: 'Which port?', options: ['7070', '8374'] });
+    const asked = (await callTool('verigraph_get_nodes', { ids: ['H2'] })).structuredContent.nodes[0].awaitingHuman;
 
     expect((await human('/nodes/H2/resolve-human')).status).toBe(200);
     expect((await callTool('verigraph_get_graph')).structuredContent).not.toHaveProperty('awaitingHumanNodes');
@@ -1342,7 +1351,8 @@ describe('stale propagation over REST, MCP and CLI', () => {
     expect(JSON.stringify(notAsked.body)).toContain('NOT_AWAITING_HUMAN');
 
     const asked = await callTool('verigraph_request_human', { id: 'H2', ask: 'Which port?', options: ['7070', '8374'] });
-    expect(asked.structuredContent.node.awaitingHuman).toMatchObject({ ask: 'Which port?', options: ['7070', '8374'] });
+    expect(asked.structuredContent.node.awaitingHuman).toBe('asked');
+    expect((await callTool('verigraph_get_nodes', { ids: ['H2'] })).structuredContent.nodes[0].awaitingHuman).toMatchObject({ ask: 'Which port?', options: ['7070', '8374'] });
 
     const wrongOption = await api('POST', '/nodes/H2/respond-human', { outcome: 'respond', option: '9999' });
     expect(wrongOption.status).toBe(400);

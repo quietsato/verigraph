@@ -416,14 +416,16 @@ describe('multi-session collaboration over MCP', () => {
     const s1 = (await a.call('verigraph_add_symptom', { ...inc9, title: '5xx on /pay', severity: 'high' })).structuredContent.node;
     const h1 = (await a.call('verigraph_add_hypothesis', { ...inc9, title: 'PSP timeout', links: [{ fromNodeId: s1.id, relation: 'suggests' }] })).structuredContent.node;
     expect([s1.id, h1.id]).toEqual(['S1', 'H1']);
-    expect(s1.createdBy).toEqual({ sessionId: a.sessionId, label: 'agent-a' });
+    const written = async (id: string) => (await a.call('verigraph_get_nodes', { ...inc9, ids: [id] })).structuredContent.nodes[0];
+    expect((await written('S1')).createdBy).toEqual({ sessionId: a.sessionId, label: 'agent-a' });
 
     const openedB = (await b.call('verigraph_open_investigation', { projectId: 'checkout', investigationId: 'inc-9' })).structuredContent;
     expect(openedB).toMatchObject({ created: false, investigation: { nodeCount: 2 } });
     expect(openedB.activeSessions.map((s: Json) => s.sessionId).sort()).toEqual([a.sessionId, b.sessionId].sort());
 
     const e1 = (await b.call('verigraph_add_evidence', { ...inc9, title: 'PSP p99 = 30s', evaluations: [{ targetId: 'H1', relation: 'supports' }] })).structuredContent.node;
-    expect(e1).toMatchObject({ id: 'E1', createdBy: { sessionId: b.sessionId, label: 'agent-b' } });
+    expect(e1).toMatchObject({ id: 'E1' });
+    expect(await written('E1')).toMatchObject({ createdBy: { sessionId: b.sessionId, label: 'agent-b' } });
 
     // The title is in the outline too, since it is often the only place the goal is written.
     expect((await b.call('verigraph_get_graph', inc9)).structuredContent).toMatchObject({ title: 'Checkout 5xx', view: 'outline' });
@@ -445,7 +447,8 @@ describe('multi-session collaboration over MCP', () => {
     const linkConflict = errorOf(await a.call('verigraph_link_nodes', { ...inc9, source: 'S1', target: 'H1', relation: 'suggests', label: 'x', expectedVersion: 0 }));
     expect(linkConflict.code).toBe('VERSION_CONFLICT');
     const validated = await a.call('verigraph_update_hypothesis_status', { ...inc9, id: 'H1', status: 'validated', summary: 'PSP **timeouts**', expectedVersion: graph.version });
-    expect(validated.structuredContent.node).toMatchObject({ status: 'validated', updatedBy: { sessionId: a.sessionId } });
+    expect(validated.structuredContent.node).toMatchObject({ status: 'validated' });
+    expect(await written('H1')).toMatchObject({ updatedBy: { sessionId: a.sessionId } });
 
     // Every call names its investigation; headers fill in whichever the call leaves out.
     const elsewhere = await b.call('verigraph_add_symptom', { title: 'demo write', projectId: 'demo', investigationId: 'inc-4127' });
@@ -601,7 +604,9 @@ describe('scripts with multiple projects', () => {
     await waitUntil(() => replies.length === 3);
     expect(replies.map((r) => r.id)).toEqual([1, 2, 3]);
     expect(replies[2]!.error).toBeUndefined();
-    expect(replies[2]!.result.structuredContent.node).toMatchObject({ title: 'after restart', createdBy: { label: 'stdio-client' } });
+    expect(replies[2]!.result.structuredContent.node).toMatchObject({ title: 'after restart' });
+    const id = replies[2]!.result.structuredContent.node.id as string;
+    expect(runtime.registry.getInvestigation('demo', 'inc-4127')!.store.getNode(id)?.createdBy).toMatchObject({ label: 'stdio-client' });
   });
 
   it('verigraph-mcp.mjs targets VERIGRAPH_PROJECT / VERIGRAPH_INVESTIGATION from the environment', { timeout: SCRIPT_TIMEOUT_MS }, async () => {

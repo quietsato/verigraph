@@ -258,14 +258,14 @@ describe('detail field', () => {
       await mcp('verigraph_add_hypothesis', { ...target, title: 'Logs', detail: 'h', links: [{ fromNodeId: s.id, relation: 'suggests' }] })
     ).structuredContent!.node;
     const e = (await mcp('verigraph_add_evidence', { ...target, title: 'du', detail: '```\n/var/log 90G\n```' })).structuredContent!.node;
-    expect([s.detail, h.detail, e.detail]).toEqual(['df -h', 'h', '```\n/var/log 90G\n```']);
+    const runtime = server.registry.getInvestigation('ops', 'inc-9')!;
+    expect([s, h, e].map((n) => runtime.store.getNode(n.id)?.detail)).toEqual(['df -h', 'h', '```\n/var/log 90G\n```']);
 
     const status = await mcp('verigraph_update_hypothesis_status', { ...target, id: h.id, status: 'validated', detail: 'verdict' });
-    expect(status.structuredContent!.node).toMatchObject({ status: 'validated', detail: 'verdict' });
+    expect(status.structuredContent!.node).toMatchObject({ status: 'validated', hasDetail: true });
     const updated = await mcp('verigraph_update_node', { ...target, id: e.id, detail: 'replaced' });
-    expect(updated.structuredContent!.node.detail).toBe('replaced');
+    expect(updated.structuredContent!.node).not.toHaveProperty('detail');
 
-    const runtime = server.registry.getInvestigation('ops', 'inc-9')!;
     expect(runtime.store.getNode(h.id)?.detail).toBe('verdict');
     expect(runtime.store.getNode(e.id)?.detail).toBe('replaced');
   });

@@ -26,7 +26,9 @@ import {
   type GraphOperation,
   type GraphOperationName,
   str,
+  toEdgeView,
   toJsonSchema,
+  toOutlineNode,
 } from './graphOperations.ts';
 import { SEARCH_DEFAULT_LIMIT, SEARCH_MAX_LIMIT, SEARCH_MODES, type SearchHit, type SearchMode } from '../src/graph/search.ts';
 import { HttpError, decodeHeaderText, readBodyText, readHeader, sendJson } from './http.ts';
@@ -480,7 +482,7 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
       const result = runOperation(contextFor(runtime, actor), name as GraphOperationName, input);
       // The title often states the goal when no objective node does, so the outline carries it.
       if (name === 'verigraph_get_graph') Object.assign(result, { title: runtime.meta.title }, presetsDelta(sessionKey(scope), runtime.meta.projectId, false));
-      return toolResult(result);
+      return toolResult(name === 'verigraph_get_graph' || name === 'verigraph_get_nodes' ? result : withoutNodeText(result));
     } catch (error) {
       if (error instanceof AssetError) return toolResult({ error: { code: error.code, message: error.message } }, true);
       // Maps GraphInvariantError (violations + suggestion), DagValidationError, CycleDetectedError, etc.
@@ -489,6 +491,18 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
       throw error;
     }
   };
+
+  /**
+   * The reply to a write, naming the node and edges it touched rather than repeating them. The agent has just sent the
+   * text, and an agent re-reads every reply on each later request, so echoing a detail costs its size many times over.
+   * verigraph_get_nodes returns the full node; the HTTP API and the CLI still reply with it.
+   */
+  const withoutNodeText = (result: Record<string, unknown>): Record<string, unknown> => ({
+    ...result,
+    ...(typeof result.node === 'object' && result.node !== null ? { node: toOutlineNode(result.node as Parameters<typeof toOutlineNode>[0]) } : {}),
+    ...(Array.isArray(result.edges) ? { edges: (result.edges as Parameters<typeof toEdgeView>[0][]).map(toEdgeView) } : {}),
+    ...(typeof result.edge === 'object' && result.edge !== null ? { edge: toEdgeView(result.edge as Parameters<typeof toEdgeView>[0]) } : {}),
+  });
 
   /** An SDK server with the tools. The SDK binds each server to one transport, so every session gets its own. */
   const createServer = (): Server => {

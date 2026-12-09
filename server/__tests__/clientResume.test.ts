@@ -35,7 +35,8 @@ async function setup(options: ScenarioServerOptions = {}) {
     });
     const { result } = (await res.json()) as { result: { isError?: boolean; structuredContent: { node: GraphNode } } };
     expect(result.isError).toBeFalsy();
-    return result.structuredContent.node;
+    // The reply names the node; who wrote it is on the node itself.
+    return runtime.registry.getInvestigation('demo', 'inc-4127')!.store.getNode(result.structuredContent.node.id)!;
   };
   const register = (body: unknown) =>
     fetch(`${http.baseUrl}/api/claude-code/tool-uses`, {
