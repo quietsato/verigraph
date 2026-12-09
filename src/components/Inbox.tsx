@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { BellRing, CheckCheck, ChevronRight, CircleCheck, CirclePlus, Hand, Hourglass, MessageSquareMore, MessageSquareReply, Pin, RefreshCw, Send } from 'lucide-react';
+import { ArrowLeftRight, BellRing, CheckCheck, ChevronRight, CircleCheck, CirclePlus, Hand, Hourglass, MessageSquareMore, MessageSquareReply, Pin, Send } from 'lucide-react';
 import { askChangesSince, openAsksOf, type AskChanges, type SeenAsks } from '../domain/askChanges.ts';
 import { displayStatus, isArchived, type InvestigationSummary, type ProjectSummary } from '../domain/workspace.ts';
 import { waitingOn } from '../domain/waiting.ts';
@@ -53,7 +53,7 @@ function AskChangeMarks({ changes }: { changes: AskChanges | undefined }) {
       )}
       {changes.replaced > 0 && (
         <span className="ws-ask-mark since-updated" role="img" aria-label={t.awaitingHuman.replacedAsks(changes.replaced)} title={t.awaitingHuman.replacedAsks(changes.replaced)}>
-          <RefreshCw className="icon-xs" strokeWidth={2.5} aria-hidden />
+          <ArrowLeftRight className="icon-xs" strokeWidth={2.5} aria-hidden />
         </span>
       )}
     </>
@@ -181,8 +181,8 @@ export function Inbox({
             {title}
             <span className="ws-inbox-count">{entries.length}</span>
           </h3>
-          {action}
         </summary>
+        {action}
         <ul className="ws-inbox-list">
           {entries.map(({ project, investigation: inv }) => (
             <InboxRow
@@ -202,21 +202,17 @@ export function Inbox({
   return (
     <div className="ws-inbox">
       {section('human', t.awaitingHuman.sectionTitle, <Hand className="icon-xs ws-inbox-icon is-your-turn" strokeWidth={2.5} aria-hidden />, yourTurn, (inv, project) => (
-        <>
+        <span className="ws-ask-badges">
           <AskChangeMarks changes={askChanges.get(investigationKey(project.id, inv.id))} />
           <AwaitingCount count={inv.awaitingHumanCount ?? 0} />
-        </>
+        </span>
       ), yourTurn.some(({ project, investigation }) => askChanges.has(investigationKey(project.id, investigation.id))) && (
         <button
           type="button"
           className="since-seen-btn ws-inbox-seen"
           aria-label={t.since.markSeen}
           title={t.since.markSeen}
-          onClick={(e) => {
-            // Inside the summary: keep the section as it is.
-            e.preventDefault();
-            markAsksSeen(openAsksOf(projects));
-          }}
+          onClick={() => markAsksSeen(openAsksOf(projects))}
         >
           <CheckCheck className="icon-xs" aria-hidden />
         </button>

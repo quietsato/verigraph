@@ -1242,12 +1242,31 @@ body.is-resizing-panel .ws-sidebar {
 }
 
 /* Questions the reader has not seen: a mark per kind before the count, and the button that marks them all as seen. */
+.ws-ask-badges {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+}
+
 .ws-ask-mark {
   display: inline-flex;
   flex: none;
 }
 
+.ws-inbox-section {
+  position: relative;
+}
+
+/* Beside the heading, not inside the summary: a button in a summary fights the summary's own toggle. */
 .ws-inbox-seen {
-  margin-left: auto;
+  position: absolute;
+  top: 0;
+  right: 4px;
   padding: 2px 5px;
+  color: var(--text-2);
+}
+
+.ws-inbox-seen:hover {
+  color: var(--text-0);
 }
