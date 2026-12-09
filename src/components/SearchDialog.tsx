@@ -41,10 +41,13 @@ export function SearchDialog({ onOpen }: { onOpen: (target: WorkspaceTarget, hit
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setOpen(true);
-      }
+      if (isImeKey(e) || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'k') return;
+      // Only the topmost modal takes keys: search would open beneath a native dialog's top layer,
+      // and over another modal its Escape would also close the one behind.
+      const modal = document.querySelector('dialog:modal, [aria-modal="true"]');
+      if (modal && !modal.classList.contains('search-dialog')) return;
+      e.preventDefault();
+      setOpen(true);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
