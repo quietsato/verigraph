@@ -191,6 +191,7 @@ const PrGateConfig = z
     checks: z.array(
       z.object({ id: z.string(), title: z.string(), when: z.string().optional(), optional: z.literal(true).optional(), needsImage: z.literal(true).optional() }),
     ),
+    seal: z.string().optional(),
   })
   .meta({ id: 'PrGateConfig', description: 'The checks that let an agent open a PR without asking.' });
 
