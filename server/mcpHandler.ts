@@ -501,6 +501,7 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
     ...result,
     ...(typeof result.node === 'object' && result.node !== null ? { node: toOutlineNode(result.node as Parameters<typeof toOutlineNode>[0]) } : {}),
     ...(Array.isArray(result.edges) ? { edges: (result.edges as Parameters<typeof toEdgeView>[0][]).map(toEdgeView) } : {}),
+    ...(typeof result.edge === 'object' && result.edge !== null ? { edge: toEdgeView(result.edge as Parameters<typeof toEdgeView>[0]) } : {}),
   });
 
   /** An SDK server with the tools. The SDK binds each server to one transport, so every session gets its own. */

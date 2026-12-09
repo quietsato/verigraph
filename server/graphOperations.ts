@@ -36,7 +36,7 @@ import {
   HYPOTHESIS_STATUSES,
   NEXT_ACTION_STATUSES,
   SEVERITIES,
-  countDrafts, formatWaitTarget, isPendingMemo, type WaitTarget } from '../src/domain/types.ts';
+  countDrafts, formatWaitTarget, isPendingMemo, sentRequest, sentResponse, type WaitTarget } from '../src/domain/types.ts';
 import type { CrossMention } from '../src/domain/crossMentions.ts';
 import { DEFAULT_PR_GATE_CHECKS, prGateProblems, type PrGateClaim, type PrGateConfig } from '../src/domain/prGate.ts';
 import { isHumanActor, type ActorMeta, type SessionPresence } from '../src/domain/workspace.ts';
@@ -463,8 +463,9 @@ export function toOutlineNode(node: GraphNode): OutlineNode {
   if (hasVerificationDetail(node)) out.hasDetail = true;
   if (node.references && node.references.length > 0) out.refCount = node.references.length;
   if (node.stale !== undefined) out.stale = true;
-  if (node.awaitingHuman !== undefined) out.awaitingHuman = node.awaitingHuman.response ? 'answered' : 'asked';
-  if (node.awaitingAgent !== undefined) out.awaitingAgent = true;
+  // An answer or a request the user has not sent yet is still theirs: a node straight from the store may carry one.
+  if (node.awaitingHuman !== undefined) out.awaitingHuman = sentResponse(node) ? 'answered' : 'asked';
+  if (sentRequest(node) !== undefined) out.awaitingAgent = true;
   if (node.awaitingNode !== undefined) out.awaitingNode = formatWaitTarget(node.awaitingNode.target);
   if (isHumanActor(node.createdBy)) out.byHuman = true;
   return out;

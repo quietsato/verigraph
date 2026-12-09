@@ -1226,6 +1226,8 @@ describe('stale propagation over REST, MCP and CLI', () => {
 
     expect((await human('/nodes/H1/respond-human', { outcome: 'respond', text: 'pool-a', draft: true })).status).toBe(200);
     expect((await human('/nodes/H2/respond-human', { outcome: 'respond', text: 'eu', draft: true })).status).toBe(200);
+    // A write on the node replies with its outline, which must not show the unsent answer either.
+    expect((await callTool('verigraph_update_node', { id: 'H1', summary: 'still open' })).structuredContent.node.awaitingHuman).toBe('asked');
 
     // The agent still sees both questions as open, and cannot clear a flag over a draft answer.
     const before = (await callTool('verigraph_get_graph')).structuredContent;
