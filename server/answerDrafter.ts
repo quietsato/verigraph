@@ -189,7 +189,24 @@ export interface AuditLine {
   violation: number;
 }
 
-export type Line = DraftLine | MatchLine | UsageLine | SinceLine | UiLine | AsksSeenLine | LaunchLine | InspectLine | InspectionLine | InspectionOutcomeLine | JourneyLine | InvariantCheckLine | AuditLine;
+/**
+ * One question an agent asked the user: whether they answered it within a
+ * day. Never written to the file: it is read from the event logs each time
+ * (`answerDayLines`) and counted beside the lines that are.
+ */
+export interface AnswerDayLine {
+  type: 'answer-day';
+  projectId: string;
+  investigationId: string;
+  /** When the question was asked. */
+  at: string;
+  ask: string;
+  used: boolean;
+  /** Minutes until the user answered; absent when they have not. */
+  minutes?: number;
+}
+
+export type Line = DraftLine | MatchLine | UsageLine | SinceLine | UiLine | AsksSeenLine | LaunchLine | InspectLine | InspectionLine | InspectionOutcomeLine | JourneyLine | InvariantCheckLine | AuditLine | AnswerDayLine;
 
 export interface DraftStore {
   read: () => Line[];
@@ -281,7 +298,7 @@ export function summarizeDrafts(lines: readonly Line[]) {
   const out: Record<string, Tally> = {};
   const asks = new Map<string, string>();
   for (const line of lines) {
-    if (line.type === 'since' || line.type === 'ui' || line.type === 'asks-seen' || line.type === 'launch' || line.type === 'inspect' || line.type === 'inspection' || line.type === 'inspection-outcome' || line.type === 'journey' || line.type === 'invariant' || line.type === 'audit') continue;
+    if (line.type === 'answer-day' || line.type === 'since' || line.type === 'ui' || line.type === 'asks-seen' || line.type === 'launch' || line.type === 'inspect' || line.type === 'inspection' || line.type === 'inspection-outcome' || line.type === 'journey' || line.type === 'invariant' || line.type === 'audit') continue;
     if (line.type === 'usage' && line.by === 'audit') continue;
     const p = (out[line.projectId] ??= { drafted: 0, compared: 0, matched: 0, byOption: [0, 0], byJudge: [0, 0], byKind: {}, tokens: 0, costUsd: 0 });
     if (line.type === 'draft') {

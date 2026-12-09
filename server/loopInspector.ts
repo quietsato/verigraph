@@ -3,6 +3,7 @@ import { INSPECT_METRICS, type InspectMetric, type InspectTrigger } from '../src
 import type { DraftStore, Line } from './answerDrafter.ts';
 import { errorMessage } from './errorMessage.ts';
 import { METRIC_SUBJECTS, collectScenes, sinceUsed, openInspectionInvestigation, revealInspection, runInspection } from './loopInspection.ts';
+import { answerDayLines } from './answerMetric.ts';
 import { localeOf } from './inspectionText.ts';
 import { collectHumanInput, type RunClaude } from './presetExtractor.ts';
 import type { WorkspaceRegistry } from './workspaceRegistry.ts';
@@ -48,6 +49,8 @@ const COUNTERS: Record<InspectMetric, (line: Line) => Counts | undefined> = {
     line.type === 'ui' && line.variant === 'markdown-export'
       ? { opportunities: line.action === 'open' ? 1 : 0, uses: line.action === 'use' ? 1 : 0 }
       : undefined,
+  // One question the user was asked is a chance to answer it; answering within a day uses it.
+  'answer-day': (line) => (line.type === 'answer-day' ? { opportunities: 1, uses: line.used ? 1 : 0 } : undefined),
 };
 
 /** A metric's counts over the lines of one project written in `[from, to)`. */
@@ -180,7 +183,9 @@ export function createLoopInspector({ registry, store, run, log = () => {}, now 
         .flatMap((inv) => Object.values(registry.getInvestigation(projectId, inv.id)?.store.getGraph().nodes ?? {}).flatMap((node) => parseDeclaration(inv.id, node) ?? []));
       const repeatedAfter = new Date(Date.parse(at) - REPEAT_DAYS * DAY_MS).toISOString();
       const recent = new Set(runs.filter((l) => l.at > repeatedAfter).flatMap((l) => (l.type === 'inspect' ? l.triggers.map((t) => t.key) : [])));
-      const due = evaluate(lines, declarations, projectId, at);
+      // What the event logs say is counted beside what the file records.
+      const counted = [...lines, ...answerDayLines(registry, projectId, at)];
+      const due = evaluate(counted, declarations, projectId, at);
       store.append({ type: 'inspect', projectId, at, triggers: due.filter((t) => !recent.has(t.key)) });
       if (!run) return;
       const retryAfter = new Date(Date.parse(at) - RETRY_DAYS * DAY_MS).toISOString();
@@ -200,7 +205,7 @@ export function createLoopInspector({ registry, store, run, log = () => {}, now 
         const from = declaration?.since ?? new Date(Date.parse(at) - WINDOW_DAYS * DAY_MS).toISOString();
         const line = { type: 'inspection' as const, projectId, at, key: trigger.key, metric: trigger.metric };
         try {
-          const scenes = collectScenes(trigger.metric, { registry, lines, projectId, from, to: at, locale: language() });
+          const scenes = collectScenes(trigger.metric, { registry, lines: counted, projectId, from, to: at, locale: language() });
           // The journeys in use that name this metric say what the feature is for beyond itself.
           const journeys = registry
             .listJourneys(projectId)

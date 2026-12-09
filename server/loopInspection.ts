@@ -45,6 +45,8 @@ export const METRIC_SUBJECTS: Record<InspectMetric, string> = {
     'Feature: a button beside the project name in the investigation overview opens the new-investigation form for that project. Chance: the user pressed the button. Used: they created an investigation using that form.',
   'markdown-export':
     'Feature: a button beside the investigation title exports the DAG as structured Markdown for copying into a browser chat or downloading as .md. Chance: the user opened the export menu. Used: they copied or downloaded the Markdown.',
+  'answer-day':
+    'Feature: when an agent cannot go on without the user, it asks them a question, which the product shows in the inbox, on the canvas and in a notification. Chance: a question the user was asked, leaving out the ones another agent answered for them or the asking agent withdrew within 24 hours. Used: the user answered it within 24 hours.',
 };
 
 type SceneSource = (input: { registry: WorkspaceRegistry; lines: readonly Line[]; projectId: string; from: string; to: string; locale?: Locale }) => Omit<Scene, 'id'>[];
@@ -103,6 +105,14 @@ const SCENES: Record<InspectMetric, SceneSource> = {
       const used = ui.slice(i + 1).some((l) => l.type === 'ui' && l.action === 'use' && (!next || l.at < next.at));
       const text = t.exported(titles.get(line.investigationId) ?? line.investigationId, used);
       return [{ at: line.at, used, text }];
+    });
+  },
+  'answer-day': ({ registry, lines, projectId, from, to, locale = 'en' }) => {
+    const t = INSPECTION_TEXT[locale].scene;
+    const titles = new Map(registry.listInvestigations(projectId).map((inv) => [inv.id, inv.title]));
+    return lines.flatMap((line) => {
+      if (line.type !== 'answer-day' || line.projectId !== projectId || line.at < from || line.at >= to) return [];
+      return [{ at: line.at, used: line.used, text: t.asked(titles.get(line.investigationId) ?? line.investigationId, line.ask, line.minutes) }];
     });
   },
 };
@@ -194,6 +204,9 @@ export type { HumanChoice };
 /** The node the inspector's verdict is written to once the user has chosen; its presence says the verdict was shown. */
 export const VERDICT_NODE_ID = 'E-verdict';
 
+/** Why it is inspected, in the metric's own words when the general ones would not make sense for it. */
+const whyOf = (t: (typeof INSPECTION_TEXT)[Locale], trigger: InspectTrigger): string => t.special[trigger.metric]?.why?.[trigger.reason] ?? t.why[trigger.reason];
+
 const contextOf = (runtime: InvestigationRuntime): GraphContext => ({ agent: runtime.agent, store: runtime.store, beforeWrite: () => {}, actor: INSPECTOR_ACTOR });
 
 /** The two newest unused and the two newest used scenes first, then the rest, newest first: a fixed order, so it says nothing about the verdict. */
@@ -227,7 +240,7 @@ export function openInspectionInvestigation(
   const add = (name: Parameters<typeof runOperation>[1], input: object) => (runOperation(ctx, name, input) as { node: { id: string } }).node.id;
   const objective = add('verigraph_add_objective', {
     title: t.objectiveTitle(feature),
-    summary: [t.why[trigger.reason], trigger.target ? t.setBy(trigger.target) : ''].filter(Boolean).join(' '),
+    summary: [whyOf(t, trigger), trigger.target ? t.setBy(trigger.target) : ''].filter(Boolean).join(' '),
     doneWhen: t.doneWhen,
     constraints: [t.constraint],
   });
@@ -243,7 +256,7 @@ export function openInspectionInvestigation(
   });
   const used = scenes.filter((s) => s.used).length;
   add('verigraph_add_evidence', {
-    title: t.evidenceTitle(trigger.uses, trigger.opportunities),
+    title: (t.special[trigger.metric]?.evidenceTitle ?? t.evidenceTitle)(trigger.uses, trigger.opportunities),
     source: t.evidenceSource,
     detail: [
       `## ${t.counts.heading}`,
@@ -268,7 +281,7 @@ export function openInspectionInvestigation(
   });
   runOperation(ctx, 'verigraph_request_human', {
     id: action,
-    ask: t.ask(feature, t.why[trigger.reason], trigger.uses, trigger.opportunities),
+    ask: t.ask(feature, whyOf(t, trigger), (t.special[trigger.metric]?.tally ?? t.tally)(trigger.uses, trigger.opportunities)),
     options: HUMAN_CHOICES.map((c) => t.choices[c]),
   });
   return { investigationId: runtime.meta.id, nodeId: action };
