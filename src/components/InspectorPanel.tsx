@@ -199,7 +199,7 @@ interface InspectorPanelProps {
   /** Adds an objective written by the user and asks an agent to act on it; omit to hide the add button. */
   onAddObjective?: (draft: ObjectiveDraft, ask: string) => Promise<boolean>;
   /** Saves the user's edit of an objective and asks an agent to review; omit to make objectives read-only. */
-  onUpdateObjective?: (nodeId: string, draft: ObjectiveDraft, ask: string) => Promise<boolean>;
+  onUpdateObjective?: (nodeId: string, patch: Partial<ObjectiveDraft>, ask: string) => Promise<boolean>;
   /** Asks an agent to act on a node; omit to hide the request button. */
   onRequestAgent?: (nodeId: string, ask: string) => Promise<boolean>;
   /** Withdraws the user's request on a node; omit to hide the button. */
@@ -697,7 +697,7 @@ export function InspectorPanel({
                   {...(onFlagGateMiss ? { onFlagGateMiss } : {})}
                   {...(onRespondHuman ? { onRespondHuman } : {})}
                   {...(onUpdateObjective
-                    ? { onUpdateObjective: (id: string, draft: ObjectiveDraft) => onUpdateObjective(id, draft, t.agentRequest.objectiveChangedAsk) }
+                    ? { onUpdateObjective: (id: string, patch: Partial<ObjectiveDraft>) => onUpdateObjective(id, patch, t.agentRequest.objectiveChangedAsk) }
                     : {})}
                   {...(onRequestAgent ? { onRequestAgent } : {})}
                   {...(onResolveAgent ? { onResolveAgent } : {})}
@@ -1708,7 +1708,7 @@ interface NodeDetailsProps {
   onKeepProxy?: (nodeId: string) => Promise<boolean>;
   onOverturnProxy?: (nodeId: string, answer: HumanAnswer, draft: boolean) => Promise<boolean>;
   onRespondHuman?: (nodeId: string, answer: HumanAnswer, draft: boolean) => Promise<boolean>;
-  onUpdateObjective?: (nodeId: string, draft: ObjectiveDraft) => Promise<boolean>;
+  onUpdateObjective?: (nodeId: string, patch: Partial<ObjectiveDraft>) => Promise<boolean>;
   onRequestAgent?: (nodeId: string, ask: string) => Promise<boolean>;
   onResolveAgent?: (nodeId: string) => Promise<boolean>;
   pastRequests: readonly RequestRecord[];

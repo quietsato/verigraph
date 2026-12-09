@@ -1,10 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import { isImeKey, isSubmitChord } from '../keys.ts';
-import { parseConstraints } from '../ObjectiveEditor.tsx';
+import { changedFields, draftOf, parseConstraints } from '../ObjectiveEditor.tsx';
 
 describe('parseConstraints', () => {
   it('keeps one trimmed constraint per non-blank line', () => {
     expect(parseConstraints(' a \n\n b\n  ')).toEqual(['a', 'b']);
+  });
+});
+
+describe('changedFields', () => {
+  const base = { title: 'T', summary: 'S', doneWhen: 'D', constraints: ['a', 'b'] };
+
+  it('sends nothing when nothing changed', () => {
+    expect(changedFields(base, { ...base, constraints: ['a', 'b'] })).toEqual({});
+  });
+
+  it('treats surrounding whitespace on the node as unchanged', () => {
+    const node = { id: 'O1', kind: 'objective', title: ' T ', summary: 'S\n', doneWhen: 'D', constraints: [' a ', '', 'b'], createdAt: '', updatedAt: '' } as Parameters<typeof draftOf>[0];
+    expect(changedFields(draftOf(node), base)).toEqual({});
+  });
+
+  it('sends only the edited fields and keeps cleared ones', () => {
+    expect(changedFields(base, { ...base, title: 'T2', doneWhen: '', constraints: [] })).toEqual({ title: 'T2', doneWhen: '', constraints: [] });
   });
 });
 
