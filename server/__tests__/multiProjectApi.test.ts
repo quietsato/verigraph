@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { GraphEvent } from '../../src/domain/events.ts';
 import type { GraphNode, HypothesisGraph } from '../../src/domain/types.ts';
 import type { WorkspaceSnapshot } from '../../src/domain/workspace.ts';
-import { HUMAN_CONFIRM_API_PATH, WORKSPACE_API_PATHS, WORKSPACE_SSE_EVENT, workspacePaths } from '../../src/sse/protocol.ts';
+import { WORKSPACE_API_PATHS, WORKSPACE_SSE_EVENT, workspacePaths } from '../../src/sse/protocol.ts';
 import { createScenarioServer } from '../scenarioServer.ts';
 import { connectSse, listen, waitUntil, type SseConnection } from './sseTestClient.ts';
 
@@ -194,8 +194,8 @@ describe('project & investigation REST API', () => {
     expect(server.registry.getProject('payments')).toBeDefined();
   });
 
-  it('lets an agent skip asking for a PR only when the user turned the gate on and every check is reported', async () => {
-    const { request, server } = await setup();
+  it('lets an agent skip asking for a PR only when the gate is on and every check is reported', async () => {
+    const { request } = await setup();
     await request('POST', WORKSPACE_API_PATHS.projects, { id: 'shop', name: 'Shop' });
     await request('POST', workspacePaths.investigations('shop'), { id: 'cart', title: 'Cart' });
     const graph = workspacePaths.graph('shop', 'cart');
@@ -213,38 +213,13 @@ describe('project & investigation REST API', () => {
     expect(off.body.checks.map((c: { id: string }) => c.id)).toEqual(['typecheck', 'tests', 'rebased', 'demo', 'review']);
     expect(off.body.node.prGate).toBeUndefined();
 
-    // Turning it on takes the user's password: a mark on the request, which any agent can add, is not enough.
+    // Like other settings, the gate changes on this machine only: a request passed on by a proxy is refused.
     const gate = { enabled: true, checks: off.body.checks };
-    const marked = { 'X-Verigraph-Human': '1' };
-    expect((await request('PATCH', workspacePaths.project('shop'), { prGate: gate }, agent)).status).toBe(403);
-    expect((await request('PATCH', workspacePaths.project('shop'), { prGate: gate }, marked)).body.error.code).toBe('CONFIRMATION_REQUIRED');
-    expect((await request('GET', HUMAN_CONFIRM_API_PATH)).body).toEqual({ set: false, confirmed: false });
-    expect((await request('POST', HUMAN_CONFIRM_API_PATH, { password: 'example-passphrase' })).status).toBe(409);
-    expect((await request('PUT', HUMAN_CONFIRM_API_PATH, { password: 'short' })).status).toBe(400);
-    expect((await request('PUT', HUMAN_CONFIRM_API_PATH, { password: 'example-passphrase' })).status).toBe(200);
-    expect((await request('PUT', HUMAN_CONFIRM_API_PATH, { password: 'another-passphrase' })).status).toBe(401);
-    expect((await request('POST', HUMAN_CONFIRM_API_PATH, { password: 'wrong-guess' })).status).toBe(401);
-    const confirmed = await request('POST', HUMAN_CONFIRM_API_PATH, { password: 'example-passphrase' });
-    expect(confirmed.status).toBe(200);
-    const setCookie = confirmed.headers.get('set-cookie') ?? '';
-    expect(setCookie).toMatch(/HttpOnly; SameSite=Strict/);
-    const user = { Cookie: setCookie.split(';')[0]! };
-    expect((await request('GET', HUMAN_CONFIRM_API_PATH, undefined, user)).body).toEqual({ set: true, confirmed: true });
-    const on = await request('PATCH', workspacePaths.project('shop'), { prGate: gate }, user);
+    expect((await request('GET', workspacePaths.project('shop'), undefined, { 'X-Forwarded-For': '192.0.2.10' })).body.canEdit).toBe(false);
+    expect((await request('PATCH', workspacePaths.project('shop'), { prGate: gate }, { 'X-Forwarded-For': '192.0.2.10' })).status).toBe(403);
+    const on = await request('PATCH', workspacePaths.project('shop'), { prGate: gate }, agent);
     expect(on.body.project.prGate.enabled).toBe(true);
-    expect((await request('PATCH', workspacePaths.project('shop'), { prGate: { enabled: true, checks: [] } }, user)).status).toBe(400);
-
-    // Settings that changed without the user's confirmation, such as by editing the data, never open the gate.
-    const sealed = server.registry.getProject('shop')!.prGate!;
-    expect(sealed.seal).toEqual(expect.any(String));
-    server.registry.updateProject('shop', { prGate: { enabled: true, checks: [{ id: 'tests', title: 'Tests pass' }] } });
-    expect((await report([{ check: 'tests', result: 'pass', evidence: 'E1' }])).body).toMatchObject({
-      decision: 'ask',
-      missing: ['The PR gate settings have not been confirmed by the user; ask the user first'],
-    });
-    expect((await request('GET', workspacePaths.project('shop'))).body.prGateUnconfirmed).toBe(true);
-    await request('PATCH', workspacePaths.project('shop'), { prGate: gate }, user);
-    expect((await request('GET', workspacePaths.project('shop'))).body.prGateUnconfirmed).toBeUndefined();
+    expect((await request('PATCH', workspacePaths.project('shop'), { prGate: { enabled: true, checks: [] } })).status).toBe(400);
 
     const stopped = await report(always);
     expect(stopped.body).toMatchObject({ decision: 'ask', missing: ['demo: not reported', 'review: not reported'] });

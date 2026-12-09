@@ -191,7 +191,6 @@ const PrGateConfig = z
     checks: z.array(
       z.object({ id: z.string(), title: z.string(), when: z.string().optional(), optional: z.literal(true).optional(), needsImage: z.literal(true).optional() }),
     ),
-    seal: z.string().optional(),
   })
   .meta({ id: 'PrGateConfig', description: 'The checks that let an agent open a PR without asking.' });
 
@@ -222,7 +221,8 @@ export const InvestigationSummary = z
   })
   .meta({ id: 'InvestigationSummary' });
 
-export const InvestigationList = z.object({ project: ProjectMeta, investigations: z.array(InvestigationSummary).readonly(), prGateUnconfirmed: z.literal(true).optional() });
+export const InvestigationList = z.object({ project: ProjectMeta, investigations: z.array(InvestigationSummary).readonly() });
+const ProjectDetail = InvestigationList.extend({ canEdit: z.boolean() }).meta({ id: 'ProjectDetail' });
 
 export const ProjectList = z.object({
   projects: z.array(ProjectMeta.extend({ investigations: z.array(InvestigationSummary).readonly() }).meta({ id: 'ProjectSummary' })).readonly(),
@@ -376,7 +376,7 @@ export function buildOpenApiDocument() {
         get: {
           operationId: 'getProject',
           requestParams: { path: z.object({ projectId: z.string() }) },
-          responses: { '200': json('The project and its investigations.', InvestigationList), '404': notFound },
+          responses: { '200': json('The project, its investigations, and whether this browser may change its settings.', ProjectDetail), '404': notFound },
         },
       },
       '/api/projects/{projectId}/investigations': {

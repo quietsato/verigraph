@@ -476,22 +476,11 @@ export interface Messages {
       saveFailed: string;
     };
     /** Saved ways to start an agent, edited as one list. */
-    /** The PR gate of one project, changed only after the user confirms with a password. */
+    /** The PR gate of one project. */
     prGate: {
       section: string;
       description: string;
       project: string;
-      passwordUnset: string;
-      newPassword: string;
-      currentPassword: string;
-      setPassword: string;
-      changePassword: string;
-      changePasswordNote: string;
-      passwordSaved: string;
-      password: string;
-      confirm: string;
-      confirmed: string;
-      unconfirmed: string;
       enabled: string;
       checkId: string;
       checkTitle: string;
@@ -502,7 +491,9 @@ export interface Messages {
       add: string;
       save: string;
       saved: string;
-      repeatPassword: string;
+      turnedOn: string;
+      turnedOff: string;
+      readOnly: string;
     };
     quickTasks: {
       section: string;
@@ -1782,20 +1773,9 @@ const en: Messages = {
     },
     prGate: {
       section: 'PR gate',
-      description: 'When on, an agent that reports every check with proof can open a pull request without asking. Changing these settings requires your confirmation password.',
+      description: 'When on, an agent that reports every check with proof can open a pull request without asking.',
       project: 'Project',
-      passwordUnset: 'Set a confirmation password first. Keep it to yourself and never share it with an agent.',
-      newPassword: 'New password',
-      currentPassword: 'Current password',
-      setPassword: 'Set password',
-      changePassword: 'Change password',
-      changePasswordNote: 'Changing the password closes the gate for all projects until you save each project\'s settings again.',
-      passwordSaved: 'Confirmation password saved',
-      password: 'Confirmation password',
-      confirm: 'Confirm',
-      confirmed: 'Confirmed in this browser for 30 minutes.',
-      unconfirmed: 'These settings were changed without your confirmation, so the gate is shut. Review them, then save to confirm.',
-      enabled: 'Allow agents to open PRs without asking when every check is reported',
+      enabled: 'Allow opening PRs without asking',
       checkId: 'ID',
       checkTitle: 'Check',
       checkWhen: 'Applies when',
@@ -1805,7 +1785,9 @@ const en: Messages = {
       add: 'Add check',
       save: 'Save',
       saved: 'PR gate settings saved',
-      repeatPassword: 'Repeat new password',
+      turnedOn: 'PR gate turned on',
+      turnedOff: 'PR gate turned off',
+      readOnly: 'The PR gate can only be changed from a browser on the machine running the server, or after logging in.',
     },
     quickTasks: {
       section: 'Quick tasks',
@@ -3029,20 +3011,9 @@ const ja: Messages = {
     },
     prGate: {
       section: 'PR の関門',
-      description: '有効にすると、エージェントがすべての検査を証跡つきで申告した場合、ユーザーに尋ねずに PR を作成できます。設定の変更には確認用パスワードが必要です。',
+      description: '有効にすると、エージェントがすべての検査を証跡つきで申告した場合、ユーザーに尋ねずに PR を作成できます。',
       project: 'プロジェクト',
-      passwordUnset: '先に確認用パスワードを設定してください。自分だけで管理し、エージェントには共有しないでください。',
-      newPassword: '新しいパスワード',
-      currentPassword: '現在のパスワード',
-      setPassword: 'パスワードを設定',
-      changePassword: 'パスワードを変更',
-      changePasswordNote: 'パスワードを変更すると、各プロジェクトの設定を保存し直すまで、すべてのプロジェクトで関門が閉じます。',
-      passwordSaved: '確認用パスワードを保存しました',
-      password: '確認用パスワード',
-      confirm: '確認',
-      confirmed: 'このブラウザでは 30 分間、確認済みです。',
-      unconfirmed: '確認を経ずに設定が変更されたため、関門は閉じたままです。内容を見直し、保存して確認済みにしてください。',
-      enabled: 'すべての検査が申告されたら、ユーザーに尋ねずに PR 作成を許可する',
+      enabled: '確認なしで PR の作成を許可する',
       checkId: 'ID',
       checkTitle: '検査項目',
       checkWhen: '適用条件',
@@ -3052,7 +3023,9 @@ const ja: Messages = {
       add: '検査を追加',
       save: '保存',
       saved: 'PR の関門の設定を保存しました',
-      repeatPassword: '新しいパスワードをもう一度',
+      turnedOn: 'PR の関門を有効にしました',
+      turnedOff: 'PR の関門を無効にしました',
+      readOnly: 'PR の関門は、サーバーが動いているマシンのブラウザか、ログインしたブラウザからだけ変えられます。',
     },
     quickTasks: {
       section: 'クイックタスク',

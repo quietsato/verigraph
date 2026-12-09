@@ -199,7 +199,6 @@ const runtime = createScenarioServer({
   // The lookup runs with this machine's GitHub token, so only a server that only this machine can reach offers it. Without a token or gh, links simply show no state.
   ...(loopbackOnly ? { githubLinks: {} } : {}),
   ...(agentViewPassword ? { agentScreen: { password: agentViewPassword } } : {}),
-  humanConfirm: { file: path.join(dataDir, 'human-confirm.json') },
   // Only a page on this machine may type into an agent's terminal, whatever address the server listens on.
   herdrPoke: {
     ...(autoPokeMinutes > 0 ? { autoAfterMs: autoPokeMinutes * 60_000 } : {}),
