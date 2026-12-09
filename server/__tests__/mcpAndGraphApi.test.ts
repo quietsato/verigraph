@@ -323,6 +323,7 @@ describe('/mcp Streamable HTTP', () => {
         'verigraph_list_journeys',
         'verigraph_list_projects',
         'verigraph_open_investigation',
+        'verigraph_proxy_answer',
         'verigraph_request_human',
         'verigraph_resolve_agent',
         'verigraph_resolve_human',
@@ -428,7 +429,7 @@ describe('scripts', () => {
     const replies = out.stdout.trim().split('\n').map((l) => JSON.parse(l));
     expect(replies.map((r) => r.id)).toEqual([1, 2, 3]);
     expect(replies[0].result.protocolVersion).toBe('2024-11-05');
-    expect(replies[1].result.tools).toHaveLength(26);
+    expect(replies[1].result.tools).toHaveLength(27);
     expect(replies[2].result.structuredContent.node).toMatchObject({ id: 'S1', title: 'from stdio' });
   });
 
@@ -1254,6 +1255,39 @@ describe('stale propagation over REST, MCP and CLI', () => {
     await callTool('verigraph_resolve_human', { id: 'H2' });
     expect(JSON.stringify((await human('/nodes/H2/restore-human')).body)).toContain('NOT_DISMISSED');
     expect((await callTool('verigraph_restore_human', { id: 'H2' }))).toBeUndefined();
+  });
+
+  it('lets another session answer in the user\'s place, on a conclusion too, and tells the asker it was a proxy', async () => {
+    const { api, callTool, baseUrl } = await setup();
+    await seedChain(api);
+    const post = (session: string, path: string, body: unknown) =>
+      fetch(`${baseUrl}/api/graph${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Verigraph-Session': session },
+        body: JSON.stringify(body),
+      }).then(async (res) => ({ status: res.status, body: (await res.json()) as any }));
+
+    expect((await post('child', '/nodes/C1/request-human', { ask: 'Merge it?', options: ['Yes', 'No'] })).status).toBe(200);
+    const answer = { option: 'Yes', basis: ['H2'], reason: 'Checks passed' };
+
+    const own = await post('child', '/nodes/C1/proxy-answer', answer);
+    expect(own.status).toBe(400);
+    expect(own.body.error.code).toBe('PROXY_NOT_ALLOWED');
+    expect((await post('parent', '/nodes/C1/proxy-answer', { basis: ['H2'], reason: 'x' })).status).toBe(400);
+
+    const ok = await post('parent', '/nodes/C1/proxy-answer', answer);
+    expect(ok.status).toBe(200);
+    expect(ok.body.node.awaitingHuman.response).toMatchObject({
+      outcome: 'respond',
+      option: 'Yes',
+      respondedBy: { sessionId: 'parent' },
+      proxy: { basis: ['H2'], reason: 'Checks passed' },
+    });
+    expect((await post('other', '/nodes/C1/proxy-answer', answer)).body.error.code).toBe('ALREADY_ANSWERED');
+
+    const got = await callTool('verigraph_get_graph');
+    expect(got.structuredContent.awaitingHumanNodes[0].response.proxy).toEqual({ basis: ['H2'], reason: 'Checks passed' });
+    expect(got.structuredContent.answeredGuidance).toContain('response.proxy');
   });
 
   it('carries a human answer back to the agent until the agent clears it', async () => {

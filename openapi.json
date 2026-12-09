@@ -1607,6 +1607,123 @@
         }
       }
     },
+    "/api/projects/{projectId}/investigations/{investigationId}/graph/nodes/{id}/proxy-answer": {
+      "post": {
+        "operationId": "proxyAnswer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "projectId",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "investigationId",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "description": "Answer (Markdown)."
+                  },
+                  "option": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "One of the request options."
+                  },
+                  "basis": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Node id."
+                    },
+                    "description": "Node IDs in this investigation that the answer rests on."
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Why this answer, in a sentence or two."
+                  },
+                  "expectedVersion": {
+                    "type": "integer",
+                    "description": "Expected version."
+                  }
+                },
+                "required": [
+                  "basis",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The change was made.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The input is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The project, investigation or node does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The graph changed after expectedVersion, or the edge would make a cycle.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{projectId}/investigations/{investigationId}/graph/nodes/{id}/withdraw-request": {
       "post": {
         "operationId": "withdrawRequest",
@@ -2830,6 +2947,25 @@
           },
           "respondedBy": {
             "$ref": "#/components/schemas/ActorMeta"
+          },
+          "proxy": {
+            "type": "object",
+            "properties": {
+              "basis": {
+                "readOnly": true,
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "basis",
+              "reason"
+            ]
           },
           "draft": {
             "type": "boolean",

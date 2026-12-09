@@ -32,12 +32,13 @@ import {
   type NextActionStatus,
   type NodeKind,
   type NodeReference,
+  type ProxyBasis,
   type Severity,
   type StaleReason,
   type Timestamp,
   type WaitTarget,
 } from './types.ts';
-import type { ActorMeta } from './workspace.ts';
+import { isHumanActor, type ActorMeta } from './workspace.ts';
 
 /**
  * In-memory owner of the Hypothesis DAG.
@@ -145,6 +146,8 @@ export interface HumanAnswer {
   outcome: HumanResponseOutcome;
   text?: string;
   option?: string;
+  /** An agent answering in the user's place; see `proxyAnswerError` for who may. */
+  proxy?: ProxyBasis;
 }
 
 /** An objective as the user writes it in the UI. Empty strings and `[]` clear a field on edit. */
@@ -556,6 +559,28 @@ export class GraphStore {
 
 // ── Mutation application (draft only) ────────────────────────────────────
 
+/**
+ * Why `actor` may not answer the request on `node` in the user's place, or
+ * null when it may. A proxy answer needs a named agent other than the one
+ * that asked, and never replaces an answer that is already there, the
+ * user's unsent one included. A question with no recorded asker is one the
+ * server raised itself, such as whether to discard a workspace's changes:
+ * the server acts on that answer directly, so only the user may give it.
+ */
+function proxyAnswerError(node: GraphNode, actor: ActorMeta | undefined): DagValidationError | null {
+  const request = node.awaitingHuman!;
+  const refuse = (message: string) => new DagValidationError('PROXY_NOT_ALLOWED', message, { nodeId: node.id });
+  if (!actor || isHumanActor(actor)) return refuse(`A proxy answer on ${node.id} must come from an agent session`);
+  const asker = request.requestedBy;
+  if (!asker) return refuse(`Only the user can answer the question on ${node.id}: no agent session asked it`);
+  const sameSession = asker.sessionId === actor.sessionId || (asker.resume && asker.resume.sessionId === actor.resume?.sessionId);
+  if (sameSession) return refuse(`The session that asked cannot answer its own question on ${node.id}`);
+  if (request.response) {
+    return new DagValidationError('ALREADY_ANSWERED', `The request on ${node.id} already has an answer`, { nodeId: node.id });
+  }
+  return null;
+}
+
 function requireNode(draft: Draft, nodeId: string): GraphNode {
   const node = Object.hasOwn(draft.nodes, nodeId) ? draft.nodes[nodeId] : undefined;
   if (!node) throw new DagValidationError('NODE_NOT_FOUND', `Node ${nodeId} does not exist`, { nodeId });
@@ -825,13 +850,19 @@ function applyMutation(
       if (current.awaitingHuman === undefined) {
         throw new DagValidationError('NOT_AWAITING_HUMAN', `${current.id} is not waiting on a human`, { nodeId: current.id });
       }
-      const { outcome, text, option } = mutation.answer;
+      const { outcome, text, option, proxy } = mutation.answer;
+      if (proxy) {
+        const refused = proxyAnswerError(current, actor);
+        if (refused) throw refused;
+        for (const id of proxy.basis) requireNode(draft, id);
+      }
       const response = Object.freeze({
         outcome,
         ...(text !== undefined && text.trim().length > 0 ? { text } : {}),
         ...(option !== undefined ? { option } : {}),
         respondedAt: timestamp,
         ...(actor ? { respondedBy: actor } : {}),
+        ...(proxy ? { proxy: Object.freeze({ basis: Object.freeze([...proxy.basis]), reason: proxy.reason }) } : {}),
         ...(mutation.draft ? { draft: true as const } : {}),
       });
       const awaitingHuman = Object.freeze({ ...current.awaitingHuman, response });
