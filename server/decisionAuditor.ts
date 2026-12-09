@@ -3,7 +3,7 @@ import type { GraphEvent } from '../src/domain/events.ts';
 import type { DeliveredPreset } from '../src/domain/presets.ts';
 import type { GraphNode } from '../src/domain/types.ts';
 import { isHumanActor } from '../src/domain/workspace.ts';
-import type { RunClaude } from './presetExtractor.ts';
+import type { ClaudeUsage, RunClaude } from './presetExtractor.ts';
 
 /**
  * Finds the decisions agents made on their own in an investigation's event
@@ -124,7 +124,7 @@ export interface JudgeInput {
  * model such as Jev can stand in for claude: it gets the decisions and the
  * presets, not a prompt, and answers per decision.
  */
-export type DecisionJudge = (input: JudgeInput) => Promise<JudgeVerdict[]>;
+export type DecisionJudge = (input: JudgeInput, onUsage?: (usage: ClaudeUsage) => void) => Promise<JudgeVerdict[]>;
 
 export const VERDICTS_SCHEMA = {
   type: 'object',
@@ -167,7 +167,7 @@ export function buildAuditPrompt({ projectName, presets, decisions }: JudgeInput
 /** The default judge: one `claude -p` call for the whole batch. */
 export const claudeJudge =
   (run: RunClaude): DecisionJudge =>
-  async (input) => {
-    const output = (await run(buildAuditPrompt(input), VERDICTS_SCHEMA)) as { verdicts?: JudgeVerdict[] };
+  async (input, onUsage) => {
+    const output = (await run(buildAuditPrompt(input), VERDICTS_SCHEMA, onUsage)) as { verdicts?: JudgeVerdict[] };
     return output.verdicts ?? [];
   };

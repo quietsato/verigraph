@@ -105,6 +105,16 @@ export interface Messages {
     invariants: string;
     invariantsNote: (warned: number, blocked: number, overridden: number, medianMs: number | null) => string;
     noInvariants: string;
+    invariantSelfCorrection: string;
+    invariantSelfCorrectionNote: (resolved: number, triggered: number, oneTurn: number, medianWrites: number | null) => string;
+    noInvariantSelfCorrection: string;
+    invariantByCode: string;
+    invariantRule: string;
+    invariantTriggers: string;
+    /** Decision audit runs and LLM cost. */
+    decisionAudit: string;
+    decisionAuditNote: (usd: string, judged: number, doubtful: number, violation: number) => string;
+    noDecisionAudit: string;
     launches: string;
     oneClick: string;
     oneClickNote: (started: number, created: number, quickTasks: number) => string;
@@ -143,7 +153,7 @@ export interface Messages {
     inspectMetrics: Record<InspectMetric, string>;
     inspectReasons: Record<InspectTrigger['reason'], string>;
     tokens: string;
-    tokensNote: (usd: string, draftPercent: number, modelPercent: number) => string;
+    tokensNote: (usd: string, draftPercent: number, modelPercent: number, auditPercent: number) => string;
     byKind: string;
     byKindLegend: string;
     noKinds: string;
@@ -1398,6 +1408,17 @@ const en: Messages = {
     invariantsNote: (warned, blocked, overridden, medianMs) =>
       `${warned.toLocaleString()} warned; ${blocked.toLocaleString()} blocked; ${overridden.toLocaleString()} overridden${medianMs !== null ? ` (${medianMs.toFixed(1)} ms median)` : ''}`,
     noInvariants: 'No invariant checks yet',
+    invariantSelfCorrection: 'Agent self-correction rate',
+    invariantSelfCorrectionNote: (resolved, triggered, oneTurn, medianWrites) =>
+      `${resolved.toLocaleString()} of ${triggered.toLocaleString()} fixed · ${oneTurn.toLocaleString()} in 1 write${medianWrites !== null ? ` · median ${medianWrites} ${medianWrites === 1 ? 'write' : 'writes'} to fix` : ''}`,
+    noInvariantSelfCorrection: 'No invariant violations to fix yet',
+    invariantByCode: 'Triggered invariant rules',
+    invariantRule: 'Rule',
+    invariantTriggers: 'Writes flagged',
+    decisionAudit: 'Decision audit tokens',
+    decisionAuditNote: (usd, judged, doubtful, violation) =>
+      `$${usd} · ${judged.toLocaleString()} judged · ${doubtful.toLocaleString()} doubtful · ${violation.toLocaleString()} ${violation === 1 ? 'violation' : 'violations'}`,
+    noDecisionAudit: 'No decision audits recorded yet',
     launches: 'Start with agent',
     oneClick: 'Started in one click',
     oneClickNote: (started, created, quickTasks) => `${started} of ${created} created from the form · ${quickTasks} started via Quick tasks`,
@@ -1440,7 +1461,8 @@ const en: Messages = {
       declined: 'Used less often than in the previous period',
     },
     tokens: 'Tokens used',
-    tokensNote: (usd, draftPercent, modelPercent) => `$${usd} · ${draftPercent}% for drafting · ${modelPercent}% for model selection`,
+    tokensNote: (usd, draftPercent, modelPercent, auditPercent) =>
+      `$${usd} · ${draftPercent}% drafting · ${modelPercent}% model selection · ${auditPercent}% audit`,
     byKind: 'Matches by question type',
     byKindLegend: 'Counts matching human answers. A green check marks types where the draft beat always picking the first option.',
     noKinds: 'No drafts have been compared with the first option yet.',
@@ -2647,6 +2669,17 @@ const ja: Messages = {
     invariantsNote: (warned, blocked, overridden, medianMs) =>
       `警告 ${warned.toLocaleString()} 件、ブロック ${blocked.toLocaleString()} 件、例外許可 ${overridden.toLocaleString()} 件${medianMs !== null ? `・中央値 ${medianMs.toFixed(1)} ms` : ''}`,
     noInvariants: '整合チェックはまだ動いていません',
+    invariantSelfCorrection: '整合違反の自己修正率',
+    invariantSelfCorrectionNote: (resolved, triggered, oneTurn, medianWrites) =>
+      `${resolved.toLocaleString()}/${triggered.toLocaleString()} 件解消・1 回の書き込みで解消 ${oneTurn.toLocaleString()} 件${medianWrites !== null ? `・解消までの中央値 ${medianWrites} 回` : ''}`,
+    noInvariantSelfCorrection: '解消対象となる違反はまだありません',
+    invariantByCode: 'ルール別の検出回数',
+    invariantRule: 'ルール',
+    invariantTriggers: '検出回数',
+    decisionAudit: '判断監査のトークン',
+    decisionAuditNote: (usd, judged, doubtful, violation) =>
+      `$${usd}・判定済み ${judged.toLocaleString()} 件・疑わしい ${doubtful.toLocaleString()} 件・違反 ${violation.toLocaleString()} 件`,
+    noDecisionAudit: '判断監査の記録はまだありません',
     launches: 'Start with agent',
     oneClick: '1 クリックで起動',
     oneClickNote: (started, created, quickTasks) => `フォームで作成した ${created} 件のうち ${started} 件・Quick tasks から起動 ${quickTasks} 件`,
@@ -2689,7 +2722,8 @@ const ja: Messages = {
       declined: '前の期間より使用頻度が下がっています',
     },
     tokens: 'トークン消費量',
-    tokensNote: (usd, draftPercent, modelPercent) => `$${usd}・うち案の作成 ${draftPercent}%、モデル選択 ${modelPercent}%`,
+    tokensNote: (usd, draftPercent, modelPercent, auditPercent) =>
+      `$${usd}・うち案の作成 ${draftPercent}%、モデル選択 ${modelPercent}%、判断監査 ${auditPercent}%`,
     byKind: '質問の種類別の一致数',
     byKindLegend: '人の回答と一致した件数です。緑のチェックは、常に先頭の選択肢を選んだ場合を上回った種類です。',
     noKinds: '先頭の選択肢と比較できる案はまだありません。',

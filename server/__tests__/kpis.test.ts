@@ -6,7 +6,7 @@ import { ASKS_SEEN_API_PATH, KPI_API_PATH, SINCE_REVIEW_API_PATH, UI_USE_API_PAT
 import { createScenarioServer } from '../scenarioServer.ts';
 import { listen } from './sseTestClient.ts';
 import type { GraphEvent } from '../../src/domain/events.ts';
-import type { Line } from '../answerDrafter.ts';
+import { summarizeDrafts, type Line } from '../answerDrafter.ts';
 import { MemoryEventLog } from '../eventLog.ts';
 import { computeKpis } from '../kpis.ts';
 import { WorkspaceRegistry } from '../workspaceRegistry.ts';
@@ -271,4 +271,235 @@ it('records a mark of seen questions for a project, and refuses an unknown proje
     server.dispose();
     rmSync(dir, { recursive: true });
   }
+});
+
+it('aggregates invariant byCode counts, self-correction episodes, and decision audit metrics', () => {
+  const registry = new WorkspaceRegistry();
+  registry.openInvestigation({ projectId: 'vg', investigationId: 'inv-1', title: 'Alpha' });
+  registry.openInvestigation({ projectId: 'vg', investigationId: 'inv-2', title: 'Beta' });
+
+  const lines: Line[] = [
+    // Unmatched leading ok and cross-project line with same investigationId
+    {
+      type: 'invariant',
+      projectId: 'vg',
+      investigationId: 'inv-1',
+      at: '2026-12-07T09:59:00Z',
+      mode: 'enforce',
+      by: 'agent',
+      outcome: 'ok',
+      errorCount: 0,
+      warningCount: 0,
+      codes: [],
+      durationMs: 0.2,
+    },
+    {
+      type: 'invariant',
+      projectId: 'other',
+      investigationId: 'inv-1',
+      at: '2026-12-07T10:00:10Z',
+      mode: 'enforce',
+      by: 'agent',
+      outcome: 'blocked',
+      errorCount: 1,
+      warningCount: 0,
+      codes: ['DAG_CYCLE_DETECTED'],
+      durationMs: 0.9,
+    },
+    // inv-1: 1-turn self-correction (blocked at .000Z -> ok at .500Z, deliberately out of order in input)
+    {
+      type: 'invariant',
+      projectId: 'vg',
+      investigationId: 'inv-1',
+      at: '2026-12-07T10:00:00.500Z',
+      mode: 'enforce',
+      by: 'agent',
+      outcome: 'ok',
+      errorCount: 0,
+      warningCount: 0,
+      codes: [],
+      durationMs: 0.2,
+    },
+    {
+      type: 'invariant',
+      projectId: 'vg',
+      investigationId: 'inv-1',
+      at: '2026-12-07T10:00:00Z',
+      mode: 'enforce',
+      by: 'agent',
+      outcome: 'blocked',
+      errorCount: 1,
+      warningCount: 0,
+      codes: ['VALIDATED_WITHOUT_SUPPORT'],
+      durationMs: 0.4,
+    },
+    // inv-1: 2-write self-correction (warned -> warned -> ok), with duplicate code in one write deduplicated
+    {
+      type: 'invariant',
+      projectId: 'vg',
+      investigationId: 'inv-1',
+      at: '2026-12-07T10:02:00Z',
+      mode: 'warn',
+      by: 'agent',
+      outcome: 'warned',
+      errorCount: 2,
+      warningCount: 0,
+      codes: ['CONCLUDED_FROM_STALE_UPSTREAM', 'CONCLUDED_FROM_STALE_UPSTREAM'],
+      durationMs: 0.6,
+    },
+    {
+      type: 'invariant',
+      projectId: 'vg',
+      investigationId: 'inv-1',
+      at: '2026-12-07T10:03:00Z',
+      mode: 'warn',
+      by: 'agent',
+      outcome: 'warned',
+      errorCount: 1,
+      warningCount: 0,
+      codes: ['CONCLUDED_FROM_STALE_UPSTREAM'],
+      durationMs: 0.5,
+    },
+    {
+      type: 'invariant',
+      projectId: 'vg',
+      investigationId: 'inv-1',
+      at: '2026-12-07T10:04:00Z',
+      mode: 'warn',
+      by: 'agent',
+      outcome: 'ok',
+      errorCount: 0,
+      warningCount: 1,
+      codes: ['EVIDENCE_MISSING_PROVENANCE'],
+      durationMs: 0.3,
+    },
+    // inv-2: blocked -> human override -> subsequent ok (does not count as agent self-correction or double-count byCode)
+    {
+      type: 'invariant',
+      projectId: 'vg',
+      investigationId: 'inv-2',
+      at: '2026-12-07T10:00:30Z',
+      mode: 'enforce',
+      by: 'agent',
+      outcome: 'blocked',
+      errorCount: 1,
+      warningCount: 0,
+      codes: ['VALIDATED_WITHOUT_SUPPORT'],
+      durationMs: 0.4,
+    },
+    {
+      type: 'invariant',
+      projectId: 'vg',
+      investigationId: 'inv-2',
+      at: '2026-12-07T10:01:30Z',
+      mode: 'enforce',
+      by: 'human',
+      outcome: 'overridden',
+      errorCount: 0,
+      warningCount: 1,
+      codes: ['VALIDATED_WITHOUT_SUPPORT'],
+      durationMs: 0.3,
+    },
+    {
+      type: 'invariant',
+      projectId: 'vg',
+      investigationId: 'inv-2',
+      at: '2026-12-07T10:01:45Z',
+      mode: 'enforce',
+      by: 'agent',
+      outcome: 'ok',
+      errorCount: 0,
+      warningCount: 0,
+      codes: [],
+      durationMs: 0.2,
+    },
+    // inv-2: agent violation fixed by human write (closes episode without counting as agent self-correction)
+    {
+      type: 'invariant',
+      projectId: 'vg',
+      investigationId: 'inv-2',
+      at: '2026-12-07T10:05:00Z',
+      mode: 'warn',
+      by: 'agent',
+      outcome: 'warned',
+      errorCount: 1,
+      warningCount: 0,
+      codes: ['UNRESOLVED_REFUTATION'],
+      durationMs: 0.5,
+    },
+    {
+      type: 'invariant',
+      projectId: 'vg',
+      investigationId: 'inv-2',
+      at: '2026-12-07T10:05:30Z',
+      mode: 'warn',
+      by: 'human',
+      outcome: 'ok',
+      errorCount: 0,
+      warningCount: 0,
+      codes: [],
+      durationMs: 0.2,
+    },
+    // Decision audit usage and summary (must NOT leak into summarizeDrafts)
+    { type: 'usage', projectId: 'vg', at: '2026-12-07T11:00:00Z', by: 'audit', tokens: 4200, costUsd: 0.05 },
+    { type: 'audit', projectId: 'vg', at: '2026-12-07T11:00:00Z', judged: 12, doubtful: 2, violation: 1 },
+  ];
+
+  const report = computeKpis(registry, lines, 'vg', new Date('2026-12-07T12:00:00Z'), 2);
+  expect(report.invariants.checked).toBe(11);
+  expect(report.invariants.warned).toBe(3);
+  expect(report.invariants.blocked).toBe(2);
+  expect(report.invariants.overridden).toBe(1);
+  expect(report.invariants.byCode).toEqual({
+    VALIDATED_WITHOUT_SUPPORT: 2,
+    CONCLUDED_FROM_STALE_UPSTREAM: 2,
+    EVIDENCE_MISSING_PROVENANCE: 1,
+    UNRESOLVED_REFUTATION: 1,
+  });
+  expect(report.invariants.selfCorrection).toEqual({
+    triggered: 4,
+    resolved: 2,
+    oneTurn: 1,
+    medianWrites: 2,
+  });
+  expect(report.audit).toEqual({
+    runs: 1,
+    judged: 12,
+    doubtful: 2,
+    violation: 1,
+    tokens: 4200,
+    costUsd: 0.05,
+  });
+  expect(report.tokens).toBe(4200);
+  expect(report.costUsd).toBeCloseTo(0.05);
+  expect(summarizeDrafts(lines)).toEqual({});
+
+  // Unresolved-only case keeps medianWrites as null
+  const unresolvedOnly = computeKpis(
+    registry,
+    [
+      {
+        type: 'invariant',
+        projectId: 'vg',
+        investigationId: 'inv-1',
+        at: '2026-12-07T10:00:00Z',
+        mode: 'warn',
+        by: 'agent',
+        outcome: 'warned',
+        errorCount: 1,
+        warningCount: 0,
+        codes: ['VALIDATED_WITHOUT_SUPPORT'],
+        durationMs: 0.3,
+      },
+    ],
+    'vg',
+    new Date('2026-12-07T12:00:00Z'),
+    2,
+  );
+  expect(unresolvedOnly.invariants.selfCorrection).toEqual({
+    triggered: 1,
+    resolved: 0,
+    oneTurn: 0,
+    medianWrites: null,
+  });
 });

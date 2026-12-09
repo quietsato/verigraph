@@ -1,6 +1,6 @@
 import { INSPECT_METRICS, type KpiDay, type KpiReport, type LaunchFailureReason, type LaunchOutcome } from '../src/sse/protocol.ts';
 import { askKind } from '../src/domain/askKind.ts';
-import { collectAsks, type Line } from './answerDrafter.ts';
+import { collectAsks, type InvariantCheckLine, type Line } from './answerDrafter.ts';
 import { countMetric } from './loopInspector.ts';
 import { listRequestHistory } from '../src/domain/requestHistory.ts';
 import type { PrGateRecord } from '../src/domain/prGate.ts';
@@ -37,8 +37,9 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
     d.minutes.push(a.minutes);
     minutes.push(a.minutes);
   }
-  const report: KpiReport = { days: span, answered: minutes.length, answerMinutes: null, tokens: 0, costUsd: 0, draftTokens: 0, modelTokens: 0, sinceReview: { updated: 0, viewed: 0, reviews: 0, lists: 0 }, uiUse: { 'node-history': { open: 0, use: 0 }, 'events-split': { open: 0, use: 0 }, 'new-investigation': { open: 0, use: 0 }, 'event-cause': { open: 0, use: 0 }, 'event-diff': { open: 0, use: 0 }, 'event-milestones': { open: 0, use: 0 }, 'event-oldest': { open: 0, use: 0 }, 'row-moved': { open: 0, use: 0 }, 'markdown-export': { open: 0, use: 0 } }, askMarks: { marks: 0, ended: 0, endedUnseen: 0 }, proxyAnswers: { answered: 0, overturned: 0, unreviewed: 0 }, prGate: { passed: 0, blocked: 0, missed: 0 }, invariants: { checked: 0, warned: 0, blocked: 0, overridden: 0, medianMs: null }, inspections: { runs: 0, triggers: [], inspected: 0, opened: 0, acted: 0, tokens: 0 }, launches: { created: 0, started: 0, failed: 0, recovered: 0, custom: 0, reasons: {}, quickTasks: 0 }, journeys: { reads: 0, agentWrites: 0, humanWrites: 0, inspections: 0, investigations: 0 }, metrics: Object.fromEntries(INSPECT_METRICS.map((m) => [m, countMetric(m, own, projectId, from, new Date(now.getTime() + 1).toISOString())])) as KpiReport['metrics'], daily: [], byKind: {} };
+  const report: KpiReport = { days: span, answered: minutes.length, answerMinutes: null, tokens: 0, costUsd: 0, draftTokens: 0, modelTokens: 0, sinceReview: { updated: 0, viewed: 0, reviews: 0, lists: 0 }, uiUse: { 'node-history': { open: 0, use: 0 }, 'events-split': { open: 0, use: 0 }, 'new-investigation': { open: 0, use: 0 }, 'event-cause': { open: 0, use: 0 }, 'event-diff': { open: 0, use: 0 }, 'event-milestones': { open: 0, use: 0 }, 'event-oldest': { open: 0, use: 0 }, 'row-moved': { open: 0, use: 0 }, 'markdown-export': { open: 0, use: 0 } }, askMarks: { marks: 0, ended: 0, endedUnseen: 0 }, proxyAnswers: { answered: 0, overturned: 0, unreviewed: 0 }, prGate: { passed: 0, blocked: 0, missed: 0 }, invariants: { checked: 0, warned: 0, blocked: 0, overridden: 0, medianMs: null, byCode: {}, selfCorrection: { triggered: 0, resolved: 0, oneTurn: 0, medianWrites: null } }, audit: { runs: 0, judged: 0, doubtful: 0, violation: 0, tokens: 0, costUsd: 0 }, inspections: { runs: 0, triggers: [], inspected: 0, opened: 0, acted: 0, tokens: 0 }, launches: { created: 0, started: 0, failed: 0, recovered: 0, custom: 0, reasons: {}, quickTasks: 0 }, journeys: { reads: 0, agentWrites: 0, humanWrites: 0, inspections: 0, investigations: 0 }, metrics: Object.fromEntries(INSPECT_METRICS.map((m) => [m, countMetric(m, own, projectId, from, new Date(now.getTime() + 1).toISOString())])) as KpiReport['metrics'], daily: [], byKind: {} };
   const invariantDurations: number[] = [];
+  const invariantLines: InvariantCheckLine[] = [];
   // Each investigation the new investigation form created, once however often its agent was retried.
   const created = new Map<string, { day: string; started: boolean; custom: boolean; reason?: LaunchFailureReason; recovered: boolean }>();
   const isStart = (outcome: LaunchOutcome) => outcome === 'ok' || outcome === 'blocked';
@@ -52,6 +53,10 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
       if (line.by === 'draft') report.draftTokens += line.tokens;
       if (line.by === 'inspect') report.inspections.tokens += line.tokens;
       if (line.by === 'model') report.modelTokens += line.tokens;
+      if (line.by === 'audit') {
+        report.audit.tokens += line.tokens;
+        report.audit.costUsd += line.costUsd;
+      }
       const d = daily.get(line.at.slice(0, 10));
       if (d) d.tokens += line.tokens;
     } else if (line.type === 'since') {
@@ -84,7 +89,22 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
       if (line.outcome === 'warned') report.invariants.warned += 1;
       else if (line.outcome === 'blocked') report.invariants.blocked += 1;
       else if (line.outcome === 'overridden') report.invariants.overridden += 1;
+      // Count write checks where each rule fired as an error or warning, excluding human-override passes
+      // so a blocked -> overridden sequence is not double-counted.
+      if (line.outcome !== 'overridden') {
+        for (const code of new Set(line.codes ?? [])) {
+          report.invariants.byCode[code] = Object.hasOwn(report.invariants.byCode, code)
+            ? report.invariants.byCode[code]! + 1
+            : 1;
+        }
+      }
       if (Number.isFinite(line.durationMs) && line.durationMs >= 0) invariantDurations.push(line.durationMs);
+      invariantLines.push(line);
+    } else if (line.type === 'audit') {
+      report.audit.runs += 1;
+      report.audit.judged += line.judged;
+      report.audit.doubtful += line.doubtful;
+      report.audit.violation += line.violation;
     } else if (line.type === 'launch') {
       if (line.via === 'quick-task') {
         if (isStart(line.outcome)) report.launches.quickTasks += 1;
@@ -169,6 +189,41 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
   }
   if (invariantDurations.length > 0) {
     report.invariants.medianMs = median(invariantDurations);
+  }
+  if (invariantLines.length > 0) {
+    // Parse ISO timestamps numerically so mixed fractional seconds (e.g. `.123Z` vs `Z`) sort accurately.
+    invariantLines.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+    const openEpisodes = new Map<string, number>();
+    const resolutionWrites: number[] = [];
+    const sc = report.invariants.selfCorrection;
+    for (const line of invariantLines) {
+      const key = `${line.projectId}/${line.investigationId}`;
+      const isHuman = line.by === 'human';
+      const hasError = line.outcome === 'warned' || line.outcome === 'blocked';
+      const writes = openEpisodes.get(key);
+      if (hasError) {
+        if (writes === undefined) {
+          if (!isHuman) {
+            sc.triggered += 1;
+            openEpisodes.set(key, 0);
+          }
+        } else if (!isHuman) {
+          openEpisodes.set(key, writes + 1);
+        }
+      } else if (writes !== undefined) {
+        // Because invariant validation evaluates the whole graph, an agent write only reaches `ok`
+        // once all graph errors are resolved; human writes/overrides close the episode without counting
+        // as agent self-correction.
+        if (line.outcome === 'ok' && !isHuman) {
+          const steps = writes + 1;
+          sc.resolved += 1;
+          if (steps === 1) sc.oneTurn += 1;
+          resolutionWrites.push(steps);
+        }
+        openEpisodes.delete(key);
+      }
+    }
+    sc.medianWrites = resolutionWrites.length > 0 ? median(resolutionWrites) : null;
   }
   if (minutes.length > 0) {
     const sorted = minutes.sort((a, b) => a - b);

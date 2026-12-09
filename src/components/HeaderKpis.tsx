@@ -138,6 +138,7 @@ export function HeaderKpis({ projectId }: { projectId: string }) {
   const [loading, setLoading] = useState(false);
   const titleId = useId();
   const kindsId = useId();
+  const rulesId = useId();
   const inspectionsId = useId();
 
   useEffect(() => {
@@ -274,6 +275,13 @@ export function HeaderKpis({ projectId }: { projectId: string }) {
                   days={r.daily}
                 />
                 <Tile
+                  title={k.sinceChecked}
+                  value={r.sinceReview.updated ? `${Math.round((r.sinceReview.viewed / r.sinceReview.updated) * 100)}%` : '—'}
+                  note={r.sinceReview.updated ? k.sinceCheckedNote(r.sinceReview.viewed, r.sinceReview.updated, r.sinceReview.lists, r.sinceReview.reviews) : k.noSinceReviews}
+                  series={r.daily.map((d) => d.sinceViewedRate)}
+                  days={r.daily}
+                />
+                <Tile
                   title={k.invariants}
                   value={r.invariants.checked ? r.invariants.checked.toLocaleString() : '—'}
                   note={
@@ -284,17 +292,44 @@ export function HeaderKpis({ projectId }: { projectId: string }) {
                   days={r.daily}
                 />
                 <Tile
-                  title={k.sinceChecked}
-                  value={r.sinceReview.updated ? `${Math.round((r.sinceReview.viewed / r.sinceReview.updated) * 100)}%` : '—'}
-                  note={r.sinceReview.updated ? k.sinceCheckedNote(r.sinceReview.viewed, r.sinceReview.updated, r.sinceReview.lists, r.sinceReview.reviews) : k.noSinceReviews}
-                  series={r.daily.map((d) => d.sinceViewedRate)}
+                  title={k.invariantSelfCorrection}
+                  value={
+                    r.invariants.selfCorrection.triggered
+                      ? `${Math.round((r.invariants.selfCorrection.resolved / r.invariants.selfCorrection.triggered) * 100)}%`
+                      : '—'
+                  }
+                  note={
+                    r.invariants.selfCorrection.triggered
+                      ? k.invariantSelfCorrectionNote(
+                          r.invariants.selfCorrection.resolved,
+                          r.invariants.selfCorrection.triggered,
+                          r.invariants.selfCorrection.oneTurn,
+                          r.invariants.selfCorrection.medianWrites,
+                        )
+                      : k.noInvariantSelfCorrection
+                  }
                   days={r.daily}
                 />
                 <Tile
                   title={k.tokens}
                   value={r.tokens.toLocaleString()}
-                  note={k.tokensNote(r.costUsd.toFixed(2), percent(r.draftTokens, r.tokens), percent(r.modelTokens, r.tokens))}
+                  note={k.tokensNote(
+                    r.costUsd.toFixed(2),
+                    percent(r.draftTokens, r.tokens),
+                    percent(r.modelTokens, r.tokens),
+                    percent(r.audit.tokens, r.tokens),
+                  )}
                   series={r.daily.map((d) => d.tokens)}
+                  days={r.daily}
+                />
+                <Tile
+                  title={k.decisionAudit}
+                  value={r.audit.runs || r.audit.tokens ? r.audit.tokens.toLocaleString() : '—'}
+                  note={
+                    r.audit.runs || r.audit.tokens
+                      ? k.decisionAuditNote(r.audit.costUsd.toFixed(2), r.audit.judged, r.audit.doubtful, r.audit.violation)
+                      : k.noDecisionAudit
+                  }
                   days={r.daily}
                 />
               </div>
@@ -316,6 +351,33 @@ export function HeaderKpis({ projectId }: { projectId: string }) {
                 })}
               </div>
               <LaunchTiles report={r} />
+              {Object.keys(r.invariants.byCode).length > 0 && (
+                <>
+                  <h3 className="kpi-sub" id={rulesId}>
+                    {k.invariantByCode}
+                  </h3>
+                  <table className="kpi-kinds" aria-labelledby={rulesId}>
+                    <thead>
+                      <tr>
+                        <th scope="col">{k.invariantRule}</th>
+                        <th scope="col">{k.invariantTriggers}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {Object.entries(r.invariants.byCode)
+                        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+                        .map(([code, count]) => (
+                          <tr key={code}>
+                            <th scope="row">
+                              <code>{code}</code>
+                            </th>
+                            <td>{count.toLocaleString()}</td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                </>
+              )}
               <h3 className="kpi-sub" id={kindsId}>
                 {k.byKind}
               </h3>

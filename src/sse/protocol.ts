@@ -807,9 +807,34 @@ export interface KpiReport {
   /**
    * Deterministic graph invariant checks on write operations in the period:
    * total checks, warnings emitted, writes blocked in enforce mode, human overrides,
-   * and median validation latency in milliseconds.
+   * median validation latency in milliseconds, per-code trigger counts (write checks in
+   * which each code fired as an error or warning, excluding human-override passes), and
+   * agent self-correction episodes across consecutive writes in the same investigation
+   * (human writes/overrides close an open episode without counting as agent self-correction).
    */
-  invariants: { checked: number; warned: number; blocked: number; overridden: number; medianMs: number | null };
+  invariants: {
+    checked: number;
+    warned: number;
+    blocked: number;
+    overridden: number;
+    medianMs: number | null;
+    byCode: Record<string, number>;
+    selfCorrection: {
+      triggered: number;
+      resolved: number;
+      oneTurn: number;
+      medianWrites: number | null;
+    };
+  };
+  /** Decision-audit runs in the period: LLM tokens/cost, decisions judged, and doubtful/violation findings. */
+  audit: {
+    runs: number;
+    judged: number;
+    doubtful: number;
+    violation: number;
+    tokens: number;
+    costUsd: number;
+  };
   /** The inspector's runs in the period, and what became due for an inspection, newest first. */
   inspections: {
     runs: number;

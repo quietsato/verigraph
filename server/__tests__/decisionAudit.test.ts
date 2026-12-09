@@ -127,4 +127,54 @@ describe('decision audit', () => {
     expect(prompt).toContain('{"id":"P1","text":"Ask first","condition":"PRs"}');
     expect(prompt).toContain('"id":"D1"');
   });
+
+  it('records audit usage and finding counts to the KPI draft store', async () => {
+    const registry = new WorkspaceRegistry();
+    registry.openInvestigation({ projectId: 'vg', investigationId: 'inv', title: 'Pool' });
+    vi.spyOn(registry, 'readHistory').mockReturnValue([
+      event('node_added', '2026-12-01T00:00:00Z', agent, { node: node('C1', 'conclusion', 'Root cause') }),
+      event('node_added', '2026-12-01T00:01:00Z', agent, { node: node('C2', 'conclusion', 'Follow-up') }),
+    ]);
+    const written: unknown[] = [];
+    const store = { read: () => [], append: (line: unknown) => { written.push(line); } };
+    const judge = vi.fn<DecisionJudge>(async (_input, onUsage) => {
+      onUsage?.({ tokens: 1800, costUsd: 0.02 });
+      return [
+        { decisionId: 'D1', verdict: 'doubtful', presetIds: [], reason: 'Unsupported claim' },
+        { decisionId: 'D2', verdict: 'ok', presetIds: [], reason: 'Looks good' },
+      ];
+    });
+    const extractor = createPresetExtractor({ registry, run: vi.fn(), judge, store, now: () => '2026-12-06T00:00:00Z' });
+
+    expect(await extractor.audit('vg')).toMatchObject({ judged: 2, found: 1 });
+    expect(written).toEqual([
+      { type: 'usage', projectId: 'vg', at: '2026-12-06T00:00:00Z', by: 'audit', tokens: 1800, costUsd: 0.02 },
+      { type: 'audit', projectId: 'vg', at: '2026-12-06T00:00:00Z', judged: 2, doubtful: 1, violation: 0 },
+    ]);
+
+    // Subsequent run with 0 new decisions writes neither usage nor audit lines
+    written.length = 0;
+    expect(await extractor.audit('vg')).toMatchObject({ judged: 0, found: 0 });
+    expect(written).toEqual([]);
+  });
+
+  it('keeps audit usage but skips audit summary when judge throws after reporting usage', async () => {
+    const registry = new WorkspaceRegistry();
+    registry.openInvestigation({ projectId: 'vg', investigationId: 'inv', title: 'Pool' });
+    vi.spyOn(registry, 'readHistory').mockReturnValue([
+      event('node_added', '2026-12-01T00:00:00Z', agent, { node: node('C1', 'conclusion', 'Root cause') }),
+    ]);
+    const written: unknown[] = [];
+    const store = { read: () => [], append: (line: unknown) => { written.push(line); } };
+    const judge = vi.fn<DecisionJudge>(async (_input, onUsage) => {
+      onUsage?.({ tokens: 900, costUsd: 0.01 });
+      throw new Error('judge crashed');
+    });
+    const extractor = createPresetExtractor({ registry, run: vi.fn(), judge, store, now: () => '2026-12-06T00:00:00Z' });
+
+    expect(await extractor.audit('vg')).toMatchObject({ judged: 1, found: 0, error: 'judge crashed' });
+    expect(written).toEqual([
+      { type: 'usage', projectId: 'vg', at: '2026-12-06T00:00:00Z', by: 'audit', tokens: 900, costUsd: 0.01 },
+    ]);
+  });
 });

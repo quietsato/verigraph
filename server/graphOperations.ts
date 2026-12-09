@@ -485,6 +485,7 @@ export function toEdgeView(edge: GraphEdge): EdgeView {
 
 export interface InvariantCheckRecord {
   mode: 'warn' | 'enforce';
+  by: 'agent' | 'human';
   outcome: 'ok' | 'warned' | 'blocked' | 'overridden';
   errorCount: number;
   warningCount: number;
@@ -1394,6 +1395,8 @@ function checkCandidateInvariants(
     ? report.errors.filter((v) => !STRUCTURAL_INVARIANT_CODES.has(v.code) && baselineErrorKeys.has(violationKey(v)))
     : [];
 
+  const by: 'agent' | 'human' = validation?.isHuman ? 'human' : 'agent';
+
   if (blockingErrors.length > 0) {
     if (mode === 'enforce') {
       const blockingReport: InvariantReport = {
@@ -1403,6 +1406,7 @@ function checkCandidateInvariants(
       };
       recordCheck?.({
         mode,
+        by,
         outcome: 'blocked',
         errorCount: blockingErrors.length,
         warningCount: blockingReport.warnings.length,
@@ -1415,6 +1419,7 @@ function checkCandidateInvariants(
     log?.(`invariant warning: ${summary}`);
     recordCheck?.({
       mode,
+      by,
       outcome: 'warned',
       errorCount: report.errors.length,
       warningCount: report.warnings.length,
@@ -1427,6 +1432,7 @@ function checkCandidateInvariants(
   const surfacedWarnings = [...preExistingErrors, ...report.warnings];
   recordCheck?.({
     mode,
+    by,
     outcome: overridden ? 'overridden' : preExistingErrors.length > 0 ? 'warned' : 'ok',
     errorCount: preExistingErrors.length,
     warningCount: report.warnings.length,
