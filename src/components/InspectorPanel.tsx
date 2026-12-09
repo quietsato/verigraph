@@ -354,6 +354,9 @@ export function InspectorPanel({
     collapse();
   };
   const activeTab: SidePanelTab = tabs.includes(tab) ? tab : 'details';
+  // Keying each investigation's panel body drops half-written drafts and local filters on switch,
+  // so a draft cannot be sent to the wrong investigation. Presets span projects and stay unkeyed.
+  const scopeKey = copyScope ? `${copyScope.projectId}/${copyScope.investigationId}` : '';
   const [eventsSplitOpen, setEventsSplitOpen] = useState(loadEventsSplitOpen);
   // A panel docked to the top or bottom is too short to split again.
   const eventsSplitTall = dock !== 'top' && dock !== 'bottom';
@@ -599,7 +602,7 @@ export function InspectorPanel({
           <AgentScreenPanel key={`${agentScreen.projectId}/${agentScreen.investigationId}`} {...agentScreen} />
         </div>
       ) : activeTab === 'memos' ? (
-        <div className="panel-body inspector" role="tabpanel" id={panelId('memos')} aria-labelledby={tabId('memos')}>
+        <div key={scopeKey} className="panel-body inspector" role="tabpanel" id={panelId('memos')} aria-labelledby={tabId('memos')}>
           <MemoInbox
             memos={pendingMemos}
             formatTime={formatTime}
@@ -618,6 +621,7 @@ export function InspectorPanel({
         </div>
       ) : activeTab === 'events' && stream ? (
         <div
+          key={scopeKey}
           className="panel-body panel-body-events"
           role="tabpanel"
           id={panelId('events')}
@@ -638,6 +642,7 @@ export function InspectorPanel({
         </div>
       ) : (
         <div
+          key={scopeKey}
           className={`panel-body inspector${overviewSplitActive ? ' is-overview-split' : ''}`}
           {...(tabs.length > 1 ? { role: 'tabpanel', id: panelId('details'), 'aria-labelledby': tabId('details') } : {})}
         >
@@ -714,6 +719,7 @@ export function InspectorPanel({
       )}
       {eventsSplitActive && stream && (
         <div
+          key={scopeKey}
           className="panel-body panel-body-events panel-events-split"
           onClickCapture={(e) => {
             if (isEventUse(e.target)) recordUiUse(copyScope, 'events-split', 'use');
