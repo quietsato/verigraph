@@ -690,7 +690,10 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
           const body = await readJsonBody(req);
           validateInput(UPDATE_PROJECT_SCHEMA, body, 'body');
           // The gate decides when agents may skip asking, so only the user's own UI may change it.
-          if ((body as UpdateProjectRequest).prGate !== undefined && !isHumanActor(readActor(req))) {
+          // ponytail: the UI's mark is a header an agent could forge, as for every user-only write here;
+          // a write that also names a session is refused, and a secret only the UI holds is the upgrade.
+          const namesSession = req.headers['x-verigraph-session'] !== undefined || readQuery(req, 'session') !== undefined;
+          if ((body as UpdateProjectRequest).prGate !== undefined && (!isHumanActor(readActor(req)) || namesSession)) {
             return sendApiError(res, 403, 'HUMAN_ONLY', 'Only the user can change the PR gate');
           }
           const project = registry.updateProject(projectId, body as UpdateProjectRequest);

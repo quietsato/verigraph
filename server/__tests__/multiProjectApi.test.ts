@@ -216,6 +216,7 @@ describe('project & investigation REST API', () => {
     // Only the user's UI may turn it on.
     const gate = { enabled: true, checks: off.body.checks };
     expect((await request('PATCH', workspacePaths.project('shop'), { prGate: gate }, agent)).status).toBe(403);
+    expect((await request('PATCH', workspacePaths.project('shop'), { prGate: gate }, { ...agent, 'X-Verigraph-Human': '1' })).status).toBe(403);
     const on = await request('PATCH', workspacePaths.project('shop'), { prGate: gate }, { 'X-Verigraph-Human': '1' });
     expect(on.body.project.prGate.enabled).toBe(true);
     expect((await request('PATCH', workspacePaths.project('shop'), { prGate: { enabled: true, checks: [] } }, { 'X-Verigraph-Human': '1' })).status).toBe(400);
