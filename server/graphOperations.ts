@@ -38,6 +38,7 @@ import {
   SEVERITIES,
   countDrafts, formatWaitTarget, isPendingMemo, type WaitTarget } from '../src/domain/types.ts';
 import type { CrossMention } from '../src/domain/crossMentions.ts';
+import { DEFAULT_PR_GATE_CHECKS, prGateProblems, type PrGateClaim, type PrGateConfig } from '../src/domain/prGate.ts';
 import { isHumanActor, type ActorMeta, type SessionPresence } from '../src/domain/workspace.ts';
 import { WorkspaceError } from './workspaceRegistry.ts';
 import { AssetError } from './assetStore.ts';
@@ -481,6 +482,8 @@ export interface GraphContext {
   recordActivity?: () => void;
   /** Throws when `nodeId` may not wait on `target` (missing, settled, itself, a loop). Waits are refused without it. */
   assertWaitable?: (nodeId: string, target: WaitTarget) => void;
+  /** The project's PR gate; absent means the gate is off. */
+  prGate?: () => PrGateConfig | undefined;
   /** The investigation's event log, oldest first; dismissed requests cannot be restored without it. */
   history?: () => Iterable<GraphEvent>;
   /** Mentions of this investigation in other investigations' nodes; get_nodes reports none without it. */
@@ -1004,6 +1007,46 @@ export const GRAPH_OPERATIONS = [
         ),
         version: ctx.store.version,
       };
+    },
+  },
+  {
+    name: 'verigraph_pr_gate',
+    description:
+      'Report PR-gate checks for a commit before opening a pull request. Pass the commit hash and one claim per project check: "pass" with an evidence node ID, or "na" with a reason and changed files when an optional check does not apply. Returns { decision, missing, checks, node, version } (checks lists the project\'s checks): on "create", you may open the PR without asking the user; on "ask", call verigraph_request_human first. Report again after any new commit.',
+    inputSchema: objectSchema(
+      {
+        id: str('Parent node ID for this work, e.g. the next-action node.', 1),
+        commit: z.string().regex(/^[0-9a-f]{7,40}$/).describe('Commit hash the checks were run on.'),
+        claims: z
+          .array(
+            z.object({
+              check: str('Check ID.', 1),
+              result: z.enum(['pass', 'na']).describe('"pass", or "na" when an optional check does not apply.'),
+              evidence: str('ID of the node holding proof; required for "pass".', 1).optional(),
+              reason: z.string().describe('Why the check does not apply; required for "na".').optional(),
+              files: z.array(z.string()).describe('Changed file paths; required for "na".').optional(),
+            }),
+          )
+          .describe('One claim per project check.'),
+        expectedVersion: FIELDS.expectedVersion,
+      },
+      ['id', 'commit', 'claims'],
+    ),
+    write: true,
+    run: (ctx, input) => {
+      const gate = ctx.prGate?.();
+      const checks = gate?.checks ?? DEFAULT_PR_GATE_CHECKS;
+      const node = ctx.store.getNode(input.id as string);
+      // With the gate off nothing is decided or recorded: the standing rule to ask still holds.
+      if (!gate?.enabled) return { decision: 'ask', missing: ['The PR gate is off for this project; ask the user first'], checks, node, version: ctx.store.version };
+      const claims = input.claims as PrGateClaim[];
+      const missing = prGateProblems(checks, claims, ctx.store.getGraph().nodes);
+      const recorded = agentOf(ctx).recordPrGate(
+        input.id as string,
+        { commit: input.commit as string, decision: missing.length ? 'stop' : 'pass', claims, ...(missing.length ? { missing } : {}) },
+        versionGuard(input),
+      );
+      return { decision: missing.length ? 'ask' : 'create', missing, checks, node: recorded, version: ctx.store.version };
     },
   },
   {

@@ -521,6 +521,12 @@ export function validateNode(node: GraphNode): DagValidationError[] {
   if (awaitingError) errors.push(awaitingError);
   const agentError = validateAwaitingAgent(node.awaitingAgent, node.id);
   if (agentError) errors.push(agentError);
+  if (node.prGate !== undefined) {
+    const { commit, decision, claims } = (typeof node.prGate === 'object' && node.prGate !== null ? node.prGate : {}) as Record<string, unknown>;
+    if (typeof commit !== 'string' || !/^[0-9a-f]{7,40}$/.test(commit) || (decision !== 'pass' && decision !== 'stop') || !Array.isArray(claims)) {
+      errors.push(new DagValidationError('INVALID_PATCH', `prGate on ${node.id} needs a commit hash, a decision and the claims`, { nodeId: node.id, value: node.prGate }));
+    }
+  }
   const waitError = validateAwaitingNode(node.awaitingNode, node.id);
   if (waitError) errors.push(waitError);
   if (node.kind === 'hypothesis') {

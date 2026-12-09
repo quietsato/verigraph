@@ -323,6 +323,7 @@ describe('/mcp Streamable HTTP', () => {
         'verigraph_list_journeys',
         'verigraph_list_projects',
         'verigraph_open_investigation',
+        'verigraph_pr_gate',
         'verigraph_proxy_answer',
         'verigraph_request_human',
         'verigraph_resolve_agent',
@@ -429,7 +430,7 @@ describe('scripts', () => {
     const replies = out.stdout.trim().split('\n').map((l) => JSON.parse(l));
     expect(replies.map((r) => r.id)).toEqual([1, 2, 3]);
     expect(replies[0].result.protocolVersion).toBe('2024-11-05');
-    expect(replies[1].result.tools).toHaveLength(27);
+    expect(replies[1].result.tools).toHaveLength(28);
     expect(replies[2].result.structuredContent.node).toMatchObject({ id: 'S1', title: 'from stdio' });
   });
 

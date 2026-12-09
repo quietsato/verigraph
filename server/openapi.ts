@@ -96,6 +96,27 @@ const baseNode = {
     })
     .optional()
     .meta({ description: 'Set while the node waits on another investigation or a node in one.' }),
+  prGate: z
+    .object({
+      commit: z.string(),
+      decision: z.enum(['pass', 'stop']),
+      claims: z
+        .array(
+          z.object({
+            check: z.string(),
+            result: z.enum(['pass', 'na']),
+            evidence: z.string().optional(),
+            reason: z.string().optional(),
+            files: z.array(z.string()).readonly().optional(),
+          }),
+        )
+        .readonly(),
+      missing: z.array(z.string()).readonly().optional(),
+      at: timestamp,
+      by: ActorMeta.optional(),
+    })
+    .optional()
+    .meta({ description: 'The PR gate\'s latest decision for work that hangs from the node.' }),
 };
 
 export const GraphNode = z
@@ -163,12 +184,22 @@ export const HypothesisGraph = z
   })
   .meta({ id: 'HypothesisGraph' });
 
+const PrGateConfig = z
+  .object({
+    enabled: z.boolean(),
+    checks: z.array(
+      z.object({ id: z.string(), title: z.string(), when: z.string().optional(), optional: z.literal(true).optional(), needsImage: z.literal(true).optional() }),
+    ),
+  })
+  .meta({ id: 'PrGateConfig', description: 'The checks that let an agent open a PR without asking.' });
+
 export const ProjectMeta = z
   .object({
     id: z.string(),
     name: z.string(),
     description: z.string().optional(),
     archived: z.literal(true).optional(),
+    prGate: PrGateConfig.optional(),
     createdAt: timestamp,
     updatedAt: timestamp,
   })
@@ -277,6 +308,15 @@ export const ErrorBody = z
 
 const version = z.number().int().meta({ description: 'The graph version after the change; pass it as expectedVersion next time.' });
 export const NodeResult = z.object({ node: GraphNode, version }).meta({ id: 'NodeResult' });
+export const PrGateResult = z
+  .object({
+    decision: z.enum(['create', 'ask']),
+    missing: z.array(z.string()),
+    checks: PrGateConfig.shape.checks,
+    node: GraphNode.optional(),
+    version,
+  })
+  .meta({ id: 'PrGateResult', description: '`create`: open the PR without asking. `ask`: ask the user first.' });
 export const MemoResult = z.object({ memo: Memo, version }).meta({ id: 'MemoResult' });
 export const EdgeResult = z.object({ edge: GraphEdge, version }).meta({ id: 'EdgeResult' });
 export const EdgeRemoved = z.object({ edgeId: z.string(), version }).meta({ id: 'EdgeRemoved' });
@@ -377,6 +417,7 @@ export function buildOpenApiDocument() {
       },
       [`${GRAPH}/nodes/{id}`]: { patch: write('updateNode', 'verigraph_update_node', 200, NodeResult, node) },
       [`${GRAPH}/nodes/{id}/respond-human`]: { post: write('respondHuman', 'verigraph_respond_human', 200, NodeResult, node) },
+      [`${GRAPH}/nodes/{id}/pr-gate`]: { post: write('prGate', 'verigraph_pr_gate', 200, PrGateResult, node) },
       [`${GRAPH}/nodes/{id}/proxy-answer`]: { post: write('proxyAnswer', 'verigraph_proxy_answer', 200, NodeResult, node) },
       [`${GRAPH}/nodes/{id}/withdraw-request`]: {
         post: write('withdrawRequest', 'verigraph_withdraw_request', 200, NodeResult, node),

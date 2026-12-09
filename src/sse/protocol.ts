@@ -1,5 +1,6 @@
 import type { InvestigationPhase, ScenarioProgress } from '../agent/scenarioRunner.ts';
 import type { GraphEvent } from '../domain/events.ts';
+import type { PrGateConfig } from '../domain/prGate.ts';
 import type { HerdrSettings, HerdrTarget, InvestigationStatus, InvestigationSummary, ProjectMeta } from '../domain/workspace.ts';
 
 /**
@@ -471,6 +472,7 @@ export interface UpdateProjectRequest {
   name?: string;
   description?: string;
   archived?: boolean;
+  prGate?: PrGateConfig;
 }
 
 /** Body of `POST workspacePaths.agentFocus(...)`. */

@@ -20,6 +20,7 @@ import type {
   Memo,
   WaitTarget,
 } from '../domain/types.ts';
+import type { PrGateRecord } from '../domain/prGate.ts';
 import type { ActorMeta } from '../domain/workspace.ts';
 
 /**
@@ -408,6 +409,12 @@ export class InvestigationAgent {
       [...(ended ? [{ type: 'restoreHuman' as const, nodeId, request: ended }] : []), { type: 'respondHuman', nodeId, answer, ...(draft ? { draft } : {}) }],
       this.#options(options),
     );
+    return this.#store.getNode(nodeId)!;
+  }
+
+  /** Keeps the PR gate's decision for one commit on the node the work hangs from. */
+  recordPrGate(nodeId: string, record: Omit<PrGateRecord, 'at' | 'by'>, options?: AgentCallOptions): GraphNode {
+    this.#store.commit([{ type: 'recordPrGate', nodeId, record }], this.#options(options));
     return this.#store.getNode(nodeId)!;
   }
 

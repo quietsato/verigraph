@@ -60,6 +60,7 @@ import {
 } from './persistence.ts';
 import { collectCrossMentions, type CrossMention, type MentionSource } from '../src/domain/crossMentions.ts';
 import type { CreateInvestigationRequest, CreateProjectRequest, UpdateInvestigationRequest, UpdateProjectRequest } from '../src/sse/protocol.ts';
+import { parsePrGateConfig } from '../src/domain/prGate.ts';
 import { MemoryEventLog, type EventLog } from './eventLog.ts';
 import { SseBroker, type SseBrokerOptions } from './sseBroker.ts';
 import { errorMessage } from './errorMessage.ts';
@@ -351,9 +352,11 @@ export class WorkspaceRegistry {
   /** Renames a project, replaces its description, and/or archives or restores it. */
   updateProject(projectId: string, patch: UpdateProjectInput): ProjectMeta {
     const project = this.#requireProject(projectId);
-    if (patch.name === undefined && patch.description === undefined && patch.archived === undefined) {
-      throw new WorkspaceError('INVALID_INPUT', 'Nothing to update: pass name, description and/or archived');
+    if (patch.name === undefined && patch.description === undefined && patch.archived === undefined && patch.prGate === undefined) {
+      throw new WorkspaceError('INVALID_INPUT', 'Nothing to update: pass name, description, archived and/or prGate');
     }
+    const prGate = patch.prGate !== undefined ? parsePrGateConfig(patch.prGate) : undefined;
+    if (typeof prGate === 'string') throw new WorkspaceError('INVALID_INPUT', prGate);
     const name = patch.name !== undefined ? requireText(patch.name, 'name') : undefined;
     if (patch.description !== undefined && typeof patch.description !== 'string') {
       throw new WorkspaceError('INVALID_INPUT', 'description must be a string');
@@ -368,6 +371,7 @@ export class WorkspaceRegistry {
       ...(name !== undefined ? { name } : {}),
       ...(patch.description !== undefined ? { description: patch.description } : {}),
       ...(archived ? { archived: true as const } : {}),
+      ...(prGate ? { prGate } : {}),
       updatedAt: this.#now(),
     };
     this.#projects.set(projectId, next);
@@ -379,6 +383,7 @@ export class WorkspaceRegistry {
       ...(name !== undefined ? { name } : {}),
       ...(patch.description !== undefined ? { description: patch.description } : {}),
       ...(patch.archived !== undefined ? { archived } : {}),
+      ...(prGate ? { prGate } : {}),
     });
     return next;
   }

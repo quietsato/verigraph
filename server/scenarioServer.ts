@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { existsSync } from 'node:fs';
 import type { ScenarioController } from '../src/agent/scenarioRunner.ts';
-import { INVESTIGATION_STATUSES, RESUME_SESSION_ID_PATTERN, type ActorMeta, type HerdrAgent, type HerdrSettings, type HerdrTarget, type WorkspaceSnapshot } from '../src/domain/workspace.ts';
+import { INVESTIGATION_STATUSES, isHumanActor, RESUME_SESSION_ID_PATTERN, type ActorMeta, type HerdrAgent, type HerdrSettings, type HerdrTarget, type WorkspaceSnapshot } from '../src/domain/workspace.ts';
 import { PRESETS_GUIDANCE } from '../src/domain/presets.ts';
 import {
   AGENT_LOGIN_API_PATH,
@@ -267,7 +267,12 @@ const CREATE_PROJECT_SCHEMA = objectSchema(
   ['name'],
 );
 const UPDATE_PROJECT_SCHEMA = objectSchema(
-  { name: text('Project name'), description: z.string().describe('Description'), archived: z.boolean().describe('Archived') },
+  {
+    name: text('Project name'),
+    description: z.string().describe('Description'),
+    archived: z.boolean().describe('Archived'),
+    prGate: z.object({ enabled: z.boolean(), checks: z.array(z.record(z.string(), z.unknown())) }).describe('PR gate'),
+  },
   [],
   { minProperties: 1 },
 );
@@ -497,6 +502,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
       registry.assertWaitable({ projectId: runtime.meta.projectId, investigationId: runtime.meta.id, nodeId }, target),
     mentionedBy: () => registry.crossMentions(runtime.meta.projectId, runtime.meta.id).mentionedBy,
     history: () => registry.readHistory(runtime.meta.projectId, runtime.meta.id),
+    prGate: () => registry.getProject(runtime.meta.projectId)?.prGate,
   });
 
   const defaultGraphApi = createGraphApi((req) => contextFor(registry.getDefaultInvestigation(), readActor(req)), log);
@@ -683,6 +689,13 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
         if (method === 'PATCH') {
           const body = await readJsonBody(req);
           validateInput(UPDATE_PROJECT_SCHEMA, body, 'body');
+          // The gate decides when agents may skip asking, so only the user's own UI may change it.
+          // ponytail: the UI's mark is a header an agent could forge, as for every user-only write here;
+          // a write that also names a session is refused, and a secret only the UI holds is the upgrade.
+          const namesSession = req.headers['x-verigraph-session'] !== undefined || readQuery(req, 'session') !== undefined;
+          if ((body as UpdateProjectRequest).prGate !== undefined && (!isHumanActor(readActor(req)) || namesSession)) {
+            return sendApiError(res, 403, 'HUMAN_ONLY', 'Only the user can change the PR gate');
+          }
           const project = registry.updateProject(projectId, body as UpdateProjectRequest);
           return sendJson(res, 200, { project });
         }

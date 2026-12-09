@@ -87,6 +87,14 @@ const ROUTES: Route[] = [
   },
   {
     method: 'POST',
+    pattern: /^\/nodes\/([^/]+)\/pr-gate$/,
+    operation: 'verigraph_pr_gate',
+    status: 200,
+    input: ([id], body) => ({ ...body, id }),
+    inPath: 'NODE_NOT_FOUND',
+  },
+  {
+    method: 'POST',
     pattern: /^\/nodes\/([^/]+)\/proxy-answer$/,
     operation: 'verigraph_proxy_answer',
     status: 200,

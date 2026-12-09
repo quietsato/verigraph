@@ -38,6 +38,7 @@ import {
   type Timestamp,
   type WaitTarget,
 } from './types.ts';
+import type { PrGateRecord } from './prGate.ts';
 import { isHumanActor, type ActorMeta } from './workspace.ts';
 
 /**
@@ -122,6 +123,7 @@ export type GraphMutation =
   | { type: 'discardResponse'; nodeId: string }
   | { type: 'resolveHuman'; nodeId: string }
   | { type: 'restoreHuman'; nodeId: string; request: AwaitingHumanInfo }
+  | { type: 'recordPrGate'; nodeId: string; record: Omit<PrGateRecord, 'at' | 'by'> }
   | { type: 'keepProxyAnswer'; nodeId: string }
   | { type: 'requestAgent'; nodeId: string; ask: string; draft?: boolean }
   | { type: 'resolveAgent'; nodeId: string }
@@ -963,6 +965,24 @@ function applyMutation(
       draft.nodes[node.id] = node;
       draft.version += 1;
       return [{ type: 'node_updated', payload: { nodeId: node.id, patch: {}, node }, version: draft.version }];
+    }
+
+    case 'recordPrGate': {
+      const current = requireNode(draft, mutation.nodeId);
+      const { commit, decision, claims, missing } = mutation.record;
+      const prGate: PrGateRecord = Object.freeze({
+        commit,
+        decision,
+        claims: Object.freeze(claims.map((c) => Object.freeze({ ...c, ...(c.files ? { files: Object.freeze([...c.files]) } : {}) }))),
+        ...(missing?.length ? { missing: Object.freeze([...missing]) } : {}),
+        at: timestamp,
+        ...(actor ? { by: actor } : {}),
+      });
+      const node = Object.freeze({ ...current, prGate });
+      assertNodeFields(node);
+      draft.nodes[node.id] = node;
+      draft.version += 1;
+      return [{ type: 'node_updated', payload: { nodeId: node.id, patch: { prGate }, node }, version: draft.version }];
     }
 
     case 'waitOn': {

@@ -194,6 +194,44 @@ describe('project & investigation REST API', () => {
     expect(server.registry.getProject('payments')).toBeDefined();
   });
 
+  it('lets an agent skip asking for a PR only when the user turned the gate on and every check is reported', async () => {
+    const { request } = await setup();
+    await request('POST', WORKSPACE_API_PATHS.projects, { id: 'shop', name: 'Shop' });
+    await request('POST', workspacePaths.investigations('shop'), { id: 'cart', title: 'Cart' });
+    const graph = workspacePaths.graph('shop', 'cart');
+    const agent = { 'X-Verigraph-Session': 'child' };
+    await request('POST', `${graph}/symptoms`, { id: 'S1', title: 'Slow cart' }, agent);
+    await request('POST', `${graph}/hypotheses`, { id: 'H1', title: 'N+1', links: [{ fromNodeId: 'S1', relation: 'suggests' }] }, agent);
+    await request('POST', `${graph}/evidence`, { id: 'E1', title: 'Checks ran', evaluations: [{ targetId: 'H1', relation: 'supports' }] }, agent);
+    const always = ['typecheck', 'tests', 'rebased'].map((check) => ({ check, result: 'pass', evidence: 'E1' }));
+    const skipped = ['demo', 'review'].map((check) => ({ check, result: 'na', reason: 'Server only', files: ['server/cart.ts'] }));
+    const report = (claims: unknown[]) => request('POST', `${graph}/nodes/H1/pr-gate`, { commit: 'abc1234', claims }, agent);
+
+    // Off by default: nothing is decided or recorded, so the standing rule to ask holds.
+    const off = await report([...always, ...skipped]);
+    expect(off.body).toMatchObject({ decision: 'ask', missing: ['The PR gate is off for this project; ask the user first'] });
+    expect(off.body.checks.map((c: { id: string }) => c.id)).toEqual(['typecheck', 'tests', 'rebased', 'demo', 'review']);
+    expect(off.body.node.prGate).toBeUndefined();
+
+    // Only the user's UI may turn it on.
+    const gate = { enabled: true, checks: off.body.checks };
+    expect((await request('PATCH', workspacePaths.project('shop'), { prGate: gate }, agent)).status).toBe(403);
+    expect((await request('PATCH', workspacePaths.project('shop'), { prGate: gate }, { ...agent, 'X-Verigraph-Human': '1' })).status).toBe(403);
+    const on = await request('PATCH', workspacePaths.project('shop'), { prGate: gate }, { 'X-Verigraph-Human': '1' });
+    expect(on.body.project.prGate.enabled).toBe(true);
+    expect((await request('PATCH', workspacePaths.project('shop'), { prGate: { enabled: true, checks: [] } }, { 'X-Verigraph-Human': '1' })).status).toBe(400);
+
+    const stopped = await report(always);
+    expect(stopped.body).toMatchObject({ decision: 'ask', missing: ['demo: not reported', 'review: not reported'] });
+    expect(stopped.body.node.prGate).toMatchObject({ commit: 'abc1234', decision: 'stop', by: { sessionId: 'child' } });
+
+    const passed = await report([...always, ...skipped]);
+    expect(passed.body).toMatchObject({ decision: 'create', missing: [] });
+    expect(passed.body.node.prGate).toMatchObject({ commit: 'abc1234', decision: 'pass' });
+    expect(passed.body.node.prGate.missing).toBeUndefined();
+    expect((await request('POST', `${graph}/nodes/H1/pr-gate`, { commit: 'not-a-hash', claims: always }, agent)).status).toBe(400);
+  });
+
   it('protects workspace routes against cross-origin requests and bad methods', async () => {
     const { request } = await setup();
     const evil = await request('POST', '/api/projects', { name: 'x' }, { Origin: 'https://evil.example' });
@@ -405,7 +443,7 @@ describe('multi-session collaboration over MCP', () => {
     expect(missing.code).toBe('NOT_FOUND');
   });
 
-  it('advertises 27 tools with target and version arguments and no transport tools', async () => {
+  it('advertises 28 tools with target and version arguments and no transport tools', async () => {
     const { baseUrl } = await setup();
     const res = await fetch(`${baseUrl}/mcp`, {
       method: 'POST',
@@ -415,7 +453,7 @@ describe('multi-session collaboration over MCP', () => {
     const { tools } = ((await res.json()) as {
       result: { tools: Array<{ name: string; inputSchema: Json; annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean } }> };
     }).result;
-    expect(tools).toHaveLength(27);
+    expect(tools).toHaveLength(28);
     expect(tools.find((t) => t.name === 'verigraph_get_nodes')?.annotations).toEqual({
       readOnlyHint: true,
       destructiveHint: false,

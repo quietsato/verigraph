@@ -71,6 +71,13 @@ or the default investigation when neither is set):
                  a node and reference its ID).
   resolve-human  --id <nodeId> [--expected-version N]
                  Clear the flag once the human has acted.
+  pr-gate        --id <nodeId> --commit <hash> --claims <json> [--expected-version N]
+                 Report PR-gate checks for a commit before opening a pull request. --claims is
+                 a JSON array with one entry per project check:
+                 {"check":"tests","result":"pass","evidence":"E3"}, or for an optional check
+                 that does not apply {"check":"demo","result":"na","reason":"...","files":["..."]}.
+                 On decision "create", you may open the PR without asking the user; on "ask",
+                 run request-human first. Report again after any new commit.
   proxy-answer   --id <nodeId> (--option <choice> | --text <markdown>) --basis <id>[,<id>...]
                  --reason <text> [--expected-version N]
                  Answer an open question in the user's place when the user has delegated
@@ -265,6 +272,11 @@ const COMMANDS = {
     method: 'POST',
     path: (b) => `/nodes/${encodeURIComponent(take(b, 'id'))}/request-human`,
   },
+  'pr-gate': {
+    flags: ['id', 'commit', 'claims', 'expected-version'],
+    method: 'POST',
+    path: (b) => `/nodes/${encodeURIComponent(take(b, 'id'))}/pr-gate`,
+  },
   'proxy-answer': {
     flags: ['id', 'option', 'text', 'basis', 'reason', 'expected-version'],
     method: 'POST',
@@ -447,6 +459,13 @@ function buildBody(command, flags) {
     else if (name === 'done-when') body.doneWhen = value;
     else if (name === 'option' && command === 'proxy-answer') body.option = value.at(-1);
     else if (name === 'basis') body.basis = splitList(value);
+    else if (name === 'claims') {
+      try {
+        body.claims = JSON.parse(value);
+      } catch {
+        throw new UsageError('--claims must be a JSON array');
+      }
+    }
     else if (name === 'option') body.options = [...(body.options ?? []), ...value];
     else if (name === 'supports' || name === 'refutes') {
       body.evaluations = [...(body.evaluations ?? []), ...splitList(value).map((targetId) => ({ targetId, relation: name }))];
