@@ -734,3 +734,13 @@
   justify-content: space-between;
   gap: 8px;
 }
+
+.settings-pr-gate-form {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.settings-pr-gate-form .settings-row {
+  width: 100%;
+}

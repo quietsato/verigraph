@@ -242,7 +242,9 @@ describe('project & investigation REST API', () => {
       decision: 'ask',
       missing: ['The PR gate settings have not been confirmed by the user; ask the user first'],
     });
+    expect((await request('GET', workspacePaths.project('shop'))).body.prGateUnconfirmed).toBe(true);
     await request('PATCH', workspacePaths.project('shop'), { prGate: gate }, user);
+    expect((await request('GET', workspacePaths.project('shop'))).body.prGateUnconfirmed).toBeUndefined();
 
     const stopped = await report(always);
     expect(stopped.body).toMatchObject({ decision: 'ask', missing: ['demo: not reported', 'review: not reported'] });

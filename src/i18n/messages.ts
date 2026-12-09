@@ -430,6 +430,34 @@ export interface Messages {
       saveFailed: string;
     };
     /** Saved ways to start an agent, edited as one list. */
+    /** The PR gate of one project, changed only after the user confirms with a password. */
+    prGate: {
+      section: string;
+      description: string;
+      project: string;
+      passwordUnset: string;
+      newPassword: string;
+      currentPassword: string;
+      setPassword: string;
+      changePassword: string;
+      changePasswordNote: string;
+      passwordSaved: string;
+      password: string;
+      confirm: string;
+      confirmed: string;
+      unconfirmed: string;
+      enabled: string;
+      checkId: string;
+      checkTitle: string;
+      checkWhen: string;
+      checkWhenAlways: string;
+      optional: string;
+      needsImage: string;
+      add: string;
+      save: string;
+      saved: string;
+      repeatPassword: string;
+    };
     quickTasks: {
       section: string;
       description: string;
@@ -1653,6 +1681,33 @@ const en: Messages = {
       readOnly: 'These settings can only be changed from a browser on the machine running the server.',
       saveFailed: 'Could not save agent notification and read-aloud settings',
     },
+    prGate: {
+      section: 'PR gate',
+      description: 'When on, an agent that reports every check with proof can open a pull request without asking. Changing these settings requires your confirmation password.',
+      project: 'Project',
+      passwordUnset: 'Set a confirmation password first. Keep it to yourself and never share it with an agent.',
+      newPassword: 'New password',
+      currentPassword: 'Current password',
+      setPassword: 'Set password',
+      changePassword: 'Change password',
+      changePasswordNote: 'Changing the password closes the gate for all projects until you save each project\'s settings again.',
+      passwordSaved: 'Confirmation password saved',
+      password: 'Confirmation password',
+      confirm: 'Confirm',
+      confirmed: 'Confirmed in this browser for 30 minutes.',
+      unconfirmed: 'These settings were changed without your confirmation, so the gate is shut. Review them, then save to confirm.',
+      enabled: 'Allow agents to open PRs without asking when every check is reported',
+      checkId: 'ID',
+      checkTitle: 'Check',
+      checkWhen: 'Applies when',
+      checkWhenAlways: 'Always',
+      optional: 'Can be marked not applicable',
+      needsImage: 'Proof must include an image',
+      add: 'Add check',
+      save: 'Save',
+      saved: 'PR gate settings saved',
+      repeatPassword: 'Repeat new password',
+    },
     quickTasks: {
       section: 'Quick tasks',
       description: 'Save recurring tasks. Pasting a PR link starts the agent right away.',
@@ -2822,6 +2877,33 @@ const ja: Messages = {
       speech: '読み上げ',
       readOnly: 'この設定は、サーバーが動いているマシンのブラウザからだけ変えられます。',
       saveFailed: '通知と読み上げの設定を保存できませんでした',
+    },
+    prGate: {
+      section: 'PR の関門',
+      description: '有効にすると、エージェントがすべての検査を証跡つきで申告した場合、ユーザーに尋ねずに PR を作成できます。設定の変更には確認用パスワードが必要です。',
+      project: 'プロジェクト',
+      passwordUnset: '先に確認用パスワードを設定してください。自分だけで管理し、エージェントには共有しないでください。',
+      newPassword: '新しいパスワード',
+      currentPassword: '現在のパスワード',
+      setPassword: 'パスワードを設定',
+      changePassword: 'パスワードを変更',
+      changePasswordNote: 'パスワードを変更すると、各プロジェクトの設定を保存し直すまで、すべてのプロジェクトで関門が閉じます。',
+      passwordSaved: '確認用パスワードを保存しました',
+      password: '確認用パスワード',
+      confirm: '確認',
+      confirmed: 'このブラウザでは 30 分間、確認済みです。',
+      unconfirmed: '確認を経ずに設定が変更されたため、関門は閉じたままです。内容を見直し、保存して確認済みにしてください。',
+      enabled: 'すべての検査が申告されたら、ユーザーに尋ねずに PR 作成を許可する',
+      checkId: 'ID',
+      checkTitle: '検査項目',
+      checkWhen: '適用条件',
+      checkWhenAlways: '常に',
+      optional: '対象外としての申告を許可',
+      needsImage: '証跡に画像を必須にする',
+      add: '検査を追加',
+      save: '保存',
+      saved: 'PR の関門の設定を保存しました',
+      repeatPassword: '新しいパスワードをもう一度',
     },
     quickTasks: {
       section: 'クイックタスク',

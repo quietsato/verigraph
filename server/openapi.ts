@@ -222,7 +222,7 @@ export const InvestigationSummary = z
   })
   .meta({ id: 'InvestigationSummary' });
 
-export const InvestigationList = z.object({ project: ProjectMeta, investigations: z.array(InvestigationSummary).readonly() });
+export const InvestigationList = z.object({ project: ProjectMeta, investigations: z.array(InvestigationSummary).readonly(), prGateUnconfirmed: z.literal(true).optional() });
 
 export const ProjectList = z.object({
   projects: z.array(ProjectMeta.extend({ investigations: z.array(InvestigationSummary).readonly() }).meta({ id: 'ProjectSummary' })).readonly(),
