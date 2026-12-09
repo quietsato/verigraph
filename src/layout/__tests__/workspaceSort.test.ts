@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { InvestigationSummary, ProjectSummary } from '../../domain/workspace.ts';
-import { flattenInvestigations, projectDagUpdatedAt, sortProjects } from '../workspaceSort.ts';
+import { flattenInvestigations, movedOnItsOwn, projectDagUpdatedAt, sortProjects } from '../workspaceSort.ts';
 
 const inv = (id: string, projectId: string, title: string, createdAt: string, updatedAt: string): InvestigationSummary => ({
   id,
@@ -72,39 +72,42 @@ describe('workspaceSort', () => {
     expect(flattenInvestigations(sample, 'updated', 'ja')[0]!.project.id).toBe('gamma');
   });
 
-  it('puts investigations in progress first, then those with every action done, then resolved ones, whatever the order', () => {
-    const at = '2026-11-30T01:00:00Z';
-    const projects = [
-      proj('p', 'P', at, at, [
-        { ...inv('resolved', 'p', 'A resolved', at, '2026-11-30T09:00:00Z'), status: 'resolved' },
-        { ...inv('done', 'p', 'B done', at, '2026-11-30T08:00:00Z'), actionsDone: true },
-        inv('open', 'p', 'C open', at, '2026-11-30T02:00:00Z'),
-        { ...inv('emptyDone', 'p', 'D no actions', at, '2026-11-30T01:00:00Z'), actionsDone: false },
-      ]),
-    ];
-    expect(sortProjects(projects, 'updated', 'en')[0]!.investigations.map((i) => i.id)).toEqual(['open', 'emptyDone', 'done', 'resolved']);
-    expect(flattenInvestigations(projects, 'name', 'en').map((e) => e.investigation.id)).toEqual(['open', 'emptyDone', 'done', 'resolved']);
-  });
-
-  it('puts investigations whose agent is working first, above those asking the user, keeping them in created order so writes do not reshuffle them', () => {
+  it('ranks only by saved status, so an agent at work or every action done does not move a row', () => {
     const at = '2026-11-30T01:00:00Z';
     const agent = (status: 'working' | 'blocked' | 'idle') => ({ target: 't', paneId: status, status });
     const projects = [
       proj('p', 'P', at, at, [
-        { ...inv('workNew', 'p', 'A working', '2026-11-30T03:00:00Z', '2026-11-30T03:00:00Z'), agents: [agent('working')] },
-        { ...inv('workOld', 'p', 'B working', '2026-11-30T02:00:00Z', '2026-11-30T09:00:00Z'), agents: [agent('working')] },
-        { ...inv('blocked', 'p', 'C blocked', at, '2026-11-30T01:00:00Z'), agents: [agent('working'), agent('blocked')] },
-        { ...inv('asks', 'p', 'D asks', at, '2026-11-30T01:00:00Z'), agents: [agent('working')], awaitingHumanCount: 1 },
-        { ...inv('idle', 'p', 'E idle', at, '2026-11-30T01:00:00Z'), agents: [agent('idle')] },
-        { ...inv('done', 'p', 'F done', at, '2026-11-30T08:00:00Z'), actionsDone: true },
-        { ...inv('resolved', 'p', 'G resolved', at, '2026-11-30T09:00:00Z'), status: 'resolved', agents: [agent('working')] },
+        { ...inv('archived', 'p', 'A archived', at, '2026-11-30T09:30:00Z'), status: 'archived' },
+        { ...inv('resolved', 'p', 'B resolved', at, '2026-11-30T09:00:00Z'), status: 'resolved', agents: [agent('working')] },
+        { ...inv('done', 'p', 'C done', at, '2026-11-30T08:00:00Z'), actionsDone: true },
+        { ...inv('working', 'p', 'D working', '2026-11-30T03:00:00Z', '2026-11-30T03:00:00Z'), agents: [agent('working')] },
+        { ...inv('blocked', 'p', 'E blocked', at, '2026-11-30T02:00:00Z'), agents: [agent('blocked')] },
+        { ...inv('idle', 'p', 'F idle', at, '2026-11-30T01:00:00Z'), agents: [agent('idle')] },
       ]),
     ];
     expect(sortProjects(projects, 'updated', 'en')[0]!.investigations.map((i) => i.id)).toEqual([
-      'workNew', 'workOld', 'blocked', 'asks', 'idle', 'done', 'resolved',
+      'done', 'working', 'blocked', 'idle', 'resolved', 'archived',
     ]);
     expect(flattenInvestigations(projects, 'name', 'en').map((e) => e.investigation.id)).toEqual([
-      'workNew', 'workOld', 'blocked', 'asks', 'idle', 'done', 'resolved',
+      'done', 'working', 'blocked', 'idle', 'resolved', 'archived',
     ]);
+  });
+});
+
+describe('movedOnItsOwn', () => {
+  const rows = (...keys: string[]) => keys.map((key) => ({ key, status: 'active' as const, label: key }));
+
+  it('counts a row that rows it shares with the last order now pass', () => {
+    expect(movedOnItsOwn(rows('a', 'b', 'c'), rows('c', 'a', 'b'), 'b')).toBe(true);
+    expect(movedOnItsOwn(rows('a', 'b', 'c'), rows('b', 'a', 'c'), 'b')).toBe(true);
+  });
+
+  it('ignores rows added or removed, a resolve, archive or rename, and an order where the row is gone', () => {
+    expect(movedOnItsOwn(rows('a', 'b'), rows('new', 'a', 'b'), 'b')).toBe(false);
+    expect(movedOnItsOwn(rows('a', 'gone', 'b'), rows('a', 'b'), 'b')).toBe(false);
+    expect(movedOnItsOwn(rows('a', 'b'), [{ key: 'b', status: 'active', label: 'b' }, { key: 'a', status: 'resolved', label: 'a' }], 'b')).toBe(false);
+    expect(movedOnItsOwn(rows('a', 'b'), [{ key: 'b', status: 'active', label: 'b' }, { key: 'a', status: 'active', label: 'renamed' }], 'b')).toBe(false);
+    expect(movedOnItsOwn(rows('a', 'b'), rows('a'), 'b')).toBe(false);
+    expect(movedOnItsOwn(rows('a', 'b'), rows('a', 'b'), 'b')).toBe(false);
   });
 });
