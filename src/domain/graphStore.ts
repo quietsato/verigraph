@@ -38,7 +38,7 @@ import {
   type Timestamp,
   type WaitTarget,
 } from './types.ts';
-import type { PrGateRecord } from './prGate.ts';
+import { prGateMissAsk, type PrGateRecord } from './prGate.ts';
 import { isHumanActor, type ActorMeta } from './workspace.ts';
 
 /**
@@ -124,6 +124,7 @@ export type GraphMutation =
   | { type: 'resolveHuman'; nodeId: string }
   | { type: 'restoreHuman'; nodeId: string; request: AwaitingHumanInfo }
   | { type: 'recordPrGate'; nodeId: string; record: Omit<PrGateRecord, 'at' | 'by'> }
+  | { type: 'flagPrGateMiss'; nodeId: string; text: string }
   | { type: 'keepProxyAnswer'; nodeId: string }
   | { type: 'requestAgent'; nodeId: string; ask: string; draft?: boolean }
   | { type: 'resolveAgent'; nodeId: string }
@@ -983,6 +984,25 @@ function applyMutation(
       draft.nodes[node.id] = node;
       draft.version += 1;
       return [{ type: 'node_updated', payload: { nodeId: node.id, patch: { prGate }, node }, version: draft.version }];
+    }
+
+    case 'flagPrGateMiss': {
+      const current = requireNode(draft, mutation.nodeId);
+      const text = mutation.text.trim();
+      if (current.prGate?.decision !== 'pass' || !text) {
+        throw new DagValidationError('INVALID_PATCH', `${current.id} has no passed PR gate to flag a miss on, or the miss is blank`, { nodeId: current.id });
+      }
+      if (!isHumanActor(actor)) {
+        throw new DagValidationError('INVALID_ACTOR', `Only the user can flag a miss on ${current.id}`, { nodeId: current.id });
+      }
+      const prGate: PrGateRecord = Object.freeze({ ...current.prGate, misses: Object.freeze([...(current.prGate.misses ?? []), Object.freeze({ text, at: timestamp })]) });
+      // The agent that passed the gate is told at once, so the miss turns into a fix and a proposed check.
+      const awaitingAgent = Object.freeze({ ask: prGateMissAsk(prGate.commit, text), requestedAt: timestamp, requestedBy: actor! });
+      const node = Object.freeze({ ...current, prGate, awaitingAgent });
+      assertNodeFields(node);
+      draft.nodes[node.id] = node;
+      draft.version += 1;
+      return [{ type: 'node_updated', payload: { nodeId: node.id, patch: { prGate, awaitingAgent }, node }, version: draft.version }];
     }
 
     case 'waitOn': {

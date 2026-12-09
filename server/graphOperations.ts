@@ -1050,6 +1050,15 @@ export const GRAPH_OPERATIONS = [
     },
   },
   {
+    // The human's side: records what a passed PR gate let through and asks the agent to act on it. Never offered to agents.
+    name: 'verigraph_flag_gate_miss',
+    description: 'Record something the PR gate let through on a node whose gate passed. Returns { node, version }.',
+    inputSchema: objectSchema({ id: str('Node id.', 1), text: z.string().min(1).max(2000).describe('What the checks missed (Markdown).'), expectedVersion: FIELDS.expectedVersion }, ['id', 'text']),
+    write: true,
+    mcp: false,
+    run: (ctx, input) => ({ node: agentOf(ctx).flagPrGateMiss(input.id as string, input.text as string, versionGuard(input)), version: ctx.store.version }),
+  },
+  {
     // The human's side: takes back an answer that was not sent yet. Never offered to agents.
     name: 'verigraph_discard_response',
     description: 'Discard a draft answer on a node. Returns { node, version }.',

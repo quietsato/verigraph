@@ -151,6 +151,7 @@ function Workbench() {
     resolveHuman,
     restoreHuman,
     keepProxy,
+    flagGateMiss,
     overturnProxy,
     backlog,
     flushBacklog,
@@ -785,6 +786,7 @@ function Workbench() {
               onDiscardResponse={discardResponse}
               onRestoreHuman={restoreHuman}
               onKeepProxy={keepProxy}
+              onFlagGateMiss={flagGateMiss}
               onOverturnProxy={overturnProxy}
               onRespondHuman={answerHuman}
               onAddObjective={addObjective}

@@ -112,6 +112,7 @@ const baseNode = {
         )
         .readonly(),
       missing: z.array(z.string()).readonly().optional(),
+      misses: z.array(z.object({ text: z.string(), at: timestamp })).readonly().optional(),
       at: timestamp,
       by: ActorMeta.optional(),
     })
@@ -418,6 +419,7 @@ export function buildOpenApiDocument() {
       [`${GRAPH}/nodes/{id}`]: { patch: write('updateNode', 'verigraph_update_node', 200, NodeResult, node) },
       [`${GRAPH}/nodes/{id}/respond-human`]: { post: write('respondHuman', 'verigraph_respond_human', 200, NodeResult, node) },
       [`${GRAPH}/nodes/{id}/pr-gate`]: { post: write('prGate', 'verigraph_pr_gate', 200, PrGateResult, node) },
+      [`${GRAPH}/nodes/{id}/flag-gate-miss`]: { post: write('flagGateMiss', 'verigraph_flag_gate_miss', 200, NodeResult, node) },
       [`${GRAPH}/nodes/{id}/proxy-answer`]: { post: write('proxyAnswer', 'verigraph_proxy_answer', 200, NodeResult, node) },
       [`${GRAPH}/nodes/{id}/withdraw-request`]: {
         post: write('withdrawRequest', 'verigraph_withdraw_request', 200, NodeResult, node),

@@ -71,6 +71,7 @@ export interface GraphStreamResult {
   resolveHuman: (nodeId: string) => Promise<boolean>;
   restoreHuman: (nodeId: string) => Promise<boolean>;
   keepProxy: (nodeId: string) => Promise<boolean>;
+  flagGateMiss: (nodeId: string, text: string) => Promise<boolean>;
   overturnProxy: (nodeId: string, answer: HumanAnswer, draft: boolean) => Promise<boolean>;
   /** Writes received but not shown yet; always 0 unless slow mode is on. */
   backlog: number;
@@ -425,6 +426,11 @@ export function useGraphStream(
     [writeGraph],
   );
 
+  const flagGateMiss = useCallback(
+    (nodeId: string, text: string) => writeGraph((pid, iid) => postJson(workspacePaths.graphNodeFlagGateMiss(pid, iid, nodeId), { text })),
+    [writeGraph],
+  );
+
   const keepProxy = useCallback(
     (nodeId: string) => writeGraph((pid, iid) => postJson(workspacePaths.graphNodeKeepProxy(pid, iid, nodeId))),
     [writeGraph],
@@ -512,6 +518,7 @@ export function useGraphStream(
     resolveHuman,
     restoreHuman,
     keepProxy,
+    flagGateMiss,
     overturnProxy,
     backlog,
     flushBacklog,

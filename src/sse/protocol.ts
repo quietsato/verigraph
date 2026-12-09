@@ -431,6 +431,9 @@ export const workspacePaths = {
   /** `POST` target putting back a request the user dismissed without answering. */
   graphNodeRestoreHuman: (projectId: string, investigationId: string, nodeId: string): string =>
     `${workspacePaths.graphNode(projectId, investigationId, nodeId)}/restore-human`,
+  /** `POST` target recording what a passed PR gate let through. */
+  graphNodeFlagGateMiss: (projectId: string, investigationId: string, nodeId: string): string =>
+    `${workspacePaths.graphNode(projectId, investigationId, nodeId)}/flag-gate-miss`,
   /** `POST` target marking a proxy answer as seen and kept by the user. */
   graphNodeKeepProxy: (projectId: string, investigationId: string, nodeId: string): string =>
     `${workspacePaths.graphNode(projectId, investigationId, nodeId)}/keep-proxy`,
