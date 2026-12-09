@@ -50,6 +50,7 @@ const HumanResponse = z
     option: z.string().optional(),
     respondedAt: timestamp,
     respondedBy: ActorMeta.optional(),
+    proxy: z.object({ basis: z.array(z.string()).readonly(), reason: z.string() }).optional(),
     draft: z.literal(true).optional(),
   })
   .meta({ id: 'HumanResponse' });
@@ -372,6 +373,7 @@ export function buildOpenApiDocument() {
       },
       [`${GRAPH}/nodes/{id}`]: { patch: write('updateNode', 'verigraph_update_node', 200, NodeResult, node) },
       [`${GRAPH}/nodes/{id}/respond-human`]: { post: write('respondHuman', 'verigraph_respond_human', 200, NodeResult, node) },
+      [`${GRAPH}/nodes/{id}/proxy-answer`]: { post: write('proxyAnswer', 'verigraph_proxy_answer', 200, NodeResult, node) },
       [`${GRAPH}/nodes/{id}/withdraw-request`]: {
         post: write('withdrawRequest', 'verigraph_withdraw_request', 200, NodeResult, node),
       },

@@ -38,6 +38,8 @@ export type DagValidationCode =
   | 'INVALID_AWAITING_HUMAN'
   | 'NOT_AWAITING_HUMAN'
   | 'ALREADY_AWAITING_HUMAN'
+  | 'ALREADY_ANSWERED'
+  | 'PROXY_NOT_ALLOWED'
   | 'NOT_DISMISSED'
   | 'INVALID_MEMO'
   | 'MEMO_NOT_FOUND'
@@ -357,7 +359,19 @@ export function validateAwaitingHuman(awaiting: unknown, nodeId?: string): DagVa
   if (typeof response !== 'object' || response === null || Array.isArray(response)) {
     return fail('awaitingHuman.response must be an object with outcome and respondedAt', response);
   }
-  const { outcome, text, option, respondedAt, respondedBy } = response as Record<string, unknown>;
+  const { outcome, text, option, respondedAt, respondedBy, proxy } = response as Record<string, unknown>;
+  if (proxy !== undefined) {
+    const { basis, reason } = (typeof proxy === 'object' && proxy !== null ? proxy : {}) as Record<string, unknown>;
+    if (
+      !Array.isArray(basis) ||
+      basis.length === 0 ||
+      !basis.every((id) => typeof id === 'string' && id.length > 0) ||
+      typeof reason !== 'string' ||
+      reason.trim().length === 0
+    ) {
+      return fail('awaitingHuman.response.proxy must have basis (node ids) and a non-blank reason', proxy);
+    }
+  }
   if (!(HUMAN_RESPONSE_OUTCOMES as readonly unknown[]).includes(outcome)) {
     return fail(`awaitingHuman.response.outcome must be one of ${HUMAN_RESPONSE_OUTCOMES.join(', ')}`, outcome);
   }

@@ -133,6 +133,12 @@ export type HumanResponseOutcome = 'respond' | 'decline';
 
 export const HUMAN_RESPONSE_OUTCOMES: readonly HumanResponseOutcome[] = ['respond', 'decline'];
 
+/** Why an agent answered for the user: the nodes of this investigation it relied on, and its reasoning. */
+export interface ProxyBasis {
+  basis: readonly string[];
+  reason: string;
+}
+
 export interface HumanResponse {
   outcome: HumanResponseOutcome;
   /** Free-text answer or reason, as Markdown. */
@@ -141,6 +147,8 @@ export interface HumanResponse {
   option?: string;
   respondedAt: Timestamp;
   respondedBy?: ActorMeta;
+  /** Present when an agent answered in the user's place; `respondedBy` is that agent. */
+  proxy?: ProxyBasis;
   /** Set while the user has not sent the answer; agents do not see it until `sendDrafts`. */
   draft?: true;
 }

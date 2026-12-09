@@ -245,7 +245,7 @@ export interface AwaitingHumanNodeSummary {
 }
 
 export const ANSWERED_GUIDANCE =
-  'A human answered (awaitingHumanNodes[].response). Act on each answer, e.g. record it as evidence or update the node, then call verigraph_resolve_human to clear the flag.';
+  'A question was answered (awaitingHumanNodes[].response). Act on each answer (e.g., record it as evidence or update the node), then call verigraph_resolve_human to clear the flag. If response.proxy is set, the answer came from another agent deciding in the user\'s place, not the user: act on it the same way, and note that the user may overturn it later.';
 
 /**
  * Every flagged node, sorted by id, with the human's answer when there is
@@ -954,6 +954,41 @@ export const GRAPH_OPERATIONS = [
       ),
       version: ctx.store.version,
     }),
+  },
+  {
+    name: 'verigraph_proxy_answer',
+    description:
+      'Answer an open verigraph_request_human question in the user\'s place when the user has delegated decisions to you. Pass option or text, the node IDs the answer rests on (basis), and why (reason). Recorded as your answer, not the user\'s; the user can overturn it. Rejected if called by the asking session or if the question is already answered. Returns { node, version }.',
+    inputSchema: objectSchema(
+      {
+        id: str('Node id.', 1),
+        text: z.string().describe('Answer (Markdown).'),
+        option: str('One of the request options.', 1),
+        basis: z.array(str('Node id.', 1)).min(1).describe('Node IDs in this investigation that the answer rests on.'),
+        reason: str('Why this answer, in a sentence or two.', 1),
+        expectedVersion: FIELDS.expectedVersion,
+      },
+      ['id', 'basis', 'reason'],
+    ),
+    write: true,
+    run: (ctx, input) => {
+      if (typeof input.option !== 'string' && !(typeof input.text === 'string' && input.text.trim())) {
+        throw new InvalidRequestError('Either input.option or input.text is required');
+      }
+      return {
+        node: agentOf(ctx).respondHuman(
+          input.id as string,
+          {
+            outcome: 'respond',
+            ...(typeof input.text === 'string' ? { text: input.text } : {}),
+            ...(typeof input.option === 'string' ? { option: input.option } : {}),
+            proxy: { basis: input.basis as string[], reason: input.reason as string },
+          },
+          versionGuard(input),
+        ),
+        version: ctx.store.version,
+      };
+    },
   },
   {
     // The human's side: takes back an answer that was not sent yet. Never offered to agents.

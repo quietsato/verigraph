@@ -15,6 +15,38 @@ function recordedStore() {
 }
 
 describe('listRequestHistory', () => {
+  it('records an answer another agent gave in the user\'s place, with its basis, and refuses the rest', () => {
+    const { store, events, agent, human } = recordedStore();
+    const proxy = new InvestigationAgent(store).withActor({ sessionId: 'parent', label: 'claude-code' });
+    agent.addSymptom({ title: 'Slow' });
+    agent.addSymptom({ title: 'Seen before' });
+    agent.requestHuman('S1', 'Which one?', ['A', 'B']);
+    const answer = { outcome: 'respond' as const, option: 'A', proxy: { basis: ['S2'], reason: 'Same as last time' } };
+
+    // Not the asker itself, not the user, not without a name, and only on nodes that exist.
+    expect(() => agent.respondHuman('S1', answer)).toThrow(/cannot answer its own question/);
+    expect(() => human.respondHuman('S1', answer)).toThrow(/must come from an agent session/);
+    expect(() => new InvestigationAgent(store).respondHuman('S1', answer)).toThrow(/must come from an agent session/);
+    expect(() => proxy.respondHuman('S1', { ...answer, proxy: { basis: ['S9'], reason: 'x' } })).toThrow(/S9 does not exist/);
+    expect(store.getNode('S1')!.awaitingHuman!.response).toBeUndefined();
+
+    proxy.respondHuman('S1', answer);
+    expect(() => proxy.respondHuman('S1', answer)).toThrow(/already has an answer/);
+    agent.resolveHuman('S1');
+
+    const [record] = listRequestHistory(events);
+    expect(record!.response).toMatchObject({
+      option: 'A',
+      respondedBy: { sessionId: 'parent' },
+      proxy: { basis: ['S2'], reason: 'Same as last time' },
+    });
+
+    // The user's own answer, even an unsent one, is never replaced by a proxy.
+    agent.requestHuman('S1', 'And now?');
+    human.respondHuman('S1', { outcome: 'respond', text: 'wait' }, undefined, true);
+    expect(() => proxy.respondHuman('S1', { outcome: 'respond', text: 'go', proxy: { basis: ['S2'], reason: 'x' } })).toThrow(/already has an answer/);
+  });
+
   it('keeps the ask and the answer after the request is resolved', () => {
     const { store, events, agent, human, bot } = recordedStore();
     agent.addSymptom({ title: 'Slow' });

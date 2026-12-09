@@ -71,6 +71,11 @@ or the default investigation when neither is set):
                  a node and reference its ID).
   resolve-human  --id <nodeId> [--expected-version N]
                  Clear the flag once the human has acted.
+  proxy-answer   --id <nodeId> (--option <choice> | --text <markdown>) --basis <id>[,<id>...]
+                 --reason <text> [--expected-version N]
+                 Answer an open question in the user's place when the user has delegated
+                 decisions to you. --basis lists the node IDs the answer rests on. Recorded
+                 as your answer, not the user's. Rejected for the asking session.
   resolve-agent  --id <nodeId> [--expected-version N]
                  Clear a request the user made in the UI (awaitingAgentNodes in "get")
                  once you have acted on it.
@@ -260,6 +265,11 @@ const COMMANDS = {
     method: 'POST',
     path: (b) => `/nodes/${encodeURIComponent(take(b, 'id'))}/request-human`,
   },
+  'proxy-answer': {
+    flags: ['id', 'option', 'text', 'basis', 'reason', 'expected-version'],
+    method: 'POST',
+    path: (b) => `/nodes/${encodeURIComponent(take(b, 'id'))}/proxy-answer`,
+  },
   'resolve-human': {
     flags: ['id', 'expected-version'],
     method: 'POST',
@@ -435,6 +445,8 @@ function buildBody(command, flags) {
     else if (name === 'ref') body.references = [...(body.references ?? []), ...value.map(parseRef)];
     else if (name === 'constraint') body.constraints = [...(body.constraints ?? []), ...value];
     else if (name === 'done-when') body.doneWhen = value;
+    else if (name === 'option' && command === 'proxy-answer') body.option = value.at(-1);
+    else if (name === 'basis') body.basis = splitList(value);
     else if (name === 'option') body.options = [...(body.options ?? []), ...value];
     else if (name === 'supports' || name === 'refutes') {
       body.evaluations = [...(body.evaluations ?? []), ...splitList(value).map((targetId) => ({ targetId, relation: name }))];
