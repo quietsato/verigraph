@@ -2302,36 +2302,40 @@ export function AwaitingHumanForm({
           if (option === undefined && e.target.value.trim() !== '') setOption(null);
         }}
       />
+      {/* Above the buttons, so it stays next to Answer when the quiet buttons wrap below. */}
+      <p className="submit-hint awaiting-form-hint">{later ? t.awaitingHuman.remainingHint(others) : t.awaitingHuman.submitHint}</p>
       <div className="awaiting-banner-foot is-form">
-        {/* First and quiet, as far from the send buttons as the row allows, so it is hard to hit by mistake. */}
-        <button
-          type="button"
-          className="awaiting-secondary is-quiet"
-          disabled={busy !== null}
-          aria-busy={busy === 'decline'}
-          onClick={() => run('decline', () => onRespond(answer('decline'), later))}
-        >
-          <Ban className="icon-xs" aria-hidden />
-          {t.awaitingHuman.decline}
-        </button>
-        {onCancel && (
-          <button type="button" className="awaiting-secondary is-quiet" disabled={busy !== null} onClick={onCancel}>
-            {t.awaitingHuman.cancelEdit}
-          </button>
-        )}
-        {onDismiss && !onCancel && (
+        {/* First and quiet, as far from the send buttons as the row allows, so it is hard to hit by mistake. Wraps as one, so Decline stays the farthest from Answer. */}
+        <span className="awaiting-quiet-group">
           <button
             type="button"
             className="awaiting-secondary is-quiet"
-            title={t.awaitingHuman.dismissHint}
             disabled={busy !== null}
-            aria-busy={busy === 'dismiss'}
-            onClick={() => run('dismiss', onDismiss)}
+            aria-busy={busy === 'decline'}
+            onClick={() => run('decline', () => onRespond(answer('decline'), later))}
           >
-            <BellOff className="icon-xs" aria-hidden />
-            {t.awaitingHuman.dismiss}
+            <Ban className="icon-xs" aria-hidden />
+            {t.awaitingHuman.decline}
           </button>
-        )}
+          {onCancel && (
+            <button type="button" className="awaiting-secondary is-quiet" disabled={busy !== null} onClick={onCancel}>
+              {t.awaitingHuman.cancelEdit}
+            </button>
+          )}
+          {onDismiss && !onCancel && (
+            <button
+              type="button"
+              className="awaiting-secondary is-quiet"
+              title={t.awaitingHuman.dismissHint}
+              disabled={busy !== null}
+              aria-busy={busy === 'dismiss'}
+              onClick={() => run('dismiss', onDismiss)}
+            >
+              <BellOff className="icon-xs" aria-hidden />
+              {t.awaitingHuman.dismiss}
+            </button>
+          )}
+        </span>
         {/* Wraps as one, so in a narrow panel Answer never ends up alone on its own row. */}
         <span className="awaiting-submit-group">
           {later ? (
@@ -2360,7 +2364,6 @@ export function AwaitingHumanForm({
           )}
         </span>
       </div>
-      <p className="submit-hint awaiting-form-hint">{later ? t.awaitingHuman.remainingHint(others) : t.awaitingHuman.submitHint}</p>
     </form>
   );
 }
