@@ -1205,6 +1205,19 @@ export interface Messages {
     restoreHint: string;
     ended: (time: string) => string;
   };
+  /** An answer an agent gave in the user's place. */
+  proxyAnswer: {
+    /** Tooltip and accessible name of the mark on a proxy answer. */
+    label: (who: string) => string;
+    basis: string;
+    keep: string;
+    keepHint: string;
+    kept: string;
+    overturn: string;
+    overturnHint: string;
+    /** On the user's answer that replaced a proxy answer. */
+    overturned: (answer: string) => string;
+  };
 }
 
 const en: Messages = {
@@ -2359,6 +2372,16 @@ const en: Messages = {
     restoreHint: 'Reopen this question as originally asked',
     ended: (time) => `Closed ${time}`,
   },
+  proxyAnswer: {
+    label: (who) => `Answered for you by ${who}`,
+    basis: 'Based on',
+    keep: 'Keep',
+    keepHint: 'Mark as seen and leave as is',
+    kept: 'You kept this answer',
+    overturn: 'Overturn',
+    overturnHint: 'Replace with your own answer and notify the agent',
+    overturned: (answer) => `Replaced proxy answer: ${answer}`,
+  },
 };
 
 const ja: Messages = {
@@ -3495,6 +3518,16 @@ const ja: Messages = {
     restore: '元に戻す',
     restoreHint: 'この問いを元の状態で開き直す',
     ended: (time) => `${time} に完了`,
+  },
+  proxyAnswer: {
+    label: (who) => `${who} が代わりに回答`,
+    basis: '根拠',
+    keep: 'そのままにする',
+    keepHint: 'この回答を確認済みにして、そのまま残す',
+    kept: '確認して残した回答です',
+    overturn: '覆す',
+    overturnHint: '自分の回答に置き換える。エージェントに伝わります',
+    overturned: (answer) => `置き換えた代行の回答: ${answer}`,
   },
 };
 

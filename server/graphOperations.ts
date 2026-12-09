@@ -24,6 +24,7 @@ import type {
   NextActionStatus,
   NodeKind,
   NodeReference,
+  AwaitingHumanInfo,
   HumanResponse,
   NodeStaleInfo,
   Severity,
@@ -245,7 +246,7 @@ export interface AwaitingHumanNodeSummary {
 }
 
 export const ANSWERED_GUIDANCE =
-  'A question was answered (awaitingHumanNodes[].response). Act on each answer (e.g., record it as evidence or update the node), then call verigraph_resolve_human to clear the flag. If response.proxy is set, the answer came from another agent deciding in the user\'s place, not the user: act on it the same way, and note that the user may overturn it later.';
+  'A question was answered (awaitingHumanNodes[].response). Act on each answer (e.g., record it as evidence or update the node), then call verigraph_resolve_human to clear the flag. If response.overturns is set, the user replaced an earlier proxy answer with their own: revisit any work based on that proxy answer. If response.proxy is set, the answer came from another agent deciding in the user\'s place, not the user: act on it the same way, and note that the user may overturn it later.';
 
 /**
  * Every flagged node, sorted by id, with the human's answer when there is
@@ -484,6 +485,21 @@ export interface GraphContext {
   history?: () => Iterable<GraphEvent>;
   /** Mentions of this investigation in other investigations' nodes; get_nodes reports none without it. */
   mentionedBy?: () => readonly CrossMention[];
+}
+
+/**
+ * The proxy answer on `nodeId` the user may keep or overturn: `ended` is its
+ * request when the agent already cleared it, absent while it is still open.
+ */
+function proxyAnswered(ctx: GraphContext, nodeId: string): { ended?: AwaitingHumanInfo } {
+  const open = ctx.store.getNode(nodeId)?.awaitingHuman;
+  if (open?.response?.proxy) return {};
+  const last = open ? undefined : listRequestHistory(ctx.history?.() ?? []).filter((r) => r.nodeId === nodeId && r.turn === 'human').at(-1);
+  if (!last?.response?.proxy || last.replaced) {
+    throw new DagValidationError('NO_PROXY_ANSWER', `${nodeId} has no proxy answer to keep or overturn`, { nodeId });
+  }
+  const { ask, options, requestedAt, requestedBy, response } = last;
+  return { ended: { ask, ...(options ? { options } : {}), requestedAt, ...(requestedBy ? { requestedBy } : {}), response } };
 }
 
 /** The node's latest request to a human, when the human dismissed it. */
@@ -1035,6 +1051,56 @@ export const GRAPH_OPERATIONS = [
         version: ctx.store.version,
       };
     },
+  },
+  {
+    // The human's side: lets a proxy answer stand. Never offered to agents.
+    name: 'verigraph_keep_proxy',
+    description: 'Mark the proxy answer on a node as seen and kept by the user. Returns { node, version }.',
+    inputSchema: objectSchema({ id: str('Node id.', 1), expectedVersion: FIELDS.expectedVersion }, ['id']),
+    write: true,
+    mcp: false,
+    precheck: (ctx, input) => {
+      proxyAnswered(ctx, input.id as string);
+    },
+    run: (ctx, input) => ({
+      node: agentOf(ctx).keepProxyAnswer(input.id as string, proxyAnswered(ctx, input.id as string).ended, versionGuard(input)),
+      version: ctx.store.version,
+    }),
+  },
+  {
+    // The human's side: answers over a proxy answer, which hands the turn back to the agent. Never offered to agents.
+    name: 'verigraph_overturn_proxy',
+    description: 'Replace the proxy answer on a node with the user\'s own answer. Returns { node, version }.',
+    inputSchema: objectSchema(
+      {
+        id: str('Node id.', 1),
+        outcome: z.enum(HUMAN_RESPONSE_OUTCOMES).describe('respond or decline.'),
+        text: z.string().describe('Answer or reason (Markdown).'),
+        option: str('One of the request options.', 1),
+        draft: z.boolean().describe('Keep the answer from agents until the drafts are sent.'),
+        expectedVersion: FIELDS.expectedVersion,
+      },
+      ['id', 'outcome'],
+    ),
+    write: true,
+    mcp: false,
+    precheck: (ctx, input) => {
+      proxyAnswered(ctx, input.id as string);
+    },
+    run: (ctx, input) => ({
+      node: agentOf(ctx).overturnProxyAnswer(
+        input.id as string,
+        {
+          outcome: input.outcome as HumanResponse['outcome'],
+          ...(typeof input.text === 'string' ? { text: input.text } : {}),
+          ...(typeof input.option === 'string' ? { option: input.option } : {}),
+        },
+        proxyAnswered(ctx, input.id as string).ended,
+        versionGuard(input),
+        input.draft === true,
+      ),
+      version: ctx.store.version,
+    }),
   },
   {
     // The human's side: the UI asks an agent to act on a node. Never offered to agents.

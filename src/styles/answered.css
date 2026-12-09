@@ -330,3 +330,56 @@
   color: var(--text-1);
   border-color: var(--text-3);
 }
+
+/* An answer an agent gave in the user's place: dashed like anything provisional, with who, why and what it rests on. */
+.awaiting-answer.is-proxy,
+.past-request-answer.is-proxy {
+  border: 1px dashed var(--line-strong);
+}
+
+.awaiting-answer.is-proxy.is-kept,
+.past-request-answer.is-proxy.is-kept {
+  border-style: solid;
+}
+
+.proxy-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px 6px;
+  margin-top: 4px;
+  font-size: 0.78125rem;
+  font-weight: 400;
+  color: var(--text-2);
+}
+
+.proxy-note > span:not([class]),
+.proxy-note > svg,
+.proxy-note > .is-kept {
+  flex: none;
+  padding-top: 2px;
+}
+
+.proxy-note-reason {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.proxy-note-basis {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.proxy-note .is-kept {
+  color: var(--sig-emerald-text);
+}
+
+.proxy-actions {
+  display: flex;
+  margin-top: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}

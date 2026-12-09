@@ -15,6 +15,58 @@ function recordedStore() {
 }
 
 describe('listRequestHistory', () => {
+  it('lets the user keep or overturn a proxy answer, before and after the agent cleared it', () => {
+    const { store, events, agent, human } = recordedStore();
+    const proxy = new InvestigationAgent(store).withActor({ sessionId: 'parent' });
+    const byProxy = (option: string) => ({ outcome: 'respond' as const, option, proxy: { basis: ['S1'], reason: 'Looked fine' } });
+    agent.addSymptom({ title: 'Slow' });
+    agent.addHypothesis({ title: 'Pool', links: [{ fromNodeId: 'S1', relation: 'suggests' }] });
+    const last = () => listRequestHistory(events).at(-1)!;
+    const request = () => {
+      const { ask, options, requestedAt, requestedBy, response } = last();
+      return { ask, ...(options ? { options } : {}), requestedAt, ...(requestedBy ? { requestedBy } : {}), ...(response ? { response } : {}) };
+    };
+
+    // Kept while still open: the mark is the user's alone, and the agent's turn stays.
+    agent.requestHuman('S1', 'Which one?', ['A', 'B']);
+    proxy.respondHuman('S1', byProxy('A'));
+    expect(() => proxy.keepProxyAnswer('S1')).toThrow(/Only the user/);
+    human.keepProxyAnswer('S1');
+    expect(store.getNode('S1')!.awaitingHuman!.response!.proxy!.kept).toBeDefined();
+    agent.resolveHuman('S1');
+
+    // Kept after the agent cleared it: the same record gets the mark and no new question appears.
+    agent.requestHuman('S1', 'Again?', ['A', 'B']);
+    proxy.respondHuman('S1', byProxy('A'));
+    agent.resolveHuman('S1');
+    const before = listRequestHistory(events).length;
+    human.keepProxyAnswer('S1', request());
+    expect(store.getNode('S1')!.awaitingHuman).toBeUndefined();
+    expect(listRequestHistory(events)).toHaveLength(before);
+    expect(last().response!.proxy!.kept).toBeDefined();
+    expect(last().endedAt).toBeDefined();
+
+    // Overturned after the agent cleared it: the question is back with the user's answer and what it replaced.
+    agent.requestHuman('S1', 'Once more?', ['A', 'B']);
+    proxy.respondHuman('S1', byProxy('A'));
+    agent.resolveHuman('S1');
+    human.overturnProxyAnswer('S1', { outcome: 'respond', option: 'B' }, request());
+    const answer = store.getNode('S1')!.awaitingHuman!.response!;
+    expect(answer).toMatchObject({ option: 'B', respondedBy: { kind: 'human' }, overturns: { option: 'A', proxy: { reason: 'Looked fine' } } });
+    expect(store.getNode('H1')!.stale).toMatchObject({ fromNodeIds: ['S1'] });
+    expect(listRequestHistory(events)).toHaveLength(before + 1);
+    expect(last().endedAt).toBeUndefined();
+
+    // An unsent answer over a proxy answer gives the proxy answer back when discarded.
+    agent.resolveHuman('S1');
+    agent.requestHuman('S1', 'Last?', ['A', 'B']);
+    proxy.respondHuman('S1', byProxy('A'));
+    human.respondHuman('S1', { outcome: 'respond', option: 'B' }, undefined, true);
+    expect(store.getNode('S1')!.awaitingHuman!.response).toMatchObject({ draft: true, overturns: { option: 'A' } });
+    human.discardResponse('S1');
+    expect(store.getNode('S1')!.awaitingHuman!.response).toMatchObject({ option: 'A', proxy: { basis: ['S1'] } });
+  });
+
   it('records an answer another agent gave in the user\'s place, with its basis, and refuses the rest', () => {
     const { store, events, agent, human } = recordedStore();
     const proxy = new InvestigationAgent(store).withActor({ sessionId: 'parent', label: 'claude-code' });

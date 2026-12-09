@@ -150,6 +150,8 @@ function Workbench() {
     updateNodeTitle,
     resolveHuman,
     restoreHuman,
+    keepProxy,
+    overturnProxy,
     backlog,
     flushBacklog,
     respondHuman,
@@ -782,6 +784,8 @@ function Workbench() {
               onResolveHuman={resolveHuman}
               onDiscardResponse={discardResponse}
               onRestoreHuman={restoreHuman}
+              onKeepProxy={keepProxy}
+              onOverturnProxy={overturnProxy}
               onRespondHuman={answerHuman}
               onAddObjective={addObjective}
               onUpdateObjective={updateObjective}

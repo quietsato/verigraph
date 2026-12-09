@@ -122,6 +122,7 @@ export type GraphMutation =
   | { type: 'discardResponse'; nodeId: string }
   | { type: 'resolveHuman'; nodeId: string }
   | { type: 'restoreHuman'; nodeId: string; request: AwaitingHumanInfo }
+  | { type: 'keepProxyAnswer'; nodeId: string }
   | { type: 'requestAgent'; nodeId: string; ask: string; draft?: boolean }
   | { type: 'resolveAgent'; nodeId: string }
   | { type: 'waitOn'; nodeId: string; target: WaitTarget; reason: string }
@@ -856,6 +857,9 @@ function applyMutation(
         if (refused) throw refused;
         for (const id of proxy.basis) requireNode(draft, id);
       }
+      // The user answering over a proxy answer overturns it; editing that unsent answer keeps the link.
+      const previous = current.awaitingHuman.response;
+      const overturned = proxy || !isHumanActor(actor) ? undefined : previous?.proxy ? previous : previous?.draft ? previous.overturns : undefined;
       const response = Object.freeze({
         outcome,
         ...(text !== undefined && text.trim().length > 0 ? { text } : {}),
@@ -863,11 +867,31 @@ function applyMutation(
         respondedAt: timestamp,
         ...(actor ? { respondedBy: actor } : {}),
         ...(proxy ? { proxy: Object.freeze({ basis: Object.freeze([...proxy.basis]), reason: proxy.reason }) } : {}),
+        ...(overturned ? { overturns: overturned } : {}),
         ...(mutation.draft ? { draft: true as const } : {}),
       });
       const awaitingHuman = Object.freeze({ ...current.awaitingHuman, response });
       const node = Object.freeze({ ...current, awaitingHuman });
       assertNodeFields(node);
+      draft.nodes[node.id] = node;
+      draft.version += 1;
+      const answered: PendingEvent = { type: 'node_updated', payload: { nodeId: node.id, patch: { awaitingHuman }, node }, version: draft.version };
+      // Work that followed the proxy answer rests on a premise the user just changed.
+      return overturned && !mutation.draft ? [answered, ...markDownstreamStale(draft, node.id, 'node_updated', timestamp)] : [answered];
+    }
+
+    case 'keepProxyAnswer': {
+      const current = requireNode(draft, mutation.nodeId);
+      const response = current.awaitingHuman?.response;
+      if (!response?.proxy) {
+        throw new DagValidationError('NO_PROXY_ANSWER', `${current.id} has no proxy answer to keep`, { nodeId: current.id });
+      }
+      if (!isHumanActor(actor)) {
+        throw new DagValidationError('PROXY_NOT_ALLOWED', `Only the user can keep the proxy answer on ${current.id}`, { nodeId: current.id });
+      }
+      const kept = Object.freeze({ ...response, proxy: Object.freeze({ ...response.proxy, kept: Object.freeze({ at: timestamp }) }) });
+      const awaitingHuman = Object.freeze({ ...current.awaitingHuman!, response: kept });
+      const node = Object.freeze({ ...current, awaitingHuman });
       draft.nodes[node.id] = node;
       draft.version += 1;
       return [{ type: 'node_updated', payload: { nodeId: node.id, patch: { awaitingHuman }, node }, version: draft.version }];
@@ -876,7 +900,9 @@ function applyMutation(
     case 'discardResponse': {
       const current = requireNode(draft, mutation.nodeId);
       if (!current.awaitingHuman?.response?.draft) return [];
-      const { response: _discarded, ...awaitingHuman } = current.awaitingHuman;
+      const { response: discarded, ...request } = current.awaitingHuman;
+      // An unsent answer over a proxy answer gives the proxy answer back.
+      const awaitingHuman = discarded.overturns ? { ...request, response: discarded.overturns } : request;
       const node = Object.freeze({ ...current, awaitingHuman: Object.freeze(awaitingHuman) }) as GraphNode;
       draft.nodes[node.id] = node;
       draft.version += 1;
@@ -898,12 +924,14 @@ function applyMutation(
       if (current.awaitingHuman !== undefined) {
         throw new DagValidationError('ALREADY_AWAITING_HUMAN', `${current.id} already waits on a human`, { nodeId: current.id });
       }
-      const { ask, options, requestedAt, requestedBy } = mutation.request;
+      const { ask, options, requestedAt, requestedBy, response } = mutation.request;
       const awaitingHuman = Object.freeze({
         ask,
         ...(options !== undefined ? { options: Object.freeze([...options]) } : {}),
         requestedAt,
         ...(requestedBy ? { requestedBy } : {}),
+        // Only a proxy answer comes back with its question, for the user to keep or overturn.
+        ...(response?.proxy ? { response } : {}),
       });
       const node = Object.freeze({ ...current, awaitingHuman });
       assertNodeFields(node);
@@ -978,8 +1006,10 @@ function applyMutation(
 
     case 'sendDrafts': {
       const nodes: GraphNode[] = [];
+      const overturned: string[] = [];
       for (const current of Object.values(draft.nodes)) {
         let node = current;
+        if (node.awaitingHuman?.response?.draft && node.awaitingHuman.response.overturns) overturned.push(node.id);
         if (node.awaitingAgent?.draft) {
           const { draft: _draft, ...request } = node.awaitingAgent;
           node = Object.freeze({ ...node, awaitingAgent: Object.freeze({ ...request, requestedAt: timestamp }) }) as GraphNode;
@@ -1003,7 +1033,8 @@ function applyMutation(
       }
       if (nodes.length + memos.length === 0) return [];
       draft.version += 1;
-      return [{ type: 'drafts_sent', payload: { nodes: Object.freeze(nodes), memos: Object.freeze(memos) }, version: draft.version }];
+      const sent: PendingEvent = { type: 'drafts_sent', payload: { nodes: Object.freeze(nodes), memos: Object.freeze(memos) }, version: draft.version };
+      return [sent, ...overturned.flatMap((id) => markDownstreamStale(draft, id, 'node_updated', timestamp))];
     }
 
     case 'addMemo': {

@@ -103,6 +103,22 @@ const ROUTES: Route[] = [
   },
   {
     method: 'POST',
+    pattern: /^\/nodes\/([^/]+)\/keep-proxy$/,
+    operation: 'verigraph_keep_proxy',
+    status: 200,
+    input: ([id], body) => ({ ...body, id }),
+    inPath: 'NODE_NOT_FOUND',
+  },
+  {
+    method: 'POST',
+    pattern: /^\/nodes\/([^/]+)\/overturn-proxy$/,
+    operation: 'verigraph_overturn_proxy',
+    status: 200,
+    input: ([id], body) => ({ ...body, id }),
+    inPath: 'NODE_NOT_FOUND',
+  },
+  {
+    method: 'POST',
     pattern: /^\/nodes\/([^/]+)\/restore-human$/,
     operation: 'verigraph_restore_human',
     status: 200,

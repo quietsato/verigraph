@@ -20,6 +20,8 @@ import {
   PanelBottomClose,
   Ban,
   BellOff,
+  Bot,
+  Undo2,
   FilePen,
   FilePlus,
   Send,
@@ -43,6 +45,7 @@ import {
   HYPOTHESIS_STATUSES,
   NODE_KINDS,
   type AwaitingHumanInfo,
+  type HumanResponse,
   isNegativeConclusion,
   isRiskHypothesis,
   nextActionStatus,
@@ -183,6 +186,9 @@ interface InspectorPanelProps {
   onDiscardResponse?: (nodeId: string) => Promise<boolean>;
   /** Puts back a question the user dismissed; omit to hide the button. */
   onRestoreHuman?: (nodeId: string) => Promise<boolean>;
+  /** The user lets a proxy answer stand, or replaces it with their own. */
+  onKeepProxy?: (nodeId: string) => Promise<boolean>;
+  onOverturnProxy?: (nodeId: string, answer: HumanAnswer, draft: boolean) => Promise<boolean>;
   /** Sends the user's answer to a node's request; omit to make the banner read-only. */
   onRespondHuman?: (nodeId: string, answer: HumanAnswer, draft: boolean) => Promise<boolean>;
   /** Adds an objective written by the user and asks an agent to act on it; omit to hide the add button. */
@@ -264,6 +270,8 @@ export function InspectorPanel({
   onResolveHuman,
   onDiscardResponse,
   onRestoreHuman,
+  onKeepProxy,
+  onOverturnProxy,
   onRespondHuman,
   onAddObjective,
   onUpdateObjective,
@@ -597,6 +605,8 @@ export function InspectorPanel({
             records={pastRequests(requests)}
             visibleIds={visibleIds}
             {...(onRestoreHuman ? { onRestore: onRestoreHuman } : {})}
+            {...(onKeepProxy ? { onKeepProxy } : {})}
+            {...(onOverturnProxy ? { onOverturnProxy } : {})}
             isOpen={(id) => graph.nodes[id]?.awaitingHuman !== undefined}
           />
         </div>
@@ -676,6 +686,8 @@ export function InspectorPanel({
                   {...(onResolveHuman ? { onResolveHuman } : {})}
                   {...(onDiscardResponse ? { onDiscardResponse } : {})}
                   {...(onRestoreHuman ? { onRestoreHuman } : {})}
+                  {...(onKeepProxy ? { onKeepProxy } : {})}
+                  {...(onOverturnProxy ? { onOverturnProxy } : {})}
                   {...(onRespondHuman ? { onRespondHuman } : {})}
                   {...(onUpdateObjective
                     ? { onUpdateObjective: (id: string, draft: ObjectiveDraft) => onUpdateObjective(id, draft, t.agentRequest.objectiveChangedAsk) }
@@ -1233,11 +1245,15 @@ function PastRequestList({
   records,
   visibleIds,
   onRestore,
+  onKeepProxy,
+  onOverturnProxy,
   isOpen,
 }: {
   records: readonly RequestRecord[];
   visibleIds: ReadonlySet<string>;
   onRestore?: (nodeId: string) => Promise<boolean>;
+  onKeepProxy?: (nodeId: string) => Promise<boolean>;
+  onOverturnProxy?: (nodeId: string, answer: HumanAnswer, draft: boolean) => Promise<boolean>;
   /** Whether the node asks something again, so its dismissed question cannot come back. */
   isOpen: (nodeId: string) => boolean;
 }) {
@@ -1259,6 +1275,7 @@ function PastRequestList({
             hidden={!visibleIds.has(record.nodeId)}
             showNode
             {...(onRestore && latest.has(record) && !isOpen(record.nodeId) ? { onRestore: () => onRestore(record.nodeId) } : {})}
+            {...(latest.has(record) && !isOpen(record.nodeId) ? proxyReview(record.nodeId, onKeepProxy, onOverturnProxy) : {})}
           />
         ))}
       </ol>
@@ -1271,16 +1288,22 @@ function PastRequestRow({
   showNode = false,
   hidden = false,
   onRestore,
+  onKeep,
+  onOverturn,
 }: {
   record: RequestRecord;
   showNode?: boolean;
   hidden?: boolean;
   /** Offered on a dismissed question; the server refuses it when the node has a newer one. */
   onRestore?: () => Promise<boolean>;
+  /** Offered on a proxy answer, under the same condition. */
+  onKeep?: () => Promise<boolean>;
+  onOverturn?: (answer: HumanAnswer, draft: boolean) => Promise<boolean>;
 }) {
   const { t } = useI18n();
   const actorName = useActorName();
   const [busy, setBusy] = useState(false);
+  const [overturning, setOverturning] = useState(false);
   const { response } = record;
   const dismissed = isDismissed(record);
   return (
@@ -1302,10 +1325,32 @@ function PastRequestRow({
             <span className="visually-hidden">{t.requestHistory.dismissedHint}</span>
           </div>
         ) : (
-          <div className={`past-request-answer${response ? ` outcome-${response.outcome}` : ' is-unanswered'}`}>
+          <div className={`past-request-answer${response ? ` outcome-${response.outcome}` : ' is-unanswered'}${response?.proxy ? (response.proxy.kept ? ' is-proxy is-kept' : ' is-proxy') : ''}`}>
             {response ? answerGist(response, t) : t.requestHistory.unanswered}
+            {response && <ProxyNote response={response} />}
+            {response?.proxy && !overturning && (onKeep || onOverturn) && (
+              <ProxyActions
+                kept={response.proxy.kept !== undefined}
+                busy={busy}
+                {...(onKeep ? { onKeep: () => { setBusy(true); void onKeep().finally(() => setBusy(false)); } } : {})}
+                {...(onOverturn ? { onOverturn: () => setOverturning(true) } : {})}
+              />
+            )}
           </div>
         )
+      )}
+      {response?.proxy && overturning && onOverturn && (
+        <AwaitingHumanForm
+          ask={record.ask}
+          options={record.options}
+          compact
+          onCancel={() => setOverturning(false)}
+          onRespond={async (answer, draft) => {
+            const ok = await onOverturn(answer, draft);
+            if (ok) setOverturning(false);
+            return ok;
+          }}
+        />
       )}
       <div className="past-request-foot">
         {record.requestedBy && <span className="awaiting-by">{t.awaitingHuman.requestedBy(actorName(record.requestedBy))}</span>}
@@ -1329,6 +1374,80 @@ function PastRequestRow({
         )}
       </div>
     </li>
+  );
+}
+
+/** Keep and overturn handlers for the proxy answer on `nodeId`, as `PastRequestRow` takes them. */
+function proxyReview(
+  nodeId: string,
+  onKeepProxy: ((nodeId: string) => Promise<boolean>) | undefined,
+  onOverturnProxy: ((nodeId: string, answer: HumanAnswer, draft: boolean) => Promise<boolean>) | undefined,
+): { onKeep?: () => Promise<boolean>; onOverturn?: (answer: HumanAnswer, draft: boolean) => Promise<boolean> } {
+  return {
+    ...(onKeepProxy ? { onKeep: () => onKeepProxy(nodeId) } : {}),
+    ...(onOverturnProxy ? { onOverturn: (answer: HumanAnswer, draft: boolean) => onOverturnProxy(nodeId, answer, draft) } : {}),
+  };
+}
+
+/**
+ * Under an answer: who gave it in the user's place, why and on which nodes;
+ * or, under the user's own answer, the proxy answer it replaced.
+ */
+function ProxyNote({ response }: { response: HumanResponse }) {
+  const { t } = useI18n();
+  const actorName = useActorName();
+  const { proxy, overturns } = response;
+  if (proxy) {
+    const label = t.proxyAnswer.label(response.respondedBy ? actorName(response.respondedBy) : '?');
+    return (
+      <div className="proxy-note">
+        <span title={label}>
+          <Bot className="icon-xs" aria-hidden />
+          <span className="visually-hidden">{label}</span>
+        </span>
+        {proxy.kept && (
+          <span className="is-kept" title={t.proxyAnswer.kept}>
+            <Check className="icon-xs" aria-hidden />
+            <span className="visually-hidden">{t.proxyAnswer.kept}</span>
+          </span>
+        )}
+        <span className="proxy-note-reason">{proxy.reason}</span>
+        <span className="proxy-note-basis">
+          <span className="visually-hidden">{t.proxyAnswer.basis}</span>
+          {proxy.basis.map((id) => (
+            <NodeRefTag key={id} id={id} placement="left" />
+          ))}
+        </span>
+      </div>
+    );
+  }
+  if (!overturns) return null;
+  return (
+    <div className="proxy-note">
+      <Undo2 className="icon-xs" aria-hidden />
+      <span className="proxy-note-reason">{t.proxyAnswer.overturned(overturns.option ?? overturns.text ?? t.awaitingHuman.outcome[overturns.outcome])}</span>
+    </div>
+  );
+}
+
+/** The user's two choices on a proxy answer; keeping is offered once. */
+function ProxyActions({ kept, busy, onKeep, onOverturn }: { kept: boolean; busy: boolean; onKeep?: () => void; onOverturn?: () => void }) {
+  const { t } = useI18n();
+  return (
+    <div className="proxy-actions">
+      {onKeep && !kept && (
+        <button type="button" className="awaiting-secondary" title={t.proxyAnswer.keepHint} disabled={busy} aria-busy={busy} onClick={onKeep}>
+          <Check className="icon-xs" aria-hidden />
+          {t.proxyAnswer.keep}
+        </button>
+      )}
+      {onOverturn && (
+        <button type="button" className="awaiting-secondary" title={t.proxyAnswer.overturnHint} disabled={busy} onClick={onOverturn}>
+          <Undo2 className="icon-xs" aria-hidden />
+          {t.proxyAnswer.overturn}
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -1484,6 +1603,9 @@ interface NodeDetailsProps {
   onResolveHuman?: (nodeId: string) => Promise<boolean>;
   onDiscardResponse?: (nodeId: string) => Promise<boolean>;
   onRestoreHuman?: (nodeId: string) => Promise<boolean>;
+  /** The user lets a proxy answer stand, or replaces it with their own. */
+  onKeepProxy?: (nodeId: string) => Promise<boolean>;
+  onOverturnProxy?: (nodeId: string, answer: HumanAnswer, draft: boolean) => Promise<boolean>;
   onRespondHuman?: (nodeId: string, answer: HumanAnswer, draft: boolean) => Promise<boolean>;
   onUpdateObjective?: (nodeId: string, draft: ObjectiveDraft) => Promise<boolean>;
   onRequestAgent?: (nodeId: string, ask: string) => Promise<boolean>;
@@ -1511,6 +1633,8 @@ function NodeDetails({
   onResolveHuman,
   onDiscardResponse,
   onRestoreHuman,
+  onKeepProxy,
+  onOverturnProxy,
   onRespondHuman,
   onUpdateObjective,
   onRequestAgent,
@@ -1621,6 +1745,7 @@ function NodeDetails({
             awaiting={node.awaitingHuman}
             {...(onResolveHuman ? { onResolve: () => onResolveHuman(node.id) } : {})}
             {...(onDiscardResponse ? { onDiscard: () => onDiscardResponse(node.id) } : {})}
+            {...(onKeepProxy ? { onKeep: () => onKeepProxy(node.id) } : {})}
             {...(onRespondHuman ? { onRespond: (answer: HumanAnswer, draft: boolean) => onRespondHuman(node.id, answer, draft) } : {})}
           />
         )}
@@ -1737,6 +1862,7 @@ function NodeDetails({
                   key={`${record.turn} ${record.requestedAt}`}
                   record={record}
                   {...(onRestoreHuman && !node.awaitingHuman && latestHumanRequests(past).has(record) ? { onRestore: () => onRestoreHuman(node.id) } : {})}
+                  {...(!node.awaitingHuman && latestHumanRequests(past).has(record) ? proxyReview(node.id, onKeepProxy, onOverturnProxy) : {})}
                 />
               ))}
             </ol>
@@ -2085,20 +2211,23 @@ export function AwaitingHumanBanner({
   onResolve,
   onDiscard,
   onRespond,
+  onKeep,
   nodeId,
 }: {
   awaiting: AwaitingHumanInfo;
   nodeId?: string;
+  /** Lets a proxy answer stand; overturning it is answering over it with `onRespond`. */
+  onKeep?: () => Promise<boolean>;
   onResolve?: () => Promise<boolean>;
   onDiscard?: () => Promise<boolean>;
   onRespond?: (answer: HumanAnswer, draft: boolean) => Promise<boolean>;
 }) {
   const { t } = useI18n();
   // Which button started the request: every button waits, only that one spins.
-  const [busy, setBusy] = useState<'discard' | 'send' | 'clear' | null>(null);
+  const [busy, setBusy] = useState<'discard' | 'send' | 'clear' | 'keep' | null>(null);
   // Reopens the form on a draft answer, filled with it.
   const [editing, setEditing] = useState(false);
-  const run = (key: 'discard' | 'send' | 'clear', action: () => Promise<boolean>) => {
+  const run = (key: 'discard' | 'send' | 'clear' | 'keep', action: () => Promise<boolean>) => {
     setBusy(key);
     void action().finally(() => setBusy(null));
   };
@@ -2120,7 +2249,7 @@ export function AwaitingHumanBanner({
       )}
 
       {response ? (
-        <div className={`awaiting-answer outcome-${response.outcome}`}>
+        <div className={`awaiting-answer outcome-${response.outcome}${response.proxy ? (response.proxy.kept ? ' is-proxy is-kept' : ' is-proxy') : ''}`}>
           <div className="awaiting-answer-head">
             <span className="awaiting-outcome">{t.awaitingHuman.outcome[response.outcome]}</span>
             {response.option && <span className="awaiting-option is-picked">{response.option}</span>}
@@ -2130,6 +2259,15 @@ export function AwaitingHumanBanner({
             )}
           </div>
           {response.text && <MarkdownSummary text={response.text} placement="left" className="awaiting-answer-text" />}
+          <ProxyNote response={response} />
+          {response.proxy && (onKeep || onRespond) && (
+            <ProxyActions
+              kept={response.proxy.kept !== undefined}
+              busy={busy !== null}
+              {...(onKeep ? { onKeep: () => run('keep', onKeep) } : {})}
+              {...(onRespond ? { onOverturn: () => setEditing(true) } : {})}
+            />
+          )}
           <div className="awaiting-banner-foot">
             <span className="awaiting-by">{response.draft ? t.awaitingHuman.draftHint : t.awaitingHuman.answeredHint}</span>
             <span className="dag-node-spacer" />

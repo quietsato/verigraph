@@ -1290,6 +1290,43 @@ describe('stale propagation over REST, MCP and CLI', () => {
     expect(got.structuredContent.answeredGuidance).toContain('response.proxy');
   });
 
+  it('lets the user keep or overturn a proxy answer after the agent cleared it, and no agent do either', async () => {
+    const { api, callTool, baseUrl } = await setup();
+    await seedChain(api);
+    const post = (headers: Record<string, string>, path: string, body: unknown = {}) =>
+      fetch(`${baseUrl}/api/graph${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) }).then(
+        async (res) => ({ status: res.status, body: (await res.json()) as any }),
+      );
+    const child = { 'X-Verigraph-Session': 'child' };
+    const parent = { 'X-Verigraph-Session': 'parent' };
+    const human = { 'X-Verigraph-Human': '1' };
+    const proxied = async () => {
+      await post(child, '/nodes/H2/request-human', { ask: 'Merge it?', options: ['Yes', 'No'] });
+      await post(parent, '/nodes/H2/proxy-answer', { option: 'Yes', basis: ['H1'], reason: 'Checks passed' });
+      await post(child, '/nodes/H2/resolve-human');
+    };
+
+    expect((await post(human, '/nodes/H2/keep-proxy')).body.error.code).toBe('NO_PROXY_ANSWER');
+    await proxied();
+    expect((await post(parent, '/nodes/H2/keep-proxy')).body.error.code).toBe('PROXY_NOT_ALLOWED');
+    const kept = await post(human, '/nodes/H2/keep-proxy');
+    expect(kept.status).toBe(200);
+    expect(kept.body.node.awaitingHuman).toBeUndefined();
+
+    await proxied();
+    const overturned = await post(human, '/nodes/H2/overturn-proxy', { outcome: 'respond', option: 'No' });
+    expect(overturned.status).toBe(200);
+    expect(overturned.body.node.awaitingHuman.response).toMatchObject({ option: 'No', overturns: { option: 'Yes', proxy: { reason: 'Checks passed' } } });
+
+    const got = await callTool('verigraph_get_graph');
+    expect(got.structuredContent.awaitingHumanNodes[0].response.overturns.option).toBe('Yes');
+    expect(got.structuredContent.answeredGuidance).toContain('response.overturns');
+    expect(got.structuredContent.staleNodes.map((n: { id: string }) => n.id)).toEqual(['A1', 'C1']);
+    const { tools } = (await (await setup()).rpc('tools/list')).result as { tools: Array<{ name: string }> };
+    expect(tools.map((t) => t.name)).not.toContain('verigraph_keep_proxy');
+    expect(tools.map((t) => t.name)).not.toContain('verigraph_overturn_proxy');
+  });
+
   it('carries a human answer back to the agent until the agent clears it', async () => {
     const { api, callTool, rpc } = await setup();
     await seedChain(api);
