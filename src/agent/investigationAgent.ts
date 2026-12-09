@@ -384,6 +384,33 @@ export class InvestigationAgent {
     return this.#store.restoreHuman(nodeId, request, this.#options(options));
   }
 
+  /**
+   * The user lets a proxy answer stand. `ended` is the request when the agent
+   * already cleared it: it comes back for the mark and is cleared again.
+   */
+  keepProxyAnswer(nodeId: string, ended?: AwaitingHumanInfo, options?: AgentCallOptions): GraphNode {
+    this.#store.commit(
+      ended
+        ? [{ type: 'restoreHuman', nodeId, request: ended }, { type: 'keepProxyAnswer', nodeId }, { type: 'resolveHuman', nodeId }]
+        : [{ type: 'keepProxyAnswer', nodeId }],
+      this.#options(options),
+    );
+    return this.#store.getNode(nodeId)!;
+  }
+
+  /**
+   * The user answers over a proxy answer. `ended` is the request when the
+   * agent already cleared it: it comes back with the user's answer, so the
+   * turn returns to the agent.
+   */
+  overturnProxyAnswer(nodeId: string, answer: HumanAnswer, ended?: AwaitingHumanInfo, options?: AgentCallOptions, draft = false): GraphNode {
+    this.#store.commit(
+      [...(ended ? [{ type: 'restoreHuman' as const, nodeId, request: ended }] : []), { type: 'respondHuman', nodeId, answer, ...(draft ? { draft } : {}) }],
+      this.#options(options),
+    );
+    return this.#store.getNode(nodeId)!;
+  }
+
   /** `draft`: keep it from agents until `sendDrafts`. */
   requestAgent(nodeId: string, ask: string, options?: AgentCallOptions, draft = false): GraphNode {
     return this.#store.requestAgent(nodeId, ask, { ...this.#options(options), draft });

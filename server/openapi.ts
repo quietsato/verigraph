@@ -43,16 +43,20 @@ export const ActorMeta = z
 
 const NodeReference = z.object({ title: z.string(), url: z.string() }).meta({ id: 'NodeReference' });
 
+const answerFields = {
+  outcome: z.enum(HUMAN_RESPONSE_OUTCOMES),
+  text: z.string().optional(),
+  option: z.string().optional(),
+  respondedAt: timestamp,
+  respondedBy: ActorMeta.optional(),
+  proxy: z
+    .object({ basis: z.array(z.string()).readonly(), reason: z.string(), kept: z.object({ at: timestamp }).optional() })
+    .optional(),
+  draft: z.literal(true).optional(),
+};
+
 const HumanResponse = z
-  .object({
-    outcome: z.enum(HUMAN_RESPONSE_OUTCOMES),
-    text: z.string().optional(),
-    option: z.string().optional(),
-    respondedAt: timestamp,
-    respondedBy: ActorMeta.optional(),
-    proxy: z.object({ basis: z.array(z.string()).readonly(), reason: z.string() }).optional(),
-    draft: z.literal(true).optional(),
-  })
+  .object({ ...answerFields, overturns: z.object(answerFields).optional() })
   .meta({ id: 'HumanResponse' });
 
 const baseNode = {
@@ -380,6 +384,8 @@ export function buildOpenApiDocument() {
       [`${GRAPH}/nodes/{id}/discard-response`]: {
         post: write('discardResponse', 'verigraph_discard_response', 200, NodeResult, node),
       },
+      [`${GRAPH}/nodes/{id}/keep-proxy`]: { post: write('keepProxy', 'verigraph_keep_proxy', 200, NodeResult, node) },
+      [`${GRAPH}/nodes/{id}/overturn-proxy`]: { post: write('overturnProxy', 'verigraph_overturn_proxy', 200, NodeResult, node) },
       [`${GRAPH}/nodes/{id}/restore-human`]: {
         post: write('restoreHuman', 'verigraph_restore_human', 200, NodeResult, node),
       },

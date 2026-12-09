@@ -72,6 +72,7 @@ export function listRequestHistory(events: Iterable<GraphEvent>): RequestRecord[
         // The same request put back (`restoreHuman`): it is open again, not a new one.
         delete last.endedAt;
         delete last.endedBy;
+        if ('response' in flag && flag.response) last.response = flag.response;
         open.set(key, last);
         ended.delete(key);
         continue;

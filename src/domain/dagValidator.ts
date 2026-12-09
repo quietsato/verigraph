@@ -40,6 +40,7 @@ export type DagValidationCode =
   | 'ALREADY_AWAITING_HUMAN'
   | 'ALREADY_ANSWERED'
   | 'PROXY_NOT_ALLOWED'
+  | 'NO_PROXY_ANSWER'
   | 'NOT_DISMISSED'
   | 'INVALID_MEMO'
   | 'MEMO_NOT_FOUND'
@@ -359,9 +360,15 @@ export function validateAwaitingHuman(awaiting: unknown, nodeId?: string): DagVa
   if (typeof response !== 'object' || response === null || Array.isArray(response)) {
     return fail('awaitingHuman.response must be an object with outcome and respondedAt', response);
   }
-  const { outcome, text, option, respondedAt, respondedBy, proxy } = response as Record<string, unknown>;
+  const { outcome, text, option, respondedAt, respondedBy, proxy, overturns } = response as Record<string, unknown>;
+  if (overturns !== undefined && (typeof overturns !== 'object' || overturns === null || !('proxy' in overturns))) {
+    return fail('awaitingHuman.response.overturns must be a proxy answer', overturns);
+  }
   if (proxy !== undefined) {
-    const { basis, reason } = (typeof proxy === 'object' && proxy !== null ? proxy : {}) as Record<string, unknown>;
+    const { basis, reason, kept } = (typeof proxy === 'object' && proxy !== null ? proxy : {}) as Record<string, unknown>;
+    if (kept !== undefined && typeof (kept as { at?: unknown } | null)?.at !== 'string') {
+      return fail('awaitingHuman.response.proxy.kept must have a timestamp', kept);
+    }
     if (
       !Array.isArray(basis) ||
       basis.length === 0 ||

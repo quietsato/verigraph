@@ -1902,6 +1902,208 @@
         }
       }
     },
+    "/api/projects/{projectId}/investigations/{investigationId}/graph/nodes/{id}/keep-proxy": {
+      "post": {
+        "operationId": "keepProxy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "projectId",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "investigationId",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expectedVersion": {
+                    "type": "integer",
+                    "description": "Expected version."
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The change was made.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The input is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The project, investigation or node does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The graph changed after expectedVersion, or the edge would make a cycle.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{projectId}/investigations/{investigationId}/graph/nodes/{id}/overturn-proxy": {
+      "post": {
+        "operationId": "overturnProxy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "projectId",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "investigationId",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "outcome": {
+                    "type": "string",
+                    "enum": [
+                      "respond",
+                      "decline"
+                    ],
+                    "description": "respond or decline."
+                  },
+                  "text": {
+                    "type": "string",
+                    "description": "Answer or reason (Markdown)."
+                  },
+                  "option": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "One of the request options."
+                  },
+                  "draft": {
+                    "type": "boolean",
+                    "description": "Keep the answer from agents until the drafts are sent."
+                  },
+                  "expectedVersion": {
+                    "type": "integer",
+                    "description": "Expected version."
+                  }
+                },
+                "required": [
+                  "outcome"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The change was made.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The input is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The project, investigation or node does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The graph changed after expectedVersion, or the edge would make a cycle.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{projectId}/investigations/{investigationId}/graph/nodes/{id}/restore-human": {
       "post": {
         "operationId": "restoreHuman",
@@ -2960,6 +3162,19 @@
               },
               "reason": {
                 "type": "string"
+              },
+              "kept": {
+                "type": "object",
+                "properties": {
+                  "at": {
+                    "type": "string",
+                    "description": "ISO 8601 time in UTC with milliseconds.",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "at"
+                ]
               }
             },
             "required": [
@@ -2970,6 +3185,72 @@
           "draft": {
             "type": "boolean",
             "const": true
+          },
+          "overturns": {
+            "type": "object",
+            "properties": {
+              "outcome": {
+                "type": "string",
+                "enum": [
+                  "respond",
+                  "decline"
+                ]
+              },
+              "text": {
+                "type": "string"
+              },
+              "option": {
+                "type": "string"
+              },
+              "respondedAt": {
+                "type": "string",
+                "description": "ISO 8601 time in UTC with milliseconds.",
+                "format": "date-time"
+              },
+              "respondedBy": {
+                "$ref": "#/components/schemas/ActorMeta"
+              },
+              "proxy": {
+                "type": "object",
+                "properties": {
+                  "basis": {
+                    "readOnly": true,
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "kept": {
+                    "type": "object",
+                    "properties": {
+                      "at": {
+                        "type": "string",
+                        "description": "ISO 8601 time in UTC with milliseconds.",
+                        "format": "date-time"
+                      }
+                    },
+                    "required": [
+                      "at"
+                    ]
+                  }
+                },
+                "required": [
+                  "basis",
+                  "reason"
+                ]
+              },
+              "draft": {
+                "type": "boolean",
+                "const": true
+              }
+            },
+            "required": [
+              "outcome",
+              "respondedAt"
+            ]
           }
         },
         "required": [

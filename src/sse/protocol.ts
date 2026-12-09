@@ -430,6 +430,12 @@ export const workspacePaths = {
   /** `POST` target putting back a request the user dismissed without answering. */
   graphNodeRestoreHuman: (projectId: string, investigationId: string, nodeId: string): string =>
     `${workspacePaths.graphNode(projectId, investigationId, nodeId)}/restore-human`,
+  /** `POST` target marking a proxy answer as seen and kept by the user. */
+  graphNodeKeepProxy: (projectId: string, investigationId: string, nodeId: string): string =>
+    `${workspacePaths.graphNode(projectId, investigationId, nodeId)}/keep-proxy`,
+  /** `POST` target replacing a proxy answer with the user's own. */
+  graphNodeOverturnProxy: (projectId: string, investigationId: string, nodeId: string): string =>
+    `${workspacePaths.graphNode(projectId, investigationId, nodeId)}/overturn-proxy`,
   /** `POST` target asking an agent to act on the node (the user's side of `request-human`). */
   graphNodeRequestAgent: (projectId: string, investigationId: string, nodeId: string): string =>
     `${workspacePaths.graphNode(projectId, investigationId, nodeId)}/request-agent`,

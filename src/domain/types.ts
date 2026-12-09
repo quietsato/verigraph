@@ -137,6 +137,8 @@ export const HUMAN_RESPONSE_OUTCOMES: readonly HumanResponseOutcome[] = ['respon
 export interface ProxyBasis {
   basis: readonly string[];
   reason: string;
+  /** Set once the user looked at the proxy answer and let it stand. */
+  kept?: { at: Timestamp };
 }
 
 export interface HumanResponse {
@@ -149,6 +151,8 @@ export interface HumanResponse {
   respondedBy?: ActorMeta;
   /** Present when an agent answered in the user's place; `respondedBy` is that agent. */
   proxy?: ProxyBasis;
+  /** On the user's answer: the proxy answer it replaced. */
+  overturns?: HumanResponse;
   /** Set while the user has not sent the answer; agents do not see it until `sendDrafts`. */
   draft?: true;
 }
