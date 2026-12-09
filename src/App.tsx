@@ -583,6 +583,8 @@ function Workbench() {
   // Wait for the workspace before offering playback for a target that is not known yet.
   const showEmptyState = nodeCount === 0 && investigation !== null;
 
+  const sinceBar = <SinceBar changes={since.changes} nodes={graph.nodes} onMarkSeen={since.markSeen} onSelect={selectNode} />;
+
   return (
     <div className="app">
       <div className="app-top">
@@ -729,9 +731,7 @@ function Workbench() {
               sinceChanges={since.changes}
               copyScope={streamTarget}
             />
-            {streamTarget && (
-              <SinceBar changes={since.changes} onMarkSeen={since.markSeen} onSelect={selectNode} />
-            )}
+            {streamTarget && !compact && sinceBar}
             <FilterBar
               filter={filter}
               stats={stats}
@@ -741,6 +741,8 @@ function Workbench() {
               onReset={() => setFilter(createDefaultFilter())}
             />
             <div className="canvas-left-stack">
+              {/* On a narrow screen the toolbar spans the top, so the bar joins the cards below it instead of sitting under it. */}
+              {streamTarget && compact && sinceBar}
               <StewardAssistContext.Provider value={!investigation?.stewardOptOut}>
                 <CanvasAsks
                   archived={!!investigation && isArchived(workspaces.project ?? {}, investigation)}

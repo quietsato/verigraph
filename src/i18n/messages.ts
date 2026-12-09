@@ -505,6 +505,13 @@ export interface Messages {
   since: {
     region: string;
     markSeen: string;
+    /** Opens and closes the list of every change, read in one place. */
+    showList: string;
+    hideList: string;
+    /** Marks a node in that list that did not exist at the last check. */
+    addedOne: string;
+    /** Tooltip of a title in that list: pressing it selects the node on the canvas. */
+    showNode: string;
     added: (count: number) => string;
     updated: (count: number) => string;
     diff: string;
@@ -1750,6 +1757,10 @@ const en: Messages = {
   since: {
     region: 'Unseen changes',
     markSeen: 'Mark as seen',
+    showList: 'Show changes',
+    hideList: 'Hide changes',
+    addedOne: 'Added',
+    showNode: 'Show on canvas',
     added: (count) => `${count} added`,
     updated: (count) => `${count} changed`,
     diff: 'What changed',
@@ -2947,6 +2958,10 @@ const ja: Messages = {
   since: {
     region: '前回確認からの変更',
     markSeen: '確認済みにする',
+    showList: '一覧を開く',
+    hideList: '一覧を閉じる',
+    addedOne: '新規追加',
+    showNode: 'キャンバスで表示',
     added: (count) => `追加 ${count}`,
     updated: (count) => `変更 ${count}`,
     diff: '変更内容',

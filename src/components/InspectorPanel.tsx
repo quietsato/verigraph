@@ -109,7 +109,7 @@ import {
 } from './presentation.ts';
 import { MarkdownSummary } from './MarkdownSummary.tsx';
 import type { ChangedField, SinceChange } from '../graph/changesSince.ts';
-import { FieldDiff } from './FieldDiff.tsx';
+import { ChangedFields } from './FieldDiff.tsx';
 import { ObjectiveDetails, Objectives } from './ObjectiveEditor.tsx';
 import { isDraftChord, isSubmitChord } from './keys.ts';
 import { AgentRequestBanner, AgentRequestComposer, AwaitingAgentPill, AwaitingNodePill, useActorName } from './AgentRequest.tsx';
@@ -2263,16 +2263,10 @@ function ActorChip({ actor, text }: { actor: ActorMeta; text: string }) {
 /** What changed in `node` since the reader's baseline: the raw text of each changed field, with the removed and added words marked. */
 function SinceDiff({ change, node }: { change: Extract<SinceChange, { kind: 'updated' }>; node: GraphNode }) {
   const { t } = useI18n();
-  const read = (n: GraphNode, field: string) => (n as unknown as Record<string, string | undefined>)[field] ?? '';
   return (
     <details className="since-before" open>
       <summary>{t.since.diff}</summary>
-      {change.fields.map((field) => (
-        <div key={field} className="since-before-field">
-          <div className="since-before-label">{t.since.field[field]}</div>
-          <FieldDiff field={field} before={read(change.before, field)} after={read(node, field)} />
-        </div>
-      ))}
+      <ChangedFields change={change} node={node} />
     </details>
   );
 }
