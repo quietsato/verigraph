@@ -179,6 +179,17 @@ export function DagCanvas({
   const updateNodeInternals = useUpdateNodeInternals();
   const zoomedOut = useViewportStore((s) => s.transform[2] < EDGE_LABEL_ZOOM_THRESHOLD);
   const { t } = useI18n();
+  const ariaLabelConfig = useMemo(() => {
+    const a = t.canvas.flowAria;
+    return {
+      'controls.ariaLabel': a.controls,
+      'controls.zoomIn.ariaLabel': a.zoomIn,
+      'controls.zoomOut.ariaLabel': a.zoomOut,
+      'minimap.ariaLabel': a.minimap,
+      'node.a11yDescription.default': a.node,
+      'node.a11yDescription.keyboardDisabled': a.node,
+    };
+  }, [t]);
   const { theme } = useTheme();
   const palette = CANVAS_PALETTE[theme];
   const [layout, setLayout] = useState<LayoutSnapshot | null>(null);
@@ -645,6 +656,7 @@ export function DagCanvas({
         // <summary> in the page, so the sidebar's and inspector's sections would not toggle with it.
         panActivationKeyCode={null}
         forceColorMode={theme}
+        ariaLabelConfig={ariaLabelConfig}
         minZoom={0.2}
         maxZoom={2}
       >

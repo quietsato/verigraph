@@ -45,15 +45,15 @@ describe('risk hypotheses in the UI', () => {
     expect(isValidatedRisk(hypothesis('validated'))).toBe(false);
   });
 
-  it('uses the ShieldAlert icon and the RISK label in both locales', () => {
+  it('uses the ShieldAlert icon and the risk label in each locale', () => {
     expect(nodeIcon(hypothesis('pending', true))).toBe(ShieldAlert);
     expect(nodeIcon(hypothesis('pending'))).toBe(Lightbulb);
     expect(nodeIcon(hypothesis('pending', false))).toBe(Lightbulb);
 
     expect(MESSAGES.en.riskLabel).toBe('RISK');
-    expect(MESSAGES.ja.riskLabel).toBe('RISK');
+    expect(MESSAGES.ja.riskLabel).toBe('リスク');
     for (const t of [MESSAGES.en, MESSAGES.ja]) {
-      expect(nodeKindLabel(hypothesis('validated', true), t)).toBe('RISK');
+      expect(nodeKindLabel(hypothesis('validated', true), t)).toBe(t.riskLabel);
       expect(nodeKindLabel(hypothesis('validated'), t)).toBe(t.kind.hypothesis);
       expect(nodeKindLabel(conclusion, t)).toBe(t.kind.conclusion);
     }

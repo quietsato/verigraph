@@ -790,6 +790,8 @@ export interface Messages {
     removeFilter: (label: string) => string;
   };
   canvas: {
+    /** Names React Flow gives its built-in controls, minimap and nodes for screen readers. */
+    flowAria: { controls: string; zoomIn: string; zoomOut: string; minimap: string; node: string };
     noMatchTitle: string;
     noMatchHint: string;
     layoutFailed: string;
@@ -2066,6 +2068,7 @@ const en: Messages = {
     removeFilter: (label) => `Remove filter: ${label}`,
   },
   canvas: {
+    flowAria: { controls: 'Canvas controls', zoomIn: 'Zoom in', zoomOut: 'Zoom out', minimap: 'Minimap', node: 'Press Enter or Space to select this node.' },
     noMatchTitle: 'No nodes match the current filters',
     noMatchHint: 'Adjust status, kind, or search — or reset filters.',
     layoutFailed: 'Layout failed',
@@ -2696,13 +2699,13 @@ const ja: Messages = {
     decisionAuditNote: (usd, judged, doubtful, violation) =>
       `$${usd}・判定済み ${judged.toLocaleString()} 件・疑わしい ${doubtful.toLocaleString()} 件・違反 ${violation.toLocaleString()} 件`,
     noDecisionAudit: '判断監査の記録はまだありません',
-    launches: 'Start with agent',
+    launches: 'エージェントで開始',
     oneClick: '1 クリックで起動',
-    oneClickNote: (started, created, quickTasks) => `フォームで作成した ${created} 件のうち ${started} 件・Quick tasks から起動 ${quickTasks} 件`,
+    oneClickNote: (started, created, quickTasks) => `フォームで作成した ${created} 件のうち ${started} 件・クイックタスクから起動 ${quickTasks} 件`,
     noCreates: 'フォームで作成した調査はまだありません',
     launchFailed: '起動に失敗',
     launchFailedNote: (reasons, recovered) => `${reasons}・後でメニューから起動 ${recovered} 件`,
-    noLaunches: 'Start with agent はまだ使われていません',
+    noLaunches: '「エージェントで開始」はまだ使われていません',
     noFailures: '失敗なし',
     launchReasons: { 'no-dir': 'リポジトリパス未設定', 'no-target': 'サーバーなし', 'local-only': 'ローカルのみ', login: '要ログイン', failed: 'エラー' },
     customOptions: '起動オプションを変更',
@@ -2808,7 +2811,7 @@ const ja: Messages = {
     patternTimeout: '正規表現の検索が 1 秒でタイムアウトしました。パターンを単純にしてください。',
   },
   kind: { objective: '目的', symptom: '事象', hypothesis: '仮説', evidence: '証拠', conclusion: '結論', next_action: 'ネクストアクション' },
-  riskLabel: 'RISK',
+  riskLabel: 'リスク',
   submitHint: '⌘/Ctrl + Enter',
   kindPlural: { objective: '目的', symptom: '事象', hypothesis: '仮説', evidence: '証拠', conclusion: '結論', next_action: 'ネクストアクション' },
   status: {
@@ -3316,6 +3319,7 @@ const ja: Messages = {
     removeFilter: (label) => `「${label}」の絞り込みを解除`,
   },
   canvas: {
+    flowAria: { controls: 'キャンバスの操作', zoomIn: '拡大', zoomOut: '縮小', minimap: 'ミニマップ', node: 'Enter またはスペースキーで選択します。' },
     noMatchTitle: '条件に一致するノードがありません',
     noMatchHint: '種別・ステータス・検索語を調整するか、フィルタをリセットしてください。',
     layoutFailed: 'レイアウトの計算に失敗しました',
@@ -3496,9 +3500,9 @@ const ja: Messages = {
   events: {
     snapshot: (nodes, edges, version) => `${nodes} ノード · ${edges} エッジ · v${version}`,
     updated: '更新',
-    markedOutdated: (ids) => `Outdated に設定: ${ids.join(' ')}`,
-    clearedOutdated: (ids) => `Outdated を解除: ${ids.join(' ')}`,
-    markedThenClearedOutdated: (ids) => `Outdated を設定・解除: ${ids.join(' ')}`,
+    markedOutdated: (ids) => `要再確認に設定: ${ids.join(' ')}`,
+    clearedOutdated: (ids) => `要再確認を解除: ${ids.join(' ')}`,
+    markedThenClearedOutdated: (ids) => `要再確認を設定・解除: ${ids.join(' ')}`,
     update: {
       human_asked: '人に依頼',
       human_answered: '回答を送信',
@@ -3528,9 +3532,9 @@ const ja: Messages = {
     hidden: '現在のフィルタで非表示中',
   },
   stale: {
-    badge: 'Outdated',
-    sectionTitle: 'Outdated',
-    bannerTitle: 'Outdated',
+    badge: '要再確認',
+    sectionTitle: '要再確認',
+    bannerTitle: '要再確認',
     fromNodes: (ids) => '前提変更: ' + ids,
     reason: {
       node_updated: '上流ノードの内容が更新されました',
