@@ -76,6 +76,7 @@ import { GRAPH_API_PREFIX, createGraphApi, isGraphApiPath } from './graphApi.ts'
 import { parseInvariantsMode, type InvariantsMode } from './graphInvariants.ts';
 import { buildHumanInstructionsReport, describeRequestError, objectSchema, str, validateInput, type GraphContext } from './graphOperations.ts';
 import { createAgentUsageReader, readUsageLimits, setUsageEnabled, usageEnabled } from './usageLimits.ts';
+import { createTokenHealthReader } from './tokenHealth.ts';
 import type { TrustedNetworks } from './trustedNetworks.ts';
 import { HttpError, isLocalOrigin, isLoopbackRequest, readActor, readBodyBuffer, readCookie, readJsonObject, readQuery, sendJson } from './http.ts';
 import { isSearchMode, SEARCH_MAX_LIMIT, SEARCH_MODES } from '../src/graph/search.ts';
@@ -636,6 +637,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     poker !== undefined &&
     (options.herdrPoke?.autoAfterMs !== undefined || options.herdrPoke?.nextStepAfterMs !== undefined || options.herdrPoke?.removeWorktree !== undefined);
   const readAgentUsage = options.usageDir && options.claudeProjectsDir ? createAgentUsageReader(options.usageDir, options.claudeProjectsDir) : undefined;
+  const readTokenHealth = options.usageDir && options.claudeProjectsDir ? createTokenHealthReader(options.claudeProjectsDir) : undefined;
   // Only agents on this machine: the files of one on an SSH machine are there.
   const withUsage = (agents: ReadonlyMap<string, HerdrAgent>): ReadonlyMap<string, HerdrAgent> => {
     if (!readAgentUsage || !usageEnabled(options.usageDir!)) return agents;
@@ -1144,7 +1146,11 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     if (!registry.getProject(projectId)) return sendApiError(res, 404, 'PROJECT_NOT_FOUND', `No project ${projectId}`);
     const days = daysText === undefined ? undefined : Number(daysText);
     if (days !== undefined && !(Number.isInteger(days) && days >= 1 && days <= 366)) return sendApiError(res, 400, 'INVALID_INPUT', 'days must be an integer from 1 to 366');
-    return sendJson(res, 200, computeKpis(registry, options.draftsFile ? fileDraftStore(options.draftsFile).read() : [], projectId, new Date(), days));
+    const now = new Date();
+    const report = computeKpis(registry, options.draftsFile ? fileDraftStore(options.draftsFile).read() : [], projectId, now, days);
+    // The session records are read only while the user has the usage display on, as the status line's numbers are.
+    if (readTokenHealth && usageEnabled(options.usageDir!)) report.tokenHealth = readTokenHealth(now.getTime(), readUsageLimits(options.usageDir!).sevenDay);
+    return sendJson(res, 200, report);
   };
 
   const SinceReviewSchema = z

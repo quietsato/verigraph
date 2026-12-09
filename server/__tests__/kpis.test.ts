@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, it } from 'vitest';
@@ -136,6 +136,30 @@ it('records opening the node history and clicks in it, and refuses an unknown va
     expect((await post({ ...use, investigationId: 'missing' })).status).toBe(404);
     const lines = readFileSync(draftsFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as Line);
     expect(lines.map((l) => (l.type === 'ui' ? `${l.variant}:${l.action}` : l.type))).toEqual(['node-history:open', 'node-history:use', 'events-split:open']);
+  } finally {
+    await http.close();
+    server.dispose();
+    rmSync(dir, { recursive: true });
+  }
+});
+
+it('adds the request sizes of the machine to the KPIs only while the usage display is on', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'vg-kpis-'));
+  const usageDir = path.join(dir, 'usage');
+  const claudeProjectsDir = path.join(dir, 'projects');
+  mkdirSync(path.join(claudeProjectsDir, 'p1'), { recursive: true });
+  const usage = { input_tokens: 10, cache_creation_input_tokens: 0, cache_read_input_tokens: 249_990, output_tokens: 100 };
+  writeFileSync(path.join(claudeProjectsDir, 'p1', 's1.jsonl'), `${JSON.stringify({ type: 'assistant', timestamp: new Date().toISOString(), message: { id: 'm1', model: 'claude-opus-5-5', usage } })}\n`);
+  const server = createScenarioServer({ intervalMs: 20, usageDir, claudeProjectsDir });
+  const http = await listen((req, res) => server.middleware(req, res, () => res.writeHead(404).end()));
+  try {
+    const report = async () => (await (await fetch(`${http.baseUrl}${KPI_API_PATH}?project=demo`)).json()) as KpiReport;
+    expect(await report()).not.toHaveProperty('tokenHealth');
+    mkdirSync(usageDir);
+    expect((await report()).tokenHealth).toEqual({
+      day: [{ model: 'claude-opus-5-5', calls: 1, context: 250_000, large: 1, tokens: 250_100 }],
+      week: [{ model: 'claude-opus-5-5', calls: 1, context: 250_000, large: 1, tokens: 250_100 }],
+    });
   } finally {
     await http.close();
     server.dispose();

@@ -203,6 +203,28 @@ export interface UsageInfo {
   sevenDay?: UsageWindow;
 }
 
+/** One model's requests in a period, from the session records on the server's machine. */
+export interface TokenHealthRow {
+  model: string;
+  /** Requests, each re-reading its whole conversation. */
+  calls: number;
+  /** Average tokens a request read: input plus cache writes and reads. */
+  context: number;
+  /** Requests that read more than 200K tokens. */
+  large: number;
+  /** Tokens in and out. */
+  tokens: number;
+}
+
+/** How large Claude Code's requests were on the server's machine, and where the weekly limit is heading. */
+export interface TokenHealth {
+  /** The last 24 hours and the last 7 days, largest model first. */
+  day: TokenHealthRow[];
+  week: TokenHealthRow[];
+  /** Percentages of the weekly limit: used, of the week gone by, and used at the reset if the rest goes the same way. Absent without limits or right after a reset. */
+  pace?: { used: number; elapsed: number; projected: number; resetsAt: number };
+}
+
 // ── Agent alerts ─────────────────────────────────────────────────────────
 
 /**
@@ -740,6 +762,8 @@ export interface KpiDay {
 export interface KpiReport {
   /** Days counted, including today. */
   days: number;
+  /** Not of this project but of the whole machine; present while the usage display is on. */
+  tokenHealth?: TokenHealth;
   answered: number;
   /** Minutes from the question to the user's answer, or null before the first answer. */
   answerMinutes: { median: number; p90: number } | null;

@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { ChartLine, CircleCheck, CircleMinus, X } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext.tsx';
-import { KPI_API_PATH, type KpiDay, type KpiReport, type LaunchFailureReason, type UiVariant } from '../sse/protocol.ts';
+import { KPI_API_PATH, type KpiDay, type KpiReport, type LaunchFailureReason, type TokenHealth, type UiVariant } from '../sse/protocol.ts';
 import { requestJson } from '../sse/http.ts';
 import { IconButton } from './IconButton.tsx';
 import { Journeys } from './Journeys.tsx';
@@ -42,6 +42,55 @@ function Tile({ title, value, note, series, top, days }: { title: string; value:
 }
 
 const percent = (part: number, whole: number) => (whole ? Math.round((part / whole) * 100) : 0);
+
+const SHORT = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
+
+/** Per model, how large Claude Code's requests were on the server's machine in the last day and week, and where the weekly limit is heading. */
+function TokenHealthSection({ health }: { health: TokenHealth }) {
+  const { t, locale } = useI18n();
+  const k = t.kpis;
+  const id = useId();
+  const full = (n: number) => n.toLocaleString(locale);
+  return (
+    <section className="kpi-tokens-section" aria-labelledby={id}>
+      <h3 className="kpi-sub" id={id}>
+        {k.tokenHealth}
+      </h3>
+      <p className="kpi-note">{k.tokenHealthNote}</p>
+      {health.pace && <p className="kpi-note">{k.weekPace(health.pace.used, health.pace.elapsed, health.pace.projected)}</p>}
+      {health.week.length === 0 ? (
+        <p className="kpi-empty">{k.noTokenHealth}</p>
+      ) : (
+        // A day without requests gets no table rather than an empty one. The caption names each table.
+        (['day', 'week'] as const).filter((period) => health[period].length > 0).map((period) => (
+          <table key={period} className="kpi-kinds kpi-tokens">
+            <caption>{k.tokenPeriods[period]}</caption>
+            <thead>
+              <tr>
+                <th scope="col">{k.tokenModel}</th>
+                <th scope="col">{k.tokenCalls}</th>
+                <th scope="col">{k.tokenContext}</th>
+                <th scope="col">{k.tokenLarge}</th>
+                <th scope="col">{k.tokenTotal}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {health[period].map((row) => (
+                <tr key={row.model}>
+                  <th scope="row">{row.model}</th>
+                  <td>{full(row.calls)}</td>
+                  <td title={full(row.context)}>{SHORT.format(row.context)}</td>
+                  <td title={`${full(row.large)} / ${full(row.calls)}`}>{percent(row.large, row.calls)}%</td>
+                  <td title={full(row.tokens)}>{SHORT.format(row.tokens)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ))
+      )}
+    </section>
+  );
+}
 
 /** How often the new investigation form started an agent in the same click, and what got in the way. */
 function LaunchTiles({ report: r }: { report: KpiReport }) {
@@ -337,6 +386,7 @@ export function HeaderKpis({ projectId }: { projectId: string }) {
                   </tbody>
                 </table>
               )}
+              {r.tokenHealth && <TokenHealthSection health={r.tokenHealth} />}
             </>
           )}
         </div>

@@ -155,6 +155,33 @@
   border-collapse: collapse;
 }
 
+/* Machine-wide and on its own periods, unlike the sections above it. */
+.kpi-tokens-section {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.kpi-tokens {
+  margin-top: 10px;
+}
+
+/* Numbers with a unit, such as 241.3K, stay on one line; the model's id wraps instead. */
+.kpi-tokens td {
+  white-space: nowrap;
+}
+
+.kpi-tokens thead th {
+  vertical-align: bottom;
+}
+
+.kpi-kinds caption {
+  padding: 4px 0;
+  text-align: left;
+  font-weight: 500;
+  color: var(--text-2);
+}
+
 .kpi-kinds th,
 .kpi-kinds td {
   padding: 5px 6px;

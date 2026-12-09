@@ -121,6 +121,18 @@ export interface Messages {
     rowMovedNote: (opened: number) => string;
     inspections: string;
     inspectionsNote: (runs: number) => string;
+    /** Section: how large Claude Code's requests were on the server's machine, per model. */
+    tokenHealth: string;
+    tokenHealthNote: string;
+    /** Percentages of the weekly limit: used, of the week gone by, and used at the reset at this pace. */
+    weekPace: (used: number, elapsed: number, projected: number) => string;
+    noTokenHealth: string;
+    tokenPeriods: Record<'day' | 'week', string>;
+    tokenModel: string;
+    tokenCalls: string;
+    tokenContext: string;
+    tokenLarge: string;
+    tokenTotal: string;
     noInspections: string;
     inspectionsSummary: (inspected: number, opened: number, acted: number, tokens: string) => string;
     inspectionMetric: string;
@@ -1382,6 +1394,17 @@ const en: Messages = {
     eventViewNote: (opened) => `Event row clicks · turned on ${opened.toLocaleString()} ${opened === 1 ? 'time' : 'times'}`,
     rowMovedNote: (opened) => `Sidebar moves with no sort or status change · opened an investigation ${opened.toLocaleString()} ${opened === 1 ? 'time' : 'times'}`,
     inspections: 'Due for inspection',
+    tokenHealth: 'Claude Code context & tokens',
+    tokenHealthNote:
+      'Each request re-reads the conversation so far, so total tokens roughly equal requests × context. Counted across all projects on the server machine while "Show in the header" under Claude Code usage is on.',
+    weekPace: (used, elapsed, projected) => `Weekly limit: ${used}% used with ${elapsed}% of the week elapsed — on pace for ${projected}% by reset.`,
+    noTokenHealth: 'No Claude Code requests in the last 7 days.',
+    tokenPeriods: { day: 'Last 24 hours', week: 'Last 7 days' },
+    tokenModel: 'Model',
+    tokenCalls: 'Requests',
+    tokenContext: 'Avg. context',
+    tokenLarge: 'Over 200K',
+    tokenTotal: 'Total tokens',
     inspectionsNote: (runs) => `Checked ${runs} ${runs === 1 ? 'time' : 'times'} in this period (only while you were active). Items are inspected as they come due, and you're asked when one may need fixing or removing.`,
     noInspections: 'Nothing due for inspection in this period.',
     inspectionsSummary: (inspected, opened, acted, tokens) => `Inspected ${inspected} · asked you about ${opened} · ${acted} led to a fix or removal · ${tokens} tokens`,
@@ -2601,6 +2624,17 @@ const ja: Messages = {
     eventViewNote: (opened) => `イベント行クリック · オン ${opened.toLocaleString()} 回`,
     rowMovedNote: (opened) => `サイドバーで並び順・状態の変更なし · 調査表示 ${opened.toLocaleString()} 回`,
     inspections: '検査時期に達した項目',
+    tokenHealth: 'Claude Code のコンテキストとトークン',
+    tokenHealthNote:
+      'リクエストのたびに会話全体を読み直すため、総トークン数はほぼリクエスト数とコンテキスト量の掛け算になります。「Claude Code 利用枠」をヘッダーに表示している間、サーバー稼働マシンのセッション記録から全プロジェクト分を集計します。',
+    weekPace: (used, elapsed, projected) => `週間利用枠: 期間の ${elapsed}% が経過し、${used}% を使用済み。このペースだとリセット時点で ${projected}% の見込みです。`,
+    noTokenHealth: '直近 7 日間に Claude Code のリクエストはありません。',
+    tokenPeriods: { day: '直近 24 時間', week: '直近 7 日間' },
+    tokenModel: 'モデル',
+    tokenCalls: 'リクエスト数',
+    tokenContext: '平均コンテキスト',
+    tokenLarge: '200K 超',
+    tokenTotal: '総トークン',
     inspectionsNote: (runs) => `この期間に ${runs} 回集計しました。集計するのは操作があった時間だけです。時期が来た項目を検査し、修正か削除が必要そうなときに判断を尋ねます。`,
     noInspections: 'この期間に検査時期に達した項目はありません。',
     inspectionsSummary: (inspected, opened, acted, tokens) => `検査 ${inspected} 回・判断依頼 ${opened} 件・うち修正/削除へ ${acted} 件・${tokens} トークン`,
