@@ -179,6 +179,20 @@ export function HeaderKpis({ projectId }: { projectId: string }) {
                   days={r.daily}
                 />
                 <Tile
+                  title={k.uiVariants['event-milestones']}
+                  value={r.uiUse['event-milestones'].open || r.uiUse['event-milestones'].use ? r.uiUse['event-milestones'].use.toLocaleString() : '—'}
+                  note={r.uiUse['event-milestones'].open || r.uiUse['event-milestones'].use ? k.eventViewNote(r.uiUse['event-milestones'].open) : k.uiNotShown}
+                  series={r.daily.map((d) => d.uiUse['event-milestones'])}
+                  days={r.daily}
+                />
+                <Tile
+                  title={k.uiVariants['event-oldest']}
+                  value={r.uiUse['event-oldest'].open || r.uiUse['event-oldest'].use ? r.uiUse['event-oldest'].use.toLocaleString() : '—'}
+                  note={r.uiUse['event-oldest'].open || r.uiUse['event-oldest'].use ? k.eventViewNote(r.uiUse['event-oldest'].open) : k.uiNotShown}
+                  series={r.daily.map((d) => d.uiUse['event-oldest'])}
+                  days={r.daily}
+                />
+                <Tile
                   title={k.asksEndedUnseen}
                   value={r.askMarks.marks ? r.askMarks.endedUnseen.toLocaleString() : '—'}
                   note={r.askMarks.marks ? k.asksEndedUnseenNote(r.askMarks.endedUnseen, r.askMarks.ended, r.askMarks.marks) : k.noAskMarks}

@@ -353,6 +353,17 @@ export function saveEventsSplitOpen(open: boolean, storage: PrefsStorage | undef
   return saveBoolean(EVENTS_SPLIT_OPEN_KEY, open, storage);
 }
 
+/** Whether event lists read oldest first; a reading preference, so it outlives the session. */
+export const EVENTS_OLDEST_FIRST_KEY = 'verigraph.eventsOldestFirst';
+
+export function loadEventsOldestFirst(storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
+  return loadBoolean(EVENTS_OLDEST_FIRST_KEY, false, storage);
+}
+
+export function saveEventsOldestFirst(oldest: boolean, storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
+  return saveBoolean(EVENTS_OLDEST_FIRST_KEY, oldest, storage);
+}
+
 /** Share of the inspector's width given to the overview pane in overview-split mode. */
 export const OVERVIEW_SPLIT_KEY = 'verigraph.overviewSplit';
 export const DEFAULT_OVERVIEW_SPLIT = 0.36;

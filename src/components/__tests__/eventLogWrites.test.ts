@@ -6,7 +6,7 @@ import type { GraphNode } from '../../domain/types.ts';
 import { I18nProvider } from '../../i18n/I18nContext.tsx';
 import { NodeRefProvider } from '../NodeRefContext.tsx';
 import { EventLog } from '../EventLog.tsx';
-import { filterEvents, groupWrites, updateKind } from '../eventSummary.ts';
+import { filterEvents, groupWrites, isMilestone, shownWrites, updateKind } from '../eventSummary.ts';
 
 const at = (minute: number) => new Date(Date.UTC(2026, 11, 1, 0, minute)).toISOString();
 const node = (id: string) => ({ id, kind: 'hypothesis', title: id, status: 'pending', createdAt: at(0), updatedAt: at(0) }) as GraphNode;
@@ -277,5 +277,49 @@ describe('update kinds', () => {
     expect(render(newestFirst(cancelled), null, undefined, { before: new Map([['e2', before({ awaitingNode: wait })]]) })).toContain('is-removed');
     const fields = ev(2, 1, 'node_updated', { nodeId: 'H5', patch: { summary: 'x' }, node: node('H5') });
     expect(render(newestFirst(fields))).not.toContain('data-request');
+  });
+});
+
+describe('milestones and order', () => {
+  const edit = ev(6, 4, 'node_updated', { nodeId: 'H1', patch: { summary: 'x' }, node: { ...node('H1'), summary: 'x' } });
+  const ask = { ask: 'Check the device', requestedAt: at(5) };
+  const asked = ev(7, 5, 'node_updated', { nodeId: 'H5', patch: { awaitingHuman: ask }, node: { ...node('H5'), awaitingHuman: ask } });
+  // One write adds two nodes and links them; the rest are writes of their own.
+  const log = newestFirst(added(1, 1, 'H1'), edge(2, 1), added(3, 1, 'H2'), mark(4, 2, 'H4', true), status(5, 3), edit, asked);
+  const ids = (writes: GraphEvent[][]) => writes.map((w) => w.map((e) => e.id));
+
+  it('keeps added nodes, status changes, requests and memos, and drops links, outdated marks and text edits', () => {
+    expect(log.filter((e) => isMilestone(e)).map((e) => e.id)).toEqual(['e7', 'e5', 'e3', 'e1']);
+    expect(isMilestone(ev(8, 6, 'memo_added', { memo: { id: 'M1', text: 'x' } }))).toBe(true);
+    expect(isMilestone({ ...added(9, 6, 'H9'), type: 'snapshot' } as GraphEvent)).toBe(false);
+    expect(isMilestone(ev(10, 6, 'memo_added', { memo: { id: 'M1', text: 'x', draft: true } }))).toBe(false);
+    const finished = ev(11, 6, 'node_updated', { nodeId: 'A1', patch: { status: 'finished' }, node: { ...node('A1'), status: 'finished' } });
+    expect(isMilestone(finished)).toBe(true);
+    const draft = { ...ask, response: { text: 'ok', respondedAt: at(6), draft: true } };
+    expect(isMilestone(ev(12, 6, 'node_updated', { nodeId: 'H5', patch: { awaitingHuman: draft }, node: { ...node('H5'), awaitingHuman: draft } }))).toBe(false);
+  });
+
+  it('lists each combination of milestones and order, keeping a write whose links hide as one entry', () => {
+    const view = (milestones: boolean, oldest: boolean) => ids(shownWrites(log, new Map(), { milestones, oldest }));
+    expect(view(false, false)).toEqual([['e7'], ['e6'], ['e5'], ['e4'], ['e1', 'e2', 'e3']]);
+    expect(view(false, true)).toEqual([['e1', 'e2', 'e3'], ['e4'], ['e5'], ['e6'], ['e7']]);
+    expect(view(true, false)).toEqual([['e7'], ['e5'], ['e1', 'e3']]);
+    expect(view(true, true)).toEqual([['e1', 'e3'], ['e5'], ['e7']]);
+  });
+
+  it('reads the stored order in the events list but not in a node history', () => {
+    const window = { localStorage: { getItem: () => 'true', setItem: () => {}, removeItem: () => {} } };
+    Object.assign(globalThis, { window });
+    try {
+      const list = render(log);
+      expect(list).toContain('data-oldest');
+      expect(list.indexOf('#1')).toBeLessThan(list.indexOf('#7'));
+      expect(list).toMatch(/class="event-log-only-selected event-log-milestones "[^>]*aria-pressed="false"/);
+      const history = render(log, null, 'H1');
+      expect(history).not.toContain('data-oldest');
+      expect(history).not.toContain('event-log-milestones');
+    } finally {
+      delete (globalThis as { window?: unknown }).window;
+    }
   });
 });

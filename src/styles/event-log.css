@@ -63,7 +63,9 @@
   border-radius: var(--radius-pill);
   cursor: pointer;
 }
-.event-log-only-selected:hover:not(:disabled) { border-color: var(--line-strong); }
+.event-log-only-selected:hover:not(:disabled, .is-filtered) { border-color: var(--line-strong); }
+/* Order is not a filter: set it apart at the end of the row. */
+.event-log-order { margin-left: auto; }
 .event-log-only-selected:disabled { cursor: default; opacity: 0.5; }
 .event-log-filters .session-select.is-filtered select,
 .event-log-only-selected.is-filtered {
@@ -170,7 +172,9 @@
   white-space: nowrap;
 }
 
-li:first-child > .event-row {
+/* New events arrive at the top, or at the bottom when the list reads oldest first. */
+.event-log:not([data-oldest]) li:first-child > .event-row,
+.event-log[data-oldest] li:last-child > .event-row {
   animation: event-in 420ms ease-out;
 }
 
