@@ -265,6 +265,10 @@ export const GraphEvent = z
         nodeId: z.string(),
         patch: z.record(z.string(), z.unknown()).meta({ description: 'Fields that changed.' }),
         node: GraphNode,
+        resolution: z
+          .object({ nodeIds: z.array(z.string()).readonly(), note: z.string().optional() })
+          .optional()
+          .meta({ description: 'Set when the update cleared a request to an agent: the nodes that hold what came of it, and a note.' }),
       }),
     ),
     event(

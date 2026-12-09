@@ -84,7 +84,7 @@ or the default investigation when neither is set):
                  Answer an open question in the user's place when the user has delegated
                  decisions to you. --basis lists the node IDs the answer rests on. Recorded
                  as your answer, not the user's. Rejected for the asking session.
-  resolve-agent  --id <nodeId> [--expected-version N]
+  resolve-agent  --id <nodeId> [--nodes E1,E2] [--note text] [--expected-version N]
                  Clear a request the user made in the UI (awaitingAgentNodes in "get")
                  once you have acted on it.
   wait-on        --id <nodeId> --target <project>/<investigation>[/<nodeId>] --reason <markdown>
@@ -300,7 +300,7 @@ const COMMANDS = {
     path: (b) => `/nodes/${encodeURIComponent(take(b, 'id'))}/resolve-human`,
   },
   'resolve-agent': {
-    flags: ['id', 'expected-version'],
+    flags: ['id', 'nodes', 'note', 'expected-version'],
     method: 'POST',
     path: (b) => `/nodes/${encodeURIComponent(take(b, 'id'))}/resolve-agent`,
   },

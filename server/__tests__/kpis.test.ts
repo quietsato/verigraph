@@ -503,3 +503,17 @@ it('aggregates invariant byCode counts, self-correction episodes, and decision a
     medianWrites: null,
   });
 });
+
+it('counts the requests an agent cleared and those it left a result on, leaving out the ones the user took back', () => {
+  const registry = new WorkspaceRegistry({ eventLog: new MemoryEventLog() });
+  const { store } = registry.openInvestigation({ projectId: 'vg', investigationId: 'inv', title: 'UI' }).runtime;
+  const bot = { actor: { sessionId: 'bot' } };
+  const human = { actor: { sessionId: 'human', kind: 'human' as const } };
+  // One node each: requests made in the same instant on one node would read as one put back.
+  for (const id of ['S1', 'S2', 'S3']) store.commit([{ type: 'addNode', node: { id, kind: 'symptom', title: 'Slow' } as never }], bot);
+  for (const id of ['S1', 'S2', 'S3']) store.requestAgent(id, 'Run it again', human);
+  store.resolveAgent('S1', bot, { nodeIds: ['S1'], note: 'Ran.' });
+  store.resolveAgent('S2', bot);
+  store.resolveAgent('S3', human);
+  expect(computeKpis(registry, [], 'vg', new Date(), 2).requestResults).toEqual({ closed: 2, recorded: 1 });
+});

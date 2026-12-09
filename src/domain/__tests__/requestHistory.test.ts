@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { InvestigationAgent } from '../../agent/investigationAgent.ts';
 import type { GraphEvent } from '../events.ts';
 import { GraphStore } from '../graphStore.ts';
-import { isDismissed, listRequestHistory } from '../requestHistory.ts';
+import { closedByAgent, isDismissed, lacksResult, listRequestHistory } from '../requestHistory.ts';
 import { HUMAN_ACTOR } from '../workspace.ts';
 
 function recordedStore() {
@@ -15,6 +15,37 @@ function recordedStore() {
 }
 
 describe('listRequestHistory', () => {
+  it('keeps what an agent said came of a request it cleared, and tells one it cleared without a word from one the user took back', () => {
+    const { store, events, agent, human } = recordedStore();
+    agent.addSymptom({ title: 'Slow' });
+    agent.addEvidence({ title: 'Trace' });
+    const agentRequests = () => listRequestHistory(events).filter((r) => r.turn === 'agent');
+
+    // With the nodes that hold the result and a note: both stay on the record, duplicates and blanks dropped.
+    human.requestAgent('S1', 'Run it again');
+    store.resolveAgent('S1', { actor: agent.actor }, { nodeIds: ['E1', 'E1'], note: '  Ran twice.  ' });
+    expect(agentRequests().at(-1)).toMatchObject({ ask: 'Run it again', result: { nodeIds: ['E1'], note: 'Ran twice.' } });
+    expect(lacksResult(agentRequests().at(-1)!)).toBe(false);
+    expect(store.getNode('S1')).not.toHaveProperty('awaitingAgent');
+
+    // Cleared with nothing said: the record has no result, and says so.
+    human.requestAgent('S1', 'And again');
+    store.resolveAgent('S1', { actor: agent.actor }, { nodeIds: [], note: ' ' });
+    expect(agentRequests().at(-1)).not.toHaveProperty('result');
+    expect(lacksResult(agentRequests().at(-1)!)).toBe(true);
+
+    // Taken back by the user, or replaced by a newer request: there was nothing for an agent to report.
+    human.requestAgent('S1', 'Never mind');
+    store.resolveAgent('S1', { actor: HUMAN_ACTOR });
+    human.requestAgent('S1', 'First');
+    human.requestAgent('S1', 'Second');
+    expect(agentRequests().slice(-3, -1).map((r) => [closedByAgent(r), lacksResult(r)])).toEqual([[false, false], [false, false]]);
+
+    // A node that does not exist is refused, and the request stays.
+    expect(() => store.resolveAgent('S1', { actor: agent.actor }, { nodeIds: ['E9'] })).toThrow();
+    expect(store.getNode('S1')!.awaitingAgent).toBeDefined();
+  });
+
   it('lets the user keep or overturn a proxy answer, before and after the agent cleared it', () => {
     const { store, events, agent, human } = recordedStore();
     const proxy = new InvestigationAgent(store).withActor({ sessionId: 'parent' });

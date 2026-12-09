@@ -1,4 +1,4 @@
-import type { GraphEvent } from './events.ts';
+import type { GraphEvent, RequestResolution } from './events.ts';
 import { isHumanActor, type ActorMeta } from './workspace.ts';
 import type { GraphNode, HumanResponse, Timestamp } from './types.ts';
 
@@ -28,6 +28,18 @@ export interface RequestRecord {
   endedBy?: ActorMeta;
   /** Ended because a newer request on the same node took its place. */
   replaced?: true;
+  /** What the agent said came of it when it cleared the request; only for `agent` requests. */
+  result?: RequestResolution;
+}
+
+/** A request an agent cleared without saying what came of it. One the human withdrew or replaced has no result to miss. */
+export function lacksResult(record: RequestRecord): boolean {
+  return closedByAgent(record) && !record.result;
+}
+
+/** A request to an agent that an agent cleared: one the human withdrew or replaced was never the agent's to answer. */
+export function closedByAgent(record: RequestRecord): boolean {
+  return record.turn === 'agent' && record.endedAt !== undefined && !record.replaced && !isHumanActor(record.endedBy);
 }
 
 /**
@@ -51,7 +63,7 @@ export function listRequestHistory(events: Iterable<GraphEvent>): RequestRecord[
   /** Last ended record per key, which a restore reopens. */
   const ended = new Map<string, RequestRecord>();
 
-  const observe = (nodeId: string, node: GraphNode | undefined, event: GraphEvent) => {
+  const observe = (nodeId: string, node: GraphNode | undefined, event: GraphEvent, resolution?: RequestResolution) => {
     for (const turn of ['human', 'agent'] as const) {
       const key = `${turn} ${nodeId}`;
       const current = open.get(key);
@@ -64,6 +76,7 @@ export function listRequestHistory(events: Iterable<GraphEvent>): RequestRecord[
         current.endedAt = event.timestamp;
         if (event.actor) current.endedBy = event.actor;
         if (flag) current.replaced = true;
+        else if (turn === 'agent' && resolution) current.result = resolution;
         open.delete(key);
         ended.set(key, current);
       }
@@ -72,6 +85,7 @@ export function listRequestHistory(events: Iterable<GraphEvent>): RequestRecord[
         // The same request put back (`restoreHuman`): it is open again, not a new one.
         delete last.endedAt;
         delete last.endedBy;
+        delete last.result;
         if ('response' in flag && flag.response) last.response = flag.response;
         open.set(key, last);
         ended.delete(key);
@@ -99,7 +113,7 @@ export function listRequestHistory(events: Iterable<GraphEvent>): RequestRecord[
         observe(event.payload.node.id, event.payload.node, event);
         break;
       case 'node_updated':
-        observe(event.payload.nodeId, event.payload.node, event);
+        observe(event.payload.nodeId, event.payload.node, event, event.payload.resolution);
         break;
       case 'snapshot': {
         // A reset replaces the whole graph: requests on nodes it dropped end here.

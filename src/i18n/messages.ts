@@ -97,6 +97,10 @@ export interface Messages {
     proxyAnswers: string;
     proxyAnswersNote: (overturned: number, unreviewed: number) => string;
     noProxyAnswers: string;
+    /** Requests to an agent that it cleared with a result left on them. */
+    requestResults: string;
+    requestResultsNote: (recorded: number, closed: number) => string;
+    noRequestResults: string;
     /** PR questions the gate spared the user. */
     prGate: string;
     prGateNote: (blocked: number, missed: number) => string;
@@ -1306,6 +1310,10 @@ export interface Messages {
     restore: string;
     restoreHint: string;
     ended: (time: string) => string;
+    /** Before the nodes that hold what came of a request to an agent. */
+    result: string;
+    /** On a request an agent cleared without saying what came of it. */
+    noResult: string;
   };
   /** The PR gate's decision on a node. */
   prGate: {
@@ -1413,6 +1421,9 @@ const en: Messages = {
     proxyAnswers: 'Proxy answers',
     proxyAnswersNote: (overturned, unreviewed) => `${overturned.toLocaleString()} overturned; ${unreviewed.toLocaleString()} unreviewed`,
     noProxyAnswers: 'No proxy answers yet',
+    requestResults: 'Requests closed with a result',
+    requestResultsNote: (recorded, closed) => `Agents left a result on ${recorded.toLocaleString()} of ${closed.toLocaleString()} ${closed === 1 ? 'request' : 'requests'} they closed`,
+    noRequestResults: 'No requests closed by an agent yet',
     prGate: 'PR gate passes',
     prGateNote: (blocked, missed) => `${blocked.toLocaleString()} blocked; ${missed.toLocaleString()} ${missed === 1 ? 'miss' : 'misses'} flagged`,
     noPrGate: 'No PR gate runs yet',
@@ -2578,6 +2589,8 @@ const en: Messages = {
     restore: 'Restore',
     restoreHint: 'Reopen this question as originally asked',
     ended: (time) => `Closed ${time}`,
+    result: 'Result in',
+    noResult: 'Closed with no result recorded',
   },
   prGate: {
     passed: 'PR gate passed',
@@ -2681,6 +2694,9 @@ const ja: Messages = {
     proxyAnswers: '代行の回答',
     proxyAnswersNote: (overturned, unreviewed) => `覆したのは ${overturned.toLocaleString()} 件、未確認は ${unreviewed.toLocaleString()} 件`,
     noProxyAnswers: '代行の回答はまだありません',
+    requestResults: '結果つきで完了した依頼',
+    requestResultsNote: (recorded, closed) => `エージェントが完了させた依頼 ${closed.toLocaleString()} 件のうち、結果が残ったのは ${recorded.toLocaleString()} 件`,
+    noRequestResults: 'エージェントが完了させた依頼はまだありません',
     prGate: 'PR の関門の通過',
     prGateNote: (blocked, missed) => `止まったのは ${blocked.toLocaleString()} 件、見落としが付いたのは ${missed.toLocaleString()} 件`,
     noPrGate: 'PR の関門はまだ動いていません',
@@ -3829,6 +3845,8 @@ const ja: Messages = {
     restore: '元に戻す',
     restoreHint: 'この問いを元の状態で開き直す',
     ended: (time) => `${time} に完了`,
+    result: '結果',
+    noResult: '結果の記録なしで完了',
   },
   prGate: {
     passed: 'PR の関門を通過',

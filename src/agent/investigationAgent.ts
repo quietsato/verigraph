@@ -1,4 +1,5 @@
 import { DagValidationError } from '../domain/dagValidator.ts';
+import type { RequestResolution } from '../domain/events.ts';
 import type { GraphMutation, GraphStore, HumanAnswer, MemoResolution, MutationOptions, NodePatch } from '../domain/graphStore.ts';
 import type {
   AwaitingHumanInfo,
@@ -429,8 +430,8 @@ export class InvestigationAgent {
     return this.#store.requestAgent(nodeId, ask, { ...this.#options(options), draft });
   }
 
-  resolveAgent(nodeId: string, options?: AgentCallOptions): GraphNode {
-    return this.#store.resolveAgent(nodeId, this.#options(options)) ?? this.#store.getNode(nodeId)!;
+  resolveAgent(nodeId: string, options?: AgentCallOptions, resolution?: RequestResolution): GraphNode {
+    return this.#store.resolveAgent(nodeId, this.#options(options), resolution) ?? this.#store.getNode(nodeId)!;
   }
 
   waitOn(nodeId: string, target: WaitTarget, reason: string, options?: AgentCallOptions): GraphNode {
