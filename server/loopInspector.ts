@@ -2,7 +2,8 @@ import type { GraphNode } from '../src/domain/types.ts';
 import { INSPECT_METRICS, type InspectMetric, type InspectTrigger } from '../src/sse/protocol.ts';
 import type { DraftStore, Line } from './answerDrafter.ts';
 import { errorMessage } from './errorMessage.ts';
-import { METRIC_LABELS, METRIC_SUBJECTS, collectScenes, sinceUsed, openInspectionInvestigation, revealInspection, runInspection } from './loopInspection.ts';
+import { METRIC_SUBJECTS, collectScenes, sinceUsed, openInspectionInvestigation, revealInspection, runInspection } from './loopInspection.ts';
+import { localeOf } from './inspectionText.ts';
 import { collectHumanInput, type RunClaude } from './presetExtractor.ts';
 import type { WorkspaceRegistry } from './workspaceRegistry.ts';
 
@@ -183,6 +184,9 @@ export function createLoopInspector({ registry, store, run, log = () => {}, now 
       store.append({ type: 'inspect', projectId, at, triggers: due.filter((t) => !recent.has(t.key)) });
       if (!run) return;
       const retryAfter = new Date(Date.parse(at) - RETRY_DAYS * DAY_MS).toISOString();
+      // What the inspector writes for the user is in the language they write in themselves.
+      let locale: ReturnType<typeof localeOf> | undefined;
+      const language = () => (locale ??= localeOf(investigations.flatMap((inv) => collectHumanInput(inv.id, registry.readHistory(projectId, inv.id), undefined).map((i) => i.text))));
       for (const trigger of due) {
         const past = lines.filter((l) => l.type === 'inspection' && l.projectId === projectId && l.key === trigger.key);
         const last = past.at(-1);
@@ -196,7 +200,7 @@ export function createLoopInspector({ registry, store, run, log = () => {}, now 
         const from = declaration?.since ?? new Date(Date.parse(at) - WINDOW_DAYS * DAY_MS).toISOString();
         const line = { type: 'inspection' as const, projectId, at, key: trigger.key, metric: trigger.metric };
         try {
-          const scenes = collectScenes(trigger.metric, { registry, lines, projectId, from, to: at });
+          const scenes = collectScenes(trigger.metric, { registry, lines, projectId, from, to: at, locale: language() });
           // The journeys in use that name this metric say what the feature is for beyond itself.
           const journeys = registry
             .listJourneys(projectId)
@@ -209,9 +213,10 @@ export function createLoopInspector({ registry, store, run, log = () => {}, now 
             scenes,
             (usage) => store.append({ type: 'usage', projectId, at: now(), by: 'inspect', ...usage }),
             journeys,
+            language(),
           );
           // Keep needs nothing from the user, and extend has nothing to show them yet.
-          const opened = result.verdict === 'fix' || result.verdict === 'remove' ? openInspectionInvestigation(registry, projectId, METRIC_LABELS[trigger.metric], trigger, scenes, journeys) : {};
+          const opened = result.verdict === 'fix' || result.verdict === 'remove' ? openInspectionInvestigation(registry, projectId, trigger.metric, trigger, scenes, journeys, { locale: language(), name: declaration?.subject.split('\n')[0] }) : {};
           store.append({ ...line, verdict: result.verdict, reason: result.reason, scenes: result.scenes, ...opened, ...(journeys.length > 0 ? { journeys: journeys.length } : {}) });
         } catch (error) {
           const message = errorMessage(error);
