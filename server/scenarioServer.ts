@@ -723,6 +723,8 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
       case 'graph': {
         scopedTargets.set(req, registry.requireInvestigation(projectId, investigationId));
         await scopedGraphApi(req, res, pathname, rawRest ?? '');
+        // An answer the user just sent may be to the loop inspector, which then shows its verdict.
+        if (method === 'POST' && res.statusCode < 300 && /\/respond-human$|\/drafts\/send$/.test(rawRest ?? '')) extractor?.answered(projectId);
         return;
       }
       case 'scenario': {

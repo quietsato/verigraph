@@ -58,6 +58,7 @@ export interface Messages {
     inspections: string;
     inspectionsNote: (runs: number) => string;
     noInspections: string;
+    inspectionsSummary: (inspected: number, opened: number, acted: number, tokens: string) => string;
     inspectionMetric: string;
     inspectionReason: string;
     inspectionCounts: string;
@@ -1184,8 +1185,9 @@ const en: Messages = {
     uiNotShown: 'Not shown yet',
     newInvestigationNote: (opened) => `Created · form opened ${opened.toLocaleString()} ${opened === 1 ? 'time' : 'times'}`,
     inspections: 'Due for inspection',
-    inspectionsNote: (runs) => `Checked ${runs} ${runs === 1 ? 'time' : 'times'} in this period, only while you were active. Nothing is inspected automatically yet.`,
+    inspectionsNote: (runs) => `Checked ${runs} ${runs === 1 ? 'time' : 'times'} in this period (only while you were active). Items are inspected as they come due, and you're asked when one may need fixing or removing.`,
     noInspections: 'Nothing due for inspection in this period.',
+    inspectionsSummary: (inspected, opened, acted, tokens) => `Inspected ${inspected} · asked you about ${opened} · ${acted} led to a fix or removal · ${tokens} tokens`,
     inspectionMetric: 'Metric',
     inspectionReason: 'Why',
     inspectionCounts: 'Used / chances',
@@ -2281,8 +2283,9 @@ const ja: Messages = {
     uiNotShown: 'まだ表示されていません',
     newInvestigationNote: (opened) => `作成 · フォーム表示 ${opened.toLocaleString()} 回`,
     inspections: '検査時期に達した項目',
-    inspectionsNote: (runs) => `この期間に ${runs} 回集計しました。集計するのは操作があった時間だけです。自動検査はまだ行いません。`,
+    inspectionsNote: (runs) => `この期間に ${runs} 回集計しました。集計するのは操作があった時間だけです。時期が来た項目を検査し、修正か削除が必要そうなときに判断を尋ねます。`,
     noInspections: 'この期間に検査時期に達した項目はありません。',
+    inspectionsSummary: (inspected, opened, acted, tokens) => `検査 ${inspected} 回・判断依頼 ${opened} 件・うち修正/削除へ ${acted} 件・${tokens} トークン`,
     inspectionMetric: '指標',
     inspectionReason: '理由',
     inspectionCounts: '使用 / 機会',
