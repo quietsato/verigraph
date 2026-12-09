@@ -1445,7 +1445,7 @@ export class WorkspaceRegistry {
         inconclusive: 0,
       };
       const nodes = Object.values(graph.nodes);
-      let awaitingHumanCount = 0;
+      const openAsks: { nodeId: string; requestedAt: Timestamp }[] = [];
       let openNextActions = 0;
       let conclusions = 0;
       const waitingOn = new Set<string>();
@@ -1456,7 +1456,7 @@ export class WorkspaceRegistry {
         if (node.kind === 'conclusion') conclusions++;
         if (node.kind === 'next_action' && node.status !== 'finished' && node.status !== 'obsolete') openNextActions++;
         const respondedAt = sentResponse(node)?.respondedAt;
-        if (node.awaitingHuman && !respondedAt) awaitingHumanCount++;
+        if (node.awaitingHuman && !respondedAt) openAsks.push({ nodeId: node.id, requestedAt: node.awaitingHuman.requestedAt });
         if (node.awaitingNode) waitingOn.add(`${node.awaitingNode.target.projectId}/${node.awaitingNode.target.investigationId}`);
         for (const at of [respondedAt, sentRequest(node)?.requestedAt]) {
           if (at && (!agentTurnSince || at > agentTurnSince)) agentTurnSince = at;
@@ -1467,6 +1467,7 @@ export class WorkspaceRegistry {
         if (!isSentMemo(memo)) continue;
         if (!agentTurnSince || memo.createdAt > agentTurnSince) agentTurnSince = memo.createdAt;
       }
+      const awaitingHumanCount = openAsks.length;
       const drafts = countDrafts(graph);
       const activeSessions = this.getActiveSessions(runtime);
       const assigned = runtime.meta.assignee && this.#herdrAgents.get(runtime.meta.assignee.conversationId);
@@ -1479,6 +1480,7 @@ export class WorkspaceRegistry {
         graphVersion: graph.version,
         hypothesisStatuses,
         awaitingHumanCount,
+        ...(openAsks.length > 0 ? { openAsks } : {}),
         ...(drafts > 0 ? { draftCount: drafts } : {}),
         ...(waitingOn.size > 0 ? { waitingOn: [...waitingOn].sort() } : {}),
         // Settled: concluded, nothing left to do, nobody's turn and the agent in charge not at work. Not saved, so new work turns it active again.
