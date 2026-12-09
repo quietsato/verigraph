@@ -63,9 +63,11 @@ export function InlineForm({
     const trimmed = type === 'password' ? value : value.trim();
     if (!trimmed || pending) return;
     setBusy(key);
-    const ok = await handler(trimmed);
-    setBusy(null);
-    if (ok) setValue('');
+    try {
+      if (await handler(trimmed)) setValue('');
+    } finally {
+      setBusy(null);
+    }
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
@@ -73,11 +75,11 @@ export function InlineForm({
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
-      if (!multiline || !value.trim()) onCancel();
+      if (!pending && (!multiline || !value.trim())) onCancel();
     } else if (multiline && isSubmitChord(e)) {
       // Through the form, so its required fields are checked as a click on the button would.
       e.preventDefault();
-      if (value.trim() && !submitDisabled) e.currentTarget.form?.requestSubmit();
+      if (!pending && value.trim() && !submitDisabled) e.currentTarget.form?.requestSubmit();
     }
   };
   const fieldProps = {
@@ -87,7 +89,8 @@ export function InlineForm({
     'aria-label': label,
     'aria-invalid': invalid || undefined,
     spellCheck: multiline,
-    disabled: pending,
+    // Read-only rather than disabled, so the field keeps focus and the user can retry after a failure.
+    readOnly: pending,
     onKeyDown,
   };
 
