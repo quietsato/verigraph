@@ -224,9 +224,9 @@ export type InvestigationSummary = InvestigationMeta & {
   awaitingHumanCount?: number;
   /**
    * The requests counted in `awaitingHumanCount`, each by its node and when it
-   * was made. A request that replaces an answered one on the same node leaves
-   * the count as it was, so only the time tells a reader the question changed.
-   * Absent when nothing waits on a human.
+   * was made. When a request replaces an answered one on the same node, a
+   * reader who looks before and after sees the same count, so only the time
+   * tells that the question changed. Absent when nothing waits on a human.
    */
   openAsks?: readonly { nodeId: string; requestedAt: Timestamp }[];
   /**

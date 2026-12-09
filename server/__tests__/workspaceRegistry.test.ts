@@ -169,6 +169,12 @@ describe('WorkspaceRegistry', () => {
     inv.agent.requestHuman('S1', 'May I open the pull request?');
     expect(summary().awaitingHumanCount).toBe(1);
     expect(summary().openAsks).toEqual([{ nodeId: 'S1', requestedAt: '2026-11-30T10:37:00.000Z' }]);
+
+    inv.agent.addSymptom({ title: 'b' });
+    inv.agent.requestHuman('S2', 'And this one?');
+    expect(summary().openAsks?.map((a) => a.nodeId)).toEqual(['S1', 'S2']);
+    inv.agent.respondHuman('S1', { outcome: 'respond' });
+    expect(summary().openAsks).toEqual([{ nodeId: 'S2', requestedAt: '2026-11-30T10:37:00.000Z' }]);
   });
 
   it('collects mentions between investigations both ways, leaving out ones that name no investigation', () => {
