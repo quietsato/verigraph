@@ -2,11 +2,13 @@ import { z } from 'zod';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { existsSync } from 'node:fs';
 import type { ScenarioController } from '../src/agent/scenarioRunner.ts';
-import { INVESTIGATION_STATUSES, isHumanActor, RESUME_SESSION_ID_PATTERN, type ActorMeta, type HerdrAgent, type HerdrSettings, type HerdrTarget, type WorkspaceSnapshot } from '../src/domain/workspace.ts';
+import { INVESTIGATION_STATUSES, RESUME_SESSION_ID_PATTERN, type ActorMeta, type HerdrAgent, type HerdrSettings, type HerdrTarget, type WorkspaceSnapshot } from '../src/domain/workspace.ts';
 import { PRESETS_GUIDANCE } from '../src/domain/presets.ts';
 import {
   AGENT_LOGIN_API_PATH,
   AGENT_LOGIN_COOKIE,
+  HUMAN_CONFIRM_API_PATH,
+  HUMAN_CONFIRM_COOKIE,
   API_PATHS,
   DEFAULT_PLAYBACK_INTERVAL_MS,
   GITHUB_LINK_STATUS_PATH,
@@ -85,6 +87,7 @@ import { createHerdrStopper, type HerdrStopperOptions } from './herdrStop.ts';
 import { repositoryOf, type LaunchAgent } from './herdrLaunch.ts';
 import { LAUNCH_MODELS, type SuggestModel } from './modelRouter.ts';
 import { createAgentScreen, LOGIN_TTL_MS, type AgentScreenOptions, type ScreenRead } from './herdrScreen.ts';
+import { CONFIRM_TTL_MS, createHumanConfirm, type HumanConfirmOptions } from './humanConfirm.ts';
 import { createGithubLinkStatus, type GithubLinkStatusOptions } from './githubLinks.ts';
 import type { ClaudeUsage, PresetExtractor } from './presetExtractor.ts';
 import { JourneyInputSchema, QuickTaskSchema, type WorkspacePersistence } from './persistence.ts';
@@ -178,6 +181,8 @@ export interface ScenarioServerOptions {
    * Absent: the route answers 404 AGENT_SCREEN_DISABLED.
    */
   agentScreen?: AgentScreenOptions;
+  /** Where the user's confirmation password is kept; absent keeps it in memory. */
+  humanConfirm?: HumanConfirmOptions;
   /** Checks for a newer commit and applies it; present only under the `npm start` supervisor. */
   update?: () => Promise<ServerUpdateResult>;
   /**
@@ -524,6 +529,39 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   /** Settings may be changed on this machine, or from another one that logged in with the agent view password. Trusted networks stay on this machine. */
   const canEditSettings = (req: IncomingMessage): boolean => isLoopbackRequest(req) || (agentScreen !== undefined && loggedIn(req));
 
+  const humanConfirm = createHumanConfirm(options.humanConfirm);
+  /** Whether this browser confirmed with the user's password a short while ago. */
+  const humanConfirmed = (req: IncomingMessage): boolean => humanConfirm.verify(readCookie(req, HUMAN_CONFIRM_COOKIE));
+
+  /** Chooses the confirmation password, trades it for a short-lived cookie, or reports where this browser stands. */
+  const handleHumanConfirm = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const method = req.method ?? 'GET';
+    const cookie = (value: string, maxAgeSec: number) => `${HUMAN_CONFIRM_COOKIE}=${value}; Path=/api; Max-Age=${maxAgeSec}; HttpOnly; SameSite=Strict`;
+    const tooMany = (retryAfterSec: number) =>
+      sendApiError(res, 429, 'TOO_MANY_ATTEMPTS', 'Too many failed attempts; try again later', { 'Retry-After': String(retryAfterSec) });
+    if (method === 'GET') return sendJson(res, 200, { set: humanConfirm.isSet(), confirmed: humanConfirmed(req) });
+    if (method === 'DELETE') {
+      res.setHeader('Set-Cookie', cookie('', 0));
+      return sendJson(res, 200, {});
+    }
+    if (method !== 'POST' && method !== 'PUT') return methodNotAllowed(res, req, ['GET', 'POST', 'PUT', 'DELETE']);
+    const body = await readJsonBody(req);
+    const password = typeof body.password === 'string' ? body.password : undefined;
+    if (method === 'PUT') {
+      const result = humanConfirm.setPassword(password ?? '', typeof body.current === 'string' ? body.current : undefined);
+      if (result.ok) return sendJson(res, 200, { set: true, confirmed: humanConfirmed(req) });
+      if (result.retryAfterSec !== undefined) return tooMany(result.retryAfterSec);
+      return result.reason === 'weak'
+        ? sendApiError(res, 400, 'INVALID_BODY', 'Password must be at least 8 characters')
+        : sendApiError(res, 401, 'PASSWORD_REQUIRED', 'Incorrect current password');
+    }
+    if (!humanConfirm.isSet()) return sendApiError(res, 409, 'PASSWORD_NOT_SET', 'Set a confirmation password first');
+    const checked = humanConfirm.check(password);
+    if (!checked.ok) return checked.retryAfterSec !== undefined ? tooMany(checked.retryAfterSec) : sendApiError(res, 401, 'PASSWORD_REQUIRED', 'Incorrect password');
+    res.setHeader('Set-Cookie', cookie(humanConfirm.issue(), CONFIRM_TTL_MS / 1000));
+    sendJson(res, 200, { set: true, confirmed: true });
+  };
+
   /** Answers 401 and returns false unless this browser logged in with the agent view password. */
   const checkAgentViewPassword = (req: IncomingMessage, res: ServerResponse): boolean => {
     if (loggedIn(req)) return true;
@@ -689,12 +727,10 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
         if (method === 'PATCH') {
           const body = await readJsonBody(req);
           validateInput(UPDATE_PROJECT_SCHEMA, body, 'body');
-          // The gate decides when agents may skip asking, so only the user's own UI may change it.
-          // ponytail: the UI's mark is a header an agent could forge, as for every user-only write here;
-          // a write that also names a session is refused, and a secret only the UI holds is the upgrade.
-          const namesSession = req.headers['x-verigraph-session'] !== undefined || readQuery(req, 'session') !== undefined;
-          if ((body as UpdateProjectRequest).prGate !== undefined && (!isHumanActor(readActor(req)) || namesSession)) {
-            return sendApiError(res, 403, 'HUMAN_ONLY', 'Only the user can change the PR gate');
+          // The gate decides when agents may skip asking. A mark on the request proves nothing, since
+          // agents can send any header, so changing it takes the user's password, confirmed a short while ago.
+          if ((body as UpdateProjectRequest).prGate !== undefined && !humanConfirmed(req)) {
+            return sendApiError(res, 403, 'CONFIRMATION_REQUIRED', 'Changing the PR gate requires the confirmation password');
           }
           const project = registry.updateProject(projectId, body as UpdateProjectRequest);
           return sendJson(res, 200, { project });
@@ -1394,6 +1430,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     if (pathname === SERVER_INFO_PATH) return handleServerInfo;
     if (pathname === SERVER_UPDATE_PATH) return handleServerUpdate;
     if (pathname === AGENT_LOGIN_API_PATH) return handleAgentLogin;
+    if (pathname === HUMAN_CONFIRM_API_PATH) return handleHumanConfirm;
     if (pathname === SEARCH_API_PATH) return handleSearch;
     if (pathname === CLAUDE_TOOL_USE_PATH) return handleClaudeToolUse;
     if (pathname === HERDR_API_PATH) return handleHerdr;
