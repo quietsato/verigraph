@@ -7,7 +7,7 @@ import { postJson, requestJson } from '../sse/http.ts';
 import { workspacePaths } from '../sse/protocol.ts';
 import { agentAuthRefusal } from '../sse/agentAuth.ts';
 import { AgentLoginForm } from './AgentLoginForm.tsx';
-import { AgentPicker } from './AgentPicker.tsx';
+import { AgentPicker, recordLaunch } from './AgentPicker.tsx';
 import { CopyIdsMenuItems, openMenuAt, showToast } from './CopyIdsMenu.tsx';
 import { primaryAgent } from './HerdrAgentBadge.tsx';
 import { InlineForm } from './InlineForm.tsx';
@@ -496,6 +496,7 @@ function InvestigationMenu({
           onAssign={onAssign}
           launchPath={archived ? undefined : workspacePaths.launchAgent(investigation.projectId, investigation.id)}
           onLaunched={(r) => showToast(t.herdr.launched(r.name, r.blocked))}
+          onLaunchOutcome={(outcome) => recordLaunch({ projectId: investigation.projectId, investigationId: investigation.id, via: 'menu', outcome })}
           startLaunching={pickerAt.launch}
           onClose={() => setPickerAt(null)}
         />

@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { ChartLine, CircleCheck, CircleMinus, X } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext.tsx';
-import { KPI_API_PATH, type KpiDay, type KpiReport, type UiVariant } from '../sse/protocol.ts';
+import { KPI_API_PATH, type KpiDay, type KpiReport, type LaunchFailureReason, type UiVariant } from '../sse/protocol.ts';
 import { requestJson } from '../sse/http.ts';
 import { IconButton } from './IconButton.tsx';
 
@@ -37,6 +37,43 @@ function Tile({ title, value, note, series, top, days }: { title: string; value:
       <p className="kpi-note">{note}</p>
       {series && days.length > 1 && <Sparkline values={series} top={top} />}
     </section>
+  );
+}
+
+const percent = (part: number, whole: number) => (whole ? Math.round((part / whole) * 100) : 0);
+
+/** How often the new investigation form started an agent in the same click, and what got in the way. */
+function LaunchTiles({ report: r }: { report: KpiReport }) {
+  const k = useI18n().t.kpis;
+  const l = r.launches;
+  const tried = l.started + l.failed;
+  const reasons = (Object.entries(l.reasons) as [LaunchFailureReason, number][]).map(([reason, n]) => `${k.launchReasons[reason]} ${n}`).join(', ');
+  return (
+    <>
+      <h3 className="kpi-sub">{k.launches}</h3>
+      <div className="kpi-tiles">
+        <Tile
+          title={k.oneClick}
+          value={l.created ? `${percent(l.started, l.created)}%` : '—'}
+          note={l.created ? k.oneClickNote(l.started, l.created, l.quickTasks) : k.noCreates}
+          series={r.daily.map((d) => d.oneClickRate)}
+          top={1}
+          days={r.daily}
+        />
+        <Tile
+          title={k.launchFailed}
+          value={tried ? `${percent(l.failed, tried)}%` : '—'}
+          note={!tried ? k.noLaunches : l.failed ? k.launchFailedNote(reasons, l.recovered) : k.noFailures}
+          days={r.daily}
+        />
+        <Tile
+          title={k.customOptions}
+          value={l.started ? `${percent(l.custom, l.started)}%` : '—'}
+          note={l.started ? k.customOptionsNote(l.custom, l.started) : k.noStarts}
+          days={r.daily}
+        />
+      </div>
+    </>
   );
 }
 
@@ -135,7 +172,7 @@ export function HeaderKpis({ projectId }: { projectId: string }) {
                 <Tile
                   title={k.tokens}
                   value={r.tokens.toLocaleString()}
-                  note={k.tokensNote(r.costUsd.toFixed(2), r.tokens ? Math.round((r.draftTokens / r.tokens) * 100) : 0)}
+                  note={k.tokensNote(r.costUsd.toFixed(2), percent(r.draftTokens, r.tokens), percent(r.modelTokens, r.tokens))}
                   series={r.daily.map((d) => d.tokens)}
                   days={r.daily}
                 />
@@ -157,6 +194,7 @@ export function HeaderKpis({ projectId }: { projectId: string }) {
                   );
                 })}
               </div>
+              <LaunchTiles report={r} />
               <h3 className="kpi-sub" id={kindsId}>
                 {k.byKind}
               </h3>

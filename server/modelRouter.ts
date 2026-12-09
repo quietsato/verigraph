@@ -1,5 +1,5 @@
 import type { LaunchModel, LaunchModelSuggestion } from '../src/sse/protocol.ts';
-import { createRunClaude, type RunClaude } from './presetExtractor.ts';
+import { createRunClaude, type ClaudeUsage, type RunClaude } from './presetExtractor.ts';
 
 /**
  * Picks the model a launched agent runs on from what the investigation asks
@@ -11,8 +11,8 @@ import { createRunClaude, type RunClaude } from './presetExtractor.ts';
 
 export const LAUNCH_MODELS = ['sonnet', 'opus'] as const satisfies readonly LaunchModel[];
 
-/** Suggests a model for the request text, with the reason in `locale`; throws when the judge fails. */
-export type SuggestModel = (request: string, locale: Locale) => Promise<LaunchModelSuggestion>;
+/** Suggests a model for the request text, with the reason in `locale`; throws when the judge fails. `onUsage` hears what a claude run used. */
+export type SuggestModel = (request: string, locale: Locale, onUsage?: (usage: ClaudeUsage) => void) => Promise<LaunchModelSuggestion>;
 
 const LANGUAGES = { ja: 'Japanese', en: 'English' } as const;
 export type Locale = keyof typeof LANGUAGES;
@@ -36,9 +36,9 @@ const SCHEMA = {
 const MAX_REQUEST_CHARS = 4000;
 
 export function createSuggestModel(run: RunClaude = createRunClaude(SYSTEM_PROMPT)): SuggestModel {
-  return async (request, locale) => {
+  return async (request, locale, onUsage) => {
     const prompt = `Write reason in ${LANGUAGES[locale]}.\n\nTask:\n${request.slice(0, MAX_REQUEST_CHARS)}`;
-    const out = (await run(prompt, SCHEMA)) as { model?: unknown; reason?: unknown };
+    const out = (await run(prompt, SCHEMA, onUsage)) as { model?: unknown; reason?: unknown };
     const model = LAUNCH_MODELS.find((m) => m === out.model);
     if (!model) throw new Error('The judge returned no model');
     return { model, ...(typeof out.reason === 'string' && out.reason ? { reason: out.reason } : {}) };

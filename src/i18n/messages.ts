@@ -7,7 +7,7 @@ import type { PresetReviewKind } from '../domain/presets.ts';
 import type { AgentDecisionKind, AuditFindingKind } from '../domain/audit.ts';
 import type { CleanUpOutcome, HerdrAgentStatus, InvestigationDisplayStatus } from '../domain/workspace.ts';
 import type { StreamConnection } from '../sse/useGraphStream.ts';
-import type { InspectMetric, InspectTrigger, ServerUpdateResult, UiVariant } from '../sse/protocol.ts';
+import type { InspectMetric, InspectTrigger, LaunchFailureReason, ServerUpdateResult, UiVariant } from '../sse/protocol.ts';
 import type { LayoutDirection } from '../graph/direction.ts';
 import type { FontScalePresetId, InputModePref, SlowModeStepMs } from '../layout/panelPrefs.ts';
 import type { Theme } from '../theme/theme.ts';
@@ -55,6 +55,18 @@ export interface Messages {
     uiUseNote: (uses: number, opens: number) => string;
     uiNotShown: string;
     newInvestigationNote: (opened: number) => string;
+    launches: string;
+    oneClick: string;
+    oneClickNote: (started: number, created: number, quickTasks: number) => string;
+    noCreates: string;
+    launchFailed: string;
+    launchFailedNote: (reasons: string, recovered: number) => string;
+    noLaunches: string;
+    noFailures: string;
+    launchReasons: Record<LaunchFailureReason, string>;
+    customOptions: string;
+    customOptionsNote: (custom: number, started: number) => string;
+    noStarts: string;
     inspections: string;
     inspectionsNote: (runs: number) => string;
     noInspections: string;
@@ -64,7 +76,7 @@ export interface Messages {
     inspectMetrics: Record<InspectMetric, string>;
     inspectReasons: Record<InspectTrigger['reason'], string>;
     tokens: string;
-    tokensNote: (usd: string, draftPercent: number) => string;
+    tokensNote: (usd: string, draftPercent: number, modelPercent: number) => string;
     byKind: string;
     byKindLegend: string;
     noKinds: string;
@@ -1183,6 +1195,18 @@ const en: Messages = {
     uiUseNote: (uses, opens) => `${uses === 1 ? 'Row click' : 'Row clicks'} · shown ${opens.toLocaleString()} ${opens === 1 ? 'time' : 'times'}`,
     uiNotShown: 'Not shown yet',
     newInvestigationNote: (opened) => `Created · form opened ${opened.toLocaleString()} ${opened === 1 ? 'time' : 'times'}`,
+    launches: 'Start with agent',
+    oneClick: 'Started in one click',
+    oneClickNote: (started, created, quickTasks) => `${started} of ${created} created from the form · ${quickTasks} started via Quick tasks`,
+    noCreates: 'No investigations created from the form yet',
+    launchFailed: 'Failed to start',
+    launchFailedNote: (reasons, recovered) => `${reasons} · ${recovered} started later from the menu`,
+    noLaunches: '"Start with agent" not used yet',
+    noFailures: 'No failures',
+    launchReasons: { 'no-dir': 'no repository path', 'no-target': 'no server', 'local-only': 'local only', login: 'login needed', failed: 'error' },
+    customOptions: 'Launch options changed',
+    customOptionsNote: (custom, started) => `${custom} of ${started} starts changed from defaults`,
+    noStarts: 'No agents started from the form yet',
     inspections: 'Due for inspection',
     inspectionsNote: (runs) => `Checked ${runs} ${runs === 1 ? 'time' : 'times'} in this period, only while you were active. Nothing is inspected automatically yet.`,
     noInspections: 'Nothing due for inspection in this period.',
@@ -1197,7 +1221,7 @@ const en: Messages = {
       declined: 'Used less often than in the previous period',
     },
     tokens: 'Tokens used',
-    tokensNote: (usd, draftPercent) => `$${usd} · ${draftPercent}% for drafting`,
+    tokensNote: (usd, draftPercent, modelPercent) => `$${usd} · ${draftPercent}% for drafting · ${modelPercent}% for model selection`,
     byKind: 'Matches by question type',
     byKindLegend: 'Counts matching human answers. A green check marks types where the draft beat always picking the first option.',
     noKinds: 'No drafts have been compared with the first option yet.',
@@ -2280,6 +2304,18 @@ const ja: Messages = {
     uiUseNote: (_uses, opens) => `行クリック · 表示 ${opens.toLocaleString()} 回`,
     uiNotShown: 'まだ表示されていません',
     newInvestigationNote: (opened) => `作成 · フォーム表示 ${opened.toLocaleString()} 回`,
+    launches: 'Start with agent',
+    oneClick: '1 クリックで起動',
+    oneClickNote: (started, created, quickTasks) => `フォームで作成した ${created} 件のうち ${started} 件・Quick tasks から起動 ${quickTasks} 件`,
+    noCreates: 'フォームで作成した調査はまだありません',
+    launchFailed: '起動に失敗',
+    launchFailedNote: (reasons, recovered) => `${reasons}・後でメニューから起動 ${recovered} 件`,
+    noLaunches: 'Start with agent はまだ使われていません',
+    noFailures: '失敗なし',
+    launchReasons: { 'no-dir': 'リポジトリパス未設定', 'no-target': 'サーバーなし', 'local-only': 'ローカルのみ', login: '要ログイン', failed: 'エラー' },
+    customOptions: '起動オプションを変更',
+    customOptionsNote: (custom, started) => `起動した ${started} 件のうち ${custom} 件`,
+    noStarts: 'フォームから起動したエージェントはまだありません',
     inspections: '検査時期に達した項目',
     inspectionsNote: (runs) => `この期間に ${runs} 回集計しました。集計するのは操作があった時間だけです。自動検査はまだ行いません。`,
     noInspections: 'この期間に検査時期に達した項目はありません。',
@@ -2294,7 +2330,7 @@ const ja: Messages = {
       declined: '前の期間より使用頻度が下がっています',
     },
     tokens: 'トークン消費量',
-    tokensNote: (usd, draftPercent) => `$${usd}・うち案の作成 ${draftPercent}%`,
+    tokensNote: (usd, draftPercent, modelPercent) => `$${usd}・うち案の作成 ${draftPercent}%、モデル選択 ${modelPercent}%`,
     byKind: '質問の種類別の一致数',
     byKindLegend: '人の回答と一致した件数です。緑のチェックは、常に先頭の選択肢を選んだ場合を上回った種類です。',
     noKinds: '先頭の選択肢と比較できる案はまだありません。',

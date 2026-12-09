@@ -51,7 +51,7 @@ import { InvestigationStatusIcon } from './InvestigationStatusIcon.tsx';
 import { Inbox, useInvestigationHandlers } from './Inbox.tsx';
 import { QuickTaskInput } from './QuickTaskInput.tsx';
 import { InlineForm } from './InlineForm.tsx';
-import { LaunchSettings, launchWithDefaults, type LaunchSettingsValue } from './AgentPicker.tsx';
+import { LaunchSettings, launchOutcome, launchWithDefaults, recordLaunch, startedOutcome, type LaunchSettingsValue } from './AgentPicker.tsx';
 import { showToast } from './CopyIdsMenu.tsx';
 import { workspacePaths } from '../sse/protocol.ts';
 import { closeMenuThen, isPokeable, useInvestigationRow, type InvestigationHandlers } from './InvestigationRow.tsx';
@@ -560,6 +560,12 @@ function ProjectNode({
   const [live, archived] = splitArchived(project.investigations, (inv) => inv.status === 'archived');
   // Lives with the form, so each opening starts from the project's defaults.
   const [settings, setSettings] = useState<LaunchSettingsValue | null>(null);
+  // What the launch options first showed, to tell a changed launch from one with the defaults.
+  const defaults = useRef<LaunchSettingsValue | null>(null);
+  const changeSettings = (next: LaunchSettingsValue) => {
+    if (!settings) defaults.current = next;
+    setSettings(next);
+  };
   const create = async (text: string, launch: boolean) => {
     const created = await actions.createInvestigation(project.id, text, t.agentRequest.objectiveFromTextAsk);
     if (!created) return false;
@@ -567,12 +573,23 @@ function ProjectNode({
     onStopAdding();
     onNavigate();
     setSettings(null);
-    if (launch) {
-      // The investigation stays when this fails, so its menu can start the agent with the full form.
-      launchWithDefaults(workspacePaths.launchAgent(project.id, created.id), locale, t, settings)
-        .then((r) => showToast(t.herdr.launched(r.name, r.blocked)))
-        .catch((error: unknown) => showToast(`${t.workspace.quickTask.launchFailed}: ${error instanceof Error ? error.message : String(error)}`, 'error'));
+    const record = { projectId: project.id, investigationId: created.id, via: 'create' } as const;
+    if (!launch) {
+      // Only a choice of Create when Start was offered; a page that cannot start agents would only lower the rate.
+      if (canLaunch) recordLaunch({ ...record, outcome: 'skipped' });
+      return true;
     }
+    const custom = !!settings && JSON.stringify(settings) !== JSON.stringify(defaults.current);
+    // The investigation stays when this fails, so its menu can start the agent with the full form.
+    launchWithDefaults(workspacePaths.launchAgent(project.id, created.id), locale, t, settings)
+      .then((r) => {
+        recordLaunch({ ...record, outcome: startedOutcome(r), custom });
+        showToast(t.herdr.launched(r.name, r.blocked));
+      })
+      .catch((error: unknown) => {
+        recordLaunch({ ...record, outcome: launchOutcome(error) });
+        showToast(`${t.workspace.quickTask.launchFailed}: ${error instanceof Error ? error.message : String(error)}`, 'error');
+      });
     return true;
   };
   const renderInvestigation = (inv: InvestigationSummary) => (
@@ -702,7 +719,7 @@ function ProjectNode({
                       secondary: { label: t.workspace.createOnly, onSubmit: (text: string) => create(text, false) },
                       details: {
                         label: t.workspace.agentSettings,
-                        content: <LaunchSettings path={workspacePaths.launchDefaults(project.id)} value={settings} onChange={setSettings} />,
+                        content: <LaunchSettings path={workspacePaths.launchDefaults(project.id)} value={settings} onChange={changeSettings} />,
                       },
                     }
                   : { submitLabel: t.workspace.startInvestigation, onSubmit: (text: string) => create(text, false) })}

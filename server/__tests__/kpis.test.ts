@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, it } from 'vitest';
-import { KPI_API_PATH, SINCE_REVIEW_API_PATH, UI_USE_API_PATH, type KpiReport } from '../../src/sse/protocol.ts';
+import { KPI_API_PATH, SINCE_REVIEW_API_PATH, UI_USE_API_PATH, type KpiReport, type LaunchOutcome } from '../../src/sse/protocol.ts';
 import { createScenarioServer } from '../scenarioServer.ts';
 import { listen } from './sseTestClient.ts';
 import type { GraphEvent } from '../../src/domain/events.ts';
@@ -68,10 +68,31 @@ it('counts the user\'s own answers, their wait and the drafts\' tokens within th
   expect(report).toMatchObject({ days: 2, answered: 2, answerMinutes: { median: 10, p90: 10 }, tokens: 400, draftTokens: 300, sinceReview: { updated: 4, viewed: 3 }, uiUse: { 'node-history': { open: 1, use: 1 }, 'events-split': { open: 1, use: 0 }, 'new-investigation': { open: 0, use: 0 } }, inspections: { runs: 2, triggers: [{ key: 'since-review:unused', at: '2026-12-07T12:00:00Z' }] }, byKind: { merge: { draft: 1, first: 0, compared: 1 } } });
   expect(report.costUsd).toBeCloseTo(0.03);
   expect(report.daily).toEqual([
-    { day: '2026-12-06', answered: 1, medianMinutes: 2, tokens: 0, sinceViewedRate: null, uiUse: { 'node-history': 0, 'events-split': 0, 'new-investigation': 0 } },
-    { day: '2026-12-07', answered: 1, medianMinutes: 10, tokens: 400, sinceViewedRate: 0.75, uiUse: { 'node-history': 1, 'events-split': 0, 'new-investigation': 0 } },
+    { day: '2026-12-06', answered: 1, medianMinutes: 2, tokens: 0, sinceViewedRate: null, uiUse: { 'node-history': 0, 'events-split': 0, 'new-investigation': 0 }, oneClickRate: null },
+    { day: '2026-12-07', answered: 1, medianMinutes: 10, tokens: 400, sinceViewedRate: 0.75, uiUse: { 'node-history': 1, 'events-split': 0, 'new-investigation': 0 }, oneClickRate: null },
   ]);
   expect(computeKpis(registry, lines, 'vg', new Date('2026-12-07T12:00:00Z')).days).toBe(7);
+});
+
+it('counts each created investigation once, with its last failure and a later start from its menu', () => {
+  const registry = new WorkspaceRegistry({ eventLog: new MemoryEventLog() });
+  registry.openInvestigation({ projectId: 'vg', investigationId: 'inv', title: 'UI' });
+  const at = '2026-12-07T10:00:00Z';
+  const launch = (investigationId: string, via: 'create' | 'menu' | 'quick-task', outcome: LaunchOutcome, custom?: boolean): Line => ({ type: 'launch', projectId: 'vg', investigationId, at, via, outcome, custom });
+  const lines = [
+    launch('i1', 'create', 'ok', true),
+    launch('i2', 'create', 'blocked'),
+    launch('i3', 'create', 'no-dir'),
+    launch('i3', 'create', 'login'),
+    launch('i3', 'menu', 'ok'),
+    launch('i4', 'create', 'skipped'),
+    launch('i5', 'menu', 'ok'),
+    launch('q1', 'quick-task', 'ok'),
+    launch('q2', 'quick-task', 'failed'),
+  ];
+  const report = computeKpis(registry, lines, 'vg', new Date('2026-12-07T12:00:00Z'), 1);
+  expect(report.launches).toEqual({ created: 4, started: 2, failed: 1, recovered: 1, custom: 1, reasons: { login: 1 }, quickTasks: 1 });
+  expect(report.daily[0]?.oneClickRate).toBe(0.5);
 });
 
 it('records a "mark as seen" for the KPIs and refuses one that claims more opened nodes than changed', async () => {

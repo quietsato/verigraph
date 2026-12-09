@@ -20,6 +20,8 @@ import {
   KPI_API_PATH,
   SINCE_REVIEW_API_PATH,
   UI_USE_API_PATH,
+  LAUNCH_KPI_API_PATH,
+  LAUNCH_OUTCOMES,
   type UsageInfo,
   MODEL_JUDGE_API_PATH,
   type ModelJudgeInfo,
@@ -81,7 +83,7 @@ import { repositoryOf, type LaunchAgent } from './herdrLaunch.ts';
 import { LAUNCH_MODELS, type SuggestModel } from './modelRouter.ts';
 import { createAgentScreen, LOGIN_TTL_MS, type AgentScreenOptions, type ScreenRead } from './herdrScreen.ts';
 import { createGithubLinkStatus, type GithubLinkStatusOptions } from './githubLinks.ts';
-import type { PresetExtractor } from './presetExtractor.ts';
+import type { ClaudeUsage, PresetExtractor } from './presetExtractor.ts';
 import { QuickTaskSchema, type WorkspacePersistence } from './persistence.ts';
 import { QUICK_TASK_LIMIT } from '../src/domain/quickTasks.ts';
 import { SSE_HEADERS, type SseBroker, type SseBrokerOptions } from './sseBroker.ts';
@@ -819,7 +821,11 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
           // Read on every judgment, so a change in the settings applies to the next one.
           const judge = registry.getModelJudge() === 'jev' && options.jevSuggestModel ? options.jevSuggestModel : options.suggestModel;
           if (!judge) throw new Error('No judge');
-          suggestion = await judge(request, new URL(req.url ?? '/', 'http://localhost').searchParams.get('locale') === 'en' ? 'en' : 'ja');
+          const draftsFile = options.draftsFile;
+          const onUsage = draftsFile
+            ? (usage: ClaudeUsage) => fileDraftStore(draftsFile).append({ type: 'usage', projectId, at: new Date().toISOString(), by: 'model', ...usage })
+            : undefined;
+          suggestion = await judge(request, new URL(req.url ?? '/', 'http://localhost').searchParams.get('locale') === 'en' ? 'en' : 'ja', onUsage);
         } catch (error) {
           log(`Model suggestion failed: ${errorMessage(error)}`);
           suggestion = { model: 'sonnet', fallback: true };
@@ -1041,6 +1047,14 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     action: z.enum(['open', 'use']),
   });
 
+  const LaunchKpiSchema = z.object({
+    projectId: z.string(),
+    investigationId: z.string(),
+    via: z.enum(['create', 'menu', 'quick-task']),
+    outcome: z.enum(LAUNCH_OUTCOMES),
+    custom: z.boolean().optional(),
+  });
+
   /** Appends a KPI record the page sends, after checking its body and investigation. */
   const kpiRecord =
     <T extends { projectId: string; investigationId: string }>(schema: z.ZodType<T>, line: (body: T, at: string) => Line) =>
@@ -1061,6 +1075,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     };
   const handleSinceReview = kpiRecord(SinceReviewSchema, (body, at) => ({ type: 'since', at, ...body }));
   const handleUiUse = kpiRecord(UiUseSchema, (body, at) => ({ type: 'ui', at, ...body }));
+  const handleLaunchKpi = kpiRecord(LaunchKpiSchema, (body, at) => ({ type: 'launch', at, ...body }));
 
   /** Jev sends the objectives to TypeSafe: turning it on needs this machine or a login. */
   const handleModelJudge = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
@@ -1346,6 +1361,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     if (pathname === KPI_API_PATH) return handleKpis;
     if (pathname === SINCE_REVIEW_API_PATH) return handleSinceReview;
     if (pathname === UI_USE_API_PATH) return handleUiUse;
+    if (pathname === LAUNCH_KPI_API_PATH) return handleLaunchKpi;
     if (pathname === MODEL_JUDGE_API_PATH && options.suggestModel) return handleModelJudge;
     if (pathname === ALERTS_API_PATH) return handleAlerts;
     if (pathname === QUICK_TASKS_API_PATH) return handleQuickTasks;

@@ -618,6 +618,29 @@ export interface UiUseRequest {
   action: 'open' | 'use';
 }
 
+/**
+ * `POST` after each try to start an agent from the page, and when the new
+ * investigation form creates one without starting it, for the KPIs of
+ * starting an agent in one click. A server that keeps no KPI records answers 404.
+ */
+export const LAUNCH_KPI_API_PATH = '/api/kpis/launch';
+
+/** `create`: the new investigation form. `menu`: an investigation's launch form. `quick-task`: a quick task. */
+export type LaunchVia = 'create' | 'menu' | 'quick-task';
+/** `blocked`: started but waiting for a permission. `skipped`: Create only. The rest say why it did not start. */
+export const LAUNCH_OUTCOMES = ['ok', 'blocked', 'skipped', 'no-dir', 'no-target', 'local-only', 'login', 'failed'] as const;
+export type LaunchOutcome = (typeof LAUNCH_OUTCOMES)[number];
+export type LaunchFailureReason = Exclude<LaunchOutcome, 'ok' | 'blocked' | 'skipped'>;
+
+export interface LaunchKpiRequest {
+  projectId: string;
+  investigationId: string;
+  via: LaunchVia;
+  outcome: LaunchOutcome;
+  /** On `create`: the launch options differed from the project's defaults. */
+  custom?: boolean;
+}
+
 /** The metrics the loop inspector counts: each has chances for a feature to be used and the times it was. */
 export const INSPECT_METRICS = ['since-review', 'draft-match', 'new-investigation'] as const;
 export type InspectMetric = (typeof INSPECT_METRICS)[number];
@@ -659,6 +682,8 @@ export interface KpiDay {
   sinceViewedRate: number | null;
   /** Clicks inside each way to read a node beside its history that day. */
   uiUse: Record<UiVariant, number>;
+  /** Share of the investigations the new investigation form created that day that it also started an agent for, or null on a day without any. */
+  oneClickRate: number | null;
 }
 
 export interface KpiReport {
@@ -670,11 +695,19 @@ export interface KpiReport {
   tokens: number;
   costUsd: number;
   draftTokens: number;
+  /** Tokens the judge that picks a launched agent's model used. */
+  modelTokens: number;
   /** Changed nodes the reader marked as seen, and how many of them they had opened first. */
   sinceReview: { updated: number; viewed: number };
   /** How often each way to read a node beside its history came into view and was clicked inside. */
   uiUse: Record<UiVariant, { open: number; use: number }>;
   /** The inspector's runs in the period, and what became due for an inspection, newest first. */
+  /**
+   * Investigations the new investigation form created, counted once each: `started` got an agent from it,
+   * `failed` tried and did not, `recovered` of those got one from their menu later, `custom` started with changed options.
+   * `reasons` counts each failed one by its last reason. `quickTasks`: agents quick tasks started.
+   */
+  launches: { created: number; started: number; failed: number; recovered: number; custom: number; reasons: Partial<Record<LaunchFailureReason, number>>; quickTasks: number };
   inspections: { runs: number; triggers: (InspectTrigger & { at: string })[] };
   daily: KpiDay[];
   /** Per kind of question, over option answers: how many the draft matched, how many the first option matched, how many were compared. */
