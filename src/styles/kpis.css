@@ -155,6 +155,12 @@
   border-collapse: collapse;
 }
 
+.kpi-kinds caption {
+  padding: 4px 0;
+  text-align: left;
+  font-weight: 600;
+}
+
 .kpi-kinds th,
 .kpi-kinds td {
   padding: 5px 6px;
