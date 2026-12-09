@@ -1476,7 +1476,7 @@ const en: Messages = {
     inspectionMetric: 'Metric',
     inspectionReason: 'Why',
     inspectionCounts: 'Used / chances',
-    inspectMetrics: { 'since-review': 'Changes reviewed', 'draft-match': 'Draft matches', 'new-investigation': 'New investigations from overview', 'markdown-export': 'Markdown exports' },
+    inspectMetrics: { 'since-review': 'Changes reviewed', 'draft-match': 'Draft matches', 'new-investigation': 'New investigations from overview', 'markdown-export': 'Markdown exports', 'answer-day': 'Questions answered within a day' },
     inspectReasons: {
       'due-count': 'Reached target number of chances',
       'due-date': 'Reached target date',
@@ -2749,7 +2749,7 @@ const ja: Messages = {
     inspectionMetric: '指標',
     inspectionReason: '理由',
     inspectionCounts: '使用 / 機会',
-    inspectMetrics: { 'since-review': '変更の確認', 'draft-match': '案の一致', 'new-investigation': '概要からの新規調査', 'markdown-export': 'Markdown 出力' },
+    inspectMetrics: { 'since-review': '変更の確認', 'draft-match': '案の一致', 'new-investigation': '概要からの新規調査', 'markdown-export': 'Markdown 出力', 'answer-day': '1 日以内に答えた質問' },
     inspectReasons: {
       'due-count': '設定した機会数に達しました',
       'due-date': '設定した期日に達しました',

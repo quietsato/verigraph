@@ -41,7 +41,11 @@ interface InspectionText {
   used: string;
   unused: string;
   judgeFrom: string;
-  ask: (name: string, why: string, uses: number, opportunities: number) => string;
+  /** How often it was used, as a sentence. */
+  tally: (uses: number, opportunities: number) => string;
+  ask: (name: string, why: string, tally: string) => string;
+  /** Wording for a metric that general sentences about chances and uses would not fit. */
+  special: Partial<Record<InspectMetric, { why?: Partial<Record<InspectTrigger['reason'], string>>; tally: (uses: number, opportunities: number) => string; evidenceTitle: (uses: number, opportunities: number) => string }>>;
   verdictTitle: (verdict: string) => string;
   verdictSource: string;
   verdictTable: [string, string];
@@ -54,11 +58,12 @@ interface InspectionText {
     draft: (ask: string, draft: string, answer: string | undefined) => string;
     form: (title: string, used: boolean) => string;
     exported: (title: string, used: boolean) => string;
+    asked: (title: string, ask: string, minutes: number | undefined) => string;
   };
 }
 
 const en: InspectionText = {
-  metric: { 'since-review': 'Changes reviewed', 'draft-match': 'Draft matches', 'new-investigation': 'New investigations from overview', 'markdown-export': 'Markdown exports' },
+  metric: { 'since-review': 'Changes reviewed', 'draft-match': 'Draft matches', 'new-investigation': 'New investigations from overview', 'markdown-export': 'Markdown exports', 'answer-day': 'Questions answered within a day' },
   why: {
     'due-count': 'It reached the number of chances set for inspection.',
     'due-date': 'It reached its scheduled inspection date.',
@@ -86,9 +91,20 @@ const en: InspectionText = {
   used: 'used',
   unused: 'unused',
   judgeFrom: 'what to judge from',
-  ask: (name, why, uses, opportunities) =>
+  tally: (uses, opportunities) => `It was used in ${uses} of ${opportunities} chances`,
+  special: {
+    'answer-day': {
+      why: {
+        unused: 'Questions were asked in the last week, but none were answered within a day.',
+        declined: 'A smaller share of questions was answered within a day in the last week than in the week before.',
+      },
+      tally: (uses, opportunities) => `${uses} of ${opportunities} questions were answered within a day`,
+      evidenceTitle: (uses, opportunities) => `${uses} of ${opportunities} questions answered within a day`,
+    },
+  },
+  ask: (name, why, tally) =>
     [
-      `What should happen to "${name}"? ${why} It was used in ${uses} of ${opportunities} chances; the counts and scenes are in the evidence.`,
+      `What should happen to "${name}"? ${why} ${tally}; the counts and scenes are in the evidence.`,
       '',
       '- Keep: nothing changes. It may be inspected again later.',
       '- Fix: an agent proposes how to fix it and asks for your approval before changing anything.',
@@ -114,13 +130,14 @@ const en: InspectionText = {
     after: (kind, text) =>
       `Within 30 minutes, they ${{ answer: 'answered a question', node: 'added a node', request: 'asked the agent', memo: 'wrote a memo' }[kind]}: ${text}`,
     draft: (ask, draft, answer) => [`Question: ${ask}`, `Draft: ${draft}`, `The user answered: ${answer ?? '(not recorded)'}`].join('\n'),
+    asked: (title, ask, minutes) => `In "${title}", an agent asked: ${ask}\n${minutes === undefined ? 'The user has not answered yet.' : `The user answered after ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`}`,
     exported: (title, used) => `In "${title}", the user opened the Markdown export menu and ${used ? 'copied or downloaded the Markdown' : 'closed it without exporting'}.`,
     form: (title, used) => `In the overview of "${title}", the user pressed the button to open the new-investigation form and ${used ? 'created an investigation' : 'did not create an investigation'}.`,
   },
 };
 
 const ja: InspectionText = {
-  metric: { 'since-review': '変更の確認', 'draft-match': '案の一致', 'new-investigation': '概要からの新規調査', 'markdown-export': 'Markdown 出力' },
+  metric: { 'since-review': '変更の確認', 'draft-match': '案の一致', 'new-investigation': '概要からの新規調査', 'markdown-export': 'Markdown 出力', 'answer-day': '1 日以内に答えた質問' },
   why: {
     'due-count': 'あらかじめ決めた検査の回数に達しました。',
     'due-date': '予定していた検査日になりました。',
@@ -148,9 +165,20 @@ const ja: InspectionText = {
   used: '使われた',
   unused: '使われなかった',
   judgeFrom: '判断の材料',
-  ask: (name, why, uses, opportunities) =>
+  tally: (uses, opportunities) => `使える場面 ${opportunities} 回のうち、使われたのは ${uses} 回です。`,
+  special: {
+    'answer-day': {
+      why: {
+        unused: 'この 1 週間に質問がありましたが、1 日以内に答えたものはありませんでした。',
+        declined: 'この 1 週間は、その前の週より、1 日以内に答えた質問の割合が下がりました。',
+      },
+      tally: (uses, opportunities) => `質問 ${opportunities} 件のうち、1 日以内に答えたのは ${uses} 件です。`,
+      evidenceTitle: (uses, opportunities) => `質問 ${opportunities} 件のうち、1 日以内に答えたのは ${uses} 件`,
+    },
+  },
+  ask: (name, why, tally) =>
     [
-      `「${name}」をどうするか選んでください。${why}使える場面 ${opportunities} 回のうち、使われたのは ${uses} 回です。詳しい回数と場面は証拠で確認できます。`,
+      `「${name}」をどうするか選んでください。${why}${tally}詳しい回数と場面は証拠で確認できます。`,
       '',
       '- 残す: 何も変えません。後日また検査することがあります。',
       '- 直す: エージェントが直し方の案を出し、承認を得てから変更します。',
@@ -175,6 +203,7 @@ const ja: InspectionText = {
     since: (title, updated, viewed, list) => `「${title}」で、変更されたノード ${updated} 件のうち ${viewed} 件を開いてから、確認済みにしました。${list ? '変更の一覧も開いていました。' : ''}`,
     after: (kind, text) => `そのあと 30 分以内に${{ answer: '質問に答えました', node: 'ノードを追加しました', request: 'エージェントに依頼しました', memo: 'メモを書きました' }[kind]}: ${text}`,
     draft: (ask, draft, answer) => [`質問: ${ask}`, `下書き: ${draft}`, `ユーザーの回答: ${answer ?? '記録されていません'}`].join('\n'),
+    asked: (title, ask, minutes) => `「${title}」で、エージェントが質問しました: ${ask}\n${minutes === undefined ? 'ユーザーはまだ答えていません。' : `ユーザーは ${minutes} 分後に答えました。`}`,
     exported: (title, used) => `「${title}」で Markdown 出力のメニューを開き、${used ? 'Markdown をコピーまたはダウンロードしました' : '出力せずに閉じました'}。`,
     form: (title, used) => `「${title}」の概要で、新しい調査の入力欄を開くボタンを押し、${used ? '調査を作成しました' : '調査は作成しませんでした'}。`,
   },
