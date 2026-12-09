@@ -650,6 +650,19 @@ export interface LaunchKpiRequest {
   custom?: boolean;
 }
 
+/**
+ * `POST` when the reader marks the questions waiting on them as seen, once
+ * per project: how many of the project's questions were new and how many had
+ * taken the place of one they saw. A server that keeps no KPI records answers 404.
+ */
+export const ASKS_SEEN_API_PATH = '/api/kpis/asks-seen';
+
+export interface AsksSeenRequest {
+  projectId: string;
+  added: number;
+  replaced: number;
+}
+
 /** The metrics the loop inspector counts: each has chances for a feature to be used and the times it was. */
 export const INSPECT_METRICS = ['since-review', 'draft-match', 'new-investigation'] as const;
 export type InspectMetric = (typeof INSPECT_METRICS)[number];
@@ -710,6 +723,12 @@ export interface KpiReport {
   sinceReview: { updated: number; viewed: number };
   /** How often each way to read a node beside its history came into view and was clicked inside. */
   uiUse: Record<UiVariant, { open: number; use: number }>;
+  /**
+   * Times the reader marked the waiting questions as seen, the questions asked after a mark that have ended, and
+   * those of them that ended before the next mark without the reader answering or closing them. A mark is a
+   * press of the button in any browser: reading the questions without pressing it does not count as seeing them.
+   */
+  askMarks: { marks: number; ended: number; endedUnseen: number };
   /** The inspector's runs in the period, and what became due for an inspection, newest first. */
   inspections: {
     runs: number;

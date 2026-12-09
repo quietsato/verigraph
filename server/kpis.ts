@@ -2,6 +2,8 @@ import { INSPECT_METRICS, type KpiDay, type KpiReport, type LaunchFailureReason,
 import { askKind } from '../src/domain/askKind.ts';
 import { collectAsks, type Line } from './answerDrafter.ts';
 import { countMetric } from './loopInspector.ts';
+import { listRequestHistory } from '../src/domain/requestHistory.ts';
+import { isHumanActor } from '../src/domain/workspace.ts';
 import type { WorkspaceRegistry } from './workspaceRegistry.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -33,7 +35,7 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
     d.minutes.push(a.minutes);
     minutes.push(a.minutes);
   }
-  const report: KpiReport = { days: span, answered: minutes.length, answerMinutes: null, tokens: 0, costUsd: 0, draftTokens: 0, modelTokens: 0, sinceReview: { updated: 0, viewed: 0 }, uiUse: { 'node-history': { open: 0, use: 0 }, 'events-split': { open: 0, use: 0 }, 'new-investigation': { open: 0, use: 0 }, 'event-cause': { open: 0, use: 0 }, 'event-diff': { open: 0, use: 0 } }, inspections: { runs: 0, triggers: [], inspected: 0, opened: 0, acted: 0, tokens: 0 }, launches: { created: 0, started: 0, failed: 0, recovered: 0, custom: 0, reasons: {}, quickTasks: 0 }, journeys: { reads: 0, agentWrites: 0, humanWrites: 0, inspections: 0, investigations: 0 }, metrics: Object.fromEntries(INSPECT_METRICS.map((m) => [m, countMetric(m, own, projectId, from, new Date(now.getTime() + 1).toISOString())])) as KpiReport['metrics'], daily: [], byKind: {} };
+  const report: KpiReport = { days: span, answered: minutes.length, answerMinutes: null, tokens: 0, costUsd: 0, draftTokens: 0, modelTokens: 0, sinceReview: { updated: 0, viewed: 0 }, uiUse: { 'node-history': { open: 0, use: 0 }, 'events-split': { open: 0, use: 0 }, 'new-investigation': { open: 0, use: 0 }, 'event-cause': { open: 0, use: 0 }, 'event-diff': { open: 0, use: 0 } }, askMarks: { marks: 0, ended: 0, endedUnseen: 0 }, inspections: { runs: 0, triggers: [], inspected: 0, opened: 0, acted: 0, tokens: 0 }, launches: { created: 0, started: 0, failed: 0, recovered: 0, custom: 0, reasons: {}, quickTasks: 0 }, journeys: { reads: 0, agentWrites: 0, humanWrites: 0, inspections: 0, investigations: 0 }, metrics: Object.fromEntries(INSPECT_METRICS.map((m) => [m, countMetric(m, own, projectId, from, new Date(now.getTime() + 1).toISOString())])) as KpiReport['metrics'], daily: [], byKind: {} };
   // Each investigation the new investigation form created, once however often its agent was retried.
   const created = new Map<string, { day: string; started: boolean; custom: boolean; reason?: LaunchFailureReason; recovered: boolean }>();
   const isStart = (outcome: LaunchOutcome) => outcome === 'ok' || outcome === 'blocked';
@@ -61,6 +63,8 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
       report.uiUse[line.variant][line.action] += 1;
       const d = daily.get(line.at.slice(0, 10));
       if (d && line.action === 'use') d.uiUse[line.variant] += 1;
+    } else if (line.type === 'asks-seen') {
+      report.askMarks.marks += 1;
     } else if (line.type === 'inspection') {
       if (!line.error) report.inspections.inspected += 1;
       if (line.investigationId) report.inspections.opened += 1;
@@ -92,6 +96,19 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
       if (line.match) k.draft += 1;
       if (line.first) k.first += 1;
       k.compared += 1;
+    }
+  }
+  // A question ended unseen when the reader had marked before it was asked, did not mark while it was open,
+  // and neither answered nor closed it: an agent answered in their place, withdrew it or asked another.
+  const marks = own.flatMap((l) => (l.type === 'asks-seen' ? [l.at] : []));
+  if (marks.length > 0) {
+    for (const inv of registry.listInvestigations(projectId)) {
+      for (const r of listRequestHistory(registry.readHistory(projectId, inv.id))) {
+        if (r.turn !== 'human' || !r.endedAt || r.endedAt < from || !marks.some((at) => at < r.requestedAt)) continue;
+        report.askMarks.ended += 1;
+        if (isHumanActor(r.response?.respondedBy) || isHumanActor(r.endedBy)) continue;
+        if (!marks.some((at) => at >= r.requestedAt && at <= r.endedAt!)) report.askMarks.endedUnseen += 1;
+      }
     }
   }
   // An investigation counts once it names a journey that exists, anywhere in its nodes.

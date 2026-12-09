@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, it } from 'vitest';
-import { KPI_API_PATH, SINCE_REVIEW_API_PATH, UI_USE_API_PATH, type KpiReport, type LaunchOutcome } from '../../src/sse/protocol.ts';
+import { ASKS_SEEN_API_PATH, KPI_API_PATH, SINCE_REVIEW_API_PATH, UI_USE_API_PATH, type KpiReport, type LaunchOutcome } from '../../src/sse/protocol.ts';
 import { createScenarioServer } from '../scenarioServer.ts';
 import { listen } from './sseTestClient.ts';
 import type { GraphEvent } from '../../src/domain/events.ts';
@@ -136,6 +136,65 @@ it('records opening the node history and clicks in it, and refuses an unknown va
     expect((await post({ ...use, investigationId: 'missing' })).status).toBe(404);
     const lines = readFileSync(draftsFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as Line);
     expect(lines.map((l) => (l.type === 'ui' ? `${l.variant}:${l.action}` : l.type))).toEqual(['node-history:open', 'node-history:use', 'events-split:open']);
+  } finally {
+    await http.close();
+    server.dispose();
+    rmSync(dir, { recursive: true });
+  }
+});
+
+/** The node `id` as it was at `at`, waiting on a human with the request `flag`, or on nobody. */
+const asked = (id: string, at: string, by: object, flag?: object): GraphEvent =>
+  ({ id: `evt-${id}-${at}`, seq: 1, timestamp: at, actor: by, type: 'node_updated', payload: { nodeId: id, patch: {}, node: { id, kind: 'next_action', title: 'Ship it', createdAt: at, updatedAt: at, createdBy: agent, ...(flag ? { awaitingHuman: flag } : {}) } } }) as unknown as GraphEvent;
+
+it('counts the marks of seen questions, and the questions that ended between two marks without the reader', () => {
+  const eventLog = new MemoryEventLog();
+  const registry = new WorkspaceRegistry({ eventLog });
+  registry.openInvestigation({ projectId: 'vg', investigationId: 'inv', title: 'UI' });
+  const human = { sessionId: 'human', kind: 'human' };
+  const flag = (requestedAt: string, response?: object) => ({ ask: 'Merge it?', requestedAt, requestedBy: agent, ...(response ? { response } : {}) });
+  const log = (e: GraphEvent) => eventLog.append('vg', 'inv', e);
+  // A1: asked after the first mark and withdrawn by the agent before the next one.
+  log(asked('A1', '2026-12-07T10:00:00Z', agent, flag('2026-12-07T10:00:00Z')));
+  log(asked('A1', '2026-12-07T10:30:00Z', agent));
+  // A2: answered by an agent in the reader's place, then cleared.
+  log(asked('A2', '2026-12-07T10:05:00Z', agent, flag('2026-12-07T10:05:00Z')));
+  log(asked('A2', '2026-12-07T10:20:00Z', agent, flag('2026-12-07T10:05:00Z', { outcome: 'respond', option: 'Merge', respondedAt: '2026-12-07T10:20:00Z', respondedBy: agent })));
+  log(asked('A2', '2026-12-07T10:25:00Z', agent));
+  // A3: the reader answered it themselves. A4: the reader closed it. Neither ended unseen.
+  log(asked('A3', '2026-12-07T10:06:00Z', agent, flag('2026-12-07T10:06:00Z')));
+  log(asked('A3', '2026-12-07T10:07:00Z', human, flag('2026-12-07T10:06:00Z', { outcome: 'respond', option: 'Merge', respondedAt: '2026-12-07T10:07:00Z', respondedBy: human })));
+  log(asked('A3', '2026-12-07T10:08:00Z', agent));
+  log(asked('A4', '2026-12-07T10:06:00Z', agent, flag('2026-12-07T10:06:00Z')));
+  log(asked('A4', '2026-12-07T10:09:00Z', human));
+  // A5: open across the second mark, so the reader saw it. A6: asked before any mark. A7: still open.
+  log(asked('A5', '2026-12-07T10:40:00Z', agent, flag('2026-12-07T10:40:00Z')));
+  log(asked('A5', '2026-12-07T11:30:00Z', agent));
+  log(asked('A6', '2026-12-07T08:00:00Z', agent, flag('2026-12-07T08:00:00Z')));
+  log(asked('A6', '2026-12-07T08:30:00Z', agent));
+  log(asked('A7', '2026-12-07T11:40:00Z', agent, flag('2026-12-07T11:40:00Z')));
+  const lines: Line[] = [
+    { type: 'asks-seen', projectId: 'vg', at: '2026-12-07T09:00:00Z', added: 0, replaced: 0 },
+    { type: 'asks-seen', projectId: 'vg', at: '2026-12-07T11:00:00Z', added: 1, replaced: 2 },
+    { type: 'asks-seen', projectId: 'other', at: '2026-12-07T10:10:00Z', added: 5, replaced: 5 },
+  ];
+  expect(computeKpis(registry, lines, 'vg', new Date('2026-12-07T12:00:00Z'), 2).askMarks).toEqual({ marks: 2, ended: 5, endedUnseen: 2 });
+  // Without a mark there is nothing to have missed.
+  expect(computeKpis(registry, [], 'vg', new Date('2026-12-07T12:00:00Z'), 2).askMarks).toEqual({ marks: 0, ended: 0, endedUnseen: 0 });
+});
+
+it('records a mark of seen questions for a project, and refuses an unknown project or a negative count', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'vg-kpis-'));
+  const draftsFile = path.join(dir, 'drafts.jsonl');
+  const server = createScenarioServer({ intervalMs: 20, draftsFile });
+  const http = await listen((req, res) => server.middleware(req, res, () => res.writeHead(404).end()));
+  try {
+    const post = (body: object) => fetch(`${http.baseUrl}${ASKS_SEEN_API_PATH}`, { method: 'POST', body: JSON.stringify(body) });
+    expect((await post({ projectId: 'demo', added: 1, replaced: 0 })).status).toBe(200);
+    expect((await post({ projectId: 'missing', added: 1, replaced: 0 })).status).toBe(404);
+    expect((await post({ projectId: 'demo', added: -1, replaced: 0 })).status).toBe(400);
+    const lines = readFileSync(draftsFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as Line);
+    expect(lines).toMatchObject([{ type: 'asks-seen', projectId: 'demo', added: 1, replaced: 0 }]);
   } finally {
     await http.close();
     server.dispose();

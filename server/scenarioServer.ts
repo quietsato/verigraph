@@ -18,6 +18,7 @@ import {
   NETWORK_API_PATH,
   USAGE_API_PATH,
   KPI_API_PATH,
+  ASKS_SEEN_API_PATH,
   SINCE_REVIEW_API_PATH,
   UI_USE_API_PATH,
   LAUNCH_KPI_API_PATH,
@@ -1088,7 +1089,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
 
   /** Appends a KPI record the page sends, after checking its body and investigation. */
   const kpiRecord =
-    <T extends { projectId: string; investigationId: string }>(schema: z.ZodType<T>, line: (body: T, at: string) => Line) =>
+    <T extends { projectId: string; investigationId?: string }>(schema: z.ZodType<T>, line: (body: T, at: string) => Line) =>
     async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
       if (req.method !== 'POST') return methodNotAllowed(res, req, ['POST']);
       if (!options.draftsFile) return sendApiError(res, 404, 'KPIS_DISABLED', 'This server keeps no KPI records');
@@ -1098,7 +1099,8 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
         return sendApiError(res, 400, 'INVALID_INPUT', `body.${issue.path.join('.')}: ${issue.message}`);
       }
       const { projectId, investigationId } = parsed.data;
-      if (!registry.listInvestigations(projectId).some((inv) => inv.id === investigationId)) {
+      if (investigationId === undefined && !registry.getProject(projectId)) return sendApiError(res, 404, 'PROJECT_NOT_FOUND', `No project ${projectId}`);
+      if (investigationId !== undefined && !registry.listInvestigations(projectId).some((inv) => inv.id === investigationId)) {
         return sendApiError(res, 404, 'INVESTIGATION_NOT_FOUND', `No investigation ${projectId}/${investigationId}`);
       }
       fileDraftStore(options.draftsFile).append(line(parsed.data, new Date().toISOString()));
@@ -1106,6 +1108,8 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     };
   const handleSinceReview = kpiRecord(SinceReviewSchema, (body, at) => ({ type: 'since', at, ...body }));
   const handleUiUse = kpiRecord(UiUseSchema, (body, at) => ({ type: 'ui', at, ...body }));
+  const count = z.number().int().min(0).max(10_000);
+  const handleAsksSeen = kpiRecord(z.object({ projectId: z.string(), added: count, replaced: count }), (body, at) => ({ type: 'asks-seen', at, ...body }));
   const handleLaunchKpi = kpiRecord(LaunchKpiSchema, (body, at) => ({ type: 'launch', at, ...body }));
 
   /** Jev sends the objectives to TypeSafe: turning it on needs this machine or a login. */
@@ -1392,6 +1396,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     if (pathname === KPI_API_PATH) return handleKpis;
     if (pathname === SINCE_REVIEW_API_PATH) return handleSinceReview;
     if (pathname === UI_USE_API_PATH) return handleUiUse;
+    if (pathname === ASKS_SEEN_API_PATH) return handleAsksSeen;
     if (pathname === LAUNCH_KPI_API_PATH) return handleLaunchKpi;
     if (pathname === MODEL_JUDGE_API_PATH && options.suggestModel) return handleModelJudge;
     if (pathname === ALERTS_API_PATH) return handleAlerts;
