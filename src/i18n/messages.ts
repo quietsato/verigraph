@@ -1112,6 +1112,10 @@ export interface Messages {
     sectionTitle: string;
     bannerTitle: string;
     count: (n: number) => string;
+    /** Questions asked since the reader last marked the inbox as seen, on nodes that had none. */
+    newAsks: (n: number) => string;
+    /** Questions asked since then in place of ones the reader saw. */
+    replacedAsks: (n: number) => string;
     /** Heading over the open questions an archived investigation shows on its canvas, since the inbox leaves them out. */
     archivedAsksTitle: string;
     asksCollapse: string;
@@ -2269,6 +2273,8 @@ const en: Messages = {
     sectionTitle: 'Waiting on you',
     bannerTitle: 'Waiting on you',
     count: (n) => `Unanswered questions: ${n}`,
+    newAsks: (n) => `New questions since you marked as seen: ${n}`,
+    replacedAsks: (n) => `Questions replaced since you marked as seen: ${n}`,
     archivedAsksTitle: 'Waiting on you · Archived',
     asksCollapse: 'Collapse',
     asksExpand: 'Expand',
@@ -3390,6 +3396,8 @@ const ja: Messages = {
     sectionTitle: '要対応',
     bannerTitle: 'あなたの対応待ち',
     count: (n) => `未回答の質問: ${n}件`,
+    newAsks: (n) => `確認済みにした後に出た質問: ${n}件`,
+    replacedAsks: (n) => `確認済みにした後に入れ替わった質問: ${n}件`,
     archivedAsksTitle: 'アーカイブ済みの要対応',
     asksCollapse: '畳む',
     asksExpand: '開く',

@@ -1240,3 +1240,14 @@ body.is-resizing-panel .ws-sidebar {
   flex: none;
   color: var(--text-3);
 }
+
+/* Questions the reader has not seen: a mark per kind before the count, and the button that marks them all as seen. */
+.ws-ask-mark {
+  display: inline-flex;
+  flex: none;
+}
+
+.ws-inbox-seen {
+  margin-left: auto;
+  padding: 2px 5px;
+}
