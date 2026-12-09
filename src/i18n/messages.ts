@@ -119,6 +119,7 @@ export interface Messages {
     eventDiffNote: string;
     eventViewNote: (opened: number) => string;
     rowMovedNote: (opened: number) => string;
+    markdownExportNote: (opened: number) => string;
     inspections: string;
     inspectionsNote: (runs: number) => string;
     /** Section: how large Claude Code's requests were on the server's machine, per model. */
@@ -320,6 +321,21 @@ export interface Messages {
     copiedInvestigationId: (id: string) => string;
     copiedProjectId: (id: string) => string;
     copiedNodeId: (id: string) => string;
+    exportMarkdown: string;
+    copyAsMarkdown: string;
+    downloadMarkdown: string;
+    exportMarkdownDetail: string;
+    exportMarkdownSummary: string;
+    exportMarkdownFull: string;
+    exportMarkdownSummaryHint: string;
+    exportMarkdownFullHint: string;
+    exportMarkdownMermaid: string;
+    exportMarkdownStats: (nodes: number, chars: number) => string;
+    copiedMarkdown: (chars: number) => string;
+    copyMarkdownFailed: string;
+    copyMarkdownFromMenuFailed: string;
+    fetchMarkdownFailed: string;
+    downloadedMarkdown: (filename: string) => string;
     nodeMenu: (id: string) => string;
     sortLabel: string;
     /** The "…" button and menu in the sidebar header that hold sort order, grouping and docking. */
@@ -1360,7 +1376,7 @@ const en: Messages = {
     sinceCheckedNote: (viewed, updated) => `Opened ${viewed} of ${updated} changed ${updated === 1 ? 'node' : 'nodes'} before marking as seen`,
     noSinceReviews: 'No changes marked as seen yet',
     uiCompare: 'Node history layout comparison',
-    uiVariants: { 'node-history': 'History inside node details', 'events-split': 'Event list below node details', 'new-investigation': 'New investigations from overview', 'event-cause': 'Nodes opened from request rows', 'event-diff': 'Nodes opened from diff rows', 'event-milestones': 'Nodes opened in milestones view', 'event-oldest': 'Nodes opened in oldest-first order', 'row-moved': 'Current investigation row moves' },
+    uiVariants: { 'node-history': 'History inside node details', 'events-split': 'Event list below node details', 'new-investigation': 'New investigations from overview', 'event-cause': 'Nodes opened from request rows', 'event-diff': 'Nodes opened from diff rows', 'event-milestones': 'Nodes opened in milestones view', 'event-oldest': 'Nodes opened in oldest-first order', 'row-moved': 'Current investigation row moves', 'markdown-export': 'Markdown exports' },
     uiUseNote: (uses, opens) => `${uses === 1 ? 'Row click' : 'Row clicks'} · shown ${opens.toLocaleString()} ${opens === 1 ? 'time' : 'times'}`,
     uiNotShown: 'Not shown yet',
     newInvestigationNote: (opened) => `Created · form opened ${opened.toLocaleString()} ${opened === 1 ? 'time' : 'times'}`,
@@ -1393,6 +1409,7 @@ const en: Messages = {
     eventDiffNote: 'Clicks on update and status change rows that show a diff',
     eventViewNote: (opened) => `Event row clicks · turned on ${opened.toLocaleString()} ${opened === 1 ? 'time' : 'times'}`,
     rowMovedNote: (opened) => `Sidebar moves with no sort or status change · opened an investigation ${opened.toLocaleString()} ${opened === 1 ? 'time' : 'times'}`,
+    markdownExportNote: (opened) => `Copied or downloaded · menu opened ${opened.toLocaleString()} ${opened === 1 ? 'time' : 'times'}`,
     inspections: 'Due for inspection',
     tokenHealth: 'Claude Code context & tokens',
     tokenHealthNote:
@@ -1411,7 +1428,7 @@ const en: Messages = {
     inspectionMetric: 'Metric',
     inspectionReason: 'Why',
     inspectionCounts: 'Used / chances',
-    inspectMetrics: { 'since-review': 'Changes reviewed', 'draft-match': 'Draft matches', 'new-investigation': 'New investigations from overview' },
+    inspectMetrics: { 'since-review': 'Changes reviewed', 'draft-match': 'Draft matches', 'new-investigation': 'New investigations from overview', 'markdown-export': 'Markdown exports' },
     inspectReasons: {
       'due-count': 'Reached target number of chances',
       'due-date': 'Reached target date',
@@ -1601,6 +1618,21 @@ const en: Messages = {
     copiedInvestigationId: (id) => `Copied investigation ID (${id})`,
     copiedProjectId: (id) => `Copied project ID (${id})`,
     copiedNodeId: (id) => `Copied node ID (${id})`,
+    exportMarkdown: 'Export as Markdown',
+    copyAsMarkdown: 'Copy as Markdown',
+    downloadMarkdown: 'Download .md',
+    exportMarkdownDetail: 'Detail level',
+    exportMarkdownSummary: 'Summary',
+    exportMarkdownFull: 'Full',
+    exportMarkdownSummaryHint: 'All nodes and references without long verification logs — compact for browser AI chats.',
+    exportMarkdownFullHint: 'Includes node verification details, queries, and code blocks.',
+    exportMarkdownMermaid: 'Include Mermaid graph',
+    exportMarkdownStats: (nodes, chars) => `${nodes} ${nodes === 1 ? 'node' : 'nodes'} · ${chars.toLocaleString()} chars`,
+    copiedMarkdown: (chars) => `Copied Markdown (${chars.toLocaleString()} chars)`,
+    copyMarkdownFailed: 'Could not copy Markdown. Try Download .md instead.',
+    copyMarkdownFromMenuFailed: 'Could not copy Markdown to the clipboard.',
+    fetchMarkdownFailed: 'Could not export Markdown. Try again.',
+    downloadedMarkdown: (filename) => `Downloaded ${filename}`,
     nodeMenu: (id) => `Actions for ${id}`,
     sortLabel: 'Sort',
     viewOptions: 'View options',
@@ -2590,7 +2622,7 @@ const ja: Messages = {
     sinceCheckedNote: (viewed, updated) => `確認済みにする前に、変更された ${updated} 件のうち ${viewed} 件を開きました`,
     noSinceReviews: '確認済みにした変更はまだありません',
     uiCompare: 'ノード履歴レイアウトの比較',
-    uiVariants: { 'node-history': 'ノード詳細内の履歴', 'events-split': 'ノード詳細下のイベント一覧', 'new-investigation': '概要からの新規調査', 'event-cause': '依頼の行から開いたノード', 'event-diff': '差分の行から開いたノード', 'event-milestones': '節目表示で開いたノード', 'event-oldest': '古い順で開いたノード', 'row-moved': '開いている調査の行の移動' },
+    uiVariants: { 'node-history': 'ノード詳細内の履歴', 'events-split': 'ノード詳細下のイベント一覧', 'new-investigation': '概要からの新規調査', 'event-cause': '依頼の行から開いたノード', 'event-diff': '差分の行から開いたノード', 'event-milestones': '節目表示で開いたノード', 'event-oldest': '古い順で開いたノード', 'row-moved': '開いている調査の行の移動', 'markdown-export': 'Markdown 出力' },
     uiUseNote: (_uses, opens) => `行クリック · 表示 ${opens.toLocaleString()} 回`,
     uiNotShown: 'まだ表示されていません',
     newInvestigationNote: (opened) => `作成 · フォーム表示 ${opened.toLocaleString()} 回`,
@@ -2623,6 +2655,7 @@ const ja: Messages = {
     eventDiffNote: 'イベント一覧で差分のある更新・状態変更の行をクリックした回数',
     eventViewNote: (opened) => `イベント行クリック · オン ${opened.toLocaleString()} 回`,
     rowMovedNote: (opened) => `サイドバーで並び順・状態の変更なし · 調査表示 ${opened.toLocaleString()} 回`,
+    markdownExportNote: (opened) => `コピー・保存 · メニュー表示 ${opened.toLocaleString()} 回`,
     inspections: '検査時期に達した項目',
     tokenHealth: 'Claude Code のコンテキストとトークン',
     tokenHealthNote:
@@ -2641,7 +2674,7 @@ const ja: Messages = {
     inspectionMetric: '指標',
     inspectionReason: '理由',
     inspectionCounts: '使用 / 機会',
-    inspectMetrics: { 'since-review': '変更の確認', 'draft-match': '案の一致', 'new-investigation': '概要からの新規調査' },
+    inspectMetrics: { 'since-review': '変更の確認', 'draft-match': '案の一致', 'new-investigation': '概要からの新規調査', 'markdown-export': 'Markdown 出力' },
     inspectReasons: {
       'due-count': '設定した機会数に達しました',
       'due-date': '設定した期日に達しました',
@@ -2817,6 +2850,21 @@ const ja: Messages = {
     copiedInvestigationId: (id) => `調査 ID をコピーしました（${id}）`,
     copiedProjectId: (id) => `プロジェクト ID をコピーしました（${id}）`,
     copiedNodeId: (id) => `ノード ID をコピーしました（${id}）`,
+    exportMarkdown: 'Markdown 出力',
+    copyAsMarkdown: 'Markdown をコピー',
+    downloadMarkdown: '.md を保存',
+    exportMarkdownDetail: '出力の詳細度',
+    exportMarkdownSummary: '要約',
+    exportMarkdownFull: '詳細',
+    exportMarkdownSummaryHint: '検証詳細の長いログを除き、全ノードと参照リンクを簡潔にまとめます（AI チャット向け）。',
+    exportMarkdownFullHint: '各ノードの検証詳細（クエリやコードブロック）も含めて出力します。',
+    exportMarkdownMermaid: 'Mermaid グラフを含める',
+    exportMarkdownStats: (nodes, chars) => `${nodes} ノード · ${chars.toLocaleString()} 文字`,
+    copiedMarkdown: (chars) => `Markdown をコピーしました（${chars.toLocaleString()} 文字）`,
+    copyMarkdownFailed: 'Markdown をコピーできませんでした。「.md を保存」をお試しください。',
+    copyMarkdownFromMenuFailed: 'Markdown をクリップボードにコピーできませんでした。',
+    fetchMarkdownFailed: 'Markdown を取得できませんでした。もう一度お試しください。',
+    downloadedMarkdown: (filename) => `${filename} を保存しました`,
     nodeMenu: (id) => `${id} の操作`,
     sortLabel: '並び替え',
     viewOptions: '表示の設定',

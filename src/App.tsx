@@ -50,6 +50,7 @@ import { SourceControl } from './components/StreamBar.tsx';
 import { NetworkBanner } from './components/TrustedNetworks.tsx';
 import { StreamEmptyState } from './components/StreamEmptyState.tsx';
 import { WorkspaceBreadcrumb } from './components/WorkspaceBreadcrumb.tsx';
+import { MarkdownExportControl } from './components/MarkdownExportControl.tsx';
 import { StopStateIcon } from './components/HerdrAgentBadge.tsx';
 import { WorkspaceSidebar, WORKSPACE_SIDEBAR_ID, focusCurrentInvestigation, type NewInvestigationRequest } from './components/WorkspaceSidebar.tsx';
 import { postJson } from './sse/http.ts';
@@ -621,6 +622,14 @@ function Workbench() {
             </>
           )}
           <WorkspaceBreadcrumb workspaces={workspaces} sidebarOpen={compact ? projectsShown : panels.leftOpen} onActivate={activateBreadcrumb} />
+          {workspaces.project && investigation && (
+            <MarkdownExportControl
+              graph={displayGraph}
+              projectId={workspaces.project.id}
+              investigationId={investigation.id}
+              title={content(investigation.title)}
+            />
+          )}
         </div>
 
         <div className="header-actions">

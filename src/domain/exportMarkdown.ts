@@ -1,0 +1,760 @@
+import {
+  isConclusion,
+  isEvidence,
+  isHypothesis,
+  isNextAction,
+  isObjective,
+  isSentMemo,
+  isSymptom,
+  sentRequest,
+  sentResponse,
+  type ConclusionNode,
+  type EvidenceNode,
+  type GraphEdge,
+  type GraphNode,
+  type HypothesisGraph,
+  type HypothesisNode,
+  type HypothesisStatus,
+  type Memo,
+  type NextActionNode,
+  type NodeReference,
+  type ObjectiveNode,
+  type SymptomNode,
+} from './types.ts';
+
+const byNumericId = (a: GraphNode, b: GraphNode) => a.id.localeCompare(b.id, undefined, { numeric: true });
+const isSettledAction = (node: NextActionNode) => node.status === 'finished' || node.status === 'obsolete';
+const sortNextActions = (nodes: readonly NextActionNode[]) =>
+  [...nodes].sort((a, b) => Number(isSettledAction(a)) - Number(isSettledAction(b)) || byNumericId(a, b));
+
+/**
+ * Deterministic DAG-to-Markdown exporter for sharing an investigation or
+ * pasting it into a browser LLM chat (zero LLM calls, zero external deps).
+ *
+ * Logical reading order:
+ * 1. Title & node breakdown
+ * 2. Optional Mermaid flowchart skeleton (O/S -> H -> C -> A)
+ * 3. Objectives & Symptoms (context)
+ * 4. Conclusions & Next Actions (executive summary first)
+ * 5. Open Questions & Pending Items (actionable blockers for follow-up)
+ * 6. Hypotheses (status-prioritized spanning forest over `derives` edges,
+ *    preserving secondary parents and inlining single-target evidence)
+ * 7. Shared Evidence (evidence targeting 2+ nodes defined once, no duplication)
+ * 8. Unlinked Evidence (any orphan evidence so nothing is silently dropped)
+ */
+
+export type MarkdownDetailLevel = 'summary' | 'full';
+
+export interface MarkdownExportOptions {
+  /** Top-level heading; defaults to `investigationId` or `'Investigation'`. */
+  title?: string;
+  projectId?: string;
+  investigationId?: string;
+  /** `'summary'` (default) omits `detail` blocks to stay compact for LLM chats; `'full'` includes them. */
+  detailLevel?: MarkdownDetailLevel;
+  /** Include a compact Mermaid `flowchart TD` skeleton of the causal DAG (default `true`). */
+  includeMermaid?: boolean;
+}
+
+export interface MarkdownExportResult {
+  markdown: string;
+  charCount: number;
+  nodeCount: number;
+  edgeCount: number;
+}
+
+const STATUS_PRIORITY: Record<HypothesisStatus, number> = {
+  validated: 0,
+  investigating: 1,
+  inconclusive: 2,
+  pending: 3,
+  invalidated: 4,
+};
+
+const LOCAL_ASSET_MD_IMAGE_RE = /!\[([^\]]*)\]\((?:<(\/api\/assets\/[^>\s]+)>|(\/api\/assets\/[^)\s]+))(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\)/g;
+const LOCAL_ASSET_HTML_IMAGE_RE = /<img\b[^>]*\bsrc=["'](\/api\/assets\/[^"']+)["'][^>]*>/gi;
+const MERMAID_TITLE_LIMIT = 80;
+const MERMAID_RESERVED = new Set(['end', 'subgraph', 'graph', 'flowchart', 'style', 'class', 'classdef', 'click', 'direction']);
+
+/**
+ * Replaces local server-relative Verigraph image URLs (`/api/assets/...`) that
+ * break when pasted into external web chats, while leaving `http(s)://` URLs intact.
+ */
+export function sanitizeLocalAssets(markdown: string): string {
+  const formatOmitted = (alt?: string) => {
+    const cleanAlt = (alt ?? '').trim();
+    return cleanAlt ? `*(Local image omitted: ${cleanAlt})*` : '*(Local image omitted)*';
+  };
+  return markdown
+    .replace(LOCAL_ASSET_MD_IMAGE_RE, (_match, alt: string) => formatOmitted(alt))
+    .replace(LOCAL_ASSET_HTML_IMAGE_RE, (tag) => {
+      const altMatch = /\balt=["']([^"']*)["']/i.exec(tag);
+      return formatOmitted(altMatch?.[1]);
+    });
+}
+
+function matchFenceOpen(line: string): { char: '`' | '~'; len: number } | null {
+  const bt = /^ {0,3}(`{3,})[^`]*$/.exec(line);
+  if (bt) return { char: '`', len: bt[1]!.length };
+  const tilde = /^ {0,3}(~{3,})/.exec(line);
+  if (tilde) return { char: '~', len: tilde[1]!.length };
+  return null;
+}
+
+function isFenceClose(line: string, char: '`' | '~', minLen: number): boolean {
+  const re = char === '`' ? /^ {0,3}(`{3,})[ \t]*$/ : /^ {0,3}(~{3,})[ \t]*$/;
+  const m = re.exec(line);
+  return m !== null && m[1]!.length >= minLen;
+}
+
+/**
+ * Demotes ATX Markdown headings (`#`..`######`) inside an embedded `detail` block
+ * so they never collide with the enclosing document's section level, leaving
+ * lines inside fenced code blocks untouched.
+ */
+export function shiftMarkdownHeadings(markdown: string, minLevel: number): string {
+  const clampedMin = Math.max(1, Math.min(6, minLevel));
+  const lines = markdown.split('\n');
+  let fenceChar: '`' | '~' | null = null;
+  let fenceLen = 0;
+
+  // Find the shallowest heading level outside fenced blocks to preserve relative hierarchy.
+  let shallowest = 7;
+  for (const line of lines) {
+    if (!fenceChar) {
+      const open = matchFenceOpen(line);
+      if (open) {
+        fenceChar = open.char;
+        fenceLen = open.len;
+        continue;
+      }
+      const heading = /^ {0,3}(#{1,6})[ \t]+/.exec(line);
+      if (heading) shallowest = Math.min(shallowest, heading[1]!.length);
+    } else if (isFenceClose(line, fenceChar, fenceLen)) {
+      fenceChar = null;
+      fenceLen = 0;
+    }
+  }
+
+  if (shallowest > 6) return markdown;
+  const delta = Math.max(0, clampedMin - shallowest);
+  if (delta === 0) return markdown;
+
+  fenceChar = null;
+  fenceLen = 0;
+  return lines
+    .map((line) => {
+      if (!fenceChar) {
+        const open = matchFenceOpen(line);
+        if (open) {
+          fenceChar = open.char;
+          fenceLen = open.len;
+          return line;
+        }
+        const heading = /^( {0,3})(#{1,6})([ \t]+.*)$/.exec(line);
+        if (!heading) return line;
+        const nextLevel = Math.min(6, heading[2]!.length + delta);
+        return `${heading[1]!}${'#'.repeat(nextLevel)}${heading[3]!}`;
+      }
+      if (isFenceClose(line, fenceChar, fenceLen)) {
+        fenceChar = null;
+        fenceLen = 0;
+      }
+      return line;
+    })
+    .join('\n');
+}
+
+function cleanText(text: string): string {
+  return sanitizeLocalAssets(text).trim();
+}
+
+function singleLine(text: string): string {
+  return text.replace(/\s+/g, ' ').trim();
+}
+
+function escapeMermaidNodeLabel(text: string): string {
+  const flat = singleLine(text).replace(/"/g, "'");
+  return flat.length > MERMAID_TITLE_LIMIT ? `${flat.slice(0, MERMAID_TITLE_LIMIT - 1)}…` : flat;
+}
+
+function escapeMermaidEdgeLabel(text: string): string {
+  const flat = singleLine(text).replace(/\|/g, '/').replace(/"/g, "'");
+  return flat.length > 50 ? `${flat.slice(0, 49)}…` : flat;
+}
+
+function formatMdLink(title: string, url: string): string {
+  const safeTitle = singleLine(title).replace(/\\/g, '\\\\').replace(/\[/g, '\\[').replace(/\]/g, '\\]');
+  const safeUrl = /[()\s]/.test(url) ? `<${url}>` : url;
+  return `[${safeTitle}](${safeUrl})`;
+}
+
+function createMermaidIdMapper(): (id: string) => string {
+  const assigned = new Map<string, string>();
+  const used = new Set<string>();
+  return (id: string) => {
+    const existing = assigned.get(id);
+    if (existing) return existing;
+    let base = id.replace(/[^A-Za-z0-9_]/g, '_');
+    if (!base || !/^[A-Za-z_]/.test(base) || MERMAID_RESERVED.has(base.toLowerCase())) {
+      base = `n_${base}`;
+    }
+    let candidate = base;
+    let suffix = 2;
+    while (used.has(candidate)) {
+      candidate = `${base}_${suffix++}`;
+    }
+    assigned.set(id, candidate);
+    used.add(candidate);
+    return candidate;
+  };
+}
+
+function formatReferences(refs?: readonly NodeReference[]): string[] {
+  if (!refs || refs.length === 0) return [];
+  const lines = ['**References**:'];
+  for (const ref of refs) {
+    lines.push(`- ${formatMdLink(ref.title, ref.url)}`);
+  }
+  return lines;
+}
+
+function formatDetail(detail: string | undefined, minHeadingLevel: number): string[] {
+  if (!detail?.trim()) return [];
+  const cleaned = cleanText(detail);
+  if (!cleaned) return [];
+  return [shiftMarkdownHeadings(cleaned, minHeadingLevel)];
+}
+
+interface EvidenceLink {
+  evidence: EvidenceNode;
+  targetId: string;
+  relation: 'supports' | 'refutes';
+  label?: string;
+}
+
+function buildMetadataLine(nodes: readonly GraphNode[]): string {
+  const objectives = nodes.filter(isObjective).length;
+  const symptoms = nodes.filter(isSymptom).length;
+  const hypotheses = nodes.filter(isHypothesis);
+  const evidence = nodes.filter(isEvidence).length;
+  const conclusions = nodes.filter(isConclusion).length;
+  const actions = nodes.filter(isNextAction).length;
+
+  const parts: string[] = [];
+  if (objectives) parts.push(`${objectives} ${objectives === 1 ? 'objective' : 'objectives'}`);
+  if (symptoms) parts.push(`${symptoms} ${symptoms === 1 ? 'symptom' : 'symptoms'}`);
+  if (hypotheses.length) {
+    const byStatus: Record<HypothesisStatus, number> = {
+      validated: 0,
+      investigating: 0,
+      inconclusive: 0,
+      pending: 0,
+      invalidated: 0,
+    };
+    for (const h of hypotheses) byStatus[h.status] += 1;
+    const statusSummary = (Object.entries(byStatus) as [HypothesisStatus, number][])
+      .filter(([, count]) => count > 0)
+      .map(([status, count]) => `${count} ${status}`)
+      .join(', ');
+    parts.push(`${hypotheses.length} ${hypotheses.length === 1 ? 'hypothesis' : 'hypotheses'} (${statusSummary})`);
+  }
+  if (evidence) parts.push(`${evidence} evidence`);
+  if (conclusions) parts.push(`${conclusions} ${conclusions === 1 ? 'conclusion' : 'conclusions'}`);
+  if (actions) parts.push(`${actions} ${actions === 1 ? 'next action' : 'next actions'}`);
+
+  return `- **Nodes**: ${nodes.length}${parts.length ? ` — ${parts.join(', ')}` : ''}`;
+}
+
+function buildMermaidSkeleton(graph: HypothesisGraph): string[] {
+  const skeletonEdges = Object.values(graph.edges)
+    .filter(
+      (e) =>
+        e.relation !== 'supports' &&
+        e.relation !== 'refutes' &&
+        graph.nodes[e.source] !== undefined &&
+        graph.nodes[e.target] !== undefined,
+    )
+    .sort(
+      (a, b) =>
+        a.source.localeCompare(b.source, undefined, { numeric: true }) ||
+        a.target.localeCompare(b.target, undefined, { numeric: true }) ||
+        a.relation.localeCompare(b.relation),
+    );
+
+  if (skeletonEdges.length === 0) return [];
+
+  const referencedIds = new Set<string>();
+  for (const e of skeletonEdges) {
+    referencedIds.add(e.source);
+    referencedIds.add(e.target);
+  }
+  const orderedNodes = [...referencedIds]
+    .map((id) => graph.nodes[id]!)
+    .sort(byNumericId);
+
+  const mermaidNodeId = createMermaidIdMapper();
+  const lines = ['## Reasoning Graph', '', '```mermaid', 'flowchart TD'];
+  for (const node of orderedNodes) {
+    const suffix = isHypothesis(node)
+      ? ` (${node.status}${node.risk ? ', RISK' : ''})`
+      : isConclusion(node) && node.polarity === 'negative'
+        ? ' (negative)'
+        : isNextAction(node)
+          ? ` (${node.status ?? 'pending'})`
+          : '';
+    const label = escapeMermaidNodeLabel(`${node.id}: ${node.title}${suffix}`);
+    lines.push(`  ${mermaidNodeId(node.id)}["${label}"]`);
+  }
+  for (const edge of skeletonEdges) {
+    const rawLabel = edge.label ? `${edge.relation}: ${edge.label}` : edge.relation;
+    lines.push(`  ${mermaidNodeId(edge.source)} -->|${escapeMermaidEdgeLabel(rawLabel)}| ${mermaidNodeId(edge.target)}`);
+  }
+  lines.push('```');
+  return lines;
+}
+
+function renderObjectives(objectives: readonly ObjectiveNode[], full: boolean): string[] {
+  if (objectives.length === 0) return [];
+  const lines = ['## Objectives'];
+  for (const obj of objectives) {
+    lines.push('', `### ${obj.id}: ${singleLine(obj.title)}`);
+    if (obj.summary?.trim()) lines.push('', cleanText(obj.summary));
+    if (obj.doneWhen?.trim()) lines.push('', `**Done when**: ${cleanText(obj.doneWhen)}`);
+    if (obj.constraints && obj.constraints.length > 0) {
+      lines.push('', '**Constraints**:');
+      for (const c of obj.constraints) lines.push(`- ${cleanText(c)}`);
+    }
+    if (full) {
+      const detail = formatDetail(obj.detail, 4);
+      if (detail.length) lines.push('', ...detail);
+    }
+    const refs = formatReferences(obj.references);
+    if (refs.length) lines.push('', ...refs);
+  }
+  return lines;
+}
+
+function renderSymptoms(symptoms: readonly SymptomNode[], full: boolean): string[] {
+  if (symptoms.length === 0) return [];
+  const lines = ['## Symptoms'];
+  for (const s of symptoms) {
+    const meta = [s.severity ? `\`${s.severity}\`` : null, s.source ? `source: ${singleLine(s.source)}` : null]
+      .filter(Boolean)
+      .join(' · ');
+    lines.push('', `### ${s.id}: ${singleLine(s.title)}${meta ? ` (${meta})` : ''}`);
+    if (s.summary?.trim()) lines.push('', cleanText(s.summary));
+    if (full) {
+      const detail = formatDetail(s.detail, 4);
+      if (detail.length) lines.push('', ...detail);
+    }
+    const refs = formatReferences(s.references);
+    if (refs.length) lines.push('', ...refs);
+  }
+  return lines;
+}
+
+function renderConclusions(conclusions: readonly ConclusionNode[], edges: readonly GraphEdge[], full: boolean): string[] {
+  if (conclusions.length === 0) return [];
+  const lines = ['## Conclusions'];
+  for (const c of conclusions) {
+    const tone = c.polarity === 'negative' ? ' (`negative`)' : '';
+    lines.push('', `### ${c.id}: ${singleLine(c.title)}${tone}`);
+    const from = edges
+      .filter((e) => e.target === c.id && e.relation === 'concludes')
+      .sort((a, b) => a.source.localeCompare(b.source, undefined, { numeric: true }))
+      .map((e) => `${e.source}${e.label ? ` (${singleLine(e.label)})` : ''}`);
+    if (from.length) lines.push(`- **Concluded from**: ${from.join(', ')}`);
+    if (c.summary?.trim()) lines.push('', cleanText(c.summary));
+    if (full) {
+      const detail = formatDetail(c.detail, 4);
+      if (detail.length) lines.push('', ...detail);
+    }
+    const refs = formatReferences(c.references);
+    if (refs.length) lines.push('', ...refs);
+  }
+  return lines;
+}
+
+function indentLines(text: string, prefix: string): string {
+  return text
+    .split('\n')
+    .map((line) => (line.length > 0 ? `${prefix}${line}` : ''))
+    .join('\n');
+}
+
+function renderAttachedEvidence(
+  links: readonly EvidenceLink[],
+  sharedIds: ReadonlySet<string>,
+  full: boolean,
+  headingLevel: number,
+): string[] {
+  if (links.length === 0) return [];
+  const lines: string[] = [];
+  for (let i = 0; i < links.length; i += 1) {
+    const item = links[i]!;
+    const tag = item.relation === 'supports' ? 'Supports' : 'Refutes';
+    const labelPart = item.label ? ` (${singleLine(item.label)})` : '';
+    if (sharedIds.has(item.evidence.id)) {
+      lines.push(`- **${tag}** — **${item.evidence.id}: ${singleLine(item.evidence.title)}**${labelPart} *(see Shared Evidence)*`);
+      continue;
+    }
+    const cleanedSummary = item.evidence.summary?.trim() ? cleanText(item.evidence.summary) : '';
+    if (!cleanedSummary) {
+      lines.push(`- **${tag}** — **${item.evidence.id}: ${singleLine(item.evidence.title)}**${labelPart}`);
+    } else if (!cleanedSummary.includes('\n')) {
+      lines.push(`- **${tag}** — **${item.evidence.id}: ${singleLine(item.evidence.title)}**${labelPart}: ${cleanedSummary}`);
+    } else {
+      const [first, ...rest] = cleanedSummary.split('\n');
+      lines.push(`- **${tag}** — **${item.evidence.id}: ${singleLine(item.evidence.title)}**${labelPart}: ${first!}`);
+      lines.push(indentLines(rest.join('\n'), '  '));
+    }
+    if (item.evidence.references?.length) {
+      const refInline = item.evidence.references.map((r) => formatMdLink(r.title, r.url)).join(', ');
+      lines.push(`  - References: ${refInline}`);
+    }
+    if (full && item.evidence.detail?.trim()) {
+      const detail = formatDetail(item.evidence.detail, Math.min(6, headingLevel + 1));
+      if (detail.length) {
+        lines.push('', indentLines(detail.join('\n'), '  '));
+        if (i < links.length - 1) lines.push('');
+      }
+    }
+  }
+  return lines;
+}
+
+function renderNextActions(
+  actions: readonly NextActionNode[],
+  edges: readonly GraphEdge[],
+  evidenceByTarget: ReadonlyMap<string, EvidenceLink[]>,
+  sharedIds: ReadonlySet<string>,
+  full: boolean,
+): string[] {
+  if (actions.length === 0) return [];
+  const lines = ['## Next Actions'];
+  for (const a of actions) {
+    const status = a.status ?? 'pending';
+    lines.push('', `### ${a.id}: ${singleLine(a.title)} (\`${status}\`)`);
+    const from = edges
+      .filter((e) => e.target === a.id && e.relation === 'proposes')
+      .sort((a1, a2) => a1.source.localeCompare(a2.source, undefined, { numeric: true }))
+      .map((e) => `${e.source}${e.label ? ` (${singleLine(e.label)})` : ''}`);
+    if (from.length) lines.push(`- **Proposed by**: ${from.join(', ')}`);
+    if (a.summary?.trim()) lines.push('', cleanText(a.summary));
+    const attached = evidenceByTarget.get(a.id) ?? [];
+    if (attached.length) {
+      lines.push('', ...renderAttachedEvidence(attached, sharedIds, full, 3));
+    }
+    if (full) {
+      const detail = formatDetail(a.detail, 4);
+      if (detail.length) lines.push('', ...detail);
+    }
+    const refs = formatReferences(a.references);
+    if (refs.length) lines.push('', ...refs);
+  }
+  return lines;
+}
+
+function renderOpenItems(graph: HypothesisGraph, nodes: readonly GraphNode[]): string[] {
+  const items: string[] = [];
+
+  for (const node of nodes) {
+    if (node.awaitingHuman) {
+      const response = sentResponse(node);
+      if (!response) {
+        const opts = node.awaitingHuman.options?.length
+          ? ` Options: ${node.awaitingHuman.options.map((o) => `\`${singleLine(o)}\``).join(' / ')}`
+          : '';
+        items.push(`- **Waiting on human** (${node.id}: ${singleLine(node.title)}): ${singleLine(cleanText(node.awaitingHuman.ask))}${opts}`);
+      } else {
+        const answerParts = [
+          response.outcome === 'decline' ? 'declined' : null,
+          response.option ? `picked \`${singleLine(response.option)}\`` : null,
+          response.text ? singleLine(cleanText(response.text)) : null,
+        ].filter(Boolean);
+        items.push(`- **Human answered (pending agent)** (${node.id}: ${singleLine(node.title)}): ${answerParts.join(' — ') || 'responded'}`);
+      }
+    }
+    const agentAsk = sentRequest(node);
+    if (agentAsk) {
+      items.push(`- **Waiting on agent** (${node.id}: ${singleLine(node.title)}): ${singleLine(cleanText(agentAsk.ask))}`);
+    }
+    if (node.awaitingNode) {
+      const t = node.awaitingNode.target;
+      const ref = t.nodeId ? `${t.projectId}/${t.investigationId}/${t.nodeId}` : `${t.projectId}/${t.investigationId}`;
+      items.push(`- **Waiting on \`${ref}\`** (${node.id}: ${singleLine(node.title)}): ${singleLine(cleanText(node.awaitingNode.reason))}`);
+    }
+    if (node.stale) {
+      items.push(
+        `- **Outdated / needs review** (${node.id}: ${singleLine(node.title)}): upstream changed (${node.stale.fromNodeIds.join(', ')}, \`${node.stale.reason}\`)`,
+      );
+    }
+  }
+
+  const pendingMemos: Memo[] = Object.values(graph.memos ?? {})
+    .filter(isSentMemo)
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id, undefined, { numeric: true }));
+  for (const memo of pendingMemos) {
+    items.push(`- **Pending memo** (${memo.id}): ${singleLine(cleanText(memo.text))}`);
+  }
+
+  if (items.length === 0) return [];
+  return ['## Open Questions & Pending Items', '', ...items];
+}
+
+function renderHypotheses(
+  graph: HypothesisGraph,
+  hypotheses: readonly HypothesisNode[],
+  edges: readonly GraphEdge[],
+  evidenceByTarget: ReadonlyMap<string, EvidenceLink[]>,
+  sharedIds: ReadonlySet<string>,
+  full: boolean,
+): string[] {
+  if (hypotheses.length === 0) return [];
+
+  const hypById = new Map(hypotheses.map((h) => [h.id, h]));
+  const cmpHyp = (a: HypothesisNode, b: HypothesisNode) =>
+    STATUS_PRIORITY[a.status] - STATUS_PRIORITY[b.status] || byNumericId(a, b);
+
+  const derivesIn = new Map<string, GraphEdge[]>();
+  const suggestsIn = new Map<string, GraphEdge[]>();
+
+  for (const edge of edges) {
+    if (edge.relation === 'derives' && hypById.has(edge.source) && hypById.has(edge.target)) {
+      const inList = derivesIn.get(edge.target) ?? [];
+      inList.push(edge);
+      derivesIn.set(edge.target, inList);
+    } else if (edge.relation === 'suggests' && hypById.has(edge.target) && graph.nodes[edge.source]) {
+      const list = suggestsIn.get(edge.target) ?? [];
+      list.push(edge);
+      suggestsIn.set(edge.target, list);
+    }
+  }
+
+  // Pick a deterministic primary parent for each derived hypothesis to form a spanning forest
+  // with zero node duplication while preserving secondary parents explicitly.
+  const primaryParent = new Map<string, GraphEdge>();
+  for (const h of hypotheses) {
+    const incoming = derivesIn.get(h.id);
+    if (!incoming || incoming.length === 0) continue;
+    const sorted = [...incoming].sort((a, b) => cmpHyp(hypById.get(a.source)!, hypById.get(b.source)!));
+    primaryParent.set(h.id, sorted[0]!);
+  }
+
+  const primaryChildren = new Map<string, HypothesisNode[]>();
+  for (const [childId, edge] of primaryParent.entries()) {
+    const list = primaryChildren.get(edge.source) ?? [];
+    list.push(hypById.get(childId)!);
+    primaryChildren.set(edge.source, list);
+  }
+  for (const list of primaryChildren.values()) list.sort(cmpHyp);
+
+  const roots = hypotheses.filter((h) => !primaryParent.has(h.id)).sort(cmpHyp);
+  const activeRoots = roots.filter((h) => h.status !== 'invalidated');
+  const ruledOutRoots = roots.filter((h) => h.status === 'invalidated');
+
+  const lines = ['## Hypotheses'];
+  const visited = new Set<string>();
+
+  const emitNode = (h: HypothesisNode, headingLevel: number) => {
+    if (visited.has(h.id)) return;
+    visited.add(h.id);
+
+    const level = Math.min(6, headingLevel);
+    const riskTag = h.risk ? ' [RISK]' : '';
+    lines.push('', `${'#'.repeat(level)} ${h.id}: ${singleLine(h.title)} (\`${h.status}\`)${riskTag}`);
+
+    const suggests = (suggestsIn.get(h.id) ?? [])
+      .slice()
+      .sort((a, b) => a.source.localeCompare(b.source, undefined, { numeric: true }))
+      .map((e) => `${e.source}${e.label ? ` (${singleLine(e.label)})` : ''}`);
+    if (suggests.length) lines.push(`- **Suggested by**: ${suggests.join(', ')}`);
+
+    const primary = primaryParent.get(h.id);
+    if (primary?.label) {
+      lines.push(`- **Derived from**: ${primary.source} (${singleLine(primary.label)})`);
+    }
+    const secondary = (derivesIn.get(h.id) ?? [])
+      .filter((e) => e !== primary)
+      .sort((a, b) => a.source.localeCompare(b.source, undefined, { numeric: true }))
+      .map((e) => `${e.source}${e.label ? ` (${singleLine(e.label)})` : ''}`);
+    if (secondary.length) lines.push(`- **Also derived from**: ${secondary.join(', ')}`);
+
+    if (h.summary?.trim()) lines.push('', cleanText(h.summary));
+
+    const attached = evidenceByTarget.get(h.id) ?? [];
+    if (attached.length) {
+      lines.push('', ...renderAttachedEvidence(attached, sharedIds, full, level));
+    }
+
+    if (full) {
+      const detail = formatDetail(h.detail, Math.min(6, level + 1));
+      if (detail.length) lines.push('', ...detail);
+    }
+
+    const refs = formatReferences(h.references);
+    if (refs.length) lines.push('', ...refs);
+
+    for (const child of primaryChildren.get(h.id) ?? []) {
+      emitNode(child, level + 1);
+    }
+  };
+
+  for (const root of activeRoots) emitNode(root, 3);
+
+  if (ruledOutRoots.length > 0) {
+    if (activeRoots.length > 0) {
+      lines.push('', '### Ruled-Out Hypotheses');
+      for (const root of ruledOutRoots) emitNode(root, 4);
+    } else {
+      for (const root of ruledOutRoots) emitNode(root, 3);
+    }
+  }
+
+  // Fallback for any unvisited hypotheses (defensive guard against cyclic input).
+  for (const h of [...hypotheses].sort(cmpHyp)) {
+    if (!visited.has(h.id)) emitNode(h, 3);
+  }
+
+  return lines;
+}
+
+function renderEvidenceSection(
+  heading: string,
+  evidenceList: readonly EvidenceNode[],
+  linksByEvidence: ReadonlyMap<string, EvidenceLink[]>,
+  full: boolean,
+): string[] {
+  if (evidenceList.length === 0) return [];
+  const lines = [heading];
+  for (const ev of evidenceList) {
+    const sourcePart = ev.source ? ` (${singleLine(ev.source)})` : '';
+    lines.push('', `### ${ev.id}: ${singleLine(ev.title)}${sourcePart}`);
+    const evals = linksByEvidence.get(ev.id) ?? [];
+    if (evals.length) {
+      const formatted = evals
+        .slice()
+        .sort(
+          (a, b) =>
+            (a.relation === b.relation ? 0 : a.relation === 'supports' ? -1 : 1) ||
+            a.targetId.localeCompare(b.targetId, undefined, { numeric: true }),
+        )
+        .map((e) => `${e.relation} ${e.targetId}${e.label ? ` (${singleLine(e.label)})` : ''}`);
+      lines.push(`- **Evaluates**: ${formatted.join(', ')}`);
+    }
+    if (ev.summary?.trim()) lines.push('', cleanText(ev.summary));
+    if (full) {
+      const detail = formatDetail(ev.detail, 4);
+      if (detail.length) lines.push('', ...detail);
+    }
+    const refs = formatReferences(ev.references);
+    if (refs.length) lines.push('', ...refs);
+  }
+  return lines;
+}
+
+/** Converts a Verigraph `HypothesisGraph` into a structured, deterministic Markdown document. */
+export function exportGraphToMarkdown(
+  graph: HypothesisGraph,
+  options: MarkdownExportOptions = {},
+): MarkdownExportResult {
+  const detailLevel: MarkdownDetailLevel = options.detailLevel ?? 'summary';
+  const full = detailLevel === 'full';
+  const includeMermaid = options.includeMermaid ?? true;
+
+  const nodes = Object.values(graph.nodes).sort(byNumericId);
+  const edges = Object.values(graph.edges);
+
+  const headingTitle = singleLine(options.title || options.investigationId || 'Investigation');
+  const idSuffix =
+    options.projectId && options.investigationId
+      ? ` (\`${options.projectId}/${options.investigationId}\`)`
+      : '';
+
+  const sections: string[][] = [];
+  const header = [`# ${headingTitle}${idSuffix}`];
+  if (nodes.length === 0) {
+    header.push('', 'No nodes recorded yet.');
+    const markdown = `${header.join('\n')}\n`;
+    return { markdown, charCount: markdown.length, nodeCount: 0, edgeCount: edges.length };
+  }
+
+  header.push('', buildMetadataLine(nodes));
+  sections.push(header);
+
+  if (includeMermaid) {
+    const mermaid = buildMermaidSkeleton(graph);
+    if (mermaid.length) sections.push(mermaid);
+  }
+
+  // Partition evidence into single-target (inlined), shared (2+ targets, defined once), and unlinked.
+  const evidenceByTarget = new Map<string, EvidenceLink[]>();
+  const linksByEvidence = new Map<string, EvidenceLink[]>();
+  for (const edge of edges) {
+    if (edge.relation !== 'supports' && edge.relation !== 'refutes') continue;
+    const source = graph.nodes[edge.source];
+    const target = graph.nodes[edge.target];
+    if (!source || !target || !isEvidence(source) || (!isHypothesis(target) && !isNextAction(target))) continue;
+    const link: EvidenceLink = { evidence: source, targetId: target.id, relation: edge.relation, label: edge.label };
+    const targetList = evidenceByTarget.get(target.id) ?? [];
+    targetList.push(link);
+    evidenceByTarget.set(target.id, targetList);
+    const evList = linksByEvidence.get(source.id) ?? [];
+    evList.push(link);
+    linksByEvidence.set(source.id, evList);
+  }
+  for (const list of evidenceByTarget.values()) {
+    list.sort(
+      (a, b) =>
+        (a.relation === b.relation ? 0 : a.relation === 'supports' ? -1 : 1) ||
+        byNumericId(a.evidence, b.evidence),
+    );
+  }
+
+  const sharedEvidenceIds = new Set<string>();
+  const sharedEvidence: EvidenceNode[] = [];
+  const unlinkedEvidence: EvidenceNode[] = [];
+  for (const ev of nodes.filter(isEvidence)) {
+    const links = linksByEvidence.get(ev.id) ?? [];
+    const uniqueTargets = new Set(links.map((l) => l.targetId));
+    if (uniqueTargets.size >= 2) {
+      sharedEvidenceIds.add(ev.id);
+      sharedEvidence.push(ev);
+    } else if (uniqueTargets.size === 0) {
+      unlinkedEvidence.push(ev);
+    }
+  }
+
+  const objectivesSection = renderObjectives(nodes.filter(isObjective), full);
+  if (objectivesSection.length) sections.push(objectivesSection);
+
+  const symptomsSection = renderSymptoms(nodes.filter(isSymptom), full);
+  if (symptomsSection.length) sections.push(symptomsSection);
+
+  const conclusionsSection = renderConclusions(nodes.filter(isConclusion), edges, full);
+  if (conclusionsSection.length) sections.push(conclusionsSection);
+
+  const actionsSection = renderNextActions(sortNextActions(nodes.filter(isNextAction)), edges, evidenceByTarget, sharedEvidenceIds, full);
+  if (actionsSection.length) sections.push(actionsSection);
+
+  const openSection = renderOpenItems(graph, nodes);
+  if (openSection.length) sections.push(openSection);
+
+  const hypothesesSection = renderHypotheses(graph, nodes.filter(isHypothesis), edges, evidenceByTarget, sharedEvidenceIds, full);
+  if (hypothesesSection.length) sections.push(hypothesesSection);
+
+  const sharedSection = renderEvidenceSection('## Shared Evidence', sharedEvidence, linksByEvidence, full);
+  if (sharedSection.length) sections.push(sharedSection);
+
+  const unlinkedSection = renderEvidenceSection('## Unlinked Evidence', unlinkedEvidence, linksByEvidence, full);
+  if (unlinkedSection.length) sections.push(unlinkedSection);
+
+  const markdown = `${sections.map((s) => s.join('\n')).join('\n\n')}\n`;
+  return {
+    markdown,
+    charCount: markdown.length,
+    nodeCount: nodes.length,
+    edgeCount: edges.length,
+  };
+}

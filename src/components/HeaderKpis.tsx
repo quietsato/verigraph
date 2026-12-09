@@ -249,6 +249,13 @@ export function HeaderKpis({ projectId }: { projectId: string }) {
                   days={r.daily}
                 />
                 <Tile
+                  title={k.uiVariants['markdown-export']}
+                  value={r.uiUse['markdown-export'].open || r.uiUse['markdown-export'].use ? r.uiUse['markdown-export'].use.toLocaleString() : '—'}
+                  note={r.uiUse['markdown-export'].open || r.uiUse['markdown-export'].use ? k.markdownExportNote(r.uiUse['markdown-export'].open) : k.uiNotShown}
+                  series={r.daily.map((d) => d.uiUse['markdown-export'])}
+                  days={r.daily}
+                />
+                <Tile
                   title={k.asksEndedUnseen}
                   value={r.askMarks.marks ? r.askMarks.endedUnseen.toLocaleString() : '—'}
                   note={r.askMarks.marks ? k.asksEndedUnseenNote(r.askMarks.endedUnseen, r.askMarks.ended, r.askMarks.marks) : k.noAskMarks}

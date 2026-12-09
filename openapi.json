@@ -227,6 +227,90 @@
         }
       }
     },
+    "/api/projects/{projectId}/investigations/{investigationId}/graph/markdown": {
+      "get": {
+        "operationId": "getGraphMarkdown",
+        "description": "Deterministic Markdown export of the investigation DAG (objectives/symptoms, conclusions & next actions, open items, spanning-forest hypotheses, deduplicated shared evidence, optional Mermaid skeleton).",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "projectId",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "investigationId",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "detail",
+            "schema": {
+              "description": "Omit or include node verification details (default summary).",
+              "type": "string",
+              "enum": [
+                "summary",
+                "full"
+              ]
+            },
+            "description": "Omit or include node verification details (default summary)."
+          },
+          {
+            "in": "query",
+            "name": "mermaid",
+            "schema": {
+              "description": "Include the Mermaid flowchart skeleton (default 1).",
+              "type": "string",
+              "enum": [
+                "0",
+                "1",
+                "false",
+                "true"
+              ]
+            },
+            "description": "Include the Mermaid flowchart skeleton (default 1)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The investigation formatted as Markdown.",
+            "content": {
+              "text/markdown": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The query parameters are invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The project or investigation does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{projectId}/investigations/{investigationId}/events": {
       "get": {
         "operationId": "streamEvents",

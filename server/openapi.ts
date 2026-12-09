@@ -393,6 +393,28 @@ export function buildOpenApiDocument() {
           responses: { '200': json('The whole graph.', GraphResponse), '404': notFound },
         },
       },
+      '/api/projects/{projectId}/investigations/{investigationId}/graph/markdown': {
+        get: {
+          operationId: 'getGraphMarkdown',
+          description:
+            'Deterministic Markdown export of the investigation DAG (objectives/symptoms, conclusions & next actions, open items, spanning-forest hypotheses, deduplicated shared evidence, optional Mermaid skeleton).',
+          requestParams: {
+            ...scope,
+            query: z.object({
+              detail: z.enum(['summary', 'full']).optional().meta({ description: 'Omit or include node verification details (default summary).' }),
+              mermaid: z.enum(['0', '1', 'false', 'true']).optional().meta({ description: 'Include the Mermaid flowchart skeleton (default 1).' }),
+            }),
+          },
+          responses: {
+            '200': {
+              description: 'The investigation formatted as Markdown.',
+              content: { 'text/markdown': { schema: z.string() } },
+            },
+            '400': json('The query parameters are invalid.', ErrorBody),
+            '404': notFound,
+          },
+        },
+      },
       '/api/projects/{projectId}/investigations/{investigationId}/events': {
         get: {
           operationId: 'streamEvents',

@@ -60,6 +60,136 @@
   flex: none;
 }
 
+.ws-export-md[aria-expanded='true'] {
+  color: var(--text-0);
+  background: var(--bg-active);
+  border-color: var(--line);
+}
+
+.md-export-popover {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: min(308px, calc(100vw - 16px));
+  padding: 12px 14px;
+  white-space: normal;
+  font-size: 0.8125rem;
+  color: var(--text-1);
+  background: var(--bg-raised);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-pop), 0 0 0 1px color-mix(in srgb, var(--line-strong) 45%, transparent);
+}
+
+.md-export-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 8px;
+  margin-bottom: 10px;
+}
+
+.md-export-title {
+  font-weight: 650;
+  color: var(--text-0);
+}
+
+.md-export-stats {
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
+}
+
+.md-export-modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 3px;
+  background: var(--bg-panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.md-export-mode {
+  min-height: 28px;
+  padding: 4px 8px;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--text-2);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: color 120ms, background 120ms, border-color 120ms;
+}
+
+.md-export-mode:hover {
+  color: var(--text-0);
+}
+
+.md-export-mode.is-active {
+  color: var(--text-0);
+  background: var(--bg-raised);
+  border-color: var(--line-strong);
+  font-weight: 600;
+}
+
+.md-export-hint {
+  margin: 7px 0 8px;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: var(--text-3);
+}
+
+.md-export-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  margin-bottom: 10px;
+  font-size: 0.8125rem;
+  color: var(--text-1);
+  cursor: pointer;
+}
+
+.md-export-check input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--sig-emerald);
+}
+
+.md-export-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.md-export-actions .btn {
+  flex: 1 1 100%;
+  min-height: 36px;
+  justify-content: center;
+}
+
+.md-export-actions .btn-quiet {
+  color: var(--text-1);
+  background: var(--bg-panel);
+  border-color: var(--line-strong);
+}
+
+.md-export-actions .btn-quiet:hover {
+  color: var(--text-0);
+  background: var(--bg-hover);
+}
+
+[data-input='touch'] .md-export-mode,
+[data-input='touch'] .md-export-check,
+[data-input='touch'] .md-export-actions .btn {
+  min-height: 40px;
+}
+
 .ws-project-name {
   flex: 0 1 auto;
   max-width: 180px;
