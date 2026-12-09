@@ -2,7 +2,7 @@ import type { GraphNode } from '../src/domain/types.ts';
 import { INSPECT_METRICS, type InspectMetric, type InspectTrigger } from '../src/sse/protocol.ts';
 import type { DraftStore, Line } from './answerDrafter.ts';
 import { errorMessage } from './errorMessage.ts';
-import { METRIC_LABELS, METRIC_SUBJECTS, collectScenes, openInspectionInvestigation, revealInspection, runInspection } from './loopInspection.ts';
+import { METRIC_LABELS, METRIC_SUBJECTS, collectScenes, sinceUsed, openInspectionInvestigation, revealInspection, runInspection } from './loopInspection.ts';
 import { collectHumanInput, type RunClaude } from './presetExtractor.ts';
 import type { WorkspaceRegistry } from './workspaceRegistry.ts';
 
@@ -33,8 +33,8 @@ export interface Counts {
 
 /** Counts one line toward a metric, or not at all. */
 const COUNTERS: Record<InspectMetric, (line: Line) => Counts | undefined> = {
-  // One "mark as seen" with changed nodes is a chance to read what changed; opening any of them uses it.
-  'since-review': (line) => (line.type === 'since' ? { opportunities: 1, uses: line.viewed > 0 ? 1 : 0 } : undefined),
+  // One "mark as seen" with changed nodes is a chance to read what changed.
+  'since-review': (line) => (line.type === 'since' ? { opportunities: 1, uses: sinceUsed(line) ? 1 : 0 } : undefined),
   // One answer compared with its draft is a chance for the draft to be right.
   'draft-match': (line) => (line.type === 'match' ? { opportunities: 1, uses: line.match ? 1 : 0 } : undefined),
   // Opening the form from the overview is a chance to start an investigation; creating one uses it.

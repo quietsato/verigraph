@@ -32,10 +32,13 @@ const clip = (text: string, max = 600) => (text.length > max ? `${text.slice(0, 
 
 export const METRIC_LABELS: Record<InspectMetric, string> = { 'since-review': 'Changes reviewed', 'draft-match': 'Draft matches', 'new-investigation': 'New investigations from overview', 'markdown-export': 'Markdown exports' };
 
+/** The reader looked at every change before marking it seen: each changed node opened, or the list of all changes opened. */
+export const sinceUsed = (line: { updated: number; viewed: number; list?: boolean }): boolean => line.list === true || line.viewed >= line.updated;
+
 /** What a metric counts, for an inspection nobody declared anything about. */
 export const METRIC_SUBJECTS: Record<InspectMetric, string> = {
   'since-review':
-    'Feature: when nodes were rewritten after the user last read them, the details panel shows what changed inside the text. Chance: the user marks an investigation with changed nodes as seen. Used: they opened at least one changed node first.',
+    'Feature: when nodes were rewritten after the user last read them, the details panel shows what changed inside the text, and a list shows all the changes in one place. Chance: the user marks an investigation with changed nodes as seen. Used: they first opened every changed node, or the list of all changes.',
   'draft-match':
     'Feature: the server drafts the answer the user would give to a question an agent asked. Chance: the user answered a question that had a draft. Used: the draft said the same as the answer.',
   'new-investigation':
@@ -56,10 +59,10 @@ const SCENES: Record<InspectMetric, SceneSource> = {
       const history = registry.getInvestigation(projectId, line.investigationId) ? registry.readHistory(projectId, line.investigationId) : [];
       const after = collectHumanInput(line.investigationId, history, line.at).filter((i) => i.at <= until);
       const text = [
-        `In "${titles.get(line.investigationId) ?? line.investigationId}", the user marked ${line.updated} changed ${line.updated === 1 ? 'node' : 'nodes'} as seen after opening ${line.viewed} of them.`,
+        `In "${titles.get(line.investigationId) ?? line.investigationId}", the user marked ${line.updated} changed ${line.updated === 1 ? 'node' : 'nodes'} as seen after opening ${line.viewed} of them${line.list ? ', having opened the list of all changes' : ''}.`,
         ...after.map((i) => `Within 30 minutes, they wrote (${i.kind}): ${i.text}`),
       ].join('\n');
-      return [{ at: line.at, used: line.viewed > 0, text }];
+      return [{ at: line.at, used: sinceUsed(line), text }];
     });
   },
   'draft-match': ({ registry, lines, projectId, from, to }) => {

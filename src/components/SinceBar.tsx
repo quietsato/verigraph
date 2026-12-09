@@ -14,16 +14,22 @@ interface Props {
   nodes: Readonly<Record<string, GraphNode>>;
   onMarkSeen: () => void;
   onSelect: (id: string) => void;
+  /** The reader opened the list. */
+  onListOpen?: () => void;
 }
 
 /** Which nodes changed since the reader last marked the investigation as seen, over the canvas. Nothing when none did. */
-export function SinceBar(props: Props) {
+export function SinceBar({ onListOpen, ...props }: Props) {
   const [open, setOpen] = useState(false);
-  return <SinceBarView {...props} open={open} onToggle={() => setOpen((v) => !v)} />;
+  const toggle = () => {
+    if (!open) onListOpen?.();
+    setOpen(!open);
+  };
+  return <SinceBarView {...props} open={open} onToggle={toggle} />;
 }
 
 /** The bar itself. Closed, it lists the changed ids; open, it lists every change with its title and diff, so they read in one place. */
-export function SinceBarView({ changes, nodes, onMarkSeen, onSelect, open, onToggle }: Props & { open: boolean; onToggle: () => void }) {
+export function SinceBarView({ changes, nodes, onMarkSeen, onSelect, open, onToggle }: Omit<Props, 'onListOpen'> & { open: boolean; onToggle: () => void }) {
   const { t } = useI18n();
   if (changes.size === 0) return null;
   // Added first, as the counts read.
