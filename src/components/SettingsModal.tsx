@@ -33,6 +33,7 @@ import { useInputMode } from './InputModeContext.tsx';
 import { HerdrSettingsSection } from './HerdrSettingsSection.tsx';
 import { ModelJudgeSettingsSection } from './ModelJudgeSettingsSection.tsx';
 import { AlertsSettingsSection } from './AlertsSettingsSection.tsx';
+import { InvariantsSettingsSection } from './InvariantsSettingsSection.tsx';
 import { QuickTasksSettingsSection } from './QuickTasksSettingsSection.tsx';
 import { PrGateSettingsSection } from './PrGateSettingsSection.tsx';
 import { UsageSettingsSection } from './UsageSettingsSection.tsx';
@@ -344,6 +345,7 @@ export function SettingsModal({
     { id: 'alerts', category: 'integrations', terms: [s.alerts.section, s.alerts.notifications, s.alerts.speech], node: <AlertsSettingsSection /> },
     { id: 'quickTasks', category: 'integrations', terms: [s.quickTasks.section, s.quickTasks.add], node: <QuickTasksSettingsSection /> },
     { id: 'prGate', category: 'integrations', terms: [s.prGate.section, s.prGate.enabled], node: <PrGateSettingsSection /> },
+    { id: 'invariants', category: 'integrations', terms: [s.invariants.section, s.invariants.enabled], node: <InvariantsSettingsSection /> },
   ];
   const query = search.trim().toLowerCase();
   // A search looks across every category; otherwise only the chosen one shows.

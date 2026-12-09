@@ -63,6 +63,8 @@ export interface PersistedWorkspaceState {
   modelJudge?: 'haiku' | 'jev';
   /** Agent notification and read-aloud switches; absent means both on. */
   alerts?: { notifications: boolean; speech: boolean };
+  /** The "Graph invariants (Beta)" switch; absent means on. */
+  invariantsBeta?: boolean;
   /** The user's quick tasks; absent means none. */
   quickTasks?: QuickTask[];
   /** Each project's critical user journeys, by project id; absent means none. */
@@ -277,6 +279,7 @@ const PersistedStateSchema = z.object({
   launchDirs: z.record(z.string(), z.string()).optional(),
   modelJudge: z.enum(['haiku', 'jev']).optional(),
   alerts: z.object({ notifications: z.boolean(), speech: z.boolean() }).optional(),
+  invariantsBeta: z.boolean().optional(),
   quickTasks: z.array(QuickTaskSchema).max(QUICK_TASK_LIMIT).optional(),
   journeys: z.record(z.string(), z.object({ items: z.array(JourneySchema).max(JOURNEY_LIMIT), lastNumber: count })).optional(),
 });

@@ -256,6 +256,28 @@ export interface QuickTasksInfo {
   canEdit: boolean;
 }
 
+// ── Graph invariants ─────────────────────────────────────────────────────
+
+/**
+ * `GET` the "Graph invariants (Beta)" switch and the error codes that block
+ * writes now; `PUT` `{ beta }` turns the switch on or off. Only a request from
+ * this machine may change it.
+ */
+export const INVARIANTS_API_PATH = '/api/invariants';
+
+export interface InvariantsInfo {
+  /** The switch; on unless the user turned it off. */
+  beta: boolean;
+  /** `VERIGRAPH_INVARIANTS_MODE`: `off` checks nothing, `enforce` blocks every error code. */
+  mode: 'off' | 'warn' | 'enforce';
+  /** The error codes that block writes in `warn` mode. */
+  enforced: string[];
+  /** `VERIGRAPH_INVARIANTS_ENFORCE_CODES` is set and replaces the switch's codes. */
+  fixedByEnv: boolean;
+  /** The request came from this machine. */
+  canEdit: boolean;
+}
+
 // ── Model judge ──────────────────────────────────────────────────────────
 
 /**

@@ -1385,8 +1385,16 @@ const STRUCTURAL_INVARIANT_CODES = new Set<InvariantCode>([
   'EDGE_TYPE_MISMATCH',
 ]);
 
-/** Errors present before a write, by code and primary node, with every node and edge they involved. */
-type InvariantBaseline = ReadonlyMap<string, readonly { nodeIds: ReadonlySet<string>; edgeIds: ReadonlySet<string> }[]>;
+/**
+ * The graph before a write: its errors by code and primary node, with every
+ * node and edge they involved, and each node's status and every edge id, to
+ * tell which nodes the write itself created, moved or linked.
+ */
+interface InvariantBaseline {
+  errors: ReadonlyMap<string, readonly { nodeIds: ReadonlySet<string>; edgeIds: ReadonlySet<string> }[]>;
+  statuses: ReadonlyMap<string, string | undefined>;
+  edgeIds: ReadonlySet<string>;
+}
 
 const baselineKey = (v: InvariantViolation) => `${v.code}\u0000${v.nodeIds[0] ?? ''}`;
 
@@ -1398,7 +1406,11 @@ function baselineOf(graph: HypothesisGraph): InvariantBaseline {
     if (list) list.push(entry);
     else baseline.set(baselineKey(v), [entry]);
   }
-  return baseline;
+  return {
+    errors: baseline,
+    statuses: new Map(Object.values(graph.nodes).map((n) => [n.id, 'status' in n ? n.status : undefined])),
+    edgeIds: new Set(Object.keys(graph.edges)),
+  };
 }
 
 /**
@@ -1408,9 +1420,23 @@ function baselineOf(graph: HypothesisGraph): InvariantBaseline {
  * is not treated as introducing a new one.
  */
 function existedBefore(v: InvariantViolation, baseline: InvariantBaseline): boolean {
-  return (baseline.get(baselineKey(v)) ?? []).some(
+  return (baseline.errors.get(baselineKey(v)) ?? []).some(
     (before) => v.nodeIds.every((id) => before.nodeIds.has(id)) && v.edgeIds.every((id) => before.edgeIds.has(id)),
   );
+}
+
+/**
+ * In `warn`, a code raised from the list blocks only the write that made the
+ * flagged node so: created it, changed its status or linked an edge to it.
+ * Asking a human about a hypothesis or invalidating it still goes through
+ * when a conclusion below it already exists; that conclusion gets a warning.
+ */
+function touchedByWrite(nodeId: string | undefined, candidate: HypothesisGraph, baseline: InvariantBaseline): boolean {
+  if (nodeId === undefined) return true;
+  const node = candidate.nodes[nodeId];
+  if (!node || !baseline.statuses.has(nodeId)) return true;
+  if (('status' in node ? node.status : undefined) !== baseline.statuses.get(nodeId)) return true;
+  return Object.values(candidate.edges).some((e) => !baseline.edgeIds.has(e.id) && (e.source === nodeId || e.target === nodeId));
 }
 
 /** The env list without its warnings, which the server prints once at startup. */
@@ -1439,7 +1465,10 @@ function checkCandidateInvariants(
   // corrective writes, so only structural or newly introduced errors block.
   const enforced = mode === 'enforce' ? report.errors : report.errors.filter((v) => enforceCodes.has(v.code));
   const blockingErrors = enforced.filter(
-    (v) => !baseline || STRUCTURAL_INVARIANT_CODES.has(v.code) || !existedBefore(v, baseline),
+    (v) =>
+      !baseline ||
+      STRUCTURAL_INVARIANT_CODES.has(v.code) ||
+      (!existedBefore(v, baseline) && (mode === 'enforce' || touchedByWrite(v.nodeIds[0], candidate, baseline))),
   );
 
   const by: 'agent' | 'human' = validation?.isHuman ? 'human' : 'agent';

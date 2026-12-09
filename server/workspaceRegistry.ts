@@ -235,6 +235,7 @@ export class WorkspaceRegistry {
   readonly #launchDirs = new Map<string, string>();
   #modelJudge: 'haiku' | 'jev' = 'haiku';
   #alerts = { notifications: true, speech: true };
+  #invariantsBeta = true;
   #quickTasks: QuickTask[] = [];
   /** Per project, its critical user journeys. */
   readonly #journeys = new Map<string, ProjectJourneys>();
@@ -271,6 +272,7 @@ export class WorkspaceRegistry {
     for (const [projectId, dir] of Object.entries(saved?.launchDirs ?? {})) this.#launchDirs.set(projectId, dir);
     if (saved?.modelJudge) this.#modelJudge = saved.modelJudge;
     if (saved?.alerts) this.#alerts = { ...saved.alerts };
+    if (saved?.invariantsBeta === false) this.#invariantsBeta = false;
     if (saved?.quickTasks) this.#quickTasks = saved.quickTasks.map((t) => ({ ...t }));
     for (const [projectId, journeys] of Object.entries(saved?.journeys ?? {})) this.#journeys.set(projectId, { items: journeys.items.map((j) => ({ ...j })), lastNumber: journeys.lastNumber });
     if (saved?.presets) {
@@ -746,6 +748,16 @@ export class WorkspaceRegistry {
   setModelJudge(judge: 'haiku' | 'jev'): void {
     if (this.#modelJudge === judge) return;
     this.#modelJudge = judge;
+    this.#changed();
+  }
+
+  getInvariantsBeta(): boolean {
+    return this.#invariantsBeta;
+  }
+
+  setInvariantsBeta(on: boolean): void {
+    if (this.#invariantsBeta === on) return;
+    this.#invariantsBeta = on;
     this.#changed();
   }
 
@@ -1291,6 +1303,7 @@ export class WorkspaceRegistry {
       ...(this.#launchDirs.size > 0 ? { launchDirs: Object.fromEntries(this.#launchDirs) } : {}),
       ...(this.#modelJudge !== 'haiku' ? { modelJudge: this.#modelJudge } : {}),
       ...(!this.#alerts.notifications || !this.#alerts.speech ? { alerts: this.getAlerts() } : {}),
+      ...(!this.#invariantsBeta ? { invariantsBeta: false } : {}),
       ...(this.#quickTasks.length > 0 ? { quickTasks: this.listQuickTasks() } : {}),
       ...(this.#journeys.size > 0 ? { journeys: Object.fromEntries(this.#journeys) } : {}),
     };
