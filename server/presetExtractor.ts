@@ -1,7 +1,7 @@
 import { tmpdir } from 'node:os';
 import { runCommand } from './runCommand.ts';
 import type { GraphEvent } from '../src/domain/events.ts';
-import { PRESET_REVIEW_KINDS, type Preset, type PresetExtraction, type PresetReview, type PresetReviewProposal, type PresetReviewRun } from '../src/domain/presets.ts';
+import { isActivePreset, PRESET_REVIEW_KINDS, type Preset, type PresetExtraction, type PresetReview, type PresetReviewProposal, type PresetReviewRun } from '../src/domain/presets.ts';
 import type { GraphNode } from '../src/domain/types.ts';
 import type { AuditFinding, DecisionAudit } from '../src/domain/audit.ts';
 import type { AnswerDrafter } from './answerDrafter.ts';
@@ -339,7 +339,7 @@ export function createPresetExtractor({
     if (running.has(key)) throw new WorkspaceError('CONFLICT', `Presets are already being reviewed for ${projectId}`);
     running.add(key);
     const ranAt = now();
-    const presets = registry.listPresets().filter((p) => p.enabled && (p.projects.length === 0 || p.projects.includes(projectId)));
+    const presets = registry.listPresets().filter((p) => isActivePreset(p) && (p.projects.length === 0 || p.projects.includes(projectId)));
     try {
       // One preset has nothing to merge with or contradict, and is not worth a call.
       if (presets.length < 2) return { ranAt, reviewed: presets.length, proposed: registry.replaceReviews(projectId, []) };

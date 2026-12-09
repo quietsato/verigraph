@@ -72,8 +72,17 @@ describe('preset review', () => {
   it('refuses a proposal whose preset was deleted since the review', () => {
     const registry = setup();
     registry.replaceReviews('vg', [{ kind: 'disable', presetIds: ['P3'] }]);
+    registry.updatePreset('P3', { archived: true });
     registry.deletePreset('P3');
     expect(() => registry.adoptReview('R1')).toThrow(/no longer exists/);
+  });
+
+  it('refuses a proposal whose preset was archived since the review, and drops new ones about archived presets', () => {
+    const registry = setup();
+    registry.replaceReviews('vg', [{ kind: 'disable', presetIds: ['P3'] }]);
+    registry.updatePreset('P3', { archived: true });
+    expect(() => registry.adoptReview('R1')).toThrow(/archived/);
+    expect(registry.replaceReviews('vg', [{ kind: 'disable', presetIds: ['P3'] }])).toBe(0);
   });
 
   it('never proposes a rejected change again, across a restart', async () => {

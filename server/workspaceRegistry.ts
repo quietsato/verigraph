@@ -985,6 +985,8 @@ export class WorkspaceRegistry {
       ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
       updatedAt: this.#now(),
     };
+    if (patch.archived === true && !next.archivedAt) next.archivedAt = next.updatedAt;
+    if (patch.archived === false) delete next.archivedAt;
     this.#presets[index] = next;
     this.#presetsChanged();
     return { ...next, projects: [...next.projects] };
@@ -993,6 +995,7 @@ export class WorkspaceRegistry {
   deletePreset(presetId: string): void {
     const index = this.#presets.findIndex((p) => p.id === presetId);
     if (index < 0) throw new WorkspaceError('NOT_FOUND', `Preset ${presetId} does not exist`);
+    if (!this.#presets[index]!.archivedAt) throw new WorkspaceError('CONFLICT', `Archive preset ${presetId} before deleting it`);
     this.#presets.splice(index, 1);
     this.#presetsChanged();
   }
@@ -1163,7 +1166,7 @@ export class WorkspaceRegistry {
       if (!PRESET_REVIEW_KINDS.includes(proposal.kind) || presetIds.length === 0) continue;
       if (proposal.kind === 'merge' && presetIds.length < 2) continue;
       if (rewrites && !proposal.text?.trim()) continue;
-      if (!presetIds.every((id) => this.#presets.some((p) => p.id === id))) continue;
+      if (!presetIds.every((id) => this.#presets.some((p) => p.id === id && !p.archivedAt))) continue;
       const candidate = { kind: proposal.kind, presetIds };
       if (this.#reviews.some((r) => r.projectId === projectId && r.status === 'rejected' && sameReview(r, candidate))) continue;
       if (kept.some((r) => sameReview(r, candidate))) continue;
@@ -1194,8 +1197,8 @@ export class WorkspaceRegistry {
   adoptReview(reviewId: string): Preset[] {
     const review = this.#reviews[this.#pendingReviewIndex(reviewId)]!;
     const targets = review.presetIds.map((id) => this.#presets.find((p) => p.id === id));
-    if (targets.some((p) => p === undefined)) {
-      throw new WorkspaceError('CONFLICT', `A preset in ${reviewId} no longer exists; run the review again`);
+    if (targets.some((p) => p === undefined || p.archivedAt)) {
+      throw new WorkspaceError('CONFLICT', `A preset in ${reviewId} no longer exists or was archived; run the review again`);
     }
     const changed: Preset[] = [];
     if (review.kind === 'merge') {

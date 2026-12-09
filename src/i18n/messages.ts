@@ -1009,6 +1009,9 @@ export interface Messages {
     whenLabel: string;
     paused: string;
     edit: string;
+    archive: string;
+    unarchive: string;
+    archivedGroup: string;
     delete: string;
     toggleLabel: (id: string) => string;
     confirmDelete: string;
@@ -1042,6 +1045,7 @@ export interface Messages {
     textRequired: string;
     saveFailed: string;
     deleteFailed: string;
+    archiveFailed: string;
     toggleFailed: string;
     dismissError: string;
     suggestionsGroup: string;
@@ -2292,9 +2296,12 @@ const en: Messages = {
     whenLabel: 'When',
     paused: 'Paused',
     edit: 'Edit',
-    delete: 'Delete',
+    archive: 'Archive',
+    unarchive: 'Unarchive',
+    archivedGroup: 'Archived',
+    delete: 'Delete permanently',
     toggleLabel: (id) => `Toggle ${id} enabled`,
-    confirmDelete: 'Delete preset?',
+    confirmDelete: 'Delete permanently? This cannot be undone.',
     cancel: 'Cancel',
     deleting: 'Deleting…',
     newHeading: 'New preset',
@@ -2325,6 +2332,7 @@ const en: Messages = {
     textRequired: 'Please enter an instruction.',
     saveFailed: 'Failed to save. Please try again.',
     deleteFailed: 'Failed to delete. Please try again.',
+    archiveFailed: 'Failed to archive or unarchive. Please try again.',
     toggleFailed: 'Failed to update status.',
     dismissError: 'Dismiss error',
     suggestionsGroup: 'Suggestions',
@@ -3521,9 +3529,12 @@ const ja: Messages = {
     whenLabel: '条件',
     paused: '一時停止中',
     edit: '編集',
-    delete: '削除',
+    archive: 'アーカイブ',
+    unarchive: 'アーカイブを解除',
+    archivedGroup: 'アーカイブ済み',
+    delete: '完全に削除',
     toggleLabel: (id) => `${id} の有効・無効を切り替え`,
-    confirmDelete: '削除しますか？',
+    confirmDelete: '完全に削除しますか？元には戻せません。',
     cancel: 'キャンセル',
     deleting: '削除中…',
     newHeading: '新しいプリセット',
@@ -3554,6 +3565,7 @@ const ja: Messages = {
     textRequired: '指示を入力してください。',
     saveFailed: '保存に失敗しました。もう一度お試しください。',
     deleteFailed: '削除に失敗しました。もう一度お試しください。',
+    archiveFailed: 'アーカイブの切り替えに失敗しました。もう一度お試しください。',
     toggleFailed: '状態の切り替えに失敗しました。',
     dismissError: 'エラーを閉じる',
     suggestionsGroup: '提案',
