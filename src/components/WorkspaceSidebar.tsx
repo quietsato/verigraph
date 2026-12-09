@@ -886,7 +886,7 @@ function InvestigationNode({
       </button>
       {/* Shown and hidden with the ⋯ beside it. */}
       {isPokeable(investigation) && (
-        <button type="button" className="ws-icon-btn ws-tree-inv-more" aria-label={t.herdr.poke} title={t.herdr.poke} onClick={row.poke}>
+        <button type="button" className="ws-icon-btn ws-tree-inv-more" aria-label={t.herdr.poke} title={t.herdr.poke} disabled={row.sending === 'poke'} aria-busy={row.sending === 'poke'} onClick={row.poke}>
           <BellRing className="icon-xs" aria-hidden />
         </button>
       )}

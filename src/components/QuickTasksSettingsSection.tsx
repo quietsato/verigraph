@@ -27,6 +27,7 @@ export function QuickTasksSettingsSection() {
   const s = t.settings.quickTasks;
   const { info, save } = useQuickTasks();
   const [draft, setDraft] = useState<QuickTask[] | null>(null);
+  const [saving, setSaving] = useState(false);
   const [projects, setProjects] = useState<readonly ProjectSummary[]>([]);
   const [targets, setTargets] = useState<readonly HerdrTarget[]>([]);
 
@@ -69,13 +70,16 @@ export function QuickTasksSettingsSection() {
   );
   const submit = () => {
     if (!draft) return;
-    save(draft).then(
-      () => {
-        setDraft(null);
-        showToast(s.saved);
-      },
-      (error: unknown) => showToast(`${s.saveFailed}: ${error instanceof Error ? error.message : String(error)}`, 'error'),
-    );
+    setSaving(true);
+    save(draft)
+      .then(
+        () => {
+          setDraft(null);
+          showToast(s.saved);
+        },
+        (error: unknown) => showToast(`${s.saveFailed}: ${error instanceof Error ? error.message : String(error)}`, 'error'),
+      )
+      .finally(() => setSaving(false));
   };
 
   return (
@@ -88,7 +92,7 @@ export function QuickTasksSettingsSection() {
             <span className={`settings-quick-task-name${task.enabled ? '' : ' is-off'}`}>{task.name}</span>
             <span className="settings-note">{t.workspace.quickTask.launches(task.launches)}</span>
           </summary>
-          <fieldset className="settings-quick-task-fields" disabled={locked}>
+          <fieldset className="settings-quick-task-fields" disabled={locked || saving}>
             <SettingSwitch label={s.enabled} checked={task.enabled} onChange={(enabled) => change(task.id, { enabled })} />
             <Field label={s.name}>
               <input className="settings-quick-input" value={task.name} maxLength={60} onChange={(e) => change(task.id, { name: e.target.value })} />
@@ -161,11 +165,11 @@ export function QuickTasksSettingsSection() {
         <p className="settings-note">{s.readOnly}</p>
       ) : (
         <div className="settings-quick-actions">
-          <button type="button" className="btn" onClick={add} disabled={tasks.length >= QUICK_TASK_LIMIT}>
+          <button type="button" className="btn" onClick={add} disabled={tasks.length >= QUICK_TASK_LIMIT || saving}>
             <Plus className="icon-xs" aria-hidden />
             {s.add}
           </button>
-          <button type="button" className="btn btn-primary" onClick={submit} disabled={!draft || !complete}>
+          <button type="button" className="btn btn-primary" onClick={submit} disabled={!draft || !complete || saving} aria-busy={saving}>
             {s.save}
           </button>
         </div>

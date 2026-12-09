@@ -71,6 +71,7 @@ export function useInvestigationRow(investigation: InvestigationSummary, title: 
     form,
     startRename: () => setRenaming(true),
     poke: agentSend.poke,
+    sending: agentSend.sending,
     onContextMenu: (e: MouseEvent) => {
       e.preventDefault();
       openMenu(e.clientX, e.clientY);
@@ -83,6 +84,8 @@ export function useInvestigationRow(investigation: InvestigationSummary, title: 
         title={t.workspace.moreActions(title)}
         aria-haspopup="menu"
         aria-controls={menuId}
+        // The menu closes as its item runs, so the row's ⋯ spins in its place until the server answers; a poke spins the row's bell instead.
+        aria-busy={agentSend.sending !== null && agentSend.sending !== 'poke'}
         onClick={(e) => {
           const r = e.currentTarget.getBoundingClientRect();
           openMenu(r.left, r.bottom + 2);
@@ -120,6 +123,7 @@ type SendOutcome = 'sent' | 'password' | 'failed';
 /** What the row sends: a question (null only opens its form), a plain poke, or an emergency stop or resume. */
 type AgentRequest = { question: string | null | undefined } | { action: AgentAction };
 type AgentAction = 'stop' | 'terminate' | 'resume';
+type SentNow = 'ask' | 'poke' | 'stop' | 'resume';
 
 /**
  * Tells the agents whose turn it is to read the graph, then toasts how many got it. A `question` is saved as
@@ -175,6 +179,8 @@ function useAgentSend(investigation: InvestigationSummary) {
   const [confirmingTerminate, setConfirmingTerminate] = useState(false);
   // What waits for the login.
   const [awaitingPassword, setAwaitingPassword] = useState<{ request: AgentRequest } | null>(null);
+  // Which of the poke, stop, resume or question check sent straight from a button or menu item waits on the server.
+  const [sending, setSending] = useState<SentNow | null>(null);
 
   const send = async (request: AgentRequest): Promise<boolean> => {
     const outcome = await sendToAgents(investigation, t, request);
@@ -219,13 +225,20 @@ function useAgentSend(investigation: InvestigationSummary) {
     />
   ) : null;
 
+  const sendNow = (kind: SentNow, request: AgentRequest) => () => {
+    if (sending) return;
+    setSending(kind);
+    void send(request).finally(() => setSending(null));
+  };
+
   return {
     form,
-    startAsk: () => void send({ question: null }),
-    poke: () => void send({ question: undefined }),
-    stop: () => void send({ action: 'stop' }),
-    startTerminate: () => setConfirmingTerminate(true),
-    resume: () => void send({ action: 'resume' }),
+    sending,
+    startAsk: sendNow('ask', { question: null }),
+    poke: sendNow('poke', { question: undefined }),
+    stop: sendNow('stop', { action: 'stop' }),
+    startTerminate: () => sending === null && setConfirmingTerminate(true),
+    resume: sendNow('resume', { action: 'resume' }),
   };
 }
 
@@ -287,7 +300,7 @@ export function PokeButton({ investigation, className }: { investigation: Invest
     // Where the stop button was, at its size; the line above the title says it is stopped.
     const label = `${t.herdr.stoppedTitle(investigation.stopped.terminated !== undefined)} ${t.herdr.resume}`;
     return (
-      <button type="button" className={className} aria-label={label} title={label} onClick={agentSend.resume}>
+      <button type="button" className={className} aria-label={label} title={label} disabled={agentSend.sending === 'resume'} aria-busy={agentSend.sending === 'resume'} onClick={agentSend.resume}>
         <Play className="icon-xs" aria-hidden />
       </button>
     );
@@ -295,12 +308,12 @@ export function PokeButton({ investigation, className }: { investigation: Invest
   return (
     <>
       {isPokeable(investigation) && (
-        <button type="button" className={className} aria-label={t.herdr.poke} title={t.herdr.poke} onClick={agentSend.poke}>
+        <button type="button" className={className} aria-label={t.herdr.poke} title={t.herdr.poke} disabled={agentSend.sending === 'poke'} aria-busy={agentSend.sending === 'poke'} onClick={agentSend.poke}>
           <BellRing className="icon-xs" aria-hidden />
         </button>
       )}
       {canStop(investigation) && (
-        <button type="button" className={`${className} is-danger`} aria-label={t.herdr.stop} title={t.herdr.stop} onClick={agentSend.stop}>
+        <button type="button" className={`${className} is-danger`} aria-label={t.herdr.stop} title={t.herdr.stop} disabled={agentSend.sending === 'stop'} aria-busy={agentSend.sending === 'stop'} onClick={agentSend.stop}>
           <OctagonX className="icon-xs" aria-hidden />
         </button>
       )}

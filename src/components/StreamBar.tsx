@@ -42,6 +42,7 @@ export function SourceControl({ connection, status, error, version, lastSeq }: S
   const [open, setOpen] = useState(false);
   const [info, setInfo] = useState<ServerInfo>();
   const [updating, setUpdating] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
   // The UI is served by the same server that takes MCP requests, so the page origin is the server URL.
   const serverUrl = typeof window === 'undefined' ? '' : window.location.origin;
   const mcpUrl = `${serverUrl}/mcp`;
@@ -185,12 +186,16 @@ export function SourceControl({ connection, status, error, version, lastSeq }: S
                 <button
                   type="button"
                   className="btn btn-quiet"
-                  onClick={() =>
+                  disabled={loggingOut}
+                  aria-busy={loggingOut}
+                  onClick={() => {
+                    setLoggingOut(true);
                     void logOut()
                       .then(() => showToast(t.agentLogin.loggedOut))
                       .catch((failure: unknown) => showToast(failure instanceof Error ? failure.message : String(failure), 'error'))
-                      .finally(() => void fetchInfo())
-                  }
+                      .finally(() => fetchInfo())
+                      .finally(() => setLoggingOut(false));
+                  }}
                 >
                   <LogOut className="icon-xs" aria-hidden />
                   {t.agentLogin.logOut}
