@@ -340,9 +340,75 @@
   border-radius: var(--radius-pill);
 }
 
-.server-popover-network-remove {
+.server-popover-network-action:first-of-type {
   margin-left: auto;
 }
+
+/* Kept apart from trusting again, so a slip does not reach the one that cannot be undone. */
+.server-popover-network-delete {
+  margin-left: 8px;
+}
+
+.server-popover-list dd.server-popover-networks {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.server-popover-archived {
+  margin-top: 4px;
+}
+
+.server-popover-archived > summary {
+  cursor: pointer;
+  color: var(--text-2);
+  font-family: var(--font-sans);
+}
+
+.server-popover-archived-count {
+  color: var(--text-3);
+}
+
+/* Networks pile up here as the user moves around, so the popover keeps its height. */
+.server-popover-archived > .server-popover-hosts {
+  margin-top: 4px;
+  max-height: 10em;
+  overflow-y: auto;
+  scrollbar-color: var(--scrollbar) transparent;
+}
+
+.server-popover-archived .server-popover-network-name {
+  color: var(--text-2);
+}
+
+/* No longer trusted, so the current network's badge drops the trusted green. */
+.server-popover-archived .server-popover-network-current {
+  color: var(--text-2);
+  background: var(--bg-active);
+}
+
+.server-popover-network-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-sans);
+  white-space: normal;
+}
+
+.server-popover-network-confirm > span {
+  flex: 1 1 100%;
+}
+
+.server-popover-network-confirm > .btn {
+  min-height: var(--control-h-sm);
+  padding: 0 9px;
+  font-size: 0.8125rem;
+}
+
+.server-popover-network-confirm > .btn:first-of-type {
+  margin-left: auto;
+}
+
 
 /* On a phone the popover is held inside the screen, and long values such as the MCP URL wrap. */
 @media (max-width: 600px) {

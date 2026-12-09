@@ -62,9 +62,12 @@ export interface TrustedNetworks {
   /** Whether the network the machine is on now is one the user trusts. */
   trusted(): boolean;
   info(canEdit: boolean): NetworkInfo;
-  /** Trusts the current network under `name`; throws when it cannot be told. */
+  /** Trusts the current network under `name`, restoring it if it was trusted before; throws when it cannot be told. */
   add(name: string): TrustedNetwork;
-  remove(id: string): void;
+  /** Stops or resumes trusting one; false when there is no such network. */
+  setArchived(id: string, archived: boolean): boolean;
+  /** Forgets one that is no longer trusted; false when there is none such. */
+  remove(id: string): boolean;
   /** Reads the current network again. */
   refresh(): Promise<void>;
   stop(): void;
@@ -90,7 +93,7 @@ export function createTrustedNetworks({ file, readNetworkId: read = readNetworkI
   let current: string | undefined;
   let wasTrusted: boolean | undefined;
   const save = () => writeFileSync(file, `${JSON.stringify({ networks }, null, 2)}\n`);
-  const trusted = () => current !== undefined && networks.some((n) => n.id === current);
+  const trusted = () => current !== undefined && networks.some((n) => n.id === current && !n.archivedAt);
   const report = () => {
     const now = trusted();
     if (now !== wasTrusted) log(now ? 'on a trusted network: other machines may connect' : 'not on a trusted network: refusing other machines');
@@ -110,16 +113,29 @@ export function createTrustedNetworks({ file, readNetworkId: read = readNetworkI
     info: (canEdit) => ({ trusted: trusted(), identified: current !== undefined, ...(current ? { current } : {}), networks, canEdit }),
     add(name) {
       if (!current) throw new Error('The current network cannot be told apart');
-      const network = { id: current, name, addedAt: new Date().toISOString() };
+      const before = networks.find((n) => n.id === current);
+      const network: TrustedNetwork = { id: current, name, addedAt: before?.addedAt ?? new Date().toISOString() };
       networks = [...networks.filter((n) => n.id !== current), network];
       save();
       report();
       return network;
     },
-    remove(id) {
-      networks = networks.filter((n) => n.id !== id);
+    setArchived(id, archived) {
+      if (!networks.some((n) => n.id === id)) return false;
+      networks = networks.map((n) => {
+        if (n.id !== id) return n;
+        const { archivedAt, ...rest } = n;
+        return archived ? { ...rest, archivedAt: archivedAt ?? new Date().toISOString() } : rest;
+      });
       save();
       report();
+      return true;
+    },
+    remove(id) {
+      if (!networks.some((n) => n.id === id && n.archivedAt)) return false;
+      networks = networks.filter((n) => n.id !== id);
+      save();
+      return true;
     },
     refresh,
     stop: () => clearInterval(timer),

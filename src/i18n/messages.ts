@@ -200,7 +200,14 @@ export interface Messages {
     stateUntrusted: string;
     none: string;
     current: string;
+    /** Stops trusting one; it moves to the section below, where it can be trusted again. */
     remove: (name: string) => string;
+    archivedTitle: string;
+    restore: (name: string) => string;
+    deletePermanently: (name: string) => string;
+    confirmDelete: (name: string) => string;
+    cancel: string;
+    confirm: string;
   };
   search: {
     /** Header button; the shortcut is part of the tooltip. */
@@ -1495,6 +1502,12 @@ const en: Messages = {
     none: 'None yet',
     current: 'Current',
     remove: (name) => `Stop trusting “${name}”`,
+    archivedTitle: 'No longer trusted',
+    restore: (name) => `Trust “${name}” again`,
+    deletePermanently: (name) => `Delete “${name}” permanently`,
+    confirmDelete: (name) => `Delete “${name}” permanently? This cannot be undone.`,
+    cancel: 'Cancel',
+    confirm: 'Delete permanently',
   },
   search: {
     open: 'Search investigations (⌘K / Ctrl+K)',
@@ -2751,6 +2764,12 @@ const ja: Messages = {
     none: 'まだありません',
     current: '現在',
     remove: (name) => `「${name}」の許可を解除`,
+    archivedTitle: '許可を解除したネットワーク',
+    restore: (name) => `「${name}」を再び許可`,
+    deletePermanently: (name) => `「${name}」を完全に削除`,
+    confirmDelete: (name) => `「${name}」を完全に削除しますか？元には戻せません。`,
+    cancel: 'キャンセル',
+    confirm: '完全に削除',
   },
   search: {
     open: '調査を検索 (⌘K / Ctrl+K)',

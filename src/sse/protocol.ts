@@ -71,7 +71,8 @@ export interface ServerInfo {
 /**
  * Networks a server listening beyond loopback accepts other machines on. `GET` returns
  * `NetworkInfo`, 404 on a server that listens on loopback only. From this machine only:
- * `POST { name }` trusts the current network, `DELETE ?id=` stops trusting one.
+ * `POST { name }` trusts the current network, `PATCH ?id= { archived }` stops or resumes trusting one,
+ * and `DELETE ?id=` forgets one that is no longer trusted.
  */
 export const NETWORK_API_PATH = '/api/network';
 
@@ -81,6 +82,8 @@ export interface TrustedNetwork {
   /** What the user calls it, e.g. "Home". */
   name: string;
   addedAt: string;
+  /** Set while no longer trusted: kept so it can be trusted again, and only then can it be deleted. */
+  archivedAt?: string;
 }
 
 export interface NetworkInfo {
