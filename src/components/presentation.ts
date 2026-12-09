@@ -17,6 +17,16 @@ import {
   Target,
   Terminal,
   type LucideIcon,
+  Bot,
+  BotCheck,
+  BotOff,
+  Hand,
+  Hourglass,
+  MessageSquareCheck,
+  MessageSquareDashed,
+  MessageSquareOff,
+  MessageSquareReply,
+  MessageSquareX,
 } from 'lucide-react';
 import type { InvestigationPhase } from '../agent/scenarioRunner.ts';
 import type { GraphEventType } from '../domain/events.ts';
@@ -34,6 +44,7 @@ import {
   type Severity,
 } from '../domain/types.ts';
 import type { Messages } from '../i18n/messages.ts';
+import type { RequestKind } from './eventSummary.ts';
 import type { Theme } from '../theme/theme.ts';
 
 // Visual tokens only. Display labels live in `src/i18n/messages.ts`.
@@ -325,6 +336,23 @@ export const EVENT_TYPE_META: Record<GraphEventType, { icon: LucideIcon; tone: '
   memo_added: { icon: StickyNote, tone: 'muted' },
   memo_resolved: { icon: Archive, tone: 'muted' },
   drafts_sent: { icon: Send, tone: 'muted' },
+};
+
+/** Icon and tone per request row, standing in for the generic update pencil. `human` is the colour of a turn waiting on a person. */
+export const REQUEST_KIND_META: Record<RequestKind, { icon: LucideIcon; tone: 'muted' | 'sky' | 'emerald' | 'rose' | 'human' }> = {
+  human_asked: { icon: Hand, tone: 'human' },
+  human_answered: { icon: MessageSquareReply, tone: 'emerald' },
+  human_declined: { icon: MessageSquareX, tone: 'muted' },
+  answer_drafted: { icon: MessageSquareDashed, tone: 'muted' },
+  answer_discarded: { icon: MessageSquareOff, tone: 'muted' },
+  human_closed: { icon: MessageSquareCheck, tone: 'muted' },
+  agent_asked: { icon: Bot, tone: 'sky' },
+  agent_drafted: { icon: Bot, tone: 'muted' },
+  agent_draft_discarded: { icon: BotOff, tone: 'muted' },
+  agent_closed: { icon: BotCheck, tone: 'muted' },
+  wait_started: { icon: Hourglass, tone: 'muted' },
+  wait_released: { icon: Bot, tone: 'sky' },
+  wait_cancelled: { icon: Hourglass, tone: 'muted' },
 };
 
 const PHASE_LETTER: Record<InvestigationPhase, string> = {

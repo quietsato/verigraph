@@ -43,7 +43,6 @@ import {
   HYPOTHESIS_STATUSES,
   NODE_KINDS,
   type AwaitingHumanInfo,
-  type HumanResponse,
   isNegativeConclusion,
   isRiskHypothesis,
   nextActionStatus,
@@ -81,10 +80,9 @@ import {
 } from '../graph/inspectorSelectors.ts';
 import { ActionStatusBadge, AwaitingHumanPill, EvidenceCountPills, SeverityBadge, StatusBadge } from './DagNode.tsx';
 import type { HumanAnswer, ObjectiveDraft } from '../domain/graphStore.ts';
-import type { Messages } from '../i18n/messages.ts';
 import { idsForChat, showToast, type IdTarget } from './CopyIdsMenu.tsx';
 import { EventLog } from './EventLog.tsx';
-import { addedEdges, filterEvents } from './eventSummary.ts';
+import { addedEdges, answerGist, filterEvents } from './eventSummary.ts';
 import { postJson } from '../sse/http.ts';
 import { UI_USE_API_PATH, type UiUseRequest, type UiVariant } from '../sse/protocol.ts';
 import { InlineRenameForm } from './InlineRenameForm.tsx';
@@ -603,7 +601,13 @@ export function InspectorPanel({
           />
         </div>
       ) : activeTab === 'events' && stream ? (
-        <div className="panel-body panel-body-events" role="tabpanel" id={panelId('events')} aria-labelledby={tabId('events')}>
+        <div
+          className="panel-body panel-body-events"
+          role="tabpanel"
+          id={panelId('events')}
+          aria-labelledby={tabId('events')}
+          onClickCapture={(e) => recordCauseUse(copyScope, e.target)}
+        >
           <EventLog
             events={stream.events}
             received={stream.received}
@@ -692,7 +696,10 @@ export function InspectorPanel({
       {eventsSplitActive && stream && (
         <div
           className="panel-body panel-body-events panel-events-split"
-          onClickCapture={(e) => isEventUse(e.target) && recordUiUse(copyScope, 'events-split', 'use')}
+          onClickCapture={(e) => {
+            if (isEventUse(e.target)) recordUiUse(copyScope, 'events-split', 'use');
+            recordCauseUse(copyScope, e.target);
+          }}
         >
           <EventLog
             events={stream.events}
@@ -948,11 +955,6 @@ function KeyHypothesisRow({ node, evidence, selected }: { node: HypothesisNode; 
       {popover}
     </>
   );
-}
-
-/** One-line gist of an answer for lists: outcome, picked option, then the text. */
-function answerGist(response: HumanResponse, t: Messages): string {
-  return [t.awaitingHuman.outcome[response.outcome], response.option, response.text].filter(Boolean).join(' · ');
 }
 
 type TakeawayKind = 'conclusion' | 'next_action';
@@ -1760,6 +1762,11 @@ function recordUiUse(scope: { projectId: string; investigationId: string } | nul
 /** A click that selects a node from the event log: a row or a node chip in one, not a filter. Capture it, since chips stop the click before the row. */
 const isEventUse = (target: EventTarget) => Boolean((target as Element).closest('.event-row.is-clickable, .event-row button'));
 
+/** Counts a click that opens a node from a request, answer or wait row, in any of the event lists. */
+function recordCauseUse(scope: { projectId: string; investigationId: string } | null, target: EventTarget) {
+  if ((target as Element).closest('.event-row[data-request].is-clickable, .event-row[data-request] button')) recordUiUse(scope, 'event-cause', 'use');
+}
+
 function NodeHistory({
   stream,
   nodeId,
@@ -1799,7 +1806,12 @@ function NodeHistory({
       </summary>
       {open && (
         // Capture, since the node chips in a row stop the click before it reaches the row.
-        <div onClickCapture={(e) => isEventUse(e.target) && record('use')}>
+        <div
+          onClickCapture={(e) => {
+            if (isEventUse(e.target)) record('use');
+            recordCauseUse(scope, e.target);
+          }}
+        >
           <EventLog
             events={stream.events}
             received={stream.received}

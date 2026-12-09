@@ -2,7 +2,7 @@ import type { InvestigationPhase } from '../agent/scenarioRunner.ts';
 import type { EdgeRelation, HumanResponseOutcome, HypothesisStatus, NextActionStatus, NodeKind, Severity, StaleReason } from '../domain/types.ts';
 import type { RequestTurn } from '../domain/requestHistory.ts';
 import type { GraphEventType } from '../domain/events.ts';
-import type { UpdateKind } from '../components/eventSummary.ts';
+import type { RequestKind } from '../components/eventSummary.ts';
 import type { PresetReviewKind } from '../domain/presets.ts';
 import type { AgentDecisionKind, AuditFindingKind } from '../domain/audit.ts';
 import type { CleanUpOutcome, HerdrAgentStatus, InvestigationDisplayStatus } from '../domain/workspace.ts';
@@ -82,6 +82,7 @@ export interface Messages {
     uiUseNote: (uses: number, opens: number) => string;
     uiNotShown: string;
     newInvestigationNote: (opened: number) => string;
+    eventCauseNote: string;
     inspections: string;
     inspectionsNote: (runs: number) => string;
     noInspections: string;
@@ -840,7 +841,7 @@ export interface Messages {
     markedOutdated: (nodeIds: readonly string[]) => string;
     clearedOutdated: (nodeIds: readonly string[]) => string;
     /** What an update that set or cleared a request did. */
-    update: Record<Exclude<UpdateKind, 'outdated_set' | 'outdated_cleared' | 'fields'>, string>;
+    update: Record<RequestKind, string>;
     memoAdded: (memoId: string, firstLine: string) => string;
     memoDrafted: (memoId: string, firstLine: string) => string;
     draftsSent: (n: number) => string;
@@ -1233,10 +1234,11 @@ const en: Messages = {
     sinceCheckedNote: (viewed, updated) => `Opened ${viewed} of ${updated} changed ${updated === 1 ? 'node' : 'nodes'} before marking as seen`,
     noSinceReviews: 'No changes marked as seen yet',
     uiCompare: 'Node history layout comparison',
-    uiVariants: { 'node-history': 'History inside node details', 'events-split': 'Event list below node details', 'new-investigation': 'New investigations from overview' },
+    uiVariants: { 'node-history': 'History inside node details', 'events-split': 'Event list below node details', 'new-investigation': 'New investigations from overview', 'event-cause': 'Request rows opened' },
     uiUseNote: (uses, opens) => `${uses === 1 ? 'Row click' : 'Row clicks'} · shown ${opens.toLocaleString()} ${opens === 1 ? 'time' : 'times'}`,
     uiNotShown: 'Not shown yet',
     newInvestigationNote: (opened) => `Created · form opened ${opened.toLocaleString()} ${opened === 1 ? 'time' : 'times'}`,
+    eventCauseNote: 'Clicks on request, answer and wait rows in the event lists',
     inspections: 'Due for inspection',
     inspectionsNote: (runs) => `Checked ${runs} ${runs === 1 ? 'time' : 'times'} in this period (only while you were active). Items are inspected as they come due, and you're asked when one may need fixing or removing.`,
     noInspections: 'Nothing due for inspection in this period.',
@@ -2357,10 +2359,11 @@ const ja: Messages = {
     sinceCheckedNote: (viewed, updated) => `確認済みにする前に、変更された ${updated} 件のうち ${viewed} 件を開きました`,
     noSinceReviews: '確認済みにした変更はまだありません',
     uiCompare: 'ノード履歴レイアウトの比較',
-    uiVariants: { 'node-history': 'ノード詳細内の履歴', 'events-split': 'ノード詳細下のイベント一覧', 'new-investigation': '概要からの新規調査' },
+    uiVariants: { 'node-history': 'ノード詳細内の履歴', 'events-split': 'ノード詳細下のイベント一覧', 'new-investigation': '概要からの新規調査', 'event-cause': '依頼の行から開いた回数' },
     uiUseNote: (_uses, opens) => `行クリック · 表示 ${opens.toLocaleString()} 回`,
     uiNotShown: 'まだ表示されていません',
     newInvestigationNote: (opened) => `作成 · フォーム表示 ${opened.toLocaleString()} 回`,
+    eventCauseNote: 'イベント一覧で依頼・回答・待機の行を押した回数',
     inspections: '検査時期に達した項目',
     inspectionsNote: (runs) => `この期間に ${runs} 回集計しました。集計するのは操作があった時間だけです。時期が来た項目を検査し、修正か削除が必要そうなときに判断を尋ねます。`,
     noInspections: 'この期間に検査時期に達した項目はありません。',
