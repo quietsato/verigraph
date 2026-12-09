@@ -606,6 +606,7 @@ export interface Messages {
     /** Button in the form's heading that goes back to the list of agents. */
     launchBack: string;
     launchChecking: string;
+    launchSummaryNoDir: string;
     launchDirPlaceholder: string;
     launchLocalOnly: string;
     launchNoTarget: string;
@@ -1763,6 +1764,7 @@ const en: Messages = {
     launchSubmit: 'Start',
     launchBack: 'Back to agents',
     launchChecking: 'Checking…',
+    launchSummaryNoDir: 'No path',
     launchDirPlaceholder: '/path/to/repo',
     launchLocalOnly: "Can't start agents from this device. Set VERIGRAPH_AGENT_VIEW_PASSWORD when starting the Verigraph server to allow remote access.",
     launchNoTarget: 'No herdr server is available to start agents. Choose "View & send" in herdr settings.',
@@ -2899,6 +2901,7 @@ const ja: Messages = {
     launchSubmit: '起動',
     launchBack: 'エージェントの一覧に戻る',
     launchChecking: '確認中…',
+    launchSummaryNoDir: 'パス未設定',
     launchDirPlaceholder: '/path/to/repo',
     launchLocalOnly: 'この端末からはエージェントを起動できません。リモートから起動するには、Verigraph サーバー起動時に環境変数 VERIGRAPH_AGENT_VIEW_PASSWORD を設定してください。',
     launchNoTarget: 'エージェントを起動できる herdr サーバーが見つかりません。herdr の設定で「表示と送信」を選んでください。',
