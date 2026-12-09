@@ -1387,12 +1387,12 @@ const STRUCTURAL_INVARIANT_CODES = new Set<InvariantCode>([
 
 /**
  * The graph before a write: its errors by code and primary node, with every
- * node and edge they involved, and each node's status and every edge id, to
- * tell which nodes the write itself created, moved or linked.
+ * node and edge they involved, and each node's status and polarity and every
+ * edge id, to tell what the write itself created, moved or linked.
  */
 interface InvariantBaseline {
   errors: ReadonlyMap<string, readonly { nodeIds: ReadonlySet<string>; edgeIds: ReadonlySet<string> }[]>;
-  statuses: ReadonlyMap<string, string | undefined>;
+  states: ReadonlyMap<string, string>;
   edgeIds: ReadonlySet<string>;
 }
 
@@ -1408,7 +1408,7 @@ function baselineOf(graph: HypothesisGraph): InvariantBaseline {
   }
   return {
     errors: baseline,
-    statuses: new Map(Object.values(graph.nodes).map((n) => [n.id, 'status' in n ? n.status : undefined])),
+    states: new Map(Object.values(graph.nodes).map((n) => [n.id, stateOf(n)])),
     edgeIds: new Set(Object.keys(graph.edges)),
   };
 }
@@ -1425,18 +1425,19 @@ function existedBefore(v: InvariantViolation, baseline: InvariantBaseline): bool
   );
 }
 
+const stateOf = (node: GraphNode) => `${'status' in node ? node.status : ''}\u0000${'polarity' in node ? node.polarity : ''}`;
+
 /**
  * In `warn`, a code raised from the list blocks only the write that made the
- * flagged node so: created it, changed its status or linked an edge to it.
- * Asking a human about a hypothesis or invalidating it still goes through
- * when a conclusion below it already exists; that conclusion gets a warning.
+ * flagged node so: created it, changed its status or polarity, or added an
+ * edge anywhere, since the rules follow ancestors. Asking a human about a
+ * hypothesis or invalidating it still goes through when a conclusion below it
+ * already exists; that conclusion gets a warning.
  */
 function touchedByWrite(nodeId: string | undefined, candidate: HypothesisGraph, baseline: InvariantBaseline): boolean {
-  if (nodeId === undefined) return true;
-  const node = candidate.nodes[nodeId];
-  if (!node || !baseline.statuses.has(nodeId)) return true;
-  if (('status' in node ? node.status : undefined) !== baseline.statuses.get(nodeId)) return true;
-  return Object.values(candidate.edges).some((e) => !baseline.edgeIds.has(e.id) && (e.source === nodeId || e.target === nodeId));
+  const node = nodeId === undefined ? undefined : candidate.nodes[nodeId];
+  if (!node || baseline.states.get(node.id) !== stateOf(node)) return true;
+  return Object.keys(candidate.edges).some((id) => !baseline.edgeIds.has(id));
 }
 
 /** The env list without its warnings, which the server prints once at startup. */

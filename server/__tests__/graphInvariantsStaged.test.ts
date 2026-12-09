@@ -249,6 +249,24 @@ describe('the Graph invariants (Beta) setting', () => {
     expect(asked.status).toBe(200);
     expect(JSON.stringify(await asked.json())).toContain('BYPASSED_AWAITING_HUMAN');
   });
+
+  it('blocks a polarity flip and an upstream link that make an existing conclusion break a rule', async () => {
+    const { send } = await start();
+    const add = async (title: string) =>
+      ((await (await send('POST', '/api/graph/hypotheses', { title })).json()) as { node: { id: string } }).node.id;
+    const h1 = await add('Connection pool too small');
+    await send('PATCH', `/api/graph/hypotheses/${h1}/status`, { status: 'invalidated' });
+    const negative = (await (
+      await send('POST', '/api/graph/conclusions', { title: 'Not the pool', polarity: 'negative', links: [{ fromNodeId: h1 }] })
+    ).json()) as { node: { id: string } };
+    expect((await send('PATCH', `/api/graph/nodes/${negative.node.id}`, { polarity: 'positive' })).status).toBe(422);
+
+    const h2 = await add('Slow disk');
+    const h3 = await add('Disk is full');
+    await send('POST', `/api/graph/nodes/${h2}/request-human`, { ask: 'Check the disk on the device' });
+    expect((await send('POST', '/api/graph/conclusions', { title: 'Disk full', links: [{ fromNodeId: h3 }] })).status).toBe(201);
+    expect((await send('POST', '/api/graph/edges', { source: h2, target: h3, relation: 'derives' })).status).toBe(422);
+  });
 });
 
 describe('retracted evidence', () => {
