@@ -80,6 +80,8 @@ export interface SinceLine {
   at: string;
   updated: number;
   viewed: number;
+  /** The reader had opened the list of every change first. */
+  list?: boolean;
 }
 
 /** One open of, or click inside, a way to read a node beside its history. */

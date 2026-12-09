@@ -16,9 +16,12 @@ const reasons = (lines: Line[], declarations: Declaration[] = []) => evaluate(li
 it('fires a metric nobody declared when it had enough chances and was never used, or is used less than before', () => {
   expect(reasons(days(4, 0))).toEqual([]);
   expect(reasons(days(5, 0))).toEqual(['unused']);
-  expect(reasons(days(5, 1))).toEqual([]);
+  expect(reasons(days(5, 2))).toEqual([]);
   // Used every time in the week before, three times out of five in this one.
-  expect(reasons([...days(5, 1, 12), ...days(3, 1), ...days(2, 0, 16)])).toEqual(['declined']);
+  expect(reasons([...days(5, 2, 12), ...days(3, 2), ...days(2, 0, 16)])).toEqual(['declined']);
+  // Opening one of the two changed nodes is not looking at the change; opening the list of all changes is.
+  expect(reasons(days(5, 1))).toEqual(['unused']);
+  expect(reasons(days(5, 0).map((l) => ({ ...l, list: true })))).toEqual([]);
   // Another project's records do not count.
   expect(reasons(days(5, 0).map((l) => ({ ...l, projectId: 'q' })))).toEqual([]);
 });

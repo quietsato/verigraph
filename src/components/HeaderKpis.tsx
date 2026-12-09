@@ -286,7 +286,7 @@ export function HeaderKpis({ projectId }: { projectId: string }) {
                 <Tile
                   title={k.sinceChecked}
                   value={r.sinceReview.updated ? `${Math.round((r.sinceReview.viewed / r.sinceReview.updated) * 100)}%` : '—'}
-                  note={r.sinceReview.updated ? k.sinceCheckedNote(r.sinceReview.viewed, r.sinceReview.updated) : k.noSinceReviews}
+                  note={r.sinceReview.updated ? k.sinceCheckedNote(r.sinceReview.viewed, r.sinceReview.updated, r.sinceReview.lists, r.sinceReview.reviews) : k.noSinceReviews}
                   series={r.daily.map((d) => d.sinceViewedRate)}
                   days={r.daily}
                 />

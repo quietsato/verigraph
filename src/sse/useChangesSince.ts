@@ -7,6 +7,7 @@ import { SINCE_REVIEW_API_PATH, type SinceReviewRequest } from './protocol.ts';
 
 const seenKey = (key: string) => `verigraph:since-seen:${key}`;
 const viewedKey = (key: string) => `verigraph:since-viewed:${key}`;
+const listKey = (key: string) => `verigraph:since-list:${key}`;
 
 const NONE: ReadonlyMap<string, SinceChange> = new Map();
 
@@ -54,6 +55,11 @@ export function useChangesSince(key: string | null, events: readonly GraphEvent[
     [key],
   );
 
+  /** The reader opened the list of every change. Kept across reloads, as the opened nodes are. */
+  const markListOpened = useCallback(() => {
+    if (key) localStorage.setItem(listKey(key), '1');
+  }, [key]);
+
   const markSeen = useCallback(() => {
     if (!key) return;
     const updated = [...changes].filter(([, change]) => change.kind === 'updated').map(([id]) => id);
@@ -65,14 +71,16 @@ export function useChangesSince(key: string | null, events: readonly GraphEvent[
         investigationId: key.slice(slash + 1),
         updated: updated.length,
         viewed: updated.filter((id) => viewed.has(id)).length,
+        ...(localStorage.getItem(listKey(key)) ? { list: true } : {}),
       };
       // A KPI record only: marking as seen must work on a server that keeps none.
       postJson(SINCE_REVIEW_API_PATH, review).catch(() => {});
     }
     localStorage.removeItem(viewedKey(key));
+    localStorage.removeItem(listKey(key));
     localStorage.setItem(seenKey(key), String(Date.now()));
     setSeenBump((n) => n + 1);
   }, [key, changes]);
 
-  return { changes, markSeen, markViewed };
+  return { changes, markSeen, markViewed, markListOpened };
 }

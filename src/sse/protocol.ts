@@ -657,6 +657,8 @@ export interface SinceReviewRequest {
   updated: number;
   /** Those of them whose changes the reader opened in the details. */
   viewed: number;
+  /** The reader had opened the list of every change before marking as seen. */
+  list?: boolean;
 }
 
 /**
@@ -782,7 +784,8 @@ export interface KpiReport {
   /** Tokens the judge that picks a launched agent's model used. */
   modelTokens: number;
   /** Changed nodes the reader marked as seen, and how many of them they had opened first. */
-  sinceReview: { updated: number; viewed: number };
+  /** `reviews` counts the times changes were marked as seen; `lists` those of them made with the list of changes opened. */
+  sinceReview: { updated: number; viewed: number; reviews: number; lists: number };
   /** How often each way to read a node beside its history came into view and was clicked inside. */
   uiUse: Record<UiVariant, { open: number; use: number }>;
   /**

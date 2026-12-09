@@ -81,7 +81,8 @@ export interface Messages {
     perDay: (n: number) => string;
     answeredNote: (total: number, days: number) => string;
     sinceChecked: string;
-    sinceCheckedNote: (viewed: number, updated: number) => string;
+    /** `lists` of the `reviews` times changes were marked as seen were made with the list of changes opened. */
+    sinceCheckedNote: (viewed: number, updated: number, lists: number, reviews: number) => string;
     noSinceReviews: string;
     uiCompare: string;
     uiVariants: Record<UiVariant, string>;
@@ -1373,7 +1374,7 @@ const en: Messages = {
     perDay: (n) => `${n}/day`,
     answeredNote: (total, days) => `${total} total in ${days} ${days === 1 ? 'day' : 'days'}`,
     sinceChecked: 'Changes reviewed',
-    sinceCheckedNote: (viewed, updated) => `Opened ${viewed} of ${updated} changed ${updated === 1 ? 'node' : 'nodes'} before marking as seen`,
+    sinceCheckedNote: (viewed, updated, lists, reviews) => `Opened ${viewed} of ${updated} changed ${updated === 1 ? 'node' : 'nodes'} before marking as seen · list of changes opened in ${lists} of ${reviews} ${reviews === 1 ? 'review' : 'reviews'}`,
     noSinceReviews: 'No changes marked as seen yet',
     uiCompare: 'Node history layout comparison',
     uiVariants: { 'node-history': 'History inside node details', 'events-split': 'Event list below node details', 'new-investigation': 'New investigations from overview', 'event-cause': 'Nodes opened from request rows', 'event-diff': 'Nodes opened from diff rows', 'event-milestones': 'Nodes opened in milestones view', 'event-oldest': 'Nodes opened in oldest-first order', 'row-moved': 'Current investigation row moves', 'markdown-export': 'Markdown exports' },
@@ -2619,7 +2620,7 @@ const ja: Messages = {
     perDay: (n) => `${n} 件/日`,
     answeredNote: (total, days) => `${days} 日間で計 ${total} 件`,
     sinceChecked: '変更の確認率',
-    sinceCheckedNote: (viewed, updated) => `確認済みにする前に、変更された ${updated} 件のうち ${viewed} 件を開きました`,
+    sinceCheckedNote: (viewed, updated, lists, reviews) => `確認済みにする前に、変更された ${updated} 件のうち ${viewed} 件を開きました。確認 ${reviews} 回のうち ${lists} 回は変更の一覧を開きました。`,
     noSinceReviews: '確認済みにした変更はまだありません',
     uiCompare: 'ノード履歴レイアウトの比較',
     uiVariants: { 'node-history': 'ノード詳細内の履歴', 'events-split': 'ノード詳細下のイベント一覧', 'new-investigation': '概要からの新規調査', 'event-cause': '依頼の行から開いたノード', 'event-diff': '差分の行から開いたノード', 'event-milestones': '節目表示で開いたノード', 'event-oldest': '古い順で開いたノード', 'row-moved': '開いている調査の行の移動', 'markdown-export': 'Markdown 出力' },

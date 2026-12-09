@@ -110,10 +110,13 @@ it('records a "mark as seen" for the KPIs and refuses one that claims more opene
     const post = (body: object) => fetch(`${http.baseUrl}${SINCE_REVIEW_API_PATH}`, { method: 'POST', body: JSON.stringify(body) });
     const review = { projectId: 'demo', investigationId: 'inc-4127', updated: 4, viewed: 3 };
     expect((await post(review)).status).toBe(200);
+    expect((await post({ ...review, viewed: 0, list: true })).status).toBe(200);
     expect((await post({ ...review, viewed: 5 })).status).toBe(400);
     expect((await post({ ...review, investigationId: 'missing' })).status).toBe(404);
     const report = (await (await fetch(`${http.baseUrl}${KPI_API_PATH}?project=demo&days=7`)).json()) as KpiReport;
-    expect(report.sinceReview).toEqual({ updated: 4, viewed: 3 });
+    expect(report.sinceReview).toEqual({ updated: 8, viewed: 3, reviews: 2, lists: 1 });
+    // The list opened counts as the change looked at, as every node opened does; one node of four opened does not.
+    expect(report.metrics['since-review']).toEqual({ opportunities: 2, uses: 1 });
   } finally {
     await http.close();
     server.dispose();

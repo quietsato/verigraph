@@ -1157,7 +1157,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   };
 
   const SinceReviewSchema = z
-    .object({ projectId: z.string(), investigationId: z.string(), updated: z.number().int().min(1).max(10_000), viewed: z.number().int().min(0) })
+    .object({ projectId: z.string(), investigationId: z.string(), updated: z.number().int().min(1).max(10_000), viewed: z.number().int().min(0), list: z.boolean().optional() })
     .refine((r) => r.viewed <= r.updated, { path: ['viewed'], message: 'must not exceed updated' });
 
   const UiUseSchema = z.object({

@@ -256,11 +256,6 @@ function Workbench() {
   const [expandEvidence, setExpandEvidence] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(() => readNodeFromSearch(window.location.search));
 
-  // The details show a changed node's diff as soon as it is selected: that is the reader checking the change.
-  const { changes: sinceChanges, markViewed: markSinceViewed } = since;
-  useEffect(() => {
-    if (selectedId && sinceChanges.get(selectedId)?.kind === 'updated') markSinceViewed(selectedId);
-  }, [selectedId, sinceChanges, markSinceViewed]);
   const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
   const [panelTab, setPanelTab] = useState<SidePanelTab>('details');
   // The tab the next investigation switch opens instead of Details.
@@ -484,9 +479,12 @@ function Workbench() {
    * and pushes a browser history entry. Clearing the selection collapses the
    * panel again when the selection opened it; a manually opened panel stays.
    */
+  const { changes: sinceChanges, markViewed: markSinceViewed } = since;
   const selectNode = useCallback(
     (id: string | null) => {
       setSelectedId(id);
+      // Only a node the reader picked counts as a change they opened; one that following the latest update selected does not.
+      if (id !== null && sinceChanges.get(id)?.kind === 'updated') markSinceViewed(id);
       if (id !== null) {
         revealDetails();
       } else if (autoOpenedRightRef.current) {
@@ -496,7 +494,7 @@ function Workbench() {
         window.history.pushState(null, '', withNodeInUrl(window.location.href, id));
       }
     },
-    [revealDetails, collapseRight],
+    [revealDetails, collapseRight, sinceChanges, markSinceViewed],
   );
 
   const collapseLeft = useCallback(() => setLeftOpen(false), [setLeftOpen]);
@@ -593,7 +591,7 @@ function Workbench() {
   // Wait for the workspace before offering playback for a target that is not known yet.
   const showEmptyState = nodeCount === 0 && investigation !== null;
 
-  const sinceBar = <SinceBar changes={since.changes} nodes={graph.nodes} onMarkSeen={since.markSeen} onSelect={selectNode} />;
+  const sinceBar = <SinceBar changes={since.changes} nodes={graph.nodes} onMarkSeen={since.markSeen} onSelect={selectNode} onListOpen={since.markListOpened} />;
 
   return (
     <div className="app">
