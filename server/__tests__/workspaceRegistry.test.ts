@@ -148,6 +148,29 @@ describe('WorkspaceRegistry', () => {
     expect(since()).toBeUndefined();
   });
 
+  it('tells a request that replaced an answered one on the same node apart by its time, though the count stays', () => {
+    vi.useFakeTimers({ now: Date.UTC(2026, 10, 30, 10, 0, 0) });
+    cleanups.push(() => vi.useRealTimers());
+    const registry = createRegistry();
+    const inv = registry.createInvestigation(registry.createProject({ name: 'P' }).id, { title: 'T' });
+    const summary = () => registry.listInvestigations(inv.meta.projectId)[0]!;
+    inv.agent.addSymptom({ title: 'a' });
+    expect(summary()).not.toHaveProperty('openAsks');
+
+    inv.agent.requestHuman('S1', 'Which plan?');
+    expect(summary().openAsks).toEqual([{ nodeId: 'S1', requestedAt: '2026-11-30T10:00:00.000Z' }]);
+
+    vi.advanceTimersByTime(34 * 60_000);
+    inv.agent.respondHuman('S1', { outcome: 'respond' });
+    expect(summary()).not.toHaveProperty('openAsks');
+
+    vi.advanceTimersByTime(3 * 60_000);
+    inv.agent.resolveHuman('S1');
+    inv.agent.requestHuman('S1', 'May I open the pull request?');
+    expect(summary().awaitingHumanCount).toBe(1);
+    expect(summary().openAsks).toEqual([{ nodeId: 'S1', requestedAt: '2026-11-30T10:37:00.000Z' }]);
+  });
+
   it('collects mentions between investigations both ways, leaving out ones that name no investigation', () => {
     const registry = createRegistry();
     const project = registry.createProject({ name: 'P' }).id;

@@ -223,6 +223,13 @@ export type InvestigationSummary = InvestigationMeta & {
   /** Nodes of any kind waiting on a human who has not answered yet. */
   awaitingHumanCount?: number;
   /**
+   * The requests counted in `awaitingHumanCount`, each by its node and when it
+   * was made. A request that replaces an answered one on the same node leaves
+   * the count as it was, so only the time tells a reader the question changed.
+   * Absent when nothing waits on a human.
+   */
+  openAsks?: readonly { nodeId: string; requestedAt: Timestamp }[];
+  /**
    * Latest time the turn went to the agent, from answers to its requests and
    * from requests a human made to it. Set only when nothing waits on a human
    * and at least one of those is still waiting for the agent to pick it up.
