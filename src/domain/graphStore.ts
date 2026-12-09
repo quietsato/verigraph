@@ -238,6 +238,7 @@ const EMPTY_GRAPH: HypothesisGraph = { nodes: {}, edges: {}, memos: {}, version:
 export class GraphStore {
   #graph: HypothesisGraph;
   #seq: number;
+  #commitValidator?: (candidate: HypothesisGraph) => void;
   readonly #initialGraph: HypothesisGraph;
   readonly #listeners = new Set<GraphEventListener>();
   readonly #now: () => Timestamp;
@@ -511,6 +512,21 @@ export class GraphStore {
   }
 
   /**
+   * Runs `fn` with a candidate-graph validator invoked right before each
+   * `commit()` commits the draft and emits events. If the validator throws,
+   * the commit is aborted with no state change or events.
+   */
+  runWithCommitValidator<T>(validator: (candidate: HypothesisGraph) => void, fn: () => T): T {
+    const previous = this.#commitValidator;
+    this.#commitValidator = validator;
+    try {
+      return fn();
+    } finally {
+      this.#commitValidator = previous;
+    }
+  }
+
+  /**
    * Applies mutations atomically: all are validated in order against a
    * draft, and only if every one succeeds is the result committed and the
    * events emitted. Throws `VersionConflictError` when `expectedVersion` is
@@ -528,7 +544,9 @@ export class GraphStore {
     };
     const pending = mutations.flatMap((m) => applyMutation(draft, m, timestamp, actor));
     if (pending.length === 0) return [];
-    this.#graph = freezeGraph(draft);
+    const candidate = freezeGraph(draft);
+    this.#commitValidator?.(candidate);
+    this.#graph = candidate;
     return this.#emit(pending, timestamp, actor);
   }
 

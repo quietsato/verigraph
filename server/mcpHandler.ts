@@ -483,6 +483,7 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
       return toolResult(result);
     } catch (error) {
       if (error instanceof AssetError) return toolResult({ error: { code: error.code, message: error.message } }, true);
+      // Maps GraphInvariantError (violations + suggestion), DagValidationError, CycleDetectedError, etc.
       const mapped = describeGraphError(error);
       if (mapped) return toolResult(mapped.body as unknown as Record<string, unknown>, true);
       throw error;

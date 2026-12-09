@@ -218,6 +218,16 @@ export function HeaderKpis({ projectId }: { projectId: string }) {
                   days={r.daily}
                 />
                 <Tile
+                  title={k.invariants}
+                  value={r.invariants.checked ? r.invariants.checked.toLocaleString() : '—'}
+                  note={
+                    r.invariants.checked
+                      ? k.invariantsNote(r.invariants.warned, r.invariants.blocked, r.invariants.overridden, r.invariants.medianMs)
+                      : k.noInvariants
+                  }
+                  days={r.daily}
+                />
+                <Tile
                   title={k.sinceChecked}
                   value={r.sinceReview.updated ? `${Math.round((r.sinceReview.viewed / r.sinceReview.updated) * 100)}%` : '—'}
                   note={r.sinceReview.updated ? k.sinceCheckedNote(r.sinceReview.viewed, r.sinceReview.updated) : k.noSinceReviews}

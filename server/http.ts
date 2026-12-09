@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { isIP } from 'node:net';
 import os from 'node:os';
 import { HUMAN_ACTOR, type ActorMeta } from '../src/domain/workspace.ts';
+import { isInvariantCode, type InvariantCode, type ValidationOptions } from './graphInvariants.ts';
 
 /** Small HTTP helpers shared by the scenario, graph and MCP endpoints. */
 
@@ -108,6 +109,56 @@ export function readActor(req: IncomingMessage): ActorMeta | undefined {
   const id = sessionId ?? label;
   if (!id) return undefined;
   return { sessionId: id, ...(label !== undefined ? { label } : {}) };
+}
+
+/**
+ * Extracts invariant validation options from `X-Verigraph-Human: 1` and optional
+ * `overrideReason` / `overrideCodes` (supplied in the JSON body or headers
+ * `X-Verigraph-Override-Reason` / `X-Verigraph-Override-Codes`). Returns the
+ * body with override keys stripped so operation schemas stay strict.
+ */
+export function readValidationOptions(
+  req: IncomingMessage,
+  body: Record<string, unknown>,
+): { body: Record<string, unknown>; validation: ValidationOptions } {
+  const isHuman = readHeader(req, 'x-verigraph-human') === '1';
+  const { overrideReason: rawReason, overrideCodes: rawCodes, ...rest } = body;
+
+  let overrideReason: string | undefined;
+  if (rawReason !== undefined) {
+    if (typeof rawReason !== 'string') throw new HttpError(400, 'overrideReason must be a string');
+    overrideReason = rawReason;
+  } else {
+    const headerReason = readHeader(req, 'x-verigraph-override-reason');
+    if (headerReason !== undefined) overrideReason = decodeHeaderText(headerReason);
+  }
+
+  let overrideCodes: InvariantCode[] | undefined;
+  if (rawCodes !== undefined) {
+    if (!Array.isArray(rawCodes) || !rawCodes.every(isInvariantCode)) {
+      throw new HttpError(400, 'overrideCodes must be an array of valid invariant codes');
+    }
+    overrideCodes = rawCodes;
+  } else {
+    const headerCodes = readHeader(req, 'x-verigraph-override-codes');
+    if (headerCodes !== undefined) {
+      const parsed = headerCodes
+        .split(',')
+        .map((c) => c.trim())
+        .filter(Boolean);
+      if (!parsed.every(isInvariantCode)) {
+        throw new HttpError(400, 'X-Verigraph-Override-Codes contains an unknown invariant code');
+      }
+      overrideCodes = parsed;
+    }
+  }
+
+  const validation: ValidationOptions = {
+    ...(isHuman ? { isHuman: true } : {}),
+    ...(overrideReason !== undefined ? { overrideReason } : {}),
+    ...(overrideCodes !== undefined ? { overrideCodes } : {}),
+  };
+  return { body: rest, validation };
 }
 
 const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]']);

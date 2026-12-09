@@ -19,6 +19,7 @@ import { createAnswerDrafter, fileDraftStore } from './answerDrafter.ts';
 import { createPresetExtractor, createRunClaude } from './presetExtractor.ts';
 import { INSPECT_SYSTEM_PROMPT } from './loopInspection.ts';
 import { createLoopInspector } from './loopInspector.ts';
+import { parseInvariantsMode } from './graphInvariants.ts';
 import { createScenarioServer } from './scenarioServer.ts';
 import type { ServerUpdateResult } from '../src/sse/protocol.ts';
 import { createTrustedNetworks } from './trustedNetworks.ts';
@@ -57,6 +58,9 @@ import { createTrustedNetworks } from './trustedNetworks.ts';
  *   VERIGRAPH_AGENT_VIEW_PASSWORD
  *                       password the UI asks for before it shows an agent's terminal (default: unset,
  *                       which turns the terminal view off)
+ *   VERIGRAPH_INVARIANTS_MODE
+ *                       deterministic graph invariant validation mode on writes: off, warn (default),
+ *                       or enforce
  */
 
 const log = (message: string) => process.stderr.write(`[verigraph] ${message}\n`);
@@ -133,6 +137,7 @@ const agentViewPassword = process.env.VERIGRAPH_AGENT_VIEW_PASSWORD || undefined
 const autoPokeMinutes = Number(process.env.VERIGRAPH_HERDR_AUTO_POKE_MINUTES) || 0;
 const nextStepAskMinutes = Number(process.env.VERIGRAPH_HERDR_NEXT_STEP_ASK_MINUTES ?? 15) || 0;
 const typesafeApiKey = process.env.TYPESAFE_API_KEY?.trim();
+const invariantsMode = parseInvariantsMode(process.env.VERIGRAPH_INVARIANTS_MODE);
 // Read once: the code never changes under a running server, and `npm start` restarts it after an update.
 function gitVersion(): string | undefined {
   try {
@@ -185,6 +190,7 @@ const runtime = createScenarioServer({
   ...(loopbackOnly ? {} : { trustedNetworks: createTrustedNetworks({ file: path.join(dataDir, 'trusted-networks.json'), log }) }),
   allowedHosts,
   version: gitVersion(),
+  invariantsMode,
   // Under `npm start` the supervisor does the update and restarts this server; elsewhere there is nobody to ask.
   ...(process.send ? { update: askSupervisorToUpdate } : {}),
   // The lookup runs with this machine's GitHub token, so only a server that only this machine can reach offers it. Without a token or gh, links simply show no state.

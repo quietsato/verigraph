@@ -43,6 +43,17 @@ import { isHumanActor, type ActorMeta, type SessionPresence } from '../src/domai
 import { WorkspaceError } from './workspaceRegistry.ts';
 import { AssetError } from './assetStore.ts';
 import { HttpError } from './http.ts';
+import {
+  GraphInvariantError,
+  parseInvariantsMode,
+  validateGraphInvariants,
+  violationKey,
+  type InvariantCode,
+  type InvariantReport,
+  type InvariantViolation,
+  type InvariantsMode,
+  type ValidationOptions,
+} from './graphInvariants.ts';
 
 /**
  * Domain-only operations exposed to external investigation agents through
@@ -471,6 +482,15 @@ function toEdgeView(edge: GraphEdge): EdgeView {
 
 // ── Operations ───────────────────────────────────────────────────────────
 
+export interface InvariantCheckRecord {
+  mode: 'warn' | 'enforce';
+  outcome: 'ok' | 'warned' | 'blocked' | 'overridden';
+  errorCount: number;
+  warningCount: number;
+  codes: readonly InvariantCode[];
+  durationMs: number;
+}
+
 export interface GraphContext {
   agent: InvestigationAgent;
   store: GraphStore;
@@ -488,6 +508,14 @@ export interface GraphContext {
   history?: () => Iterable<GraphEvent>;
   /** Mentions of this investigation in other investigations' nodes; get_nodes reports none without it. */
   mentionedBy?: () => readonly CrossMention[];
+  /** Override mode for deterministic graph invariant checks; defaults to `VERIGRAPH_INVARIANTS_MODE` (or `'warn'`). */
+  invariantsMode?: InvariantsMode;
+  /** Human override options extracted from the request. */
+  invariantValidation?: ValidationOptions;
+  /** Logger for invariant warnings emitted in `warn` mode. */
+  logInvariantWarning?: (message: string) => void;
+  /** Telemetry hook for KPI recording of invariant checks. */
+  recordInvariantCheck?: (record: InvariantCheckRecord) => void;
 }
 
 /**
@@ -1317,10 +1345,124 @@ export function findOperation(name: string): GraphOperation | undefined {
   return OPERATIONS_BY_NAME.get(name);
 }
 
+export interface CommitGraphMutationOptions {
+  mode?: InvariantsMode;
+  validation?: ValidationOptions;
+  log?: (message: string) => void;
+  recordCheck?: (record: InvariantCheckRecord) => void;
+}
+
+export interface CommitGraphMutationResult {
+  graph: HypothesisGraph;
+  report?: InvariantReport;
+  invariantWarnings?: InvariantViolation[];
+}
+
+const STRUCTURAL_INVARIANT_CODES = new Set<InvariantCode>([
+  'DANGLING_EDGE_ENDPOINT',
+  'DAG_CYCLE_DETECTED',
+  'EDGE_TYPE_MISMATCH',
+]);
+
+function checkCandidateInvariants(
+  candidate: HypothesisGraph,
+  mode: InvariantsMode,
+  validation: ValidationOptions | undefined,
+  log: ((message: string) => void) | undefined,
+  recordCheck: ((record: InvariantCheckRecord) => void) | undefined,
+  baselineErrorKeys?: ReadonlySet<string>,
+): { report?: InvariantReport; invariantWarnings?: InvariantViolation[] } {
+  if (mode === 'off') return {};
+  const startedAt = performance.now();
+  const report = validateGraphInvariants(candidate, validation);
+  const durationMs = performance.now() - startedAt;
+  const overridden = report.warnings.some((w) => w.overridden === true);
+
+  // In enforce mode on an existing store, do not let pre-existing semantic
+  // violations (e.g. from a prior human override or warn-mode history)
+  // deadlock unrelated or corrective writes; always block structural or newly
+  // introduced errors.
+  const blockingErrors = baselineErrorKeys
+    ? report.errors.filter((v) => STRUCTURAL_INVARIANT_CODES.has(v.code) || !baselineErrorKeys.has(violationKey(v)))
+    : report.errors;
+  const preExistingErrors = baselineErrorKeys
+    ? report.errors.filter((v) => !STRUCTURAL_INVARIANT_CODES.has(v.code) && baselineErrorKeys.has(violationKey(v)))
+    : [];
+
+  if (blockingErrors.length > 0) {
+    if (mode === 'enforce') {
+      const blockingReport: InvariantReport = {
+        ok: false,
+        errors: blockingErrors,
+        warnings: [...report.warnings, ...preExistingErrors],
+      };
+      recordCheck?.({
+        mode,
+        outcome: 'blocked',
+        errorCount: blockingErrors.length,
+        warningCount: blockingReport.warnings.length,
+        codes: blockingErrors.map((v) => v.code),
+        durationMs,
+      });
+      throw new GraphInvariantError(blockingReport);
+    }
+    const summary = report.errors.map((v) => `${v.code}: ${v.message}`).join('; ');
+    log?.(`invariant warning: ${summary}`);
+    recordCheck?.({
+      mode,
+      outcome: 'warned',
+      errorCount: report.errors.length,
+      warningCount: report.warnings.length,
+      codes: report.errors.map((v) => v.code),
+      durationMs,
+    });
+    return { report, invariantWarnings: [...report.errors, ...report.warnings] };
+  }
+
+  const surfacedWarnings = [...preExistingErrors, ...report.warnings];
+  recordCheck?.({
+    mode,
+    outcome: overridden ? 'overridden' : preExistingErrors.length > 0 ? 'warned' : 'ok',
+    errorCount: preExistingErrors.length,
+    warningCount: report.warnings.length,
+    codes: surfacedWarnings.map((v) => v.code),
+    durationMs,
+  });
+  return surfacedWarnings.length > 0 ? { report, invariantWarnings: surfacedWarnings } : { report };
+}
+
+/**
+ * Pure transactional graph mutation helper: clones `current`, applies `mutate`,
+ * validates invariants according to `mode`, and bumps `version` only on success.
+ */
+export function commitGraphMutation(
+  current: HypothesisGraph,
+  mutate: (candidate: HypothesisGraph) => void,
+  options: CommitGraphMutationOptions = {},
+): CommitGraphMutationResult {
+  const mode = options.mode ?? parseInvariantsMode(process.env.VERIGRAPH_INVARIANTS_MODE);
+  const candidate = structuredClone(current);
+  mutate(candidate);
+  const { report, invariantWarnings } = checkCandidateInvariants(
+    candidate,
+    mode,
+    options.validation,
+    options.log,
+    options.recordCheck,
+  );
+  candidate.version = current.version + 1;
+  return {
+    graph: candidate,
+    ...(report ? { report } : {}),
+    ...(invariantWarnings ? { invariantWarnings } : {}),
+  };
+}
+
 /**
  * Validates input, records the actor's presence, pauses playback for
  * writes and runs the operation. A write that marks downstream nodes stale
- * gets `staleNodes` and `guidance` added to its result.
+ * gets `staleNodes` and `guidance` added to its result. Every write runs
+ * deterministic invariant validation before the store commits.
  */
 export function runOperation(ctx: GraphContext, name: GraphOperationName, input: unknown): Record<string, unknown> {
   const op = OPERATIONS_BY_NAME.get(name)!;
@@ -1330,18 +1472,50 @@ export function runOperation(ctx: GraphContext, name: GraphOperationName, input:
   ctx.recordActivity?.();
   if (!op.write) return op.run(ctx, args);
   ctx.beforeWrite();
+  const mode = ctx.invariantsMode ?? parseInvariantsMode(process.env.VERIGRAPH_INVARIANTS_MODE);
+  const validation: ValidationOptions = {
+    ...(isHumanActor(ctx.actor) ? { isHuman: true } : {}),
+    ...ctx.invariantValidation,
+  };
   const marked: string[] = [];
   const unsubscribe = ctx.store.subscribe((event) => {
     if (isStaleMarkEvent(event)) marked.push(event.payload.nodeId);
   });
+  const baselineErrorKeys =
+    mode === 'enforce'
+      ? new Set(validateGraphInvariants(ctx.store.getGraph()).errors.map(violationKey))
+      : undefined;
+  const invariantWarnings: InvariantViolation[] = [];
   let result: Record<string, unknown>;
   try {
-    result = op.run(ctx, args);
+    result =
+      mode === 'off'
+        ? op.run(ctx, args)
+        : ctx.store.runWithCommitValidator(
+            (candidate) => {
+              const checked = checkCandidateInvariants(
+                candidate,
+                mode,
+                validation,
+                ctx.logInvariantWarning,
+                ctx.recordInvariantCheck,
+                baselineErrorKeys,
+              );
+              if (checked.invariantWarnings && checked.invariantWarnings.length > 0) {
+                invariantWarnings.push(...checked.invariantWarnings);
+              }
+            },
+            () => op.run(ctx, args),
+          );
   } finally {
     unsubscribe();
   }
   const report = marked.length > 0 ? buildStaleReport(ctx.store.getGraph(), marked) : null;
-  return report ? { ...result, ...report } : result;
+  return {
+    ...result,
+    ...(report ?? {}),
+    ...(invariantWarnings.length > 0 ? { invariantWarnings } : {}),
+  };
 }
 
 // ── Error mapping ────────────────────────────────────────────────────────
@@ -1352,6 +1526,8 @@ export interface GraphErrorBody {
     message: string;
     cyclePath?: string[];
     details?: unknown;
+    violations?: InvariantViolation[];
+    warnings?: InvariantViolation[];
     expectedVersion?: number;
     currentVersion?: number;
     activeSessions?: readonly SessionPresence[];
@@ -1362,6 +1538,19 @@ const WORKSPACE_ERROR_STATUS = { NOT_FOUND: 404, CONFLICT: 409, INVALID_INPUT: 4
 
 /** Maps domain/validation errors to an HTTP status and body; null for unexpected errors. */
 export function describeGraphError(error: unknown): { status: number; body: GraphErrorBody } | null {
+  if (error instanceof GraphInvariantError) {
+    return {
+      status: 422,
+      body: {
+        error: {
+          code: error.code,
+          message: error.message,
+          violations: error.report.errors,
+          warnings: error.report.warnings,
+        },
+      },
+    };
+  }
   if (error instanceof CycleDetectedError) {
     return { status: 409, body: { error: { code: error.code, message: error.message, cyclePath: error.cyclePath } } };
   }
