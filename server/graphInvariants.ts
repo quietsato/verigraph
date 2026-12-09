@@ -30,6 +30,39 @@ export function parseInvariantsMode(raw: string | undefined): InvariantsMode {
   return 'warn';
 }
 
+/** Codes reported as warnings only; they never block, so they cannot be enforced. */
+const WARNING_ONLY_CODES: ReadonlySet<string> = new Set(['EVIDENCE_MISSING_PROVENANCE', 'UNADDRESSED_RISK']);
+
+/**
+ * Parses `VERIGRAPH_INVARIANTS_ENFORCE_CODES`, a comma-separated list of error
+ * codes that block writes even while the mode is `warn`. Unknown and
+ * warning-only codes are reported through `warn` and skipped.
+ *
+ * Suggested order for raising codes:
+ *   1. DANGLING_EDGE_ENDPOINT, DAG_CYCLE_DETECTED, EDGE_TYPE_MISMATCH,
+ *      CONCLUDED_FROM_INVALIDATED, BYPASSED_AWAITING_HUMAN
+ *   2. + VALIDATED_WITHOUT_SUPPORT, UNRESOLVED_REFUTATION
+ *   3. + CONCLUDED_FROM_STALE_UPSTREAM, or switch the mode to `enforce`
+ */
+export function parseEnforceCodes(
+  raw: string | undefined,
+  warn: (message: string) => void = (message) => console.warn(message),
+): ReadonlySet<InvariantCode> {
+  const codes = new Set<InvariantCode>();
+  for (const part of (raw ?? '').split(',')) {
+    const code = part.trim();
+    if (code === '') continue;
+    if (!isInvariantCode(code)) {
+      warn(`[graphInvariants] Ignoring unknown code in VERIGRAPH_INVARIANTS_ENFORCE_CODES: ${code}`);
+    } else if (WARNING_ONLY_CODES.has(code)) {
+      warn(`[graphInvariants] Warning-only code cannot be enforced: ${code}`);
+    } else {
+      codes.add(code);
+    }
+  }
+  return codes;
+}
+
 export const INVARIANT_CODES = [
   'DANGLING_EDGE_ENDPOINT',
   'DAG_CYCLE_DETECTED',
@@ -146,6 +179,8 @@ export interface GraphFacts {
   pendingHumanIds: ReadonlySet<string>;
   /** Risk hypotheses that are still pending or investigating. */
   unaddressedRiskIds: readonly string[];
+  /** Evidence nodes withdrawn with `retracted: true`; they neither support nor refute. */
+  retractedEvidenceIds: ReadonlySet<string>;
 }
 
 export function extractFacts(graph: HypothesisGraph): GraphFacts {
@@ -153,9 +188,11 @@ export function extractFacts(graph: HypothesisGraph): GraphFacts {
   const staleIds = new Set<string>();
   const pendingHumanIds = new Set<string>();
   const unaddressedRiskIds: string[] = [];
+  const retractedEvidenceIds = new Set<string>();
 
   for (const node of Object.values(graph.nodes)) {
     nodes.set(node.id, node);
+    if (node.kind === 'evidence' && node.retracted === true) retractedEvidenceIds.add(node.id);
     if (node.stale != null) staleIds.add(node.id);
     if (node.awaitingHuman != null && !sentResponse(node)) pendingHumanIds.add(node.id);
     if (node.kind === 'hypothesis' && node.risk === true && (node.status === 'pending' || node.status === 'investigating')) {
@@ -180,6 +217,7 @@ export function extractFacts(graph: HypothesisGraph): GraphFacts {
     staleIds,
     pendingHumanIds,
     unaddressedRiskIds,
+    retractedEvidenceIds,
   };
 }
 
@@ -194,6 +232,11 @@ export interface DerivedFacts {
   activeSupportsByNode: ReadonlyMap<string, GraphEdge[]>;
   /** Incoming `refutes` edges whose source is neither stale nor invalidated. */
   activeRefutesByNode: ReadonlyMap<string, GraphEdge[]>;
+  /**
+   * Hypotheses with an active `supports` edge, plus parents reached through
+   * `derives` from a non-stale validated hypothesis that is itself supported.
+   */
+  effectivelySupportedHypothesisIds: ReadonlySet<string>;
   /** Transitive upstream stale ancestor ids keyed by descendant node id. */
   staleAncestorsByNode: ReadonlyMap<string, string[]>;
   /** Transitive upstream pending-human ancestor ids keyed by descendant node id. */
@@ -213,8 +256,9 @@ function validRelationsForPair(sourceKind: NodeKind, targetKind: NodeKind): Edge
   return EDGE_RELATIONS.filter((rel) => isAllowedEdgeEndpoints(rel, sourceKind, targetKind));
 }
 
-function isActiveSource(node: GraphNode, staleIds: ReadonlySet<string>): boolean {
-  if (staleIds.has(node.id)) return false;
+function isActiveSource(node: GraphNode, facts: GraphFacts): boolean {
+  if (facts.staleIds.has(node.id)) return false;
+  if (facts.retractedEvidenceIds.has(node.id)) return false;
   if (node.kind === 'hypothesis' && node.status === 'invalidated') return false;
   if (node.kind === 'next_action' && node.status === 'obsolete') return false;
   return true;
@@ -334,17 +378,18 @@ export function deriveFacts(facts: GraphFacts): DerivedFacts {
       typeMismatchEdges.push(edge);
     }
 
-    if (edge.relation === 'supports' && isActiveSource(sourceNode, facts.staleIds)) {
+    if (edge.relation === 'supports' && isActiveSource(sourceNode, facts)) {
       const list = activeSupportsByNode.get(edge.target);
       if (list) list.push(edge);
       else activeSupportsByNode.set(edge.target, [edge]);
-    } else if (edge.relation === 'refutes' && isActiveSource(sourceNode, facts.staleIds)) {
+    } else if (edge.relation === 'refutes' && isActiveSource(sourceNode, facts)) {
       const list = activeRefutesByNode.get(edge.target);
       if (list) list.push(edge);
       else activeRefutesByNode.set(edge.target, [edge]);
     }
   }
 
+  const effectivelySupportedHypothesisIds = deriveEffectiveSupport(facts, activeSupportsByNode);
   const cycleNodeIds = detectCycle(facts.nodes, outgoing);
   const staleAncestorsByNode = propagateFlaggedAncestors(facts.staleIds, facts.incoming, outgoing);
   const pendingHumanAncestorsByNode = propagateFlaggedAncestors(facts.pendingHumanIds, facts.incoming, outgoing);
@@ -355,9 +400,50 @@ export function deriveFacts(facts: GraphFacts): DerivedFacts {
     cycleNodeIds,
     activeSupportsByNode,
     activeRefutesByNode,
+    effectivelySupportedHypothesisIds,
     staleAncestorsByNode,
     pendingHumanAncestorsByNode,
   };
+}
+
+function isSettledValidated(node: GraphNode | undefined, staleIds: ReadonlySet<string>): boolean {
+  return node?.kind === 'hypothesis' && node.status === 'validated' && !staleIds.has(node.id);
+}
+
+/**
+ * Worklist closure in O(V + E): a hypothesis is supported when it has an active
+ * `supports` edge, or when a `derives` child of it is supported and validated
+ * (not stale). A validated child without support of its own never lends it, and
+ * each node is queued at most once, so `derives` cycles still terminate.
+ */
+function deriveEffectiveSupport(
+  facts: GraphFacts,
+  activeSupportsByNode: ReadonlyMap<string, GraphEdge[]>,
+): Set<string> {
+  const parentsByChild = new Map<string, string[]>();
+  for (const edge of facts.edges) {
+    if (edge.relation !== 'derives') continue;
+    if (facts.nodes.get(edge.source)?.kind !== 'hypothesis' || facts.nodes.get(edge.target)?.kind !== 'hypothesis') continue;
+    const list = parentsByChild.get(edge.target);
+    if (list) list.push(edge.source);
+    else parentsByChild.set(edge.target, [edge.source]);
+  }
+
+  const supported = new Set<string>();
+  const queue: string[] = [];
+  for (const node of facts.nodes.values()) {
+    if (node.kind !== 'hypothesis' || (activeSupportsByNode.get(node.id) ?? []).length === 0) continue;
+    supported.add(node.id);
+    if (isSettledValidated(node, facts.staleIds)) queue.push(node.id);
+  }
+  for (let head = 0; head < queue.length; head += 1) {
+    for (const parentId of parentsByChild.get(queue[head]!) ?? []) {
+      if (supported.has(parentId)) continue;
+      supported.add(parentId);
+      if (isSettledValidated(facts.nodes.get(parentId), facts.staleIds)) queue.push(parentId);
+    }
+  }
+  return supported;
 }
 
 // ── Layer 3: Violations ──────────────────────────────────────────────────
@@ -440,8 +526,14 @@ export function evaluateViolations(
   for (const node of facts.nodes.values()) {
     // 4. VALIDATED_WITHOUT_SUPPORT
     if (node.kind === 'hypothesis' && node.status === 'validated') {
-      const supports = derived.activeSupportsByNode.get(node.id) ?? [];
-      if (supports.length === 0) {
+      if (!derived.effectivelySupportedHypothesisIds.has(node.id)) {
+        const derivedChildren = facts.edges
+          .filter((e) => e.relation === 'derives' && e.source === node.id && facts.nodes.get(e.target)?.kind === 'hypothesis')
+          .map((e) => e.target);
+        const childHint =
+          derivedChildren.length > 0
+            ? ` Alternatively, validate a derived child hypothesis (${derivedChildren.join(', ')}) with its own supporting evidence.`
+            : ' Alternatively, link a child hypothesis with relation "derives" and validate it with its own supporting evidence.';
         const inactiveSupportSources = [
           ...new Set(
             (facts.incoming.get(node.id) ?? [])
@@ -451,16 +543,16 @@ export function evaluateViolations(
         ];
         const inactiveHint =
           inactiveSupportSources.length > 0
-            ? ` Existing supporting node(s) (${inactiveSupportSources.join(', ')}) are stale or invalidated—re-verify them with verigraph_clear_stale or replace them.`
+            ? ` Existing supporting node(s) (${inactiveSupportSources.join(', ')}) are stale, invalidated or retracted—re-verify them with verigraph_clear_stale or replace them.`
             : '';
         rawErrors.push({
           code: 'VALIDATED_WITHOUT_SUPPORT',
           severity: 'error',
-          message: `Hypothesis ${node.id} is marked validated without any non-stale, non-invalidated supporting edge.`,
+          message: `Hypothesis ${node.id} is marked validated without an active supporting edge or a supported, validated child hypothesis.`,
           nodeIds: [node.id],
           edgeIds: [],
           overridableByHuman: true,
-          suggestion: `Add supporting evidence via verigraph_add_evidence (with evaluations: [{ targetId: "${node.id}", relation: "supports" }]) or link existing evidence with verigraph_link_nodes before calling verigraph_update_hypothesis_status (status: "validated"), or keep status "investigating".${inactiveHint}`,
+          suggestion: `Add supporting evidence via verigraph_add_evidence (with evaluations: [{ targetId: "${node.id}", relation: "supports" }]) or link existing evidence with verigraph_link_nodes before calling verigraph_update_hypothesis_status (status: "validated"), or keep status "investigating".${childHint}${inactiveHint}`,
         });
       }
     }
@@ -484,7 +576,7 @@ export function evaluateViolations(
           nodeIds: [node.id, ...refutingSources],
           edgeIds: refutes.map((e) => e.id),
           overridableByHuman: true,
-          suggestion: `Unlink the refuting edge(s) (${refutes.map((e) => e.id).join(', ')}) with verigraph_unlink_nodes once resolved, ${statusHint}, or have a human override with a reason.`,
+          suggestion: `Unlink the refuting edge(s) (${refutes.map((e) => e.id).join(', ')}) with verigraph_unlink_nodes once resolved, ${statusHint}, or have a human override with a reason. To keep the history when a refutation turned out wrong or its premise changed, set retracted: true and a retractedReason on the refuting evidence (${refutingSources.filter((id) => facts.nodes.get(id)?.kind === 'evidence').join(', ') || 'none'}) with verigraph_update_node.`,
         });
       }
     }
@@ -546,7 +638,7 @@ export function evaluateViolations(
     }
 
     // 9. EVIDENCE_MISSING_PROVENANCE
-    if (node.kind === 'evidence') {
+    if (node.kind === 'evidence' && !facts.retractedEvidenceIds.has(node.id)) {
       const hasSource = typeof node.source === 'string' && node.source.trim().length > 0;
       const hasReferences = Array.isArray(node.references) && node.references.length > 0;
       if (!hasSource && !hasReferences) {

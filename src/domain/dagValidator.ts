@@ -565,6 +565,22 @@ export function validateNode(node: GraphNode): DagValidationError[] {
       );
     }
   }
+  if (node.kind === 'evidence') {
+    const { retracted, retractedReason } = node as { retracted?: unknown; retractedReason?: unknown };
+    if (retracted !== undefined && typeof retracted !== 'boolean') {
+      errors.push(
+        new DagValidationError('INVALID_PATCH', `retracted must be a boolean on ${node.id}`, { nodeId: node.id, value: retracted }),
+      );
+    }
+    if (retractedReason !== undefined && typeof retractedReason !== 'string') {
+      errors.push(
+        new DagValidationError('INVALID_PATCH', `retractedReason must be a string on ${node.id}`, {
+          nodeId: node.id,
+          value: retractedReason,
+        }),
+      );
+    }
+  }
   if (node.kind === 'conclusion' && node.polarity !== undefined) {
     if (!(CONCLUSION_POLARITIES as readonly string[]).includes(node.polarity)) {
       errors.push(

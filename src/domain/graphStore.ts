@@ -79,6 +79,10 @@ export interface NodePatch {
   severity?: Severity;
   /** Symptom and evidence only. */
   source?: string;
+  /** Evidence only: withdraw it (keeps history; `false` clears the reason and time too). */
+  retracted?: boolean;
+  /** Evidence only: why it was withdrawn. Trimmed; empty clears it. */
+  retractedReason?: string;
   /** Conclusion only. */
   polarity?: ConclusionPolarity;
   /** Next action only (hypotheses change status via `changeHypothesisStatus`). */
@@ -96,7 +100,7 @@ const PATCH_KEYS_BY_KIND: Record<NodeKind, ReadonlySet<string>> = {
   objective: new Set([...COMMON_PATCH_KEYS, 'doneWhen', 'constraints']),
   symptom: new Set([...COMMON_PATCH_KEYS, 'severity', 'source']),
   hypothesis: new Set([...COMMON_PATCH_KEYS, 'risk']),
-  evidence: new Set([...COMMON_PATCH_KEYS, 'source']),
+  evidence: new Set([...COMMON_PATCH_KEYS, 'source', 'retracted', 'retractedReason']),
   conclusion: new Set([...COMMON_PATCH_KEYS, 'polarity']),
   next_action: new Set([...COMMON_PATCH_KEYS, 'status']),
 };
@@ -685,6 +689,35 @@ function markStale(
 }
 
 /** Marks everything downstream of `nodeId` stale because `nodeId` itself changed. */
+/**
+ * Keeps the retraction fields consistent: the reason is trimmed (empty drops
+ * it), the time is set once when the evidence is first retracted, and
+ * `retracted: false` drops all three.
+ */
+function normalizeRetraction(node: GraphNode, previous: GraphNode, timestamp: Timestamp): GraphNode {
+  if (node.kind !== 'evidence') return node;
+  const { retracted, retractedReason, retractedAt, ...rest } = node;
+  if (retracted !== true) return rest;
+  const reason = retractedReason?.trim();
+  const wasRetracted = previous.kind === 'evidence' && previous.retracted === true;
+  return {
+    ...rest,
+    retracted: true,
+    ...(reason ? { retractedReason: reason } : {}),
+    retractedAt: wasRetracted && retractedAt ? retractedAt : timestamp,
+  };
+}
+
+/**
+ * Withdrawing evidence that only refutes does not change what downstream
+ * nodes were based on, so a patch touching nothing but the retraction fields
+ * of such evidence leaves them fresh.
+ */
+function onlyRetractsRefutation(draft: Draft, nodeId: string, patchKeys: readonly string[]): boolean {
+  if (!patchKeys.every((k) => k === 'retracted' || k === 'retractedReason')) return false;
+  return Object.values(draft.edges).every((e) => e.source !== nodeId || e.relation === 'refutes');
+}
+
 function markDownstreamStale(draft: Draft, nodeId: string, reason: StaleReason, timestamp: Timestamp): PendingEvent[] {
   return markStale(draft, getDownstreamNodeIds(draft, [nodeId]), nodeId, reason, timestamp);
 }
@@ -745,12 +778,18 @@ function applyMutation(
       }
       assertNodeFields({ ...current, ...mutation.patch } as GraphNode);
       const patch = withFrozenReferences({ ...mutation.patch }) as Partial<GraphNode>;
-      const node = stampUpdatedBy({ ...withoutStale(current), ...patch, updatedAt: timestamp } as GraphNode, actor);
+      const node = normalizeRetraction(
+        stampUpdatedBy({ ...withoutStale(current), ...patch, updatedAt: timestamp } as GraphNode, actor),
+        current,
+        timestamp,
+      );
       draft.nodes[node.id] = Object.freeze(node);
       draft.version += 1;
       return [
         { type: 'node_updated', payload: { nodeId: node.id, patch, node }, version: draft.version },
-        ...markDownstreamStale(draft, node.id, 'node_updated', timestamp),
+        ...(onlyRetractsRefutation(draft, node.id, keys)
+          ? []
+          : markDownstreamStale(draft, node.id, 'node_updated', timestamp)),
       ];
     }
 

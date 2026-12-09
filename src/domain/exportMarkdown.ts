@@ -183,6 +183,13 @@ function escapeMermaidEdgeLabel(text: string): string {
   return flat.length > 50 ? `${flat.slice(0, 49)}…` : flat;
 }
 
+/** Evidence title, marked when the evidence was withdrawn. */
+function evidenceTitle(ev: EvidenceNode): string {
+  if (ev.retracted !== true) return singleLine(ev.title);
+  const reason = ev.retractedReason?.trim();
+  return `${singleLine(ev.title)} [RETRACTED${reason ? `: ${singleLine(reason)}` : ''}]`;
+}
+
 function formatMdLink(title: string, url: string): string {
   const safeTitle = singleLine(title).replace(/\\/g, '\\\\').replace(/\[/g, '\\[').replace(/\]/g, '\\]');
   const safeUrl = /[()\s]/.test(url) ? `<${url}>` : url;
@@ -396,17 +403,17 @@ function renderAttachedEvidence(
     const tag = item.relation === 'supports' ? 'Supports' : 'Refutes';
     const labelPart = item.label ? ` (${singleLine(item.label)})` : '';
     if (sharedIds.has(item.evidence.id)) {
-      lines.push(`- **${tag}** — **${item.evidence.id}: ${singleLine(item.evidence.title)}**${labelPart} *(see Shared Evidence)*`);
+      lines.push(`- **${tag}** — **${item.evidence.id}: ${evidenceTitle(item.evidence)}**${labelPart} *(see Shared Evidence)*`);
       continue;
     }
     const cleanedSummary = item.evidence.summary?.trim() ? cleanText(item.evidence.summary) : '';
     if (!cleanedSummary) {
-      lines.push(`- **${tag}** — **${item.evidence.id}: ${singleLine(item.evidence.title)}**${labelPart}`);
+      lines.push(`- **${tag}** — **${item.evidence.id}: ${evidenceTitle(item.evidence)}**${labelPart}`);
     } else if (!cleanedSummary.includes('\n')) {
-      lines.push(`- **${tag}** — **${item.evidence.id}: ${singleLine(item.evidence.title)}**${labelPart}: ${cleanedSummary}`);
+      lines.push(`- **${tag}** — **${item.evidence.id}: ${evidenceTitle(item.evidence)}**${labelPart}: ${cleanedSummary}`);
     } else {
       const [first, ...rest] = cleanedSummary.split('\n');
-      lines.push(`- **${tag}** — **${item.evidence.id}: ${singleLine(item.evidence.title)}**${labelPart}: ${first!}`);
+      lines.push(`- **${tag}** — **${item.evidence.id}: ${evidenceTitle(item.evidence)}**${labelPart}: ${first!}`);
       lines.push(indentLines(rest.join('\n'), '  '));
     }
     if (item.evidence.references?.length) {
@@ -630,7 +637,7 @@ function renderEvidenceSection(
   const lines = [heading];
   for (const ev of evidenceList) {
     const sourcePart = ev.source ? ` (${singleLine(ev.source)})` : '';
-    lines.push('', `### ${ev.id}: ${singleLine(ev.title)}${sourcePart}`);
+    lines.push('', `### ${ev.id}: ${evidenceTitle(ev)}${sourcePart}`);
     const evals = linksByEvidence.get(ev.id) ?? [];
     if (evals.length) {
       const formatted = evals

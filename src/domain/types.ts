@@ -204,6 +204,11 @@ export interface HypothesisNode extends BaseNode {
 export interface EvidenceNode extends BaseNode {
   kind: 'evidence';
   source?: string;
+  /** Withdrawn evidence stays in the graph for history but no longer supports or refutes anything. */
+  retracted?: boolean;
+  retractedReason?: string;
+  /** ISO time the evidence was first retracted. */
+  retractedAt?: string;
 }
 
 /**
