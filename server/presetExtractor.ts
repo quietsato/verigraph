@@ -241,7 +241,7 @@ export interface PresetExtractor {
   audit: (projectId: string) => Promise<AuditRun>;
   /** Tells the loop inspector the user answered something in the project, so a verdict they were waiting on shows at once. */
   answered: (projectId: string) => void;
-  /** Runs due projects a minute after start and then hourly; `intervalHours` 0 never schedules. */
+  /** Runs due projects a minute after start and then hourly; while `intervalHours` is 0 a pass does nothing. */
   start: () => void;
   stop: () => void;
   /** One scheduled pass, for tests. */
@@ -253,7 +253,8 @@ export interface PresetExtractorOptions {
   run?: RunClaude;
   /** Judges agents' decisions; defaults to haiku through `run`. */
   judge?: DecisionJudge;
-  intervalHours?: number;
+  /** Read on every pass, so a change applies without a restart. */
+  intervalHours?: number | (() => number);
   /** Drafts answers to the user's open questions every hour and compares free-text answers with the audit. */
   drafter?: AnswerDrafter;
   /** Counts every hour what is due for an inspection, and has claude inspect only that. */
@@ -445,7 +446,9 @@ export function createPresetExtractor({
 
   /** Runs each project whose last run is at least `intervalHours` old; new material is still needed to call claude. */
   const runDue = async () => {
-    const dueBefore = Date.parse(now()) - intervalHours * HOUR_MS;
+    const hours = typeof intervalHours === 'function' ? intervalHours() : intervalHours;
+    if (hours <= 0) return;
+    const dueBefore = Date.parse(now()) - hours * HOUR_MS;
     const due = (last: { ranAt: string } | undefined) => !last || Date.parse(last.ranAt) <= dueBefore;
     for (const { id } of registry.listProjects().projects) {
       await inspector?.inspect(id).catch((error: unknown) => log(`loop inspection for ${id} failed: ${errorMessage(error)}`));
@@ -471,9 +474,10 @@ export function createPresetExtractor({
       }
     },
     // Checked hourly rather than every `intervalHours`, so a server that restarts often still runs on time.
+    // The timer runs even at 0, so turning the schedule back on in the settings needs no restart.
     start: () => {
-      if (timer || intervalHours <= 0) return;
-      timer = setInterval(() => void runDue(), Math.min(HOUR_MS, intervalHours * HOUR_MS));
+      if (timer) return;
+      timer = setInterval(() => void runDue(), HOUR_MS);
       timer.unref?.();
       first = setTimeout(() => void runDue(), FIRST_CHECK_MS);
       first.unref?.();

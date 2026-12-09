@@ -59,8 +59,9 @@ import {
   type WorkspacePersistence,
 } from './persistence.ts';
 import { collectCrossMentions, type CrossMention, type MentionSource } from '../src/domain/crossMentions.ts';
-import type { CreateInvestigationRequest, CreateProjectRequest, UpdateInvestigationRequest, UpdateProjectRequest } from '../src/sse/protocol.ts';
+import type { BehaviorSettings, CreateInvestigationRequest, CreateProjectRequest, UpdateInvestigationRequest, UpdateProjectRequest } from '../src/sse/protocol.ts';
 import { parsePrGateConfig } from '../src/domain/prGate.ts';
+import { savedBehavior } from './behaviorSettings.ts';
 import { MemoryEventLog, type EventLog } from './eventLog.ts';
 import { SseBroker, type SseBrokerOptions } from './sseBroker.ts';
 import { errorMessage } from './errorMessage.ts';
@@ -236,6 +237,7 @@ export class WorkspaceRegistry {
   #modelJudge: 'haiku' | 'jev' = 'haiku';
   #alerts = { notifications: true, speech: true };
   #invariantsBeta = true;
+  #behavior: Partial<BehaviorSettings> = {};
   #quickTasks: QuickTask[] = [];
   /** Per project, its critical user journeys. */
   readonly #journeys = new Map<string, ProjectJourneys>();
@@ -273,6 +275,7 @@ export class WorkspaceRegistry {
     if (saved?.modelJudge) this.#modelJudge = saved.modelJudge;
     if (saved?.alerts) this.#alerts = { ...saved.alerts };
     if (saved?.invariantsBeta === false) this.#invariantsBeta = false;
+    if (saved?.behavior) this.#behavior = savedBehavior(saved.behavior);
     if (saved?.quickTasks) this.#quickTasks = saved.quickTasks.map((t) => ({ ...t }));
     for (const [projectId, journeys] of Object.entries(saved?.journeys ?? {})) this.#journeys.set(projectId, { items: journeys.items.map((j) => ({ ...j })), lastNumber: journeys.lastNumber });
     if (saved?.presets) {
@@ -769,6 +772,18 @@ export class WorkspaceRegistry {
     const next = { ...this.#alerts, ...input };
     if (next.notifications === this.#alerts.notifications && next.speech === this.#alerts.speech) return;
     this.#alerts = next;
+    this.#changed();
+  }
+
+  /** The behavior settings the user saved; the ones never saved are absent. */
+  getBehavior(): Partial<BehaviorSettings> {
+    return { ...this.#behavior };
+  }
+
+  setBehavior(input: Partial<BehaviorSettings>): void {
+    const next = { ...this.#behavior, ...input };
+    if (JSON.stringify(next) === JSON.stringify(this.#behavior)) return;
+    this.#behavior = next;
     this.#changed();
   }
 
@@ -1304,6 +1319,7 @@ export class WorkspaceRegistry {
       ...(this.#modelJudge !== 'haiku' ? { modelJudge: this.#modelJudge } : {}),
       ...(!this.#alerts.notifications || !this.#alerts.speech ? { alerts: this.getAlerts() } : {}),
       ...(!this.#invariantsBeta ? { invariantsBeta: false } : {}),
+      ...(Object.keys(this.#behavior).length > 0 ? { behavior: this.getBehavior() } : {}),
       ...(this.#quickTasks.length > 0 ? { quickTasks: this.listQuickTasks() } : {}),
       ...(this.#journeys.size > 0 ? { journeys: Object.fromEntries(this.#journeys) } : {}),
     };

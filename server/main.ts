@@ -19,7 +19,8 @@ import { createAnswerDrafter, fileDraftStore } from './answerDrafter.ts';
 import { createPresetExtractor, createRunClaude } from './presetExtractor.ts';
 import { INSPECT_SYSTEM_PROMPT } from './loopInspection.ts';
 import { createLoopInspector } from './loopInspector.ts';
-import { parseEnforceCodes, parseInvariantsMode } from './graphInvariants.ts';
+import { parseEnforceCodes } from './graphInvariants.ts';
+import { behaviorFromEnv } from './behaviorSettings.ts';
 import { createScenarioServer } from './scenarioServer.ts';
 import type { ServerUpdateResult } from '../src/sse/protocol.ts';
 import { createTrustedNetworks } from './trustedNetworks.ts';
@@ -27,7 +28,7 @@ import { createTrustedNetworks } from './trustedNetworks.ts';
 /**
  * The Verigraph server: the workspace runtime plus the built UI in `dist/`.
  *
- * Environment variables:
+ * Environment variables, read once at start:
  *   VERIGRAPH_DATA_DIR  where state.json, assets/ and server.json live (default ~/.verigraph)
  *   VERIGRAPH_HOST      address to listen on (default 127.0.0.1); on any other than loopback, other
  *                       machines may connect only on the networks trusted in the UI, which
@@ -36,9 +37,27 @@ import { createTrustedNetworks } from './trustedNetworks.ts';
  *   VERIGRAPH_ALLOWED_HOSTS
  *                       comma-separated names the server answers to besides IP addresses, localhost,
  *                       *.localhost and this machine's mDNS name; `.example.test` also allows names under it
+ *   VERIGRAPH_USAGE_DIR where Claude Code's status line writes usage limits while the display is on
+ *   VERIGRAPH_CLAUDE_PROJECTS_DIR Claude Code's session records, for the tokens each agent used (default ~/.claude/projects)
+ *                       (default ~/.claude/verigraph-usage)
+ *   TYPESAFE_API_KEY    lets the settings choose TypeSafe's Jev instead of Haiku for the launch form's auto
+ *                       model; Jev sends the investigation's objectives to TypeSafe (default: unset, Haiku only)
+ *   VERIGRAPH_AGENT_VIEW_PASSWORD
+ *                       password the UI asks for before it shows an agent's terminal (default: unset,
+ *                       which turns the terminal view off)
+ *   VERIGRAPH_INVARIANTS_ENFORCE_CODES
+ *                       comma-separated error codes that block writes even in warn mode, so rules can be
+ *                       raised one at a time; ignored in off and enforce. When set, even empty, it replaces
+ *                       the codes of the "Graph invariants (Beta)" setting (default: unset). Suggested
+ *                       order: (1) DANGLING_EDGE_ENDPOINT, DAG_CYCLE_DETECTED, EDGE_TYPE_MISMATCH,
+ *                       CONCLUDED_FROM_INVALIDATED, BYPASSED_AWAITING_HUMAN; (2) add VALIDATED_WITHOUT_SUPPORT,
+ *                       UNRESOLVED_REFUTATION; (3) add CONCLUDED_FROM_STALE_UPSTREAM or switch to enforce
+ *
+ * The four below are settings in the UI that apply without a restart, the defaults being the ones shown.
+ * Setting the variable fixes the value there instead, for a machine that must not let agents loosen it.
  *   VERIGRAPH_PRESET_EXTRACT_HOURS  hours between `claude -p` runs that propose presets from what
  *                       the user wrote and audit the decisions agents made (default 24; 0 turns the
- *                       schedule off, the UI buttons still work). Every hour, the same schedule also drafts
+ *                       whole hourly schedule below off too, the UI buttons still work). Every hour, the same schedule also drafts
  *                       answers to the user's new questions into drafts.jsonl, hidden from the UI and agents;
  *                       `npm run drafts:stats` shows how often they matched
  *                       and counts, without claude, which features became due for an inspection; claude
@@ -50,24 +69,9 @@ import { createTrustedNetworks } from './trustedNetworks.ts';
  *   VERIGRAPH_HERDR_NEXT_STEP_ASK_MINUTES
  *                       once an investigation has needed a next step this many minutes, ask the idle agent
  *                       in charge, once, what the user must decide (default 15; 0 leaves it to the button)
- *   VERIGRAPH_USAGE_DIR where Claude Code's status line writes usage limits while the display is on
- *   VERIGRAPH_CLAUDE_PROJECTS_DIR Claude Code's session records, for the tokens each agent used (default ~/.claude/projects)
- *                       (default ~/.claude/verigraph-usage)
- *   TYPESAFE_API_KEY    lets the settings choose TypeSafe's Jev instead of Haiku for the launch form's auto
- *                       model; Jev sends the investigation's objectives to TypeSafe (default: unset, Haiku only)
- *   VERIGRAPH_AGENT_VIEW_PASSWORD
- *                       password the UI asks for before it shows an agent's terminal (default: unset,
- *                       which turns the terminal view off)
  *   VERIGRAPH_INVARIANTS_MODE
  *                       deterministic graph invariant validation mode on writes: off, warn (default),
  *                       or enforce
- *   VERIGRAPH_INVARIANTS_ENFORCE_CODES
- *                       comma-separated error codes that block writes even in warn mode, so rules can be
- *                       raised one at a time; ignored in off and enforce. When set, even empty, it replaces
- *                       the codes of the "Graph invariants (Beta)" setting (default: unset). Suggested
- *                       order: (1) DANGLING_EDGE_ENDPOINT, DAG_CYCLE_DETECTED, EDGE_TYPE_MISMATCH,
- *                       CONCLUDED_FROM_INVALIDATED, BYPASSED_AWAITING_HUMAN; (2) add VALIDATED_WITHOUT_SUPPORT,
- *                       UNRESOLVED_REFUTATION; (3) add CONCLUDED_FROM_STALE_UPSTREAM or switch to enforce
  */
 
 const log = (message: string) => process.stderr.write(`[verigraph] ${message}\n`);
@@ -101,13 +105,6 @@ const persistence = new FileWorkspacePersistence({ log });
 const assets = new FileAssetStore({ dir: path.join(dataDir, 'assets') });
 const eventLog = new FileEventLog({ dir: path.join(dataDir, 'events'), log });
 
-/** Hours between scheduled preset extractions; `VERIGRAPH_PRESET_EXTRACT_HOURS=0` turns the schedule off. */
-function presetExtractHours(): number {
-  const raw = process.env.VERIGRAPH_PRESET_EXTRACT_HOURS?.trim();
-  const hours = raw ? Number(raw) : 24;
-  return Number.isFinite(hours) && hours >= 0 ? hours : 24;
-}
-
 const distDir = fileURLToPath(new URL('../dist/', import.meta.url));
 const CONTENT_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -138,13 +135,9 @@ const loopbackOnly = isLocalHostname(host.includes(':') ? `[${host}]` : host);
 // Any other Host is DNS rebinding.
 const allowedHosts = allowedHostNames();
 
-// Minutes an agent's turn may wait before the server tells it through herdr; unset or 0 leaves it to the button.
 // Not trimmed: a password may end in a space.
 const agentViewPassword = process.env.VERIGRAPH_AGENT_VIEW_PASSWORD || undefined;
-const autoPokeMinutes = Number(process.env.VERIGRAPH_HERDR_AUTO_POKE_MINUTES) || 0;
-const nextStepAskMinutes = Number(process.env.VERIGRAPH_HERDR_NEXT_STEP_ASK_MINUTES ?? 15) || 0;
 const typesafeApiKey = process.env.TYPESAFE_API_KEY?.trim();
-const invariantsMode = parseInvariantsMode(process.env.VERIGRAPH_INVARIANTS_MODE);
 const invariantEnforceCodes =
   process.env.VERIGRAPH_INVARIANTS_ENFORCE_CODES === undefined
     ? undefined
@@ -190,22 +183,22 @@ const runtime = createScenarioServer({
   claudeProjectsDir: process.env.VERIGRAPH_CLAUDE_PROJECTS_DIR?.trim() || path.join(homedir(), '.claude', 'projects'),
   // Without claude installed extraction stops after its first try.
   // Drafts stay in their own file, out of state.json, so no agent or page ever reads them.
-  extractPresets: (registry) => {
+  extractPresets: (registry, behavior) => {
     const draftsStore = fileDraftStore(path.join(dataDir, 'drafts.jsonl'));
     return createPresetExtractor({
       registry,
       log,
-      intervalHours: presetExtractHours(),
+      intervalHours: () => behavior().presetExtractHours,
       store: draftsStore,
       drafter: createAnswerDrafter({ registry, log, store: draftsStore }),
-      inspector: createLoopInspector({ registry, log, store: draftsStore, run: createRunClaude(INSPECT_SYSTEM_PROMPT) }),
+      inspector: createLoopInspector({ registry, log, store: draftsStore, run: createRunClaude(INSPECT_SYSTEM_PROMPT), invariantsMode: () => behavior().invariantsMode }),
     });
   },
   ...(loopbackOnly ? {} : { trustedNetworks: createTrustedNetworks({ file: path.join(dataDir, 'trusted-networks.json'), log }) }),
   allowedHosts,
   version: gitVersion(),
-  invariantsMode,
   ...(invariantEnforceCodes ? { invariantEnforceCodes } : {}),
+  behaviorEnv: behaviorFromEnv(process.env),
   // Under `npm start` the supervisor does the update and restarts this server; elsewhere there is nobody to ask.
   ...(process.send ? { update: askSupervisorToUpdate } : {}),
   // The lookup runs with this machine's GitHub token, so only a server that only this machine can reach offers it. Without a token or gh, links simply show no state.
@@ -213,8 +206,6 @@ const runtime = createScenarioServer({
   ...(agentViewPassword ? { agentScreen: { password: agentViewPassword } } : {}),
   // Only a page on this machine may type into an agent's terminal, whatever address the server listens on.
   herdrPoke: {
-    ...(autoPokeMinutes > 0 ? { autoAfterMs: autoPokeMinutes * 60_000 } : {}),
-    ...(nextStepAskMinutes > 0 ? { nextStepAfterMs: nextStepAskMinutes * 60_000 } : {}),
     // Archiving says the work is over; a clean worktree loses nothing, as its branch stays.
     removeWorktree: createRemoveHerdrWorkspace({ ownWorkspace: process.env.HERDR_WORKSPACE_ID }),
   },

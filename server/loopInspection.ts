@@ -3,6 +3,7 @@ import { isHumanActor, type ActorMeta } from '../src/domain/workspace.ts';
 import { INSPECT_VERDICTS, SCENE_LABELS, type InspectMetric, type InspectTrigger, type InspectVerdict, type SceneLabel } from '../src/sse/protocol.ts';
 import { collectAsks, type DraftLine, type Line } from './answerDrafter.ts';
 import { runOperation, type GraphContext } from './graphOperations.ts';
+import type { InvariantsMode } from './graphInvariants.ts';
 import { HUMAN_CHOICES, INSPECTION_TEXT, type HumanChoice } from './inspectionText.ts';
 import type { Locale } from './modelRouter.ts';
 import { collectHumanInput, type RunClaude } from './presetExtractor.ts';
@@ -207,7 +208,7 @@ export const VERDICT_NODE_ID = 'E-verdict';
 /** Why it is inspected, in the metric's own words when the general ones would not make sense for it. */
 const whyOf = (t: (typeof INSPECTION_TEXT)[Locale], trigger: InspectTrigger): string => t.special[trigger.metric]?.why?.[trigger.reason] ?? t.why[trigger.reason];
 
-const contextOf = (runtime: InvestigationRuntime): GraphContext => ({ agent: runtime.agent, store: runtime.store, beforeWrite: () => {}, actor: INSPECTOR_ACTOR });
+const contextOf = (runtime: InvestigationRuntime, invariantsMode?: InvariantsMode): GraphContext => ({ agent: runtime.agent, store: runtime.store, beforeWrite: () => {}, actor: INSPECTOR_ACTOR, invariantsMode });
 
 /** The two newest unused and the two newest used scenes first, then the rest, newest first: a fixed order, so it says nothing about the verdict. */
 function inReadingOrder(scenes: readonly Scene[]): Scene[] {
@@ -229,14 +230,14 @@ export function openInspectionInvestigation(
   scenes: readonly Scene[],
   journeys: readonly string[] = [],
   /** `name` is what the feature is called in the question: the declaring node's title, or the metric's own name when nobody declared it. */
-  { locale = 'en', name }: { locale?: Locale; name?: string } = {},
+  { locale = 'en', name, invariantsMode }: { locale?: Locale; name?: string; invariantsMode?: InvariantsMode } = {},
 ): { investigationId: string; nodeId: string } {
   const t = INSPECTION_TEXT[locale];
   const feature = clip(name?.trim().replace(/\s+/g, ' ') || t.metric[metric], 80);
   const runtime = registry.createInvestigation(projectId, { title: t.title(t.metric[metric]), actor: INSPECTOR_ACTOR });
   // No answer is drafted to this question: a draft would be the server guessing the user's judgement.
   registry.updateInvestigation(projectId, runtime.meta.id, { stewardOptOut: true });
-  const ctx = contextOf(runtime);
+  const ctx = contextOf(runtime, invariantsMode);
   const add = (name: Parameters<typeof runOperation>[1], input: object) => (runOperation(ctx, name, input) as { node: { id: string } }).node.id;
   const objective = add('verigraph_add_objective', {
     title: t.objectiveTitle(feature),
@@ -306,11 +307,12 @@ export function revealInspection(
   projectId: string,
   inspection: { investigationId: string; nodeId: string; verdict?: InspectVerdict; reason?: string; scenes?: readonly { id: string; label: SceneLabel }[] },
   target: string | undefined,
+  invariantsMode?: InvariantsMode,
 ): RevealResult | undefined {
   const { investigationId, nodeId } = inspection;
   const runtime = registry.getInvestigation(projectId, investigationId);
   if (!runtime || runtime.meta.status !== 'active') return { final: 'unanswered' };
-  const ctx = contextOf(runtime);
+  const ctx = contextOf(runtime, invariantsMode);
   const close = () => void registry.updateInvestigation(projectId, investigationId, { status: 'resolved', stewardOptOut: false });
   const node = runtime.store.getNode(nodeId);
   if (!node?.awaitingHuman) {

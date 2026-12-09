@@ -29,6 +29,9 @@ import {
   type InvariantsInfo,
   type ModelJudgeInfo,
   ALERTS_API_PATH,
+  BEHAVIOR_API_PATH,
+  type BehaviorInfo,
+  type BehaviorSettings,
   type AlertsInfo,
   QUICK_TASKS_API_PATH,
   JOURNEYS_API_PATH,
@@ -73,7 +76,7 @@ import {
   type AssetStore,
 } from './assetStore.ts';
 import { GRAPH_API_PREFIX, createGraphApi, isGraphApiPath } from './graphApi.ts';
-import { BETA_ENFORCE_CODES, parseEnforceCodes, parseInvariantsMode, type InvariantCode, type InvariantsMode } from './graphInvariants.ts';
+import { BETA_ENFORCE_CODES, parseEnforceCodes, type InvariantCode, type InvariantsMode } from './graphInvariants.ts';
 import { buildHumanInstructionsReport, describeRequestError, objectSchema, str, validateInput, type GraphContext } from './graphOperations.ts';
 import { createAgentUsageReader, readUsageLimits, setUsageEnabled, usageEnabled } from './usageLimits.ts';
 import { createTokenHealthReader } from './tokenHealth.ts';
@@ -84,6 +87,7 @@ import { CLAUDE_TOOL_USE_PATH, createClaudeToolUseHandler, createClaudeToolUses 
 import { MCP_PATH, createMcpHandler, sendMcpForbidden, type McpHandler } from './mcpHandler.ts';
 import type { EventLog } from './eventLog.ts';
 import { HERDR_TARGET, runHerdr, targetArgs, type AgentsListener, type HerdrWatcher, type RunHerdr } from './herdrAgents.ts';
+import { BEHAVIOR_DEFAULTS, BEHAVIOR_ENV, BehaviorPatchSchema } from './behaviorSettings.ts';
 import { createHerdrPoker, type HerdrPokerOptions } from './herdrPoke.ts';
 import { createHerdrStopper, type HerdrStopperOptions } from './herdrStop.ts';
 import { repositoryOf, type LaunchAgent } from './herdrLaunch.ts';
@@ -193,7 +197,7 @@ export interface ScenarioServerOptions {
    * Creates the extractor that proposes presets with `claude -p`. Absent by
    * default, so tests never run `claude`; then extraction requests get 404.
    */
-  extractPresets?: (registry: WorkspaceRegistry) => PresetExtractor;
+  extractPresets?: (registry: WorkspaceRegistry, behavior: () => BehaviorSettings) => PresetExtractor;
   /**
    * The networks other machines may connect on, for a server listening beyond loopback. Elsewhere
    * the server answers them 403 NETWORK_NOT_TRUSTED, its UI included. Absent: no check, and
@@ -204,7 +208,7 @@ export interface ScenarioServerOptions {
   allowedHosts?: string[];
   /** The code the server runs, such as `git describe` output, shown in the UI. Absent: not shown. */
   version?: string;
-  /** Mode for deterministic graph invariant checks on writes (`off` / `warn` / `enforce`); defaults to `VERIGRAPH_INVARIANTS_MODE` or `'warn'`. */
+  /** Mode for deterministic graph invariant checks on writes (`off` / `warn` / `enforce`), fixed. Absent: the behavior settings decide. */
   invariantsMode?: InvariantsMode;
   /**
    * Error codes that block writes even in `warn` mode, in place of the
@@ -212,6 +216,8 @@ export interface ScenarioServerOptions {
    * `VERIGRAPH_INVARIANTS_ENFORCE_CODES` when that is set.
    */
   invariantEnforceCodes?: ReadonlySet<InvariantCode>;
+  /** Behavior settings fixed by environment variables; the settings show them and cannot change them. */
+  behaviorEnv?: Partial<BehaviorSettings>;
   log?: (message: string) => void;
 }
 
@@ -505,7 +511,6 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
 
   // ── Graph contexts ────────────────────────────────────────────────────
 
-  const invariantsMode = options.invariantsMode ?? parseInvariantsMode(process.env.VERIGRAPH_INVARIANTS_MODE);
   const NO_ENFORCE_CODES: ReadonlySet<InvariantCode> = new Set();
   const fixedEnforceCodes =
     options.invariantEnforceCodes ??
@@ -514,6 +519,10 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
       : parseEnforceCodes(process.env.VERIGRAPH_INVARIANTS_ENFORCE_CODES));
   const invariantEnforceCodes = (): ReadonlySet<InvariantCode> =>
     fixedEnforceCodes ?? (registry.getInvariantsBeta() ? BETA_ENFORCE_CODES : NO_ENFORCE_CODES);
+  const behaviorEnv = options.behaviorEnv ?? {};
+  /** Read on every use, so a change in the settings applies without a restart. */
+  const behavior = (): BehaviorSettings => ({ ...BEHAVIOR_DEFAULTS, ...registry.getBehavior(), ...behaviorEnv });
+  const invariantsMode = (): InvariantsMode => options.invariantsMode ?? behavior().invariantsMode;
 
   const contextFor = (runtime: InvestigationRuntime, actor: ActorMeta | undefined): GraphContext => ({
     agent: runtime.agent,
@@ -522,7 +531,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     investigationId: runtime.meta.id,
     investigationTitle: runtime.meta.title,
     ...(actor ? { actor } : {}),
-    invariantsMode,
+    invariantsMode: invariantsMode(),
     invariantEnforceCodes: invariantEnforceCodes(),
     logInvariantWarning: (message) => log(`${runtime.meta.projectId}/${runtime.meta.id}: ${message}`),
     ...(options.draftsFile
@@ -563,7 +572,16 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   // ── Workspace meta stream ─────────────────────────────────────────────
 
   const workspaceClients = new Set<ServerResponse>();
-  const poker = options.herdrPoke ? createHerdrPoker({ ...options.herdrPoke, registry, log }) : undefined;
+  const minutesMs = (minutes: number) => (minutes > 0 ? minutes * 60_000 : undefined);
+  const poker = options.herdrPoke
+    ? createHerdrPoker({
+        autoAfterMs: () => minutesMs(behavior().autoPokeMinutes),
+        nextStepAfterMs: () => minutesMs(behavior().nextStepAskMinutes),
+        ...options.herdrPoke,
+        registry,
+        log,
+      })
+    : undefined;
   const stopper = options.herdrStop ? createHerdrStopper({ ...options.herdrStop, registry }) : undefined;
   const agentScreen = options.agentScreen ? createAgentScreen(options.agentScreen) : undefined;
 
@@ -613,9 +631,8 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     return checkAgentViewPassword(req, res);
   };
   const githubLinks = options.githubLinks ? createGithubLinkStatus({ log, ...options.githubLinks }) : undefined;
-  const autoPoke =
-    poker !== undefined &&
-    (options.herdrPoke?.autoAfterMs !== undefined || options.herdrPoke?.nextStepAfterMs !== undefined || options.herdrPoke?.removeWorktree !== undefined);
+  // The settings may turn sending on its own on at any time.
+  const autoPoke = poker !== undefined;
   const readAgentUsage = options.usageDir && options.claudeProjectsDir ? createAgentUsageReader(options.usageDir, options.claudeProjectsDir) : undefined;
   const readTokenHealth = options.usageDir && options.claudeProjectsDir ? createTokenHealthReader(options.claudeProjectsDir) : undefined;
   // Only agents on this machine: the files of one on an SSH machine are there.
@@ -637,7 +654,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   );
   // Sending on its own needs herdr's agents even while no browser is open.
   if (autoPoke) herdr?.start();
-  const extractor = options.extractPresets?.(registry);
+  const extractor = options.extractPresets?.(registry, behavior);
   extractor?.start();
   let workspaceHeartbeat: ReturnType<typeof setInterval> | null = null;
   let unsubscribeWorkspace: (() => void) | null = null;
@@ -1087,11 +1104,33 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     }
     const info: InvariantsInfo = {
       beta: registry.getInvariantsBeta(),
-      mode: invariantsMode,
+      mode: invariantsMode(),
       enforced: [...invariantEnforceCodes()],
       fixedByEnv: fixedEnforceCodes !== undefined,
       canEdit,
     };
+    return sendJson(res, 200, info);
+  };
+
+  const handleBehavior = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const method = req.method ?? 'GET';
+    if (method !== 'GET' && method !== 'PUT') return methodNotAllowed(res, req, ['GET', 'PUT']);
+    const canEdit = canEditSettings(req);
+    if (method === 'PUT') {
+      if (!canEdit) return sendApiError(res, 403, 'FORBIDDEN', 'Behavior settings can only be changed on the machine the server runs on, or after logging in with the agent view password');
+      const parsed = BehaviorPatchSchema.safeParse(await readJsonBody(req));
+      if (!parsed.success) {
+        const issue = parsed.error.issues[0]!;
+        return sendApiError(res, 400, 'INVALID_INPUT', `body${issue.path.length > 0 ? `.${issue.path.join('.')}` : ''}: ${issue.message}`);
+      }
+      const fixed = Object.keys(parsed.data).filter((key) => key in behaviorEnv) as (keyof BehaviorSettings)[];
+      if (fixed.length > 0) {
+        return sendApiError(res, 409, 'SET_BY_ENV', `Unset ${fixed.map((key) => BEHAVIOR_ENV[key]).join(', ')} and restart the server to change ${fixed.join(', ')} here`);
+      }
+      registry.setBehavior(parsed.data);
+    }
+    const locked = Object.fromEntries(Object.keys(behaviorEnv).map((key) => [key, BEHAVIOR_ENV[key as keyof BehaviorSettings]]));
+    const info: BehaviorInfo = { ...behavior(), locked, canEdit };
     return sendJson(res, 200, info);
   };
 
@@ -1489,6 +1528,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     if (pathname === MODEL_JUDGE_API_PATH && options.suggestModel) return handleModelJudge;
     if (pathname === ALERTS_API_PATH) return handleAlerts;
     if (pathname === INVARIANTS_API_PATH) return handleInvariants;
+    if (pathname === BEHAVIOR_API_PATH) return handleBehavior;
     if (pathname === QUICK_TASKS_API_PATH) return handleQuickTasks;
     if (pathname === JOURNEYS_API_PATH) return handleJourneys;
     if (pathname === GITHUB_LINK_STATUS_PATH) return handleGithubLinkStatus;

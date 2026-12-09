@@ -65,6 +65,9 @@ export interface PersistedWorkspaceState {
   alerts?: { notifications: boolean; speech: boolean };
   /** The "Graph invariants (Beta)" switch; absent means on. */
   invariantsBeta?: boolean;
+  /** Settings that change what the server does on its own, as the user saved them; absent ones take the defaults. */
+  /** Checked setting by setting when loaded, see `savedBehavior`. */
+  behavior?: Record<string, unknown>;
   /** The user's quick tasks; absent means none. */
   quickTasks?: QuickTask[];
   /** Each project's critical user journeys, by project id; absent means none. */
@@ -280,6 +283,7 @@ const PersistedStateSchema = z.object({
   modelJudge: z.enum(['haiku', 'jev']).optional(),
   alerts: z.object({ notifications: z.boolean(), speech: z.boolean() }).optional(),
   invariantsBeta: z.boolean().optional(),
+  behavior: z.record(z.string(), z.unknown()).optional(),
   quickTasks: z.array(QuickTaskSchema).max(QUICK_TASK_LIMIT).optional(),
   journeys: z.record(z.string(), z.object({ items: z.array(JourneySchema).max(JOURNEY_LIMIT), lastNumber: count })).optional(),
 });
