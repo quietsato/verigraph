@@ -737,6 +737,11 @@ export interface KpiReport {
    * press of the button in any browser: reading the questions without pressing it does not count as seeing them.
    */
   askMarks: { marks: number; ended: number; endedUnseen: number };
+  /**
+   * Answers agents gave in the user's place in the period: all of them, those the user replaced
+   * with their own, and those the user has neither kept nor replaced yet.
+   */
+  proxyAnswers: { answered: number; overturned: number; unreviewed: number };
   /** The inspector's runs in the period, and what became due for an inspection, newest first. */
   inspections: {
     runs: number;

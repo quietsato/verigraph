@@ -147,6 +147,33 @@ it('records opening the node history and clicks in it, and refuses an unknown va
 const asked = (id: string, at: string, by: object, flag?: object): GraphEvent =>
   ({ id: `evt-${id}-${at}`, seq: 1, timestamp: at, actor: by, type: 'node_updated', payload: { nodeId: id, patch: {}, node: { id, kind: 'next_action', title: 'Ship it', createdAt: at, updatedAt: at, createdBy: agent, ...(flag ? { awaitingHuman: flag } : {}) } } }) as unknown as GraphEvent;
 
+it('counts proxy answers, the ones the user overturned and the ones not reviewed yet', () => {
+  const eventLog = new MemoryEventLog();
+  const registry = new WorkspaceRegistry({ eventLog });
+  registry.openInvestigation({ projectId: 'vg', investigationId: 'inv', title: 'UI' });
+  const human = { sessionId: 'human', kind: 'human' };
+  const parent = { sessionId: 'parent' };
+  const flag = (requestedAt: string, response?: object) => ({ ask: 'Merge it?', requestedAt, requestedBy: agent, ...(response ? { response } : {}) });
+  const log = (e: GraphEvent) => eventLog.append('vg', 'inv', e);
+  const proxy = (respondedAt: string, kept?: boolean) => ({ outcome: 'respond', option: 'Merge', respondedAt, respondedBy: parent, proxy: { basis: ['H1'], reason: 'Checks passed', ...(kept ? { kept: { at: respondedAt } } : {}) } });
+  // A1: answered by proxy and cleared, never looked at. A2: kept. A3: overturned. A4: the user's own answer. A5: a proxy answer before the period.
+  log(asked('A1', '2026-12-07T10:00:00Z', agent, flag('2026-12-07T10:00:00Z')));
+  log(asked('A1', '2026-12-07T10:01:00Z', parent, flag('2026-12-07T10:00:00Z', proxy('2026-12-07T10:01:00Z'))));
+  log(asked('A1', '2026-12-07T10:02:00Z', agent));
+  log(asked('A2', '2026-12-07T10:00:00Z', agent, flag('2026-12-07T10:00:00Z')));
+  log(asked('A2', '2026-12-07T10:01:00Z', parent, flag('2026-12-07T10:00:00Z', proxy('2026-12-07T10:01:00Z'))));
+  log(asked('A2', '2026-12-07T10:03:00Z', human, flag('2026-12-07T10:00:00Z', proxy('2026-12-07T10:01:00Z', true))));
+  log(asked('A3', '2026-12-07T10:00:00Z', agent, flag('2026-12-07T10:00:00Z')));
+  log(asked('A3', '2026-12-07T10:01:00Z', parent, flag('2026-12-07T10:00:00Z', proxy('2026-12-07T10:01:00Z'))));
+  log(asked('A3', '2026-12-07T10:04:00Z', human, flag('2026-12-07T10:00:00Z', { outcome: 'respond', option: 'Wait', respondedAt: '2026-12-07T10:04:00Z', respondedBy: human, overturns: proxy('2026-12-07T10:01:00Z') })));
+  log(asked('A4', '2026-12-07T10:00:00Z', agent, flag('2026-12-07T10:00:00Z')));
+  log(asked('A4', '2026-12-07T10:05:00Z', human, flag('2026-12-07T10:00:00Z', { outcome: 'respond', option: 'Merge', respondedAt: '2026-12-07T10:05:00Z', respondedBy: human })));
+  log(asked('A5', '2026-12-01T10:00:00Z', agent, flag('2026-12-01T10:00:00Z')));
+  log(asked('A5', '2026-12-01T10:01:00Z', parent, flag('2026-12-01T10:00:00Z', proxy('2026-12-01T10:01:00Z'))));
+  expect(computeKpis(registry, [], 'vg', new Date('2026-12-07T12:00:00Z'), 2).proxyAnswers).toEqual({ answered: 3, overturned: 1, unreviewed: 1 });
+  expect(computeKpis(registry, [], 'vg', new Date('2026-12-07T12:00:00Z'), 30).proxyAnswers).toEqual({ answered: 4, overturned: 1, unreviewed: 2 });
+});
+
 it('counts the marks of seen questions, and the questions that ended between two marks without the reader', () => {
   const eventLog = new MemoryEventLog();
   const registry = new WorkspaceRegistry({ eventLog });

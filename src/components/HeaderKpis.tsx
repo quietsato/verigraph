@@ -199,6 +199,12 @@ export function HeaderKpis({ projectId }: { projectId: string }) {
                   days={r.daily}
                 />
                 <Tile
+                  title={k.proxyAnswers}
+                  value={r.proxyAnswers.answered ? r.proxyAnswers.answered.toLocaleString() : '—'}
+                  note={r.proxyAnswers.answered ? k.proxyAnswersNote(r.proxyAnswers.overturned, r.proxyAnswers.unreviewed) : k.noProxyAnswers}
+                  days={r.daily}
+                />
+                <Tile
                   title={k.sinceChecked}
                   value={r.sinceReview.updated ? `${Math.round((r.sinceReview.viewed / r.sinceReview.updated) * 100)}%` : '—'}
                   note={r.sinceReview.updated ? k.sinceCheckedNote(r.sinceReview.viewed, r.sinceReview.updated) : k.noSinceReviews}

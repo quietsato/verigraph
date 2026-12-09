@@ -92,6 +92,10 @@ export interface Messages {
     asksEndedUnseen: string;
     asksEndedUnseenNote: (unseen: number, ended: number, marks: number) => string;
     noAskMarks: string;
+    /** Answers agents gave in the user's place. */
+    proxyAnswers: string;
+    proxyAnswersNote: (overturned: number, unreviewed: number) => string;
+    noProxyAnswers: string;
     launches: string;
     oneClick: string;
     oneClickNote: (started: number, created: number, quickTasks: number) => string;
@@ -1294,6 +1298,9 @@ const en: Messages = {
     asksEndedUnseen: 'Closed before marked seen',
     asksEndedUnseenNote: (unseen, ended, marks) => `${unseen.toLocaleString()} of ${ended.toLocaleString()} closed ${ended === 1 ? 'question' : 'questions'}; marked as seen ${marks.toLocaleString()} ${marks === 1 ? 'time' : 'times'}`,
     noAskMarks: 'Available after the first Mark as seen',
+    proxyAnswers: 'Proxy answers',
+    proxyAnswersNote: (overturned, unreviewed) => `${overturned.toLocaleString()} overturned; ${unreviewed.toLocaleString()} unreviewed`,
+    noProxyAnswers: 'No proxy answers yet',
     launches: 'Start with agent',
     oneClick: 'Started in one click',
     oneClickNote: (started, created, quickTasks) => `${started} of ${created} created from the form · ${quickTasks} started via Quick tasks`,
@@ -2458,6 +2465,9 @@ const ja: Messages = {
     asksEndedUnseen: '確認前に終了した質問',
     asksEndedUnseenNote: (unseen, ended, marks) => `終了した ${ended.toLocaleString()} 件中 ${unseen.toLocaleString()} 件、確認済みにしたのは ${marks.toLocaleString()} 回`,
     noAskMarks: 'まだ確認済みにしていません',
+    proxyAnswers: '代行の回答',
+    proxyAnswersNote: (overturned, unreviewed) => `覆したのは ${overturned.toLocaleString()} 件、未確認は ${unreviewed.toLocaleString()} 件`,
+    noProxyAnswers: '代行の回答はまだありません',
     launches: 'Start with agent',
     oneClick: '1 クリックで起動',
     oneClickNote: (started, created, quickTasks) => `フォームで作成した ${created} 件のうち ${started} 件・Quick tasks から起動 ${quickTasks} 件`,
