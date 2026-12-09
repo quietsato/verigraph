@@ -32,7 +32,7 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
     d.minutes.push(a.minutes);
     minutes.push(a.minutes);
   }
-  const report: KpiReport = { days: span, answered: minutes.length, answerMinutes: null, tokens: 0, costUsd: 0, draftTokens: 0, sinceReview: { updated: 0, viewed: 0 }, uiUse: { 'node-history': { open: 0, use: 0 }, 'events-split': { open: 0, use: 0 }, 'new-investigation': { open: 0, use: 0 } }, inspections: { runs: 0, triggers: [], inspected: 0, opened: 0, acted: 0, tokens: 0 }, daily: [], byKind: {} };
+  const report: KpiReport = { days: span, answered: minutes.length, answerMinutes: null, tokens: 0, costUsd: 0, draftTokens: 0, sinceReview: { updated: 0, viewed: 0 }, uiUse: { 'node-history': { open: 0, use: 0 }, 'events-split': { open: 0, use: 0 }, 'new-investigation': { open: 0, use: 0 } }, inspections: { runs: 0, triggers: [], inspected: 0, opened: 0, acted: 0, tokens: 0 }, journeys: { reads: 0, agentWrites: 0, humanWrites: 0, investigations: 0 }, daily: [], byKind: {} };
   const asks = new Map<string, string>();
   for (const line of own) {
     if (line.type === 'draft') asks.set(line.key, line.ask);
@@ -62,6 +62,8 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
     } else if (line.type === 'inspection-outcome') {
       // Only what the user settled is counted: the verdict of an inspection they have yet to answer stays out of every figure.
       if (line.final === 'fix' || line.final === 'remove') report.inspections.acted += 1;
+    } else if (line.type === 'journey') {
+      report.journeys[line.action === 'read' ? 'reads' : line.by === 'agent' ? 'agentWrites' : 'humanWrites'] += 1;
     } else if (line.type === 'inspect') {
       report.inspections.runs += 1;
       report.inspections.triggers.unshift(...line.triggers.map((t) => ({ ...t, at: line.at })));
@@ -71,6 +73,15 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
       if (line.first) k.first += 1;
       k.compared += 1;
     }
+  }
+  // An investigation counts once it names a journey that exists, anywhere in its nodes.
+  const ids = new Set(registry.listJourneys(projectId).items.map((j) => j.id));
+  if (ids.size > 0) {
+    report.journeys.investigations = registry.listInvestigations(projectId).filter((inv) =>
+      Object.values(registry.getInvestigation(projectId, inv.id)?.store.getGraph().nodes ?? {}).some((node) =>
+        [node.title, node.summary, node.detail].some((text) => (text?.match(/\bJ\d+\b/g) ?? []).some((id) => ids.has(id))),
+      ),
+    ).length;
   }
   if (minutes.length > 0) {
     const sorted = minutes.sort((a, b) => a - b);

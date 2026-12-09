@@ -217,6 +217,13 @@ export interface AlertsInfo extends AgentAlerts {
  */
 export const QUICK_TASKS_API_PATH = '/api/quick-tasks';
 
+/** `GET ?project=` lists a project's critical user journeys; `PUT ?project=` with `{ journeys }` replaces the list, in order. */
+export const JOURNEYS_API_PATH = '/api/journeys';
+
+export interface JourneysInfo {
+  journeys: import('../domain/journeys.ts').Journey[];
+}
+
 export interface QuickTasksInfo {
   tasks: import('../domain/quickTasks.ts').QuickTask[];
   /** The request came from this machine. */
@@ -684,6 +691,8 @@ export interface KpiReport {
     acted: number;
     tokens: number;
   };
+  /** How the project's journeys were used in the period: reads and writes by agents, writes by the user; and the investigations that name one, ever. */
+  journeys: { reads: number; agentWrites: number; humanWrites: number; investigations: number };
   daily: KpiDay[];
   /** Per kind of question, over option answers: how many the draft matched, how many the first option matched, how many were compared. */
   byKind: Record<string, { draft: number; first: number; compared: number }>;

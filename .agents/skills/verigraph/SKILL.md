@@ -98,6 +98,13 @@ The user keeps standing preferences for agents, such as "have Gemini review UI c
 - When the user edits presets while you work, the next `verigraph_get_graph` carries the whole new list in `presets`; it replaces the earlier one. `presets: []` means none apply any more.
 - You cannot change presets. If one gets in the way or seems missing, ask with `verigraph_request_human` instead of working around it, and do not copy presets into nodes.
 
+## The project's journeys (`journeys`)
+
+- `verigraph_open_investigation` returns the project's critical user journeys in `journeys` (`id` such as `J2` and `title`), most important first, with `journeysGuidance`. It is absent when the project has none.
+- Read the steps and success conditions of each with `verigraph_list_journeys`.
+- When you start a change to the product, name the journey it serves by its id in the objective or a hypothesis, or say that it serves none (maintenance).
+- When the product's journeys changed, add one or correct one with `verigraph_save_journey`: `title`, and `body` as Markdown with the user and the moment, numbered steps, and what success looks like. Pass `id` to change an existing one. Set `archived` to retire one; journeys are never deleted.
+
 ## What the user asked for (`humanInstructions`)
 
 `verigraph_get_graph` returns `humanInstructions` first: every objective with its `summary`, `doneWhen` and `constraints`, and the memos already resolved into nodes (`archivedMemos`, with the `nodeIds` they went into). Read it together with `memos` and `awaitingAgentNodes` before you plan or write anything, and stay within every permission and prohibition the user wrote there; a later memo overrides an earlier one. An agent Verigraph launches also gets it from the SessionStart hook, which reads `VERIGRAPH_INVESTIGATION`.
@@ -205,7 +212,7 @@ A finding nobody can verify is a guess. Whenever you assert, support, refute, va
 
 ## Interface 1: MCP tools (preferred)
 
-Workspace tools: `verigraph_list_projects`, `verigraph_list_investigations` (pass `query` to search investigations), `verigraph_open_investigation`.
+Workspace tools: `verigraph_list_projects`, `verigraph_list_investigations` (pass `query` to search investigations), `verigraph_open_investigation`, `verigraph_list_journeys`, `verigraph_save_journey`.
 
 Image tool: `verigraph_upload_image` stores a screenshot or chart and returns `{ url, markdown }` for `detail`.
 
