@@ -134,6 +134,24 @@ describe('per-rule enforcement in warn mode', () => {
     );
   });
 
+  it('lets a write fix part of a listed violation that already existed', () => {
+    // H1 is refuted twice; retracting one refutation leaves a smaller violation, not a new one.
+    const twice = graphOf([hyp('H1'), ev('E2'), ev('E3')], [edge('E2', 'H1', 'refutes'), edge('E3', 'H1', 'refutes')]);
+    const retractE2 = (g: HypothesisGraph) => {
+      g.nodes.E2 = { ...(g.nodes.E2 as EvidenceNode), retracted: true };
+    };
+    const listed = enforce('UNRESOLVED_REFUTATION');
+    expect(commitGraphMutation(twice, retractE2, { mode: 'warn', enforceCodes: listed }).invariantWarnings?.map((v) => v.code)).toContain(
+      'UNRESOLVED_REFUTATION',
+    );
+    // A refutation on a different hypothesis is still new.
+    const addH2 = (g: HypothesisGraph) => {
+      g.nodes.H2 = hyp('H2');
+      g.edges['E3-refutes-H2'] = edge('E3', 'H2', 'refutes');
+    };
+    expect(() => commitGraphMutation(twice, addH2, { mode: 'warn', enforceCodes: listed })).toThrow(GraphInvariantError);
+  });
+
   it('lets a human override a listed code', () => {
     const result = commitGraphMutation(base(), setStatus('H1', 'validated'), {
       mode: 'warn',
@@ -205,6 +223,30 @@ describe('retracted evidence', () => {
     expect('retracted' in cleared || 'retractedReason' in cleared || 'retractedAt' in cleared).toBe(false);
 
     expect(() => store.updateNode('H1', { retracted: true })).toThrow(/Cannot patch retracted/);
+    expect(() => store.updateNode('E1', { retractedReason: 'x' })).toThrow(/needs retracted: true/);
+  });
+
+  it('emits the stored retraction fields and leaves downstream fresh when retracted does not flip', () => {
+    const store = new GraphStore({ initialGraph: graphOf([hyp('H1'), ev('E1')], [edge('E1', 'H1', 'supports')]) });
+    const patches: unknown[] = [];
+    store.subscribe((e) => {
+      if (e.type === 'node_updated' && e.payload.nodeId === 'E1') patches.push(e.payload.patch);
+    });
+    store.updateNode('E1', { retracted: false });
+    expect(store.getNode('H1')?.stale).toBeUndefined();
+
+    store.updateNode('E1', { retracted: true, retractedReason: '  wrong host  ' });
+    expect(patches.at(-1)).toMatchObject({ retracted: true, retractedReason: 'wrong host', retractedAt: expect.any(String) });
+    store.clearNodeStale('H1');
+    store.updateNode('E1', { retractedReason: 'wrong service' });
+    expect(store.getNode('H1')?.stale).toBeUndefined();
+  });
+
+  it('rejects inconsistent retraction fields on import', () => {
+    expect(() => new GraphStore({ initialGraph: graphOf([ev('E1', { retractedAt: TS })]) })).toThrow(/need retracted: true/);
+    expect(() => new GraphStore({ initialGraph: graphOf([ev('E1', { retracted: true, retractedAt: 'soon' })]) })).toThrow(
+      /retractedAt must be an ISO time/,
+    );
   });
 
   it('marks downstream stale when supporting evidence is retracted, but not refuting-only evidence', () => {

@@ -566,7 +566,11 @@ export function validateNode(node: GraphNode): DagValidationError[] {
     }
   }
   if (node.kind === 'evidence') {
-    const { retracted, retractedReason } = node as { retracted?: unknown; retractedReason?: unknown };
+    const { retracted, retractedReason, retractedAt } = node as {
+      retracted?: unknown;
+      retractedReason?: unknown;
+      retractedAt?: unknown;
+    };
     if (retracted !== undefined && typeof retracted !== 'boolean') {
       errors.push(
         new DagValidationError('INVALID_PATCH', `retracted must be a boolean on ${node.id}`, { nodeId: node.id, value: retracted }),
@@ -577,6 +581,18 @@ export function validateNode(node: GraphNode): DagValidationError[] {
         new DagValidationError('INVALID_PATCH', `retractedReason must be a string on ${node.id}`, {
           nodeId: node.id,
           value: retractedReason,
+        }),
+      );
+    }
+    if (retractedAt !== undefined && (typeof retractedAt !== 'string' || Number.isNaN(Date.parse(retractedAt)))) {
+      errors.push(
+        new DagValidationError('INVALID_PATCH', `retractedAt must be an ISO time on ${node.id}`, { nodeId: node.id, value: retractedAt }),
+      );
+    }
+    if (retracted !== true && (retractedReason !== undefined || retractedAt !== undefined)) {
+      errors.push(
+        new DagValidationError('INVALID_PATCH', `retractedReason and retractedAt need retracted: true on ${node.id}`, {
+          nodeId: node.id,
         }),
       );
     }

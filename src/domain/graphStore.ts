@@ -21,6 +21,7 @@ import {
   isEvidentialRelation,
   isSettledStatus,
   type ConclusionPolarity,
+  type EvidenceNode,
   type AwaitingHumanInfo,
   type GraphEdge,
   type GraphNode,
@@ -697,6 +698,9 @@ function markStale(
 function normalizeRetraction(node: GraphNode, previous: GraphNode, timestamp: Timestamp): GraphNode {
   if (node.kind !== 'evidence') return node;
   const { retracted, retractedReason, retractedAt, ...rest } = node;
+  // Leave values of the wrong type for validateNode to reject.
+  if (retracted !== undefined && typeof retracted !== 'boolean') return node;
+  if (retractedReason !== undefined && typeof retractedReason !== 'string') return node;
   if (retracted !== true) return rest;
   const reason = retractedReason?.trim();
   const wasRetracted = previous.kind === 'evidence' && previous.retracted === true;
@@ -708,14 +712,28 @@ function normalizeRetraction(node: GraphNode, previous: GraphNode, timestamp: Ti
   };
 }
 
+/** The event's patch with the retraction fields as stored, so readers of the patch see the normalized values. */
+function withNormalizedRetraction(patch: Partial<GraphNode>, node: GraphNode): Partial<GraphNode> {
+  if (node.kind !== 'evidence' || !('retracted' in patch || 'retractedReason' in patch)) return patch;
+  const { retracted: _r, retractedReason: _reason, ...rest } = patch as Partial<EvidenceNode>;
+  return {
+    ...rest,
+    retracted: node.retracted === true,
+    ...(node.retractedReason !== undefined ? { retractedReason: node.retractedReason } : {}),
+    ...(node.retractedAt !== undefined ? { retractedAt: node.retractedAt } : {}),
+  } as Partial<GraphNode>;
+}
+
 /**
- * Withdrawing evidence that only refutes does not change what downstream
- * nodes were based on, so a patch touching nothing but the retraction fields
- * of such evidence leaves them fresh.
+ * A patch of only the retraction fields changes no premise unless it flips
+ * `retracted`, and withdrawing evidence that only refutes changes none
+ * either, so in those cases downstream nodes stay fresh.
  */
-function onlyRetractsRefutation(draft: Draft, nodeId: string, patchKeys: readonly string[]): boolean {
-  if (!patchKeys.every((k) => k === 'retracted' || k === 'retractedReason')) return false;
-  return Object.values(draft.edges).every((e) => e.source !== nodeId || e.relation === 'refutes');
+function keepsDownstreamFresh(draft: Draft, previous: GraphNode, node: GraphNode, patchKeys: readonly string[]): boolean {
+  if (node.kind !== 'evidence' || !patchKeys.every((k) => k === 'retracted' || k === 'retractedReason')) return false;
+  const wasRetracted = previous.kind === 'evidence' && previous.retracted === true;
+  if (wasRetracted === (node.retracted === true)) return true;
+  return Object.values(draft.edges).every((e) => e.source !== node.id || e.relation === 'refutes');
 }
 
 function markDownstreamStale(draft: Draft, nodeId: string, reason: StaleReason, timestamp: Timestamp): PendingEvent[] {
@@ -776,18 +794,25 @@ function applyMutation(
           { nodeId: current.id, value: rejected },
         );
       }
-      assertNodeFields({ ...current, ...mutation.patch } as GraphNode);
-      const patch = withFrozenReferences({ ...mutation.patch }) as Partial<GraphNode>;
+      const requested = withFrozenReferences({ ...mutation.patch }) as Partial<GraphNode>;
       const node = normalizeRetraction(
-        stampUpdatedBy({ ...withoutStale(current), ...patch, updatedAt: timestamp } as GraphNode, actor),
+        stampUpdatedBy({ ...withoutStale(current), ...requested, updatedAt: timestamp } as GraphNode, actor),
         current,
         timestamp,
       );
+      assertNodeFields(node);
+      if (mutation.patch.retractedReason !== undefined && node.kind === 'evidence' && node.retracted !== true) {
+        throw new DagValidationError('INVALID_PATCH', `retractedReason needs retracted: true on ${current.id}`, {
+          nodeId: current.id,
+          value: mutation.patch.retractedReason,
+        });
+      }
+      const patch = withNormalizedRetraction(requested, node);
       draft.nodes[node.id] = Object.freeze(node);
       draft.version += 1;
       return [
         { type: 'node_updated', payload: { nodeId: node.id, patch, node }, version: draft.version },
-        ...(onlyRetractsRefutation(draft, node.id, keys)
+        ...(keepsDownstreamFresh(draft, current, node, keys)
           ? []
           : markDownstreamStale(draft, node.id, 'node_updated', timestamp)),
       ];
