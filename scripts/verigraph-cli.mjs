@@ -24,6 +24,7 @@ Workspace commands:
 Graph commands (target the investigation given by --project and --investigation,
 or the default investigation when neither is set):
   get                                   Print the current graph
+  export-md [--full] [--no-mermaid]     Export the investigation as structured Markdown (default: summary + Mermaid)
   add-objective  --title T [--id O1] [--done-when ..] [--constraint ..]...
                  [--summary ..] [--detail ..] [--ref ..]...
                  (the goal of the investigation; --constraint repeats, one condition each)
@@ -206,6 +207,17 @@ const COMMANDS = {
     },
   },
   get: { flags: [], method: 'GET', path: () => '' },
+  'export-md': {
+    flags: ['full', 'no-mermaid'],
+    method: 'GET',
+    path: (b) => {
+      const params = new URLSearchParams();
+      if (b.full) params.set('detail', 'full');
+      if (b['no-mermaid']) params.set('mermaid', '0');
+      const qs = params.toString();
+      return `/markdown${qs ? `?${qs}` : ''}`;
+    },
+  },
   'add-objective': {
     flags: ['id', 'title', 'done-when', 'constraint', 'summary', 'detail', 'ref'],
     method: 'POST',
@@ -318,7 +330,7 @@ const ALIASES = { conclusion: 'add-conclusion', 'next-action': 'add-next-action'
 /** Flags that may be given more than once; their values are collected into an array. */
 const REPEATABLE = new Set(['ref', 'option', 'constraint', 'watch']);
 /** Flags that take no value. */
-const BOOLEAN = new Set(['force', 'risk', 'no-risk', 'fuzzy', 'regex']);
+const BOOLEAN = new Set(['force', 'risk', 'no-risk', 'fuzzy', 'regex', 'full', 'no-mermaid']);
 /** Flags accepted by every command; they select the target, not the body. */
 const GLOBAL = new Set(['json', 'url', 'project', 'investigation', 'session', 'actor']);
 
@@ -747,7 +759,7 @@ async function main() {
     // Not JSON; print as is.
   }
   if (res.ok) {
-    process.stdout.write(`${output}\n`);
+    process.stdout.write(output.endsWith('\n') ? output : `${output}\n`);
   } else {
     process.stderr.write(`HTTP ${res.status}\n${output}\n`);
     process.exitCode = 1;

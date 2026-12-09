@@ -108,9 +108,9 @@ it('ties a journey to metrics, keeps them through writes that leave them out, an
   expect((put.body as Json).journeys[0]).toMatchObject({ metrics: ['draft-match'] });
   expect((put.body as Json).journeys[0]).not.toHaveProperty('archived');
   const listed = await call('verigraph_list_journeys', { projectId: 'shop' });
-  expect(listed.metrics).toEqual(['since-review', 'draft-match', 'new-investigation']);
+  expect(listed.metrics).toEqual(['since-review', 'draft-match', 'new-investigation', 'markdown-export']);
   const kpis = (await request('GET', `${KPI_API_PATH}?project=shop`)).body as unknown as KpiReport;
-  expect(kpis.metrics).toEqual({ 'since-review': { opportunities: 0, uses: 0 }, 'draft-match': { opportunities: 0, uses: 0 }, 'new-investigation': { opportunities: 0, uses: 0 } });
+  expect(kpis.metrics).toEqual({ 'since-review': { opportunities: 0, uses: 0 }, 'draft-match': { opportunities: 0, uses: 0 }, 'new-investigation': { opportunities: 0, uses: 0 }, 'markdown-export': { opportunities: 0, uses: 0 } });
 });
 
 it('keeps journeys and their numbering across a restart', async () => {

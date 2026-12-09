@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type MouseEvent, type RefObject } from 'react';
-import { Archive, ArchiveRestore, BellRing, Bot, Hand, HandHelping, CircleCheck, Ellipsis, FolderX, MessageCircleQuestion, OctagonX, Pencil, Pin, PinOff, Play, Plus, Power, RotateCcw } from 'lucide-react';
+import { Archive, ArchiveRestore, BellRing, Bot, FileText, Hand, HandHelping, CircleCheck, Ellipsis, FolderX, MessageCircleQuestion, OctagonX, Pencil, Pin, PinOff, Play, Plus, Power, RotateCcw } from 'lucide-react';
 import { canSend, type HerdrAgentStatus, type InvestigationStatus, type CleanUpOutcome, type InvestigationSummary, type LinkableAgent, type PokeResult } from '../domain/workspace.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import type { Messages } from '../i18n/messages.ts';
@@ -9,6 +9,7 @@ import { agentAuthRefusal } from '../sse/agentAuth.ts';
 import { AgentLoginForm } from './AgentLoginForm.tsx';
 import { AgentPicker, recordLaunch } from './AgentPicker.tsx';
 import { CopyIdsMenuItems, openMenuAt, showToast } from './CopyIdsMenu.tsx';
+import { copyInvestigationMarkdownFromServer } from './MarkdownExportControl.tsx';
 import { primaryAgent } from './HerdrAgentBadge.tsx';
 import { InlineForm } from './InlineForm.tsx';
 import { InlineRenameForm } from './InlineRenameForm.tsx';
@@ -490,6 +491,15 @@ function InvestigationMenu({
           </button>
         )}
         <hr className="ws-inv-menu-sep" />
+        <button
+          type="button"
+          role="menuitem"
+          className="ws-inv-menu-item"
+          onClick={closeMenuThen(menuRef, () => void copyInvestigationMarkdownFromServer(investigation.projectId, investigation.id, t))}
+        >
+          <FileText className="icon-xs" aria-hidden />
+          {t.workspace.copyAsMarkdown}
+        </button>
         <CopyIdsMenuItems
           target={{ projectId: investigation.projectId, investigationId: investigation.id }}
           onDone={() => menuRef.current?.hidePopover()}

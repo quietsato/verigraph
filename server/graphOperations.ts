@@ -495,6 +495,10 @@ export interface InvariantCheckRecord {
 export interface GraphContext {
   agent: InvestigationAgent;
   store: GraphStore;
+  /** Target investigation metadata, used by read-only formatters such as Markdown export. */
+  projectId?: string;
+  investigationId?: string;
+  investigationTitle?: string;
   /** Pauses demo playback and aligns the clock before an external write. */
   beforeWrite: () => void;
   /** Session the operation is attributed to; writes stay unattributed without it. */

@@ -42,6 +42,11 @@ const COUNTERS: Record<InspectMetric, (line: Line) => Counts | undefined> = {
     line.type === 'ui' && line.variant === 'new-investigation'
       ? { opportunities: line.action === 'open' ? 1 : 0, uses: line.action === 'use' ? 1 : 0 }
       : undefined,
+  // Opening the Markdown export menu is a chance to share an investigation; copying or downloading uses it.
+  'markdown-export': (line) =>
+    line.type === 'ui' && line.variant === 'markdown-export'
+      ? { opportunities: line.action === 'open' ? 1 : 0, uses: line.action === 'use' ? 1 : 0 }
+      : undefined,
 };
 
 /** A metric's counts over the lines of one project written in `[from, to)`. */

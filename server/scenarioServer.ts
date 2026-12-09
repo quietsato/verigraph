@@ -504,6 +504,9 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   const contextFor = (runtime: InvestigationRuntime, actor: ActorMeta | undefined): GraphContext => ({
     agent: runtime.agent,
     store: runtime.store,
+    projectId: runtime.meta.projectId,
+    investigationId: runtime.meta.id,
+    investigationTitle: runtime.meta.title,
     ...(actor ? { actor } : {}),
     invariantsMode,
     logInvariantWarning: (message) => log(`${runtime.meta.projectId}/${runtime.meta.id}: ${message}`),
@@ -1160,7 +1163,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   const UiUseSchema = z.object({
     projectId: z.string(),
     investigationId: z.string(),
-    variant: z.enum(['node-history', 'events-split', 'new-investigation', 'event-cause', 'event-diff', 'event-milestones', 'event-oldest', 'row-moved']),
+    variant: z.enum(['node-history', 'events-split', 'new-investigation', 'event-cause', 'event-diff', 'event-milestones', 'event-oldest', 'row-moved', 'markdown-export']),
     action: z.enum(['open', 'use']),
   });
 

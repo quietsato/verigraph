@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { exportGraphToMarkdown, type MarkdownDetailLevel } from '../src/domain/exportMarkdown.ts';
 import {
   describeRequestError,
   runOperation,
@@ -238,6 +239,52 @@ export function createGraphApi(resolve: GraphContext | GraphContextResolver, log
     subPath: string = pathname.slice(GRAPH_API_PREFIX.length),
   ): Promise<void> {
     const rest = subPath.replace(/\/$/, '');
+    if (rest === '/markdown') {
+      if (req.method !== 'GET') {
+        res.setHeader('Allow', 'GET');
+        sendError(res, 405, 'METHOD_NOT_ALLOWED', `Method ${req.method ?? '?'} not allowed on ${pathname}`);
+        return;
+      }
+      const rawDetail = readQuery(req, 'detail');
+      if (rawDetail !== undefined && rawDetail !== 'summary' && rawDetail !== 'full') {
+        sendError(res, 400, 'INVALID_INPUT', 'detail must be "summary" or "full"');
+        return;
+      }
+      const rawMermaid = readQuery(req, 'mermaid');
+      if (rawMermaid !== undefined && rawMermaid !== '0' && rawMermaid !== '1' && rawMermaid !== 'false' && rawMermaid !== 'true') {
+        sendError(res, 400, 'INVALID_INPUT', 'mermaid must be "0", "1", "false", or "true"');
+        return;
+      }
+      try {
+        const ctx = resolveContext(req);
+        const detailLevel: MarkdownDetailLevel = rawDetail ?? 'summary';
+        const includeMermaid = rawMermaid !== '0' && rawMermaid !== 'false';
+        const result = exportGraphToMarkdown(ctx.store.getGraph(), {
+          title: ctx.investigationTitle,
+          projectId: ctx.projectId,
+          investigationId: ctx.investigationId,
+          detailLevel,
+          includeMermaid,
+        });
+        const safeName = (ctx.investigationId ?? '').replace(/[^A-Za-z0-9._-]/g, '_') || 'investigation';
+        res.writeHead(200, {
+          'Content-Type': 'text/markdown; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'Content-Disposition': `inline; filename="${safeName}.md"`,
+        });
+        res.end(result.markdown);
+      } catch (error) {
+        const mapped = describeRequestError(error);
+        if (mapped) {
+          sendJson(res, mapped.status, mapped.body);
+        } else {
+          const message = errorMessage(error);
+          log(`GET ${pathname} failed: ${message}`);
+          sendError(res, 500, 'INTERNAL_ERROR', message);
+        }
+      }
+      return;
+    }
     const matching = ROUTES.map((route) => ({ route, match: route.pattern.exec(rest) })).filter((m) => m.match);
     if (matching.length === 0) {
       sendError(res, 404, 'NOT_FOUND', `No graph API route for ${pathname}`);

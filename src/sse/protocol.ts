@@ -450,6 +450,14 @@ export const workspacePaths = {
   /** `subPath` is appended as is, e.g. `/symptoms` or `/nodes/H1`. */
   graph: (projectId: string, investigationId: string, subPath = ''): string =>
     `${workspacePaths.investigation(projectId, investigationId)}/graph${subPath}`,
+  /** `GET` deterministic Markdown export of the investigation graph. */
+  graphMarkdown: (projectId: string, investigationId: string, options?: { detail?: 'summary' | 'full'; mermaid?: boolean }): string => {
+    const params = new URLSearchParams();
+    if (options?.detail) params.set('detail', options.detail);
+    if (options?.mermaid !== undefined) params.set('mermaid', options.mermaid ? '1' : '0');
+    const qs = params.toString();
+    return workspacePaths.graph(projectId, investigationId, `/markdown${qs ? `?${qs}` : ''}`);
+  },
   /** `PATCH` target for editing one node's content fields. */
   graphNode: (projectId: string, investigationId: string, nodeId: string): string =>
     workspacePaths.graph(projectId, investigationId, `/nodes/${seg(nodeId)}`),
@@ -667,8 +675,9 @@ export const UI_USE_API_PATH = '/api/kpis/ui-use';
  * `event-milestones`: `open` when an event list switches to milestones only; `use` when a row is clicked while it shows them.
  * `event-oldest`: `open` when an event list switches to oldest first; `use` when a row is clicked while it reads that way.
  * `row-moved`: `open` when another investigation becomes the open one; `use` when its row moves while nobody changed the sort order or a status.
+ * `markdown-export`: `open` when the Markdown export menu opens; `use` when the reader copies or downloads Markdown.
  */
-export type UiVariant = 'node-history' | 'events-split' | 'new-investigation' | 'event-cause' | 'event-diff' | 'event-milestones' | 'event-oldest' | 'row-moved';
+export type UiVariant = 'node-history' | 'events-split' | 'new-investigation' | 'event-cause' | 'event-diff' | 'event-milestones' | 'event-oldest' | 'row-moved' | 'markdown-export';
 
 export interface UiUseRequest {
   projectId: string;
@@ -715,7 +724,7 @@ export interface AsksSeenRequest {
 }
 
 /** The metrics the loop inspector counts: each has chances for a feature to be used and the times it was. */
-export const INSPECT_METRICS = ['since-review', 'draft-match', 'new-investigation'] as const;
+export const INSPECT_METRICS = ['since-review', 'draft-match', 'new-investigation', 'markdown-export'] as const;
 export type InspectMetric = (typeof INSPECT_METRICS)[number];
 
 /** One condition that says a feature is due for an inspection. */
