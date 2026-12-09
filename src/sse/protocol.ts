@@ -258,6 +258,10 @@ export interface BehaviorInfo extends BehaviorSettings {
   /** The environment variable that fixes each setting set by one. */
   locked: Partial<Record<keyof BehaviorSettings, string>>;
   canEdit: boolean;
+  /** Lowering the graph checks needs a login with the agent view password, even on this machine. */
+  canLowerChecks: boolean;
+  /** The server has a password to log in with. */
+  loginAvailable: boolean;
 }
 
 // ── Quick tasks ──────────────────────────────────────────────────────────

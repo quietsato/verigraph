@@ -86,6 +86,7 @@ import { MCP_PATH, createMcpHandler, sendMcpForbidden, type McpHandler } from '.
 import type { EventLog } from './eventLog.ts';
 import { HERDR_TARGET, runHerdr, targetArgs, type AgentsListener, type HerdrWatcher, type RunHerdr } from './herdrAgents.ts';
 import { BEHAVIOR_DEFAULTS, BEHAVIOR_ENV, BehaviorPatchSchema } from './behaviorSettings.ts';
+import { INVARIANTS_MODES } from './graphInvariants.ts';
 import { createHerdrPoker, type HerdrPokerOptions } from './herdrPoke.ts';
 import { createHerdrStopper, type HerdrStopperOptions } from './herdrStop.ts';
 import { repositoryOf, type LaunchAgent } from './herdrLaunch.ts';
@@ -575,6 +576,8 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   const loggedIn = (req: IncomingMessage): boolean => agentScreen!.verify(readCookie(req, AGENT_LOGIN_COOKIE));
   /** Settings may be changed on this machine, or from another one that logged in with the agent view password. Trusted networks stay on this machine. */
   const canEditSettings = (req: IncomingMessage): boolean => isLoopbackRequest(req) || (agentScreen !== undefined && loggedIn(req));
+  /** An agent on this machine reaches the server over loopback too, so only a password login may loosen what checks its writes. */
+  const canLowerChecks = (req: IncomingMessage): boolean => agentScreen !== undefined && loggedIn(req);
 
   /** Answers 401 and returns false unless this browser logged in with the agent view password. */
   const checkAgentViewPassword = (req: IncomingMessage, res: ServerResponse): boolean => {
@@ -1094,10 +1097,14 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
       if (fixed.length > 0) {
         return sendApiError(res, 409, 'SET_BY_ENV', `Unset ${fixed.map((key) => BEHAVIOR_ENV[key]).join(', ')} and restart the server to change ${fixed.join(', ')} here`);
       }
+      const lowered = parsed.data.invariantsMode !== undefined && INVARIANTS_MODES.indexOf(parsed.data.invariantsMode) < INVARIANTS_MODES.indexOf(behavior().invariantsMode);
+      if (lowered && !canLowerChecks(req)) {
+        return sendApiError(res, 403, 'LOGIN_REQUIRED', agentScreen ? 'Log in with the Verigraph server password to switch the graph checks to a weaker mode' : 'Start the server with VERIGRAPH_AGENT_VIEW_PASSWORD set and log in with that password to switch the graph checks to a weaker mode');
+      }
       registry.setBehavior(parsed.data);
     }
     const locked = Object.fromEntries(Object.keys(behaviorEnv).map((key) => [key, BEHAVIOR_ENV[key as keyof BehaviorSettings]]));
-    const info: BehaviorInfo = { ...behavior(), locked, canEdit };
+    const info: BehaviorInfo = { ...behavior(), locked, canEdit, canLowerChecks: canLowerChecks(req), loginAvailable: agentScreen !== undefined };
     return sendJson(res, 200, info);
   };
 

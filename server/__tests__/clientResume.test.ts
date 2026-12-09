@@ -379,6 +379,8 @@ describe('herdr agents behind active sessions', () => {
       invariantsMode: 'warn',
       locked: { autoPokeMinutes: 'VERIGRAPH_HERDR_AUTO_POKE_MINUTES' },
       canEdit: true,
+      canLowerChecks: false,
+      loginAvailable: false,
     });
     expect(await (await put({ presetExtractHours: 0, invariantsMode: 'enforce' })).json()).toMatchObject({ presetExtractHours: 0, invariantsMode: 'enforce' });
     expect(extractHours()).toBe(0);
@@ -394,6 +396,32 @@ describe('herdr agents behind active sessions', () => {
     expect((await put({ nextStepAskMinutes: 1.5 })).status).toBe(400);
     expect((await put({ invariantsMode: 'strict' })).status).toBe(400);
     expect((await put({ nextStepAskMinutes: 30 }, { 'X-Forwarded-For': '192.0.2.10' })).status).toBe(403);
+  });
+
+  it('lowers the graph checks only from a browser logged in with the agent view password, even on this machine', async () => {
+    const { baseUrl, runtime } = await setup({ agentScreen: { password: 'pw', run: async () => '' } });
+    const url = `${baseUrl}${BEHAVIOR_API_PATH}`;
+    const put = (body: unknown, headers: Record<string, string> = {}) =>
+      fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+    const { cookie } = await agentLogin(baseUrl, 'pw');
+
+    expect((await put({ invariantsMode: 'enforce' })).status).toBe(200);
+    const refused = await put({ invariantsMode: 'warn', nextStepAskMinutes: 30 });
+    expect({ status: refused.status, body: await refused.json() }).toMatchObject({ status: 403, body: { error: { code: 'LOGIN_REQUIRED' } } });
+    expect(runtime.registry.getBehavior()).toEqual({ invariantsMode: 'enforce' });
+    expect((await put({ invariantsMode: 'off' }, { Cookie: 'verigraph_agent_login=1.forged' })).status).toBe(403);
+
+    const lowered = await put({ invariantsMode: 'off' }, { Cookie: cookie! });
+    expect(await lowered.json()).toMatchObject({ invariantsMode: 'off', canLowerChecks: true, loginAvailable: true });
+  });
+
+  it('tells this machine to set a password before it lowers the graph checks when the server has none', async () => {
+    const { baseUrl } = await setup({});
+    const put = (body: unknown) => fetch(`${baseUrl}${BEHAVIOR_API_PATH}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    expect((await put({ invariantsMode: 'enforce' })).status).toBe(200);
+    const refused = await put({ invariantsMode: 'warn' });
+    expect(refused.status).toBe(403);
+    expect(await refused.text()).toContain('VERIGRAPH_AGENT_VIEW_PASSWORD');
   });
 
   it('saves the quick tasks as one list from this machine only, and refuses a task it could not start', async () => {

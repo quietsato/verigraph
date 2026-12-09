@@ -499,6 +499,8 @@ export interface Messages {
       wholeNumber: string;
       saved: string;
       readOnly: string;
+      lowerNeedsLogin: string;
+      lowerNeedsPassword: string;
       saveFailed: string;
     };
     /** Saved ways to start an agent, edited as one list. */
@@ -1848,6 +1850,8 @@ const en: Messages = {
       wholeNumber: 'Enter a whole number, 0 or more',
       saved: 'Saved',
       readOnly: 'These settings can only be changed from a browser on the machine running the server.',
+      lowerNeedsLogin: 'Switching to a weaker setting needs a login with the Verigraph server password, so that agents on this machine cannot switch it.',
+      lowerNeedsPassword: 'To switch to a weaker setting, start the server with VERIGRAPH_AGENT_VIEW_PASSWORD set, then log in with that password.',
       saveFailed: 'Could not save automatic actions',
     },
     prGate: {
@@ -3133,6 +3137,8 @@ const ja: Messages = {
       wholeNumber: '0 以上の整数を入れてください',
       saved: '保存しました',
       readOnly: 'この設定は、サーバーが動いているマシンのブラウザからだけ変えられます。',
+      lowerNeedsLogin: 'ゆるい設定に切り替えるには、Verigraph サーバーのパスワードでログインしてください。このマシンで動くエージェントが検査をゆるめられないようにするためです。',
+      lowerNeedsPassword: 'ゆるい設定に切り替えるには、環境変数 VERIGRAPH_AGENT_VIEW_PASSWORD にパスワードを設定してサーバーを起動し、そのパスワードでログインしてください。',
       saveFailed: '自動の動作の設定を保存できませんでした',
     },
     prGate: {

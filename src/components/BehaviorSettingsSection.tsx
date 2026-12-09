@@ -3,6 +3,7 @@ import { useI18n } from '../i18n/I18nContext.tsx';
 import { BEHAVIOR_API_PATH, type BehaviorInfo, type BehaviorSettings } from '../sse/protocol.ts';
 import { requestJson, sendJson } from '../sse/http.ts';
 import { showToast } from './CopyIdsMenu.tsx';
+import { AgentLoginForm } from './AgentLoginForm.tsx';
 
 type CountKey = 'autoPokeMinutes' | 'nextStepAskMinutes' | 'presetExtractHours';
 const COUNTS: readonly CountKey[] = ['autoPokeMinutes', 'nextStepAskMinutes', 'presetExtractHours'];
@@ -17,6 +18,9 @@ export function BehaviorSettingsSection() {
   const [drafts, setDrafts] = useState<Partial<Record<CountKey, string>>>({});
   const [saving, setSaving] = useState(false);
 
+  // Bumped after a login, which may allow lowering the checks.
+  const [loads, setLoads] = useState(0);
+
   useEffect(() => {
     let live = true;
     requestJson<BehaviorInfo>(BEHAVIOR_API_PATH)
@@ -25,7 +29,7 @@ export function BehaviorSettingsSection() {
     return () => {
       live = false;
     };
-  }, []);
+  }, [loads]);
 
   if (!info) return null;
 
@@ -98,14 +102,20 @@ export function BehaviorSettingsSection() {
               onChange={(e) => save({ invariantsMode: e.target.value as BehaviorSettings['invariantsMode'] })}
             >
               {MODES.map((mode) => (
-                <option key={mode} value={mode}>
+                <option key={mode} value={mode} disabled={!info.canLowerChecks && MODES.indexOf(mode) < MODES.indexOf(info.invariantsMode)}>
                   {s.invariantsMode.modes[mode]}
                 </option>
               ))}
             </select>
           </label>
           <p className="settings-note">{s.invariantsMode.help}</p>
-          {lockedNote('invariantsMode')}
+          {lockedNote('invariantsMode') ??
+            (info.canEdit && !info.canLowerChecks && info.invariantsMode !== 'off' && (
+              <>
+                <p className="settings-note">{info.loginAvailable ? s.lowerNeedsLogin : s.lowerNeedsPassword}</p>
+                {info.loginAvailable && <AgentLoginForm onLoggedIn={() => setLoads((n) => n + 1)} />}
+              </>
+            ))}
         </div>
       </fieldset>
       {!info.canEdit && <p className="settings-note">{s.readOnly}</p>}
