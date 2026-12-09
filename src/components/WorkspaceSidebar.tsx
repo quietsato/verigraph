@@ -717,7 +717,7 @@ function ProjectNode({
                   ? {
                       submitLabel: t.workspace.startWithAgent,
                       submitIcon: <Play className="icon-xs" aria-hidden />,
-                      submitDisabled: !!launch.error,
+                      submitDisabled: !settings,
                       onSubmit: (text: string) => create(text, true),
                       secondary: { label: t.workspace.createOnly, onSubmit: (text: string) => create(text, false) },
                       details: {

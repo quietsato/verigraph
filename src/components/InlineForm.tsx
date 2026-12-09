@@ -106,7 +106,7 @@ export function InlineForm({
       )}
       {/* Above the buttons, so the fields are filled before the button that uses them. */}
       {details && (
-        <button type="button" className="ws-create-details-toggle" aria-expanded={shown} onClick={() => setOpen(!shown)}>
+        <button type="button" className="ws-create-details-toggle" aria-expanded={shown} onClick={() => setOpen(mustOpen || !open)}>
           {shown ? <ChevronDown className="icon-xs" aria-hidden /> : <ChevronRight className="icon-xs" aria-hidden />}
           <span className="ws-create-details-label">{details.label}</span>
           {!shown && details.summary && (
