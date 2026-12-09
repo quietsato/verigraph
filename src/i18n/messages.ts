@@ -1209,6 +1209,20 @@ export interface Messages {
     restoreHint: string;
     ended: (time: string) => string;
   };
+  /** The PR gate's decision on a node. */
+  prGate: {
+    passed: string;
+    stopped: string;
+    checks: string;
+    notApplicable: string;
+    notApplicableHint: string;
+    missing: string;
+    miss: string;
+    flag: string;
+    flagHint: string;
+    flagPlaceholder: string;
+    cancel: string;
+  };
   /** An answer an agent gave in the user's place. */
   proxyAnswer: {
     /** Tooltip and accessible name of the mark on a proxy answer. */
@@ -2379,6 +2393,19 @@ const en: Messages = {
     restoreHint: 'Reopen this question as originally asked',
     ended: (time) => `Closed ${time}`,
   },
+  prGate: {
+    passed: 'PR gate passed',
+    stopped: 'PR gate blocked',
+    checks: 'Reported checks',
+    notApplicable: 'n/a',
+    notApplicableHint: 'Not applicable',
+    missing: 'Missing',
+    miss: 'Missed by the gate',
+    flag: 'Flag a miss',
+    flagHint: 'Log what slipped past the checks. Asks the agent to fix it and propose a new check.',
+    flagPlaceholder: 'What did the checks miss?',
+    cancel: 'Cancel',
+  },
   proxyAnswer: {
     label: (who) => `Answered for you by ${who}`,
     basis: 'Based on',
@@ -3528,6 +3555,19 @@ const ja: Messages = {
     restore: '元に戻す',
     restoreHint: 'この問いを元の状態で開き直す',
     ended: (time) => `${time} に完了`,
+  },
+  prGate: {
+    passed: 'PR の関門を通過',
+    stopped: 'PR の関門で停止',
+    checks: '申告された検査',
+    notApplicable: '対象外',
+    notApplicableHint: '対象外',
+    missing: '不足',
+    miss: '関門が見落としたこと',
+    flag: '見落としを記録',
+    flagHint: '検査をすり抜けたことを記録します。エージェントに、修正と検査の提案を依頼します',
+    flagPlaceholder: '検査が見落としたことは何ですか',
+    cancel: 'キャンセル',
   },
   proxyAnswer: {
     label: (who) => `${who} が代わりに回答`,

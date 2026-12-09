@@ -49,6 +49,8 @@ export interface PrGateRecord {
   claims: readonly PrGateClaim[];
   /** What was missing or malformed, per check; only on `stop`. */
   missing?: readonly string[];
+  /** What the user later found the checks had let through; only on `pass`. */
+  misses?: readonly { text: string; at: Timestamp }[];
   at: Timestamp;
   by?: ActorMeta;
 }
@@ -62,6 +64,10 @@ export const DEFAULT_PR_GATE_CHECKS: readonly PrGateCheck[] = [
 ];
 
 export const DEFAULT_PR_GATE: PrGateConfig = { enabled: false, checks: DEFAULT_PR_GATE_CHECKS.map((c) => ({ ...c })) };
+
+/** What the agent is asked to do about a miss the user flagged; English, since agents read it. */
+export const prGateMissAsk = (commit: string, text: string): string =>
+  `PR gate miss on commit ${commit.slice(0, 7)}:\n\n${text}\n\nFix if it still applies, propose a gate check or preset to catch it (verigraph_suggest_preset), then clear this request (verigraph_resolve_agent).`;
 
 const IMAGE = /!\[[^\]]*\]\([^)]+\)/;
 

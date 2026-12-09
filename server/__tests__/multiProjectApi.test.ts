@@ -230,6 +230,16 @@ describe('project & investigation REST API', () => {
     expect(passed.body.node.prGate).toMatchObject({ commit: 'abc1234', decision: 'pass' });
     expect(passed.body.node.prGate.missing).toBeUndefined();
     expect((await request('POST', `${graph}/nodes/H1/pr-gate`, { commit: 'not-a-hash', claims: always }, agent)).status).toBe(400);
+
+    // What the checks let through is the user's to flag, and it goes straight back to the agent.
+    const flag = (headers: Record<string, string>, id = 'H1') => request('POST', `${graph}/nodes/${id}/flag-gate-miss`, { text: 'The button is off screen at 390px' }, headers);
+    expect((await flag(agent)).status).toBe(400);
+    expect((await flag({ 'X-Verigraph-Human': '1' }, 'S1')).status).toBe(400);
+    const flagged = await flag({ 'X-Verigraph-Human': '1' });
+    expect(flagged.status).toBe(200);
+    expect(flagged.body.node.prGate.misses).toEqual([{ text: 'The button is off screen at 390px', at: expect.any(String) }]);
+    expect(flagged.body.node.awaitingAgent.ask).toContain('The button is off screen at 390px');
+    expect(flagged.body.node.awaitingAgent.ask).toContain('verigraph_suggest_preset');
   });
 
   it('protects workspace routes against cross-origin requests and bad methods', async () => {

@@ -418,6 +418,12 @@ export class InvestigationAgent {
     return this.#store.getNode(nodeId)!;
   }
 
+  /** The user records what a passed PR gate let through, which also asks the agent to act on it. */
+  flagPrGateMiss(nodeId: string, text: string, options?: AgentCallOptions): GraphNode {
+    this.#store.commit([{ type: 'flagPrGateMiss', nodeId, text }], this.#options(options));
+    return this.#store.getNode(nodeId)!;
+  }
+
   /** `draft`: keep it from agents until `sendDrafts`. */
   requestAgent(nodeId: string, ask: string, options?: AgentCallOptions, draft = false): GraphNode {
     return this.#store.requestAgent(nodeId, ask, { ...this.#options(options), draft });

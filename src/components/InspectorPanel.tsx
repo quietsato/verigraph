@@ -21,6 +21,8 @@ import {
   Ban,
   BellOff,
   Bot,
+  ShieldAlert,
+  ShieldCheck,
   Undo2,
   FilePen,
   FilePlus,
@@ -62,6 +64,7 @@ import {
 } from '../domain/types.ts';
 import { recommendsFirstOption } from '../domain/askKind.ts';
 import type { GraphEvent } from '../domain/events.ts';
+import type { PrGateRecord } from '../domain/prGate.ts';
 import { isDismissed, type RequestRecord } from '../domain/requestHistory.ts';
 import { resumeCommand, type ActorMeta } from '../domain/workspace.ts';
 import { actorLabel, computeEvidenceCounts, evidenceCountsOf, type EvidenceCounts, type GraphStats } from '../graph/filter.ts';
@@ -186,6 +189,8 @@ interface InspectorPanelProps {
   onDiscardResponse?: (nodeId: string) => Promise<boolean>;
   /** Puts back a question the user dismissed; omit to hide the button. */
   onRestoreHuman?: (nodeId: string) => Promise<boolean>;
+  /** The user records what a passed PR gate let through. */
+  onFlagGateMiss?: (nodeId: string, text: string) => Promise<boolean>;
   /** The user lets a proxy answer stand, or replaces it with their own. */
   onKeepProxy?: (nodeId: string) => Promise<boolean>;
   onOverturnProxy?: (nodeId: string, answer: HumanAnswer, draft: boolean) => Promise<boolean>;
@@ -272,6 +277,7 @@ export function InspectorPanel({
   onRestoreHuman,
   onKeepProxy,
   onOverturnProxy,
+  onFlagGateMiss,
   onRespondHuman,
   onAddObjective,
   onUpdateObjective,
@@ -688,6 +694,7 @@ export function InspectorPanel({
                   {...(onRestoreHuman ? { onRestoreHuman } : {})}
                   {...(onKeepProxy ? { onKeepProxy } : {})}
                   {...(onOverturnProxy ? { onOverturnProxy } : {})}
+                  {...(onFlagGateMiss ? { onFlagGateMiss } : {})}
                   {...(onRespondHuman ? { onRespondHuman } : {})}
                   {...(onUpdateObjective
                     ? { onUpdateObjective: (id: string, draft: ObjectiveDraft) => onUpdateObjective(id, draft, t.agentRequest.objectiveChangedAsk) }
@@ -1451,6 +1458,98 @@ function ProxyActions({ kept, busy, onKeep, onOverturn }: { kept: boolean; busy:
   );
 }
 
+/**
+ * The PR gate's decision for the work on this node: which checks the agent
+ * reported for which commit, what was missing when it stopped, and what the
+ * user later found it had let through.
+ */
+function PrGateBanner({ gate, onFlagMiss }: { gate: PrGateRecord; onFlagMiss?: (text: string) => Promise<boolean> }) {
+  const { t } = useI18n();
+  const [text, setText] = useState('');
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const passed = gate.decision === 'pass';
+  const Icon = passed ? ShieldCheck : ShieldAlert;
+  return (
+    <div className={`pr-gate-banner is-${gate.decision}`} role="status">
+      <div className="stale-banner-head">
+        <Icon className="icon-xs" strokeWidth={2.5} aria-hidden />
+        <span className="stale-banner-title">{passed ? t.prGate.passed : t.prGate.stopped}</span>
+        <code className="pr-gate-commit" title={gate.commit}>
+          {gate.commit.slice(0, 7)}
+        </code>
+        <span className="dag-node-spacer" />
+        <time className="inspector-time" dateTime={gate.at}>
+          {formatTime(gate.at)}
+        </time>
+      </div>
+      <ul className="pr-gate-claims" aria-label={t.prGate.checks}>
+        {gate.claims.map((claim) => (
+          <li key={claim.check} className={`pr-gate-claim is-${claim.result}`} title={claim.result === 'na' ? [t.prGate.notApplicableHint, claim.reason, ...(claim.files ?? [])].filter(Boolean).join('\n') : undefined}>
+            <code>{claim.check}</code>
+            {claim.result === 'na' ? <span className="pr-gate-na">{t.prGate.notApplicable}</span> : claim.evidence && <NodeRefTag id={claim.evidence} placement="left" />}
+          </li>
+        ))}
+      </ul>
+      {gate.missing && (
+        <ul className="pr-gate-missing" aria-label={t.prGate.missing}>
+          {gate.missing.map((line) => (
+            <li key={line}>
+              <ShieldAlert className="icon-xs" aria-hidden />
+              {line}
+            </li>
+          ))}
+        </ul>
+      )}
+      {gate.misses?.map((miss) => (
+        <div key={miss.at} className="pr-gate-miss">
+          <ShieldAlert className="icon-xs" aria-hidden />
+          <span className="visually-hidden">{t.prGate.miss}</span>
+          <span className="pr-gate-miss-text">{miss.text}</span>
+        </div>
+      ))}
+      {passed &&
+        onFlagMiss &&
+        (open ? (
+          <form
+            className="pr-gate-flag"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!text.trim() || busy) return;
+              setBusy(true);
+              void onFlagMiss(text)
+                .then((ok) => {
+                  if (ok) {
+                    setText('');
+                    setOpen(false);
+                  }
+                })
+                .finally(() => setBusy(false));
+            }}
+          >
+            <textarea value={text} onChange={(event) => setText(event.target.value)} rows={2} placeholder={t.prGate.flagPlaceholder} aria-label={t.prGate.flagPlaceholder} autoFocus />
+            <div className="proxy-actions">
+              <button type="button" className="awaiting-secondary" disabled={busy} onClick={() => setOpen(false)}>
+                {t.prGate.cancel}
+              </button>
+              <button type="submit" className="awaiting-secondary" disabled={busy || !text.trim()} aria-busy={busy}>
+                <ShieldAlert className="icon-xs" aria-hidden />
+                {t.prGate.flag}
+              </button>
+            </div>
+          </form>
+        ) : (
+          <div className="proxy-actions">
+            <button type="button" className="awaiting-secondary" title={t.prGate.flagHint} onClick={() => setOpen(true)}>
+              <ShieldAlert className="icon-xs" aria-hidden />
+              {t.prGate.flag}
+            </button>
+          </div>
+        ))}
+    </div>
+  );
+}
+
 /** Nodes awaiting re-verification after an upstream premise change, above the takeaways. */
 function NeedsReview({
   nodes,
@@ -1603,6 +1702,8 @@ interface NodeDetailsProps {
   onResolveHuman?: (nodeId: string) => Promise<boolean>;
   onDiscardResponse?: (nodeId: string) => Promise<boolean>;
   onRestoreHuman?: (nodeId: string) => Promise<boolean>;
+  /** The user records what a passed PR gate let through. */
+  onFlagGateMiss?: (nodeId: string, text: string) => Promise<boolean>;
   /** The user lets a proxy answer stand, or replaces it with their own. */
   onKeepProxy?: (nodeId: string) => Promise<boolean>;
   onOverturnProxy?: (nodeId: string, answer: HumanAnswer, draft: boolean) => Promise<boolean>;
@@ -1635,6 +1736,7 @@ function NodeDetails({
   onRestoreHuman,
   onKeepProxy,
   onOverturnProxy,
+  onFlagGateMiss,
   onRespondHuman,
   onUpdateObjective,
   onRequestAgent,
@@ -1760,6 +1862,7 @@ function NodeDetails({
           onRequestAgent && <AgentRequestComposer onRequest={(ask) => onRequestAgent(node.id, ask)} />
         )}
         {node.stale && <StaleBanner stale={node.stale} />}
+        {node.prGate && <PrGateBanner key={node.prGate.at} gate={node.prGate} {...(onFlagGateMiss ? { onFlagMiss: (text: string) => onFlagGateMiss(node.id, text) } : {})} />}
 
         {node.kind === 'objective' && (
           <ObjectiveDetails node={node} {...(onUpdateObjective ? { onUpdate: onUpdateObjective } : {})} />
