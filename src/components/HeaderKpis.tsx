@@ -205,6 +205,12 @@ export function HeaderKpis({ projectId }: { projectId: string }) {
                   days={r.daily}
                 />
                 <Tile
+                  title={k.prGate}
+                  value={r.prGate.passed + r.prGate.blocked ? r.prGate.passed.toLocaleString() : '—'}
+                  note={r.prGate.passed + r.prGate.blocked ? k.prGateNote(r.prGate.blocked, r.prGate.missed) : k.noPrGate}
+                  days={r.daily}
+                />
+                <Tile
                   title={k.sinceChecked}
                   value={r.sinceReview.updated ? `${Math.round((r.sinceReview.viewed / r.sinceReview.updated) * 100)}%` : '—'}
                   note={r.sinceReview.updated ? k.sinceCheckedNote(r.sinceReview.viewed, r.sinceReview.updated) : k.noSinceReviews}

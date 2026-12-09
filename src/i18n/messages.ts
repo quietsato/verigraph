@@ -96,6 +96,10 @@ export interface Messages {
     proxyAnswers: string;
     proxyAnswersNote: (overturned: number, unreviewed: number) => string;
     noProxyAnswers: string;
+    /** PR questions the gate spared the user. */
+    prGate: string;
+    prGateNote: (blocked: number, missed: number) => string;
+    noPrGate: string;
     launches: string;
     oneClick: string;
     oneClickNote: (started: number, created: number, quickTasks: number) => string;
@@ -1315,6 +1319,9 @@ const en: Messages = {
     proxyAnswers: 'Proxy answers',
     proxyAnswersNote: (overturned, unreviewed) => `${overturned.toLocaleString()} overturned; ${unreviewed.toLocaleString()} unreviewed`,
     noProxyAnswers: 'No proxy answers yet',
+    prGate: 'PR gate passes',
+    prGateNote: (blocked, missed) => `${blocked.toLocaleString()} blocked; ${missed.toLocaleString()} ${missed === 1 ? 'miss' : 'misses'} flagged`,
+    noPrGate: 'No PR gate runs yet',
     launches: 'Start with agent',
     oneClick: 'Started in one click',
     oneClickNote: (started, created, quickTasks) => `${started} of ${created} created from the form · ${quickTasks} started via Quick tasks`,
@@ -2495,6 +2502,9 @@ const ja: Messages = {
     proxyAnswers: '代行の回答',
     proxyAnswersNote: (overturned, unreviewed) => `覆したのは ${overturned.toLocaleString()} 件、未確認は ${unreviewed.toLocaleString()} 件`,
     noProxyAnswers: '代行の回答はまだありません',
+    prGate: 'PR の関門の通過',
+    prGateNote: (blocked, missed) => `止まったのは ${blocked.toLocaleString()} 件、見落としが付いたのは ${missed.toLocaleString()} 件`,
+    noPrGate: 'PR の関門はまだ動いていません',
     launches: 'Start with agent',
     oneClick: '1 クリックで起動',
     oneClickNote: (started, created, quickTasks) => `フォームで作成した ${created} 件のうち ${started} 件・Quick tasks から起動 ${quickTasks} 件`,
