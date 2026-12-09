@@ -5,7 +5,8 @@ import type { DraftStore, Line } from '../answerDrafter.ts';
 import { MemoryEventLog } from '../eventLog.ts';
 import { countMetric, createLoopInspector, evaluate, parseDeclaration, type Declaration } from '../loopInspector.ts';
 import type { RunClaude } from '../presetExtractor.ts';
-import { collectScenes } from '../loopInspection.ts';
+import { localeOf } from '../inspectionText.ts';
+import { collectScenes, openInspectionInvestigation, revealInspection } from '../loopInspection.ts';
 import { WorkspaceRegistry } from '../workspaceRegistry.ts';
 
 const NOW = '2026-03-20T12:00:00.000Z';
@@ -116,7 +117,7 @@ it('has claude inspect what became due, and asks the user in a new investigation
   expect(nodes.map((n) => n.kind).sort()).toEqual(['evidence', 'hypothesis', 'next_action', 'objective']);
   const action = nodes.find((n) => n.kind === 'next_action')!;
   expect(action.awaitingHuman).toMatchObject({ options: ['Keep', 'Fix', 'Remove'] });
-  expect(nodes.find((n) => n.kind === 'evidence')!.detail).toContain('| Chances when due | 5 |');
+  expect(nodes.find((n) => n.kind === 'evidence')!.detail).toContain('| Chances up to inspection | 5 |');
   expect(nodes.find((n) => n.kind === 'evidence')!.detail).toContain('## Journeys served\n\n> Check what "changed"\n');
   expect(JSON.stringify(graph)).not.toMatch(/\bJ1\b/);
   // The user chooses before seeing the verdict: nothing in the graph gives it away.
@@ -223,7 +224,7 @@ it('asks once more when the user and the inspector differ, and closes the invest
   inspector.reveal(projectId);
   expect(runtime!.store.getNode('E-verdict')).toBeDefined();
   expect(action().awaitingHuman).toMatchObject({ options: ['Keep', 'Fix', 'Remove'] });
-  expect(action().awaitingHuman!.ask).toContain("You chose Keep. The inspector's verdict was remove");
+  expect(action().awaitingHuman!.ask).toContain('You chose "Keep". The inspector\'s verdict was "remove"');
   expect(action().awaitingHuman!.response).toBeUndefined();
   expect(outcomes()).toMatchObject([{ first: 'keep' }]);
   expect(outcomes()[0]).not.toHaveProperty('final');
@@ -253,4 +254,46 @@ it('closes an inspection as unanswered when its question went away or was declin
   declined.inspector.reveal(declined.projectId);
   expect(declined.outcomes()).toMatchObject([{ final: 'unanswered' }]);
   expect(declined.summary().status).toBe('resolved');
+});
+
+it('writes the investigation in Japanese for a user who writes Japanese, names the feature, and says what each choice leads to', () => {
+  expect(localeOf(['ok', 'このままでよい'])).toBe('ja');
+  expect(localeOf(['ok', 'LGTM', '確認'])).toBe('en');
+  expect(localeOf([])).toBe('en');
+
+  const registry = new WorkspaceRegistry({ eventLog: new MemoryEventLog() });
+  const { id: projectId } = registry.createProject({ name: 'P' });
+  const trigger = { key: 'i/H2', metric: 'since-review', reason: 'due-count', opportunities: 5, uses: 1, target: 'p/i/H2' } as const;
+  const scenes = [{ id: 'S1', at: NOW, used: false, text: '場面' }];
+  const open = (locale: 'en' | 'ja') => {
+    const opened = openInspectionInvestigation(registry, projectId, 'since-review', trigger, scenes, [], { locale, name: `  差分で\n分かる ${'長'.repeat(200)}` });
+    const runtime = registry.getInvestigation(projectId, opened.investigationId)!;
+    return { ...opened, runtime, action: () => runtime.store.getNode(opened.nodeId)! };
+  };
+
+  const ja = open('ja');
+  expect(registry.getInvestigationSummary(projectId, ja.investigationId).title).toBe('検査: 変更の確認');
+  const ask = ja.action().awaitingHuman!;
+  expect(ask.options).toEqual(['残す', '直す', '外す']);
+  // The feature goes by its declaring node's title, on one line and cut short.
+  expect(ask.ask).toContain('「差分で 分かる 長');
+  expect(ask.ask).toContain('使える場面 5 回のうち、使われたのは 1 回です');
+  expect(ask.ask).toContain('- 直す: エージェントが直し方の案を出し、承認を得てから変更します。');
+  expect(ask.ask.length).toBeLessThanOrEqual(600);
+  expect(JSON.stringify(ja.runtime.store.getGraph())).not.toMatch(/Keep|Chances up to inspection|Scenes/);
+
+  // What follows the answer stays in the language of the question.
+  ja.runtime.store.respondHuman(ja.nodeId, { outcome: 'respond', option: '直す' } as never, { actor: HUMAN_ACTOR });
+  expect(revealInspection(registry, projectId, { ...ja, verdict: 'remove', reason: 'R', scenes: [{ id: 'S1', label: 'unused' }] }, 'p/i/H2')).toEqual({ first: 'fix' });
+  expect(ja.runtime.store.getNode('E-verdict')).toMatchObject({ title: '検査役の判定: 外す', detail: expect.stringContaining('| S1 | 使われなかった |') });
+  expect(ja.action().awaitingHuman).toMatchObject({ options: ['残す', '直す', '外す'], ask: expect.stringContaining('先ほどは「直す」を選びましたが、検査役の判定は「外す」でした。') });
+  ja.runtime.store.respondHuman(ja.nodeId, { outcome: 'respond', option: '直す' } as never, { actor: HUMAN_ACTOR });
+  expect(revealInspection(registry, projectId, { ...ja, verdict: 'remove' }, 'p/i/H2')).toEqual({ final: 'fix' });
+  expect(ja.action().awaitingAgent?.ask).toContain('ユーザーは「直す」を選びました。');
+
+  // The English one says the same things.
+  const en = open('en').action().awaitingHuman!;
+  expect(en.options).toEqual(['Keep', 'Fix', 'Remove']);
+  expect(en.ask).toContain('- Fix: an agent proposes how to fix it and asks for your approval before changing anything.');
+  expect(en.ask.length).toBeLessThanOrEqual(600);
 });
