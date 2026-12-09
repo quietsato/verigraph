@@ -1465,6 +1465,14 @@
                     "type": "string",
                     "description": "Symptoms/evidence only."
                   },
+                  "retracted": {
+                    "type": "boolean",
+                    "description": "Evidence only: withdraw it so it no longer supports or refutes, keeping its history (false clears)."
+                  },
+                  "retractedReason": {
+                    "type": "string",
+                    "description": "Evidence only: why it was withdrawn."
+                  },
                   "polarity": {
                     "type": "string",
                     "enum": [

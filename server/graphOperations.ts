@@ -45,9 +45,9 @@ import { AssetError } from './assetStore.ts';
 import { HttpError } from './http.ts';
 import {
   GraphInvariantError,
+  parseEnforceCodes,
   parseInvariantsMode,
   validateGraphInvariants,
-  violationKey,
   type InvariantCode,
   type InvariantReport,
   type InvariantViolation,
@@ -516,6 +516,8 @@ export interface GraphContext {
   mentionedBy?: () => readonly CrossMention[];
   /** Override mode for deterministic graph invariant checks; defaults to `VERIGRAPH_INVARIANTS_MODE` (or `'warn'`). */
   invariantsMode?: InvariantsMode;
+  /** Error codes that block even in `warn` mode; defaults to `VERIGRAPH_INVARIANTS_ENFORCE_CODES`. */
+  invariantEnforceCodes?: ReadonlySet<InvariantCode>;
   /** Human override options extracted from the request. */
   invariantValidation?: ValidationOptions;
   /** Logger for invariant warnings emitted in `warn` mode. */
@@ -873,7 +875,7 @@ export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_update_node',
     description:
-      'Edit node fields (not hypothesis status). Read with verigraph_get_nodes before modifying existing detail/references (both replace; omit to keep; references: [] clears). All: title, summary, detail, references. By kind: doneWhen, constraints (objective); severity (symptom); source (symptom/evidence); polarity (conclusion); status (next_action); risk (hypothesis). Returns { node, version }.',
+      'Edit node fields (not hypothesis status). Read with verigraph_get_nodes before modifying existing detail/references (both replace; omit to keep; references: [] clears). All: title, summary, detail, references. By kind: doneWhen, constraints (objective); severity (symptom); source (symptom/evidence); retracted, retractedReason (evidence); polarity (conclusion); status (next_action); risk (hypothesis). Returns { node, version }.',
     inputSchema: objectSchema(
       {
         id: str('Node id.', 1),
@@ -885,6 +887,10 @@ export const GRAPH_OPERATIONS = [
         constraints: FIELDS.constraints.describe('Objectives only. Replaces; [] clears.'),
         severity: FIELDS.severity.describe('Symptoms only.'),
         source: FIELDS.source.describe('Symptoms/evidence only.'),
+        retracted: z
+          .boolean()
+          .describe('Evidence only: withdraw it so it no longer supports or refutes, keeping its history (false clears).'),
+        retractedReason: str('Evidence only: why it was withdrawn.'),
         polarity: FIELDS.polarity.describe("Conclusions only: 'positive'|'negative' (rose/red)."),
         status: FIELDS.nextActionStatus.describe('Next actions only (hypotheses: update_hypothesis_status).'),
         references: referencesField(' Replaces; [] clears.'),
@@ -1350,6 +1356,8 @@ export function findOperation(name: string): GraphOperation | undefined {
 
 export interface CommitGraphMutationOptions {
   mode?: InvariantsMode;
+  /** Error codes that block even in `warn`; defaults to `VERIGRAPH_INVARIANTS_ENFORCE_CODES`. */
+  enforceCodes?: ReadonlySet<InvariantCode>;
   validation?: ValidationOptions;
   log?: (message: string) => void;
   recordCheck?: (record: InvariantCheckRecord) => void;
@@ -1367,13 +1375,47 @@ const STRUCTURAL_INVARIANT_CODES = new Set<InvariantCode>([
   'EDGE_TYPE_MISMATCH',
 ]);
 
+/** Errors present before a write, by code and primary node, with every node and edge they involved. */
+type InvariantBaseline = ReadonlyMap<string, readonly { nodeIds: ReadonlySet<string>; edgeIds: ReadonlySet<string> }[]>;
+
+const baselineKey = (v: InvariantViolation) => `${v.code}\u0000${v.nodeIds[0] ?? ''}`;
+
+function baselineOf(graph: HypothesisGraph): InvariantBaseline {
+  const baseline = new Map<string, { nodeIds: ReadonlySet<string>; edgeIds: ReadonlySet<string> }[]>();
+  for (const v of validateGraphInvariants(graph).errors) {
+    const entry = { nodeIds: new Set(v.nodeIds), edgeIds: new Set(v.edgeIds) };
+    const list = baseline.get(baselineKey(v));
+    if (list) list.push(entry);
+    else baseline.set(baselineKey(v), [entry]);
+  }
+  return baseline;
+}
+
+/**
+ * A violation existed before the write when the same rule already fired on
+ * the same node over the same or more nodes and edges, so a write that
+ * resolves part of it (one of two refutations, one of two stale ancestors)
+ * is not treated as introducing a new one.
+ */
+function existedBefore(v: InvariantViolation, baseline: InvariantBaseline): boolean {
+  return (baseline.get(baselineKey(v)) ?? []).some(
+    (before) => v.nodeIds.every((id) => before.nodeIds.has(id)) && v.edgeIds.every((id) => before.edgeIds.has(id)),
+  );
+}
+
+/** The env list without its warnings, which the server prints once at startup. */
+function envEnforceCodes(): ReadonlySet<InvariantCode> {
+  return parseEnforceCodes(process.env.VERIGRAPH_INVARIANTS_ENFORCE_CODES, () => {});
+}
+
 function checkCandidateInvariants(
   candidate: HypothesisGraph,
   mode: InvariantsMode,
   validation: ValidationOptions | undefined,
   log: ((message: string) => void) | undefined,
   recordCheck: ((record: InvariantCheckRecord) => void) | undefined,
-  baselineErrorKeys?: ReadonlySet<string>,
+  enforceCodes: ReadonlySet<InvariantCode>,
+  baseline?: InvariantBaseline,
 ): { report?: InvariantReport; invariantWarnings?: InvariantViolation[] } {
   if (mode === 'off') return {};
   const startedAt = performance.now();
@@ -1381,37 +1423,35 @@ function checkCandidateInvariants(
   const durationMs = performance.now() - startedAt;
   const overridden = report.warnings.some((w) => w.overridden === true);
 
-  // In enforce mode on an existing store, do not let pre-existing semantic
-  // violations (e.g. from a prior human override or warn-mode history)
-  // deadlock unrelated or corrective writes; always block structural or newly
-  // introduced errors.
-  const blockingErrors = baselineErrorKeys
-    ? report.errors.filter((v) => STRUCTURAL_INVARIANT_CODES.has(v.code) || !baselineErrorKeys.has(violationKey(v)))
-    : report.errors;
-  const preExistingErrors = baselineErrorKeys
-    ? report.errors.filter((v) => !STRUCTURAL_INVARIANT_CODES.has(v.code) && baselineErrorKeys.has(violationKey(v)))
-    : [];
+  // `enforce` blocks every error; `warn` blocks only the codes listed in
+  // `enforceCodes`. Either way, pre-existing semantic violations (e.g. from a
+  // prior human override or warn-mode history) must not deadlock unrelated or
+  // corrective writes, so only structural or newly introduced errors block.
+  const enforced = mode === 'enforce' ? report.errors : report.errors.filter((v) => enforceCodes.has(v.code));
+  const blockingErrors = enforced.filter(
+    (v) => !baseline || STRUCTURAL_INVARIANT_CODES.has(v.code) || !existedBefore(v, baseline),
+  );
 
   const by: 'agent' | 'human' = validation?.isHuman ? 'human' : 'agent';
 
   if (blockingErrors.length > 0) {
-    if (mode === 'enforce') {
-      const blockingReport: InvariantReport = {
-        ok: false,
-        errors: blockingErrors,
-        warnings: [...report.warnings, ...preExistingErrors],
-      };
-      recordCheck?.({
-        mode,
-        by,
-        outcome: 'blocked',
-        errorCount: blockingErrors.length,
-        warningCount: blockingReport.warnings.length,
-        codes: blockingErrors.map((v) => v.code),
-        durationMs,
-      });
-      throw new GraphInvariantError(blockingReport);
-    }
+    const blockingReport: InvariantReport = {
+      ok: false,
+      errors: blockingErrors,
+      warnings: [...report.warnings, ...report.errors.filter((v) => !blockingErrors.includes(v))],
+    };
+    recordCheck?.({
+      mode,
+      by,
+      outcome: 'blocked',
+      errorCount: blockingErrors.length,
+      warningCount: blockingReport.warnings.length,
+      codes: blockingErrors.map((v) => v.code),
+      durationMs,
+    });
+    throw new GraphInvariantError(blockingReport);
+  }
+  if (mode === 'warn' && report.errors.length > 0) {
     const summary = report.errors.map((v) => `${v.code}: ${v.message}`).join('; ');
     log?.(`invariant warning: ${summary}`);
     recordCheck?.({
@@ -1426,12 +1466,13 @@ function checkCandidateInvariants(
     return { report, invariantWarnings: [...report.errors, ...report.warnings] };
   }
 
-  const surfacedWarnings = [...preExistingErrors, ...report.warnings];
+  // Only `enforce` gets here with errors left, and those are all pre-existing.
+  const surfacedWarnings = [...report.errors, ...report.warnings];
   recordCheck?.({
     mode,
     by,
-    outcome: overridden ? 'overridden' : preExistingErrors.length > 0 ? 'warned' : 'ok',
-    errorCount: preExistingErrors.length,
+    outcome: overridden ? 'overridden' : report.errors.length > 0 ? 'warned' : 'ok',
+    errorCount: report.errors.length,
     warningCount: report.warnings.length,
     codes: surfacedWarnings.map((v) => v.code),
     durationMs,
@@ -1449,6 +1490,13 @@ export function commitGraphMutation(
   options: CommitGraphMutationOptions = {},
 ): CommitGraphMutationResult {
   const mode = options.mode ?? parseInvariantsMode(process.env.VERIGRAPH_INVARIANTS_MODE);
+  const enforceCodes = options.enforceCodes ?? envEnforceCodes();
+  // Plain `enforce` here keeps blocking pre-existing errors as it always has;
+  // the baseline only spares them for the codes raised in `warn`.
+  const baseline =
+    mode === 'warn' && enforceCodes.size > 0
+      ? baselineOf(current)
+      : undefined;
   const candidate = structuredClone(current);
   mutate(candidate);
   const { report, invariantWarnings } = checkCandidateInvariants(
@@ -1457,6 +1505,8 @@ export function commitGraphMutation(
     options.validation,
     options.log,
     options.recordCheck,
+    enforceCodes,
+    baseline,
   );
   candidate.version = current.version + 1;
   return {
@@ -1489,9 +1539,10 @@ export function runOperation(ctx: GraphContext, name: GraphOperationName, input:
   const unsubscribe = ctx.store.subscribe((event) => {
     if (isStaleMarkEvent(event)) marked.push(event.payload.nodeId);
   });
-  const baselineErrorKeys =
-    mode === 'enforce'
-      ? new Set(validateGraphInvariants(ctx.store.getGraph()).errors.map(violationKey))
+  const enforceCodes = ctx.invariantEnforceCodes ?? envEnforceCodes();
+  const baseline =
+    mode === 'enforce' || (mode === 'warn' && enforceCodes.size > 0)
+      ? baselineOf(ctx.store.getGraph())
       : undefined;
   const invariantWarnings: InvariantViolation[] = [];
   let result: Record<string, unknown>;
@@ -1507,7 +1558,8 @@ export function runOperation(ctx: GraphContext, name: GraphOperationName, input:
                 validation,
                 ctx.logInvariantWarning,
                 ctx.recordInvariantCheck,
-                baselineErrorKeys,
+                enforceCodes,
+                baseline,
               );
               if (checked.invariantWarnings && checked.invariantWarnings.length > 0) {
                 invariantWarnings.push(...checked.invariantWarnings);

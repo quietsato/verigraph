@@ -71,7 +71,7 @@ import {
   type AssetStore,
 } from './assetStore.ts';
 import { GRAPH_API_PREFIX, createGraphApi, isGraphApiPath } from './graphApi.ts';
-import { parseInvariantsMode, type InvariantsMode } from './graphInvariants.ts';
+import { parseEnforceCodes, parseInvariantsMode, type InvariantCode, type InvariantsMode } from './graphInvariants.ts';
 import { buildHumanInstructionsReport, describeRequestError, objectSchema, str, validateInput, type GraphContext } from './graphOperations.ts';
 import { createAgentUsageReader, readUsageLimits, setUsageEnabled, usageEnabled } from './usageLimits.ts';
 import { createTokenHealthReader } from './tokenHealth.ts';
@@ -204,6 +204,8 @@ export interface ScenarioServerOptions {
   version?: string;
   /** Mode for deterministic graph invariant checks on writes (`off` / `warn` / `enforce`); defaults to `VERIGRAPH_INVARIANTS_MODE` or `'warn'`. */
   invariantsMode?: InvariantsMode;
+  /** Error codes that block writes even in `warn` mode; defaults to `VERIGRAPH_INVARIANTS_ENFORCE_CODES`. */
+  invariantEnforceCodes?: ReadonlySet<InvariantCode>;
   log?: (message: string) => void;
 }
 
@@ -498,6 +500,8 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   // ── Graph contexts ────────────────────────────────────────────────────
 
   const invariantsMode = options.invariantsMode ?? parseInvariantsMode(process.env.VERIGRAPH_INVARIANTS_MODE);
+  const invariantEnforceCodes =
+    options.invariantEnforceCodes ?? parseEnforceCodes(process.env.VERIGRAPH_INVARIANTS_ENFORCE_CODES);
 
   const contextFor = (runtime: InvestigationRuntime, actor: ActorMeta | undefined): GraphContext => ({
     agent: runtime.agent,
@@ -507,6 +511,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     investigationTitle: runtime.meta.title,
     ...(actor ? { actor } : {}),
     invariantsMode,
+    invariantEnforceCodes,
     logInvariantWarning: (message) => log(`${runtime.meta.projectId}/${runtime.meta.id}: ${message}`),
     ...(options.draftsFile
       ? {

@@ -1866,7 +1866,7 @@ const en: Messages = {
     updated: (count) => `${count} changed`,
     diff: 'What changed',
     folded: 'Unchanged text omitted',
-    field: { title: 'Title', summary: 'Summary', detail: 'Verification details', status: 'Status', polarity: 'Polarity', doneWhen: 'Done criteria', references: 'References', constraints: 'Constraints', severity: 'Severity', source: 'Source', risk: 'Risk' },
+    field: { title: 'Title', summary: 'Summary', detail: 'Verification details', status: 'Status', polarity: 'Polarity', doneWhen: 'Done criteria', references: 'References', constraints: 'Constraints', severity: 'Severity', source: 'Source', risk: 'Risk', retracted: 'Retracted', retractedReason: 'Retraction reason' },
   },
   slowMode: {
     ariaLabel: 'Show streamed writes one at a time',
@@ -3120,7 +3120,7 @@ const ja: Messages = {
     updated: (count) => `変更 ${count}`,
     diff: '変更内容',
     folded: '変更のない部分を省略',
-    field: { title: 'タイトル', summary: '検証サマリー', detail: '検証詳細', status: '状態', polarity: '極性', doneWhen: '完了条件', references: '出典', constraints: '制約', severity: '重大度', source: '取得元', risk: 'リスク' },
+    field: { title: 'タイトル', summary: '検証サマリー', detail: '検証詳細', status: '状態', polarity: '極性', doneWhen: '完了条件', references: '出典', constraints: '制約', severity: '重大度', source: '取得元', risk: 'リスク', retracted: '取り下げ', retractedReason: '取り下げの理由' },
   },
   slowMode: {
     ariaLabel: '受信した書き込みを 1 件ずつ反映',
