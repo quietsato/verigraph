@@ -242,12 +242,17 @@ button.event-diff-label:focus-visible {
 .event-row.is-sub {
   width: auto;
   margin-left: 14px;
-  padding-top: 0;
+  padding-block: 3px;
   border-left: 2px solid var(--line);
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
   grid-template-areas: 'seq pill target';
   grid-template-columns: auto auto minmax(0, 1fr);
+  /* A wrapped summary keeps the seq and icon on its first line. */
+  align-items: baseline;
 }
+
+/* Two highlighted rows of different writes stay apart. */
+.event-log li + li { margin-top: 2px; }
 
 .event-row.is-sub .event-target {
   white-space: normal;

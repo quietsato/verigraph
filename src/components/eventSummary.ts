@@ -207,6 +207,35 @@ export function onlyOutdatedMark(event: GraphEvent, prev?: GraphNode): event is 
   return kind === 'outdated_set' || kind === 'outdated_cleared';
 }
 
+/** One line standing for the outdated marks a write moved: `set` for marks it left, else cleared or set and cleared again. */
+export type Fold = { seq: string; text: string; set: boolean; ids: string[] };
+
+/**
+ * Folds a write's outdated-mark updates (oldest first) into a line per
+ * outcome, reading each node from before its first update to after its last:
+ * a write may mark a node that was already marked, so a set-then-clear pair
+ * alone does not say the node ends where it began.
+ */
+export function foldOutdated(marks: readonly NodeUpdatedEvent[], before: ReadonlyMap<string, GraphNode>, t: Messages['events']): Fold[] {
+  const byNode = new Map<string, NodeUpdatedEvent[]>();
+  for (const e of marks) byNode.set(e.payload.nodeId, [...(byNode.get(e.payload.nodeId) ?? []), e]);
+  const groups = { set: [] as string[], cleared: [] as string[], both: [] as string[] };
+  for (const [id, events] of byNode) {
+    const was = before.get(events[0]!.id)?.stale !== undefined;
+    const is = events.at(-1)!.payload.node.stale !== undefined;
+    groups[is ? 'set' : was ? 'cleared' : 'both'].push(id);
+  }
+  const range = (ids: string[]) => {
+    const s = marks.filter((e) => ids.includes(e.payload.nodeId)).map((e) => e.seq);
+    return `#${s[0]}${s.length > 1 ? `–${s.at(-1)}` : ''}`;
+  };
+  return [
+    ...(groups.set.length > 0 ? [{ seq: range(groups.set), text: t.markedOutdated(groups.set), set: true, ids: groups.set }] : []),
+    ...(groups.cleared.length > 0 ? [{ seq: range(groups.cleared), text: t.clearedOutdated(groups.cleared), set: false, ids: groups.cleared }] : []),
+    ...(groups.both.length > 0 ? [{ seq: range(groups.both), text: t.markedThenClearedOutdated(groups.both), set: false, ids: groups.both }] : []),
+  ];
+}
+
 /**
  * Splits the log (newest first) into writes, newest first, each oldest
  * first. One write commits all its events under one timestamp and actor
