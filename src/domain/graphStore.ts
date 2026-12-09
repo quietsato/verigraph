@@ -563,14 +563,17 @@ export class GraphStore {
  * Why `actor` may not answer the request on `node` in the user's place, or
  * null when it may. A proxy answer needs a named agent other than the one
  * that asked, and never replaces an answer that is already there, the
- * user's unsent one included.
+ * user's unsent one included. A question with no recorded asker is one the
+ * server raised itself, such as whether to discard a workspace's changes:
+ * the server acts on that answer directly, so only the user may give it.
  */
 function proxyAnswerError(node: GraphNode, actor: ActorMeta | undefined): DagValidationError | null {
   const request = node.awaitingHuman!;
   const refuse = (message: string) => new DagValidationError('PROXY_NOT_ALLOWED', message, { nodeId: node.id });
   if (!actor || isHumanActor(actor)) return refuse(`A proxy answer on ${node.id} must come from an agent session`);
   const asker = request.requestedBy;
-  const sameSession = asker && (asker.sessionId === actor.sessionId || (asker.resume && asker.resume.sessionId === actor.resume?.sessionId));
+  if (!asker) return refuse(`Only the user can answer the question on ${node.id}: no agent session asked it`);
+  const sameSession = asker.sessionId === actor.sessionId || (asker.resume && asker.resume.sessionId === actor.resume?.sessionId);
   if (sameSession) return refuse(`The session that asked cannot answer its own question on ${node.id}`);
   if (request.response) {
     return new DagValidationError('ALREADY_ANSWERED', `The request on ${node.id} already has an answer`, { nodeId: node.id });

@@ -45,6 +45,10 @@ describe('listRequestHistory', () => {
     agent.requestHuman('S1', 'And now?');
     human.respondHuman('S1', { outcome: 'respond', text: 'wait' }, undefined, true);
     expect(() => proxy.respondHuman('S1', { outcome: 'respond', text: 'go', proxy: { basis: ['S2'], reason: 'x' } })).toThrow(/already has an answer/);
+
+    // A question nobody is recorded as asking came from the server, which acts on the answer itself.
+    new InvestigationAgent(store).requestHuman('S2', 'Discard the changes?', ['Keep', 'Discard']);
+    expect(() => proxy.respondHuman('S2', { outcome: 'respond', option: 'Discard', proxy: { basis: ['S1'], reason: 'x' } })).toThrow(/Only the user can answer/);
   });
 
   it('keeps the ask and the answer after the request is resolved', () => {
