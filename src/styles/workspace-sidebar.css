@@ -438,17 +438,66 @@ body.is-resizing-panel .ws-sidebar {
   font-family: inherit;
 }
 
-.toast-region {
+.toast-stack {
   position: fixed;
   left: 50%;
   bottom: 104px;
   z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
   transform: translateX(-50%);
   pointer-events: none;
 }
 
+.toast-region {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Only a toast with a button takes the pointer; the others let clicks through. */
+.toast.has-action {
+  position: relative;
+  pointer-events: auto;
+}
+
+/* Bridges the gap to the next toast, so moving between them keeps the toasts up. */
+.toast.has-action::after {
+  content: '';
+  position: absolute;
+  inset: 100% 0 -8px;
+}
+
+.toast-action {
+  flex-shrink: 0;
+  min-height: 24px;
+  margin-left: 4px;
+  padding: 4px 10px;
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  color: inherit;
+  background: none;
+  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.toast-action:hover {
+  background: color-mix(in srgb, currentColor 15%, transparent);
+}
+
+.toast-action:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
 .toast {
   display: flex;
+  max-width: calc(100vw - 32px);
   align-items: center;
   gap: 8px;
   padding: 8px 14px;
@@ -457,6 +506,10 @@ body.is-resizing-panel .ws-sidebar {
   background: var(--text-1);
   border-radius: var(--radius);
   box-shadow: var(--shadow-pop);
+}
+
+.toast > svg {
+  flex-shrink: 0;
 }
 
 /* Dark ink on the dark theme's light rose (7.0:1), white on the light theme's deeper rose (6.3:1). */
