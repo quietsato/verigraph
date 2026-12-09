@@ -72,7 +72,7 @@ describe('createLaunchAgent', () => {
     ]);
   });
 
-  it('starts agy with the prompt and no conversation id for Antigravity', async () => {
+  it('starts agy without permission prompts, with the prompt and no conversation id, for Antigravity', async () => {
     const run = vi.fn(async (args: string[]) => (args.includes('tab') ? pane('w3:p1') : ''));
     const launched = await createLaunchAgent({ run })({
       projectId: 'demo',
@@ -86,7 +86,7 @@ describe('createLaunchAgent', () => {
     expect(launched).toEqual({ name: 'inc-4127', paneId: 'w3:p1', blocked: false });
     expect(run.mock.calls.at(-1)![0]).toEqual([
       '--session', 'default', 'agent', 'start', 'inc-4127', '--kind', 'agy', '--pane', 'w3:p1', '--timeout', '5000',
-      '--', '-i', launchText('demo', 'inc-4127'),
+      '--', '--dangerously-skip-permissions', '-i', launchText('demo', 'inc-4127'),
     ]);
   });
 
