@@ -51,7 +51,7 @@ import { InvestigationStatusIcon } from './InvestigationStatusIcon.tsx';
 import { Inbox, useInvestigationHandlers } from './Inbox.tsx';
 import { QuickTaskInput } from './QuickTaskInput.tsx';
 import { InlineForm } from './InlineForm.tsx';
-import { LaunchSettings, launchOutcome, launchWithDefaults, recordLaunch, startedOutcome, type LaunchSettingsValue } from './AgentPicker.tsx';
+import { LaunchSettings, LaunchSummary, launchOutcome, launchWithDefaults, recordLaunch, startedOutcome, useLaunchDefaults, type LaunchSettingsValue } from './AgentPicker.tsx';
 import { showToast } from './CopyIdsMenu.tsx';
 import { workspacePaths } from '../sse/protocol.ts';
 import { closeMenuThen, isPokeable, useInvestigationRow, type InvestigationHandlers } from './InvestigationRow.tsx';
@@ -562,17 +562,22 @@ function ProjectNode({
   const [settings, setSettings] = useState<LaunchSettingsValue | null>(null);
   // What the launch options first showed, to tell a changed launch from one with the defaults.
   const defaults = useRef<LaunchSettingsValue | null>(null);
-  const changeSettings = (next: LaunchSettingsValue) => {
-    if (!settings) defaults.current = next;
-    setSettings(next);
-  };
+  // Read when the form opens, so a missing path shows before Start rather than failing after it.
+  const launch = useLaunchDefaults(adding && canLaunch ? workspacePaths.launchDefaults(project.id) : null, (loaded) => {
+    defaults.current = loaded;
+    setSettings(loaded);
+  });
+  // Each opening starts from the project's defaults, however the form was closed.
+  useEffect(() => {
+    if (!adding) setSettings(null);
+  }, [adding]);
+  const needsSettings = !!launch.error || (!!settings && !settings.cwd.trim().startsWith('/'));
   const create = async (text: string, launch: boolean) => {
     const created = await actions.createInvestigation(project.id, text, t.agentRequest.objectiveFromTextAsk);
     if (!created) return false;
     onCreated();
     onStopAdding();
     onNavigate();
-    setSettings(null);
     const record = { projectId: project.id, investigationId: created.id, via: 'create' } as const;
     if (!launch) {
       // Only a choice of Create when Start was offered; a page that cannot start agents would only lower the rate.
@@ -707,19 +712,19 @@ function ProjectNode({
                 label={t.workspace.newInvestigation}
                 placeholder={t.workspace.investigationTitlePlaceholder}
                 multiline
-                onCancel={() => {
-                  setSettings(null);
-                  onStopAdding();
-                }}
+                onCancel={onStopAdding}
                 {...(canLaunch
                   ? {
                       submitLabel: t.workspace.startWithAgent,
                       submitIcon: <Play className="icon-xs" aria-hidden />,
+                      submitDisabled: !!launch.error,
                       onSubmit: (text: string) => create(text, true),
                       secondary: { label: t.workspace.createOnly, onSubmit: (text: string) => create(text, false) },
                       details: {
                         label: t.workspace.agentSettings,
-                        content: <LaunchSettings path={workspacePaths.launchDefaults(project.id)} value={settings} onChange={changeSettings} />,
+                        content: <LaunchSettings targets={launch.targets} error={launch.error} value={settings} onChange={setSettings} />,
+                        summary: settings && <LaunchSummary value={settings} />,
+                        open: needsSettings,
                       },
                     }
                   : { submitLabel: t.workspace.startInvestigation, onSubmit: (text: string) => create(text, false) })}

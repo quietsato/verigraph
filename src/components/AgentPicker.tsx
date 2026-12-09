@@ -481,14 +481,17 @@ function ModelField({ value, onChange, busy, resume = false }: { value: ModelCho
 }
 
 /**
- * The launch form's fields for an investigation not created yet, filled in from the project's
- * defaults at `path`; `value` stays null until they load or when this page cannot start agents.
+ * Loads the project's launch defaults at `path` for a form not submitted yet, and hands them to
+ * `onLoad`; a null `path` loads nothing. `error` says why this page cannot start agents.
  */
-export function LaunchSettings({ path, value, onChange }: { path: string; value: LaunchSettingsValue | null; onChange: (value: LaunchSettingsValue) => void }) {
+export function useLaunchDefaults(path: string | null, onLoad: (value: LaunchSettingsValue) => void) {
   const { t } = useI18n();
   const [targets, setTargets] = useState<readonly HerdrTarget[]>([]);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
+    setError(null);
+    setTargets([]);
+    if (!path) return;
     let live = true;
     requestJson<LaunchAgentInfo>(path)
       .then((info) => {
@@ -496,15 +499,37 @@ export function LaunchSettings({ path, value, onChange }: { path: string; value:
         const target = info.targets[0];
         if (!target) return setError(t.herdr.launchNoTarget);
         setTargets(info.targets);
-        // Choices made before a reopening are kept.
-        if (!value) onChange({ target: target.id, cwd: info.cwd ?? '', worktree: true, model: storedModelChoice(localStorage.getItem(MODEL_KEY)) });
+        onLoad({ target: target.id, cwd: info.cwd ?? '', worktree: true, model: storedModelChoice(localStorage.getItem(MODEL_KEY)) });
       })
       .catch((err: unknown) => live && setError(refusalMessage(err, t) ?? (err instanceof Error ? err.message : String(err))));
     return () => {
       live = false;
     };
   }, [path]);
+  return { targets, error };
+}
 
+/** Where and with which model Start runs, in one line beside the hidden launch options. */
+export function LaunchSummary({ value }: { value: LaunchSettingsValue }) {
+  const { t } = useI18n();
+  const cwd = value.cwd.trim();
+  const dir = cwd.startsWith('/') ? (cwd.split('/').filter(Boolean).pop() ?? '/') : t.herdr.launchSummaryNoDir;
+  return <span title={cwd || undefined}>{`${dir} · ${t.herdr.launchModels[value.model]}`}</span>;
+}
+
+/** The launch form's fields for an investigation not created yet; `value` stays null until the defaults load. */
+export function LaunchSettings({
+  targets,
+  error,
+  value,
+  onChange,
+}: {
+  targets: readonly HerdrTarget[];
+  error: string | null;
+  value: LaunchSettingsValue | null;
+  onChange: (value: LaunchSettingsValue) => void;
+}) {
+  const { t } = useI18n();
   if (error) {
     return (
       <p className="ws-agent-launch-error" role="alert">

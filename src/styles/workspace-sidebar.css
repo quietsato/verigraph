@@ -1270,3 +1270,21 @@ body.is-resizing-panel .ws-sidebar {
 .ws-inbox-seen:hover {
   color: var(--text-0);
 }
+
+.ws-create-details-toggle {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.ws-create-details-label {
+  flex: none;
+  white-space: nowrap;
+}
+
+.ws-create-details-summary {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
