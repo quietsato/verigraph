@@ -27,12 +27,12 @@ export interface InvestigationHandlers {
   onSelect: () => void;
   /** Opens an investigation this one waits on, given as `project/investigation`. */
   onOpenWaitTarget: (ref: string) => void;
-  onStatus: (status: InvestigationStatus) => void;
+  onStatus: (status: InvestigationStatus) => Promise<void>;
   onRename: (title: string) => Promise<void>;
   /** herdr agents no investigation has; absent without herdr, which hides the link items. */
   linkableAgents: readonly LinkableAgent[] | undefined;
-  onAssign: (conversationId: string | null) => void;
-  onStewardOptOut: (optOut: boolean) => void;
+  onAssign: (conversationId: string | null) => Promise<void>;
+  onStewardOptOut: (optOut: boolean) => Promise<void>;
 }
 
 /**
@@ -43,6 +43,15 @@ export function useInvestigationRow(investigation: InvestigationSummary, title: 
   const { t } = useI18n();
   const [renaming, setRenaming] = useState(false);
   const agentSend = useAgentSend(investigation);
+  // A menu change in flight, such as Resolve or Archive; the menu has closed, so the row's ⋯ spins for it.
+  const [updating, setUpdating] = useState(false);
+  const update =
+    <A extends unknown[]>(run: (...args: A) => Promise<unknown>) =>
+    (...args: A) => {
+      if (updating) return;
+      setUpdating(true);
+      void run(...args).finally(() => setUpdating(false));
+    };
   const menuRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
   /** Opens the menu at (x, y): under the ⋯ button, or at the pointer on right-click. */
@@ -85,7 +94,7 @@ export function useInvestigationRow(investigation: InvestigationSummary, title: 
         aria-haspopup="menu"
         aria-controls={menuId}
         // The menu closes as its item runs, so the row's ⋯ spins in its place until the server answers; a poke spins the row's bell instead.
-        aria-busy={agentSend.sending !== null && agentSend.sending !== 'poke'}
+        aria-busy={updating || (agentSend.sending !== null && agentSend.sending !== 'poke')}
         onClick={(e) => {
           const r = e.currentTarget.getBoundingClientRect();
           openMenu(r.left, r.bottom + 2);
@@ -105,10 +114,11 @@ export function useInvestigationRow(investigation: InvestigationSummary, title: 
         onStartAsk={agentSend.startAsk}
         onPoke={agentSend.poke}
         agentSend={agentSend}
-        onStatus={handlers.onStatus}
+        onStatus={update(handlers.onStatus)}
         linkableAgents={handlers.linkableAgents}
-        onAssign={handlers.onAssign}
-        onStewardOptOut={handlers.onStewardOptOut}
+        onAssign={update(handlers.onAssign)}
+        onStewardOptOut={update(handlers.onStewardOptOut)}
+        onCleanUp={update(() => cleanUp(investigation, t))}
       />
     ),
   };
@@ -348,6 +358,7 @@ function InvestigationMenu({
   linkableAgents,
   onAssign,
   onStewardOptOut,
+  onCleanUp,
 }: {
   menuRef: RefObject<HTMLDivElement | null>;
   menuId: string;
@@ -362,6 +373,7 @@ function InvestigationMenu({
   linkableAgents: readonly LinkableAgent[] | undefined;
   onAssign: (conversationId: string | null) => void;
   onStewardOptOut: (optOut: boolean) => void;
+  onCleanUp: () => void;
 }) {
   const { t } = useI18n();
   const pokeable = isPokeable(investigation);
@@ -485,7 +497,7 @@ function InvestigationMenu({
         <hr className="ws-inv-menu-sep" />
         {/* Beside archiving, its other way to close the agent, and away from the everyday items. */}
         {(resolved || archived) && investigation.agents?.some((agent) => agent.send) && (
-          <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(() => void cleanUp(investigation, t))}>
+          <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(onCleanUp)}>
             <FolderX className="icon-xs" aria-hidden />
             {t.herdr.cleanUp}
           </button>

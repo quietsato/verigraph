@@ -101,8 +101,12 @@ export function WithoutInvestigationSelection({ children }: { children: ReactNod
 export function SelectionBar({ actions }: { actions: WorkspacesResult['actions'] }) {
   const { t } = useI18n();
   const selection = useInvestigationSelection();
+  // The status being applied: its button spins, and the others and × do nothing until it settles.
+  const [applying, setApplying] = useState<InvestigationStatus | null>(null);
   if (!selection || selection.keys.size === 0) return null;
   const apply = async (status: InvestigationStatus) => {
+    if (applying) return;
+    setApplying(status);
     // A failure shows in the sidebar's error banner, like the menu's one-row change.
     await Promise.all(
       [...selection.keys].map((key) => {
@@ -110,26 +114,27 @@ export function SelectionBar({ actions }: { actions: WorkspacesResult['actions']
         return actions.updateInvestigation(projectId, investigationId, { status });
       }),
     );
+    setApplying(null);
     selection.clear();
   };
   return (
     <div className="ws-selection-bar" role="toolbar" aria-label={t.workspace.bulkActions}>
       <div className="ws-selection-head">
-        <IconButton className="ws-icon-btn" label={t.workspace.bulkClear} onClick={selection.clear}>
+        <IconButton className="ws-icon-btn" label={t.workspace.bulkClear} onClick={() => applying === null && selection.clear()}>
           <X className="icon-xs" />
         </IconButton>
         <span className="ws-selection-count">{t.workspace.selectedCount(selection.keys.size)}</span>
       </div>
       <div className="ws-selection-actions">
-        <button type="button" className="ws-selection-action" aria-label={t.workspace.bulkResolve} onClick={() => void apply('resolved')}>
+        <button type="button" className="ws-selection-action" aria-label={t.workspace.bulkResolve} aria-busy={applying === 'resolved'} onClick={() => void apply('resolved')}>
           <CircleCheck className="icon-xs" aria-hidden />
           {t.workspace.bulkResolveShort}
         </button>
-        <button type="button" className="ws-selection-action" aria-label={t.workspace.bulkReopen} onClick={() => void apply('active')}>
+        <button type="button" className="ws-selection-action" aria-label={t.workspace.bulkReopen} aria-busy={applying === 'active'} onClick={() => void apply('active')}>
           <RotateCcw className="icon-xs" aria-hidden />
           {t.workspace.bulkReopenShort}
         </button>
-        <button type="button" className="ws-selection-action" onClick={() => void apply('archived')}>
+        <button type="button" className="ws-selection-action" aria-busy={applying === 'archived'} onClick={() => void apply('archived')}>
           <Archive className="icon-xs" aria-hidden />
           {t.workspace.archive}
         </button>

@@ -62,7 +62,7 @@ function JourneyForm({ journey, busy, onSave, onCancel }: { journey?: Journey; b
         <button type="button" onClick={onCancel}>
           {j.cancel}
         </button>
-        <button type="submit" className="is-primary" disabled={busy || !title.trim()}>
+        <button type="submit" className="is-primary" disabled={busy || !title.trim()} aria-busy={busy}>
           {j.save}
         </button>
       </div>

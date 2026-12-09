@@ -295,6 +295,7 @@ body.is-resizing-panel .ws-sidebar {
 }
 
 .ws-tree-project-row:is(:hover, :focus-within) :is(.ws-tree-rename, .ws-tree-add, .ws-tree-project-more),
+.ws-tree-project-more[aria-busy='true'],
 .ws-tree-add.is-active {
   display: grid;
 }

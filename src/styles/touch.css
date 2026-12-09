@@ -72,6 +72,15 @@
   display: grid;
 }
 
+/* A right-click change in flight: the ⋯ spins over the row's corner, like the notify button, so the row keeps its height. */
+:root:not([data-input='touch']) .ws-inbox-more[aria-busy='true'] {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: grid;
+  background: var(--bg-hover);
+}
+
 [data-input='touch'] .ws-inbox-item {
   display: flex;
   align-items: center;

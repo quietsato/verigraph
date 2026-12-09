@@ -587,6 +587,8 @@ function ProjectNode({
 }: ProjectNodeProps) {
   const { t, content, locale } = useI18n();
   const [renaming, setRenaming] = useState(false);
+  // The menu closes as Archive runs, so the project's ⋯ spins until the server answers.
+  const [archiving, setArchiving] = useState(false);
   const listId = `ws-tree-project-${project.id}`;
   const menuRef = useRef<HTMLDivElement>(null);
   const menuId = `ws-project-menu-${project.id}`;
@@ -723,6 +725,7 @@ function ProjectNode({
             title={t.workspace.moreActions(project.name)}
             aria-haspopup="menu"
             aria-controls={menuId}
+            aria-busy={archiving}
             onClick={(e) => {
               const r = e.currentTarget.getBoundingClientRect();
               if (menuRef.current) openMenuAt(menuRef.current, r.left, r.bottom + 2);
@@ -735,7 +738,11 @@ function ProjectNode({
             menuId={menuId}
             project={project}
             onStartRename={() => setRenaming(true)}
-            onArchive={(archived) => void actions.updateProject(project.id, { archived })}
+            onArchive={(archived) => {
+              if (archiving) return;
+              setArchiving(true);
+              void actions.updateProject(project.id, { archived }).finally(() => setArchiving(false));
+            }}
           />
         </div>
       )}
