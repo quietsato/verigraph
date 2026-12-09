@@ -200,6 +200,34 @@ export function updateKind(event: NodeUpdatedEvent, prev?: GraphNode): UpdateKin
   }
 }
 
+/** Request kinds that are drafts the agents cannot see yet; `drafts_sent` marks when they go out. */
+const DRAFT_KINDS: ReadonlySet<UpdateKind> = new Set(['answer_drafted', 'answer_discarded', 'agent_drafted', 'agent_draft_discarded']);
+
+/**
+ * Events kept by the milestones toggle: added nodes, status changes (a next
+ * action's arrives as a `node_updated` with `status`), requests, answers and
+ * memos. Links, outdated marks, text-only edits and unsent drafts drop out.
+ */
+export function isMilestone(event: GraphEvent, prev?: GraphNode): boolean {
+  if (event.type === 'memo_added') return !event.payload.memo.draft;
+  if (event.type !== 'node_updated') return event.type === 'node_added' || event.type === 'status_changed' || event.type === 'memo_resolved' || event.type === 'drafts_sent';
+  if ('status' in event.payload.patch) return true;
+  const kind = updateKind(event, prev);
+  return kind !== 'fields' && kind !== 'outdated_set' && kind !== 'outdated_cleared' && !DRAFT_KINDS.has(kind);
+}
+
+/**
+ * The writes as listed: grouped before non-milestones drop, so a write whose
+ * links or edits hide still reads as one entry; newest write first unless
+ * `oldest`, rows inside a write oldest first either way.
+ */
+export function shownWrites(events: readonly GraphEvent[], before: ReadonlyMap<string, GraphNode>, view: { milestones: boolean; oldest: boolean }): GraphEvent[][] {
+  const writes = groupWrites(events)
+    .map((write) => (view.milestones ? write.filter((e) => isMilestone(e, before.get(e.id))) : write))
+    .filter((write) => write.length > 0);
+  return view.oldest ? writes.reverse() : writes;
+}
+
 /** A `node_updated` that only set or cleared the outdated mark. */
 export function onlyOutdatedMark(event: GraphEvent, prev?: GraphNode): event is NodeUpdatedEvent {
   if (event.type !== 'node_updated') return false;

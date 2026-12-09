@@ -1,11 +1,12 @@
-import { Check, ChevronDown, Funnel, ListFilter, RefreshCw, Users } from 'lucide-react';
+import { Check, ChevronDown, ClockArrowDown, Funnel, ListFilter, Milestone, RefreshCw, Users } from 'lucide-react';
 import { useState } from 'react';
 import { GRAPH_EVENT_TYPES, type GraphEvent, type GraphEventType } from '../domain/events.ts';
 import type { GraphEdge, GraphNode } from '../domain/types.ts';
 import { CHANGED_FIELDS, type ChangedField } from '../graph/changesSince.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { actorLabel } from '../graph/filter.ts';
-import { addedEdges, eventDay, eventTouches, filterEvents, foldOutdated, formatEventTime, groupWrites, onlyOutdatedMark, summarizeEvent, type Fold } from './eventSummary.ts';
+import { loadEventsOldestFirst, saveEventsOldestFirst } from '../layout/panelPrefs.ts';
+import { addedEdges, eventDay, eventTouches, filterEvents, foldOutdated, formatEventTime, onlyOutdatedMark, shownWrites, summarizeEvent, type Fold } from './eventSummary.ts';
 import { EVENT_TYPE_META, REQUEST_KIND_META } from './presentation.ts';
 import { FieldDiff } from './FieldDiff.tsx';
 import type { RequestKind } from './eventSummary.ts';
@@ -64,7 +65,13 @@ export function EventLog({
   const types = GRAPH_EVENT_TYPES.filter((ty) => events.some((e) => e.type === ty));
   const actors = [...new Map(events.flatMap((e) => (e.actor ? [[e.actor.sessionId, e.actor] as const] : []))).values()];
   const focusId = fixedId ?? (onlySelected ? selectedId : null);
-  const shown = filterEvents(events, { type, actorId, nodeId: focusId }, edges);
+  const [milestones, setMilestones] = useState(false);
+  const [storedOldest, setOldest] = useState(loadEventsOldestFirst);
+  // A node's history has no header to switch it, so it keeps the default order.
+  const oldest = !fixedId && storedOldest;
+  const filtered = filterEvents(events, { type, actorId, nodeId: focusId }, edges);
+  const writes = shownWrites(filtered, before, { milestones, oldest });
+  const shown = writes.flat();
   /** One event; `sub` rows belong to the write above and drop its time and actor. */
   const row = (event: GraphEvent, sub: boolean, fold?: Fold) => {
     const override = fold?.text;
@@ -143,7 +150,11 @@ export function EventLog({
     );
   };
   return (
-    <section className={`event-log ${fixedId ? 'is-node-history' : ''}`} aria-label={fixedId ? t.eventLog.nodeHistory : t.eventLog.region}>
+    <section
+      className={`event-log ${fixedId ? 'is-node-history' : ''}`}
+      data-milestones={milestones ? '' : undefined}
+      data-oldest={oldest ? '' : undefined}
+      aria-label={fixedId ? t.eventLog.nodeHistory : t.eventLog.region}>
       {!fixedId && (
         <header className="event-log-header">
           <div className="event-log-heading">
@@ -198,6 +209,29 @@ export function EventLog({
                 <Funnel className="icon-xs" aria-hidden />
                 {focusId}
               </button>
+              <button
+                type="button"
+                className={`event-log-only-selected event-log-milestones ${milestones ? 'is-filtered' : ''}`}
+                aria-pressed={milestones}
+                title={t.eventLog.milestones}
+                aria-label={t.eventLog.milestones}
+                onClick={() => setMilestones((v) => !v)}
+              >
+                <Milestone className="icon-xs" aria-hidden />
+              </button>
+              <button
+                type="button"
+                className={`event-log-only-selected event-log-order ${oldest ? 'is-filtered' : ''}`}
+                aria-pressed={oldest}
+                title={t.eventLog.oldestFirst}
+                aria-label={t.eventLog.oldestFirst}
+                onClick={() => {
+                  saveEventsOldestFirst(!oldest);
+                  setOldest(!oldest);
+                }}
+              >
+                <ClockArrowDown className="icon-xs" aria-hidden />
+              </button>
             </div>
           )}
         </header>
@@ -208,8 +242,8 @@ export function EventLog({
         <p className="event-log-empty">{t.eventLog.noMatch}</p>
       ) : (
         <ol className="event-log-list">
-          {groupWrites(shown).map((write, index, writes) => {
-            // Newest first: a day heading opens each run of writes from the same local day.
+          {writes.map((write, index) => {
+            // A day heading opens each run of writes from the same local day, in either order.
             const lead = write[0]!;
             const day = eventDay(lead.timestamp, locale);
             const previousDay = index > 0 ? eventDay(writes[index - 1]![0]!.timestamp, locale) : null;

@@ -616,8 +616,10 @@ export const UI_USE_API_PATH = '/api/kpis/ui-use';
  * `new-investigation`: the overview's button that opens the new investigation form; `use` when the form creates one.
  * `event-cause`: `use` when a request, answer or wait row in an event list is clicked.
  * `event-diff`: `use` when an update or status change row that shows a diff is clicked.
+ * `event-milestones`: `open` when an event list switches to milestones only; `use` when a row is clicked while it shows them.
+ * `event-oldest`: `open` when an event list switches to oldest first; `use` when a row is clicked while it reads that way.
  */
-export type UiVariant = 'node-history' | 'events-split' | 'new-investigation' | 'event-cause' | 'event-diff';
+export type UiVariant = 'node-history' | 'events-split' | 'new-investigation' | 'event-cause' | 'event-diff' | 'event-milestones' | 'event-oldest';
 
 export interface UiUseRequest {
   projectId: string;

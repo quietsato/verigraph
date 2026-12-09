@@ -1762,11 +1762,16 @@ function recordUiUse(scope: { projectId: string; investigationId: string } | nul
 /** A click that selects a node from the event log: a row or a node chip in one, not a filter. Capture it, since chips stop the click before the row. */
 const isEventUse = (target: EventTarget) => Boolean((target as Element).closest('.event-row.is-clickable, .event-row button'));
 
-/** Counts a click that opens a node from a request, answer or wait row, or from a row that shows a diff, in any of the event lists. */
+/** Counts a click that opens a node from a request, answer or wait row, or from a row that shows a diff, in any of the event lists; also the milestones and oldest-first switches and the clicks made while they are on. */
 function recordCauseUse(scope: { projectId: string; investigationId: string } | null, target: EventTarget) {
   const el = target as Element;
   if (el.closest('.event-row[data-request].is-clickable, .event-row[data-request] button')) recordUiUse(scope, 'event-cause', 'use');
   if (el.closest('.event-row[data-diff].is-clickable, .event-row[data-diff] button')) recordUiUse(scope, 'event-diff', 'use');
+  // Capture runs before the click flips the toggle, so an unpressed button is one being switched on.
+  if (el.closest('.event-log-milestones[aria-pressed="false"]')) recordUiUse(scope, 'event-milestones', 'open');
+  if (el.closest('.event-log-order[aria-pressed="false"]')) recordUiUse(scope, 'event-oldest', 'open');
+  if (isEventUse(el) && el.closest('.event-log[data-milestones]')) recordUiUse(scope, 'event-milestones', 'use');
+  if (isEventUse(el) && el.closest('.event-log[data-oldest]')) recordUiUse(scope, 'event-oldest', 'use');
 }
 
 function NodeHistory({
