@@ -324,7 +324,10 @@ export interface Messages {
     copiedNodeId: (id: string) => string;
     exportMarkdown: string;
     copyAsMarkdown: string;
+    viewAsMarkdown: string;
     downloadMarkdown: string;
+    selectAllMarkdown: string;
+    closeMarkdownPreview: string;
     exportMarkdownDetail: string;
     exportMarkdownSummary: string;
     exportMarkdownFull: string;
@@ -333,7 +336,7 @@ export interface Messages {
     exportMarkdownMermaid: string;
     exportMarkdownStats: (nodes: number, chars: number) => string;
     copiedMarkdown: (chars: number) => string;
-    copyMarkdownFailed: string;
+    copyFallbackOpened: string;
     copyMarkdownFromMenuFailed: string;
     fetchMarkdownFailed: string;
     downloadedMarkdown: (filename: string) => string;
@@ -1621,7 +1624,10 @@ const en: Messages = {
     copiedNodeId: (id) => `Copied node ID (${id})`,
     exportMarkdown: 'Export as Markdown',
     copyAsMarkdown: 'Copy as Markdown',
+    viewAsMarkdown: 'View text',
     downloadMarkdown: 'Download .md',
+    selectAllMarkdown: 'Select all',
+    closeMarkdownPreview: 'Close Markdown preview',
     exportMarkdownDetail: 'Detail level',
     exportMarkdownSummary: 'Summary',
     exportMarkdownFull: 'Full',
@@ -1630,7 +1636,7 @@ const en: Messages = {
     exportMarkdownMermaid: 'Include Mermaid graph',
     exportMarkdownStats: (nodes, chars) => `${nodes} ${nodes === 1 ? 'node' : 'nodes'} · ${chars.toLocaleString()} chars`,
     copiedMarkdown: (chars) => `Copied Markdown (${chars.toLocaleString()} chars)`,
-    copyMarkdownFailed: 'Could not copy Markdown. Try Download .md instead.',
+    copyFallbackOpened: 'Clipboard blocked — text selected for manual copy.',
     copyMarkdownFromMenuFailed: 'Could not copy Markdown to the clipboard.',
     fetchMarkdownFailed: 'Could not export Markdown. Try again.',
     downloadedMarkdown: (filename) => `Downloaded ${filename}`,
@@ -2853,7 +2859,10 @@ const ja: Messages = {
     copiedNodeId: (id) => `ノード ID をコピーしました（${id}）`,
     exportMarkdown: 'Markdown 出力',
     copyAsMarkdown: 'Markdown をコピー',
+    viewAsMarkdown: 'テキスト表示',
     downloadMarkdown: '.md を保存',
+    selectAllMarkdown: 'すべて選択',
+    closeMarkdownPreview: 'Markdown プレビューを閉じる',
     exportMarkdownDetail: '出力の詳細度',
     exportMarkdownSummary: '要約',
     exportMarkdownFull: '詳細',
@@ -2862,7 +2871,7 @@ const ja: Messages = {
     exportMarkdownMermaid: 'Mermaid グラフを含める',
     exportMarkdownStats: (nodes, chars) => `${nodes} ノード · ${chars.toLocaleString()} 文字`,
     copiedMarkdown: (chars) => `Markdown をコピーしました（${chars.toLocaleString()} 文字）`,
-    copyMarkdownFailed: 'Markdown をコピーできませんでした。「.md を保存」をお試しください。',
+    copyFallbackOpened: '直接コピーできなかったためテキストを選択しました。そのままコピーしてください。',
     copyMarkdownFromMenuFailed: 'Markdown をクリップボードにコピーできませんでした。',
     fetchMarkdownFailed: 'Markdown を取得できませんでした。もう一度お試しください。',
     downloadedMarkdown: (filename) => `${filename} を保存しました`,
