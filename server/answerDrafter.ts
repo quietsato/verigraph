@@ -161,7 +161,21 @@ export interface AsksSeenLine {
   replaced: number;
 }
 
-export type Line = DraftLine | MatchLine | UsageLine | SinceLine | UiLine | AsksSeenLine | LaunchLine | InspectLine | InspectionLine | InspectionOutcomeLine | JourneyLine;
+/** One deterministic graph invariant check run on a write operation. */
+export interface InvariantCheckLine {
+  type: 'invariant';
+  projectId: string;
+  investigationId: string;
+  at: string;
+  mode: 'warn' | 'enforce';
+  outcome: 'ok' | 'warned' | 'blocked' | 'overridden';
+  errorCount: number;
+  warningCount: number;
+  codes: readonly string[];
+  durationMs: number;
+}
+
+export type Line = DraftLine | MatchLine | UsageLine | SinceLine | UiLine | AsksSeenLine | LaunchLine | InspectLine | InspectionLine | InspectionOutcomeLine | JourneyLine | InvariantCheckLine;
 
 export interface DraftStore {
   read: () => Line[];
@@ -253,7 +267,7 @@ export function summarizeDrafts(lines: readonly Line[]) {
   const out: Record<string, Tally> = {};
   const asks = new Map<string, string>();
   for (const line of lines) {
-    if (line.type === 'since' || line.type === 'ui' || line.type === 'asks-seen' || line.type === 'launch' || line.type === 'inspect' || line.type === 'inspection' || line.type === 'inspection-outcome' || line.type === 'journey') continue;
+    if (line.type === 'since' || line.type === 'ui' || line.type === 'asks-seen' || line.type === 'launch' || line.type === 'inspect' || line.type === 'inspection' || line.type === 'inspection-outcome' || line.type === 'journey' || line.type === 'invariant') continue;
     const p = (out[line.projectId] ??= { drafted: 0, compared: 0, matched: 0, byOption: [0, 0], byJudge: [0, 0], byKind: {}, tokens: 0, costUsd: 0 });
     if (line.type === 'draft') {
       p.drafted += 1;

@@ -100,6 +100,10 @@ export interface Messages {
     prGate: string;
     prGateNote: (blocked: number, missed: number) => string;
     noPrGate: string;
+    /** Deterministic graph invariant checks on writes. */
+    invariants: string;
+    invariantsNote: (warned: number, blocked: number, overridden: number, medianMs: number | null) => string;
+    noInvariants: string;
     launches: string;
     oneClick: string;
     oneClickNote: (started: number, created: number, quickTasks: number) => string;
@@ -1358,6 +1362,10 @@ const en: Messages = {
     prGate: 'PR gate passes',
     prGateNote: (blocked, missed) => `${blocked.toLocaleString()} blocked; ${missed.toLocaleString()} ${missed === 1 ? 'miss' : 'misses'} flagged`,
     noPrGate: 'No PR gate runs yet',
+    invariants: 'Invariant checks',
+    invariantsNote: (warned, blocked, overridden, medianMs) =>
+      `${warned.toLocaleString()} warned; ${blocked.toLocaleString()} blocked; ${overridden.toLocaleString()} overridden${medianMs !== null ? ` (${medianMs.toFixed(1)} ms median)` : ''}`,
+    noInvariants: 'No invariant checks yet',
     launches: 'Start with agent',
     oneClick: 'Started in one click',
     oneClickNote: (started, created, quickTasks) => `${started} of ${created} created from the form · ${quickTasks} started via Quick tasks`,
@@ -2573,6 +2581,10 @@ const ja: Messages = {
     prGate: 'PR の関門の通過',
     prGateNote: (blocked, missed) => `止まったのは ${blocked.toLocaleString()} 件、見落としが付いたのは ${missed.toLocaleString()} 件`,
     noPrGate: 'PR の関門はまだ動いていません',
+    invariants: 'グラフ整合チェック',
+    invariantsNote: (warned, blocked, overridden, medianMs) =>
+      `警告 ${warned.toLocaleString()} 件、ブロック ${blocked.toLocaleString()} 件、例外許可 ${overridden.toLocaleString()} 件${medianMs !== null ? `・中央値 ${medianMs.toFixed(1)} ms` : ''}`,
+    noInvariants: '整合チェックはまだ動いていません',
     launches: 'Start with agent',
     oneClick: '1 クリックで起動',
     oneClickNote: (started, created, quickTasks) => `フォームで作成した ${created} 件のうち ${started} 件・Quick tasks から起動 ${quickTasks} 件`,

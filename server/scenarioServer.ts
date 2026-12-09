@@ -73,6 +73,7 @@ import {
   type AssetStore,
 } from './assetStore.ts';
 import { GRAPH_API_PREFIX, createGraphApi, isGraphApiPath } from './graphApi.ts';
+import { parseInvariantsMode, type InvariantsMode } from './graphInvariants.ts';
 import { buildHumanInstructionsReport, describeRequestError, objectSchema, str, validateInput, type GraphContext } from './graphOperations.ts';
 import { createAgentUsageReader, readUsageLimits, setUsageEnabled, usageEnabled } from './usageLimits.ts';
 import type { TrustedNetworks } from './trustedNetworks.ts';
@@ -206,6 +207,8 @@ export interface ScenarioServerOptions {
   allowedHosts?: string[];
   /** The code the server runs, such as `git describe` output, shown in the UI. Absent: not shown. */
   version?: string;
+  /** Mode for deterministic graph invariant checks on writes (`off` / `warn` / `enforce`); defaults to `VERIGRAPH_INVARIANTS_MODE` or `'warn'`. */
+  invariantsMode?: InvariantsMode;
   log?: (message: string) => void;
 }
 
@@ -495,10 +498,27 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
 
   // ── Graph contexts ────────────────────────────────────────────────────
 
+  const invariantsMode = options.invariantsMode ?? parseInvariantsMode(process.env.VERIGRAPH_INVARIANTS_MODE);
+
   const contextFor = (runtime: InvestigationRuntime, actor: ActorMeta | undefined): GraphContext => ({
     agent: runtime.agent,
     store: runtime.store,
     ...(actor ? { actor } : {}),
+    invariantsMode,
+    logInvariantWarning: (message) => log(`${runtime.meta.projectId}/${runtime.meta.id}: ${message}`),
+    ...(options.draftsFile
+      ? {
+          recordInvariantCheck: (record) => {
+            fileDraftStore(options.draftsFile!).append({
+              type: 'invariant',
+              projectId: runtime.meta.projectId,
+              investigationId: runtime.meta.id,
+              at: new Date().toISOString(),
+              ...record,
+            });
+          },
+        }
+      : {}),
     beforeWrite: () => {
       pause(runtime);
       runtime.scenarioController?.setClock(new Date().toISOString());

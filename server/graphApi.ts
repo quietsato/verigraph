@@ -5,7 +5,7 @@ import {
   type GraphContext,
   type GraphOperationName,
 } from './graphOperations.ts';
-import { readJsonObject, readQuery, sendJson } from './http.ts';
+import { readJsonObject, readQuery, readValidationOptions, sendJson } from './http.ts';
 import { errorMessage } from './errorMessage.ts';
 
 /**
@@ -251,14 +251,20 @@ export function createGraphApi(resolve: GraphContext | GraphContextResolver, log
     }
 
     try {
-      const body = hit.route.method === 'GET' ? {} : await readJsonObject(req, MAX_BODY_BYTES);
+      const rawBody = hit.route.method === 'GET' ? {} : await readJsonObject(req, MAX_BODY_BYTES);
+      const { body, validation } =
+        hit.route.method === 'GET' ? { body: rawBody, validation: undefined } : readValidationOptions(req, rawBody);
       if (hit.route.method === 'DELETE') {
         // DELETE bodies are unusual; also accept the version guard as a query parameter.
         const guard = readQuery(req, 'expectedVersion');
         if (guard !== undefined) body.expectedVersion = /^\d+$/.test(guard) ? Number(guard) : guard;
       }
       const params = hit.match!.slice(1).map((p) => decodeURIComponent(p!));
-      const result = runOperation(resolveContext(req), hit.route.operation, hit.route.input(params, body));
+      const baseCtx = resolveContext(req);
+      const ctx = validation
+        ? { ...baseCtx, invariantValidation: { ...baseCtx.invariantValidation, ...validation } }
+        : baseCtx;
+      const result = runOperation(ctx, hit.route.operation, hit.route.input(params, body));
       sendJson(res, hit.route.status, result);
     } catch (error) {
       const mapped = describeRequestError(error);

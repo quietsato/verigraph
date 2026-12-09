@@ -37,7 +37,8 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
     d.minutes.push(a.minutes);
     minutes.push(a.minutes);
   }
-  const report: KpiReport = { days: span, answered: minutes.length, answerMinutes: null, tokens: 0, costUsd: 0, draftTokens: 0, modelTokens: 0, sinceReview: { updated: 0, viewed: 0 }, uiUse: { 'node-history': { open: 0, use: 0 }, 'events-split': { open: 0, use: 0 }, 'new-investigation': { open: 0, use: 0 }, 'event-cause': { open: 0, use: 0 }, 'event-diff': { open: 0, use: 0 }, 'event-milestones': { open: 0, use: 0 }, 'event-oldest': { open: 0, use: 0 }, 'row-moved': { open: 0, use: 0 } }, askMarks: { marks: 0, ended: 0, endedUnseen: 0 }, proxyAnswers: { answered: 0, overturned: 0, unreviewed: 0 }, prGate: { passed: 0, blocked: 0, missed: 0 }, inspections: { runs: 0, triggers: [], inspected: 0, opened: 0, acted: 0, tokens: 0 }, launches: { created: 0, started: 0, failed: 0, recovered: 0, custom: 0, reasons: {}, quickTasks: 0 }, journeys: { reads: 0, agentWrites: 0, humanWrites: 0, inspections: 0, investigations: 0 }, metrics: Object.fromEntries(INSPECT_METRICS.map((m) => [m, countMetric(m, own, projectId, from, new Date(now.getTime() + 1).toISOString())])) as KpiReport['metrics'], daily: [], byKind: {} };
+  const report: KpiReport = { days: span, answered: minutes.length, answerMinutes: null, tokens: 0, costUsd: 0, draftTokens: 0, modelTokens: 0, sinceReview: { updated: 0, viewed: 0 }, uiUse: { 'node-history': { open: 0, use: 0 }, 'events-split': { open: 0, use: 0 }, 'new-investigation': { open: 0, use: 0 }, 'event-cause': { open: 0, use: 0 }, 'event-diff': { open: 0, use: 0 }, 'event-milestones': { open: 0, use: 0 }, 'event-oldest': { open: 0, use: 0 }, 'row-moved': { open: 0, use: 0 } }, askMarks: { marks: 0, ended: 0, endedUnseen: 0 }, proxyAnswers: { answered: 0, overturned: 0, unreviewed: 0 }, prGate: { passed: 0, blocked: 0, missed: 0 }, invariants: { checked: 0, warned: 0, blocked: 0, overridden: 0, medianMs: null }, inspections: { runs: 0, triggers: [], inspected: 0, opened: 0, acted: 0, tokens: 0 }, launches: { created: 0, started: 0, failed: 0, recovered: 0, custom: 0, reasons: {}, quickTasks: 0 }, journeys: { reads: 0, agentWrites: 0, humanWrites: 0, inspections: 0, investigations: 0 }, metrics: Object.fromEntries(INSPECT_METRICS.map((m) => [m, countMetric(m, own, projectId, from, new Date(now.getTime() + 1).toISOString())])) as KpiReport['metrics'], daily: [], byKind: {} };
+  const invariantDurations: number[] = [];
   // Each investigation the new investigation form created, once however often its agent was retried.
   const created = new Map<string, { day: string; started: boolean; custom: boolean; reason?: LaunchFailureReason; recovered: boolean }>();
   const isStart = (outcome: LaunchOutcome) => outcome === 'ok' || outcome === 'blocked';
@@ -76,6 +77,12 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
       if (line.final === 'fix' || line.final === 'remove') report.inspections.acted += 1;
     } else if (line.type === 'journey') {
       report.journeys[line.action === 'read' ? 'reads' : line.by === 'agent' ? 'agentWrites' : 'humanWrites'] += 1;
+    } else if (line.type === 'invariant') {
+      report.invariants.checked += 1;
+      if (line.outcome === 'warned') report.invariants.warned += 1;
+      else if (line.outcome === 'blocked') report.invariants.blocked += 1;
+      else if (line.outcome === 'overridden') report.invariants.overridden += 1;
+      if (Number.isFinite(line.durationMs) && line.durationMs >= 0) invariantDurations.push(line.durationMs);
     } else if (line.type === 'launch') {
       if (line.via === 'quick-task') {
         if (isStart(line.outcome)) report.launches.quickTasks += 1;
@@ -157,6 +164,9 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
   for (const [day, d] of daily) {
     const cs = [...created.values()].filter((c) => c.day === day);
     if (cs.length) d.oneClickRate = cs.filter((c) => c.started).length / cs.length;
+  }
+  if (invariantDurations.length > 0) {
+    report.invariants.medianMs = median(invariantDurations);
   }
   if (minutes.length > 0) {
     const sorted = minutes.sort((a, b) => a - b);

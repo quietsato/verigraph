@@ -768,6 +768,12 @@ export interface KpiReport {
    * the agent to ask, and the passed ones the user later flagged a miss on.
    */
   prGate: { passed: number; blocked: number; missed: number };
+  /**
+   * Deterministic graph invariant checks on write operations in the period:
+   * total checks, warnings emitted, writes blocked in enforce mode, human overrides,
+   * and median validation latency in milliseconds.
+   */
+  invariants: { checked: number; warned: number; blocked: number; overridden: number; medianMs: number | null };
   /** The inspector's runs in the period, and what became due for an inspection, newest first. */
   inspections: {
     runs: number;
