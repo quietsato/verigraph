@@ -172,6 +172,13 @@ export function HeaderKpis({ projectId }: { projectId: string }) {
                   days={r.daily}
                 />
                 <Tile
+                  title={k.uiVariants['event-diff']}
+                  value={r.uiUse['event-diff'].use.toLocaleString()}
+                  note={k.eventDiffNote}
+                  series={r.daily.map((d) => d.uiUse['event-diff'])}
+                  days={r.daily}
+                />
+                <Tile
                   title={k.sinceChecked}
                   value={r.sinceReview.updated ? `${Math.round((r.sinceReview.viewed / r.sinceReview.updated) * 100)}%` : '—'}
                   note={r.sinceReview.updated ? k.sinceCheckedNote(r.sinceReview.viewed, r.sinceReview.updated) : k.noSinceReviews}

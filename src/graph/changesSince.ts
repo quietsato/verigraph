@@ -63,15 +63,14 @@ function nodesAt(events: readonly GraphEvent[], baseline: number): Map<string, G
   return nodes;
 }
 
-/** For each `node_updated` in the log (oldest first), the node as it read just before, by event id; absent when the log does not reach back to it. */
+/** For each `node_updated` and `status_changed` in the log (oldest first), the node as it read just before, by event id; absent when the log does not reach back to it. */
 export function nodesBeforeUpdates(events: readonly GraphEvent[]): Map<string, GraphNode> {
   const nodes = new Map<string, GraphNode>();
   const before = new Map<string, GraphNode>();
   for (const event of events) {
-    if (event.type === 'node_updated') {
-      const prev = nodes.get(event.payload.nodeId);
-      if (prev) before.set(event.id, prev);
-    }
+    const id = event.type === 'node_updated' ? event.payload.nodeId : event.type === 'status_changed' ? event.payload.hypothesisId : undefined;
+    const prev = id && nodes.get(id);
+    if (prev) before.set(event.id, prev);
     applyEvent(nodes, event);
   }
   return before;
