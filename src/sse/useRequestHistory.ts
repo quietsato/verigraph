@@ -11,7 +11,7 @@ const REFETCH_DELAY_MS = 500;
  * Requests and answers of the investigation, including the ones already
  * resolved, rebuilt from the server's event log. Refetched after the stream
  * moves (`lastSeq`), so it follows the live graph. Null until the first load
- * or when the log cannot be read.
+ * succeeds.
  */
 export function useRequestHistory(
   target: { projectId: string; investigationId: string } | null,
@@ -21,7 +21,7 @@ export function useRequestHistory(
   return useMemo(() => (events ? listRequestHistory(events) : null), [events]);
 }
 
-/** The investigation's event log, oldest first, refetched after the stream moves. Null until loaded or when unreadable. */
+/** The investigation's event log, oldest first, refetched after the stream moves. Null until the first load succeeds. */
 export function useHistoryEvents(
   target: { projectId: string; investigationId: string } | null,
   lastSeq: number,
@@ -38,9 +38,8 @@ export function useHistoryEvents(
         .then((body) => {
           if (!cancelled) setEvents({ key: `${target.projectId}/${target.investigationId}`, events: body.events });
         })
-        .catch(() => {
-          if (!cancelled) setEvents(null);
-        });
+        // A failed refetch keeps the last log, so one dropped request does not blank the history views.
+        .catch(() => {});
     }, REFETCH_DELAY_MS);
     return () => {
       cancelled = true;
