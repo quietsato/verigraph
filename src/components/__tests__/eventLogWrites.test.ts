@@ -75,6 +75,20 @@ describe('event log writes', () => {
     expect(lone).not.toContain('· updated');
   });
 
+  it('fold a node marked and cleared in one write into one line by where it ends, and highlight it when selected', () => {
+    const write = newestFirst(status(1, 1), mark(2, 1, 'H4', true), mark(3, 1, 'H5', true), mark(4, 1, 'H4', false), mark(5, 1, 'H5', false));
+    const html = render(write, 'H5', undefined, markedBefore(4, 5));
+    expect(html).toContain('Marked outdated, cleared: H4 H5');
+    expect(html).toContain('#2–5');
+    expect(html).not.toContain('Marked outdated:');
+    expect(html).not.toContain('Outdated cleared');
+    expect(html).toMatch(/class="event-row is-sub is-folded is-selected"/);
+    // A node marked before the write that it marks again and clears ends cleared.
+    const again = render(newestFirst(status(1, 1), mark(2, 1, 'H4', true), mark(3, 1, 'H4', false)), null, undefined, markedBefore(2, 3));
+    expect(again).toContain('Outdated cleared: H4');
+    expect(again).not.toContain('outdated, cleared');
+  });
+
   it('lists the later events of a write as sub rows, and leaves single events as they were', () => {
     const write = render(newestFirst(added(1, 1, 'H1'), edge(2, 1), edge(3, 1)));
     expect(write.match(/is-sub/g)).toHaveLength(2);
@@ -136,6 +150,21 @@ describe('filters', () => {
     expect(two).toContain('All sessions');
     expect(two).toContain('title="Show only H1 events"');
     expect(two).not.toMatch(/<button[^>]*disabled=""/);
+  });
+});
+
+describe('selected rows', () => {
+  it('highlight the rows the node filter would keep, a link included from either end', () => {
+    const html = render(newestFirst(added(1, 1, 'H1'), edge(2, 2), added(3, 3, 'H3')), 'H1');
+    const selected = html.match(/class="event-row[^"]*is-selected[^"]*"[^>]*>\s*<span class="event-seq">#\d+/g)?.map((m) => m.slice(-2));
+    expect(selected).toEqual(['#2', '#1']);
+  });
+});
+
+describe('update field names', () => {
+  it('name every patched field in words, not by its key', () => {
+    const update = ev(1, 1, 'node_updated', { nodeId: 'S1', patch: { references: [], constraints: [], severity: 'high', source: 'x', risk: true }, node: node('S1') });
+    expect(render([update])).toContain('S1 · References, Constraints, Severity, Source, Risk');
   });
 });
 

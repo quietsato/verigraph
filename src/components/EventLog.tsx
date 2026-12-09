@@ -5,7 +5,7 @@ import type { GraphEdge, GraphNode } from '../domain/types.ts';
 import { CHANGED_FIELDS, type ChangedField } from '../graph/changesSince.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { actorLabel } from '../graph/filter.ts';
-import { addedEdges, eventDay, filterEvents, formatEventTime, groupWrites, onlyOutdatedMark, summarizeEvent } from './eventSummary.ts';
+import { addedEdges, eventDay, eventTouches, filterEvents, foldOutdated, formatEventTime, groupWrites, onlyOutdatedMark, summarizeEvent, type Fold } from './eventSummary.ts';
 import { EVENT_TYPE_META, REQUEST_KIND_META } from './presentation.ts';
 import { FieldDiff } from './FieldDiff.tsx';
 import type { RequestKind } from './eventSummary.ts';
@@ -66,7 +66,7 @@ export function EventLog({
   const focusId = fixedId ?? (onlySelected ? selectedId : null);
   const shown = filterEvents(events, { type, actorId, nodeId: focusId }, edges);
   /** One event; `sub` rows belong to the write above and drop its time and actor. */
-  const row = (event: GraphEvent, sub: boolean, fold?: { text: string; set: boolean }) => {
+  const row = (event: GraphEvent, sub: boolean, fold?: Fold) => {
     const override = fold?.text;
     const prev = event.type === 'node_updated' || event.type === 'status_changed' ? before.get(event.id) : undefined;
     const summary = summarizeEvent(event, t, localize, edges, prev);
@@ -89,11 +89,11 @@ export function EventLog({
         key={event.id}
         data-request={summary.kind}
         data-diff={changed.length > 0 ? '' : undefined}
-        className={`event-row ${sub ? 'is-sub' : ''} ${event.type === 'edge_removed' || (summary.kind && WITHDRAWN.has(summary.kind)) ? 'is-removed' : ''} ${nodeId ? 'is-clickable' : ''} ${nodeId && nodeId === selectedId && !focusId ? 'is-selected' : ''}`}
+        className={`event-row ${sub ? 'is-sub' : ''} ${event.type === 'edge_removed' || (summary.kind && WITHDRAWN.has(summary.kind)) ? 'is-removed' : ''} ${nodeId ? 'is-clickable' : ''} ${selectedId && !focusId && (fold ? fold.ids.includes(selectedId) : eventTouches(event, selectedId, edges)) ? 'is-selected' : ''}`}
         onClick={nodeId ? () => onSelectNode(nodeId) : undefined}
         title={nodeId ? t.eventLog.select(nodeId) : undefined}
       >
-        <span className="event-seq">#{event.seq}</span>
+        <span className="event-seq">{fold?.seq ?? `#${event.seq}`}</span>
         <span className={`event-pill tone-${tone}`} title={`${typeName} · ${event.type}`} role="img" aria-label={typeName}>
           <Icon className="icon-xs" strokeWidth={2.25} aria-hidden />
         </span>
@@ -217,22 +217,15 @@ export function EventLog({
             // Updates that only move the outdated mark fold into one line per direction.
             const marks = write.length > 1 ? write.filter((e) => onlyOutdatedMark(e, before.get(e.id))) : [];
             const rows = write.filter((e) => !(marks as readonly GraphEvent[]).includes(e));
-            const marked = marks.filter((e) => e.payload.node.stale).map((e) => e.payload.nodeId);
-            const cleared = marks.filter((e) => !e.payload.node.stale).map((e) => e.payload.nodeId);
-            const seqs = (set: boolean) => marks.filter((e) => Boolean(e.payload.node.stale) === set).map((e) => e.seq);
-            const range = (s: number[]) => `#${s[0]}${s.length > 1 ? `–${s.at(-1)}` : ''}`;
-            const folded = [
-              ...(marked.length > 0 ? [{ seq: range(seqs(true)), text: t.events.markedOutdated(marked), set: true }] : []),
-              ...(cleared.length > 0 ? [{ seq: range(seqs(false)), text: t.events.clearedOutdated(cleared), set: false }] : []),
-            ];
+            const folded = foldOutdated(marks, before, t.events);
             return (
               <li key={lead.id} className={write.length > 1 ? 'event-write' : undefined}>
                 {showDay && <h3 className="event-day">{day.label}</h3>}
                 {rows.length > 0
                   ? rows.map((event, i) => row(event, i > 0))
                     : row(lead, false, folded.shift())}
-                {folded.map(({ seq, text, set }) => (
-                  <div key={text} className="event-row is-sub is-folded">
+                {folded.map(({ seq, text, set, ids }) => (
+                  <div key={text} className={`event-row is-sub is-folded ${selectedId && !focusId && ids.includes(selectedId) ? 'is-selected' : ''}`}>
                     <span className="event-seq">{seq}</span>
                     <span className={`event-pill ${set ? 'tone-amber' : 'tone-muted'}`} aria-hidden>
                       {set ? <RefreshCw className="icon-xs" strokeWidth={2.25} /> : <Check className="icon-xs" strokeWidth={2.25} />}

@@ -2,6 +2,7 @@ import type { InvestigationPhase } from '../agent/scenarioRunner.ts';
 import type { EdgeRelation, HumanResponseOutcome, HypothesisStatus, NextActionStatus, NodeKind, Severity, StaleReason } from '../domain/types.ts';
 import type { RequestTurn } from '../domain/requestHistory.ts';
 import type { GraphEventType } from '../domain/events.ts';
+import type { NodePatch } from '../domain/graphStore.ts';
 import type { RequestKind } from '../components/eventSummary.ts';
 import type { PresetReviewKind } from '../domain/presets.ts';
 import type { AgentDecisionKind, AuditFindingKind } from '../domain/audit.ts';
@@ -463,7 +464,8 @@ export interface Messages {
     diff: string;
     /** Read out for the mark that stands for unchanged text left out of a diff. */
     folded: string;
-    field: Record<'title' | 'summary' | 'detail' | 'status' | 'polarity' | 'doneWhen', string>;
+    /** Every key a node update may patch, so an update row never shows a raw key. */
+    field: Record<keyof NodePatch, string>;
   };
   /** Slow mode: streamed writes are shown one at a time instead of as they arrive. */
   slowMode: {
@@ -853,6 +855,8 @@ export interface Messages {
     /** Updates that only set or cleared the outdated mark, folded into one line per write. */
     markedOutdated: (nodeIds: readonly string[]) => string;
     clearedOutdated: (nodeIds: readonly string[]) => string;
+    /** Nodes one write marked outdated and cleared again, so they end as they began. */
+    markedThenClearedOutdated: (nodeIds: readonly string[]) => string;
     /** What an update that set or cleared a request did. */
     update: Record<RequestKind, string>;
     memoAdded: (memoId: string, firstLine: string) => string;
@@ -1626,7 +1630,7 @@ const en: Messages = {
     updated: (count) => `${count} changed`,
     diff: 'What changed',
     folded: 'Unchanged text omitted',
-    field: { title: 'Title', summary: 'Summary', detail: 'Verification details', status: 'Status', polarity: 'Polarity', doneWhen: 'Done criteria' },
+    field: { title: 'Title', summary: 'Summary', detail: 'Verification details', status: 'Status', polarity: 'Polarity', doneWhen: 'Done criteria', references: 'References', constraints: 'Constraints', severity: 'Severity', source: 'Source', risk: 'Risk' },
   },
   slowMode: {
     ariaLabel: 'Show streamed writes one at a time',
@@ -2007,6 +2011,7 @@ const en: Messages = {
     updated: 'updated',
     markedOutdated: (ids) => `Marked outdated: ${ids.join(' ')}`,
     clearedOutdated: (ids) => `Outdated cleared: ${ids.join(' ')}`,
+    markedThenClearedOutdated: (ids) => `Marked outdated, cleared: ${ids.join(' ')}`,
     update: {
       human_asked: 'Asked a human',
       human_answered: 'Answered',
@@ -2750,7 +2755,7 @@ const ja: Messages = {
     updated: (count) => `変更 ${count}`,
     diff: '変更内容',
     folded: '変更のない部分を省略',
-    field: { title: 'タイトル', summary: '検証サマリー', detail: '検証詳細', status: '状態', polarity: '極性', doneWhen: '完了条件' },
+    field: { title: 'タイトル', summary: '検証サマリー', detail: '検証詳細', status: '状態', polarity: '極性', doneWhen: '完了条件', references: '出典', constraints: '制約', severity: '重大度', source: '取得元', risk: 'リスク' },
   },
   slowMode: {
     ariaLabel: '受信した書き込みを 1 件ずつ反映',
@@ -3128,6 +3133,7 @@ const ja: Messages = {
     updated: '更新',
     markedOutdated: (ids) => `Outdated に設定: ${ids.join(' ')}`,
     clearedOutdated: (ids) => `Outdated を解除: ${ids.join(' ')}`,
+    markedThenClearedOutdated: (ids) => `Outdated を設定・解除: ${ids.join(' ')}`,
     update: {
       human_asked: '人に依頼',
       human_answered: '回答を送信',
