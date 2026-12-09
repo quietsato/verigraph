@@ -25,16 +25,7 @@ export interface PrGateConfig {
   /** Off until the user turns it on: with it off the gate always says to ask. */
   enabled: boolean;
   checks: PrGateCheck[];
-  /**
-   * The server's mark over the settings as the user confirmed them. Settings whose mark no longer
-   * fits were changed some other way, such as by editing the data file, and the gate stays shut.
-   */
-  seal?: string;
 }
-
-/** The text a seal covers: the settings in a fixed order, without the seal itself. */
-export const prGateSealText = (config: PrGateConfig): string =>
-  JSON.stringify({ enabled: config.enabled, checks: config.checks.map((c) => [c.id, c.title, c.when ?? '', c.optional === true, c.needsImage === true]) });
 
 /** One check as the agent reports it. */
 export interface PrGateClaim {

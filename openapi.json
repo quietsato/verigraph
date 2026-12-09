@@ -67,31 +67,11 @@
         ],
         "responses": {
           "200": {
-            "description": "The project and its investigations.",
+            "description": "The project, its investigations, and whether this browser may change its settings.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "project": {
-                      "$ref": "#/components/schemas/ProjectMeta"
-                    },
-                    "investigations": {
-                      "readOnly": true,
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/InvestigationSummary"
-                      }
-                    },
-                    "prGateUnconfirmed": {
-                      "type": "boolean",
-                      "const": true
-                    }
-                  },
-                  "required": [
-                    "project",
-                    "investigations"
-                  ]
+                  "$ref": "#/components/schemas/ProjectDetail"
                 }
               }
             }
@@ -139,10 +119,6 @@
                       "items": {
                         "$ref": "#/components/schemas/InvestigationSummary"
                       }
-                    },
-                    "prGateUnconfirmed": {
-                      "type": "boolean",
-                      "const": true
                     }
                   },
                   "required": [
@@ -5744,9 +5720,6 @@
                 "title"
               ]
             }
-          },
-          "seal": {
-            "type": "string"
           }
         },
         "required": [
@@ -5808,6 +5781,29 @@
           "nodeCount",
           "edgeCount",
           "graphVersion"
+        ]
+      },
+      "ProjectDetail": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "$ref": "#/components/schemas/ProjectMeta"
+          },
+          "investigations": {
+            "readOnly": true,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InvestigationSummary"
+            }
+          },
+          "canEdit": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "project",
+          "investigations",
+          "canEdit"
         ]
       },
       "ProjectMeta": {

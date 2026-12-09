@@ -509,7 +509,7 @@ export interface GraphContext {
   /** Throws when `nodeId` may not wait on `target` (missing, settled, itself, a loop). Waits are refused without it. */
   assertWaitable?: (nodeId: string, target: WaitTarget) => void;
   /** The project's PR gate; absent means the gate is off. */
-  prGate?: () => (PrGateConfig & { unconfirmed?: boolean }) | undefined;
+  prGate?: () => PrGateConfig | undefined;
   /** The investigation's event log, oldest first; dismissed requests cannot be restored without it. */
   history?: () => Iterable<GraphEvent>;
   /** Mentions of this investigation in other investigations' nodes; get_nodes reports none without it. */
@@ -1073,9 +1073,6 @@ export const GRAPH_OPERATIONS = [
       const node = ctx.store.getNode(input.id as string);
       // With the gate off nothing is decided or recorded: the standing rule to ask still holds.
       if (!gate?.enabled) return { decision: 'ask', missing: ['The PR gate is off for this project; ask the user first'], checks, node, version: ctx.store.version };
-      if (gate.unconfirmed) {
-        return { decision: 'ask', missing: ['The PR gate settings have not been confirmed by the user; ask the user first'], checks, node, version: ctx.store.version };
-      }
       const claims = input.claims as PrGateClaim[];
       const missing = prGateProblems(checks, claims, ctx.store.getGraph().nodes);
       const recorded = agentOf(ctx).recordPrGate(

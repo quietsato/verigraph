@@ -105,21 +105,6 @@ export interface NetworkInfo {
 export const AGENT_LOGIN_API_PATH = '/api/agent-login';
 export const AGENT_LOGIN_COOKIE = 'verigraph_agent_login';
 
-/**
- * The user's confirmation for changes that loosen a control, such as the PR gate. `GET` answers
- * `HumanConfirmStatus`; `PUT` chooses or replaces the password (`{ password, current? }`); `POST`
- * trades the password for `HUMAN_CONFIRM_COOKIE`, which lasts half an hour; `DELETE` clears it.
- */
-export const HUMAN_CONFIRM_API_PATH = '/api/human-confirm';
-export const HUMAN_CONFIRM_COOKIE = 'verigraph_human_confirm';
-
-export interface HumanConfirmStatus {
-  /** Whether the user has chosen a password. */
-  set: boolean;
-  /** Whether this browser holds a confirmation that has not expired. */
-  confirmed: boolean;
-}
-
 /** `GET .../agent-screen`: the last lines of the assignee's terminal, without colors. */
 export interface AgentScreenResponse {
   paneId: string;

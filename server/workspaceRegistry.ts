@@ -60,7 +60,7 @@ import {
 } from './persistence.ts';
 import { collectCrossMentions, type CrossMention, type MentionSource } from '../src/domain/crossMentions.ts';
 import type { CreateInvestigationRequest, CreateProjectRequest, UpdateInvestigationRequest, UpdateProjectRequest } from '../src/sse/protocol.ts';
-import { parsePrGateConfig, type PrGateConfig } from '../src/domain/prGate.ts';
+import { parsePrGateConfig } from '../src/domain/prGate.ts';
 import { MemoryEventLog, type EventLog } from './eventLog.ts';
 import { SseBroker, type SseBrokerOptions } from './sseBroker.ts';
 import { errorMessage } from './errorMessage.ts';
@@ -350,16 +350,13 @@ export class WorkspaceRegistry {
   }
 
   /** Renames a project, replaces its description, and/or archives or restores it. */
-  /** `sealPrGate` marks new gate settings as confirmed by the user; without it they are stored unsealed and the gate stays shut. */
-  updateProject(projectId: string, patch: UpdateProjectInput, sealPrGate?: (config: PrGateConfig) => string | undefined): ProjectMeta {
+  updateProject(projectId: string, patch: UpdateProjectInput): ProjectMeta {
     const project = this.#requireProject(projectId);
     if (patch.name === undefined && patch.description === undefined && patch.archived === undefined && patch.prGate === undefined) {
       throw new WorkspaceError('INVALID_INPUT', 'Nothing to update: pass name, description, archived and/or prGate');
     }
-    const parsedGate = patch.prGate !== undefined ? parsePrGateConfig(patch.prGate) : undefined;
-    if (typeof parsedGate === 'string') throw new WorkspaceError('INVALID_INPUT', parsedGate);
-    const seal = parsedGate ? sealPrGate?.(parsedGate) : undefined;
-    const prGate = parsedGate ? { ...parsedGate, ...(seal ? { seal } : {}) } : undefined;
+    const prGate = patch.prGate !== undefined ? parsePrGateConfig(patch.prGate) : undefined;
+    if (typeof prGate === 'string') throw new WorkspaceError('INVALID_INPUT', prGate);
     const name = patch.name !== undefined ? requireText(patch.name, 'name') : undefined;
     if (patch.description !== undefined && typeof patch.description !== 'string') {
       throw new WorkspaceError('INVALID_INPUT', 'description must be a string');
