@@ -2,7 +2,7 @@ import type { GraphNode } from '../src/domain/types.ts';
 import { INSPECT_METRICS, type InspectMetric, type InspectTrigger } from '../src/sse/protocol.ts';
 import type { DraftStore, Line } from './answerDrafter.ts';
 import { errorMessage } from './errorMessage.ts';
-import { METRIC_LABELS, METRIC_SUBJECTS, collectScenes, openInspectionInvestigation, runInspection } from './loopInspection.ts';
+import { METRIC_LABELS, METRIC_SUBJECTS, collectScenes, openInspectionInvestigation, revealInspection, runInspection } from './loopInspection.ts';
 import { collectHumanInput, type RunClaude } from './presetExtractor.ts';
 import type { WorkspaceRegistry } from './workspaceRegistry.ts';
 
@@ -111,6 +111,8 @@ export function evaluate(lines: readonly Line[], declarations: readonly Declarat
 export interface LoopInspector {
   /** Counts the project's metrics, records what became due and inspects it, unless the user did nothing since the last run. */
   inspect: (projectId: string) => Promise<void>;
+  /** Moves on the inspections whose question the user answered: shows the verdict, asks once more or hands over. Needs no claude. */
+  reveal: (projectId: string) => void;
 }
 
 export interface LoopInspectorOptions {
@@ -123,8 +125,40 @@ export interface LoopInspectorOptions {
 }
 
 export function createLoopInspector({ registry, store, run, log = () => {}, now = () => new Date().toISOString() }: LoopInspectorOptions): LoopInspector {
+  const reveal = (projectId: string) => {
+    const lines = store.read();
+    const outcomes = lines.filter((l) => l.type === 'inspection-outcome' && l.projectId === projectId);
+    for (const line of lines) {
+      if (line.type !== 'inspection' || line.projectId !== projectId || !line.investigationId || !line.nodeId) continue;
+      const { investigationId, nodeId } = line;
+      const mine = outcomes.filter((o) => o.type === 'inspection-outcome' && o.investigationId === investigationId);
+      if (mine.some((o) => o.type === 'inspection-outcome' && o.final)) continue;
+      const before = mine.at(-1);
+      try {
+        // A declared inspection's key is the declaring node; the agent is told to settle it.
+        const target = line.key.includes('/') ? `${projectId}/${line.key}` : undefined;
+        const result = revealInspection(registry, projectId, { ...line, investigationId, nodeId }, target);
+        if (!result) continue;
+        const first = result.first ?? (before?.type === 'inspection-outcome' ? before.first : undefined);
+        store.append({
+          type: 'inspection-outcome',
+          projectId,
+          at: now(),
+          key: line.key,
+          investigationId,
+          ...(line.verdict ? { verdict: line.verdict } : {}),
+          ...(first ? { first } : {}),
+          ...(result.final ? { final: result.final } : {}),
+        });
+      } catch (error) {
+        log(`revealing the inspection in ${projectId}/${investigationId} failed: ${errorMessage(error)}`);
+      }
+    }
+  };
   return {
+    reveal,
     inspect: async (projectId) => {
+      reveal(projectId);
       const at = now();
       const lines = store.read();
       const runs = lines.filter((l) => l.type === 'inspect' && l.projectId === projectId);
@@ -147,7 +181,10 @@ export function createLoopInspector({ registry, store, run, log = () => {}, now 
       for (const trigger of due) {
         const past = lines.filter((l) => l.type === 'inspection' && l.projectId === projectId && l.key === trigger.key);
         const last = past.at(-1);
-        if (last && last.at > (last.type === 'inspection' && last.error ? retryAfter : repeatedAfter)) continue;
+        // Counted from the user's final choice when there was one, so answering late does not bring it straight back.
+        const settled = lines.filter((l) => l.type === 'inspection-outcome' && l.projectId === projectId && l.key === trigger.key && l.final !== undefined).at(-1)?.at;
+        const lastAt = last && settled && settled > last.at ? settled : last?.at;
+        if (last && lastAt! > (last.type === 'inspection' && last.error ? retryAfter : repeatedAfter)) continue;
         // The user has yet to choose in the investigation an earlier inspection opened.
         if (past.some((l) => l.type === 'inspection' && l.investigationId && registry.getInvestigation(projectId, l.investigationId)?.meta.status === 'active')) continue;
         const declaration = declarations.find((d) => `${d.investigationId}/${d.nodeId}` === trigger.key);
@@ -158,8 +195,9 @@ export function createLoopInspector({ registry, store, run, log = () => {}, now 
           const result = await runInspection(run, declaration?.subject ?? METRIC_SUBJECTS[trigger.metric], trigger, scenes, (usage) =>
             store.append({ type: 'usage', projectId, at: now(), by: 'inspect', ...usage }),
           );
-          const investigationId = result.verdict === 'keep' ? undefined : openInspectionInvestigation(registry, projectId, METRIC_LABELS[trigger.metric], trigger, scenes, result.show);
-          store.append({ ...line, verdict: result.verdict, reason: result.reason, scenes: result.scenes, ...(investigationId ? { investigationId } : {}) });
+          // Keep needs nothing from the user, and extend has nothing to show them yet.
+          const opened = result.verdict === 'fix' || result.verdict === 'remove' ? openInspectionInvestigation(registry, projectId, METRIC_LABELS[trigger.metric], trigger, scenes) : {};
+          store.append({ ...line, verdict: result.verdict, reason: result.reason, scenes: result.scenes, ...opened });
         } catch (error) {
           const message = errorMessage(error);
           log(`loop inspection of ${trigger.key} in ${projectId} failed: ${message}`);

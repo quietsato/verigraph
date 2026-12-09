@@ -199,6 +199,9 @@ export function HeaderKpis({ projectId }: { projectId: string }) {
                 {k.inspections}
               </h3>
               <p className="kpi-note">{k.inspectionsNote(r.inspections.runs)}</p>
+              {r.inspections.inspected > 0 && (
+                <p className="kpi-note">{k.inspectionsSummary(r.inspections.inspected, r.inspections.opened, r.inspections.acted, r.inspections.tokens.toLocaleString())}</p>
+              )}
               {r.inspections.triggers.length === 0 ? (
                 <p className="kpi-empty">{k.noInspections}</p>
               ) : (

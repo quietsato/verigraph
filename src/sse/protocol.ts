@@ -675,7 +675,15 @@ export interface KpiReport {
   /** How often each way to read a node beside its history came into view and was clicked inside. */
   uiUse: Record<UiVariant, { open: number; use: number }>;
   /** The inspector's runs in the period, and what became due for an inspection, newest first. */
-  inspections: { runs: number; triggers: (InspectTrigger & { at: string })[] };
+  inspections: {
+    runs: number;
+    triggers: (InspectTrigger & { at: string })[];
+    /** Features claude inspected, the investigations that asked the user about one, those of them that went on to a fix or a removal, and the tokens the inspections used. */
+    inspected: number;
+    opened: number;
+    acted: number;
+    tokens: number;
+  };
   daily: KpiDay[];
   /** Per kind of question, over option answers: how many the draft matched, how many the first option matched, how many were compared. */
   byKind: Record<string, { draft: number; first: number; compared: number }>;
