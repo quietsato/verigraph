@@ -1,3 +1,5 @@
+import type { GraphNode } from '../domain/types.ts';
+import type { SinceChange } from '../graph/changesSince.ts';
 import { diffText, foldContext, type DiffPart } from '../graph/textDiff.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 
@@ -35,6 +37,22 @@ function Marked({ tag: Tag, value }: { tag: 'ins' | 'del'; value: string }) {
   return (
     <>
       {value.split(/(\n)/).map((line, i) => (line === '\n' || !line ? line : <Tag key={i}>{line}</Tag>))}
+    </>
+  );
+}
+
+/** Every field of `node` that changed since the reader's baseline, each under its name with the removed and added words marked. */
+export function ChangedFields({ change, node, keep }: { change: Extract<SinceChange, { kind: 'updated' }>; node: GraphNode; keep?: number }) {
+  const { t } = useI18n();
+  const read = (n: GraphNode, field: string) => (n as unknown as Record<string, string | undefined>)[field] ?? '';
+  return (
+    <>
+      {change.fields.map((field) => (
+        <div key={field} className="since-before-field">
+          <div className="since-before-label">{t.since.field[field]}</div>
+          <FieldDiff field={field} before={read(change.before, field)} after={read(node, field)} keep={keep} />
+        </div>
+      ))}
     </>
   );
 }
