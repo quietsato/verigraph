@@ -47,10 +47,12 @@ const SHORT = new Intl.NumberFormat('en', { notation: 'compact', maximumFraction
 
 /** Per model, how large Claude Code's requests were on the server's machine in the last day and week, and where the weekly limit is heading. */
 function TokenHealthSection({ health }: { health: TokenHealth }) {
-  const k = useI18n().t.kpis;
+  const { t, locale } = useI18n();
+  const k = t.kpis;
   const id = useId();
+  const full = (n: number) => n.toLocaleString(locale);
   return (
-    <>
+    <section className="kpi-tokens-section" aria-labelledby={id}>
       <h3 className="kpi-sub" id={id}>
         {k.tokenHealth}
       </h3>
@@ -59,8 +61,9 @@ function TokenHealthSection({ health }: { health: TokenHealth }) {
       {health.week.length === 0 ? (
         <p className="kpi-empty">{k.noTokenHealth}</p>
       ) : (
-        (['day', 'week'] as const).map((period) => (
-          <table key={period} className="kpi-kinds" aria-labelledby={id}>
+        // A day without requests gets no table rather than an empty one. The caption names each table.
+        (['day', 'week'] as const).filter((period) => health[period].length > 0).map((period) => (
+          <table key={period} className="kpi-kinds kpi-tokens">
             <caption>{k.tokenPeriods[period]}</caption>
             <thead>
               <tr>
@@ -75,17 +78,17 @@ function TokenHealthSection({ health }: { health: TokenHealth }) {
               {health[period].map((row) => (
                 <tr key={row.model}>
                   <th scope="row">{row.model}</th>
-                  <td>{row.calls.toLocaleString()}</td>
-                  <td title={row.context.toLocaleString()}>{SHORT.format(row.context)}</td>
-                  <td title={`${row.large.toLocaleString()} / ${row.calls.toLocaleString()}`}>{percent(row.large, row.calls)}%</td>
-                  <td title={row.tokens.toLocaleString()}>{SHORT.format(row.tokens)}</td>
+                  <td>{full(row.calls)}</td>
+                  <td title={full(row.context)}>{SHORT.format(row.context)}</td>
+                  <td title={`${full(row.large)} / ${full(row.calls)}`}>{percent(row.large, row.calls)}%</td>
+                  <td title={full(row.tokens)}>{SHORT.format(row.tokens)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         ))
       )}
-    </>
+    </section>
   );
 }
 
