@@ -439,7 +439,7 @@ export interface EdgeView {
   label?: string;
 }
 
-function toOutlineNode(node: GraphNode): OutlineNode {
+export function toOutlineNode(node: GraphNode): OutlineNode {
   const out: OutlineNode = { id: node.id, kind: node.kind, title: node.title };
   switch (node.kind) {
     case 'symptom':
@@ -470,7 +470,7 @@ function toOutlineNode(node: GraphNode): OutlineNode {
   return out;
 }
 
-function toEdgeView(edge: GraphEdge): EdgeView {
+export function toEdgeView(edge: GraphEdge): EdgeView {
   return {
     id: edge.id,
     source: edge.source,
