@@ -152,7 +152,16 @@ export interface JourneyLine {
   by: 'agent' | 'human';
 }
 
-export type Line = DraftLine | MatchLine | UsageLine | SinceLine | UiLine | LaunchLine | InspectLine | InspectionLine | InspectionOutcomeLine | JourneyLine;
+/** One "mark as seen" of the questions waiting on the reader: how many of the project's were new or replaced. */
+export interface AsksSeenLine {
+  type: 'asks-seen';
+  projectId: string;
+  at: string;
+  added: number;
+  replaced: number;
+}
+
+export type Line = DraftLine | MatchLine | UsageLine | SinceLine | UiLine | AsksSeenLine | LaunchLine | InspectLine | InspectionLine | InspectionOutcomeLine | JourneyLine;
 
 export interface DraftStore {
   read: () => Line[];
@@ -244,7 +253,7 @@ export function summarizeDrafts(lines: readonly Line[]) {
   const out: Record<string, Tally> = {};
   const asks = new Map<string, string>();
   for (const line of lines) {
-    if (line.type === 'since' || line.type === 'ui' || line.type === 'launch' || line.type === 'inspect' || line.type === 'inspection' || line.type === 'inspection-outcome' || line.type === 'journey') continue;
+    if (line.type === 'since' || line.type === 'ui' || line.type === 'asks-seen' || line.type === 'launch' || line.type === 'inspect' || line.type === 'inspection' || line.type === 'inspection-outcome' || line.type === 'journey') continue;
     const p = (out[line.projectId] ??= { drafted: 0, compared: 0, matched: 0, byOption: [0, 0], byJudge: [0, 0], byKind: {}, tokens: 0, costUsd: 0 });
     if (line.type === 'draft') {
       p.drafted += 1;

@@ -89,6 +89,9 @@ export interface Messages {
     uiNotShown: string;
     newInvestigationNote: (opened: number) => string;
     eventCauseNote: string;
+    asksEndedUnseen: string;
+    asksEndedUnseenNote: (unseen: number, ended: number, marks: number) => string;
+    noAskMarks: string;
     launches: string;
     oneClick: string;
     oneClickNote: (started: number, created: number, quickTasks: number) => string;
@@ -1271,6 +1274,9 @@ const en: Messages = {
     uiNotShown: 'Not shown yet',
     newInvestigationNote: (opened) => `Created · form opened ${opened.toLocaleString()} ${opened === 1 ? 'time' : 'times'}`,
     eventCauseNote: 'Clicks on request, answer and wait rows in the event lists',
+    asksEndedUnseen: 'Closed before marked seen',
+    asksEndedUnseenNote: (unseen, ended, marks) => `${unseen.toLocaleString()} of ${ended.toLocaleString()} closed ${ended === 1 ? 'question' : 'questions'}; marked as seen ${marks.toLocaleString()} ${marks === 1 ? 'time' : 'times'}`,
+    noAskMarks: 'Available after the first Mark as seen',
     launches: 'Start with agent',
     oneClick: 'Started in one click',
     oneClickNote: (started, created, quickTasks) => `${started} of ${created} created from the form · ${quickTasks} started via Quick tasks`,
@@ -2418,6 +2424,9 @@ const ja: Messages = {
     uiNotShown: 'まだ表示されていません',
     newInvestigationNote: (opened) => `作成 · フォーム表示 ${opened.toLocaleString()} 回`,
     eventCauseNote: 'イベント一覧で依頼・回答・待機の行をクリックした回数',
+    asksEndedUnseen: '確認前に終了した質問',
+    asksEndedUnseenNote: (unseen, ended, marks) => `終了した ${ended.toLocaleString()} 件中 ${unseen.toLocaleString()} 件、確認済みにしたのは ${marks.toLocaleString()} 回`,
+    noAskMarks: 'まだ確認済みにしていません',
     launches: 'Start with agent',
     oneClick: '1 クリックで起動',
     oneClickNote: (started, created, quickTasks) => `フォームで作成した ${created} 件のうち ${started} 件・Quick tasks から起動 ${quickTasks} 件`,

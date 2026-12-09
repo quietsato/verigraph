@@ -5,6 +5,8 @@ import { displayStatus, isArchived, type InvestigationSummary, type ProjectSumma
 import { waitingOn } from '../domain/waiting.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { loadCollapsedInboxSections, loadPinnedInvestigations, loadSeenAsks, saveCollapsedInboxSections, savePinnedInvestigations, saveSeenAsks } from '../layout/panelPrefs.ts';
+import { postJson } from '../sse/http.ts';
+import { ASKS_SEEN_API_PATH, type AsksSeenRequest } from '../sse/protocol.ts';
 import type { WorkspaceActions, WorkspacesResult } from '../sse/useWorkspaces.ts';
 import { HerdrAgentBadge, StopStateIcon, isStalled } from './HerdrAgentBadge.tsx';
 import { isPokeable, useInvestigationRow, type InvestigationHandlers } from './InvestigationRow.tsx';
@@ -212,7 +214,16 @@ export function Inbox({
           className="since-seen-btn ws-inbox-seen"
           aria-label={t.since.markSeen}
           title={t.since.markSeen}
-          onClick={() => markAsksSeen(openAsksOf(projects))}
+          onClick={() => {
+            // A KPI record only: marking as seen must work on a server that keeps none.
+            for (const project of projects) {
+              const counts = project.investigations.map((inv) => askChanges.get(`${project.id}/${inv.id}`));
+              const sum = (key: keyof AskChanges) => counts.reduce((n, c) => n + (c?.[key] ?? 0), 0);
+              const body: AsksSeenRequest = { projectId: project.id, added: sum('added'), replaced: sum('replaced') };
+              postJson(ASKS_SEEN_API_PATH, body).catch(() => {});
+            }
+            markAsksSeen(openAsksOf(projects));
+          }}
         >
           <CheckCheck className="icon-xs" aria-hidden />
         </button>
