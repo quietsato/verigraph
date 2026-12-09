@@ -212,6 +212,27 @@ describe('update kinds', () => {
     const closed = ev(2, 1, 'node_updated', { nodeId: 'H5', patch: {}, node: node('H5') });
     const html = render(newestFirst(status(1, 1), closed), null, undefined, { before: new Map([['e2', before({ awaitingHuman: answered })]]) });
     expect(html).not.toContain('Outdated cleared');
-    expect(html).toContain('H5 · Human request closed');
+    expect(html).toContain('H5 · Check the device');
+    expect(html).toContain('aria-label="Human request closed"');
+    expect(html).toContain('data-request="human_closed"');
+  });
+
+  it('read the ask, the answer or the closed ask as the row, with the kind in its icon', () => {
+    const asked = ev(2, 1, 'node_updated', { nodeId: 'H5', patch: { awaitingHuman: { ...ask, ask: 'Check the device\nthen reboot' } }, node: { ...node('H5'), awaitingHuman: { ...ask, ask: 'Check the device\nthen reboot' } } });
+    const html = render(newestFirst(asked), null, undefined, { before: new Map([['e2', before({})]]) });
+    expect(html).toContain('H5 · Check the device<');
+    expect(html).toContain('title="Asked a human · node_updated"');
+    expect(html).toContain('event-pill tone-human');
+    const reply = ev(2, 1, 'node_updated', { nodeId: 'H5', patch: { awaitingHuman: answered }, node: { ...node('H5'), awaitingHuman: answered } });
+    expect(render(newestFirst(reply))).toContain('H5 · Answered · OK');
+    const refused = ev(2, 1, 'node_updated', { nodeId: 'H5', patch: { awaitingHuman: declined }, node: { ...node('H5'), awaitingHuman: declined } });
+    expect(render(newestFirst(refused))).toContain('event-pill tone-muted');
+    // Without the node before, a clear can only name its kind.
+    const closed = ev(2, 1, 'node_updated', { nodeId: 'H5', patch: {}, node: node('H5') });
+    expect(render(newestFirst(closed), null, undefined, { before: new Map([['e2', before({ awaitingAgent: ask })]]) })).toContain('H5 · Check the device');
+    const cancelled = ev(2, 1, 'node_updated', { nodeId: 'H5', patch: {}, node: node('H5') });
+    expect(render(newestFirst(cancelled), null, undefined, { before: new Map([['e2', before({ awaitingNode: wait })]]) })).toContain('is-removed');
+    const fields = ev(2, 1, 'node_updated', { nodeId: 'H5', patch: { summary: 'x' }, node: node('H5') });
+    expect(render(newestFirst(fields))).not.toContain('data-request');
   });
 });

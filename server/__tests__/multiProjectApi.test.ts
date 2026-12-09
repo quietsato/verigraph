@@ -405,7 +405,7 @@ describe('multi-session collaboration over MCP', () => {
     expect(missing.code).toBe('NOT_FOUND');
   });
 
-  it('advertises 24 tools with target and version arguments and no transport tools', async () => {
+  it('advertises 26 tools with target and version arguments and no transport tools', async () => {
     const { baseUrl } = await setup();
     const res = await fetch(`${baseUrl}/mcp`, {
       method: 'POST',
@@ -415,14 +415,14 @@ describe('multi-session collaboration over MCP', () => {
     const { tools } = ((await res.json()) as {
       result: { tools: Array<{ name: string; inputSchema: Json; annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean } }> };
     }).result;
-    expect(tools).toHaveLength(24);
+    expect(tools).toHaveLength(26);
     expect(tools.find((t) => t.name === 'verigraph_get_nodes')?.annotations).toEqual({
       readOnlyHint: true,
       destructiveHint: false,
     });
     for (const tool of tools) expect(tool.name).not.toMatch(/sse|stream|broadcast|scenario|playback|client|connection/i);
     const byName = new Map(tools.map((t) => [t.name, t.inputSchema]));
-    for (const name of [...byName.keys()].filter((n) => !/list_|open_|upload_image/.test(n))) {
+    for (const name of [...byName.keys()].filter((n) => !/list_|open_|upload_image|save_journey/.test(n))) {
       expect(byName.get(name)!.properties).toHaveProperty('projectId');
       expect(byName.get(name)!.properties).toHaveProperty('investigationId');
       expect(byName.get(name)!.properties).not.toHaveProperty('confidence');

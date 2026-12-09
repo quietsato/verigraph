@@ -6,8 +6,9 @@ import { CHANGED_FIELDS, type ChangedField } from '../graph/changesSince.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { actorLabel } from '../graph/filter.ts';
 import { addedEdges, eventDay, filterEvents, formatEventTime, groupWrites, onlyOutdatedMark, summarizeEvent } from './eventSummary.ts';
-import { EVENT_TYPE_META } from './presentation.ts';
+import { EVENT_TYPE_META, REQUEST_KIND_META } from './presentation.ts';
 import { FieldDiff } from './FieldDiff.tsx';
+import type { RequestKind } from './eventSummary.ts';
 import { RichNodeText } from './RichNodeText.tsx';
 
 interface EventLogProps {
@@ -35,6 +36,9 @@ function otherEnd(event: GraphEvent, id: string, edges: ReadonlyMap<string, Grap
 }
 
 /** The event stream, shown full height in the side panel's events tab. */
+/** Rows that take back a draft or a wait read struck through, like a removed link, since their text is what was taken back. */
+const WITHDRAWN: ReadonlySet<RequestKind> = new Set(['answer_discarded', 'agent_draft_discarded', 'wait_cancelled']);
+
 export function EventLog({
   events,
   received,
@@ -64,13 +68,15 @@ export function EventLog({
   /** One event; `sub` rows belong to the write above and drop its time and actor. */
   const row = (event: GraphEvent, sub: boolean, fold?: { text: string; set: boolean }) => {
     const override = fold?.text;
-    const Icon = fold ? (fold.set ? RefreshCw : Check) : EVENT_TYPE_META[event.type].icon;
     const prev = event.type === 'node_updated' ? before.get(event.id) : undefined;
     const summary = summarizeEvent(event, t, localize, edges, prev);
+    const meta = summary.kind ? REQUEST_KIND_META[summary.kind] : EVENT_TYPE_META[event.type];
+    const Icon = fold ? (fold.set ? RefreshCw : Check) : meta.icon;
+    const typeName = summary.kind ? t.events.update[summary.kind] : t.eventType[event.type];
     const text = override ?? summary.text;
     // In a node's history, rows about that node lead nowhere new: a link row leads to its other end instead.
     const nodeId = !fixedId || summary.nodeId !== fixedId ? summary.nodeId : otherEnd(event, fixedId, edges);
-    const tone = fold ? (fold.set ? 'amber' : 'muted') : EVENT_TYPE_META[event.type].tone;
+    const tone = fold ? (fold.set ? 'amber' : 'muted') : meta.tone;
     const actor = event.actor ? actorLabel(event.actor) : null;
     const changed =
       prev && event.type === 'node_updated'
@@ -81,12 +87,13 @@ export function EventLog({
     return (
       <div
         key={event.id}
-        className={`event-row ${sub ? 'is-sub' : ''} ${event.type === 'edge_removed' ? 'is-removed' : ''} ${nodeId ? 'is-clickable' : ''} ${nodeId && nodeId === selectedId && !focusId ? 'is-selected' : ''}`}
+        data-request={summary.kind}
+        className={`event-row ${sub ? 'is-sub' : ''} ${event.type === 'edge_removed' || (summary.kind && WITHDRAWN.has(summary.kind)) ? 'is-removed' : ''} ${nodeId ? 'is-clickable' : ''} ${nodeId && nodeId === selectedId && !focusId ? 'is-selected' : ''}`}
         onClick={nodeId ? () => onSelectNode(nodeId) : undefined}
         title={nodeId ? t.eventLog.select(nodeId) : undefined}
       >
         <span className="event-seq">#{event.seq}</span>
-        <span className={`event-pill tone-${tone}`} title={`${t.eventType[event.type]} · ${event.type}`} role="img" aria-label={t.eventType[event.type]}>
+        <span className={`event-pill tone-${tone}`} title={`${typeName} · ${event.type}`} role="img" aria-label={typeName}>
           <Icon className="icon-xs" strokeWidth={2.25} aria-hidden />
         </span>
         <span className="event-target">

@@ -22,7 +22,7 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
   const daily = new Map<string, KpiDay & { minutes: number[]; updated: number; viewed: number }>();
   for (let i = 0; i < span; i += 1) {
     const day = new Date(today - (span - 1 - i) * DAY_MS).toISOString().slice(0, 10);
-    daily.set(day, { day, answered: 0, medianMinutes: null, tokens: 0, sinceViewedRate: null, uiUse: { 'node-history': 0, 'events-split': 0, 'new-investigation': 0 }, oneClickRate: null, minutes: [], updated: 0, viewed: 0 });
+    daily.set(day, { day, answered: 0, medianMinutes: null, tokens: 0, sinceViewedRate: null, uiUse: { 'node-history': 0, 'events-split': 0, 'new-investigation': 0, 'event-cause': 0 }, oneClickRate: null, minutes: [], updated: 0, viewed: 0 });
   }
   const minutes: number[] = [];
   for (const a of answers) {
@@ -32,7 +32,7 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
     d.minutes.push(a.minutes);
     minutes.push(a.minutes);
   }
-  const report: KpiReport = { days: span, answered: minutes.length, answerMinutes: null, tokens: 0, costUsd: 0, draftTokens: 0, modelTokens: 0, sinceReview: { updated: 0, viewed: 0 }, uiUse: { 'node-history': { open: 0, use: 0 }, 'events-split': { open: 0, use: 0 }, 'new-investigation': { open: 0, use: 0 } }, launches: { created: 0, started: 0, failed: 0, recovered: 0, custom: 0, reasons: {}, quickTasks: 0 }, inspections: { runs: 0, triggers: [] }, daily: [], byKind: {} };
+  const report: KpiReport = { days: span, answered: minutes.length, answerMinutes: null, tokens: 0, costUsd: 0, draftTokens: 0, modelTokens: 0, sinceReview: { updated: 0, viewed: 0 }, uiUse: { 'node-history': { open: 0, use: 0 }, 'events-split': { open: 0, use: 0 }, 'new-investigation': { open: 0, use: 0 }, 'event-cause': { open: 0, use: 0 } }, inspections: { runs: 0, triggers: [], inspected: 0, opened: 0, acted: 0, tokens: 0 }, launches: { created: 0, started: 0, failed: 0, recovered: 0, custom: 0, reasons: {}, quickTasks: 0 }, journeys: { reads: 0, agentWrites: 0, humanWrites: 0, investigations: 0 }, daily: [], byKind: {} };
   // Each investigation the new investigation form created, once however often its agent was retried.
   const created = new Map<string, { day: string; started: boolean; custom: boolean; reason?: LaunchFailureReason; recovered: boolean }>();
   const isStart = (outcome: LaunchOutcome) => outcome === 'ok' || outcome === 'blocked';
@@ -44,6 +44,7 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
       report.tokens += line.tokens;
       report.costUsd += line.costUsd;
       if (line.by === 'draft') report.draftTokens += line.tokens;
+      if (line.by === 'inspect') report.inspections.tokens += line.tokens;
       if (line.by === 'model') report.modelTokens += line.tokens;
       const d = daily.get(line.at.slice(0, 10));
       if (d) d.tokens += line.tokens;
@@ -59,6 +60,14 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
       report.uiUse[line.variant][line.action] += 1;
       const d = daily.get(line.at.slice(0, 10));
       if (d && line.action === 'use') d.uiUse[line.variant] += 1;
+    } else if (line.type === 'inspection') {
+      if (!line.error) report.inspections.inspected += 1;
+      if (line.investigationId) report.inspections.opened += 1;
+    } else if (line.type === 'inspection-outcome') {
+      // Only what the user settled is counted: the verdict of an inspection they have yet to answer stays out of every figure.
+      if (line.final === 'fix' || line.final === 'remove') report.inspections.acted += 1;
+    } else if (line.type === 'journey') {
+      report.journeys[line.action === 'read' ? 'reads' : line.by === 'agent' ? 'agentWrites' : 'humanWrites'] += 1;
     } else if (line.type === 'launch') {
       if (line.via === 'quick-task') {
         if (isStart(line.outcome)) report.launches.quickTasks += 1;
@@ -82,6 +91,15 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
       if (line.first) k.first += 1;
       k.compared += 1;
     }
+  }
+  // An investigation counts once it names a journey that exists, anywhere in its nodes.
+  const ids = new Set(registry.listJourneys(projectId).items.map((j) => j.id));
+  if (ids.size > 0) {
+    report.journeys.investigations = registry.listInvestigations(projectId).filter((inv) =>
+      Object.values(registry.getInvestigation(projectId, inv.id)?.store.getGraph().nodes ?? {}).some((node) =>
+        [node.title, node.summary, node.detail].some((text) => (text?.match(/\bJ\d+\b/g) ?? []).some((id) => ids.has(id))),
+      ),
+    ).length;
   }
   const l = report.launches;
   for (const c of created.values()) {

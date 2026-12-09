@@ -158,6 +158,7 @@
 .event-pill.tone-emerald { color: var(--sig-emerald-text); }
 .event-pill.tone-rose { color: var(--sig-rose-text); }
 .event-pill.tone-amber { color: var(--sig-amber-text); }
+.event-pill.tone-human { color: var(--sig-human-text); }
 /* Rows inside a write stay quieter than the row that opens it. */
 .event-row.is-sub .event-pill { opacity: 0.75; }
 /* The same "A —rel→ B" text as the added link, struck through so removal reads without the icon. */

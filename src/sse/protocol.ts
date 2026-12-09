@@ -217,6 +217,13 @@ export interface AlertsInfo extends AgentAlerts {
  */
 export const QUICK_TASKS_API_PATH = '/api/quick-tasks';
 
+/** `GET ?project=` lists a project's critical user journeys; `PUT ?project=` with `{ journeys }` replaces the list, in order. */
+export const JOURNEYS_API_PATH = '/api/journeys';
+
+export interface JourneysInfo {
+  journeys: import('../domain/journeys.ts').Journey[];
+}
+
 export interface QuickTasksInfo {
   tasks: import('../domain/quickTasks.ts').QuickTask[];
   /** The request came from this machine. */
@@ -607,8 +614,9 @@ export const UI_USE_API_PATH = '/api/kpis/ui-use';
  * `node-history`: the history section in the node details.
  * `events-split`: the events listed below the details.
  * `new-investigation`: the overview's button that opens the new investigation form; `use` when the form creates one.
+ * `event-cause`: `use` when a request, answer or wait row in an event list is clicked.
  */
-export type UiVariant = 'node-history' | 'events-split' | 'new-investigation';
+export type UiVariant = 'node-history' | 'events-split' | 'new-investigation' | 'event-cause';
 
 export interface UiUseRequest {
   projectId: string;
@@ -702,13 +710,23 @@ export interface KpiReport {
   /** How often each way to read a node beside its history came into view and was clicked inside. */
   uiUse: Record<UiVariant, { open: number; use: number }>;
   /** The inspector's runs in the period, and what became due for an inspection, newest first. */
+  inspections: {
+    runs: number;
+    triggers: (InspectTrigger & { at: string })[];
+    /** Features claude inspected, the investigations that asked the user about one, those of them that went on to a fix or a removal, and the tokens the inspections used. */
+    inspected: number;
+    opened: number;
+    acted: number;
+    tokens: number;
+  };
+  /** How the project's journeys were used in the period: reads and writes by agents, writes by the user; and the investigations that name one, ever. */
+  journeys: { reads: number; agentWrites: number; humanWrites: number; investigations: number };
   /**
    * Investigations the new investigation form created, counted once each: `started` got an agent from it,
    * `failed` tried and did not, `recovered` of those got one from their menu later, `custom` started with changed options.
    * `reasons` counts each failed one by its last reason. `quickTasks`: agents quick tasks started.
    */
   launches: { created: number; started: number; failed: number; recovered: number; custom: number; reasons: Partial<Record<LaunchFailureReason, number>>; quickTasks: number };
-  inspections: { runs: number; triggers: (InspectTrigger & { at: string })[] };
   daily: KpiDay[];
   /** Per kind of question, over option answers: how many the draft matched, how many the first option matched, how many were compared. */
   byKind: Record<string, { draft: number; first: number; compared: number }>;

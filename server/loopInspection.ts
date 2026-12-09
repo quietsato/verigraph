@@ -1,16 +1,17 @@
-import type { ActorMeta } from '../src/domain/workspace.ts';
+import { sentResponse } from '../src/domain/types.ts';
+import { isHumanActor, type ActorMeta } from '../src/domain/workspace.ts';
 import { INSPECT_VERDICTS, SCENE_LABELS, type InspectMetric, type InspectTrigger, type InspectVerdict, type SceneLabel } from '../src/sse/protocol.ts';
 import { collectAsks, type DraftLine, type Line } from './answerDrafter.ts';
 import { runOperation, type GraphContext } from './graphOperations.ts';
 import { collectHumanInput, type RunClaude } from './presetExtractor.ts';
-import type { WorkspaceRegistry } from './workspaceRegistry.ts';
+import type { InvestigationRuntime, WorkspaceRegistry } from './workspaceRegistry.ts';
 
 /**
  * Inspects a feature that became due: hands claude the chances the feature
  * had, as scenes taken from the records, and asks what should happen to it.
- * Unless the answer is to keep it, an investigation is opened that shows the
- * user the numbers and a few scenes and asks them to choose. What the
- * inspector concluded is not written there, so the user chooses first.
+ * When the answer is to fix or remove it, an investigation is opened that
+ * shows the user the numbers and the scenes and asks them to choose. What the
+ * inspector concluded is written there only after they have.
  */
 
 /** One chance the feature had, in words. */
@@ -113,17 +114,14 @@ export const INSPECTION_SCHEMA = {
     },
     verdict: { type: 'string', enum: INSPECT_VERDICTS },
     reason: { type: 'string' },
-    show: { type: 'array', items: { type: 'string' } },
   },
-  required: ['labels', 'verdict', 'reason', 'show'],
+  required: ['labels', 'verdict', 'reason'],
 } as const;
 
 export interface Inspection {
   verdict: InspectVerdict;
   reason: string;
   scenes: { id: string; label: SceneLabel }[];
-  /** Scenes to put before the user, by id. */
-  show: string[];
 }
 
 export function buildInspectPrompt(subject: string, trigger: InspectTrigger, scenes: readonly Scene[]): string {
@@ -140,7 +138,6 @@ export function buildInspectPrompt(subject: string, trigger: InspectTrigger, sce
     '- fix or remove: the scenes go against the subject. Being left unused counts against it.',
     '- remove: there were chances and the scenes cannot show whether it helped.',
     'Do not trust a count the feature reports about itself; judge from the scenes. reason says why in two or three sentences, in the language the subject is written in.',
-    'show names up to three scenes that go most against the subject and one where it worked, by id.',
     '',
     `Why it is inspected now: ${trigger.reason}, used ${trigger.uses} of ${trigger.opportunities} chances.`,
     '',
@@ -158,7 +155,6 @@ export async function runInspection(run: RunClaude, subject: string, trigger: In
     labels?: { sceneId?: string; label?: string }[];
     verdict?: string;
     reason?: string;
-    show?: string[];
   };
   if (!(INSPECT_VERDICTS as readonly string[]).includes(out.verdict ?? '')) throw new Error('claude returned no verdict');
   const known = new Set(scenes.map((s) => s.id));
@@ -168,7 +164,6 @@ export async function runInspection(run: RunClaude, subject: string, trigger: In
     scenes: (out.labels ?? []).flatMap((l) =>
       l.sceneId && known.has(l.sceneId) && (SCENE_LABELS as readonly string[]).includes(l.label ?? '') ? [{ id: l.sceneId, label: l.label as SceneLabel }] : [],
     ),
-    show: [...new Set(out.show ?? [])].filter((id) => known.has(id)).slice(0, 4),
   };
 }
 
@@ -181,10 +176,25 @@ const WHY: Record<InspectTrigger['reason'], string> = {
   declined: 'It was used less often in the last week than in the week before.',
 };
 
+const CHOICES = ['Keep', 'Fix', 'Remove'] as const;
+export type HumanChoice = 'keep' | 'fix' | 'remove';
+
+/** The node the inspector's verdict is written to once the user has chosen; its presence says the verdict was shown. */
+export const VERDICT_NODE_ID = 'E-verdict';
+
+const contextOf = (runtime: InvestigationRuntime): GraphContext => ({ agent: runtime.agent, store: runtime.store, beforeWrite: () => {}, actor: INSPECTOR_ACTOR });
+
+/** The two newest unused and the two newest used scenes first, then the rest, newest first: a fixed order, so it says nothing about the verdict. */
+function inReadingOrder(scenes: readonly Scene[]): Scene[] {
+  const newest = [...scenes].reverse();
+  const lead = [...newest.filter((s) => !s.used).slice(0, 2), ...newest.filter((s) => s.used).slice(0, 2)];
+  return [...lead, ...newest.filter((s) => !lead.includes(s))];
+}
+
 /**
  * Opens an investigation that asks the user whether to keep, fix or remove
- * the feature, with the counts and the scenes to judge from. Nothing the
- * inspector concluded goes in, apart from which scenes it picked to show.
+ * the feature, with the counts and every scene the inspector read. Nothing
+ * the inspector concluded goes in. Returns its id and the asking node's.
  */
 export function openInspectionInvestigation(
   registry: WorkspaceRegistry,
@@ -192,10 +202,11 @@ export function openInspectionInvestigation(
   metricLabel: string,
   trigger: InspectTrigger,
   scenes: readonly Scene[],
-  show: readonly string[],
-): string {
+): { investigationId: string; nodeId: string } {
   const runtime = registry.createInvestigation(projectId, { title: `Inspection: ${metricLabel}`, actor: INSPECTOR_ACTOR });
-  const ctx: GraphContext = { agent: runtime.agent, store: runtime.store, beforeWrite: () => {}, actor: INSPECTOR_ACTOR };
+  // No answer is drafted to this question: a draft would be the server guessing the user's judgement.
+  registry.updateInvestigation(projectId, runtime.meta.id, { stewardOptOut: true });
+  const ctx = contextOf(runtime);
   const add = (name: Parameters<typeof runOperation>[1], input: object) => (runOperation(ctx, name, input) as { node: { id: string } }).node.id;
   const objective = add('verigraph_add_objective', {
     title: `Decide whether to keep, fix, or remove "${metricLabel}"`,
@@ -213,7 +224,6 @@ export function openInspectionInvestigation(
     summary: 'The user chooses from the counts and scenes in the evidence. The inspector withholds its verdict until they decide.',
     links: [{ fromNodeId: hypothesis }],
   });
-  const shown = scenes.filter((s) => show.includes(s.id));
   const used = scenes.filter((s) => s.used).length;
   add('verigraph_add_evidence', {
     title: `Used in ${trigger.uses} of ${trigger.opportunities} chances`,
@@ -231,14 +241,102 @@ export function openInspectionInvestigation(
       '',
       '## Scenes',
       '',
-      ...(shown.length > 0 ? shown.flatMap((s) => [`**${s.at}**, ${s.used ? 'used' : 'not used'}`, '', ...s.text.split('\n').map((l) => `> ${l}`), '']) : ['No scenes selected to show.']),
+      ...(scenes.length > 0
+        ? inReadingOrder(scenes).flatMap((s) => [`**${s.id}** · ${s.at} · ${s.used ? 'used' : 'unused'}`, '', ...s.text.split('\n').map((l) => `> ${l}`), ''])
+        : ['No scenes to show.']),
     ].join('\n'),
     evaluations: [{ targetId: action, relation: 'supports', label: 'what to judge from' }],
   });
   runOperation(ctx, 'verigraph_request_human', {
     id: action,
     ask: `"${metricLabel}": ${WHY[trigger.reason]} See the counts and scenes in the evidence. What should happen to it?`,
-    options: ['Keep', 'Fix', 'Remove'],
+    options: [...CHOICES],
   });
-  return runtime.meta.id;
+  return { investigationId: runtime.meta.id, nodeId: action };
+}
+
+/** What the reveal found: the user's first choice, their final one, or neither while they have yet to answer. */
+export interface RevealResult {
+  first?: HumanChoice | 'other';
+  final?: HumanChoice | 'other' | 'unanswered';
+}
+
+/**
+ * Moves an inspection's investigation on once the user answered. The first
+ * answer shows the inspector's verdict; when the two differ the user is asked
+ * once more, now knowing both. The final choice closes the investigation
+ * (Keep) or becomes a request to an agent (Fix, Remove). An investigation
+ * whose question went away without an answer is closed as unanswered.
+ * Returns nothing while the user has yet to answer.
+ */
+export function revealInspection(
+  registry: WorkspaceRegistry,
+  projectId: string,
+  inspection: { investigationId: string; nodeId: string; verdict?: InspectVerdict; reason?: string; scenes?: readonly { id: string; label: SceneLabel }[] },
+  target: string | undefined,
+): RevealResult | undefined {
+  const { investigationId, nodeId } = inspection;
+  const runtime = registry.getInvestigation(projectId, investigationId);
+  if (!runtime || runtime.meta.status !== 'active') return { final: 'unanswered' };
+  const ctx = contextOf(runtime);
+  const close = () => void registry.updateInvestigation(projectId, investigationId, { status: 'resolved', stewardOptOut: false });
+  const node = runtime.store.getNode(nodeId);
+  if (!node?.awaitingHuman) {
+    // Closed or deleted without an answer: nothing is left to wait for.
+    close();
+    return { final: 'unanswered' };
+  }
+  const response = sentResponse(node);
+  // A draft can still be taken back, and only the user's own answer counts.
+  if (!response || !isHumanActor(response.respondedBy)) return undefined;
+  const picked = response.outcome === 'respond' ? CHOICES.find((c) => c === response.option) : undefined;
+  const choice = picked?.toLowerCase() as HumanChoice | undefined;
+  const revealed = runtime.store.getNode(VERDICT_NODE_ID) !== undefined;
+  if (!revealed) {
+    const hypothesis = Object.values(runtime.store.getGraph().nodes).find((n) => n.kind === 'hypothesis');
+    const labels = inspection.scenes ?? [];
+    runOperation(ctx, 'verigraph_add_evidence', {
+      id: VERDICT_NODE_ID,
+      title: `Inspector verdict: ${inspection.verdict}`,
+      source: 'Loop inspector (withheld until the user answered)',
+      summary: inspection.reason,
+      detail: ['| Scene | Outcome |', '| --- | --- |', ...labels.map((l) => `| ${l.id} | ${l.label} |`)].join('\n'),
+      ...(hypothesis ? { evaluations: [{ targetId: hypothesis.id, relation: 'refutes', label: 'verdict' }] } : {}),
+    });
+  }
+  if (response.outcome !== 'respond') {
+    runOperation(ctx, 'verigraph_resolve_human', { id: nodeId });
+    close();
+    return { final: 'unanswered' };
+  }
+  if (!revealed && choice !== inspection.verdict) {
+    runOperation(ctx, 'verigraph_resolve_human', { id: nodeId });
+    runOperation(ctx, 'verigraph_request_human', {
+      id: nodeId,
+      ask: `You ${picked ? `chose ${picked}` : 'answered in your own words'}. The inspector's verdict was ${inspection.verdict} (reasoning in ${VERDICT_NODE_ID}). What is your final choice?`,
+      options: [...CHOICES],
+    });
+    return { first: choice ?? 'other' };
+  }
+  runOperation(ctx, 'verigraph_resolve_human', { id: nodeId });
+  if (choice === 'keep') {
+    runOperation(ctx, 'verigraph_update_node', { id: nodeId, status: 'finished' });
+    close();
+  } else {
+    runOperation(ctx, 'verigraph_request_agent', {
+      id: nodeId,
+      ask: [
+        choice ? `The user chose ${picked}.` : 'The user answered in their own words.',
+        response.text ? `They wrote: "${response.text}".` : '',
+        `The inspector's verdict was ${inspection.verdict} (${VERDICT_NODE_ID}). If they differ, follow the user's choice.`,
+        "Propose a plan and get the user's approval before making changes.",
+        target ? `When done, settle ${target} (which triggered this inspection).` : '',
+      ]
+        .filter(Boolean)
+        .join(' '),
+    });
+    registry.updateInvestigation(projectId, investigationId, { stewardOptOut: false });
+  }
+  const final = choice ?? 'other';
+  return revealed ? { final } : { first: final, final };
 }

@@ -239,6 +239,8 @@ export interface PresetExtractor {
   review: (projectId: string) => Promise<PresetReviewRun>;
   /** Judges the decisions agents made since the last audit against the presets and records what looks wrong. */
   audit: (projectId: string) => Promise<AuditRun>;
+  /** Tells the loop inspector the user answered something in the project, so a verdict they were waiting on shows at once. */
+  answered: (projectId: string) => void;
   /** Runs due projects a minute after start and then hourly; `intervalHours` 0 never schedules. */
   start: () => void;
   stop: () => void;
@@ -442,6 +444,13 @@ export function createPresetExtractor({
     extract,
     review,
     audit,
+    answered: (projectId) => {
+      try {
+        inspector?.reveal(projectId);
+      } catch (error) {
+        log(`loop inspection for ${projectId} failed: ${errorMessage(error)}`);
+      }
+    },
     // Checked hourly rather than every `intervalHours`, so a server that restarts often still runs on time.
     start: () => {
       if (timer || intervalHours <= 0) return;

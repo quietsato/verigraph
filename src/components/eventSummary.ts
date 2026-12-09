@@ -1,5 +1,5 @@
 import type { GraphEvent, GraphEventType, NodeUpdatedEvent } from '../domain/events.ts';
-import type { GraphEdge, GraphNode } from '../domain/types.ts';
+import type { GraphEdge, GraphNode, HumanResponse } from '../domain/types.ts';
 import type { Messages } from '../i18n/messages.ts';
 
 export interface EventSummary {
@@ -7,6 +7,43 @@ export interface EventSummary {
   text: string;
   /** Node to select when the log row is clicked, if any. */
   nodeId?: string;
+  /** For a `node_updated` that set or cleared a request or wait. */
+  kind?: RequestKind;
+}
+
+/** Update kinds about requests and waits, which a row shows by what was asked or answered. */
+export type RequestKind = Exclude<UpdateKind, 'outdated_set' | 'outdated_cleared' | 'fields'>;
+
+/** One-line gist of an answer for lists: outcome, picked option, then the text. */
+export function answerGist(response: HumanResponse, t: Messages): string {
+  return [t.awaitingHuman.outcome[response.outcome], response.option, response.text].filter(Boolean).join(' · ');
+}
+
+/** What a request row reads: the ask or answer it wrote, or for a clear the ask it closed; the kind's name when the log does not hold it. */
+function requestBody(kind: RequestKind, node: GraphNode, prev: GraphNode | undefined, t: Messages): string {
+  const human = node.awaitingHuman;
+  switch (kind) {
+    case 'human_asked':
+      return human ? firstLine(human.ask) : '';
+    case 'human_answered':
+    case 'human_declined':
+    case 'answer_drafted':
+      return human?.response ? firstLine(answerGist(human.response, t)) : '';
+    case 'human_closed':
+    case 'answer_discarded':
+      return prev?.awaitingHuman ? firstLine(prev.awaitingHuman.ask) : '';
+    case 'agent_asked':
+    case 'agent_drafted':
+    case 'wait_released':
+      return node.awaitingAgent ? firstLine(node.awaitingAgent.ask) : '';
+    case 'agent_closed':
+    case 'agent_draft_discarded':
+      return prev?.awaitingAgent ? firstLine(prev.awaitingAgent.ask) : '';
+    case 'wait_started':
+      return node.awaitingNode ? firstLine(node.awaitingNode.reason) : '';
+    case 'wait_cancelled':
+      return prev?.awaitingNode ? firstLine(prev.awaitingNode.reason) : '';
+  }
 }
 
 /** Localizes free text carried by an event; identity for unknown text. */
@@ -36,7 +73,7 @@ export function summarizeEvent(
       if (kind === 'outdated_set' || kind === 'outdated_cleared') {
         return { text: (kind === 'outdated_set' ? t.events.markedOutdated : t.events.clearedOutdated)([nodeId]), nodeId };
       }
-      if (kind !== 'fields') return { text: `${nodeId} · ${t.events.update[kind]}`, nodeId };
+      if (kind !== 'fields') return { text: `${nodeId} · ${requestBody(kind, event.payload.node, prev, t) || t.events.update[kind]}`, nodeId, kind };
       const fields = Object.keys(patch).map((f) => (t.since.field as Record<string, string>)[f] ?? f);
       return { text: `${nodeId} · ${fields.length > 0 ? fields.join(', ') : t.events.updated}`, nodeId };
     }

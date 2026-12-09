@@ -2,7 +2,7 @@ import type { InvestigationPhase } from '../agent/scenarioRunner.ts';
 import type { EdgeRelation, HumanResponseOutcome, HypothesisStatus, NextActionStatus, NodeKind, Severity, StaleReason } from '../domain/types.ts';
 import type { RequestTurn } from '../domain/requestHistory.ts';
 import type { GraphEventType } from '../domain/events.ts';
-import type { UpdateKind } from '../components/eventSummary.ts';
+import type { RequestKind } from '../components/eventSummary.ts';
 import type { PresetReviewKind } from '../domain/presets.ts';
 import type { AgentDecisionKind, AuditFindingKind } from '../domain/audit.ts';
 import type { CleanUpOutcome, HerdrAgentStatus, InvestigationDisplayStatus } from '../domain/workspace.ts';
@@ -27,6 +27,33 @@ export interface Messages {
     inboxWithCount: (n: number) => string;
     inboxScope: string;
     inboxEmpty: string;
+  };
+  /** The project's critical user journeys, in the KPI panel. */
+  journeys: {
+    title: string;
+    note: string;
+    use: (reads: number, agentWrites: number, humanWrites: number, investigations: number) => string;
+    empty: string;
+    loadFailed: string;
+    saveFailed: string;
+    add: string;
+    edit: string;
+    up: string;
+    down: string;
+    archive: string;
+    restore: string;
+    archived: string;
+    noBody: string;
+    updated: (by: string, when: string) => string;
+    byYou: string;
+    newHeading: string;
+    editHeading: (id: string) => string;
+    titleLabel: string;
+    titlePlaceholder: string;
+    bodyLabel: string;
+    bodyPlaceholder: string;
+    save: string;
+    cancel: string;
   };
   /** The steward's KPIs panel the header opens. */
   kpis: {
@@ -55,6 +82,7 @@ export interface Messages {
     uiUseNote: (uses: number, opens: number) => string;
     uiNotShown: string;
     newInvestigationNote: (opened: number) => string;
+    eventCauseNote: string;
     launches: string;
     oneClick: string;
     oneClickNote: (started: number, created: number, quickTasks: number) => string;
@@ -70,6 +98,7 @@ export interface Messages {
     inspections: string;
     inspectionsNote: (runs: number) => string;
     noInspections: string;
+    inspectionsSummary: (inspected: number, opened: number, acted: number, tokens: string) => string;
     inspectionMetric: string;
     inspectionReason: string;
     inspectionCounts: string;
@@ -824,7 +853,7 @@ export interface Messages {
     markedOutdated: (nodeIds: readonly string[]) => string;
     clearedOutdated: (nodeIds: readonly string[]) => string;
     /** What an update that set or cleared a request did. */
-    update: Record<Exclude<UpdateKind, 'outdated_set' | 'outdated_cleared' | 'fields'>, string>;
+    update: Record<RequestKind, string>;
     memoAdded: (memoId: string, firstLine: string) => string;
     memoDrafted: (memoId: string, firstLine: string) => string;
     draftsSent: (n: number) => string;
@@ -1169,6 +1198,32 @@ const en: Messages = {
     inboxScope: 'All projects',
     inboxEmpty: 'Inbox is empty',
   },
+  journeys: {
+    title: 'Critical user journeys',
+    note: 'What users must be able to get done, most important first. Both you and agents edit this list; product changes are judged against it.',
+    use: (reads, agentWrites, humanWrites, investigations) => `In this period, agent reads: ${reads} · edits: ${agentWrites} by agents, ${humanWrites} by you. Cited in ${investigations} ${investigations === 1 ? 'investigation' : 'investigations'} overall.`,
+    empty: 'No journeys yet. Add the first one.',
+    loadFailed: 'Could not load the journeys.',
+    saveFailed: 'Could not save. Please try again.',
+    add: 'Add a journey',
+    edit: 'Edit',
+    up: 'Move up',
+    down: 'Move down',
+    archive: 'Archive',
+    restore: 'Restore',
+    archived: 'Archived',
+    noBody: 'No steps written yet.',
+    updated: (by, when) => `Last updated by ${by} · ${when}`,
+    byYou: 'you',
+    newHeading: 'New journey',
+    editHeading: (id) => `Edit ${id}`,
+    titleLabel: 'Title',
+    titlePlaceholder: 'What the user gets done',
+    bodyLabel: 'Details (Markdown)',
+    bodyPlaceholder: 'Who and when, the numbered steps, and what success looks like',
+    save: 'Save',
+    cancel: 'Cancel',
+  },
   kpis: {
     open: 'Steward KPIs',
     close: 'Close',
@@ -1191,10 +1246,11 @@ const en: Messages = {
     sinceCheckedNote: (viewed, updated) => `Opened ${viewed} of ${updated} changed ${updated === 1 ? 'node' : 'nodes'} before marking as seen`,
     noSinceReviews: 'No changes marked as seen yet',
     uiCompare: 'Node history layout comparison',
-    uiVariants: { 'node-history': 'History inside node details', 'events-split': 'Event list below node details', 'new-investigation': 'New investigations from overview' },
+    uiVariants: { 'node-history': 'History inside node details', 'events-split': 'Event list below node details', 'new-investigation': 'New investigations from overview', 'event-cause': 'Nodes opened from request rows' },
     uiUseNote: (uses, opens) => `${uses === 1 ? 'Row click' : 'Row clicks'} · shown ${opens.toLocaleString()} ${opens === 1 ? 'time' : 'times'}`,
     uiNotShown: 'Not shown yet',
     newInvestigationNote: (opened) => `Created · form opened ${opened.toLocaleString()} ${opened === 1 ? 'time' : 'times'}`,
+    eventCauseNote: 'Clicks on request, answer and wait rows in the event lists',
     launches: 'Start with agent',
     oneClick: 'Started in one click',
     oneClickNote: (started, created, quickTasks) => `${started} of ${created} created from the form · ${quickTasks} started via Quick tasks`,
@@ -1208,8 +1264,9 @@ const en: Messages = {
     customOptionsNote: (custom, started) => `${custom} of ${started} starts changed from defaults`,
     noStarts: 'No agents started from the form yet',
     inspections: 'Due for inspection',
-    inspectionsNote: (runs) => `Checked ${runs} ${runs === 1 ? 'time' : 'times'} in this period, only while you were active. Nothing is inspected automatically yet.`,
+    inspectionsNote: (runs) => `Checked ${runs} ${runs === 1 ? 'time' : 'times'} in this period (only while you were active). Items are inspected as they come due, and you're asked when one may need fixing or removing.`,
     noInspections: 'Nothing due for inspection in this period.',
+    inspectionsSummary: (inspected, opened, acted, tokens) => `Inspected ${inspected} · asked you about ${opened} · ${acted} led to a fix or removal · ${tokens} tokens`,
     inspectionMetric: 'Metric',
     inspectionReason: 'Why',
     inspectionCounts: 'Used / chances',
@@ -2278,6 +2335,32 @@ const ja: Messages = {
     inboxScope: '全プロジェクト',
     inboxEmpty: 'インボックスは空です',
   },
+  journeys: {
+    title: 'CUJ',
+    note: 'CUJ は、利用者が達成できなければならないことです。重要な順に並べます。あなたとエージェントの両方が更新し、プロダクトの変更はこの一覧に照らして評価します。',
+    use: (reads, agentWrites, humanWrites, investigations) => `この期間のエージェント参照 ${reads} 回・編集: エージェント ${agentWrites} 回 / あなた ${humanWrites} 回。言及のある調査は全期間で ${investigations} 件です。`,
+    empty: 'まだ登録されていません。最初の 1 件を追加してください。',
+    loadFailed: 'CUJ を読み込めませんでした。',
+    saveFailed: '保存できませんでした。もう一度お試しください。',
+    add: 'CUJ を追加',
+    edit: '編集',
+    up: '上へ',
+    down: '下へ',
+    archive: 'アーカイブ',
+    restore: 'アーカイブ解除',
+    archived: 'アーカイブ済み',
+    noBody: '手順はまだ書かれていません。',
+    updated: (by, when) => `最終更新: ${by}・${when}`,
+    byYou: 'あなた',
+    newHeading: '新しい CUJ',
+    editHeading: (id) => `${id} を編集`,
+    titleLabel: 'タイトル',
+    titlePlaceholder: '利用者が達成すること',
+    bodyLabel: '詳細 (Markdown)',
+    bodyPlaceholder: '誰がどんなときに、番号つきの手順、成功の条件',
+    save: '保存',
+    cancel: 'キャンセル',
+  },
   kpis: {
     open: '取りまとめ役の指標',
     close: '閉じる',
@@ -2300,10 +2383,11 @@ const ja: Messages = {
     sinceCheckedNote: (viewed, updated) => `確認済みにする前に、変更された ${updated} 件のうち ${viewed} 件を開きました`,
     noSinceReviews: '確認済みにした変更はまだありません',
     uiCompare: 'ノード履歴レイアウトの比較',
-    uiVariants: { 'node-history': 'ノード詳細内の履歴', 'events-split': 'ノード詳細下のイベント一覧', 'new-investigation': '概要からの新規調査' },
+    uiVariants: { 'node-history': 'ノード詳細内の履歴', 'events-split': 'ノード詳細下のイベント一覧', 'new-investigation': '概要からの新規調査', 'event-cause': '依頼の行から開いたノード' },
     uiUseNote: (_uses, opens) => `行クリック · 表示 ${opens.toLocaleString()} 回`,
     uiNotShown: 'まだ表示されていません',
     newInvestigationNote: (opened) => `作成 · フォーム表示 ${opened.toLocaleString()} 回`,
+    eventCauseNote: 'イベント一覧で依頼・回答・待機の行をクリックした回数',
     launches: 'Start with agent',
     oneClick: '1 クリックで起動',
     oneClickNote: (started, created, quickTasks) => `フォームで作成した ${created} 件のうち ${started} 件・Quick tasks から起動 ${quickTasks} 件`,
@@ -2317,8 +2401,9 @@ const ja: Messages = {
     customOptionsNote: (custom, started) => `起動した ${started} 件のうち ${custom} 件`,
     noStarts: 'フォームから起動したエージェントはまだありません',
     inspections: '検査時期に達した項目',
-    inspectionsNote: (runs) => `この期間に ${runs} 回集計しました。集計するのは操作があった時間だけです。自動検査はまだ行いません。`,
+    inspectionsNote: (runs) => `この期間に ${runs} 回集計しました。集計するのは操作があった時間だけです。時期が来た項目を検査し、修正か削除が必要そうなときに判断を尋ねます。`,
     noInspections: 'この期間に検査時期に達した項目はありません。',
+    inspectionsSummary: (inspected, opened, acted, tokens) => `検査 ${inspected} 回・判断依頼 ${opened} 件・うち修正/削除へ ${acted} 件・${tokens} トークン`,
     inspectionMetric: '指標',
     inspectionReason: '理由',
     inspectionCounts: '使用 / 機会',

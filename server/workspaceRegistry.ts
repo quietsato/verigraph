@@ -20,6 +20,7 @@ import {
   sameReview,
 } from '../src/domain/presets.ts';
 import type { QuickTask } from '../src/domain/quickTasks.ts';
+import { JOURNEY_LIMIT, replaceJourneys, saveJourney, type JourneyInput, type ProjectJourneys } from '../src/domain/journeys.ts';
 import { countDrafts, formatWaitTarget, isSentMemo, sentRequest, sentResponse, stillAsking, type Timestamp, type WaitTarget } from '../src/domain/types.ts';
 import type { AuditFinding, DecisionAudit } from '../src/domain/audit.ts';
 import { waitTargetState } from '../src/domain/waits.ts';
@@ -234,6 +235,8 @@ export class WorkspaceRegistry {
   #modelJudge: 'haiku' | 'jev' = 'haiku';
   #alerts = { notifications: true, speech: true };
   #quickTasks: QuickTask[] = [];
+  /** Per project, its critical user journeys. */
+  readonly #journeys = new Map<string, ProjectJourneys>();
   #presets: Preset[] = [];
   #lastPresetNumber = 0;
   #suggestions: PresetSuggestion[] = [];
@@ -268,6 +271,7 @@ export class WorkspaceRegistry {
     if (saved?.modelJudge) this.#modelJudge = saved.modelJudge;
     if (saved?.alerts) this.#alerts = { ...saved.alerts };
     if (saved?.quickTasks) this.#quickTasks = saved.quickTasks.map((t) => ({ ...t }));
+    for (const [projectId, journeys] of Object.entries(saved?.journeys ?? {})) this.#journeys.set(projectId, { items: journeys.items.map((j) => ({ ...j })), lastNumber: journeys.lastNumber });
     if (saved?.presets) {
       this.#presets = saved.presets.items.map((p) => ({ ...p, projects: [...p.projects] }));
       this.#lastPresetNumber = saved.presets.lastNumber;
@@ -759,6 +763,32 @@ export class WorkspaceRegistry {
   setQuickTasks(tasks: readonly QuickTask[]): void {
     this.#quickTasks = tasks.map((t) => ({ ...t }));
     this.#changed();
+  }
+
+  /** The project's critical user journeys, most important first. */
+  listJourneys(projectId: string): ProjectJourneys {
+    this.#requireProject(projectId);
+    const journeys = this.#journeys.get(projectId);
+    return { items: (journeys?.items ?? []).map((j) => ({ ...j })), lastNumber: journeys?.lastNumber ?? 0 };
+  }
+
+  /** Replaces the project's whole list, in the order given; `by` is who writes, `human` for the user. */
+  setJourneys(projectId: string, inputs: readonly JourneyInput[], by: string): ProjectJourneys {
+    return this.#storeJourneys(projectId, replaceJourneys(this.listJourneys(projectId), inputs, by, this.#now()));
+  }
+
+  /** Adds one journey to the project, or changes the one with the input's id. */
+  saveJourney(projectId: string, input: JourneyInput, by: string): ProjectJourneys {
+    return this.#storeJourneys(projectId, saveJourney(this.listJourneys(projectId), input, by, this.#now()));
+  }
+
+  #storeJourneys(projectId: string, next: ProjectJourneys | { missing: string } | { unknown: string }): ProjectJourneys {
+    if ('missing' in next) throw new WorkspaceError('INVALID_INPUT', `Missing journey ${next.missing}: journeys cannot be deleted. Include ${next.missing} in the list and set archived: true to retire it.`);
+    if ('unknown' in next) throw new WorkspaceError('NOT_FOUND', `Journey ${next.unknown} does not exist in ${projectId}`);
+    if (next.items.length > JOURNEY_LIMIT) throw new WorkspaceError('INVALID_INPUT', `A project holds at most ${JOURNEY_LIMIT} journeys`);
+    this.#journeys.set(projectId, next);
+    this.#changed();
+    return this.listJourneys(projectId);
   }
 
   /** The repository a new agent of the project last started from. */
@@ -1254,6 +1284,7 @@ export class WorkspaceRegistry {
       ...(this.#modelJudge !== 'haiku' ? { modelJudge: this.#modelJudge } : {}),
       ...(!this.#alerts.notifications || !this.#alerts.speech ? { alerts: this.getAlerts() } : {}),
       ...(this.#quickTasks.length > 0 ? { quickTasks: this.listQuickTasks() } : {}),
+      ...(this.#journeys.size > 0 ? { journeys: Object.fromEntries(this.#journeys) } : {}),
     };
   }
 

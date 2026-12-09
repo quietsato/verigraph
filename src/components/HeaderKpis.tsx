@@ -4,6 +4,7 @@ import { useI18n } from '../i18n/I18nContext.tsx';
 import { KPI_API_PATH, type KpiDay, type KpiReport, type LaunchFailureReason, type UiVariant } from '../sse/protocol.ts';
 import { requestJson } from '../sse/http.ts';
 import { IconButton } from './IconButton.tsx';
+import { Journeys } from './Journeys.tsx';
 
 const PERIODS = [7, 30, 0] as const;
 // The two node history layouts compared side by side; other UI uses get their own tile.
@@ -132,6 +133,7 @@ export function HeaderKpis({ projectId }: { projectId: string }) {
               </button>
             ))}
           </div>
+          {open && <Journeys projectId={projectId} use={r?.journeys} />}
           {report === 'error' && (
             <p className="kpi-empty" role="alert">
               {k.error}
@@ -160,6 +162,13 @@ export function HeaderKpis({ projectId }: { projectId: string }) {
                   value={r.uiUse['new-investigation'].open ? r.uiUse['new-investigation'].use.toLocaleString() : '—'}
                   note={r.uiUse['new-investigation'].open ? k.newInvestigationNote(r.uiUse['new-investigation'].open) : k.uiNotShown}
                   series={r.daily.map((d) => d.uiUse['new-investigation'])}
+                  days={r.daily}
+                />
+                <Tile
+                  title={k.uiVariants['event-cause']}
+                  value={r.uiUse['event-cause'].use.toLocaleString()}
+                  note={k.eventCauseNote}
+                  series={r.daily.map((d) => d.uiUse['event-cause'])}
                   days={r.daily}
                 />
                 <Tile
@@ -237,6 +246,9 @@ export function HeaderKpis({ projectId }: { projectId: string }) {
                 {k.inspections}
               </h3>
               <p className="kpi-note">{k.inspectionsNote(r.inspections.runs)}</p>
+              {r.inspections.inspected > 0 && (
+                <p className="kpi-note">{k.inspectionsSummary(r.inspections.inspected, r.inspections.opened, r.inspections.acted, r.inspections.tokens.toLocaleString())}</p>
+              )}
               {r.inspections.triggers.length === 0 ? (
                 <p className="kpi-empty">{k.noInspections}</p>
               ) : (

@@ -122,12 +122,35 @@ export interface InspectionLine {
   reason?: string;
   /** The label the inspector gave each scene it read. */
   scenes?: { id: string; label: SceneLabel }[];
-  /** The investigation opened to ask the user, unless the verdict was to keep the feature. */
+  /** The investigation opened to ask the user, when the verdict was to fix or remove the feature, and its asking node. */
   investigationId?: string;
+  nodeId?: string;
   error?: string;
 }
 
-export type Line = DraftLine | MatchLine | UsageLine | SinceLine | UiLine | LaunchLine | InspectLine | InspectionLine;
+/** What the user chose in an inspection's investigation: first without knowing the verdict, then for good. */
+export interface InspectionOutcomeLine {
+  type: 'inspection-outcome';
+  projectId: string;
+  at: string;
+  key: string;
+  investigationId: string;
+  verdict?: InspectVerdict;
+  first?: 'keep' | 'fix' | 'remove' | 'other';
+  /** Absent while the user, having seen the verdict, has yet to choose for good. */
+  final?: 'keep' | 'fix' | 'remove' | 'other' | 'unanswered';
+}
+
+/** One read or write of a project's journeys, to see whether the list is used. */
+export interface JourneyLine {
+  type: 'journey';
+  projectId: string;
+  at: string;
+  action: 'read' | 'write';
+  by: 'agent' | 'human';
+}
+
+export type Line = DraftLine | MatchLine | UsageLine | SinceLine | UiLine | LaunchLine | InspectLine | InspectionLine | InspectionOutcomeLine | JourneyLine;
 
 export interface DraftStore {
   read: () => Line[];
@@ -219,7 +242,7 @@ export function summarizeDrafts(lines: readonly Line[]) {
   const out: Record<string, Tally> = {};
   const asks = new Map<string, string>();
   for (const line of lines) {
-    if (line.type === 'since' || line.type === 'ui' || line.type === 'launch' || line.type === 'inspect' || line.type === 'inspection') continue;
+    if (line.type === 'since' || line.type === 'ui' || line.type === 'launch' || line.type === 'inspect' || line.type === 'inspection' || line.type === 'inspection-outcome' || line.type === 'journey') continue;
     const p = (out[line.projectId] ??= { drafted: 0, compared: 0, matched: 0, byOption: [0, 0], byJudge: [0, 0], byKind: {}, tokens: 0, costUsd: 0 });
     if (line.type === 'draft') {
       p.drafted += 1;

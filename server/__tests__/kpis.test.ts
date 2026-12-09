@@ -61,15 +61,21 @@ it('counts the user\'s own answers, their wait and the drafts\' tokens within th
     { type: 'inspect', projectId: 'vg', at: '2026-12-07T12:00:00Z', triggers: [{ key: 'since-review:unused', metric: 'since-review', reason: 'unused', opportunities: 5, uses: 0 }] },
     { type: 'inspect', projectId: 'vg', at: '2026-12-07T13:00:00Z', triggers: [] },
     { type: 'inspect', projectId: 'vg', at: '2026-12-01T12:00:00Z', triggers: [] },
+    { type: 'inspection', projectId: 'vg', at: '2026-12-07T12:00:01Z', key: 'since-review:unused', metric: 'since-review', verdict: 'fix', investigationId: 'i1', nodeId: 'A1' },
+    { type: 'inspection', projectId: 'vg', at: '2026-12-07T12:00:02Z', key: 'draft-match:unused', metric: 'draft-match', verdict: 'keep' },
+    { type: 'inspection', projectId: 'vg', at: '2026-12-07T12:00:03Z', key: 'draft-match:declined', metric: 'draft-match', error: 'timed out' },
+    { type: 'usage', projectId: 'vg', at: '2026-12-07T12:00:04Z', by: 'inspect', tokens: 50, costUsd: 0 },
+    { type: 'inspection-outcome', projectId: 'vg', at: '2026-12-07T12:30:00Z', key: 'since-review:unused', investigationId: 'i1', verdict: 'fix', first: 'keep' },
+    { type: 'inspection-outcome', projectId: 'vg', at: '2026-12-07T12:40:00Z', key: 'since-review:unused', investigationId: 'i1', verdict: 'fix', first: 'keep', final: 'fix' },
   ];
 
   const report = computeKpis(registry, lines, 'vg', new Date('2026-12-07T12:00:00Z'), 2);
 
-  expect(report).toMatchObject({ days: 2, answered: 2, answerMinutes: { median: 10, p90: 10 }, tokens: 400, draftTokens: 300, sinceReview: { updated: 4, viewed: 3 }, uiUse: { 'node-history': { open: 1, use: 1 }, 'events-split': { open: 1, use: 0 }, 'new-investigation': { open: 0, use: 0 } }, inspections: { runs: 2, triggers: [{ key: 'since-review:unused', at: '2026-12-07T12:00:00Z' }] }, byKind: { merge: { draft: 1, first: 0, compared: 1 } } });
+  expect(report).toMatchObject({ days: 2, answered: 2, answerMinutes: { median: 10, p90: 10 }, tokens: 450, draftTokens: 300, sinceReview: { updated: 4, viewed: 3 }, uiUse: { 'node-history': { open: 1, use: 1 }, 'events-split': { open: 1, use: 0 }, 'new-investigation': { open: 0, use: 0 } }, inspections: { runs: 2, triggers: [{ key: 'since-review:unused', at: '2026-12-07T12:00:00Z' }], inspected: 2, opened: 1, acted: 1, tokens: 50 }, byKind: { merge: { draft: 1, first: 0, compared: 1 } } });
   expect(report.costUsd).toBeCloseTo(0.03);
   expect(report.daily).toEqual([
-    { day: '2026-12-06', answered: 1, medianMinutes: 2, tokens: 0, sinceViewedRate: null, uiUse: { 'node-history': 0, 'events-split': 0, 'new-investigation': 0 }, oneClickRate: null },
-    { day: '2026-12-07', answered: 1, medianMinutes: 10, tokens: 400, sinceViewedRate: 0.75, uiUse: { 'node-history': 1, 'events-split': 0, 'new-investigation': 0 }, oneClickRate: null },
+    { day: '2026-12-06', answered: 1, medianMinutes: 2, tokens: 0, sinceViewedRate: null, uiUse: { 'node-history': 0, 'events-split': 0, 'new-investigation': 0, 'event-cause': 0 }, oneClickRate: null },
+    { day: '2026-12-07', answered: 1, medianMinutes: 10, tokens: 450, sinceViewedRate: 0.75, uiUse: { 'node-history': 1, 'events-split': 0, 'new-investigation': 0, 'event-cause': 0 }, oneClickRate: null },
   ]);
   expect(computeKpis(registry, lines, 'vg', new Date('2026-12-07T12:00:00Z')).days).toBe(7);
 });

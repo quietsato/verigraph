@@ -28,6 +28,8 @@ import {
   ALERTS_API_PATH,
   type AlertsInfo,
   QUICK_TASKS_API_PATH,
+  JOURNEYS_API_PATH,
+  type JourneysInfo,
   type QuickTasksInfo,
   PRESETS_API_PATH,
   PRESET_SUGGESTIONS_API_PATH,
@@ -84,7 +86,8 @@ import { LAUNCH_MODELS, type SuggestModel } from './modelRouter.ts';
 import { createAgentScreen, LOGIN_TTL_MS, type AgentScreenOptions, type ScreenRead } from './herdrScreen.ts';
 import { createGithubLinkStatus, type GithubLinkStatusOptions } from './githubLinks.ts';
 import type { ClaudeUsage, PresetExtractor } from './presetExtractor.ts';
-import { QuickTaskSchema, type WorkspacePersistence } from './persistence.ts';
+import { JourneyInputSchema, QuickTaskSchema, type WorkspacePersistence } from './persistence.ts';
+import { JOURNEY_LIMIT } from '../src/domain/journeys.ts';
 import { QUICK_TASK_LIMIT } from '../src/domain/quickTasks.ts';
 import { SSE_HEADERS, type SseBroker, type SseBrokerOptions } from './sseBroker.ts';
 import { WorkspaceRegistry, type InvestigationRuntime } from './workspaceRegistry.ts';
@@ -501,7 +504,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   const scopedGraphApi = createGraphApi((req) => contextFor(scopedTargets.get(req)!, readActor(req)), log);
   const claudeToolUses = createClaudeToolUses();
   const handleClaudeToolUse = createClaudeToolUseHandler(claudeToolUses);
-  const mcp: McpHandler = createMcpHandler({ registry, contextFor, assets, log, claudeToolUses });
+  const mcp: McpHandler = createMcpHandler({ registry, contextFor, assets, log, claudeToolUses, onJourney: (projectId, action) => noteJourney(projectId, action, 'agent') });
 
   // ── Workspace meta stream ─────────────────────────────────────────────
 
@@ -725,6 +728,8 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
       case 'graph': {
         scopedTargets.set(req, registry.requireInvestigation(projectId, investigationId));
         await scopedGraphApi(req, res, pathname, rawRest ?? '');
+        // An answer the user just sent may be to the loop inspector, which then shows its verdict.
+        if (method === 'POST' && res.statusCode < 300 && /\/respond-human$|\/drafts\/send$/.test(rawRest ?? '')) extractor?.answered(projectId);
         return;
       }
       case 'scenario': {
@@ -1026,6 +1031,32 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     return sendJson(res, 200, info);
   };
 
+  /** Notes a read or write of a project's journeys in the KPI records, when this server keeps any. */
+  const noteJourney = (projectId: string, action: 'read' | 'write', by: 'agent' | 'human'): void => {
+    if (options.draftsFile) fileDraftStore(options.draftsFile).append({ type: 'journey', projectId, at: new Date().toISOString(), action, by });
+  };
+
+  const handleJourneys = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const method = req.method ?? 'GET';
+    if (method !== 'GET' && method !== 'PUT') return methodNotAllowed(res, req, ['GET', 'PUT']);
+    const projectId = readQuery(req, 'project') ?? '';
+    if (!registry.getProject(projectId)) return sendApiError(res, 404, 'PROJECT_NOT_FOUND', `No project ${projectId}`);
+    if (method === 'PUT') {
+      const parsed = z.object({ journeys: z.array(JourneyInputSchema).max(JOURNEY_LIMIT) }).safeParse(await readJsonBody(req));
+      if (!parsed.success) {
+        const issue = parsed.error.issues[0]!;
+        return sendApiError(res, 400, 'INVALID_INPUT', `body.${issue.path.join('.')}: ${issue.message}`);
+      }
+      if (new Set(parsed.data.journeys.flatMap((j) => (j.id ? [j.id] : []))).size !== parsed.data.journeys.filter((j) => j.id).length) {
+        return sendApiError(res, 400, 'INVALID_INPUT', 'body.journeys: two journeys share an id');
+      }
+      registry.setJourneys(projectId, parsed.data.journeys, 'human');
+      noteJourney(projectId, 'write', 'human');
+    }
+    const info: JourneysInfo = { journeys: registry.listJourneys(projectId).items };
+    return sendJson(res, 200, info);
+  };
+
   const handleKpis = (req: IncomingMessage, res: ServerResponse): void => {
     if ((req.method ?? 'GET') !== 'GET') return methodNotAllowed(res, req, ['GET']);
     const projectId = readQuery(req, 'project') ?? '';
@@ -1043,7 +1074,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   const UiUseSchema = z.object({
     projectId: z.string(),
     investigationId: z.string(),
-    variant: z.enum(['node-history', 'events-split', 'new-investigation']),
+    variant: z.enum(['node-history', 'events-split', 'new-investigation', 'event-cause']),
     action: z.enum(['open', 'use']),
   });
 
@@ -1365,6 +1396,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     if (pathname === MODEL_JUDGE_API_PATH && options.suggestModel) return handleModelJudge;
     if (pathname === ALERTS_API_PATH) return handleAlerts;
     if (pathname === QUICK_TASKS_API_PATH) return handleQuickTasks;
+    if (pathname === JOURNEYS_API_PATH) return handleJourneys;
     if (pathname === GITHUB_LINK_STATUS_PATH) return handleGithubLinkStatus;
     if (pathname === PRESETS_API_PATH) return (req, res) => handlePresets(req, res, undefined);
     const preset = PRESET_PATH.exec(pathname);

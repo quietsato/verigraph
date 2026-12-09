@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import type { GraphNode } from '../../src/domain/types.ts';
+import { HUMAN_ACTOR } from '../../src/domain/workspace.ts';
 import type { DraftStore, Line } from '../answerDrafter.ts';
 import { MemoryEventLog } from '../eventLog.ts';
 import { countMetric, createLoopInspector, evaluate, parseDeclaration, type Declaration } from '../loopInspector.ts';
@@ -88,7 +89,7 @@ it('has claude inspect what became due, and asks the user in a new investigation
   const run: RunClaude = async (prompt, _schema, onUsage) => {
     prompts.push(prompt);
     onUsage?.({ tokens: 1200, costUsd: 0.01 });
-    return { labels: [{ sceneId: 'S1', label: 'unused' }, { sceneId: 'S9', label: 'unused' }, { sceneId: 'S2', label: 'bogus' }], verdict, reason: 'SECRET-REASON', show: ['S5', 'S9'] };
+    return { labels: [{ sceneId: 'S1', label: 'unused' }, { sceneId: 'S9', label: 'unused' }, { sceneId: 'S2', label: 'bogus' }], verdict, reason: 'SECRET-REASON' };
   };
   let now = NOW;
   const inspector = createLoopInspector({ registry, store, run, now: () => now });
@@ -130,7 +131,7 @@ it('opens nothing when claude says to keep the feature, and tries a failed inspe
   const run: RunClaude = async () => {
     calls += 1;
     if (fail) throw new Error('claude timed out');
-    return { labels: [], verdict: 'keep', reason: 'fine', show: [] };
+    return { labels: [], verdict: 'keep', reason: 'fine' };
   };
   let now = NOW;
   const inspector = createLoopInspector({ registry, store, run, now: () => now });
@@ -161,4 +162,86 @@ it('shows each overview form as a scene, used when an investigation was created 
   const lines = [ui('2026-03-19T09:00:00.000Z', 'open'), ui('2026-03-19T09:01:00.000Z', 'open'), ui('2026-03-19T09:02:00.000Z', 'use'), ui('2026-03-19T09:03:00.000Z', 'open')];
   const scenes = collectScenes('new-investigation', { registry, lines, projectId, from: '2026-03-01', to: NOW });
   expect(scenes.map((s) => s.used)).toEqual([false, true, false]);
+});
+
+/** A project with five unused chances, an inspector whose claude says `verdict`, and the investigation it opened. */
+async function inspected(verdict: string) {
+  const registry = new WorkspaceRegistry({ eventLog: new MemoryEventLog() });
+  const { id: projectId } = registry.createProject({ name: 'P' });
+  const lines: Line[] = days(5, 0).map((l) => ({ ...l, projectId }));
+  const store: DraftStore = { read: () => lines, append: (line) => void lines.push(line) };
+  const inspector = createLoopInspector({ registry, store, run: async () => ({ labels: [{ sceneId: 'S1', label: 'unused' }], verdict, reason: 'SECRET-REASON' }), now: () => NOW });
+  await inspector.inspect(projectId);
+  const line = lines.find((l) => l.type === 'inspection') as { investigationId?: string; nodeId?: string };
+  const runtime = line.investigationId ? registry.getInvestigation(projectId, line.investigationId)! : undefined;
+  const answer = (input: object, draft = false) => runtime!.store.respondHuman(line.nodeId!, input as never, { actor: HUMAN_ACTOR, draft });
+  const action = () => runtime!.store.getNode(line.nodeId!)!;
+  const outcomes = () => lines.filter((l) => l.type === 'inspection-outcome');
+  return { registry, projectId, lines, inspector, runtime, answer, action, outcomes, summary: () => registry.getInvestigationSummary(projectId, line.investigationId!) };
+}
+
+it('opens no investigation when claude says there were no chances yet', async () => {
+  const { runtime, lines } = await inspected('extend');
+  expect(runtime).toBeUndefined();
+  expect(lines.at(-1)).toMatchObject({ type: 'inspection', verdict: 'extend' });
+});
+
+it('shows the verdict once the user answered, and hands over when they chose the same', async () => {
+  const { inspector, projectId, runtime, answer, action, outcomes, summary } = await inspected('fix');
+  expect(summary().stewardOptOut).toBe(true);
+
+  // A draft can still be taken back: nothing is shown for it.
+  answer({ outcome: 'respond', option: 'Fix' }, true);
+  inspector.reveal(projectId);
+  expect(runtime!.store.getNode('E-verdict')).toBeUndefined();
+
+  answer({ outcome: 'respond', option: 'Fix', text: 'The diff is too easy to miss.' });
+  inspector.reveal(projectId);
+  expect(runtime!.store.getNode('E-verdict')).toMatchObject({ title: 'Inspector verdict: fix', summary: 'SECRET-REASON' });
+  expect(action().awaitingHuman).toBeUndefined();
+  expect(action().awaitingAgent?.ask).toContain('The user chose Fix. They wrote: "The diff is too easy to miss.".');
+  expect(outcomes()).toMatchObject([{ verdict: 'fix', first: 'fix', final: 'fix' }]);
+  expect(summary().stewardOptOut).toBeFalsy();
+
+  // Revealing again changes nothing.
+  inspector.reveal(projectId);
+  expect(outcomes()).toHaveLength(1);
+});
+
+it('asks once more when the user and the inspector differ, and closes the investigation on a final Keep', async () => {
+  const { inspector, projectId, runtime, answer, action, outcomes, summary } = await inspected('remove');
+  answer({ outcome: 'respond', option: 'Keep' });
+  inspector.reveal(projectId);
+  expect(runtime!.store.getNode('E-verdict')).toBeDefined();
+  expect(action().awaitingHuman).toMatchObject({ options: ['Keep', 'Fix', 'Remove'] });
+  expect(action().awaitingHuman!.ask).toContain("You chose Keep. The inspector's verdict was remove");
+  expect(action().awaitingHuman!.response).toBeUndefined();
+  expect(outcomes()).toMatchObject([{ first: 'keep' }]);
+  expect(outcomes()[0]).not.toHaveProperty('final');
+
+  // Still waiting for the final choice: nothing more is recorded.
+  inspector.reveal(projectId);
+  expect(outcomes()).toHaveLength(1);
+
+  answer({ outcome: 'respond', option: 'Keep' });
+  inspector.reveal(projectId);
+  expect(outcomes().at(-1)).toMatchObject({ first: 'keep', final: 'keep', verdict: 'remove' });
+  expect(action()).toMatchObject({ status: 'finished' });
+  expect(action().awaitingHuman).toBeUndefined();
+  expect(summary().status).toBe('resolved');
+});
+
+it('closes an inspection as unanswered when its question went away or was declined', async () => {
+  const dismissed = await inspected('fix');
+  dismissed.runtime!.store.resolveHuman(dismissed.action().id, { actor: HUMAN_ACTOR });
+  dismissed.inspector.reveal(dismissed.projectId);
+  expect(dismissed.outcomes()).toMatchObject([{ final: 'unanswered' }]);
+  expect(dismissed.summary().status).toBe('resolved');
+  expect(dismissed.runtime!.store.getNode('E-verdict')).toBeUndefined();
+
+  const declined = await inspected('fix');
+  declined.answer({ outcome: 'decline' });
+  declined.inspector.reveal(declined.projectId);
+  expect(declined.outcomes()).toMatchObject([{ final: 'unanswered' }]);
+  expect(declined.summary().status).toBe('resolved');
 });
