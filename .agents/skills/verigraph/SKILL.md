@@ -104,6 +104,7 @@ The user keeps standing preferences for agents, such as "have Gemini review UI c
 - Read the steps and success conditions of each with `verigraph_list_journeys`.
 - When you start a change to the product, name the journey it serves by its id in the objective or a hypothesis, or say that it serves none (maintenance).
 - When the product's journeys changed, add one or correct one with `verigraph_save_journey`: `title`, and `body` as Markdown with the user and the moment, numbered steps, and what success looks like. Pass `id` to change an existing one. Set `archived` to retire one; journeys are never deleted.
+- Tie a journey to the metrics that measure it with `metrics`, using the names `verigraph_list_journeys` returns in `metrics`. Omitting `metrics` or `archived` keeps the current value; pass `metrics: []` to clear.
 
 ## What the user asked for (`humanInstructions`)
 

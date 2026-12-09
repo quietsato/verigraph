@@ -448,3 +448,68 @@
   opacity: 0.5;
   cursor: default;
 }
+
+/* What a journey is measured by, under its title: the numbers an inspection would be opened on. */
+.journey-metrics {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 4px 44px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.75rem;
+  color: var(--text-3);
+}
+
+.journey-metrics li {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 5px;
+}
+
+.journey-metrics svg,
+.journey-form-metrics svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+
+.journey-metrics .is-unknown,
+.journey-form .journey-form-metrics label.is-unknown {
+  color: var(--sig-amber-text);
+}
+
+.journey-metric-value {
+  color: var(--text-0);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.journey-form-metrics {
+  margin: 8px 0 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+
+.journey-form-metrics legend {
+  padding: 0;
+  font-size: 0.75rem;
+  color: var(--text-3);
+}
+
+.journey-form .journey-form-metrics label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 0;
+  min-height: 24px;
+}
+
+.journey-form .journey-form-metrics input {
+  width: auto;
+  padding: 0;
+}

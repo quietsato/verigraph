@@ -32,7 +32,12 @@ export interface Messages {
   journeys: {
     title: string;
     note: string;
-    use: (reads: number, agentWrites: number, humanWrites: number, investigations: number) => string;
+    use: (reads: number, agentWrites: number, humanWrites: number, investigations: number, inspections: number) => string;
+    metricsLabel: string;
+    notMeasured: string;
+    unknownMetric: (name: string) => string;
+    metricUse: (uses: number, opportunities: number) => string;
+    untied: (names: string[]) => string;
     empty: string;
     loadFailed: string;
     saveFailed: string;
@@ -1202,7 +1207,13 @@ const en: Messages = {
   journeys: {
     title: 'Critical user journeys',
     note: 'What users must be able to get done, most important first. Both you and agents edit this list; product changes are judged against it.',
-    use: (reads, agentWrites, humanWrites, investigations) => `In this period, agent reads: ${reads} · edits: ${agentWrites} by agents, ${humanWrites} by you. Cited in ${investigations} ${investigations === 1 ? 'investigation' : 'investigations'} overall.`,
+    use: (reads, agentWrites, humanWrites, investigations, inspections) =>
+      `In this period, agent reads: ${reads} · edits: ${agentWrites} by agents, ${humanWrites} by you · included in ${inspections} ${inspections === 1 ? 'inspection' : 'inspections'}. Cited in ${investigations} ${investigations === 1 ? 'investigation' : 'investigations'} overall.`,
+    metricsLabel: 'Measured by',
+    notMeasured: 'Not measured yet',
+    unknownMetric: (name) => `Unknown metric “${name}”`,
+    metricUse: (uses, opportunities) => (opportunities === 0 ? 'no chances yet' : `used ${uses.toLocaleString()} of ${opportunities.toLocaleString()} chances`),
+    untied: (names) => `Not tied to a journey: ${names.join(', ')}`,
     empty: 'No journeys yet. Add the first one.',
     loadFailed: 'Could not load the journeys.',
     saveFailed: 'Could not save. Please try again.',
@@ -2340,7 +2351,13 @@ const ja: Messages = {
   journeys: {
     title: 'CUJ',
     note: 'CUJ は、利用者が達成できなければならないことです。重要な順に並べます。あなたとエージェントの両方が更新し、プロダクトの変更はこの一覧に照らして評価します。',
-    use: (reads, agentWrites, humanWrites, investigations) => `この期間のエージェント参照 ${reads} 回・編集: エージェント ${agentWrites} 回 / あなた ${humanWrites} 回。言及のある調査は全期間で ${investigations} 件です。`,
+    use: (reads, agentWrites, humanWrites, investigations, inspections) =>
+      `この期間: エージェント参照 ${reads}\u00a0回・編集はエージェント ${agentWrites}\u00a0回 / あなた ${humanWrites}\u00a0回・検査に含めた回数 ${inspections}\u00a0回。言及のある調査は全期間で ${investigations}\u00a0件です。`,
+    metricsLabel: '計測に使う指標',
+    notMeasured: 'まだ測っていません',
+    unknownMetric: (name) => `不明な指標「${name}」`,
+    metricUse: (uses, opportunities) => (opportunities === 0 ? '機会はまだありません' : `機会 ${opportunities.toLocaleString()} 回のうち ${uses.toLocaleString()} 回で使用`),
+    untied: (names) => `どの CUJ にも紐づいていない指標: ${names.join('、')}`,
     empty: 'まだ登録されていません。最初の 1 件を追加してください。',
     loadFailed: 'CUJ を読み込めませんでした。',
     saveFailed: '保存できませんでした。もう一度お試しください。',

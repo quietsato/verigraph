@@ -125,6 +125,8 @@ export interface InspectionLine {
   /** The investigation opened to ask the user, when the verdict was to fix or remove the feature, and its asking node. */
   investigationId?: string;
   nodeId?: string;
+  /** How many journeys the metric measures were named to the inspector. */
+  journeys?: number;
   error?: string;
 }
 

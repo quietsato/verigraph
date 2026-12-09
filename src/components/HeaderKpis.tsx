@@ -133,7 +133,7 @@ export function HeaderKpis({ projectId }: { projectId: string }) {
               </button>
             ))}
           </div>
-          {open && <Journeys projectId={projectId} use={r?.journeys} />}
+          {open && <Journeys projectId={projectId} use={r?.journeys} metrics={r?.metrics} />}
           {report === 'error' && (
             <p className="kpi-empty" role="alert">
               {k.error}

@@ -1,6 +1,7 @@
-import type { KpiDay, KpiReport, LaunchFailureReason, LaunchOutcome } from '../src/sse/protocol.ts';
+import { INSPECT_METRICS, type KpiDay, type KpiReport, type LaunchFailureReason, type LaunchOutcome } from '../src/sse/protocol.ts';
 import { askKind } from '../src/domain/askKind.ts';
 import { collectAsks, type Line } from './answerDrafter.ts';
+import { countMetric } from './loopInspector.ts';
 import type { WorkspaceRegistry } from './workspaceRegistry.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -32,7 +33,7 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
     d.minutes.push(a.minutes);
     minutes.push(a.minutes);
   }
-  const report: KpiReport = { days: span, answered: minutes.length, answerMinutes: null, tokens: 0, costUsd: 0, draftTokens: 0, modelTokens: 0, sinceReview: { updated: 0, viewed: 0 }, uiUse: { 'node-history': { open: 0, use: 0 }, 'events-split': { open: 0, use: 0 }, 'new-investigation': { open: 0, use: 0 }, 'event-cause': { open: 0, use: 0 }, 'event-diff': { open: 0, use: 0 } }, inspections: { runs: 0, triggers: [], inspected: 0, opened: 0, acted: 0, tokens: 0 }, launches: { created: 0, started: 0, failed: 0, recovered: 0, custom: 0, reasons: {}, quickTasks: 0 }, journeys: { reads: 0, agentWrites: 0, humanWrites: 0, investigations: 0 }, daily: [], byKind: {} };
+  const report: KpiReport = { days: span, answered: minutes.length, answerMinutes: null, tokens: 0, costUsd: 0, draftTokens: 0, modelTokens: 0, sinceReview: { updated: 0, viewed: 0 }, uiUse: { 'node-history': { open: 0, use: 0 }, 'events-split': { open: 0, use: 0 }, 'new-investigation': { open: 0, use: 0 }, 'event-cause': { open: 0, use: 0 }, 'event-diff': { open: 0, use: 0 } }, inspections: { runs: 0, triggers: [], inspected: 0, opened: 0, acted: 0, tokens: 0 }, launches: { created: 0, started: 0, failed: 0, recovered: 0, custom: 0, reasons: {}, quickTasks: 0 }, journeys: { reads: 0, agentWrites: 0, humanWrites: 0, inspections: 0, investigations: 0 }, metrics: Object.fromEntries(INSPECT_METRICS.map((m) => [m, countMetric(m, own, projectId, from, new Date(now.getTime() + 1).toISOString())])) as KpiReport['metrics'], daily: [], byKind: {} };
   // Each investigation the new investigation form created, once however often its agent was retried.
   const created = new Map<string, { day: string; started: boolean; custom: boolean; reason?: LaunchFailureReason; recovered: boolean }>();
   const isStart = (outcome: LaunchOutcome) => outcome === 'ok' || outcome === 'blocked';
@@ -63,6 +64,7 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
     } else if (line.type === 'inspection') {
       if (!line.error) report.inspections.inspected += 1;
       if (line.investigationId) report.inspections.opened += 1;
+      if (line.journeys) report.journeys.inspections += 1;
     } else if (line.type === 'inspection-outcome') {
       // Only what the user settled is counted: the verdict of an inspection they have yet to answer stays out of every figure.
       if (line.final === 'fix' || line.final === 'remove') report.inspections.acted += 1;
