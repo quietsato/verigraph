@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
-import { ShieldAlert, ShieldCheck, Trash2 } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { ShieldAlert, ShieldCheck, ShieldOff, Trash2 } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext.tsx';
-import { NETWORK_API_PATH, type NetworkInfo } from '../sse/protocol.ts';
+import { NETWORK_API_PATH, type NetworkInfo, type TrustedNetwork } from '../sse/protocol.ts';
 import { requestJson, sendJson } from '../sse/http.ts';
 import { IconButton } from './IconButton.tsx';
 import { showToast } from './CopyIdsMenu.tsx';
@@ -84,44 +84,85 @@ export function NetworkBanner() {
   );
 }
 
-/** The server popover's rows: whether other machines may connect now, and the trusted networks. */
+/** The server popover's rows: whether other machines may connect now, the trusted networks, and the ones no longer trusted. */
 export function TrustedNetworkRows() {
   const { t } = useI18n();
   const [info, publish] = useNetworkInfo();
-  const [removing, setRemoving] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<string | null>(null);
   if (!info) return null;
+  const trusted = info.networks.filter((n) => !n.archivedAt);
+  const archived = info.networks.filter((n) => n.archivedAt);
 
-  const remove = (id: string) => {
-    setRemoving(id);
-    sendJson<NetworkInfo>('DELETE', `${NETWORK_API_PATH}?id=${encodeURIComponent(id)}`)
-      .then(publish)
+  const send = (id: string, method: 'PATCH' | 'DELETE', body?: object) => {
+    if (busy !== null) return;
+    setBusy(id);
+    sendJson<NetworkInfo>(method, `${NETWORK_API_PATH}?id=${encodeURIComponent(id)}`, body)
+      .then((next) => {
+        setConfirming(null);
+        publish(next);
+      })
       .catch((error: unknown) => showToast(error instanceof Error ? error.message : String(error), 'error'))
-      .finally(() => setRemoving(null));
+      .finally(() => setBusy(null));
   };
+
+  const row = (network: TrustedNetwork, actions: ReactNode) => (
+    <li key={network.id} className="server-popover-network">
+      <span className="server-popover-network-name" title={network.name}>
+        {network.name}
+      </span>
+      {network.id === info.current && <span className="server-popover-network-current">{t.network.current}</span>}
+      {info.canEdit && actions}
+    </li>
+  );
+  const iconButton = (network: TrustedNetwork, label: string, onClick: () => void, icon: ReactNode, className = '') => (
+    <IconButton className={`header-icon-btn server-popover-network-action ${className}`} size="xs" label={label} disabled={busy !== null} aria-busy={busy === network.id} onClick={onClick}>
+      {icon}
+    </IconButton>
+  );
 
   return (
     <>
       <dt>{t.network.title}</dt>
-      <dd className="server-popover-value">
+      <dd className="server-popover-value server-popover-networks">
         <ul className="server-popover-hosts">
           <li className={`server-popover-hosts-note server-popover-state tone-${info.trusted ? 'ok' : 'warn'}`}>
             {info.trusted ? t.network.stateTrusted : t.network.stateUntrusted}
           </li>
-          {info.networks.length === 0 && <li className="server-popover-hosts-note server-popover-network-empty">{t.network.none}</li>}
-          {info.networks.map((network) => (
-            <li key={network.id} className="server-popover-network">
-              <span className="server-popover-network-name" title={network.name}>
-                {network.name}
-              </span>
-              {network.id === info.current && <span className="server-popover-network-current">{t.network.current}</span>}
-              {info.canEdit && (
-                <IconButton className="header-icon-btn server-popover-network-remove" size="xs" label={t.network.remove(network.name)} disabled={removing === network.id} aria-busy={removing === network.id} onClick={() => removing === null && remove(network.id)}>
-                  <Trash2 className="icon-xs" />
-                </IconButton>
-              )}
-            </li>
-          ))}
+          {trusted.length === 0 && <li className="server-popover-hosts-note server-popover-network-empty">{t.network.none}</li>}
+          {trusted.map((network) => row(network, iconButton(network, t.network.remove(network.name), () => send(network.id, 'PATCH', { archived: true }), <ShieldOff className="icon-xs" />)))}
         </ul>
+        {archived.length > 0 && (
+          <details className="server-popover-archived" onToggle={() => setConfirming(null)}>
+            <summary>
+              {t.network.archivedTitle} <span className="server-popover-archived-count">{archived.length}</span>
+            </summary>
+            <ul className="server-popover-hosts">
+              {archived.map((network) =>
+                confirming === network.id ? (
+                  <li key={network.id} className="server-popover-network-confirm" role="group" aria-label={t.network.deletePermanently(network.name)}>
+                    <span>{t.network.confirmDelete(network.name)}</span>
+                    <button type="button" className="btn" autoFocus disabled={busy !== null} onClick={() => setConfirming(null)}>
+                      {t.network.cancel}
+                    </button>
+                    <button type="button" className="btn presets-danger" disabled={busy !== null} aria-busy={busy === network.id} onClick={() => send(network.id, 'DELETE')}>
+                      {t.network.confirm}
+                    </button>
+                  </li>
+                ) : (
+                  row(
+                    network,
+                    <>
+                      {iconButton(network, t.network.restore(network.name), () => send(network.id, 'PATCH', { archived: false }), <ShieldCheck className="icon-xs" />)}
+                      {/* Kept apart from trusting again, so a slip does not reach the one that cannot be undone. */}
+                      {iconButton(network, t.network.deletePermanently(network.name), () => setConfirming(network.id), <Trash2 className="icon-xs" />, 'server-popover-network-delete')}
+                    </>,
+                  )
+                ),
+              )}
+            </ul>
+          </details>
+        )}
       </dd>
     </>
   );

@@ -26,12 +26,14 @@ async function setup() {
   const url = `${http.baseUrl}${NETWORK_API_PATH}`;
   const trust = (name: string, headers: Record<string, string> = {}) =>
     fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ name }) });
-  return { ...http, file, network, networks, remote, url, trust };
+  const archive = (id: string, archived: boolean, headers: Record<string, string> = {}) =>
+    fetch(`${url}?id=${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ archived }) });
+  return { ...http, file, network, networks, remote, url, trust, archive };
 }
 
 describe('trusted networks', () => {
   it('refuses other machines, UI included, until the user trusts the network on this machine', async () => {
-    const { baseUrl, network, networks, remote, url, trust } = await setup();
+    const { baseUrl, network, networks, remote, url, trust, archive } = await setup();
     const refused = await fetch(`${baseUrl}/`, { headers: remote });
     expect(refused.status).toBe(403);
     expect(await refused.json()).toMatchObject({ error: { code: 'NETWORK_NOT_TRUSTED' } });
@@ -47,6 +49,7 @@ describe('trusted networks', () => {
     expect(await (await fetch(url, { headers: remote })).json()).toMatchObject({ trusted: true, canEdit: false });
     // Only this machine may change the list.
     expect((await trust('Cafe', remote)).status).toBe(403);
+    expect((await archive('home', true, remote)).status).toBe(403);
     expect((await fetch(`${url}?id=home`, { method: 'DELETE', headers: remote })).status).toBe(403);
 
     // Moving to another network refuses other machines at the next read, and coming back accepts them again.
@@ -57,9 +60,29 @@ describe('trusted networks', () => {
     await networks.refresh();
     expect((await fetch(`${baseUrl}/`, { headers: remote })).status).toBe(200);
 
+    // Stopping trusting keeps the network, so it can be trusted again; only then can it be deleted.
+    expect((await fetch(`${url}?id=home`, { method: 'DELETE' })).status).toBe(409);
+    const archived = await archive('home', true);
+    expect(await archived.json()).toMatchObject({ trusted: false, networks: [{ id: 'home', archivedAt: expect.any(String) }] });
+    expect((await fetch(`${baseUrl}/`, { headers: remote })).status).toBe(403);
+    expect(await (await archive('home', false)).json()).toMatchObject({ trusted: true, networks: [{ id: 'home', name: 'Home' }] });
+    expect((await archive('cafe', true)).status).toBe(404);
+    expect((await fetch(`${url}?id=cafe`, { method: 'DELETE' })).status).toBe(404);
+
+    await archive('home', true);
     const removed = await fetch(`${url}?id=home`, { method: 'DELETE' });
     expect(await removed.json()).toMatchObject({ trusted: false, networks: [] });
     expect((await fetch(`${baseUrl}/`, { headers: remote })).status).toBe(403);
+  });
+
+  it('restores a network that is no longer trusted when this machine trusts it again', async () => {
+    const { networks, trust } = await setup();
+    const { addedAt } = (await (await trust('Home')).json()).networks[0];
+    networks.setArchived('home', true);
+    expect(networks.trusted()).toBe(false);
+    const again = await (await trust('Home office')).json();
+    expect(again).toMatchObject({ trusted: true, networks: [{ id: 'home', name: 'Home office', addedAt }] });
+    expect(again.networks[0].archivedAt).toBeUndefined();
   });
 
   it('cannot trust a network it cannot tell apart', async () => {

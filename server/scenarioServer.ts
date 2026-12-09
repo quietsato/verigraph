@@ -1037,7 +1037,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   /** Only this machine may trust a network: a machine on an untrusted one cannot reach the server at all. */
   const handleNetwork = async (req: IncomingMessage, res: ServerResponse, networks: TrustedNetworks): Promise<void> => {
     const method = req.method ?? 'GET';
-    if (method !== 'GET' && method !== 'POST' && method !== 'DELETE') return methodNotAllowed(res, req, ['GET', 'POST', 'DELETE']);
+    if (method !== 'GET' && method !== 'POST' && method !== 'PATCH' && method !== 'DELETE') return methodNotAllowed(res, req, ['GET', 'POST', 'PATCH', 'DELETE']);
     const canEdit = isLoopbackRequest(req);
     try {
       if (method !== 'GET' && !canEdit) return sendApiError(res, 403, 'FORBIDDEN', 'Trusted networks can only be changed on the machine the server runs on');
@@ -1049,10 +1049,17 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
         if (!networks.info(canEdit).identified) return sendApiError(res, 409, 'NETWORK_UNIDENTIFIED', 'The current network cannot be told apart');
         networks.add(name);
       }
+      if (method === 'PATCH') {
+        const id = readQuery(req, 'id');
+        const body = await readJsonBody(req);
+        if (!id || typeof body.archived !== 'boolean') return sendApiError(res, 400, 'INVALID_INPUT', 'id and body.archived (a boolean) are required');
+        if (!networks.setArchived(id, body.archived)) return sendApiError(res, 404, 'NOT_FOUND', `No trusted network ${id}`);
+      }
       if (method === 'DELETE') {
         const id = readQuery(req, 'id');
         if (!id) return sendApiError(res, 400, 'INVALID_INPUT', 'id is required');
-        networks.remove(id);
+        if (!networks.info(canEdit).networks.some((n) => n.id === id)) return sendApiError(res, 404, 'NOT_FOUND', `No trusted network ${id}`);
+        if (!networks.remove(id)) return sendApiError(res, 409, 'CONFLICT', 'Stop trusting the network before deleting it');
       }
       return sendJson(res, 200, networks.info(canEdit));
     } catch (error) {
