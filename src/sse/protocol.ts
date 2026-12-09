@@ -747,6 +747,11 @@ export interface KpiReport {
    * with their own, and those the user has neither kept nor replaced yet.
    */
   proxyAnswers: { answered: number; overturned: number; unreviewed: number };
+  /**
+   * PR gate decisions in the period: those that let a PR through without asking, those that sent
+   * the agent to ask, and the passed ones the user later flagged a miss on.
+   */
+  prGate: { passed: number; blocked: number; missed: number };
   /** The inspector's runs in the period, and what became due for an inspection, newest first. */
   inspections: {
     runs: number;

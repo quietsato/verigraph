@@ -147,6 +147,23 @@ it('records opening the node history and clicks in it, and refuses an unknown va
 const asked = (id: string, at: string, by: object, flag?: object): GraphEvent =>
   ({ id: `evt-${id}-${at}`, seq: 1, timestamp: at, actor: by, type: 'node_updated', payload: { nodeId: id, patch: {}, node: { id, kind: 'next_action', title: 'Ship it', createdAt: at, updatedAt: at, createdBy: agent, ...(flag ? { awaitingHuman: flag } : {}) } } }) as unknown as GraphEvent;
 
+it('counts the PR gate decisions: passed, blocked, and passed ones the user flagged a miss on', () => {
+  const eventLog = new MemoryEventLog();
+  const registry = new WorkspaceRegistry({ eventLog });
+  registry.openInvestigation({ projectId: 'vg', investigationId: 'inv', title: 'UI' });
+  const gate = (at: string, decision: 'pass' | 'stop', misses = 0) => ({ commit: 'abc1234', decision, claims: [], at, ...(misses ? { misses: [{ text: 'Missed', at }] } : {}) });
+  const log = (id: string, at: string, prGate: object) =>
+    eventLog.append('vg', 'inv', { id: `${id}-${at}`, seq: 0, type: 'node_updated', timestamp: at, version: 0, payload: { nodeId: id, patch: { prGate }, node: { id, kind: 'next_action', title: id, prGate } } } as unknown as GraphEvent);
+  // A1: blocked, then passed on a later report, then flagged. A2: passed. A3: passed before the period.
+  log('A1', '2026-12-07T10:00:00Z', gate('2026-12-07T10:00:00Z', 'stop'));
+  log('A1', '2026-12-07T10:10:00Z', gate('2026-12-07T10:10:00Z', 'pass'));
+  log('A1', '2026-12-07T10:30:00Z', gate('2026-12-07T10:10:00Z', 'pass', 1));
+  log('A2', '2026-12-07T11:00:00Z', gate('2026-12-07T11:00:00Z', 'pass'));
+  log('A3', '2026-12-01T11:00:00Z', gate('2026-12-01T11:00:00Z', 'pass'));
+  expect(computeKpis(registry, [], 'vg', new Date('2026-12-07T12:00:00Z'), 2).prGate).toEqual({ passed: 2, blocked: 1, missed: 1 });
+  expect(computeKpis(registry, [], 'vg', new Date('2026-12-07T12:00:00Z'), 30).prGate).toEqual({ passed: 3, blocked: 1, missed: 1 });
+});
+
 it('counts proxy answers, the ones the user overturned and the ones not reviewed yet', () => {
   const eventLog = new MemoryEventLog();
   const registry = new WorkspaceRegistry({ eventLog });

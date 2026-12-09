@@ -3,6 +3,8 @@ import { askKind } from '../src/domain/askKind.ts';
 import { collectAsks, type Line } from './answerDrafter.ts';
 import { countMetric } from './loopInspector.ts';
 import { listRequestHistory } from '../src/domain/requestHistory.ts';
+import type { PrGateRecord } from '../src/domain/prGate.ts';
+import type { GraphNode } from '../src/domain/types.ts';
 import { isHumanActor } from '../src/domain/workspace.ts';
 import type { WorkspaceRegistry } from './workspaceRegistry.ts';
 
@@ -35,7 +37,7 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
     d.minutes.push(a.minutes);
     minutes.push(a.minutes);
   }
-  const report: KpiReport = { days: span, answered: minutes.length, answerMinutes: null, tokens: 0, costUsd: 0, draftTokens: 0, modelTokens: 0, sinceReview: { updated: 0, viewed: 0 }, uiUse: { 'node-history': { open: 0, use: 0 }, 'events-split': { open: 0, use: 0 }, 'new-investigation': { open: 0, use: 0 }, 'event-cause': { open: 0, use: 0 }, 'event-diff': { open: 0, use: 0 }, 'event-milestones': { open: 0, use: 0 }, 'event-oldest': { open: 0, use: 0 } }, askMarks: { marks: 0, ended: 0, endedUnseen: 0 }, proxyAnswers: { answered: 0, overturned: 0, unreviewed: 0 }, inspections: { runs: 0, triggers: [], inspected: 0, opened: 0, acted: 0, tokens: 0 }, launches: { created: 0, started: 0, failed: 0, recovered: 0, custom: 0, reasons: {}, quickTasks: 0 }, journeys: { reads: 0, agentWrites: 0, humanWrites: 0, inspections: 0, investigations: 0 }, metrics: Object.fromEntries(INSPECT_METRICS.map((m) => [m, countMetric(m, own, projectId, from, new Date(now.getTime() + 1).toISOString())])) as KpiReport['metrics'], daily: [], byKind: {} };
+  const report: KpiReport = { days: span, answered: minutes.length, answerMinutes: null, tokens: 0, costUsd: 0, draftTokens: 0, modelTokens: 0, sinceReview: { updated: 0, viewed: 0 }, uiUse: { 'node-history': { open: 0, use: 0 }, 'events-split': { open: 0, use: 0 }, 'new-investigation': { open: 0, use: 0 }, 'event-cause': { open: 0, use: 0 }, 'event-diff': { open: 0, use: 0 }, 'event-milestones': { open: 0, use: 0 }, 'event-oldest': { open: 0, use: 0 } }, askMarks: { marks: 0, ended: 0, endedUnseen: 0 }, proxyAnswers: { answered: 0, overturned: 0, unreviewed: 0 }, prGate: { passed: 0, blocked: 0, missed: 0 }, inspections: { runs: 0, triggers: [], inspected: 0, opened: 0, acted: 0, tokens: 0 }, launches: { created: 0, started: 0, failed: 0, recovered: 0, custom: 0, reasons: {}, quickTasks: 0 }, journeys: { reads: 0, agentWrites: 0, humanWrites: 0, inspections: 0, investigations: 0 }, metrics: Object.fromEntries(INSPECT_METRICS.map((m) => [m, countMetric(m, own, projectId, from, new Date(now.getTime() + 1).toISOString())])) as KpiReport['metrics'], daily: [], byKind: {} };
   // Each investigation the new investigation form created, once however often its agent was retried.
   const created = new Map<string, { day: string; started: boolean; custom: boolean; reason?: LaunchFailureReason; recovered: boolean }>();
   const isStart = (outcome: LaunchOutcome) => outcome === 'ok' || outcome === 'blocked';
@@ -102,7 +104,21 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
   // and neither answered nor closed it: an agent answered in their place, withdrew it or asked another.
   const marks = own.flatMap((l) => (l.type === 'asks-seen' ? [l.at] : []));
   for (const inv of registry.listInvestigations(projectId)) {
-    for (const r of listRequestHistory(registry.readHistory(projectId, inv.id))) {
+    const history = registry.readHistory(projectId, inv.id);
+    // One decision per report: a later event on the same report only adds the misses the user flagged.
+    const gates = new Map<string, PrGateRecord>();
+    for (const event of history) {
+      const node = (event.payload as { node?: GraphNode }).node;
+      if (node?.prGate && node.prGate.at >= from) gates.set(`${node.id} ${node.prGate.at}`, node.prGate);
+    }
+    for (const gate of gates.values()) {
+      if (gate.decision === 'stop') report.prGate.blocked += 1;
+      else {
+        report.prGate.passed += 1;
+        if (gate.misses?.length) report.prGate.missed += 1;
+      }
+    }
+    for (const r of listRequestHistory(history)) {
       if (r.turn !== 'human') continue;
       // A proxy answer is counted by when it was given, whether it still stands or the user's answer now carries it.
       const proxy = r.response?.proxy ? r.response : r.response?.overturns;
