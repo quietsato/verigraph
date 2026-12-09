@@ -1088,7 +1088,9 @@ describe('stale propagation over REST, MCP and CLI', () => {
     expect(sessions.length).toBeGreaterThan(0);
     expect(sessions.map((x) => x.sessionId)).not.toContain('human');
 
-    const resolved = await callTool('verigraph_resolve_agent', { id: 'H2' });
+    // A node that is not there is refused; the nodes that hold the result and a note are taken.
+    expect((await callTool('verigraph_resolve_agent', { id: 'H2', nodeIds: ['E99'] })).isError).toBe(true);
+    const resolved = await callTool('verigraph_resolve_agent', { id: 'H2', nodeIds: ['H1'], note: 'Checked against H1.' });
     expect(resolved.structuredContent.node).not.toHaveProperty('awaitingAgent');
     expect((await callTool('verigraph_get_graph')).structuredContent).not.toHaveProperty('awaitingAgentNodes');
   });

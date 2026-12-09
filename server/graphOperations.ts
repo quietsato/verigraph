@@ -306,7 +306,7 @@ export const NEXT_ACTION_GUIDANCE =
   'If this action cannot start until the user approves, decides or checks something, call verigraph_request_human on it now. A question asked only in your chat reply leaves the graph showing nobody waiting on the user.';
 
 export const AWAITING_AGENT_GUIDANCE =
-  'A human asked you to act on these nodes (awaitingAgentNodes[].ask), e.g. a new or changed objective, a node they added, or a verdict they sent back. Read each with verigraph_get_nodes, do what is asked, then call verigraph_resolve_agent to clear the request.';
+  'A human asked you to act on these nodes (awaitingAgentNodes[].ask), e.g. a new or changed objective, a node they added, or a verdict they sent back. Read each with verigraph_get_nodes, do what is asked, then call verigraph_resolve_agent to clear the request, passing nodeIds (the nodes that hold the result) and a short note.';
 
 /** Every node a human is waiting on an agent for, sorted by id; null when there are none. */
 export function buildAwaitingAgentReport(
@@ -1216,14 +1216,24 @@ export const GRAPH_OPERATIONS = [
   },
   {
     name: 'verigraph_resolve_agent',
-    description: "Clear a human's awaitingAgent request once you have acted on it. Returns { node, version }.",
-    inputSchema: objectSchema({ id: str('Node id.', 1), expectedVersion: FIELDS.expectedVersion }, ['id']),
+    description:
+      "Clear a human's awaitingAgent request once you have acted on it. Pass nodeIds (the nodes that hold the result) and a short note. Returns { node, version }.",
+    inputSchema: objectSchema(
+      {
+        id: str('Node id.', 1),
+        nodeIds: z.array(str('Node id.', 1)).describe('IDs of nodes you added or updated for the request; [] if none.'),
+        note: str('What you did, or why there is no node.'),
+        expectedVersion: FIELDS.expectedVersion,
+      },
+      ['id'],
+    ),
     write: true,
     run: (ctx, input) => {
       // A draft is the user's until they send it; agents cannot see it, so they cannot clear it either.
       const node = ctx.store.getNode(input.id as string);
       if (node?.awaitingAgent?.draft) return { node: withoutDrafts(ctx.store.getGraph()).nodes[node.id], version: ctx.store.version };
-      return { node: agentOf(ctx).resolveAgent(input.id as string, versionGuard(input)), version: ctx.store.version };
+      const resolution = { nodeIds: Array.isArray(input.nodeIds) ? (input.nodeIds as string[]) : [], ...(typeof input.note === 'string' ? { note: input.note } : {}) };
+      return { node: agentOf(ctx).resolveAgent(input.id as string, versionGuard(input), resolution), version: ctx.store.version };
     },
   },
   {

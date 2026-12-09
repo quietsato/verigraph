@@ -5264,6 +5264,25 @@
               },
               "node": {
                 "$ref": "#/components/schemas/GraphNode"
+              },
+              "resolution": {
+                "description": "Set when the update cleared a request to an agent: the nodes that hold what came of it, and a note.",
+                "type": "object",
+                "properties": {
+                  "nodeIds": {
+                    "readOnly": true,
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "nodeIds"
+                ]
               }
             },
             "required": [

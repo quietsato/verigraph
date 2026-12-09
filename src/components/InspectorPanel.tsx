@@ -65,7 +65,7 @@ import {
 import { recommendsFirstOption } from '../domain/askKind.ts';
 import type { GraphEvent } from '../domain/events.ts';
 import type { PrGateRecord } from '../domain/prGate.ts';
-import { isDismissed, type RequestRecord } from '../domain/requestHistory.ts';
+import { isDismissed, lacksResult, type RequestRecord } from '../domain/requestHistory.ts';
 import { resumeCommand, type ActorMeta } from '../domain/workspace.ts';
 import { actorLabel, computeEvidenceCounts, evidenceCountsOf, type EvidenceCounts, type GraphStats } from '../graph/filter.ts';
 import {
@@ -1352,6 +1352,20 @@ function PastRequestRow({
           </div>
         )
       )}
+      {record.result && (
+        <div className="past-request-result">
+          {record.result.nodeIds.length > 0 && (
+            <div className="memo-targets">
+              <span className="memo-note">{t.requestHistory.result}</span>
+              {record.result.nodeIds.map((id) => (
+                <NodeRefTag key={id} id={id} placement="left" />
+              ))}
+            </div>
+          )}
+          {record.result.note && <p className="memo-note">{t.memo.archivedNote(record.result.note)}</p>}
+        </div>
+      )}
+      {lacksResult(record) && <p className="memo-note past-request-result">{t.requestHistory.noResult}</p>}
       {response?.proxy && overturning && onOverturn && (
         <AwaitingHumanForm
           ask={record.ask}

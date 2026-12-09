@@ -14,6 +14,7 @@ import type {
   GraphEventListener,
   GraphEventPayloadMap,
   GraphEventType,
+  RequestResolution,
   SnapshotEvent,
 } from './events.ts';
 import {
@@ -132,7 +133,7 @@ export type GraphMutation =
   | { type: 'flagPrGateMiss'; nodeId: string; text: string }
   | { type: 'keepProxyAnswer'; nodeId: string }
   | { type: 'requestAgent'; nodeId: string; ask: string; draft?: boolean }
-  | { type: 'resolveAgent'; nodeId: string }
+  | { type: 'resolveAgent'; nodeId: string; resolution?: RequestResolution }
   | { type: 'waitOn'; nodeId: string; target: WaitTarget; reason: string }
   | { type: 'cancelWait'; nodeId: string }
   | { type: 'releaseWait'; nodeId: string; ask: string; requestedBy?: ActorMeta }
@@ -430,11 +431,13 @@ export class GraphStore {
 
   /**
    * Records that an agent acted on the human's request: removes the
-   * `awaitingAgent` flag. Returns the updated node, or null (emitting
-   * nothing) when nothing was requested.
+   * `awaitingAgent` flag. `resolution` names the nodes that hold what came
+   * of it; it is kept on the event, since the node no longer has the request.
+   * Returns the updated node, or null (emitting nothing) when nothing was
+   * requested.
    */
-  resolveAgent(nodeId: string, options: MutationOptions = {}): GraphNode | null {
-    const events = this.commit([{ type: 'resolveAgent', nodeId }], options);
+  resolveAgent(nodeId: string, options: MutationOptions = {}, resolution?: RequestResolution): GraphNode | null {
+    const events = this.commit([{ type: 'resolveAgent', nodeId, ...(resolution ? { resolution } : {}) }], options);
     return events.length > 0 ? this.#graph.nodes[nodeId]! : null;
   }
 
@@ -1045,9 +1048,13 @@ function applyMutation(
       if (current.awaitingAgent === undefined) return [];
       const { awaitingAgent: _resolved, ...rest } = current;
       const node = Object.freeze(rest as GraphNode);
+      const nodeIds = [...new Set(mutation.resolution?.nodeIds ?? [])];
+      for (const id of nodeIds) requireNode(draft, id);
+      const note = mutation.resolution?.note?.trim();
+      const resolution = nodeIds.length > 0 || note ? Object.freeze({ nodeIds: Object.freeze(nodeIds), ...(note ? { note } : {}) }) : undefined;
       draft.nodes[node.id] = node;
       draft.version += 1;
-      return [{ type: 'node_updated', payload: { nodeId: node.id, patch: {}, node }, version: draft.version }];
+      return [{ type: 'node_updated', payload: { nodeId: node.id, patch: {}, node, ...(resolution ? { resolution } : {}) }, version: draft.version }];
     }
 
     case 'recordPrGate': {

@@ -787,6 +787,8 @@ export interface KpiReport {
    * with their own, and those the user has neither kept nor replaced yet.
    */
   proxyAnswers: { answered: number; overturned: number; unreviewed: number };
+  /** Requests to an agent that an agent cleared in the period, and those of them it left a result on (nodes or a note). */
+  requestResults: { closed: number; recorded: number };
   /**
    * PR gate decisions in the period: those that let a PR through without asking, those that sent
    * the agent to ask, and the passed ones the user later flagged a miss on.

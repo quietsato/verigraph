@@ -43,6 +43,14 @@ export interface NodeUpdatedPayload {
   patch: Partial<GraphNode>;
   /** Node state after the patch. */
   node: GraphNode;
+  /** Set when this update cleared a request to an agent and the agent said what came of it. */
+  resolution?: RequestResolution;
+}
+
+/** What an agent did about a request it cleared: the nodes that hold the result, and a word on it. */
+export interface RequestResolution {
+  nodeIds: readonly string[];
+  note?: string;
 }
 
 export interface StatusChangedPayload {

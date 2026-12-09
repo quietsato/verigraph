@@ -283,6 +283,9 @@
   color: var(--text-1);
 }
 
+/* What came of a request to an agent: quieter than the request, and clear of the line under it. */
+.past-request-result { display: grid; gap: 4px; margin: 2px 0 6px; }
+
 .past-request-answer {
   padding: 4px 8px;
   font-size: 0.8125rem;
