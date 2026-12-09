@@ -115,20 +115,25 @@
   flex: 1 1 100%;
 }
 
-/* Decline and Close silently keep to the left, away from the send buttons, even when those wrap onto the row below. */
+/* Decline and Close silently keep to the left, away from the send buttons. When the row wraps, the send buttons take the upper row and these drop below. */
 .awaiting-banner-foot.is-form {
+  flex-wrap: wrap-reverse;
   justify-content: flex-start;
 }
 
-/* Answer stays beside Save draft when the row wraps. */
+/* Answer stays beside Save draft, and Decline beside Close silently, when the row wraps. */
+.awaiting-quiet-group,
 .awaiting-submit-group {
   display: inline-flex;
   gap: 8px;
+}
+
+.awaiting-submit-group {
   margin-left: auto;
 }
 
 .awaiting-form-hint {
-  margin: 6px 0 0;
+  margin: 0;
   text-align: right;
 }
 
