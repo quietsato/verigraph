@@ -27,6 +27,8 @@ export function HerdrSettingsSection() {
   const { t } = useI18n();
   const s = t.settings.herdr;
   const [info, setInfo] = useState<HerdrSettingsInfo | null>(null);
+  // The target and mode being saved: that button spins, and the others ignore presses without dimming.
+  const [saving, setSaving] = useState<string | null>(null);
 
   // herdr's sessions are listed when the settings open, not polled.
   useEffect(() => {
@@ -42,9 +44,11 @@ export function HerdrSettingsSection() {
   if (!info || info.targets.length === 0) return null;
 
   const change = (target: HerdrTarget, mode: Mode) => {
+    setSaving(`${target.id}/${mode}`);
     sendJson<HerdrSettingsInfo>('PUT', HERDR_API_PATH, withMode(info, target.id, mode))
       .then(setInfo)
-      .catch((error: unknown) => showToast(`${s.saveFailed}: ${error instanceof Error ? error.message : String(error)}`, 'error'));
+      .catch((error: unknown) => showToast(`${s.saveFailed}: ${error instanceof Error ? error.message : String(error)}`, 'error'))
+      .finally(() => setSaving(null));
   };
 
   return (
@@ -70,8 +74,9 @@ export function HerdrSettingsSection() {
                     type="button"
                     className={current === mode ? 'is-on' : ''}
                     aria-pressed={current === mode}
-                    disabled={!info.canEdit}
-                    onClick={() => current !== mode && change(target, mode)}
+                    disabled={!info.canEdit || saving === `${target.id}/${mode}`}
+                    aria-busy={saving === `${target.id}/${mode}`}
+                    onClick={() => saving === null && current !== mode && change(target, mode)}
                   >
                     <Icon className="icon-xs" aria-hidden />
                     {s.mode[mode]}

@@ -38,15 +38,20 @@ export function NetworkBanner() {
   const { t } = useI18n();
   const [info, publish] = useNetworkInfo();
   const [name, setName] = useState('');
+  const [trusting, setTrusting] = useState(false);
   if (!info?.canEdit || info.trusted) return null;
 
-  const trust = () =>
+  const trust = () => {
+    if (trusting) return;
+    setTrusting(true);
     sendJson<NetworkInfo>('POST', NETWORK_API_PATH, { name: name.trim() })
       .then((next) => {
         setName('');
         publish(next);
       })
-      .catch((error: unknown) => showToast(`${t.network.trustFailed}: ${error instanceof Error ? error.message : String(error)}`, 'error'));
+      .catch((error: unknown) => showToast(`${t.network.trustFailed}: ${error instanceof Error ? error.message : String(error)}`, 'error'))
+      .finally(() => setTrusting(false));
+  };
 
   return (
     <div className="network-banner" role="status">
@@ -57,7 +62,7 @@ export function NetworkBanner() {
           className="network-banner-form"
           onSubmit={(e) => {
             e.preventDefault();
-            void trust();
+            trust();
           }}
         >
           <input
@@ -66,9 +71,10 @@ export function NetworkBanner() {
             placeholder={t.network.namePlaceholder}
             maxLength={100}
             value={name}
+            readOnly={trusting}
             onChange={(e) => setName(e.target.value)}
           />
-          <button type="submit" className="btn btn-primary" disabled={!name.trim()}>
+          <button type="submit" className="btn btn-primary" disabled={!name.trim() || trusting} aria-busy={trusting}>
             <ShieldCheck className="icon-xs" aria-hidden />
             {t.network.trust}
           </button>
@@ -82,12 +88,16 @@ export function NetworkBanner() {
 export function TrustedNetworkRows() {
   const { t } = useI18n();
   const [info, publish] = useNetworkInfo();
+  const [removing, setRemoving] = useState<string | null>(null);
   if (!info) return null;
 
-  const remove = (id: string) =>
+  const remove = (id: string) => {
+    setRemoving(id);
     sendJson<NetworkInfo>('DELETE', `${NETWORK_API_PATH}?id=${encodeURIComponent(id)}`)
       .then(publish)
-      .catch((error: unknown) => showToast(error instanceof Error ? error.message : String(error), 'error'));
+      .catch((error: unknown) => showToast(error instanceof Error ? error.message : String(error), 'error'))
+      .finally(() => setRemoving(null));
+  };
 
   return (
     <>
@@ -105,7 +115,7 @@ export function TrustedNetworkRows() {
               </span>
               {network.id === info.current && <span className="server-popover-network-current">{t.network.current}</span>}
               {info.canEdit && (
-                <IconButton className="header-icon-btn server-popover-network-remove" size="xs" label={t.network.remove(network.name)} onClick={() => void remove(network.id)}>
+                <IconButton className="header-icon-btn server-popover-network-remove" size="xs" label={t.network.remove(network.name)} disabled={removing === network.id} aria-busy={removing === network.id} onClick={() => removing === null && remove(network.id)}>
                   <Trash2 className="icon-xs" />
                 </IconButton>
               )}

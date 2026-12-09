@@ -356,7 +356,8 @@ body.is-resizing-panel .ws-sidebar {
 
 .ws-tree-inv:hover .ws-tree-inv-more,
 .ws-tree-inv:focus-within .ws-tree-inv-more,
-.ws-tree-inv .ws-tree-inv-more[aria-expanded='true'] {
+.ws-tree-inv .ws-tree-inv-more[aria-expanded='true'],
+.ws-tree-inv .ws-tree-inv-more[aria-busy='true'] {
   display: grid;
 }
 
@@ -641,7 +642,8 @@ body.is-resizing-panel .ws-sidebar {
   background: var(--bg-hover);
 }
 
-.ws-inbox-item:is(:hover, :focus-within) .ws-icon-btn.ws-inbox-poke {
+.ws-inbox-item:is(:hover, :focus-within) .ws-icon-btn.ws-inbox-poke,
+.ws-icon-btn.ws-inbox-poke[aria-busy='true'] {
   display: grid;
 }
 

@@ -319,7 +319,7 @@ function InboxRow({
         {badge}
       </button>
       {isPokeable(investigation) && (
-        <button type="button" className="ws-icon-btn ws-inbox-poke" aria-label={t.herdr.poke} title={t.herdr.poke} onClick={row.poke}>
+        <button type="button" className="ws-icon-btn ws-inbox-poke" aria-label={t.herdr.poke} title={t.herdr.poke} disabled={row.sending === 'poke'} aria-busy={row.sending === 'poke'} onClick={row.poke}>
           <BellRing className="icon-xs" aria-hidden />
         </button>
       )}

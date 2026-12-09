@@ -25,6 +25,7 @@ export function ModelJudgeSettingsSection() {
   const { t } = useI18n();
   const s = t.settings.modelJudge;
   const [info, setInfo] = useState<ModelJudgeInfo | null>(null);
+  const [saving, setSaving] = useState<ModelJudge | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -40,9 +41,11 @@ export function ModelJudgeSettingsSection() {
   if (!info) return null;
 
   const change = (judge: ModelJudge) => {
+    setSaving(judge);
     sendJson<ModelJudgeInfo>('PUT', MODEL_JUDGE_API_PATH, { judge })
       .then(setInfo)
-      .catch((error: unknown) => showToast(`${s.saveFailed}: ${error instanceof Error ? error.message : String(error)}`, 'error'));
+      .catch((error: unknown) => showToast(`${s.saveFailed}: ${error instanceof Error ? error.message : String(error)}`, 'error'))
+      .finally(() => setSaving(null));
   };
 
   return (
@@ -58,8 +61,9 @@ export function ModelJudgeSettingsSection() {
               type="button"
               className={info.judge === judge ? 'is-on' : ''}
               aria-pressed={info.judge === judge}
-              disabled={!info.canEdit || (judge === 'jev' && !info.jevAvailable)}
-              onClick={() => info.judge !== judge && change(judge)}
+              disabled={!info.canEdit || (judge === 'jev' && !info.jevAvailable) || saving === judge}
+              aria-busy={saving === judge}
+              onClick={() => saving === null && info.judge !== judge && change(judge)}
             >
               {judge === 'jev' && <CloudUpload className="icon-xs" aria-hidden />}
               {s.judges[judge]}
