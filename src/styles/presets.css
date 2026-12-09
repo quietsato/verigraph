@@ -116,7 +116,8 @@
   border-bottom: 1px solid var(--line);
 }
 
-.presets-group + .presets-group {
+.presets-group + .presets-group,
+.presets-list + .presets-group {
   margin-top: 4px;
 }
 
@@ -166,7 +167,7 @@
   white-space: nowrap;
 }
 
-.presets-group.is-other .presets-group-name {
+.presets-group:is(.is-other, .is-archived) .presets-group-name {
   color: var(--text-2);
 }
 
@@ -342,6 +343,11 @@
   display: grid;
 }
 
+/* Kept apart from unarchive, so a slip does not reach the one that cannot be undone. */
+.preset-row .preset-row-delete {
+  margin-left: 8px;
+}
+
 .preset-row:is(:hover, :focus-within) .preset-row-meta {
   display: none;
 }
@@ -369,7 +375,7 @@
   border-radius: 0;
 }
 
-.presets-tree.is-flat .preset-row:is(.is-expanded, .is-new) {
+.presets-tree.is-flat > .presets-list > .preset-row:is(.is-expanded, .is-new) {
   margin-inline: -10px;
   padding-inline: 10px;
 }
@@ -480,7 +486,7 @@
   box-shadow: inset 2px 0 0 var(--sig-rose);
 }
 
-.presets-tree.is-flat .preset-confirm-bar {
+.presets-tree.is-flat > .presets-list .preset-confirm-bar {
   margin-inline: -10px;
 }
 

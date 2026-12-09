@@ -18,6 +18,8 @@ export interface Preset {
   /** Project ids it is limited to; empty means every project. */
   projects: string[];
   enabled: boolean;
+  /** Set while archived: never delivered, and only then can it be deleted. */
+  archivedAt?: Timestamp;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }
@@ -34,12 +36,17 @@ export interface PresetInput {
   when?: string;
   projects?: string[];
   enabled?: boolean;
+  /** Archives or restores; restoring keeps whether it was enabled. */
+  archived?: boolean;
 }
+
+/** Presets that are not archived and are on. */
+export const isActivePreset = (p: Preset): boolean => p.enabled && !p.archivedAt;
 
 /** Enabled presets that apply to investigations in `projectId`, in list order. */
 export function presetsForProject(presets: readonly Preset[], projectId: string): DeliveredPreset[] {
   return presets
-    .filter((p) => p.enabled && (p.projects.length === 0 || p.projects.includes(projectId)))
+    .filter((p) => isActivePreset(p) && (p.projects.length === 0 || p.projects.includes(projectId)))
     .map((p) => ({ id: p.id, text: p.text, ...(p.when ? { when: p.when } : {}) }));
 }
 

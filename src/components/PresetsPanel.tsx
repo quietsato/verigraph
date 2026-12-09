@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { Locale } from '../i18n/locale.ts';
-import { AlertCircle, Bot, Check, ChevronRight, Clock, ListChecks, Pencil, Plus, ScrollText, Search, Settings, ShieldAlert, ShieldCheck, Sparkles, Trash2, X, type LucideIcon } from 'lucide-react';
+import { AlertCircle, Archive, ArchiveRestore, Bot, Check, ChevronRight, Clock, ListChecks, Pencil, Plus, ScrollText, Search, Settings, ShieldAlert, ShieldCheck, Sparkles, Trash2, X, type LucideIcon } from 'lucide-react';
 import type { AuditFinding } from '../domain/audit.ts';
-import type { Preset, PresetExtraction, PresetInput, PresetReview, PresetReviewRun, PresetSuggestion } from '../domain/presets.ts';
+import { isActivePreset, type Preset, type PresetExtraction, type PresetInput, type PresetReview, type PresetReviewRun, type PresetSuggestion } from '../domain/presets.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { formatRelativeTime } from '../i18n/relativeTime.ts';
 import type { PresetsState } from '../sse/usePresets.ts';
@@ -30,7 +30,7 @@ export interface PresetsTabProps {
   currentProjectId: string | undefined;
 }
 
-type GroupKey = 'current' | 'other';
+type GroupKey = 'current' | 'other' | 'archived';
 
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
@@ -57,7 +57,7 @@ const appliesTo = (preset: Preset, projectId: string | undefined) =>
 
 /** The tab's count: enabled presets that reach agents in the open project (every enabled one when none is open). */
 export function activePresetCount(presets: readonly Preset[] | null, projectId: string | undefined): number {
-  return (presets ?? []).filter((p) => p.enabled && appliesTo(p, projectId)).length;
+  return (presets ?? []).filter((p) => isActivePreset(p) && appliesTo(p, projectId)).length;
 }
 
 /** Claude Code's cap on what a SessionStart hook may add to the context, which the presets share. */
@@ -65,7 +65,7 @@ export const HOOK_CONTEXT_LIMIT = 10_000;
 
 /** Characters of text and `when` in the presets that reach agents in the project. */
 export function deliveredChars(presets: readonly Preset[], projectId: string | undefined): number {
-  return presets.filter((p) => p.enabled && appliesTo(p, projectId)).reduce((sum, p) => sum + p.text.length + p.when.length, 0);
+  return presets.filter((p) => isActivePreset(p) && appliesTo(p, projectId)).reduce((sum, p) => sum + p.text.length + p.when.length, 0);
 }
 
 /**
@@ -84,7 +84,8 @@ export function PresetsPanel({
   const p = t.presets;
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [collapsed, setCollapsed] = useState<ReadonlySet<GroupKey>>(new Set());
+  // Archived presets stay out of the way until asked for.
+  const [collapsed, setCollapsed] = useState<ReadonlySet<GroupKey>>(new Set(['archived']));
   const [banner, setBanner] = useState<string | null>(null);
   const [highlight, setHighlight] = useState<string | null>(null);
   /** Per project: the last review run in this tab, so its result stays in view. */
@@ -96,8 +97,8 @@ export function PresetsPanel({
     return () => clearTimeout(timer);
   }, [highlight]);
 
-  const { presets, suggestions } = state;
-  if (presets === null) {
+  const { presets: all, suggestions } = state;
+  if (all === null) {
     return state.loadFailed ? (
       <div className="presets-status" role="alert">
         <AlertCircle className="icon-sm" />
@@ -111,12 +112,14 @@ export function PresetsPanel({
     );
   }
 
+  const presets = all.filter((preset) => !preset.archivedAt);
+  const archived = all.filter((preset) => preset.archivedAt);
   const projectName = (id: string) => projects.find((project) => project.id === id)?.name ?? id;
   const currentProject = projects.find((project) => project.id === currentProjectId);
   const matching = presets.filter((preset) => appliesTo(preset, currentProject?.id));
   const other = presets.filter((preset) => !appliesTo(preset, currentProject?.id));
   const split = currentProject !== undefined && other.length > 0;
-  const dirty = isDraftDirty(draft, presets, suggestions);
+  const dirty = isDraftDirty(draft, all, suggestions);
   const closeForm = () => onDraftChange(null);
   const startAdd = () => onDraftChange({ mode: 'add', text: '', when: '', projects: [] });
 
@@ -166,11 +169,16 @@ export function PresetsPanel({
         expanded={expandedId === preset.id}
         highlighted={highlight === preset.id}
         editDisabled={draft !== null}
-        confirming={confirmingDelete === preset.id}
+        confirming={confirmingDelete === preset.id && Boolean(preset.archivedAt)}
         onToggleExpand={() => setExpandedId(expandedId === preset.id ? null : preset.id)}
         onEdit={() => {
           setConfirmingDelete(null);
           onDraftChange({ mode: 'edit', id: preset.id, text: preset.text, when: preset.when, projects: [...preset.projects] });
+        }}
+        onArchive={async () => {
+          const archiving = !preset.archivedAt;
+          if (!(await state.update(preset.id, { archived: archiving }))) setBanner(p.archiveFailed);
+          else if (!archiving) setHighlight(preset.id);
         }}
         onAskDelete={() => setConfirmingDelete(preset.id)}
         onCancelDelete={() => setConfirmingDelete(null)}
@@ -213,7 +221,7 @@ export function PresetsPanel({
         {open && (
           <div id={listId} className="presets-group-children">
             {hint}
-            <ol className="presets-list">{items.map((preset) => renderPreset(preset, key === 'other'))}</ol>
+            <ol className="presets-list">{items.map((preset) => renderPreset(preset, key !== 'current'))}</ol>
           </div>
         )}
       </section>
@@ -310,7 +318,7 @@ export function PresetsPanel({
 
   const enabledCount = presets.filter((preset) => preset.enabled).length;
   const chars = deliveredChars(presets, currentProject?.id);
-  const empty = presets.length === 0 && draft === null;
+  const empty = all.length === 0 && draft === null;
   return (
     <div
       className="presets"
@@ -416,8 +424,12 @@ export function PresetsPanel({
             {group('other', p.otherProjects, other)}
           </>
         ) : (
-          <ol className="presets-list">{presets.map((preset) => renderPreset(preset, false))}</ol>
+          <>
+            {presets.length === 0 && <p className="presets-hint">{p.noneForProject}</p>}
+            <ol className="presets-list">{presets.map((preset) => renderPreset(preset, false))}</ol>
+          </>
         )}
+        {archived.length > 0 && group('archived', p.archivedGroup, archived)}
         <p className="presets-notice">
           <Bot className="icon-xs" aria-hidden />
           <span>{p.serverNotice}</span>
@@ -438,6 +450,7 @@ function PresetRow({
   confirming,
   onToggleExpand,
   onEdit,
+  onArchive,
   onAskDelete,
   onCancelDelete,
   onDelete,
@@ -454,6 +467,7 @@ function PresetRow({
   confirming: boolean;
   onToggleExpand: () => void;
   onEdit: () => void;
+  onArchive: () => Promise<void>;
   onAskDelete: () => void;
   onCancelDelete: () => void;
   onDelete: () => Promise<void>;
@@ -463,6 +477,7 @@ function PresetRow({
   const p = t.presets;
   const [deleting, setDeleting] = useState(false);
   const [toggling, setToggling] = useState(false);
+  const archived = Boolean(preset.archivedAt);
   const cancelRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (confirming) cancelRef.current?.focus();
@@ -525,41 +540,59 @@ function PresetRow({
           )}
         </button>
         <div className="preset-row-controls">
+          {!archived && (
+            <button
+              type="button"
+              className="presets-icon-btn preset-row-action"
+              aria-label={p.edit}
+              title={p.edit}
+              disabled={editDisabled || confirming || toggling}
+              onClick={onEdit}
+            >
+              <Pencil size={12} />
+            </button>
+          )}
           <button
             type="button"
             className="presets-icon-btn preset-row-action"
-            aria-label={p.edit}
-            title={p.edit}
-            disabled={editDisabled || confirming}
-            onClick={onEdit}
-          >
-            <Pencil size={12} />
-          </button>
-          <button
-            type="button"
-            className="presets-icon-btn preset-row-action is-danger"
-            aria-label={p.delete}
-            title={p.delete}
-            disabled={confirming}
-            onClick={onAskDelete}
-          >
-            <Trash2 size={12} />
-          </button>
-          <button
-            type="button"
-            role="switch"
-            className="preset-switch"
-            aria-checked={preset.enabled}
-            aria-label={p.toggleLabel(preset.id)}
-            title={p.toggleLabel(preset.id)}
+            aria-label={archived ? p.unarchive : p.archive}
+            title={archived ? p.unarchive : p.archive}
             disabled={toggling || confirming}
             onClick={() => {
               setToggling(true);
-              void onToggle().finally(() => setToggling(false));
+              void onArchive().finally(() => setToggling(false));
             }}
           >
-            <span className="preset-switch-knob" />
+            {archived ? <ArchiveRestore size={12} /> : <Archive size={12} />}
           </button>
+          {archived ? (
+            <button
+              type="button"
+              className="presets-icon-btn preset-row-action is-danger preset-row-delete"
+              aria-label={p.delete}
+              title={p.delete}
+              disabled={confirming || toggling}
+              onClick={onAskDelete}
+            >
+              <Trash2 size={12} />
+            </button>
+          ) : (
+            <button
+              type="button"
+              role="switch"
+              className="preset-switch"
+              aria-checked={preset.enabled}
+              aria-label={p.toggleLabel(preset.id)}
+              title={p.toggleLabel(preset.id)}
+              disabled={toggling || confirming}
+              onClick={() => {
+                setToggling(true);
+                void onToggle().finally(() => setToggling(false));
+              }}
+            >
+              <span className="preset-switch-knob" />
+            </button>
+          )}
         </div>
       </div>
       {expanded && (

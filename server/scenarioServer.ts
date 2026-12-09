@@ -297,7 +297,11 @@ const PRESET_FIELDS = {
   enabled: z.boolean(),
 };
 const CREATE_PRESET_SCHEMA = objectSchema(PRESET_FIELDS, ['text']);
-const UPDATE_PRESET_SCHEMA = objectSchema(PRESET_FIELDS, [], { minProperties: 1 });
+const UPDATE_PRESET_SCHEMA = objectSchema(
+  { ...PRESET_FIELDS, archived: z.boolean().describe('Archives or restores; only an archived preset can be deleted') },
+  [],
+  { minProperties: 1 },
+);
 const PRESET_PATH = new RegExp(`^${PRESETS_API_PATH}/([^/]+)$`);
 const HERDR_TARGET_IDS = z.array(z.string().regex(HERDR_TARGET).max(300)).max(100);
 const HERDR_SETTINGS_SCHEMA = objectSchema({ watch: HERDR_TARGET_IDS, send: HERDR_TARGET_IDS }, ['watch', 'send']);

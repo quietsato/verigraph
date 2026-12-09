@@ -164,6 +164,7 @@ const PresetSchema = z.object({
   when: z.string(),
   projects: z.array(z.string()),
   enabled: z.boolean(),
+  archivedAt: z.string().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });

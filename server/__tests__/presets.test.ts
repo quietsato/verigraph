@@ -77,7 +77,7 @@ async function setup() {
 }
 
 describe('presets', () => {
-  it('are added, edited and deleted over HTTP, and an id is never reused', async () => {
+  it('are added, edited, archived and deleted over HTTP, and an id is never reused', async () => {
     const { request } = await setup();
     const created = await request('POST', PRESETS_API_PATH, { text: '  Review UI copy with Gemini ', when: 'UI copy changed', projects: ['verigraph'] });
     expect(created.status).toBe(201);
@@ -89,6 +89,8 @@ describe('presets', () => {
     const patched = await request('PATCH', `${PRESETS_API_PATH}/P1`, { enabled: false });
     expect(patched.body.preset).toMatchObject({ id: 'P1', enabled: false, text: 'Review UI copy with Gemini' });
 
+    expect((await request('DELETE', `${PRESETS_API_PATH}/P2`)).status).toBe(409);
+    expect((await request('PATCH', `${PRESETS_API_PATH}/P2`, { archived: true })).body.preset).toMatchObject({ archivedAt: expect.any(String) });
     expect((await request('DELETE', `${PRESETS_API_PATH}/P2`)).status).toBe(200);
     expect((await request('POST', PRESETS_API_PATH, { text: 'Third' })).body.preset.id).toBe('P3');
     expect((await request('GET', PRESETS_API_PATH)).body.presets.map((p: Json) => p.id)).toEqual(['P1', 'P3']);
@@ -123,8 +125,13 @@ describe('presets', () => {
     expect(graph.presets).toEqual([{ id: 'P2', text: 'Only verigraph', when: 'UI copy changed' }]);
     expect((await agent.call('verigraph_get_graph', { projectId: 'verigraph', investigationId: 'ui' })).presets).toBeUndefined();
 
-    await request('DELETE', `${PRESETS_API_PATH}/P2`);
+    await request('PATCH', `${PRESETS_API_PATH}/P2`, { archived: true });
     expect((await agent.call('verigraph_get_graph', { projectId: 'verigraph', investigationId: 'ui' })).presets).toEqual([]);
+
+    const restored = await request('PATCH', `${PRESETS_API_PATH}/P2`, { archived: false });
+    expect(restored.body.preset).toMatchObject({ enabled: true });
+    expect(restored.body.preset.archivedAt).toBeUndefined();
+    expect((await agent.call('verigraph_get_graph', { projectId: 'verigraph', investigationId: 'ui' })).presets).toEqual([{ id: 'P2', text: 'Only verigraph', when: 'UI copy changed' }]);
   });
 
   it('reach a Claude Code session through the SessionStart hook for the project in VERIGRAPH_PROJECT', async () => {
@@ -169,6 +176,7 @@ describe('presets', () => {
     const first = new WorkspaceRegistry({ persistence });
     first.createPreset({ text: 'One' });
     first.createPreset({ text: 'Two' });
+    first.updatePreset('P2', { archived: true });
     first.deletePreset('P2');
     first.setExtractPrompt('demo', 'Only review habits');
     await first.dispose();
