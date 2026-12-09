@@ -38,7 +38,7 @@ const render = (investigations: object[], locale: 'ja' | 'en' = 'ja', defaultOpe
 describe('HeaderInbox', () => {
   it('badges the number of investigations waiting on the user, not questions, and skips archived ones', () => {
     const html = render([inv('a', 'active', 3), inv('b', 'active', 1), inv('c', 'archived', 2), inv('d', 'active')]);
-    expect(html).toContain('aria-label="インボックス（要対応 2件）"');
+    expect(html).toContain('aria-label="インボックス (要対応 2 件)"');
     expect(html).toMatch(/class="header-inbox-badge"[^>]*>2</);
     expect(render([inv('a', 'active', 1)], 'en')).toContain('aria-label="Inbox (1 waiting on you)"');
   });

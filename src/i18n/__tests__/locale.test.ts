@@ -350,8 +350,8 @@ describe('next action localization', () => {
     expect(MESSAGES.ja.kindPlural.next_action).toBe('ネクストアクション');
     expect(MESSAGES.ja.inspector.nextActions).toBe('ネクストアクション');
     expect(MESSAGES.ja.inspector.proposedFrom).toBe('提案元');
-    expect(MESSAGES.ja.canvas.kindHint.next_action).toBe('結論や仮説から導かれた具体的な対処・確認タスク');
-    expect(MESSAGES.ja.canvas.relationHint.proposes).toBe('結論や仮説から次のアクションを提案する');
+    expect(MESSAGES.ja.canvas.kindHint.next_action).toBe('結論や仮説から導かれた具体的な対処や確認');
+    expect(MESSAGES.ja.canvas.relationHint.proposes).toBe('結論や仮説からネクストアクションを提案する');
     expect(MESSAGES.en.kind.next_action).toBe('Next action');
     expect(MESSAGES.en.kindPlural.next_action).toBe('Next actions');
     expect(MESSAGES.en.relation.proposes).toBe('proposes');

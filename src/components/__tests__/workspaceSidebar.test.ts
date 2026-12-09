@@ -136,10 +136,10 @@ describe('WorkspaceSidebar archived investigations', () => {
     expect(inbox.indexOf('p / early')).toBeLessThan(inbox.indexOf('p / late'));
     expect(inbox.indexOf('p / early')).toBeGreaterThan(agentTurn);
     expect(inbox).not.toContain('shelved');
-    expect(inbox).toContain('aria-label="未回答の質問: 2件"');
+    expect(inbox).toContain('aria-label="未回答の質問: 2 件"');
     // The tree rows keep their own badges too.
     const tree = html.slice(html.indexOf('class="ws-tree-projects"'));
-    expect(tree).toContain('aria-label="未回答の質問: 2件"');
+    expect(tree).toContain('aria-label="未回答の質問: 2 件"');
     expect(tree.match(/class="ws-agent-turn-pill"/g)).toHaveLength(2);
   });
 

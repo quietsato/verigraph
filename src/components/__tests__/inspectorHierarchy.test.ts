@@ -195,7 +195,7 @@ describe('selected node inspector hierarchy', () => {
     for (const id of ['E1', 'H2']) {
       const html = render(id);
       expect(html).toContain('detail-section');
-      expect(html).toContain('検証詳細（クエリ・ログ・画像等）は未登録です。');
+      expect(html).toContain('検証詳細 (クエリ・ログ・画像等) は未登録です。');
       expect(html).not.toContain('inspector-evidence-section');
     }
   });
