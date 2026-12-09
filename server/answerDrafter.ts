@@ -69,7 +69,7 @@ export interface UsageLine extends ClaudeUsage {
   type: 'usage';
   projectId: string;
   at: string;
-  by: 'draft' | 'judge' | 'inspect' | 'model';
+  by: 'draft' | 'judge' | 'inspect' | 'model' | 'audit';
 }
 
 /** One "mark as seen": how many changed nodes the reader had, and how many of them they opened first. */
@@ -170,6 +170,8 @@ export interface InvariantCheckLine {
   investigationId: string;
   at: string;
   mode: 'warn' | 'enforce';
+  /** Actor kind behind the write; older records without `by` are treated as `'agent'`. */
+  by?: 'agent' | 'human';
   outcome: 'ok' | 'warned' | 'blocked' | 'overridden';
   errorCount: number;
   warningCount: number;
@@ -177,7 +179,17 @@ export interface InvariantCheckLine {
   durationMs: number;
 }
 
-export type Line = DraftLine | MatchLine | UsageLine | SinceLine | UiLine | AsksSeenLine | LaunchLine | InspectLine | InspectionLine | InspectionOutcomeLine | JourneyLine | InvariantCheckLine;
+/** One completed decision-audit run for a project. */
+export interface AuditLine {
+  type: 'audit';
+  projectId: string;
+  at: string;
+  judged: number;
+  doubtful: number;
+  violation: number;
+}
+
+export type Line = DraftLine | MatchLine | UsageLine | SinceLine | UiLine | AsksSeenLine | LaunchLine | InspectLine | InspectionLine | InspectionOutcomeLine | JourneyLine | InvariantCheckLine | AuditLine;
 
 export interface DraftStore {
   read: () => Line[];
@@ -269,7 +281,8 @@ export function summarizeDrafts(lines: readonly Line[]) {
   const out: Record<string, Tally> = {};
   const asks = new Map<string, string>();
   for (const line of lines) {
-    if (line.type === 'since' || line.type === 'ui' || line.type === 'asks-seen' || line.type === 'launch' || line.type === 'inspect' || line.type === 'inspection' || line.type === 'inspection-outcome' || line.type === 'journey' || line.type === 'invariant') continue;
+    if (line.type === 'since' || line.type === 'ui' || line.type === 'asks-seen' || line.type === 'launch' || line.type === 'inspect' || line.type === 'inspection' || line.type === 'inspection-outcome' || line.type === 'journey' || line.type === 'invariant' || line.type === 'audit') continue;
+    if (line.type === 'usage' && line.by === 'audit') continue;
     const p = (out[line.projectId] ??= { drafted: 0, compared: 0, matched: 0, byOption: [0, 0], byJudge: [0, 0], byKind: {}, tokens: 0, costUsd: 0 });
     if (line.type === 'draft') {
       p.drafted += 1;

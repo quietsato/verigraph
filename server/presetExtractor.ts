@@ -4,7 +4,7 @@ import type { GraphEvent } from '../src/domain/events.ts';
 import { PRESET_REVIEW_KINDS, type Preset, type PresetExtraction, type PresetReview, type PresetReviewProposal, type PresetReviewRun } from '../src/domain/presets.ts';
 import type { GraphNode } from '../src/domain/types.ts';
 import type { AuditFinding, DecisionAudit } from '../src/domain/audit.ts';
-import type { AnswerDrafter } from './answerDrafter.ts';
+import type { AnswerDrafter, DraftStore } from './answerDrafter.ts';
 import type { LoopInspector } from './loopInspector.ts';
 import { claudeJudge, collectAgentDecisions, type DecisionJudge } from './decisionAuditor.ts';
 import { WorkspaceError, type WorkspaceRegistry } from './workspaceRegistry.ts';
@@ -258,6 +258,8 @@ export interface PresetExtractorOptions {
   drafter?: AnswerDrafter;
   /** Counts every hour what is due for an inspection, and has claude inspect only that. */
   inspector?: LoopInspector;
+  /** Optional KPI record store for decision-audit usage and finding counts. */
+  store?: DraftStore;
   log?: (message: string) => void;
   now?: () => string;
 }
@@ -278,6 +280,7 @@ export function createPresetExtractor({
   intervalHours = 24,
   drafter,
   inspector,
+  store,
   log = () => {},
   now = () => new Date().toISOString(),
 }: PresetExtractorOptions): PresetExtractor {
@@ -394,7 +397,12 @@ export function createPresetExtractor({
         if (unavailable) throw new ClaudeUnavailableError('claude is not installed');
         const presets = registry.presetsFor(projectId);
         const shown = new Set(presets.map((p) => p.id));
-        const verdicts = await judge({ projectName: project.name, presets, decisions: fresh });
+        // Usage is stamped with `ranAt` so midnight-spanning runs stay on the same day as the audit record,
+        // and recorded as soon as the model responds so failed runs still account for spent tokens.
+        const onUsage = store
+          ? (usage: ClaudeUsage) => store.append({ type: 'usage', projectId, at: ranAt, by: 'audit', ...usage })
+          : undefined;
+        const verdicts = await judge({ projectName: project.name, presets, decisions: fresh }, onUsage);
         for (const v of verdicts) {
           const d = fresh.find((x) => x.id === v.decisionId);
           if (!d || (v.verdict !== 'doubtful' && v.verdict !== 'violation')) continue;
@@ -412,7 +420,18 @@ export function createPresetExtractor({
           });
         }
       }
-      return registry.recordAudit(projectId, { ranAt, judged, found: findings.length }, until, findings);
+      const recorded = registry.recordAudit(projectId, { ranAt, judged, found: findings.length }, until, findings);
+      if (store && judged > 0) {
+        store.append({
+          type: 'audit',
+          projectId,
+          at: ranAt,
+          judged,
+          doubtful: findings.filter((f) => f.kind === 'doubtful').length,
+          violation: findings.filter((f) => f.kind === 'violation').length,
+        });
+      }
+      return recorded;
     } catch (error) {
       if (error instanceof ClaudeUnavailableError) unavailable = true;
       const message = errorMessage(error);

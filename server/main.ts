@@ -179,14 +179,17 @@ const runtime = createScenarioServer({
   claudeProjectsDir: process.env.VERIGRAPH_CLAUDE_PROJECTS_DIR?.trim() || path.join(homedir(), '.claude', 'projects'),
   // Without claude installed extraction stops after its first try.
   // Drafts stay in their own file, out of state.json, so no agent or page ever reads them.
-  extractPresets: (registry) =>
-    createPresetExtractor({
+  extractPresets: (registry) => {
+    const draftsStore = fileDraftStore(path.join(dataDir, 'drafts.jsonl'));
+    return createPresetExtractor({
       registry,
       log,
       intervalHours: presetExtractHours(),
-      drafter: createAnswerDrafter({ registry, log, store: fileDraftStore(path.join(dataDir, 'drafts.jsonl')) }),
-      inspector: createLoopInspector({ registry, log, store: fileDraftStore(path.join(dataDir, 'drafts.jsonl')), run: createRunClaude(INSPECT_SYSTEM_PROMPT) }),
-    }),
+      store: draftsStore,
+      drafter: createAnswerDrafter({ registry, log, store: draftsStore }),
+      inspector: createLoopInspector({ registry, log, store: draftsStore, run: createRunClaude(INSPECT_SYSTEM_PROMPT) }),
+    });
+  },
   ...(loopbackOnly ? {} : { trustedNetworks: createTrustedNetworks({ file: path.join(dataDir, 'trusted-networks.json'), log }) }),
   allowedHosts,
   version: gitVersion(),
