@@ -1,11 +1,12 @@
-import { Copy, Download, FileText } from 'lucide-react';
-import { useId, useMemo, useRef, useState } from 'react';
+import { Check, Copy, Download, Eye, FileText, X } from 'lucide-react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { HypothesisGraph } from '../domain/types.ts';
 import { exportGraphToMarkdown, type MarkdownDetailLevel } from '../domain/exportMarkdown.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import type { Messages } from '../i18n/messages.ts';
 import { postJson } from '../sse/http.ts';
 import { UI_USE_API_PATH, workspacePaths, type UiUseRequest } from '../sse/protocol.ts';
+import { copyTextToClipboard } from './clipboard.ts';
 import { openMenuAt, showToast } from './CopyIdsMenu.tsx';
 import { IconButton } from './IconButton.tsx';
 
@@ -89,11 +90,11 @@ export async function copyInvestigationMarkdownFromServer(
     showToast(t.workspace.fetchMarkdownFailed, 'error');
     return;
   }
-  try {
-    await navigator.clipboard.writeText(markdown);
+  const copied = await copyTextToClipboard(markdown);
+  if (copied) {
     recordMarkdownExportKpi(projectId, investigationId, 'use');
     showToast(t.workspace.copiedMarkdown(markdown.length));
-  } catch {
+  } else {
     showToast(t.workspace.copyMarkdownFromMenuFailed, 'error');
   }
 }
@@ -107,17 +108,25 @@ export interface MarkdownExportControlProps {
 
 /**
  * Header button + popover beside the breadcrumb that exports the current
- * investigation DAG to structured Markdown (clipboard copy or `.md` download).
+ * investigation DAG to structured Markdown (clipboard copy with non-HTTPS
+ * fallback, raw-text preview dialog, or `.md` download).
  */
 export function MarkdownExportControl({ graph, projectId, investigationId, title }: MarkdownExportControlProps) {
   const { t } = useI18n();
   const popoverRef = useRef<HTMLDivElement>(null);
+  const previewDialogRef = useRef<HTMLDialogElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const selectOnOpenRef = useRef(false);
+  const backdropPointerDownRef = useRef(false);
   const popoverId = useId();
+  const previewTitleId = useId();
   const [open, setOpen] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewNotice, setPreviewNotice] = useState<{ message: string; copied?: boolean } | null>(null);
   const [prefs, setPrefs] = useState<MarkdownExportPrefs>(readMarkdownExportPrefs);
 
   const exported = useMemo(() => {
-    if (!open) return null;
+    if (!open && !previewOpen) return null;
     return exportGraphToMarkdown(graph, {
       title,
       projectId,
@@ -125,7 +134,55 @@ export function MarkdownExportControl({ graph, projectId, investigationId, title
       detailLevel: prefs.detailLevel,
       includeMermaid: prefs.includeMermaid,
     });
-  }, [open, graph, title, projectId, investigationId, prefs.detailLevel, prefs.includeMermaid]);
+  }, [open, previewOpen, graph, title, projectId, investigationId, prefs.detailLevel, prefs.includeMermaid]);
+
+  const computeMarkdown = () =>
+    exported ??
+    exportGraphToMarkdown(graph, {
+      title,
+      projectId,
+      investigationId,
+      detailLevel: prefs.detailLevel,
+      includeMermaid: prefs.includeMermaid,
+    });
+
+  useEffect(() => {
+    if (!previewOpen) return;
+    const dialog = previewDialogRef.current;
+    if (dialog && !dialog.open) dialog.showModal();
+    if (selectOnOpenRef.current) {
+      selectOnOpenRef.current = false;
+      window.requestAnimationFrame(() => selectAllPreviewText());
+    }
+  }, [previewOpen]);
+
+  useEffect(() => {
+    if (!previewNotice) return;
+    const timer = window.setTimeout(() => setPreviewNotice(null), 2500);
+    return () => window.clearTimeout(timer);
+  }, [previewNotice]);
+
+  const selectAllPreviewText = () => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.focus();
+    el.select();
+    el.setSelectionRange(0, el.value.length);
+  };
+
+  const openPreview = (selectAll = false, initialNotice?: string) => {
+    hidePopoverSafely(popoverRef.current);
+    selectOnOpenRef.current = selectAll;
+    setPreviewNotice(initialNotice ? { message: initialNotice } : null);
+    setPreviewOpen(true);
+  };
+
+  const closePreview = () => {
+    const dialog = previewDialogRef.current;
+    if (dialog?.open) dialog.close();
+    setPreviewNotice(null);
+    setPreviewOpen(false);
+  };
 
   const updatePrefs = (patch: Partial<MarkdownExportPrefs>) => {
     setPrefs((prev) => {
@@ -135,42 +192,59 @@ export function MarkdownExportControl({ graph, projectId, investigationId, title
     });
   };
 
-  const handleCopy = async () => {
-    const result =
-      exported ??
-      exportGraphToMarkdown(graph, {
-        title,
-        projectId,
-        investigationId,
-        detailLevel: prefs.detailLevel,
-        includeMermaid: prefs.includeMermaid,
-      });
-    try {
-      await navigator.clipboard.writeText(result.markdown);
-      hidePopoverSafely(popoverRef.current);
+  const handleCopy = async (fromPreview = false) => {
+    const result = computeMarkdown();
+    const copied = await copyTextToClipboard(result.markdown);
+    if (copied) {
       recordMarkdownExportKpi(projectId, investigationId, 'use');
-      showToast(t.workspace.copiedMarkdown(result.charCount));
-    } catch {
-      showToast(t.workspace.copyMarkdownFailed, 'error');
+      const msg = t.workspace.copiedMarkdown(result.charCount);
+      if (fromPreview) {
+        setPreviewNotice({ message: msg, copied: true });
+      } else {
+        hidePopoverSafely(popoverRef.current);
+        showToast(msg);
+      }
+    } else if (fromPreview) {
+      selectAllPreviewText();
+      setPreviewNotice({ message: t.workspace.copyFallbackOpened });
+    } else {
+      openPreview(true, t.workspace.copyFallbackOpened);
     }
   };
 
-  const handleDownload = () => {
-    const result =
-      exported ??
-      exportGraphToMarkdown(graph, {
-        title,
-        projectId,
-        investigationId,
-        detailLevel: prefs.detailLevel,
-        includeMermaid: prefs.includeMermaid,
-      });
+  const handleDownload = (fromPreview = false) => {
+    const result = computeMarkdown();
     const filename = safeFilename(investigationId);
     downloadTextFile(filename, result.markdown);
-    hidePopoverSafely(popoverRef.current);
     recordMarkdownExportKpi(projectId, investigationId, 'use');
-    showToast(t.workspace.downloadedMarkdown(filename));
+    const msg = t.workspace.downloadedMarkdown(filename);
+    if (fromPreview) {
+      setPreviewNotice({ message: msg });
+    } else {
+      hidePopoverSafely(popoverRef.current);
+      showToast(msg);
+    }
   };
+
+  const renderModeControls = () => (
+    <div className="md-export-modes" role="radiogroup" aria-label={t.workspace.exportMarkdownDetail}>
+      {(['summary', 'full'] as const).map((level) => {
+        const active = prefs.detailLevel === level;
+        return (
+          <button
+            key={level}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            className={`md-export-mode${active ? ' is-active' : ''}`}
+            onClick={() => updatePrefs({ detailLevel: level })}
+          >
+            {level === 'summary' ? t.workspace.exportMarkdownSummary : t.workspace.exportMarkdownFull}
+          </button>
+        );
+      })}
+    </div>
+  );
 
   return (
     <>
@@ -183,7 +257,7 @@ export function MarkdownExportControl({ graph, projectId, investigationId, title
         aria-expanded={open}
         onClick={(e) => {
           if (open) {
-            popoverRef.current?.hidePopover();
+            hidePopoverSafely(popoverRef.current);
           } else if (popoverRef.current) {
             setOpen(true);
             const rect = e.currentTarget.getBoundingClientRect();
@@ -215,23 +289,7 @@ export function MarkdownExportControl({ graph, projectId, investigationId, title
             <span className="md-export-stats">{t.workspace.exportMarkdownStats(exported.nodeCount, exported.charCount)}</span>
           )}
         </div>
-        <div className="md-export-modes" role="radiogroup" aria-label={t.workspace.exportMarkdownDetail}>
-          {(['summary', 'full'] as const).map((level) => {
-            const active = prefs.detailLevel === level;
-            return (
-              <button
-                key={level}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                className={`md-export-mode${active ? ' is-active' : ''}`}
-                onClick={() => updatePrefs({ detailLevel: level })}
-              >
-                {level === 'summary' ? t.workspace.exportMarkdownSummary : t.workspace.exportMarkdownFull}
-              </button>
-            );
-          })}
-        </div>
+        {renderModeControls()}
         <p className="md-export-hint">
           {prefs.detailLevel === 'summary' ? t.workspace.exportMarkdownSummaryHint : t.workspace.exportMarkdownFullHint}
         </p>
@@ -244,16 +302,91 @@ export function MarkdownExportControl({ graph, projectId, investigationId, title
           <span>{t.workspace.exportMarkdownMermaid}</span>
         </label>
         <div className="md-export-actions">
-          <button type="button" className="btn btn-primary" onClick={() => void handleCopy()}>
+          <button type="button" className="btn btn-primary" onClick={() => void handleCopy(false)}>
             <Copy className="icon-xs" aria-hidden />
             {t.workspace.copyAsMarkdown}
           </button>
-          <button type="button" className="btn btn-quiet" onClick={handleDownload}>
-            <Download className="icon-xs" aria-hidden />
-            {t.workspace.downloadMarkdown}
-          </button>
+          <div className="md-export-secondary">
+            <button type="button" className="btn btn-quiet" onClick={() => openPreview(false)}>
+              <Eye className="icon-xs" aria-hidden />
+              {t.workspace.viewAsMarkdown}
+            </button>
+            <button type="button" className="btn btn-quiet" onClick={() => handleDownload(false)}>
+              <Download className="icon-xs" aria-hidden />
+              {t.workspace.downloadMarkdown}
+            </button>
+          </div>
         </div>
       </div>
+      <dialog
+        ref={previewDialogRef}
+        className="md-preview-dialog"
+        aria-labelledby={previewTitleId}
+        onClose={() => {
+          setPreviewNotice(null);
+          setPreviewOpen(false);
+        }}
+        onPointerDown={(e) => {
+          backdropPointerDownRef.current = e.target === previewDialogRef.current;
+        }}
+        onClick={(e) => {
+          if (backdropPointerDownRef.current && e.target === previewDialogRef.current) closePreview();
+          backdropPointerDownRef.current = false;
+        }}
+      >
+        <div className="md-preview-body">
+          <div className="md-preview-head">
+            <div className="md-preview-head-text">
+              <h2 id={previewTitleId} className="md-preview-title">
+                {t.workspace.exportMarkdown}
+              </h2>
+              {exported && (
+                <span className="md-export-stats">{t.workspace.exportMarkdownStats(exported.nodeCount, exported.charCount)}</span>
+              )}
+            </div>
+            <IconButton size="xs" className="header-icon-btn md-preview-close" label={t.workspace.closeMarkdownPreview} onClick={closePreview}>
+              <X className="icon-xs" aria-hidden />
+            </IconButton>
+          </div>
+          <div className="md-preview-controls">
+            {renderModeControls()}
+            <label className="md-export-check md-preview-check">
+              <input
+                type="checkbox"
+                checked={prefs.includeMermaid}
+                onChange={(e) => updatePrefs({ includeMermaid: e.target.checked })}
+              />
+              <span>{t.workspace.exportMarkdownMermaid}</span>
+            </label>
+          </div>
+          <textarea
+            ref={textareaRef}
+            className="md-preview-textarea"
+            readOnly
+            spellCheck={false}
+            aria-label={t.workspace.exportMarkdown}
+            value={exported?.markdown ?? ''}
+          />
+          {previewNotice && (
+            <p className="md-preview-notice" role="status" aria-live="polite">
+              {previewNotice.message}
+            </p>
+          )}
+          <div className="md-preview-foot">
+            <button type="button" className="btn btn-quiet" onClick={selectAllPreviewText}>
+              {t.workspace.selectAllMarkdown}
+            </button>
+            <button type="button" className="btn btn-quiet" onClick={() => handleDownload(true)}>
+              <Download className="icon-xs" aria-hidden />
+              {t.workspace.downloadMarkdown}
+            </button>
+            <button type="button" className="btn btn-primary" onClick={() => void handleCopy(true)}>
+              {previewNotice?.copied ? <Check className="icon-xs" aria-hidden /> : <Copy className="icon-xs" aria-hidden />}
+              {t.workspace.copyAsMarkdown}
+            </button>
+          </div>
+        </div>
+      </dialog>
     </>
   );
 }

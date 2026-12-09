@@ -24,14 +24,18 @@ describe('MarkdownExportControl', () => {
     const en = render('en');
     expect(en).toContain('aria-label="Export as Markdown"');
     expect(en).toContain('Copy as Markdown');
+    expect(en).toContain('View text');
     expect(en).toContain('Download .md');
+    expect(en).toContain('Select all');
     expect(en).toContain('Include Mermaid graph');
     expect(en).toContain('role="radiogroup"');
 
     const ja = render('ja');
     expect(ja).toContain('aria-label="Markdown 出力"');
     expect(ja).toContain('Markdown をコピー');
+    expect(ja).toContain('テキスト表示');
     expect(ja).toContain('.md を保存');
+    expect(ja).toContain('すべて選択');
     expect(ja).toContain('Mermaid グラフを含める');
   });
 });
