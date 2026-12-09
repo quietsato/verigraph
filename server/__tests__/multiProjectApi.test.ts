@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { GraphEvent } from '../../src/domain/events.ts';
 import type { GraphNode, HypothesisGraph } from '../../src/domain/types.ts';
 import type { WorkspaceSnapshot } from '../../src/domain/workspace.ts';
-import { WORKSPACE_API_PATHS, WORKSPACE_SSE_EVENT, workspacePaths } from '../../src/sse/protocol.ts';
+import { HUMAN_CONFIRM_API_PATH, WORKSPACE_API_PATHS, WORKSPACE_SSE_EVENT, workspacePaths } from '../../src/sse/protocol.ts';
 import { createScenarioServer } from '../scenarioServer.ts';
 import { connectSse, listen, waitUntil, type SseConnection } from './sseTestClient.ts';
 
@@ -213,13 +213,26 @@ describe('project & investigation REST API', () => {
     expect(off.body.checks.map((c: { id: string }) => c.id)).toEqual(['typecheck', 'tests', 'rebased', 'demo', 'review']);
     expect(off.body.node.prGate).toBeUndefined();
 
-    // Only the user's UI may turn it on.
+    // Turning it on takes the user's password: a mark on the request, which any agent can add, is not enough.
     const gate = { enabled: true, checks: off.body.checks };
+    const marked = { 'X-Verigraph-Human': '1' };
     expect((await request('PATCH', workspacePaths.project('shop'), { prGate: gate }, agent)).status).toBe(403);
-    expect((await request('PATCH', workspacePaths.project('shop'), { prGate: gate }, { ...agent, 'X-Verigraph-Human': '1' })).status).toBe(403);
-    const on = await request('PATCH', workspacePaths.project('shop'), { prGate: gate }, { 'X-Verigraph-Human': '1' });
+    expect((await request('PATCH', workspacePaths.project('shop'), { prGate: gate }, marked)).body.error.code).toBe('CONFIRMATION_REQUIRED');
+    expect((await request('GET', HUMAN_CONFIRM_API_PATH)).body).toEqual({ set: false, confirmed: false });
+    expect((await request('POST', HUMAN_CONFIRM_API_PATH, { password: 'example-passphrase' })).status).toBe(409);
+    expect((await request('PUT', HUMAN_CONFIRM_API_PATH, { password: 'short' })).status).toBe(400);
+    expect((await request('PUT', HUMAN_CONFIRM_API_PATH, { password: 'example-passphrase' })).status).toBe(200);
+    expect((await request('PUT', HUMAN_CONFIRM_API_PATH, { password: 'another-passphrase' })).status).toBe(401);
+    expect((await request('POST', HUMAN_CONFIRM_API_PATH, { password: 'wrong-guess' })).status).toBe(401);
+    const confirmed = await request('POST', HUMAN_CONFIRM_API_PATH, { password: 'example-passphrase' });
+    expect(confirmed.status).toBe(200);
+    const setCookie = confirmed.headers.get('set-cookie') ?? '';
+    expect(setCookie).toMatch(/HttpOnly; SameSite=Strict/);
+    const user = { Cookie: setCookie.split(';')[0]! };
+    expect((await request('GET', HUMAN_CONFIRM_API_PATH, undefined, user)).body).toEqual({ set: true, confirmed: true });
+    const on = await request('PATCH', workspacePaths.project('shop'), { prGate: gate }, user);
     expect(on.body.project.prGate.enabled).toBe(true);
-    expect((await request('PATCH', workspacePaths.project('shop'), { prGate: { enabled: true, checks: [] } }, { 'X-Verigraph-Human': '1' })).status).toBe(400);
+    expect((await request('PATCH', workspacePaths.project('shop'), { prGate: { enabled: true, checks: [] } }, user)).status).toBe(400);
 
     const stopped = await report(always);
     expect(stopped.body).toMatchObject({ decision: 'ask', missing: ['demo: not reported', 'review: not reported'] });
