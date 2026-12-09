@@ -1607,6 +1607,146 @@
         }
       }
     },
+    "/api/projects/{projectId}/investigations/{investigationId}/graph/nodes/{id}/pr-gate": {
+      "post": {
+        "operationId": "prGate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "projectId",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "investigationId",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "commit": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{7,40}$",
+                    "description": "Commit hash the checks were run on."
+                  },
+                  "claims": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "check": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Check ID."
+                        },
+                        "result": {
+                          "type": "string",
+                          "enum": [
+                            "pass",
+                            "na"
+                          ],
+                          "description": "\"pass\", or \"na\" when an optional check does not apply."
+                        },
+                        "evidence": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "ID of the node holding proof; required for \"pass\"."
+                        },
+                        "reason": {
+                          "type": "string",
+                          "description": "Why the check does not apply; required for \"na\"."
+                        },
+                        "files": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "Changed file paths; required for \"na\"."
+                        }
+                      },
+                      "required": [
+                        "check",
+                        "result"
+                      ]
+                    },
+                    "description": "One claim per project check."
+                  },
+                  "expectedVersion": {
+                    "type": "integer",
+                    "description": "Expected version."
+                  }
+                },
+                "required": [
+                  "commit",
+                  "claims"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The change was made.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrGateResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The input is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The project, investigation or node does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The graph changed after expectedVersion, or the edge would make a cycle.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{projectId}/investigations/{investigationId}/graph/nodes/{id}/proxy-answer": {
       "post": {
         "operationId": "proxyAnswer",
@@ -3088,6 +3228,79 @@
               "requestedAt"
             ]
           },
+          "prGate": {
+            "description": "The PR gate's latest decision for work that hangs from the node.",
+            "type": "object",
+            "properties": {
+              "commit": {
+                "type": "string"
+              },
+              "decision": {
+                "type": "string",
+                "enum": [
+                  "pass",
+                  "stop"
+                ]
+              },
+              "claims": {
+                "readOnly": true,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "check": {
+                      "type": "string"
+                    },
+                    "result": {
+                      "type": "string",
+                      "enum": [
+                        "pass",
+                        "na"
+                      ]
+                    },
+                    "evidence": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "files": {
+                      "readOnly": true,
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "check",
+                    "result"
+                  ]
+                }
+              },
+              "missing": {
+                "readOnly": true,
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "at": {
+                "type": "string",
+                "description": "ISO 8601 time in UTC with milliseconds.",
+                "format": "date-time"
+              },
+              "by": {
+                "$ref": "#/components/schemas/ActorMeta"
+              }
+            },
+            "required": [
+              "commit",
+              "decision",
+              "claims",
+              "at"
+            ]
+          },
           "kind": {
             "type": "string",
             "const": "objective"
@@ -3425,6 +3638,79 @@
               "requestedAt"
             ]
           },
+          "prGate": {
+            "description": "The PR gate's latest decision for work that hangs from the node.",
+            "type": "object",
+            "properties": {
+              "commit": {
+                "type": "string"
+              },
+              "decision": {
+                "type": "string",
+                "enum": [
+                  "pass",
+                  "stop"
+                ]
+              },
+              "claims": {
+                "readOnly": true,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "check": {
+                      "type": "string"
+                    },
+                    "result": {
+                      "type": "string",
+                      "enum": [
+                        "pass",
+                        "na"
+                      ]
+                    },
+                    "evidence": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "files": {
+                      "readOnly": true,
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "check",
+                    "result"
+                  ]
+                }
+              },
+              "missing": {
+                "readOnly": true,
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "at": {
+                "type": "string",
+                "description": "ISO 8601 time in UTC with milliseconds.",
+                "format": "date-time"
+              },
+              "by": {
+                "$ref": "#/components/schemas/ActorMeta"
+              }
+            },
+            "required": [
+              "commit",
+              "decision",
+              "claims",
+              "at"
+            ]
+          },
           "kind": {
             "type": "string",
             "const": "symptom"
@@ -3615,6 +3901,79 @@
               "target",
               "reason",
               "requestedAt"
+            ]
+          },
+          "prGate": {
+            "description": "The PR gate's latest decision for work that hangs from the node.",
+            "type": "object",
+            "properties": {
+              "commit": {
+                "type": "string"
+              },
+              "decision": {
+                "type": "string",
+                "enum": [
+                  "pass",
+                  "stop"
+                ]
+              },
+              "claims": {
+                "readOnly": true,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "check": {
+                      "type": "string"
+                    },
+                    "result": {
+                      "type": "string",
+                      "enum": [
+                        "pass",
+                        "na"
+                      ]
+                    },
+                    "evidence": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "files": {
+                      "readOnly": true,
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "check",
+                    "result"
+                  ]
+                }
+              },
+              "missing": {
+                "readOnly": true,
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "at": {
+                "type": "string",
+                "description": "ISO 8601 time in UTC with milliseconds.",
+                "format": "date-time"
+              },
+              "by": {
+                "$ref": "#/components/schemas/ActorMeta"
+              }
+            },
+            "required": [
+              "commit",
+              "decision",
+              "claims",
+              "at"
             ]
           },
           "kind": {
@@ -3811,6 +4170,79 @@
               "requestedAt"
             ]
           },
+          "prGate": {
+            "description": "The PR gate's latest decision for work that hangs from the node.",
+            "type": "object",
+            "properties": {
+              "commit": {
+                "type": "string"
+              },
+              "decision": {
+                "type": "string",
+                "enum": [
+                  "pass",
+                  "stop"
+                ]
+              },
+              "claims": {
+                "readOnly": true,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "check": {
+                      "type": "string"
+                    },
+                    "result": {
+                      "type": "string",
+                      "enum": [
+                        "pass",
+                        "na"
+                      ]
+                    },
+                    "evidence": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "files": {
+                      "readOnly": true,
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "check",
+                    "result"
+                  ]
+                }
+              },
+              "missing": {
+                "readOnly": true,
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "at": {
+                "type": "string",
+                "description": "ISO 8601 time in UTC with milliseconds.",
+                "format": "date-time"
+              },
+              "by": {
+                "$ref": "#/components/schemas/ActorMeta"
+              }
+            },
+            "required": [
+              "commit",
+              "decision",
+              "claims",
+              "at"
+            ]
+          },
           "kind": {
             "type": "string",
             "const": "evidence"
@@ -3992,6 +4424,79 @@
               "target",
               "reason",
               "requestedAt"
+            ]
+          },
+          "prGate": {
+            "description": "The PR gate's latest decision for work that hangs from the node.",
+            "type": "object",
+            "properties": {
+              "commit": {
+                "type": "string"
+              },
+              "decision": {
+                "type": "string",
+                "enum": [
+                  "pass",
+                  "stop"
+                ]
+              },
+              "claims": {
+                "readOnly": true,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "check": {
+                      "type": "string"
+                    },
+                    "result": {
+                      "type": "string",
+                      "enum": [
+                        "pass",
+                        "na"
+                      ]
+                    },
+                    "evidence": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "files": {
+                      "readOnly": true,
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "check",
+                    "result"
+                  ]
+                }
+              },
+              "missing": {
+                "readOnly": true,
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "at": {
+                "type": "string",
+                "description": "ISO 8601 time in UTC with milliseconds.",
+                "format": "date-time"
+              },
+              "by": {
+                "$ref": "#/components/schemas/ActorMeta"
+              }
+            },
+            "required": [
+              "commit",
+              "decision",
+              "claims",
+              "at"
             ]
           },
           "kind": {
@@ -4179,6 +4684,79 @@
               "target",
               "reason",
               "requestedAt"
+            ]
+          },
+          "prGate": {
+            "description": "The PR gate's latest decision for work that hangs from the node.",
+            "type": "object",
+            "properties": {
+              "commit": {
+                "type": "string"
+              },
+              "decision": {
+                "type": "string",
+                "enum": [
+                  "pass",
+                  "stop"
+                ]
+              },
+              "claims": {
+                "readOnly": true,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "check": {
+                      "type": "string"
+                    },
+                    "result": {
+                      "type": "string",
+                      "enum": [
+                        "pass",
+                        "na"
+                      ]
+                    },
+                    "evidence": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "files": {
+                      "readOnly": true,
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "check",
+                    "result"
+                  ]
+                }
+              },
+              "missing": {
+                "readOnly": true,
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "at": {
+                "type": "string",
+                "description": "ISO 8601 time in UTC with milliseconds.",
+                "format": "date-time"
+              },
+              "by": {
+                "$ref": "#/components/schemas/ActorMeta"
+              }
+            },
+            "required": [
+              "commit",
+              "decision",
+              "claims",
+              "at"
             ]
           },
           "kind": {
@@ -4787,6 +5365,9 @@
             "type": "boolean",
             "const": true
           },
+          "prGate": {
+            "$ref": "#/components/schemas/PrGateConfig"
+          },
           "createdAt": {
             "type": "string",
             "description": "ISO 8601 time in UTC with milliseconds.",
@@ -4812,6 +5393,48 @@
           "updatedAt",
           "investigations"
         ]
+      },
+      "PrGateConfig": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "when": {
+                  "type": "string"
+                },
+                "optional": {
+                  "type": "boolean",
+                  "const": true
+                },
+                "needsImage": {
+                  "type": "boolean",
+                  "const": true
+                }
+              },
+              "required": [
+                "id",
+                "title"
+              ]
+            }
+          }
+        },
+        "required": [
+          "enabled",
+          "checks"
+        ],
+        "description": "The checks that let an agent open a PR without asking."
       },
       "InvestigationSummary": {
         "type": "object",
@@ -4884,6 +5507,9 @@
             "type": "boolean",
             "const": true
           },
+          "prGate": {
+            "$ref": "#/components/schemas/PrGateConfig"
+          },
           "createdAt": {
             "type": "string",
             "description": "ISO 8601 time in UTC with milliseconds.",
@@ -4952,6 +5578,67 @@
           "node",
           "version"
         ]
+      },
+      "PrGateResult": {
+        "type": "object",
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "create",
+              "ask"
+            ]
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "when": {
+                  "type": "string"
+                },
+                "optional": {
+                  "type": "boolean",
+                  "const": true
+                },
+                "needsImage": {
+                  "type": "boolean",
+                  "const": true
+                }
+              },
+              "required": [
+                "id",
+                "title"
+              ]
+            }
+          },
+          "node": {
+            "$ref": "#/components/schemas/GraphNode"
+          },
+          "version": {
+            "type": "integer",
+            "description": "The graph version after the change; pass it as expectedVersion next time."
+          }
+        },
+        "required": [
+          "decision",
+          "missing",
+          "checks",
+          "version"
+        ],
+        "description": "`create`: open the PR without asking. `ask`: ask the user first."
       },
       "DraftsSent": {
         "type": "object",

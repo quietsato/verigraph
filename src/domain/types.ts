@@ -1,3 +1,4 @@
+import type { PrGateRecord } from './prGate.ts';
 import type { ActorMeta } from './workspace.ts';
 
 /**
@@ -81,6 +82,8 @@ export interface BaseNode {
    * Independent of `status` and the other two flags.
    */
   awaitingNode?: AwaitingNodeInfo;
+  /** The PR gate's latest decision for work that hangs from this node. */
+  prGate?: PrGateRecord;
 }
 
 /** What a node waits on: an investigation, or one of its nodes when `nodeId` is set. */

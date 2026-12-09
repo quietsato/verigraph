@@ -1,6 +1,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { GraphEvent } from '../src/domain/events.ts';
+import type { PrGateConfig } from '../src/domain/prGate.ts';
 import type { Timestamp } from '../src/domain/types.ts';
 import type { ActorMeta, Assignee, InvestigationStatus } from '../src/domain/workspace.ts';
 import { errorMessage } from './errorMessage.ts';
@@ -13,7 +14,7 @@ import { errorMessage } from './errorMessage.ts';
  */
 export type WorkspaceEvent = { at: Timestamp; projectId: string; actor?: ActorMeta } & (
   | { type: 'project_created'; name: string }
-  | { type: 'project_updated'; name?: string; description?: string; archived?: boolean }
+  | { type: 'project_updated'; name?: string; description?: string; archived?: boolean; prGate?: PrGateConfig }
   | { type: 'investigation_created'; investigationId: string; title: string }
   | {
       type: 'investigation_updated';

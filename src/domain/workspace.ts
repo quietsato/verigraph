@@ -1,3 +1,4 @@
+import type { PrGateConfig } from './prGate.ts';
 import type { HypothesisStatus, Timestamp } from './types.ts';
 
 /**
@@ -72,6 +73,8 @@ export interface ProjectMeta {
   description?: string;
   /** Archived projects are hidden but kept, and can be restored. Nothing is ever deleted. */
   archived?: true;
+  /** The checks that let an agent open a PR without asking; absent means off, with the default checks. */
+  prGate?: PrGateConfig;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }
