@@ -1,9 +1,10 @@
-import { useState, useSyncExternalStore, type ReactNode } from 'react';
-import { BellRing, ChevronRight, CircleCheck, Hand, Hourglass, MessageSquareMore, MessageSquareReply, Pin, Send } from 'lucide-react';
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { ArrowLeftRight, BellRing, CheckCheck, ChevronRight, CircleCheck, CirclePlus, Hand, Hourglass, MessageSquareMore, MessageSquareReply, Pin, Send } from 'lucide-react';
+import { askChangesSince, openAsksOf, type AskChanges, type SeenAsks } from '../domain/askChanges.ts';
 import { displayStatus, isArchived, type InvestigationSummary, type ProjectSummary } from '../domain/workspace.ts';
 import { waitingOn } from '../domain/waiting.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
-import { loadCollapsedInboxSections, loadPinnedInvestigations, saveCollapsedInboxSections, savePinnedInvestigations } from '../layout/panelPrefs.ts';
+import { loadCollapsedInboxSections, loadPinnedInvestigations, loadSeenAsks, saveCollapsedInboxSections, savePinnedInvestigations, saveSeenAsks } from '../layout/panelPrefs.ts';
 import type { WorkspaceActions, WorkspacesResult } from '../sse/useWorkspaces.ts';
 import { HerdrAgentBadge, StopStateIcon, isStalled } from './HerdrAgentBadge.tsx';
 import { isPokeable, useInvestigationRow, type InvestigationHandlers } from './InvestigationRow.tsx';
@@ -23,6 +24,41 @@ const togglePinned = (key: string) => {
   savePinnedInvestigations(pinnedKeysCache);
   for (const listener of pinListeners) listener();
 };
+
+// One copy of the seen questions too, so marking as seen in the header inbox clears the marks in the sidebar. `null`: not read yet.
+let seenAsksCache: SeenAsks | undefined | null = null;
+const seenListeners = new Set<() => void>();
+const subscribeSeen = (listener: () => void) => {
+  seenListeners.add(listener);
+  return () => void seenListeners.delete(listener);
+};
+const readSeen = () => (seenAsksCache === null ? (seenAsksCache = loadSeenAsks()) : seenAsksCache);
+/** Records `seen` as the open questions the reader has seen. */
+export const markAsksSeen = (seen: SeenAsks) => {
+  seenAsksCache = seen;
+  saveSeenAsks(seen);
+  for (const listener of seenListeners) listener();
+};
+
+/** Marks for the questions of a row the reader has not seen: asked anew, and asked in place of one they saw. */
+function AskChangeMarks({ changes }: { changes: AskChanges | undefined }) {
+  const { t } = useI18n();
+  if (!changes) return null;
+  return (
+    <>
+      {changes.added > 0 && (
+        <span className="ws-ask-mark since-added" role="img" aria-label={t.awaitingHuman.newAsks(changes.added)} title={t.awaitingHuman.newAsks(changes.added)}>
+          <CirclePlus className="icon-xs" strokeWidth={2.5} aria-hidden />
+        </span>
+      )}
+      {changes.replaced > 0 && (
+        <span className="ws-ask-mark since-updated" role="img" aria-label={t.awaitingHuman.replacedAsks(changes.replaced)} title={t.awaitingHuman.replacedAsks(changes.replaced)}>
+          <ArrowLeftRight className="icon-xs" strokeWidth={2.5} aria-hidden />
+        </span>
+      )}
+    </>
+  );
+}
 
 /** The pins and the row handlers shared by the sidebar and the header inbox, so their menus act the same. */
 export function useInvestigationHandlers(workspaces: WorkspacesResult, afterNavigate: () => void) {
@@ -76,6 +112,12 @@ export function Inbox({
   const { t, content } = useI18n();
   const now = useMinuteClock();
   const [collapsed, setCollapsed] = useState<readonly string[]>(loadCollapsedInboxSections);
+  const seenAsks = useSyncExternalStore(subscribeSeen, readSeen, readSeen);
+  // A first visit has nothing to compare with: the questions open now count as seen.
+  useEffect(() => {
+    if (seenAsks === undefined && projects.length > 0) markAsksSeen(openAsksOf(projects));
+  }, [seenAsks, projects]);
+  const askChanges = seenAsks ? askChangesSince(projects, seenAsks) : new Map<string, AskChanges>();
   const setSectionOpen = (key: string, open: boolean) =>
     setCollapsed((prev) => {
       if (prev.includes(key) !== open) return prev;
@@ -122,7 +164,8 @@ export function Inbox({
     title: string,
     icon: ReactNode,
     entries: InboxEntry[],
-    badge: (inv: InvestigationSummary) => ReactNode,
+    badge: (inv: InvestigationSummary, project: ProjectSummary) => ReactNode,
+    action?: ReactNode,
   ) =>
     entries.length > 0 && (
       <details
@@ -139,6 +182,7 @@ export function Inbox({
             <span className="ws-inbox-count">{entries.length}</span>
           </h3>
         </summary>
+        {action}
         <ul className="ws-inbox-list">
           {entries.map(({ project, investigation: inv }) => (
             <InboxRow
@@ -147,7 +191,7 @@ export function Inbox({
               title={content(inv.title)}
               projectName={project.name}
               current={project.id === currentProjectId && inv.id === currentInvestigationId}
-              badge={badge(inv)}
+              badge={badge(inv, project)}
               {...handlersFor(project, inv)}
             />
           ))}
@@ -157,8 +201,21 @@ export function Inbox({
 
   return (
     <div className="ws-inbox">
-      {section('human', t.awaitingHuman.sectionTitle, <Hand className="icon-xs ws-inbox-icon is-your-turn" strokeWidth={2.5} aria-hidden />, yourTurn, (inv) => (
-        <AwaitingCount count={inv.awaitingHumanCount ?? 0} />
+      {section('human', t.awaitingHuman.sectionTitle, <Hand className="icon-xs ws-inbox-icon is-your-turn" strokeWidth={2.5} aria-hidden />, yourTurn, (inv, project) => (
+        <span className="ws-ask-badges">
+          <AskChangeMarks changes={askChanges.get(investigationKey(project.id, inv.id))} />
+          <AwaitingCount count={inv.awaitingHumanCount ?? 0} />
+        </span>
+      ), yourTurn.some(({ project, investigation }) => askChanges.has(investigationKey(project.id, investigation.id))) && (
+        <button
+          type="button"
+          className="since-seen-btn ws-inbox-seen"
+          aria-label={t.since.markSeen}
+          title={t.since.markSeen}
+          onClick={() => markAsksSeen(openAsksOf(projects))}
+        >
+          <CheckCheck className="icon-xs" aria-hidden />
+        </button>
       ))}
       {section('review', t.awaitingHuman.reviewSectionTitle, <CircleCheck className="icon-xs ws-inbox-icon inv-status-done" strokeWidth={2.5} aria-hidden />, inReview, () => null)}
       {section('drafts', t.drafts.sectionTitle, <Send className="icon-xs ws-inbox-icon is-drafts" strokeWidth={2.5} aria-hidden />, unsent, (inv) => (

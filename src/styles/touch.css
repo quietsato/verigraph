@@ -31,7 +31,8 @@
     .panel-collapse-btn,
     .objective-add,
     .awaiting-secondary,
-    .awaiting-resolve
+    .awaiting-resolve,
+    .ws-inbox-seen
   ) {
   min-width: 44px;
   min-height: 44px;

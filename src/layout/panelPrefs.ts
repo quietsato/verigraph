@@ -515,6 +515,25 @@ export function saveCollapsedInboxSections(
   return write(COLLAPSED_INBOX_SECTIONS_KEY, JSON.stringify(keys), storage);
 }
 
+// ── Seen asks ────────────────────────────────────────────────────────────
+
+export const SEEN_ASKS_KEY = 'verigraph.seenAsks';
+
+/** The open questions the reader marked as seen, by `project/investigation/node`; undefined until they are first recorded. */
+export function loadSeenAsks(storage: PrefsStorage | undefined = getDefaultStorage()): Record<string, string> | undefined {
+  try {
+    const stored: unknown = JSON.parse(read(SEEN_ASKS_KEY, storage) ?? 'null');
+    if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return undefined;
+    return Object.fromEntries(Object.entries(stored).filter(([, at]) => typeof at === 'string')) as Record<string, string>;
+  } catch {
+    return undefined;
+  }
+}
+
+export function saveSeenAsks(seen: Readonly<Record<string, string>>, storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
+  return write(SEEN_ASKS_KEY, JSON.stringify(seen), storage);
+}
+
 // ── Application font scale ───────────────────────────────────────────────
 
 /** Global multiplier for the root font size; every `rem` in the stylesheet follows it. */
