@@ -65,7 +65,7 @@ import { SinceBar } from './components/SinceBar.tsx';
 import { HeaderFocusAgent } from './components/HeaderFocusAgent.tsx';
 import { listRequestHistory } from './domain/requestHistory.ts';
 import { useWorkspaces } from './sse/useWorkspaces.ts';
-import { readNodeFromSearch, sameTarget, withNodeInUrl, type WorkspaceTarget } from './sse/workspaceTarget.ts';
+import { findInvestigation, readNodeFromSearch, sameTarget, withNodeInUrl, type WorkspaceTarget } from './sse/workspaceTarget.ts';
 import type { SearchHit } from './graph/search.ts';
 import { ThemeToggle } from './theme/ThemeContext.tsx';
 import { usePanelLayout } from './layout/usePanelLayout.ts';
@@ -262,6 +262,8 @@ function Workbench() {
   }, [selectedId, sinceChanges, markSinceViewed]);
   const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
   const [panelTab, setPanelTab] = useState<SidePanelTab>('details');
+  // The tab the next investigation switch opens instead of Details.
+  const switchTabRef = useRef<SidePanelTab | null>(null);
   const presets = usePresets(workspaces.snapshot?.presetsRevision);
   const presetProjects = useMemo(
     () => workspaces.snapshot?.projects.map(({ id, name }) => ({ id, name })) ?? [],
@@ -442,13 +444,15 @@ function Workbench() {
   // Another investigation is another graph: align selection with URL (supports Back/Forward), open on the Details tab, and clear session filter.
   useEffect(() => {
     const urlNode = readNodeFromSearch(window.location.search);
+    const switchTab = switchTabRef.current;
+    switchTabRef.current = null;
     setSelectedId(urlNode);
     suppressInitialFollowRef.current = true;
     if (urlNode !== null) {
       revealDetails();
       setFocusRequest((prev) => ({ id: urlNode, nonce: (prev?.nonce ?? 0) + 1 }));
     } else {
-      setPanelTab('details');
+      setPanelTab(switchTab ?? 'details');
     }
     setFilter((f) => (f.sessionId === null ? f : { ...f, sessionId: null }));
   }, [targetKey, revealDetails]);
@@ -558,13 +562,18 @@ function Workbench() {
 
   const openSearchHit = useCallback(
     (target: WorkspaceTarget, hit: SearchHit) => {
+      // A missing investigation falls back to the current one, so no switch would consume the ref.
+      if (hit.type === 'memo' && !sameTarget(target, workspaces.target) && findInvestigation(workspaces.snapshot, target)) {
+        switchTabRef.current = 'memos';
+      }
       openTarget(target, hit.type === 'node' ? hit.id : null);
       if (hit.type === 'memo') {
         setPanelTab('memos');
         setRightOpen(true);
+        setCompactView('overview');
       }
     },
-    [openTarget, setRightOpen],
+    [openTarget, setRightOpen, workspaces.target, workspaces.snapshot],
   );
 
   /** Opens the investigation (and node) a cross-investigation mention or wait names. */
