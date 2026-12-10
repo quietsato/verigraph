@@ -170,6 +170,7 @@ function readNew(file: string, tally: FileTally, onLine: (line: string) => void)
 
 export interface ProjectHistory {
   projectId: string;
+  investigationId: string;
   events: readonly GraphEvent[];
 }
 
@@ -177,13 +178,15 @@ export interface ProjectHistory {
  * The writers' usage for `projectId` from `from` on, with the list-price cost per day.
  * A call goes to the project its session last wrote to at or before it, and
  * calls before a session's first write to the project of that write; so the
- * histories of every project are needed, not only this one's. Calls far from
+ * histories of every project are needed, not only this one's. Within the
+ * project a call goes to the investigation of that same write. Calls far from
  * every write of their session are left out.
  */
 export function computeWriterUsage(histories: readonly ProjectHistory[], projectId: string, from: string, readCalls: ReadSessionCalls): { usage: WriterUsage; daily: Map<string, number> } {
-  const usage: WriterUsage = { tokens: 0, costUsd: 0, unpricedTokens: 0, sessions: 0, agentWrites: 0, measuredWrites: 0 };
+  const usage: WriterUsage = { tokens: 0, costUsd: 0, unpricedTokens: 0, sessions: 0, agentWrites: 0, measuredWrites: 0, byInvestigation: [] };
   const daily = new Map<string, number>();
-  const writes = new Map<string, { at: number; projectId: string }[]>();
+  const byInvestigation = new Map<string, WriterUsage['byInvestigation'][number]>();
+  const writes = new Map<string, { at: number; projectId: string; investigationId: string }[]>();
   const ownWrites = new Map<string, number>();
   for (const history of histories) {
     for (const event of history.events) {
@@ -193,7 +196,7 @@ export function computeWriterUsage(histories: readonly ProjectHistory[], project
       if (session) {
         let list = writes.get(session);
         if (!list) writes.set(session, (list = []));
-        list.push({ at: Date.parse(event.timestamp), projectId: history.projectId });
+        list.push({ at: Date.parse(event.timestamp), projectId: history.projectId, investigationId: history.investigationId });
       }
       if (history.projectId !== projectId || event.timestamp < from) continue;
       usage.agentWrites += 1;
@@ -218,13 +221,19 @@ export function computeWriterUsage(histories: readonly ProjectHistory[], project
       counted = true;
       const tokens = callTokens(call);
       const cost = callCost(call);
-      usage.tokens += tokens;
-      if (cost === undefined) usage.unpricedTokens += tokens;
-      else usage.costUsd += cost;
+      const id = list[i]!.investigationId;
+      let row = byInvestigation.get(id);
+      if (!row) byInvestigation.set(id, (row = { investigationId: id, tokens: 0, costUsd: 0, unpricedTokens: 0 }));
+      for (const tally of [usage, row]) {
+        tally.tokens += tokens;
+        if (cost === undefined) tally.unpricedTokens += tokens;
+        else tally.costUsd += cost;
+      }
       const day = new Date(call.at).toISOString().slice(0, 10);
       daily.set(day, (daily.get(day) ?? 0) + (cost ?? 0));
     }
     if (counted) usage.sessions += 1;
   }
+  usage.byInvestigation = [...byInvestigation.values()].sort((a, b) => b.costUsd - a.costUsd || b.tokens - a.tokens);
   return { usage, daily };
 }

@@ -31,18 +31,21 @@ describe('parseCall and callCost', () => {
 });
 
 describe('computeWriterUsage', () => {
-  it('gives each call, subagents included, to the project its session last wrote to', () => {
+  it('gives each call, subagents included, to the investigation its session last wrote to', () => {
     dir = mkdtempSync(path.join(tmpdir(), 'verigraph-writer-usage-'));
     mkdirSync(path.join(dir, 'cwd', 's1', 'subagents'), { recursive: true });
     // Before the first write, between the writes, after the switch to the other project, and hours after the last write.
     writeFileSync(path.join(dir, 'cwd', 's1.jsonl'), answer('a', 0, 1) + answer('b', 15, 10) + answer('c', 25, 100) + answer('e', 400, 10_000));
     writeFileSync(path.join(dir, 'cwd', 's1', 'subagents', 'agent-1.jsonl'), answer('d', 12, 1000));
     const histories = [
-      { projectId: 'p1', events: [write(10, 's1'), write(11, 'gone'), write(12), write(13, undefined, true)] },
-      { projectId: 'p2', events: [write(20, 's1')] },
+      { projectId: 'p1', investigationId: 'i1', events: [write(10, 's1'), write(11, 'gone'), write(12), write(13, undefined, true)] },
+      { projectId: 'p1', investigationId: 'i2', events: [write(14, 's1')] },
+      { projectId: 'p2', investigationId: 'i3', events: [write(20, 's1')] },
     ];
     const { usage, daily } = computeWriterUsage(histories, 'p1', at(0), createSessionCallsReader(dir));
-    expect(usage).toMatchObject({ tokens: 1011, sessions: 1, agentWrites: 3, measuredWrites: 1, unpricedTokens: 0 });
+    expect(usage).toMatchObject({ tokens: 1011, sessions: 1, agentWrites: 4, measuredWrites: 2, unpricedTokens: 0 });
+    expect(usage.byInvestigation.map((row) => [row.investigationId, row.tokens])).toEqual([['i1', 1001], ['i2', 10]]);
+    expect(usage.byInvestigation.reduce((sum, row) => sum + row.costUsd, 0)).toBeCloseTo(usage.costUsd);
     expect(daily.get('2026-12-09')).toBeCloseTo(callCost({ at: 0, model: 'claude-opus-5-5', input: 0, output: 1011, cacheWrite5m: 0, cacheWrite1h: 0, cacheRead: 0 })!);
     expect(computeWriterUsage(histories, 'p2', at(0), createSessionCallsReader(dir)).usage.tokens).toBe(100);
   });

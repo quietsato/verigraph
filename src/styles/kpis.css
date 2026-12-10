@@ -549,3 +549,36 @@
   width: auto;
   padding: 0;
 }
+
+/* The costliest investigations: the title opens the investigation, like a link in a table row. */
+.kpi-writers {
+  margin-top: 10px;
+}
+
+.kpi-writer-open {
+  padding: 0;
+  font: inherit;
+  color: var(--link);
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.kpi-writer-open:hover {
+  color: var(--link-hover);
+  text-decoration: underline;
+  text-decoration-color: var(--link-underline);
+}
+
+.kpi-writer-unpriced {
+  display: inline-flex;
+  margin-left: 4px;
+  vertical-align: -2px;
+  color: var(--sig-amber-text);
+}
+
+.kpi-writer-unpriced svg {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+}

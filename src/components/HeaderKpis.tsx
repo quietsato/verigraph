@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { ChartLine, CircleCheck, CircleMinus, TriangleAlert, X } from 'lucide-react';
+import { ChartLine, CircleCheck, CircleHelp, CircleMinus, TriangleAlert, X } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext.tsx';
-import { FEEDBACK_FEATURES, KPI_API_PATH, type KpiDay, type KpiReport, type LaunchFailureReason, type TokenHealth, type UiVariant } from '../sse/protocol.ts';
-import { requestJson } from '../sse/http.ts';
+import { FEEDBACK_FEATURES, KPI_API_PATH, UI_USE_API_PATH, type KpiDay, type KpiReport, type LaunchFailureReason, type TokenHealth, type UiUseRequest, type UiVariant, type WriterUsage } from '../sse/protocol.ts';
+import { postJson, requestJson } from '../sse/http.ts';
 import { IconButton } from './IconButton.tsx';
 import { Journeys } from './Journeys.tsx';
 
@@ -128,6 +128,64 @@ function TokenHealthSection({ health }: { health: TokenHealth }) {
   );
 }
 
+const WRITER_TOP = 5;
+
+/** The investigations whose writers cost the most, each opening its investigation, with the rest summed in one row. */
+export function WriterCostList({ writers, uiUse, titles, onOpen }: { writers: WriterUsage; uiUse: { open: number; use: number }; titles: ReadonlyMap<string, string>; onOpen: (investigationId: string) => void }) {
+  const k = useI18n().t.kpis;
+  const id = useId();
+  const rows = writers.byInvestigation;
+  if (rows.length === 0) return null;
+  const share = (usd: number) => (writers.costUsd ? `${percent(usd, writers.costUsd)}%` : '—');
+  const rest = rows.slice(WRITER_TOP);
+  const restUsd = rest.reduce((sum, row) => sum + row.costUsd, 0);
+  const unpriced = (
+    <span className="kpi-writer-unpriced" role="img" aria-label={k.writerCostUnpriced} title={k.writerCostUnpriced}>
+      <CircleHelp aria-hidden />
+    </span>
+  );
+  return (
+    <>
+      <table className="kpi-kinds kpi-writers" aria-labelledby={id}>
+        <caption id={id}>{k.writerCostByInvestigation}</caption>
+        <thead>
+          <tr>
+            <th scope="col">{k.writerCostInvestigation}</th>
+            <th scope="col">{k.writerCostAmount}</th>
+            <th scope="col">{k.writerCostShare}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.slice(0, WRITER_TOP).map((row) => (
+            <tr key={row.investigationId}>
+              <th scope="row">
+                <button type="button" className="kpi-writer-open" onClick={() => onOpen(row.investigationId)}>
+                  {titles.get(row.investigationId) ?? row.investigationId}
+                </button>
+                {row.unpricedTokens > 0 && unpriced}
+              </th>
+              <td>${row.costUsd.toFixed(2)}</td>
+              <td>{share(row.costUsd)}</td>
+            </tr>
+          ))}
+          {rest.length > 0 && (
+            <tr>
+              <th scope="row">
+                {k.writerCostOthers(rest.length)}
+                {rest.some((row) => row.unpricedTokens > 0) && unpriced}
+              </th>
+              <td>${restUsd.toFixed(2)}</td>
+              <td>{share(restUsd)}</td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+      {/* The panel records its own showing after the report is read, so a first look counts nothing yet. */}
+      {uiUse.open > 0 && <p className="kpi-note">{k.writerCostListUse(uiUse.use, uiUse.open)}</p>}
+    </>
+  );
+}
+
 /** How often the new investigation form started an agent in the same click, and what got in the way. */
 function LaunchTiles({ report: r }: { report: KpiReport }) {
   const k = useI18n().t.kpis;
@@ -164,7 +222,15 @@ function LaunchTiles({ report: r }: { report: KpiReport }) {
 }
 
 /** The steward's KPIs for the project on screen, in a panel the header opens. */
-export function HeaderKpis({ projectId }: { projectId: string }) {
+export function HeaderKpis({
+  projectId,
+  investigations = [],
+  onOpenInvestigation,
+}: {
+  projectId: string;
+  investigations?: readonly { id: string; title: string }[];
+  onOpenInvestigation?: (investigationId: string) => void;
+}) {
   const { t, locale } = useI18n();
   const k = t.kpis;
   const dialog = useRef<HTMLDialogElement>(null);
@@ -191,6 +257,22 @@ export function HeaderKpis({ projectId }: { projectId: string }) {
       live = false;
     };
   }, [open, period, projectId]);
+
+  const writerTop = typeof report === 'object' ? report.writers?.byInvestigation[0]?.investigationId : undefined;
+  const recordWriterCost = (investigationId: string, action: UiUseRequest['action']) => {
+    const body: UiUseRequest = { projectId, investigationId, variant: 'writer-cost', action };
+    postJson(UI_USE_API_PATH, body).catch(() => {});
+  };
+  // Counted once each time the panel is opened, not again when the period changes.
+  const writerShown = useRef(false);
+  useEffect(() => {
+    if (!open) writerShown.current = false;
+    else if (writerTop && !writerShown.current) {
+      writerShown.current = true;
+      recordWriterCost(writerTop, 'open');
+    }
+  }, [open, writerTop]);
+  const titles = new Map(investigations.map((inv) => [inv.id, inv.title]));
 
   const show = () => {
     setOpen(true);
@@ -417,6 +499,18 @@ export function HeaderKpis({ projectId }: { projectId: string }) {
                   days={r.daily}
                 />
               </div>
+              {r.writers && (
+                <WriterCostList
+                  writers={r.writers}
+                  uiUse={r.uiUse['writer-cost']}
+                  titles={titles}
+                  onOpen={(investigationId) => {
+                    recordWriterCost(investigationId, 'use');
+                    dialog.current?.close();
+                    onOpenInvestigation?.(investigationId);
+                  }}
+                />
+              )}
               <h3 className="kpi-sub">{k.uiCompare}</h3>
               <div className="kpi-tiles">
                 {LAYOUT_VARIANTS.map((variant) => {
