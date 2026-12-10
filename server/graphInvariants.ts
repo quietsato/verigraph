@@ -30,6 +30,19 @@ export function parseInvariantsMode(raw: string | undefined): InvariantsMode {
   return 'warn';
 }
 
+/**
+ * Codes the "Graph invariants (Beta)" setting blocks while the mode is `warn`
+ * and `VERIGRAPH_INVARIANTS_ENFORCE_CODES` is unset: the first step of the
+ * order below, which rarely fires on a sound graph.
+ */
+export const BETA_ENFORCE_CODES: ReadonlySet<InvariantCode> = new Set<InvariantCode>([
+  'DANGLING_EDGE_ENDPOINT',
+  'DAG_CYCLE_DETECTED',
+  'EDGE_TYPE_MISMATCH',
+  'CONCLUDED_FROM_INVALIDATED',
+  'BYPASSED_AWAITING_HUMAN',
+]);
+
 /** Codes reported as warnings only; they never block, so they cannot be enforced. */
 const WARNING_ONLY_CODES: ReadonlySet<string> = new Set(['EVIDENCE_MISSING_PROVENANCE', 'UNADDRESSED_RISK']);
 

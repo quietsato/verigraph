@@ -25,6 +25,8 @@ import {
   LAUNCH_OUTCOMES,
   type UsageInfo,
   MODEL_JUDGE_API_PATH,
+  INVARIANTS_API_PATH,
+  type InvariantsInfo,
   type ModelJudgeInfo,
   ALERTS_API_PATH,
   type AlertsInfo,
@@ -71,7 +73,7 @@ import {
   type AssetStore,
 } from './assetStore.ts';
 import { GRAPH_API_PREFIX, createGraphApi, isGraphApiPath } from './graphApi.ts';
-import { parseEnforceCodes, parseInvariantsMode, type InvariantCode, type InvariantsMode } from './graphInvariants.ts';
+import { BETA_ENFORCE_CODES, parseEnforceCodes, parseInvariantsMode, type InvariantCode, type InvariantsMode } from './graphInvariants.ts';
 import { buildHumanInstructionsReport, describeRequestError, objectSchema, str, validateInput, type GraphContext } from './graphOperations.ts';
 import { createAgentUsageReader, readUsageLimits, setUsageEnabled, usageEnabled } from './usageLimits.ts';
 import { createTokenHealthReader } from './tokenHealth.ts';
@@ -204,7 +206,11 @@ export interface ScenarioServerOptions {
   version?: string;
   /** Mode for deterministic graph invariant checks on writes (`off` / `warn` / `enforce`); defaults to `VERIGRAPH_INVARIANTS_MODE` or `'warn'`. */
   invariantsMode?: InvariantsMode;
-  /** Error codes that block writes even in `warn` mode; defaults to `VERIGRAPH_INVARIANTS_ENFORCE_CODES`. */
+  /**
+   * Error codes that block writes even in `warn` mode, in place of the
+   * "Graph invariants (Beta)" setting; defaults to
+   * `VERIGRAPH_INVARIANTS_ENFORCE_CODES` when that is set.
+   */
   invariantEnforceCodes?: ReadonlySet<InvariantCode>;
   log?: (message: string) => void;
 }
@@ -500,8 +506,14 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   // ── Graph contexts ────────────────────────────────────────────────────
 
   const invariantsMode = options.invariantsMode ?? parseInvariantsMode(process.env.VERIGRAPH_INVARIANTS_MODE);
-  const invariantEnforceCodes =
-    options.invariantEnforceCodes ?? parseEnforceCodes(process.env.VERIGRAPH_INVARIANTS_ENFORCE_CODES);
+  const NO_ENFORCE_CODES: ReadonlySet<InvariantCode> = new Set();
+  const fixedEnforceCodes =
+    options.invariantEnforceCodes ??
+    (process.env.VERIGRAPH_INVARIANTS_ENFORCE_CODES === undefined
+      ? undefined
+      : parseEnforceCodes(process.env.VERIGRAPH_INVARIANTS_ENFORCE_CODES));
+  const invariantEnforceCodes = (): ReadonlySet<InvariantCode> =>
+    fixedEnforceCodes ?? (registry.getInvariantsBeta() ? BETA_ENFORCE_CODES : NO_ENFORCE_CODES);
 
   const contextFor = (runtime: InvestigationRuntime, actor: ActorMeta | undefined): GraphContext => ({
     agent: runtime.agent,
@@ -511,7 +523,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     investigationTitle: runtime.meta.title,
     ...(actor ? { actor } : {}),
     invariantsMode,
-    invariantEnforceCodes,
+    invariantEnforceCodes: invariantEnforceCodes(),
     logInvariantWarning: (message) => log(`${runtime.meta.projectId}/${runtime.meta.id}: ${message}`),
     ...(options.draftsFile
       ? {
@@ -1063,6 +1075,26 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     return sendJson(res, 200, info);
   };
 
+  const handleInvariants = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const method = req.method ?? 'GET';
+    if (method !== 'GET' && method !== 'PUT') return methodNotAllowed(res, req, ['GET', 'PUT']);
+    const canEdit = canEditSettings(req);
+    if (method === 'PUT') {
+      if (!canEdit) return sendApiError(res, 403, 'FORBIDDEN', 'Graph invariants can only be turned on or off on the machine the server runs on');
+      const body = await readJsonBody(req);
+      if (typeof body.beta !== 'boolean') return sendApiError(res, 400, 'INVALID_INPUT', 'body.beta must be a boolean');
+      registry.setInvariantsBeta(body.beta);
+    }
+    const info: InvariantsInfo = {
+      beta: registry.getInvariantsBeta(),
+      mode: invariantsMode,
+      enforced: [...invariantEnforceCodes()],
+      fixedByEnv: fixedEnforceCodes !== undefined,
+      canEdit,
+    };
+    return sendJson(res, 200, info);
+  };
+
   const handleQuickTasks = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const method = req.method ?? 'GET';
     if (method !== 'GET' && method !== 'PUT') return methodNotAllowed(res, req, ['GET', 'PUT']);
@@ -1456,6 +1488,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     if (pathname === LAUNCH_KPI_API_PATH) return handleLaunchKpi;
     if (pathname === MODEL_JUDGE_API_PATH && options.suggestModel) return handleModelJudge;
     if (pathname === ALERTS_API_PATH) return handleAlerts;
+    if (pathname === INVARIANTS_API_PATH) return handleInvariants;
     if (pathname === QUICK_TASKS_API_PATH) return handleQuickTasks;
     if (pathname === JOURNEYS_API_PATH) return handleJourneys;
     if (pathname === GITHUB_LINK_STATUS_PATH) return handleGithubLinkStatus;

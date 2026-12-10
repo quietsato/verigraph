@@ -486,6 +486,18 @@ export interface Messages {
       readOnly: string;
       saveFailed: string;
     };
+    /** The "Graph invariants (Beta)" switch. */
+    invariants: {
+      section: string;
+      description: string;
+      enabled: string;
+      rules: string;
+      fixedByEnv: string;
+      modeOff: string;
+      modeEnforce: string;
+      readOnly: string;
+      saveFailed: string;
+    };
     /** Saved ways to start an agent, edited as one list. */
     /** The PR gate of one project. */
     prGate: {
@@ -1809,6 +1821,18 @@ const en: Messages = {
       readOnly: 'These settings can only be changed from a browser on the machine running the server.',
       saveFailed: 'Could not save agent notification and read-aloud settings',
     },
+    invariants: {
+      section: 'Graph invariants (Beta)',
+      description:
+        'Verigraph checks every write to an investigation against the rules a sound graph keeps. When on, a write that breaks one of the basic rules is rejected, and the agent is told how to fix it. All other rules only warn.',
+      enabled: 'Reject writes that break basic rules',
+      rules: 'Rules that reject writes:',
+      fixedByEnv: 'VERIGRAPH_INVARIANTS_ENFORCE_CODES is set, so the server uses that list instead of this switch.',
+      modeOff: 'VERIGRAPH_INVARIANTS_MODE is off, so writes are not checked.',
+      modeEnforce: 'VERIGRAPH_INVARIANTS_MODE is enforce, so every rule rejects writes.',
+      readOnly: 'This setting can only be changed from a browser on the machine running the server.',
+      saveFailed: 'Could not save the graph invariants setting',
+    },
     prGate: {
       section: 'PR gate',
       description: 'When on, an agent that reports every check with proof can open a pull request without asking.',
@@ -3067,6 +3091,18 @@ const ja: Messages = {
       speech: '読み上げ',
       readOnly: 'この設定は、サーバーが動いているマシンのブラウザからだけ変えられます。',
       saveFailed: '通知と読み上げの設定を保存できませんでした',
+    },
+    invariants: {
+      section: 'グラフの整合チェック（ベータ）',
+      description:
+        '調査への書き込みが、グラフの守るべきルールに沿っているかを確かめます。オンにすると、基本のルールを破る書き込みは拒否され、エージェントに直し方が伝わります。そのほかのルールは警告だけです。',
+      enabled: '基本のルールを破る書き込みを拒否する',
+      rules: '書き込みを拒否するルール:',
+      fixedByEnv: 'VERIGRAPH_INVARIANTS_ENFORCE_CODES が設定されているため、サーバーはこのスイッチではなくその一覧を使います。',
+      modeOff: 'VERIGRAPH_INVARIANTS_MODE が off のため、書き込みは確かめません。',
+      modeEnforce: 'VERIGRAPH_INVARIANTS_MODE が enforce のため、すべてのルールで書き込みを拒否します。',
+      readOnly: 'この設定は、サーバーが動いているマシンのブラウザからだけ変えられます。',
+      saveFailed: '整合チェックの設定を保存できませんでした',
     },
     prGate: {
       section: 'PR の関門',

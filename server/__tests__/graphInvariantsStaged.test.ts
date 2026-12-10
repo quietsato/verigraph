@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { exportGraphToMarkdown } from '../../src/domain/exportMarkdown.ts';
 import { GraphStore } from '../../src/domain/graphStore.ts';
 import type { EvidenceNode, GraphEdge, GraphNode, HypothesisGraph, HypothesisStatus } from '../../src/domain/types.ts';
-import { GraphInvariantError, parseEnforceCodes, validateGraphInvariants, type InvariantCode } from '../graphInvariants.ts';
+import { BETA_ENFORCE_CODES, GraphInvariantError, parseEnforceCodes, validateGraphInvariants, type InvariantCode } from '../graphInvariants.ts';
 import { commitGraphMutation, type InvariantCheckRecord } from '../graphOperations.ts';
 import { createScenarioServer } from '../scenarioServer.ts';
 import { listen } from './sseTestClient.ts';
@@ -182,6 +182,90 @@ describe('per-rule enforcement in warn mode', () => {
       body: JSON.stringify({ status: 'validated' }),
     });
     expect(res.status).toBe(422);
+  });
+});
+
+describe('the Graph invariants (Beta) setting', () => {
+  const start = async (options: Parameters<typeof createScenarioServer>[0] = {}) => {
+    const server = createScenarioServer({ invariantsMode: 'warn', log: () => {}, ...options });
+    const http = await listen((req, res) => server.middleware(req, res, () => res.writeHead(404).end()));
+    cleanups.push(() => server.dispose(), http.close);
+    const send = (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) =>
+      fetch(`${http.baseUrl}${path}`, {
+        method,
+        headers: { 'Content-Type': 'application/json', ...headers },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+    const concludeFromInvalidated = async () => {
+      const added = (await (await send('POST', '/api/graph/hypotheses', { title: 'Connection pool too small' })).json()) as {
+        node: { id: string };
+      };
+      await send('PATCH', `/api/graph/hypotheses/${added.node.id}/status`, { status: 'invalidated' });
+      return send('POST', '/api/graph/conclusions', { title: 'Pool size is the cause', links: [{ fromNodeId: added.node.id }] });
+    };
+    return { server, send, concludeFromInvalidated };
+  };
+
+  it('is on by default and blocks the basic rules even in warn mode', async () => {
+    const { send, concludeFromInvalidated } = await start();
+    expect(await (await send('GET', '/api/invariants')).json()).toEqual({
+      beta: true,
+      mode: 'warn',
+      enforced: [...BETA_ENFORCE_CODES],
+      fixedByEnv: false,
+      canEdit: true,
+    });
+    expect((await concludeFromInvalidated()).status).toBe(422);
+  });
+
+  it('only warns once turned off, and keeps the choice', async () => {
+    const { server, send, concludeFromInvalidated } = await start();
+    expect(await (await send('PUT', '/api/invariants', { beta: false })).json()).toMatchObject({ beta: false, enforced: [] });
+    expect(server.registry.toPersistedState()).toMatchObject({ invariantsBeta: false });
+    const res = await concludeFromInvalidated();
+    expect(res.status).toBe(201);
+    expect(JSON.stringify(await res.json())).toContain('CONCLUDED_FROM_INVALIDATED');
+  });
+
+  it('refuses a bad body and a request from another machine', async () => {
+    const { send } = await start();
+    expect((await send('PUT', '/api/invariants', { beta: 'off' })).status).toBe(400);
+    expect((await send('PUT', '/api/invariants', { beta: false }, { 'X-Forwarded-For': '192.0.2.10' })).status).toBe(403);
+  });
+
+  it('gives way to the codes the server was started with', async () => {
+    const { send, concludeFromInvalidated } = await start({ invariantEnforceCodes: enforce() });
+    expect(await (await send('GET', '/api/invariants')).json()).toMatchObject({ beta: true, enforced: [], fixedByEnv: true });
+    expect((await concludeFromInvalidated()).status).toBe(201);
+  });
+
+  it('still lets an agent ask a human about a hypothesis a conclusion already rests on', async () => {
+    const { send } = await start();
+    const added = (await (await send('POST', '/api/graph/hypotheses', { title: 'Connection pool too small' })).json()) as {
+      node: { id: string };
+    };
+    expect((await send('POST', '/api/graph/conclusions', { title: 'Pool size', links: [{ fromNodeId: added.node.id }] })).status).toBe(201);
+    const asked = await send('POST', `/api/graph/nodes/${added.node.id}/request-human`, { ask: 'Check the pool size on the device' });
+    expect(asked.status).toBe(200);
+    expect(JSON.stringify(await asked.json())).toContain('BYPASSED_AWAITING_HUMAN');
+  });
+
+  it('blocks a polarity flip and an upstream link that make an existing conclusion break a rule', async () => {
+    const { send } = await start();
+    const add = async (title: string) =>
+      ((await (await send('POST', '/api/graph/hypotheses', { title })).json()) as { node: { id: string } }).node.id;
+    const h1 = await add('Connection pool too small');
+    await send('PATCH', `/api/graph/hypotheses/${h1}/status`, { status: 'invalidated' });
+    const negative = (await (
+      await send('POST', '/api/graph/conclusions', { title: 'Not the pool', polarity: 'negative', links: [{ fromNodeId: h1 }] })
+    ).json()) as { node: { id: string } };
+    expect((await send('PATCH', `/api/graph/nodes/${negative.node.id}`, { polarity: 'positive' })).status).toBe(422);
+
+    const h2 = await add('Slow disk');
+    const h3 = await add('Disk is full');
+    await send('POST', `/api/graph/nodes/${h2}/request-human`, { ask: 'Check the disk on the device' });
+    expect((await send('POST', '/api/graph/conclusions', { title: 'Disk full', links: [{ fromNodeId: h3 }] })).status).toBe(201);
+    expect((await send('POST', '/api/graph/edges', { source: h2, target: h3, relation: 'derives' })).status).toBe(422);
   });
 });
 
