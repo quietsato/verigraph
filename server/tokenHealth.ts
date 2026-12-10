@@ -1,7 +1,7 @@
 import { closeSync, fstatSync, openSync, readdirSync, readSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
-import type { TokenHealth, TokenHealthRow, UsageWindow } from '../src/sse/protocol.ts';
+import type { TokenHealth, TokenHealthRow, TokenHealthSession, UsageWindow } from '../src/sse/protocol.ts';
 
 /**
  * How large Claude Code's requests were on this machine, per model, over the
@@ -33,6 +33,8 @@ interface FileTally {
   /** One answer is written as several lines that repeat its usage, so each message counts once. */
   seen: Set<string>;
   calls: Call[];
+  /** The directory the session ran in, as its last answer recorded it. */
+  cwd?: string;
 }
 
 export type ReadTokenHealth = (now: number, sevenDay?: UsageWindow) => TokenHealth;
@@ -77,15 +79,35 @@ export function createTokenHealthReader(projectsDir: string): ReadTokenHealth {
     refresh(now - WEEK_MS);
     const day = new Map<string, TokenHealthRow>();
     const week = new Map<string, TokenHealthRow>();
-    for (const tally of tallies.values()) {
+    const sessions: TokenHealthSession[] = [];
+    for (const [file, tally] of tallies) {
+      const byModel = new Map<string, TokenHealthRow>();
+      let lastAt = 0;
       for (const call of tally.calls) {
         if (call.at > now || call.at < now - WEEK_MS) continue;
         add(week, call);
-        if (call.at >= now - DAY_MS) add(day, call);
+        if (call.at < now - DAY_MS) continue;
+        add(day, call);
+        add(byModel, call);
+        lastAt = Math.max(lastAt, call.at);
       }
+      const models = rows(byModel);
+      if (!models[0]) continue;
+      const calls = models.reduce((sum, row) => sum + row.calls, 0);
+      sessions.push({
+        sessionId: path.basename(file, '.jsonl'),
+        place: tally.cwd ? path.basename(tally.cwd) : path.basename(path.dirname(file)),
+        model: models[0].model,
+        calls,
+        context: Math.round(models.reduce((sum, row) => sum + row.context * row.calls, 0) / calls),
+        tokens: models.reduce((sum, row) => sum + row.tokens, 0),
+        lastAt,
+      });
     }
+    const total = sessions.reduce((sum, s) => sum + s.tokens, 0);
+    const heavy = sessions.filter((s) => s.context > LARGE_CONTEXT).reduce((sum, s) => sum + s.tokens, 0);
     const pace = sevenDay && weekPace(sevenDay, now);
-    return { day: rows(day), week: rows(week), ...(pace ? { pace } : {}) };
+    return { day: rows(day), week: rows(week), sessions: sessions.sort((a, b) => b.tokens - a.tokens).slice(0, 3), heavy: { tokens: heavy, total }, ...(pace ? { pace } : {}) };
   };
 }
 
@@ -146,7 +168,7 @@ function readAnswer(line: string, tally: FileTally): void {
   // Most lines are tool output or text: skip them without parsing.
   if (!line.includes('"usage"')) return;
   try {
-    const entry = JSON.parse(line) as { type?: unknown; timestamp?: unknown; message?: { id?: unknown; model?: unknown; usage?: Record<string, unknown> } };
+    const entry = JSON.parse(line) as { type?: unknown; timestamp?: unknown; cwd?: unknown; message?: { id?: unknown; model?: unknown; usage?: Record<string, unknown> } };
     const usage = entry.message?.usage;
     const model = entry.message?.model;
     // Claude Code writes its own notices, such as an API error, as answers of the model "<synthetic>".
@@ -161,6 +183,7 @@ function readAnswer(line: string, tally: FileTally): void {
     const n = (key: string) => (typeof usage[key] === 'number' ? usage[key] : 0);
     const context = n('input_tokens') + n('cache_creation_input_tokens') + n('cache_read_input_tokens');
     if (context === 0) return;
+    if (typeof entry.cwd === 'string') tally.cwd = entry.cwd;
     tally.calls.push({ at, model, context, tokens: context + n('output_tokens') });
   } catch {
     // A broken line.

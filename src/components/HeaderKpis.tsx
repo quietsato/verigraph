@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { ChartLine, CircleCheck, CircleMinus, X } from 'lucide-react';
+import { ChartLine, CircleCheck, CircleMinus, TriangleAlert, X } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { FEEDBACK_FEATURES, KPI_API_PATH, type KpiDay, type KpiReport, type LaunchFailureReason, type TokenHealth, type UiVariant } from '../sse/protocol.ts';
 import { requestJson } from '../sse/http.ts';
@@ -42,6 +42,9 @@ function Tile({ title, value, note, series, top, days }: { title: string; value:
 }
 
 const percent = (part: number, whole: number) => (whole ? Math.round((part / whole) * 100) : 0);
+
+/** Average context per request past which a session is flagged; the server counts its large requests with the same bound. */
+const LARGE_CONTEXT = 200_000;
 
 const SHORT = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
 
@@ -88,6 +91,39 @@ function TokenHealthSection({ health }: { health: TokenHealth }) {
           </table>
         ))
       )}
+      {health.sessions.length > 0 && (
+        <table className="kpi-kinds kpi-tokens">
+          <caption>{k.tokenSessions}</caption>
+          <thead>
+            <tr>
+              <th scope="col">{k.tokenPlace}</th>
+              <th scope="col">{k.tokenModel}</th>
+              <th scope="col">{k.tokenCalls}</th>
+              <th scope="col">{k.tokenContext}</th>
+              <th scope="col">{k.tokenTotal}</th>
+              <th scope="col">{k.tokenShare}</th>
+              <th scope="col">{k.tokenLast}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {health.sessions.map((s) => (
+              <tr key={s.sessionId}>
+                <th scope="row" title={s.sessionId}>{s.place}</th>
+                <td>{s.model}</td>
+                <td>{full(s.calls)}</td>
+                <td title={full(s.context)} className={s.context > LARGE_CONTEXT ? 'kpi-token-large' : undefined}>
+                  {s.context > LARGE_CONTEXT && <TriangleAlert className="icon-xs" aria-label={k.tokenLargeSession} />}
+                  {SHORT.format(s.context)}
+                </td>
+                <td title={full(s.tokens)}>{SHORT.format(s.tokens)}</td>
+                <td>{percent(s.tokens, health.heavy.total)}%</td>
+                <td>{new Date(s.lastAt).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {health.heavy.total > 0 && <p className="kpi-note">{k.tokenHeavyShare(percent(health.heavy.tokens, health.heavy.total))}</p>}
     </section>
   );
 }
