@@ -1,6 +1,8 @@
 import { isArchived, type ActorMeta } from '../src/domain/workspace.ts';
 import type { KpiChange, KpiDay, KpiReport } from '../src/sse/protocol.ts';
-import type { DraftStore, Line } from './answerDrafter.ts';
+import { existsSync } from 'node:fs';
+import type { DraftStore, KpiWatchLine, Line } from './answerDrafter.ts';
+import { repositoryOf, type LaunchAgent } from './herdrLaunch.ts';
 import { runOperation } from './graphOperations.ts';
 import { localeOf } from './inspectionText.ts';
 import { computeKpis } from './kpis.ts';
@@ -15,7 +17,8 @@ import type { WorkspaceRegistry } from './workspaceRegistry.ts';
  * the loop inspector does not look at with the seven days before it, and
  * records what moved. Plain code over the records: it costs no tokens. When
  * the project names an investigation for it, what moved goes there as a memo,
- * and the memo is what brings that investigation's agent in.
+ * and the memo is what brings that investigation's agent in; or, with a herdr
+ * server to start agents on, a new investigation and an agent for it.
  */
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -77,25 +80,65 @@ export function memoText(changes: readonly KpiChange[], locale: Locale): string 
   return [t.head, '', t.table, '| --- | --- | ---: | ---: |', ...changes.map((c) => `| ${c.metric} | ${c.rule} | ${shown(c, c.before)} | ${shown(c, c.after)} |`), '', t.ask].join('\n');
 }
 
-/** Leaves the changes as a memo in the project's chosen investigation, whose assignee the memo wakes; the memo's id, or undefined when there is nowhere to write. */
-function leaveMemo(registry: WorkspaceRegistry, projectId: string, changes: readonly KpiChange[]): { investigationId: string; id: string } | undefined {
-  const investigationId = registry.getProject(projectId)?.kpiWatchInvestigation;
-  const runtime = investigationId ? registry.getInvestigation(projectId, investigationId) : undefined;
+/** The language of what the user writes in the project, for text the server writes there. */
+function projectLocale(registry: WorkspaceRegistry, projectId: string, ids: readonly string[]): Locale {
+  return localeOf(ids.flatMap((id) => collectHumanInput(id, registry.readHistory(projectId, id), undefined).map((i) => i.text)));
+}
+
+const TITLE = { en: 'KPI watch: what moved', ja: 'KPI の監視: 指標の変化' } satisfies Record<Locale, string>;
+
+export type Opened = NonNullable<KpiWatchLine['opened']>;
+
+/**
+ * Where the changes go: a memo in the project's chosen investigation, whose
+ * assignee the memo wakes. With an agent to start, a new investigation is
+ * opened for them instead once the last one is no longer active. `start` is
+ * the investigation an agent should be started in: the new one, or the last
+ * one when no agent is in charge of it because its start failed.
+ */
+function leaveMemo(registry: WorkspaceRegistry, projectId: string, changes: readonly KpiChange[]): { memo?: { investigationId: string; id: string }; start?: string } {
   const project = registry.getProject(projectId);
-  if (!investigationId || !runtime || !project || isArchived(project, runtime.meta)) return undefined;
-  const locale = localeOf(collectHumanInput(investigationId, registry.readHistory(projectId, investigationId), undefined).map((i) => i.text));
+  if (!project) return {};
+  const current = project.kpiWatchInvestigation ? registry.getInvestigation(projectId, project.kpiWatchInvestigation) : undefined;
+  const usable = current && (project.kpiWatchLaunch ? current.meta.status === 'active' : !isArchived(project, current.meta));
+  let runtime = usable ? current : undefined;
+  let opened: string | undefined;
+  if (!runtime && project.kpiWatchLaunch && !project.archived) {
+    const locale = projectLocale(registry, projectId, registry.listInvestigations(projectId).map((inv) => inv.id));
+    runtime = registry.createInvestigation(projectId, { title: TITLE[locale], actor: KPI_WATCH_ACTOR });
+    opened = runtime.meta.id;
+    registry.updateProject(projectId, { kpiWatchInvestigation: opened });
+  }
+  if (!runtime) return {};
+  const investigationId = runtime.meta.id;
+  const locale = projectLocale(registry, projectId, [investigationId, ...(opened && current ? [current.meta.id] : [])]);
   const { memo } = runOperation({ ...contextOf(registry, runtime), actor: KPI_WATCH_ACTOR }, 'verigraph_add_memo', { text: memoText(changes, locale) }) as { memo: { id: string } };
-  return { investigationId, id: memo.id };
+  const start = project.kpiWatchLaunch && (opened || !runtime.meta.assignee) ? investigationId : undefined;
+  return { memo: { investigationId, id: memo.id }, ...(start ? { start } : {}) };
+}
+
+/** Starts an agent in charge of `investigationId` on the project's herdr server, as the launch form would; why not, when it could not. */
+async function startAgent(registry: WorkspaceRegistry, launchAgent: LaunchAgent, projectId: string, investigationId: string, target: string): Promise<Opened['reason']> {
+  if (!registry.getHerdrSettings().send.includes(target)) return 'not-allowed';
+  const saved = registry.getLaunchDir(projectId);
+  const recent = registry.recentCwd(projectId);
+  const cwd = (saved && existsSync(saved) ? saved : undefined) ?? (recent ? await repositoryOf(recent) : undefined);
+  if (!cwd) return 'no-repository';
+  const launched = await launchAgent({ projectId, investigationId, target, cwd, worktree: true, takenNames: registry.herdrAgentNames(target) });
+  if (launched.conversationId) registry.assignLaunched(projectId, investigationId, launched.conversationId);
+  else registry.assignOnPane(projectId, investigationId, target, launched.paneId);
+  // Waiting at a prompt nobody is there to answer, so it is not taken as working.
+  return launched.blocked ? 'blocked' : undefined;
 }
 
 export interface KpiWatch {
   /** Records what moved in the project, at most every 12 hours and only when the user did something since the last run. */
-  watch: (projectId: string) => void;
+  watch: (projectId: string) => Promise<void>;
 }
 
-export function createKpiWatch({ registry, store, now = () => new Date().toISOString() }: { registry: WorkspaceRegistry; store: DraftStore; now?: () => string }): KpiWatch {
+export function createKpiWatch({ registry, store, launchAgent, now = () => new Date().toISOString() }: { registry: WorkspaceRegistry; store: DraftStore; launchAgent?: LaunchAgent; now?: () => string }): KpiWatch {
   return {
-    watch: (projectId) => {
+    watch: async (projectId) => {
       const at = now();
       const lines = store.read();
       const runs = lines.filter((l) => l.type === 'kpi-watch' && l.projectId === projectId);
@@ -106,14 +149,22 @@ export function createKpiWatch({ registry, store, now = () => new Date().toISOSt
       // Two days back rather than from the last run: a call's line is stamped when it started, so it can land after a run that it predates. `seen` keeps it from being recorded twice.
       const since = new Date(Date.parse(at) - 48 * HOUR_MS).toISOString();
       const changes = findChanges(computeKpis(registry, lines, projectId, new Date(at), 9), lines, projectId, since).filter((c) => !seen.has(c.key));
-      let memo: ReturnType<typeof leaveMemo>;
+      let left: ReturnType<typeof leaveMemo> = {};
+      let opened: Opened | undefined;
       try {
-        memo = changes.length > 0 ? leaveMemo(registry, projectId, changes) : undefined;
+        left = changes.length > 0 ? leaveMemo(registry, projectId, changes) : {};
+        if (left.start) {
+          const target = registry.getProject(projectId)!.kpiWatchLaunch!;
+          opened = { investigationId: left.start, launched: false };
+          const reason = launchAgent ? await startAgent(registry, launchAgent, projectId, left.start, target) : 'not-allowed';
+          opened = { investigationId: left.start, launched: !reason, ...(reason ? { reason } : {}) };
+        }
       } catch (error) {
+        if (opened) opened = { ...opened, reason: 'failed' };
         // The run is still recorded, so a memo that cannot be written does not retry every tick.
-        console.warn(`[kpi-watch] could not leave a memo for ${projectId}: ${error instanceof Error ? error.message : String(error)}`);
+        console.warn(`[kpi-watch] could not hand over the changes for ${projectId}: ${error instanceof Error ? error.message : String(error)}`);
       }
-      store.append({ type: 'kpi-watch', projectId, at, changes, ...(memo ? { memo } : {}) });
+      store.append({ type: 'kpi-watch', projectId, at, changes, ...(left.memo ? { memo: left.memo } : {}), ...(opened ? { opened } : {}) });
     },
   };
 }

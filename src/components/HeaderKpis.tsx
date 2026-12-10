@@ -552,7 +552,7 @@ export function HeaderKpis({
                 <Tile
                   title={k.kpiWatch}
                   value={r.kpiWatch.runs ? `${r.kpiWatch.flagged}/${r.kpiWatch.runs}` : '—'}
-                  note={r.kpiWatch.runs ? k.kpiWatchNote(r.kpiWatch.changes.slice(0, 3).map((c) => c.metric).join(', ')) + (r.kpiWatch.memos ? k.kpiWatchMemos(r.kpiWatch.acted, r.kpiWatch.memos) : '') : k.noKpiWatch}
+                  note={r.kpiWatch.runs ? k.kpiWatchNote(r.kpiWatch.changes.slice(0, 3).map((c) => c.metric).join(', ')) + (r.kpiWatch.memos ? k.kpiWatchMemos(r.kpiWatch.acted, r.kpiWatch.memos) : '') + (r.kpiWatch.opened.length ? k.kpiWatchOpened(r.kpiWatch.opened.length, r.kpiWatch.launched, r.kpiWatch.settled, r.kpiWatch.tokens === null ? null : SHORT.format(r.kpiWatch.tokens)) : '') : k.noKpiWatch}
                   days={r.daily}
                 />
                 <Tile

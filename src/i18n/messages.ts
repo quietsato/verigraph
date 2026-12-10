@@ -103,6 +103,7 @@ export interface Messages {
     kpiWatch: string;
     kpiWatchNote: (latest: string) => string;
     kpiWatchMemos: (acted: number, memos: number) => string;
+    kpiWatchOpened: (opened: number, launched: number, settled: number, tokens: string | null) => string;
     noKpiWatch: string;
     nextStepAsks: string;
     nextStepAsksNote: (repeated: number) => string;
@@ -599,6 +600,10 @@ export interface Messages {
       saved: string;
       cleared: string;
       readOnly: string;
+      new: string;
+      newNoServer: string;
+      server: string;
+      launching: string;
     };
     prGate: {
       section: string;
@@ -1580,6 +1585,7 @@ const en: Messages = {
     kpiWatch: 'KPI watch',
     kpiWatchNote: (latest) => (latest ? `Runs that saw a KPI move, out of all runs · latest: ${latest}` : 'Runs that saw a KPI move, out of all runs · nothing moved yet'),
     kpiWatchMemos: (acted, memos) => ` · memos an agent turned into nodes: ${acted}/${memos}`,
+    kpiWatchOpened: (opened, launched, settled, tokens) => ` · investigations opened: ${opened}, agent started in ${launched}, settled ${settled}${tokens ? `, ${tokens} tokens` : ''}`,
     noKpiWatch: 'Not run yet. Every 12 hours it compares yesterday with the week before',
     proxyAnswersNote: (overturned, unreviewed) => `${overturned.toLocaleString()} overturned; ${unreviewed.toLocaleString()} unreviewed`,
     noProxyAnswers: 'No proxy answers yet',
@@ -2076,13 +2082,17 @@ const en: Messages = {
     },
     kpiWatch: {
       section: 'KPI watch',
-      description: 'Every 12 hours the server compares the KPIs with the week before. When one moves, it leaves a memo in the investigation chosen here, and that memo wakes its agent.',
+      description: 'Every 12 hours the server compares the KPIs with the week before. When one moves, it leaves a memo in the investigation chosen here, and that memo wakes its agent. Or it opens a new investigation and starts an agent in it; while that investigation is still active, later moves go to it as memos.',
       project: 'Project',
       target: 'Write to',
       none: 'Nowhere, only record',
       saved: 'The KPI watch will write to this investigation',
       cleared: 'The KPI watch will only record',
       readOnly: 'The KPI watch can only be changed from a browser on the machine running the server, or after logging in.',
+      new: 'A new investigation, with an agent started in it',
+      newNoServer: 'A new investigation with an agent: turn on sending to a herdr server first',
+      server: 'Start agents on',
+      launching: 'The KPI watch will open an investigation and start an agent when a KPI moves',
     },
     prGate: {
       section: 'PR gate',
@@ -3015,6 +3025,7 @@ const ja: Messages = {
     kpiWatch: 'KPI の監視',
     kpiWatchNote: (latest) => (latest ? `変化を見つけた回と全実行の回数。直近は ${latest}` : '変化を見つけた回と全実行の回数。まだ変化はない'),
     kpiWatchMemos: (acted, memos) => `。エージェントがノードにしたメモは ${acted}/${memos}`,
+    kpiWatchOpened: (opened, launched, settled, tokens) => `。作った調査は ${opened} 件で、エージェントを起動したのは ${launched} 件、決着したのは ${settled} 件${tokens ? `。消費は ${tokens} トークン` : ''}`,
     noKpiWatch: 'まだ実行していない。12 時間ごとに、前日をその前の 1 週間と比べる',
     proxyAnswersNote: (overturned, unreviewed) => `覆したのは ${overturned.toLocaleString()} 件、未確認は ${unreviewed.toLocaleString()} 件`,
     noProxyAnswers: '代行の回答はまだありません',
@@ -3494,13 +3505,17 @@ const ja: Messages = {
     },
     kpiWatch: {
       section: 'KPI の監視',
-      description: 'サーバーが 12 時間ごとに KPI を前の週と比べます。変化があれば、ここで選んだ調査にメモを書き、その調査のエージェントを起こします。',
+      description: 'サーバーが 12 時間ごとに KPI を前の週と比べます。変化があれば、ここで選んだ調査にメモを書き、その調査のエージェントを起こします。新しい調査を作ってエージェントを起動することもできます。その調査が進行中のあいだは、次の変化もその調査にメモで書きます。',
       project: 'プロジェクト',
       target: '書き先',
       none: '書かずに記録だけする',
       saved: 'KPI の監視がこの調査に書くようにしました',
       cleared: 'KPI の監視は記録だけにしました',
       readOnly: 'KPI の監視は、サーバーが動いているマシンのブラウザか、ログインしたブラウザからだけ変えられます。',
+      new: '新しい調査を作り、エージェントを起動する',
+      newNoServer: '新しい調査を作り、エージェントを起動する。先に herdr サーバーへの送信を有効にしてください',
+      server: '起動先',
+      launching: 'KPI が変化したら、KPI の監視が調査を作ってエージェントを起動します',
     },
     prGate: {
       section: 'PR の関門',

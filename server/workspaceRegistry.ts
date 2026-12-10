@@ -357,8 +357,8 @@ export class WorkspaceRegistry {
   /** Renames a project, replaces its description, and/or archives or restores it. */
   updateProject(projectId: string, patch: UpdateProjectInput): ProjectMeta {
     const project = this.#requireProject(projectId);
-    if (patch.name === undefined && patch.description === undefined && patch.archived === undefined && patch.prGate === undefined && patch.kpiWatchInvestigation === undefined) {
-      throw new WorkspaceError('INVALID_INPUT', 'Nothing to update: pass name, description, archived, prGate and/or kpiWatchInvestigation');
+    if (patch.name === undefined && patch.description === undefined && patch.archived === undefined && patch.prGate === undefined && patch.kpiWatchInvestigation === undefined && patch.kpiWatchLaunch === undefined) {
+      throw new WorkspaceError('INVALID_INPUT', 'Nothing to update: pass name, description, archived, prGate, kpiWatchInvestigation and/or kpiWatchLaunch');
     }
     const watchTo = patch.kpiWatchInvestigation;
     if (watchTo !== undefined && watchTo !== null && !this.#investigations.get(projectId)?.has(watchTo)) {
@@ -373,8 +373,9 @@ export class WorkspaceRegistry {
     if (patch.archived !== undefined && typeof patch.archived !== 'boolean') {
       throw new WorkspaceError('INVALID_INPUT', 'archived must be a boolean');
     }
-    const { archived: _was, kpiWatchInvestigation: _to, ...rest } = project;
+    const { archived: _was, kpiWatchInvestigation: _to, kpiWatchLaunch: _on, ...rest } = project;
     const kpiWatchInvestigation = watchTo === undefined ? project.kpiWatchInvestigation : (watchTo ?? undefined);
+    const kpiWatchLaunch = patch.kpiWatchLaunch === undefined ? project.kpiWatchLaunch : (patch.kpiWatchLaunch ?? undefined);
     const archived = patch.archived ?? project.archived === true;
     const next: ProjectMeta = {
       ...rest,
@@ -383,6 +384,7 @@ export class WorkspaceRegistry {
       ...(archived ? { archived: true as const } : {}),
       ...(prGate ? { prGate } : {}),
       ...(kpiWatchInvestigation ? { kpiWatchInvestigation } : {}),
+      ...(kpiWatchLaunch ? { kpiWatchLaunch } : {}),
       updatedAt: this.#now(),
     };
     this.#projects.set(projectId, next);
@@ -396,6 +398,7 @@ export class WorkspaceRegistry {
       ...(patch.archived !== undefined ? { archived } : {}),
       ...(prGate ? { prGate } : {}),
       ...(watchTo !== undefined ? { kpiWatchInvestigation: watchTo } : {}),
+      ...(patch.kpiWatchLaunch !== undefined ? { kpiWatchLaunch: patch.kpiWatchLaunch } : {}),
     });
     return next;
   }

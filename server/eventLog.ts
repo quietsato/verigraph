@@ -14,7 +14,7 @@ import { errorMessage } from './errorMessage.ts';
  */
 export type WorkspaceEvent = { at: Timestamp; projectId: string; actor?: ActorMeta } & (
   | { type: 'project_created'; name: string }
-  | { type: 'project_updated'; name?: string; description?: string; archived?: boolean; prGate?: PrGateConfig; kpiWatchInvestigation?: string | null }
+  | { type: 'project_updated'; name?: string; description?: string; archived?: boolean; prGate?: PrGateConfig; kpiWatchInvestigation?: string | null; kpiWatchLaunch?: string | null }
   | { type: 'investigation_created'; investigationId: string; title: string }
   | {
       type: 'investigation_updated';
