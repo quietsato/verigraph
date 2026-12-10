@@ -88,6 +88,10 @@
   background: var(--primary-bg);
 }
 
+[data-theme='light'] .btn-danger {
+  background: var(--sig-rose);
+}
+
 [data-theme='light'] .btn-quiet,
 [data-theme='light'] .btn-ghost {
   background: transparent;

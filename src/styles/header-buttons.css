@@ -586,17 +586,6 @@
   border-top: 1px solid var(--line);
 }
 
-.header-stop-all-submit.btn {
-  color: var(--sig-rose-ink);
-  background: var(--sig-rose);
-  border-color: transparent;
-  font-weight: 600;
-}
-
-.header-stop-all-submit.btn svg {
-  color: inherit;
-}
-
 /* ── Header usage limits: Claude Code's 5-hour gauge, details behind it ──── */
 
 .header-usage {
