@@ -1,7 +1,7 @@
-import { closeSync, fstatSync, openSync, readdirSync, readSync, statSync } from 'node:fs';
+import { readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { StringDecoder } from 'node:string_decoder';
 import type { TokenHealth, TokenHealthRow, TokenHealthSession, UsageWindow } from '../src/sse/protocol.ts';
+import { callTokens, parseCall, readNew, type FileTally as ReadPosition } from './writerUsage.ts';
 
 /**
  * How large Claude Code's requests were on this machine, per model, over the
@@ -17,7 +17,6 @@ import type { TokenHealth, TokenHealthRow, TokenHealthSession, UsageWindow } fro
 const DAY_MS = 86_400_000;
 const WEEK_MS = 7 * DAY_MS;
 export const LARGE_CONTEXT = 200_000;
-const CHUNK_BYTES = 8 * 1024 * 1024;
 
 interface Call {
   at: number;
@@ -26,10 +25,7 @@ interface Call {
   tokens: number;
 }
 
-interface FileTally {
-  offset: number;
-  /** A last line the session is still writing. */
-  rest: string;
+interface FileTally extends ReadPosition {
   /** One answer is written as several lines that repeat its usage, so each message counts once. */
   seen: Set<string>;
   calls: Call[];
@@ -68,7 +64,7 @@ export function createTokenHealthReader(projectsDir: string): ReadTokenHealth {
           continue;
         }
         live.add(file);
-        readNew(file, tallies);
+        readFile(file, tallies);
       }
     }
     // A record nothing was written to for a week holds no request of the week.
@@ -136,56 +132,18 @@ export function weekPace(sevenDay: UsageWindow, now: number): TokenHealth['pace'
   return { used: sevenDay.usedPercentage, elapsed: Math.round(elapsed * 100), projected: Math.round(sevenDay.usedPercentage / elapsed), resetsAt: sevenDay.resetsAt };
 }
 
-function readNew(file: string, tallies: Map<string, FileTally>): void {
-  let tally = tallies.get(file);
-  if (!tally) tallies.set(file, (tally = { offset: 0, rest: '', seen: new Set(), calls: [] }));
-  let fd: number;
-  try {
-    fd = openSync(file, 'r');
-  } catch {
-    tallies.delete(file);
-    return;
-  }
-  try {
-    const size = fstatSync(fd).size;
-    // A record can be hundreds of megabytes, so it is read a piece at a time; a character cut at a piece's end waits in the decoder.
-    const buffer = Buffer.alloc(Math.min(CHUNK_BYTES, Math.max(size - tally.offset, 0)));
-    const decoder = new StringDecoder('utf8');
-    while (tally.offset < size) {
-      const read = readSync(fd, buffer, 0, Math.min(buffer.length, size - tally.offset), tally.offset);
-      if (read === 0) break;
-      tally.offset += read;
-      const lines = (tally.rest + decoder.write(buffer.subarray(0, read))).split('\n');
-      tally.rest = lines.pop() ?? '';
-      for (const line of lines) readAnswer(line, tally);
-    }
-  } finally {
-    closeSync(fd);
-  }
-}
-
-function readAnswer(line: string, tally: FileTally): void {
-  // Most lines are tool output or text: skip them without parsing.
-  if (!line.includes('"usage"')) return;
-  try {
-    const entry = JSON.parse(line) as { type?: unknown; timestamp?: unknown; cwd?: unknown; message?: { id?: unknown; model?: unknown; usage?: Record<string, unknown> } };
-    const usage = entry.message?.usage;
-    const model = entry.message?.model;
-    // Claude Code writes its own notices, such as an API error, as answers of the model "<synthetic>".
-    if (entry.type !== 'assistant' || !usage || typeof model !== 'string' || !/^[\w.-]+$/.test(model)) return;
-    const at = typeof entry.timestamp === 'string' ? Date.parse(entry.timestamp) : Number.NaN;
-    if (Number.isNaN(at)) return;
-    const id = typeof entry.message?.id === 'string' ? entry.message.id : undefined;
-    if (id) {
-      if (tally.seen.has(id)) return;
-      tally.seen.add(id);
-    }
-    const n = (key: string) => (typeof usage[key] === 'number' ? usage[key] : 0);
-    const context = n('input_tokens') + n('cache_creation_input_tokens') + n('cache_read_input_tokens');
+function readFile(file: string, tallies: Map<string, FileTally>): void {
+  const tally = tallies.get(file) ?? { offset: 0, rest: '', seen: new Set<string>(), calls: [] };
+  tallies.set(file, tally);
+  const opened = readNew(file, tally, (line) => {
+    let cwd: string | undefined;
+    const call = parseCall(line, tally.seen, (dir) => (cwd = dir));
+    if (!call) return;
+    const context = call.input + call.cacheWrite5m + call.cacheWrite1h + call.cacheRead;
     if (context === 0) return;
-    if (typeof entry.cwd === 'string') tally.cwd = entry.cwd;
-    tally.calls.push({ at, model, context, tokens: context + n('output_tokens') });
-  } catch {
-    // A broken line.
-  }
+    if (cwd) tally.cwd = cwd;
+    // Fast mode is priced apart in the writer cost, but here it is the same model with the same context.
+    tally.calls.push({ at: call.at, model: call.model.replace(/ fast$/, ''), context, tokens: callTokens(call) });
+  });
+  if (!opened) tallies.delete(file);
 }
