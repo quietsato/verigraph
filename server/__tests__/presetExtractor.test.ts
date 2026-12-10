@@ -102,9 +102,13 @@ describe('createPresetExtractor', () => {
     const registry = new WorkspaceRegistry({ eventLog });
     registry.openInvestigation({ projectId: 'vg', investigationId: 'inv', title: 'UI' });
     const clock = { now: '2026-12-06T00:00:00Z' };
-    const extractor = createPresetExtractor({ registry, run, intervalHours: 24, now: () => clock.now });
+    let hours = 0;
+    const extractor = createPresetExtractor({ registry, run, intervalHours: () => hours, now: () => clock.now });
 
     eventLog.append('vg', 'inv', answered('2026-12-05T00:00:00Z', 'a'));
+    await extractor.runDue();
+    expect(run).not.toHaveBeenCalled();
+    hours = 24;
     await extractor.runDue();
     expect(run).toHaveBeenCalledTimes(1);
 

@@ -234,6 +234,32 @@ export interface AlertsInfo extends AgentAlerts {
   canEdit: boolean;
 }
 
+// ── Behavior settings ────────────────────────────────────────────────────
+
+/**
+ * `GET` the settings that change what the server does on its own; `PUT` any
+ * of them. They apply without a restart. A setting whose environment variable
+ * is set takes that value and cannot be changed here. Only a request from this
+ * machine, or a logged-in browser, may change them.
+ */
+export const BEHAVIOR_API_PATH = '/api/behavior';
+
+export interface BehaviorSettings {
+  /** Minutes an idle herdr agent's turn waits before the server tells it; 0 is off. */
+  autoPokeMinutes: number;
+  /** Minutes an investigation needs a next step before the server asks its idle assignee; 0 is off. */
+  nextStepAskMinutes: number;
+  /** Hours between scheduled `claude -p` runs that propose presets and audit decisions; 0 stops the hourly schedule. */
+  presetExtractHours: number;
+  invariantsMode: 'off' | 'warn' | 'enforce';
+}
+
+export interface BehaviorInfo extends BehaviorSettings {
+  /** The environment variable that fixes each setting set by one. */
+  locked: Partial<Record<keyof BehaviorSettings, string>>;
+  canEdit: boolean;
+}
+
 // ── Quick tasks ──────────────────────────────────────────────────────────
 
 /**

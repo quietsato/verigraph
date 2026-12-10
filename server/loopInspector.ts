@@ -1,4 +1,5 @@
 import type { GraphNode } from '../src/domain/types.ts';
+import type { InvariantsMode } from './graphInvariants.ts';
 import { INSPECT_METRICS, type InspectMetric, type InspectTrigger } from '../src/sse/protocol.ts';
 import type { DraftStore, Line } from './answerDrafter.ts';
 import { errorMessage } from './errorMessage.ts';
@@ -131,9 +132,11 @@ export interface LoopInspectorOptions {
   run?: RunClaude;
   log?: (message: string) => void;
   now?: () => string;
+  /** The graph checks the inspector's own writes go through, read on each write. */
+  invariantsMode?: () => InvariantsMode;
 }
 
-export function createLoopInspector({ registry, store, run, log = () => {}, now = () => new Date().toISOString() }: LoopInspectorOptions): LoopInspector {
+export function createLoopInspector({ registry, store, run, log = () => {}, now = () => new Date().toISOString(), invariantsMode = () => 'warn' }: LoopInspectorOptions): LoopInspector {
   const reveal = (projectId: string) => {
     const lines = store.read();
     const outcomes = lines.filter((l) => l.type === 'inspection-outcome' && l.projectId === projectId);
@@ -146,7 +149,7 @@ export function createLoopInspector({ registry, store, run, log = () => {}, now 
       try {
         // A declared inspection's key is the declaring node; the agent is told to settle it.
         const target = line.key.includes('/') ? `${projectId}/${line.key}` : undefined;
-        const result = revealInspection(registry, projectId, { ...line, investigationId, nodeId }, target);
+        const result = revealInspection(registry, projectId, { ...line, investigationId, nodeId }, target, invariantsMode());
         if (!result) continue;
         const first = result.first ?? (before?.type === 'inspection-outcome' ? before.first : undefined);
         store.append({
@@ -221,7 +224,7 @@ export function createLoopInspector({ registry, store, run, log = () => {}, now 
             language(),
           );
           // Keep needs nothing from the user, and extend has nothing to show them yet.
-          const opened = result.verdict === 'fix' || result.verdict === 'remove' ? openInspectionInvestigation(registry, projectId, trigger.metric, trigger, scenes, journeys, { locale: language(), name: declaration?.subject.split('\n')[0] }) : {};
+          const opened = result.verdict === 'fix' || result.verdict === 'remove' ? openInspectionInvestigation(registry, projectId, trigger.metric, trigger, scenes, journeys, { locale: language(), name: declaration?.subject.split('\n')[0], invariantsMode: invariantsMode() }) : {};
           store.append({ ...line, verdict: result.verdict, reason: result.reason, scenes: result.scenes, ...opened, ...(journeys.length > 0 ? { journeys: journeys.length } : {}) });
         } catch (error) {
           const message = errorMessage(error);
