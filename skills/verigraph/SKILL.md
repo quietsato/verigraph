@@ -113,6 +113,8 @@ The user keeps standing preferences for agents, such as "have Gemini review UI c
 
 `verigraph_get_graph` returns `humanInstructions` first: every objective with its `summary`, `doneWhen` and `constraints`, and the memos already resolved into nodes (`archivedMemos`, with the `nodeIds` they went into). Read it together with `memos` and `awaitingAgentNodes` before you plan or write anything, and stay within every permission and prohibition the user wrote there; a later memo overrides an earlier one. An agent Verigraph launches also gets it from the SessionStart hook, which reads `VERIGRAPH_INVESTIGATION`.
 
+The objectives are long and rarely change, so each read also returns `instructionsMark`. On later reads, pass it back (`instructionsMark`) while you still have that `humanInstructions`: if nothing changed, the response leaves `humanInstructions` out and keeps only the mark. Omit it after your context was summarized or whenever you are unsure you still have the text.
+
 ## Memos from the user (`memos`)
 
 The user can also write a memo in the UI without choosing a node: a hunch, a fact they saw, a request. Deciding where it belongs is your job.

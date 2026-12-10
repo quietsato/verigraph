@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type {
   AddConclusionInput,
@@ -389,6 +390,23 @@ export function buildHumanInstructionsReport(
   return { humanInstructions: { objectives, archivedMemos }, humanInstructionsGuidance: HUMAN_INSTRUCTIONS_GUIDANCE };
 }
 
+export const UNCHANGED_INSTRUCTIONS_GUIDANCE =
+  'humanInstructions is left out: it has not changed since the read that gave you this instructionsMark. Keep following the copy you have. ' +
+  'If you no longer have that text, e.g. after your context was summarized, call verigraph_get_graph again without instructionsMark.';
+
+/**
+ * humanInstructions with a mark of its content, or only the mark when the
+ * agent passed the same one back: the objectives are long and rarely change,
+ * so repeating them on every read costs more than the rest of the outline.
+ */
+function instructionsFor(graph: HypothesisGraph, mark: unknown): Record<string, unknown> {
+  const report = buildHumanInstructionsReport(graph);
+  if (!report) return {};
+  const instructionsMark = createHash('sha256').update(JSON.stringify(report.humanInstructions)).digest('base64url').slice(0, 12);
+  if (mark === instructionsMark) return { instructionsMark, humanInstructionsGuidance: UNCHANGED_INSTRUCTIONS_GUIDANCE };
+  return { ...report, instructionsMark };
+}
+
 // ── Drafts ───────────────────────────────────────────────────────────────
 
 /**
@@ -641,9 +659,11 @@ export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_get_graph',
     description:
-      'Get the investigation title and its DAG outline by default ({ title, view, version, seq, humanInstructions, nodes, edges } + staleNodes, awaitingHumanNodes, awaitingAgentNodes, memos) or full graph (view: "full"). Call first, and read humanInstructions before anything else; use verigraph_get_nodes for details or before updating.',
+      'Get the investigation title and its DAG outline by default ({ title, view, version, seq, humanInstructions, instructionsMark, nodes, edges } + staleNodes, awaitingHumanNodes, awaitingAgentNodes, memos) or full graph (view: "full"). Call first, and read humanInstructions before anything else; use verigraph_get_nodes for details or before updating. ' +
+      'On later reads, pass the instructionsMark you got to leave out humanInstructions while it is unchanged.',
     inputSchema: objectSchema({
       view: z.enum(GRAPH_VIEWS).describe('"outline" (default: ids, titles, status, clues, edges) or "full".'),
+      instructionsMark: str('instructionsMark from your last read whose humanInstructions you still have; omit it to get them in full.', 1),
     }),
     write: false,
     run: ({ store }, input) => {
@@ -653,7 +673,7 @@ export const GRAPH_OPERATIONS = [
       const awaitingAgent = buildAwaitingAgentReport(graph);
       const memos = buildMemoReport(graph);
       // First after the version, so an agent meets the user's instructions before the nodes.
-      const instructions = buildHumanInstructionsReport(graph);
+      const instructions = instructionsFor(graph, input.instructionsMark);
       if (input.view === 'full') {
         return {
           version: store.version,
