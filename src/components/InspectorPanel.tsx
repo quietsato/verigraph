@@ -2609,13 +2609,14 @@ export function AwaitingHumanForm({
   // Which button started the request: every button waits, only that one spins.
   const [busy, setBusy] = useState<'decline' | 'dismiss' | 'draft' | 'send' | null>(null);
   // Nothing is picked at first, so the text-only row does not outshine the offered choices.
-  const [picked, setPicked] = useState<readonly string[]>(initial ? pickedOptions(initial) : []);
+  // A radio keeps one pick, even from an answer saved with several before the question took one.
+  const [picked, setPicked] = useState<readonly string[]>(initial ? pickedOptions(initial).slice(0, multiSelect ? undefined : 1) : []);
   // The radio row for answering in text alone; checkboxes need no such row, since picking none leaves the text as the answer.
   const [textOnly, setTextOnly] = useState(initial !== undefined && pickedOptions(initial).length === 0);
   const radioName = useId();
   const [text, setText] = useState(initial?.text ?? '');
-  // With choices, answering needs a pick, the text-only row or some text; without choices an empty answer still acknowledges the ask.
-  const canRespond = !hasOptions || picked.length > 0 || textOnly || text.trim() !== '';
+  // With choices, answering needs a pick or some text; without choices an empty answer still acknowledges the ask.
+  const canRespond = !hasOptions || picked.length > 0 || text.trim() !== '';
   const run = (key: NonNullable<typeof busy>, action: () => Promise<boolean>) => {
     if (busy) return;
     setBusy(key);

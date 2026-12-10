@@ -974,7 +974,7 @@ export const GRAPH_OPERATIONS = [
         options: z.array(str('Choice.', 1)).min(1).describe('Choices shown as radio buttons; the user picks one or answers in text alone. response.option holds the pick.'),
         multiSelect: z
           .boolean()
-          .describe('Set true when the choices are not mutually exclusive: they become checkboxes, and response.options holds two or more picks in place of response.option. Requires options.'),
+          .describe('Set true when the user may pick several choices. Then read both fields: response.option holds a single pick, response.options holds two or more. Requires options.'),
         expectedVersion: FIELDS.expectedVersion,
       },
       ['id', 'ask'],

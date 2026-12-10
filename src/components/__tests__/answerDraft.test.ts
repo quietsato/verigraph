@@ -111,6 +111,9 @@ describe('answer form', () => {
     expect(html).toContain('type="radio"');
     const both = inEnglish(createElement(AwaitingHumanForm, { ask: ask.ask, options: ask.options, multiSelect: true, onRespond: async () => true, initial: { options: ['Keep it', 'Close it'] } }));
     expect(both.match(/type="checkbox" checked=""/g)).toHaveLength(2);
+    // An answer saved with several picks before the question took one keeps only the first on a radio.
+    const legacy = inEnglish(createElement(AwaitingHumanForm, { ask: ask.ask, options: ask.options, onRespond: async () => true, initial: { options: ['Keep it', 'Close it'] } }));
+    expect(legacy.match(/checked=""/g)).toHaveLength(1);
   });
 
   it('offers radio buttons with a text-only row, and checkboxes only for a multi-choice question', () => {

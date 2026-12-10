@@ -67,8 +67,8 @@ or the default investigation when neither is set):
                  Flag a node as waiting for a human (on-device check, decision, approval).
                  The status stays as is; the UI lists it under "Waiting on you". --option
                  offers choices as radio buttons; the answer's option holds the pick. Add
-                 --multi when the choices are not mutually exclusive: they become
-                 checkboxes, and options holds two or more picks in place of option.
+                 --multi when the user may pick several: read option for a single pick
+                 and options for two or more.
                  The answer shows up in "get" under
                  awaitingHumanNodes[].response; act on it, then run resolve-human.
                  Keep --ask within 600 characters (just the question; put details in
@@ -85,7 +85,8 @@ or the default investigation when neither is set):
   proxy-answer   --id <nodeId> (--option <choice>... | --text <markdown>) --basis <id>[,<id>...]
                  --reason <text> [--expected-version N]
                  Answer an open question in the user's place when the user has delegated
-                 decisions to you. Repeat --option only for a --multi question. --basis lists the node IDs the answer rests on. Recorded
+                 decisions to you. Repeat --option only for a --multi question.
+                 --basis lists the node IDs the answer rests on. Recorded
                  as your answer, not the user's. Rejected for the asking session.
   resolve-agent  --id <nodeId> [--nodes E1,E2] [--note text] [--expected-version N]
                  Clear a request the user made in the UI (awaitingAgentNodes in "get")
