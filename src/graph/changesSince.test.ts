@@ -28,6 +28,11 @@ describe('changesSince', () => {
   it('is empty once the baseline is past the last change', () => {
     expect(changesSince(events, Date.parse(at(11)), graph).size).toBe(0);
   });
+
+  it('does not report a node made before the log began as added', () => {
+    const older = { nodes: { ...graph.nodes, C0: { ...node('C0', 'before the log', 0), createdAt: new Date(Date.UTC(2025, 0, 1)).toISOString() } }, edges: {} } as unknown as HypothesisGraph;
+    expect(changesSince(events, Date.parse(at(11)), older).size).toBe(0);
+  });
 });
 
 describe('nodesBeforeUpdates', () => {
