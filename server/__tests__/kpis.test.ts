@@ -532,7 +532,7 @@ it('aggregates invariant byCode counts, self-correction episodes, and decision a
   });
 });
 
-it('counts the questions agents answered, those citing a node made after the question or sent with a write, those another request replaced, what the user did with them, and how long settling took', () => {
+it('counts the questions agents answered, those citing a node made after the question or sent with a write, those another request replaced, what the user did with them, how long settling took, the settled ones asked again and the oldest answer waiting', () => {
   // Each write a second apart: a question sent back in the same instant would read as the same question.
   let tick = Date.parse('2026-12-07T09:00:00Z');
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -564,8 +564,26 @@ it('counts the questions agents answered, those citing a node made after the que
   store.requestAgent('S4', 'Why?', { ...human, origin: 'human', draft: true });
   step();
   store.requestAgent('S4', 'Rerun it.', bot);
+  // Only a question the user sent after the settle counts as asking again: not an agent's request,
+  // not a plain request, and not a draft.
+  store.requestAgent('S1', 'Rerun it.', bot);
+  store.resolveAgent('S1', bot);
+  step();
+  store.requestAgent('S1', 'Rerun it.', human);
+  step();
+  store.requestAgent('S1', 'And the other one?', { ...human, origin: 'human', draft: true });
+  // A later answer waiting on the user, so the oldest has to be picked.
+  store.commit([{ type: 'addNode', node: { id: 'S5', kind: 'symptom', title: 'Slow' } as never }], bot);
+  store.requestAgent('S5', 'Why?', { ...human, origin: 'human' });
+  store.answerAgent('S5', 'Because.', ['E1'], bot);
+  expect(computeKpis(registry, [], 'vg', new Date('2026-12-07T12:00:00Z'), 2).questions.reasked).toBe(0);
+  step();
+  store.sendDrafts(human);
+  store.updateNode('S1', { title: 'Slower' }, bot);
+  const waitedSince = Date.parse(answeredAt('S3'));
   vi.useRealTimers();
-  expect(computeKpis(registry, [], 'vg', new Date('2026-12-07T12:00:00Z'), 2).questions).toEqual({ answered: 3, freshEvidence: 1, withWrite: 1, overwritten: 1, settled: 1, sentBack: 1, waiting: 1, settleMinutes: 1 / 60 });
+  const now = new Date('2026-12-07T12:00:00Z');
+  expect(computeKpis(registry, [], 'vg', now, 2).questions).toEqual({ answered: 4, freshEvidence: 1, withWrite: 1, overwritten: 1, settled: 1, sentBack: 1, waiting: 2, settleMinutes: 1 / 60, reasked: 1, oldestWaitingMinutes: (now.getTime() - waitedSince) / 60_000 });
 });
 
 it('counts the requests an agent cleared and those it left a result on, leaving out the ones the user took back', () => {

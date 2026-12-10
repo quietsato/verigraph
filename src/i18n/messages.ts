@@ -116,6 +116,12 @@ export interface Messages {
     questionsWithWriteNote: (withWrite: number, answered: number) => string;
     questionsOverwritten: string;
     questionsOverwrittenNote: string;
+    questionsReasked: string;
+    questionsReaskedNote: (reasked: number, settled: number) => string;
+    questionsOldestWaiting: string;
+    questionsOldestWaitingNote: (waiting: number) => string;
+    noQuestionsWaiting: string;
+    noQuestionsSettled: string;
     noQuestions: string;
     multiPick: string;
     multiPickNote: (several: number, answered: number) => string;
@@ -1556,6 +1562,14 @@ const en: Messages = {
       `${withWrite.toLocaleString()} of ${answered.toLocaleString()} ${answered === 1 ? 'answer was' : 'answers were'} sent in the same call as the evidence, not a call of their own`,
     questionsOverwritten: 'Questions lost to another request',
     questionsOverwrittenNote: 'Your questions that a request from the app or an agent replaced before you settled them',
+    questionsReasked: 'Settled, then asked again',
+    questionsReaskedNote: (reasked, settled) =>
+      `You sent the same node another question after settling ${reasked.toLocaleString()} of ${settled.toLocaleString()} ${settled === 1 ? 'answer' : 'answers'}`,
+    questionsOldestWaiting: 'Oldest answer waiting on you',
+    questionsOldestWaitingNote: (waiting) =>
+      `Time since the agent answered · ${waiting.toLocaleString()} ${waiting === 1 ? 'answer' : 'answers'} waiting for you to settle or send back`,
+    noQuestionsWaiting: 'No answers waiting on you',
+    noQuestionsSettled: 'No answers settled yet',
     noQuestions: 'No questions answered by an agent yet',
     multiPick: 'Answers that picked several choices',
     multiPickNote: (several, answered) => `You picked more than one choice in ${several.toLocaleString()} of ${answered.toLocaleString()} ${answered === 1 ? 'answer' : 'answers'} that picked a choice on multi-select questions`,
@@ -2955,6 +2969,12 @@ const ja: Messages = {
       `回答 ${answered.toLocaleString()} 件のうち、根拠を書くのと同じ呼び出しで送られたのは ${withWrite.toLocaleString()} 件`,
     questionsOverwritten: 'ほかの依頼で消えた質問',
     questionsOverwrittenNote: 'あなたが決着させる前に、アプリやエージェントの依頼で置き換えられた質問の件数',
+    questionsReasked: '決着後に質問し直した回答',
+    questionsReaskedNote: (reasked, settled) => `決着させた回答 ${settled.toLocaleString()} 件のうち、その後で同じノードに質問し直したのは ${reasked.toLocaleString()} 件`,
+    questionsOldestWaiting: '最も長く確認を待っている回答',
+    questionsOldestWaitingNote: (waiting) => `エージェントが答えてからの時間 · 決着か差し戻しを待つ回答 ${waiting.toLocaleString()} 件`,
+    noQuestionsWaiting: 'あなたの確認を待っている回答はありません',
+    noQuestionsSettled: '決着させた回答はまだありません',
     noQuestions: 'エージェントが答えた質問はまだありません',
     multiPick: '複数を選んだ回答',
     multiPickNote: (several, answered) => `複数選択の質問で選択肢を選んだ回答 ${answered.toLocaleString()} 件のうち、複数を選んだのは ${several.toLocaleString()} 件`,

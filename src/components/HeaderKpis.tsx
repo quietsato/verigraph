@@ -420,6 +420,18 @@ export function HeaderKpis({
                 />
                 <Tile title={k.questionsOverwritten} value={r.questions.overwritten.toLocaleString()} note={k.questionsOverwrittenNote} days={r.daily} />
                 <Tile
+                  title={k.questionsReasked}
+                  value={r.questions.settled ? `${Math.round((r.questions.reasked / r.questions.settled) * 100)}%` : '—'}
+                  note={r.questions.settled ? k.questionsReaskedNote(r.questions.reasked, r.questions.settled) : k.noQuestionsSettled}
+                  days={r.daily}
+                />
+                <Tile
+                  title={k.questionsOldestWaiting}
+                  value={r.questions.oldestWaitingMinutes !== null ? minutes(r.questions.oldestWaitingMinutes) : '—'}
+                  note={r.questions.waiting ? k.questionsOldestWaitingNote(r.questions.waiting) : k.noQuestionsWaiting}
+                  days={r.daily}
+                />
+                <Tile
                   title={k.multiPick}
                   value={r.multiPick.answered ? `${Math.round((r.multiPick.several / r.multiPick.answered) * 100)}%` : '—'}
                   note={r.multiPick.answered ? k.multiPickNote(r.multiPick.several, r.multiPick.answered) : k.noMultiPick}

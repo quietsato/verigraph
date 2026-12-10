@@ -31,6 +31,8 @@ export interface RequestRecord {
   replaced?: true;
   /** What the agent said came of it when it cleared the request; only for `agent` requests. */
   result?: RequestResolution;
+  /** Not sent yet: the user is still writing it. Sending it moves `requestedAt` to the send time. */
+  draft?: true;
   /** A question the user asked (`origin: 'human'`); only for `agent` requests. */
   question?: true;
   /** Each answer an agent gave to the question, oldest first. */
@@ -87,8 +89,11 @@ export function listRequestHistory(events: Iterable<GraphEvent>): RequestRecord[
       const key = `${turn} ${nodeId}`;
       const current = open.get(key);
       const flag = flagOf(node, turn);
+      // Sending a draft stamps the send time: it is the same request, made now.
+      if (current?.draft && flag && !('draft' in flag && flag.draft) && current.ask === flag.ask) current.requestedAt = flag.requestedAt;
       if (current && flag && current.requestedAt === flag.requestedAt) {
         if ('response' in flag && flag.response) current.response = flag.response;
+        if (!('draft' in flag && flag.draft)) delete current.draft;
         noteAnswer(current, flag);
         continue;
       }
@@ -125,6 +130,7 @@ export function listRequestHistory(events: Iterable<GraphEvent>): RequestRecord[
           requestedAt: flag.requestedAt,
           ...(flag.requestedBy ? { requestedBy: flag.requestedBy } : {}),
           ...('response' in flag && flag.response ? { response: flag.response } : {}),
+          ...('draft' in flag && flag.draft ? { draft: true as const } : {}),
           ...('origin' in flag && flag.origin === 'human' ? { question: true as const } : {}),
         };
         noteAnswer(record, flag);
@@ -141,6 +147,9 @@ export function listRequestHistory(events: Iterable<GraphEvent>): RequestRecord[
         break;
       case 'node_updated':
         observe(event.payload.nodeId, event.payload.node, event, event.payload);
+        break;
+      case 'drafts_sent':
+        for (const node of event.payload.nodes) observe(node.id, node, event);
         break;
       case 'snapshot': {
         // A reset replaces the whole graph: requests on nodes it dropped end here.

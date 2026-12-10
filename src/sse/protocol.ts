@@ -926,9 +926,10 @@ export interface KpiReport {
   /**
    * Questions the user asked an agent: those first answered in the period, those of them whose last answer cites
    * a node made after the question, those the user settled and sent back in the period, and those answered now
-   * and waiting on the user.
+   * and waiting on the user. `reasked` counts the settled ones whose node the user sent another question afterwards, and
+   * `oldestWaitingMinutes` is how long the oldest answer still waiting on the user has waited.
    */
-  questions: { answered: number; freshEvidence: number; withWrite: number; overwritten: number; settled: number; sentBack: number; waiting: number; settleMinutes: number | null };
+  questions: { answered: number; freshEvidence: number; withWrite: number; overwritten: number; settled: number; sentBack: number; waiting: number; settleMinutes: number | null; reasked: number; oldestWaitingMinutes: number | null };
   /** The user's own answers in the period that picked from two or more options, and those of them that picked several. */
   /** Answers to multiSelect questions: those that picked a choice, and of them those that picked several. */
   multiPick: { answered: number; several: number };

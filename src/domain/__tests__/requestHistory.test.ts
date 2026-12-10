@@ -32,6 +32,19 @@ describe('listRequestHistory', () => {
     expect(closedByAgent(settledRecord!)).toBe(false);
   });
 
+  it('keeps a draft question as one request once it is sent, made when it was sent', () => {
+    const { store, events, agent, human } = recordedStore();
+    agent.addSymptom({ title: 'Slow' });
+    human.requestAgent('S1', 'Is the pool too small?', undefined, true, 'human');
+    store.sendDrafts({ actor: HUMAN_ACTOR });
+    const sentAt = store.getNode('S1')!.awaitingAgent!.requestedAt;
+
+    const records = listRequestHistory(events).filter((r) => r.turn === 'agent');
+    expect(records).toHaveLength(1);
+    expect(records[0]).toMatchObject({ question: true, requestedAt: sentAt });
+    expect(records[0]).not.toHaveProperty('draft');
+  });
+
   it('counts a settle that sends the request held behind the question as settled, not replaced', () => {
     const { events, agent, human } = recordedStore();
     agent.addSymptom({ title: 'Slow' });
