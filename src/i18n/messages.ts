@@ -184,7 +184,7 @@ export interface Messages {
     inspectMetrics: Record<InspectMetric, string>;
     inspectReasons: Record<InspectTrigger['reason'], string>;
     tokens: string;
-    tokensNote: (usd: string, draftPercent: number, modelPercent: number, auditPercent: number) => string;
+    tokensNote: (usd: string, draftPercent: number, modelPercent: number, auditPercent: number, draftMax: string) => string;
     writerCost: string;
     writerCostNote: (tokens: string, sessions: number, foundPercent: number, unpriced: string) => string;
     noWriterCost: string;
@@ -1596,8 +1596,8 @@ const en: Messages = {
       declined: 'Used less often than in the previous period',
     },
     tokens: 'Tokens used',
-    tokensNote: (usd, draftPercent, modelPercent, auditPercent) =>
-      `$${usd} · ${draftPercent}% drafting · ${modelPercent}% model selection · ${auditPercent}% audit`,
+    tokensNote: (usd, draftPercent, modelPercent, auditPercent, draftMax) =>
+      `$${usd} · ${draftPercent}% drafting (largest run ${draftMax}) · ${modelPercent}% model selection · ${auditPercent}% audit`,
     writerCost: 'Cost of agents writing investigations',
     writerCostNote: (tokens, sessions, foundPercent, unpriced) =>
       `Estimate at list prices · ${tokens} tokens · ${sessions} sessions · session records found for ${foundPercent}% of agent writes${unpriced ? ` · ${unpriced} tokens without a price` : ''}`,
@@ -2963,8 +2963,8 @@ const ja: Messages = {
       declined: '前の期間より使用頻度が下がっています',
     },
     tokens: 'トークン消費量',
-    tokensNote: (usd, draftPercent, modelPercent, auditPercent) =>
-      `$${usd}・うち案の作成 ${draftPercent}%、モデル選択 ${modelPercent}%、判断監査 ${auditPercent}%`,
+    tokensNote: (usd, draftPercent, modelPercent, auditPercent, draftMax) =>
+      `$${usd}・うち案の作成 ${draftPercent}% で 1 回の最大は ${draftMax}、モデル選択 ${modelPercent}%、判断監査 ${auditPercent}%`,
     writerCost: '調査を書くエージェントの費用',
     writerCostNote: (tokens, sessions, foundPercent, unpriced) =>
       `定価での見積もり・${tokens} トークン・${sessions} セッション・書き込みの ${foundPercent}% でセッション記録を確認${unpriced ? `・料金不明 ${unpriced} トークン` : ''}`,

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { GraphEvent } from '../../src/domain/events.ts';
-import { createAnswerDrafter, summarizeDrafts, type Line } from '../answerDrafter.ts';
+import { createAnswerDrafter, MAX_PROMPT_CHARS, summarizeDrafts, type Line } from '../answerDrafter.ts';
 import { MemoryEventLog } from '../eventLog.ts';
 import { WorkspaceRegistry } from '../workspaceRegistry.ts';
 
@@ -147,6 +147,23 @@ describe('createAnswerDrafter', () => {
     expect(prompt).not.toContain('User said wait');
     expect(prompt).not.toContain('Elsewhere');
     expect(lines[0]).toMatchObject({ type: 'draft', presets: ['P13'] });
+  });
+
+  it('drops the oldest questions until the prompt fits', async () => {
+    const { eventLog, registry, store } = setup();
+    const run = vi.fn(async (_prompt: string) => ({ drafts: [] }));
+    for (const [id, at] of [['A1', '00:10'], ['A2', '00:20'], ['A3', '00:30']] as const) {
+      const e = asked(id, `2026-12-07T${at}:00Z`, ['A', 'B']);
+      (e.payload as { node: { awaitingHuman: { ask: string } } }).node.awaitingHuman.ask = `Which plan for ${id}? ${'x'.repeat(15_000)}`;
+      eventLog.append('vg', 'inv', e);
+    }
+    await createAnswerDrafter({ registry, store, run, now: () => '2026-12-07T01:00:00Z' }).draft('vg');
+
+    const prompt = run.mock.calls[0]![0];
+    expect(prompt.length).toBeLessThanOrEqual(MAX_PROMPT_CHARS);
+    expect(prompt).toContain('Which plan for A3?');
+    expect(prompt).toContain('Which plan for A2?');
+    expect(prompt).not.toContain('Which plan for A1?');
   });
 
   it('records what each run used', async () => {
