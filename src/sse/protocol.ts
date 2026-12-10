@@ -972,7 +972,7 @@ export interface KpiReport {
    * `failed` tried and did not, `recovered` of those got one from their menu later, `custom` started with changed options.
    * `reasons` counts each failed one by its last reason. `quickTasks`: agents quick tasks started.
    */
-  launches: { created: number; started: number; failed: number; recovered: number; custom: number; reasons: Partial<Record<LaunchFailureReason, number>>; quickTasks: number };
+  launches: { created: number; started: number; /** Started, but stopped at a prompt before taking up the task. */ blocked: number; failed: number; recovered: number; custom: number; reasons: Partial<Record<LaunchFailureReason, number>>; quickTasks: number };
   daily: KpiDay[];
   /** Per kind of question, over option answers: how many the draft matched, how many the first option matched, how many were compared. */
   byKind: Record<string, { draft: number; first: number; compared: number }>;

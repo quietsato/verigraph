@@ -130,7 +130,7 @@ export interface Messages {
     noDecisionAudit: string;
     launches: string;
     oneClick: string;
-    oneClickNote: (started: number, created: number, quickTasks: number) => string;
+    oneClickNote: (started: number, created: number, quickTasks: number, blocked: number) => string;
     noCreates: string;
     launchFailed: string;
     launchFailedNote: (reasons: string, recovered: number) => string;
@@ -1542,7 +1542,7 @@ const en: Messages = {
     noDecisionAudit: 'No decision audits recorded yet',
     launches: 'Start with agent',
     oneClick: 'Started in one click',
-    oneClickNote: (started, created, quickTasks) => `${started} of ${created} created from the form · ${quickTasks} started via Quick tasks`,
+    oneClickNote: (started, created, quickTasks, blocked) => `${started} of ${created} created from the form · ${blocked} waited at a startup prompt · ${quickTasks} started via Quick tasks`,
     noCreates: 'No investigations created from the form yet',
     launchFailed: 'Failed to start',
     launchFailedNote: (reasons, recovered) => `${reasons} · ${recovered} started later from the menu`,
@@ -2909,7 +2909,7 @@ const ja: Messages = {
     noDecisionAudit: '判断監査の記録はまだありません',
     launches: 'エージェントで開始',
     oneClick: '1 クリックで起動',
-    oneClickNote: (started, created, quickTasks) => `フォームで作成した ${created} 件のうち ${started} 件・クイックタスクから起動 ${quickTasks} 件`,
+    oneClickNote: (started, created, quickTasks, blocked) => `フォームで作成した ${created} 件のうち ${started} 件・起動時の確認で止まった ${blocked} 件・クイックタスクから起動 ${quickTasks} 件`,
     noCreates: 'フォームで作成した調査はまだありません',
     launchFailed: '起動に失敗',
     launchFailedNote: (reasons, recovered) => `${reasons}・後でメニューから起動 ${recovered} 件`,

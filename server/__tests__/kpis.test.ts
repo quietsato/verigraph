@@ -97,7 +97,7 @@ it('counts each created investigation once, with its last failure and a later st
     launch('q2', 'quick-task', 'failed'),
   ];
   const report = computeKpis(registry, lines, 'vg', new Date('2026-12-07T12:00:00Z'), 1);
-  expect(report.launches).toEqual({ created: 4, started: 2, failed: 1, recovered: 1, custom: 1, reasons: { login: 1 }, quickTasks: 1 });
+  expect(report.launches).toEqual({ created: 4, started: 2, blocked: 1, failed: 1, recovered: 1, custom: 1, reasons: { login: 1 }, quickTasks: 1 });
   expect(report.daily[0]?.oneClickRate).toBe(0.5);
 });
 

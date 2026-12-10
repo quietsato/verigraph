@@ -40,7 +40,7 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
   }
   // The metrics read from the event logs are counted beside the recorded lines.
   const counted = [...own, ...eventLogLines(registry, projectId, now.toISOString())];
-  const report: KpiReport = { days: span, answered: minutes.length, answerMinutes: null, tokens: 0, costUsd: 0, draftTokens: 0, modelTokens: 0, sinceReview: { updated: 0, viewed: 0, reviews: 0, lists: 0 }, uiUse: { 'node-history': { open: 0, use: 0 }, 'events-split': { open: 0, use: 0 }, 'new-investigation': { open: 0, use: 0 }, 'event-cause': { open: 0, use: 0 }, 'event-diff': { open: 0, use: 0 }, 'event-milestones': { open: 0, use: 0 }, 'event-oldest': { open: 0, use: 0 }, 'row-moved': { open: 0, use: 0 }, 'markdown-export': { open: 0, use: 0 } }, askMarks: { marks: 0, ended: 0, endedUnseen: 0 }, proxyAnswers: { answered: 0, overturned: 0, unreviewed: 0 }, requestResults: { closed: 0, recorded: 0 }, questions: { answered: 0, freshEvidence: 0, settled: 0, sentBack: 0, waiting: 0 }, multiPick: { answered: 0, several: 0 }, prGate: { passed: 0, blocked: 0, missed: 0 }, invariants: { checked: 0, warned: 0, blocked: 0, overridden: 0, medianMs: null, byCode: {}, retracted: 0, selfCorrection: { triggered: 0, resolved: 0, oneTurn: 0, medianWrites: null } }, audit: { runs: 0, judged: 0, doubtful: 0, violation: 0, tokens: 0, costUsd: 0 }, inspections: { runs: 0, triggers: [], inspected: 0, opened: 0, acted: 0, tokens: 0 }, launches: { created: 0, started: 0, failed: 0, recovered: 0, custom: 0, reasons: {}, quickTasks: 0 }, journeys: { reads: 0, agentWrites: 0, humanWrites: 0, inspections: 0, investigations: 0 }, feedback: { votes: { 'since-list': { good: 0, bad: 0 } }, notes: [] }, metrics: Object.fromEntries(INSPECT_METRICS.map((m) => [m, countMetric(m, counted, projectId, from, new Date(now.getTime() + 1).toISOString())])) as KpiReport['metrics'], daily: [], byKind: {} };
+  const report: KpiReport = { days: span, answered: minutes.length, answerMinutes: null, tokens: 0, costUsd: 0, draftTokens: 0, modelTokens: 0, sinceReview: { updated: 0, viewed: 0, reviews: 0, lists: 0 }, uiUse: { 'node-history': { open: 0, use: 0 }, 'events-split': { open: 0, use: 0 }, 'new-investigation': { open: 0, use: 0 }, 'event-cause': { open: 0, use: 0 }, 'event-diff': { open: 0, use: 0 }, 'event-milestones': { open: 0, use: 0 }, 'event-oldest': { open: 0, use: 0 }, 'row-moved': { open: 0, use: 0 }, 'markdown-export': { open: 0, use: 0 } }, askMarks: { marks: 0, ended: 0, endedUnseen: 0 }, proxyAnswers: { answered: 0, overturned: 0, unreviewed: 0 }, requestResults: { closed: 0, recorded: 0 }, questions: { answered: 0, freshEvidence: 0, settled: 0, sentBack: 0, waiting: 0 }, multiPick: { answered: 0, several: 0 }, prGate: { passed: 0, blocked: 0, missed: 0 }, invariants: { checked: 0, warned: 0, blocked: 0, overridden: 0, medianMs: null, byCode: {}, retracted: 0, selfCorrection: { triggered: 0, resolved: 0, oneTurn: 0, medianWrites: null } }, audit: { runs: 0, judged: 0, doubtful: 0, violation: 0, tokens: 0, costUsd: 0 }, inspections: { runs: 0, triggers: [], inspected: 0, opened: 0, acted: 0, tokens: 0 }, launches: { created: 0, started: 0, blocked: 0, failed: 0, recovered: 0, custom: 0, reasons: {}, quickTasks: 0 }, journeys: { reads: 0, agentWrites: 0, humanWrites: 0, inspections: 0, investigations: 0 }, feedback: { votes: { 'since-list': { good: 0, bad: 0 } }, notes: [] }, metrics: Object.fromEntries(INSPECT_METRICS.map((m) => [m, countMetric(m, counted, projectId, from, new Date(now.getTime() + 1).toISOString())])) as KpiReport['metrics'], daily: [], byKind: {} };
   for (const inv of registry.listInvestigations(projectId)) {
     const graph = registry.getInvestigation(projectId, inv.id)?.store.getGraph();
     for (const node of Object.values(graph?.nodes ?? {})) {
@@ -51,7 +51,7 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
   const invariantLines: InvariantCheckLine[] = [];
   const lastWarning = new Map<string, string | undefined>();
   // Each investigation the new investigation form created, once however often its agent was retried.
-  const created = new Map<string, { day: string; started: boolean; custom: boolean; reason?: LaunchFailureReason; recovered: boolean }>();
+  const created = new Map<string, { day: string; started: boolean; blocked?: boolean; custom: boolean; reason?: LaunchFailureReason; recovered: boolean }>();
   const isStart = (outcome: LaunchOutcome) => outcome === 'ok' || outcome === 'blocked';
   const asks = new Map<string, string>();
   for (const line of own) {
@@ -136,6 +136,7 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
         created.set(line.investigationId, c);
         if (isStart(line.outcome)) {
           c.started = true;
+          c.blocked = line.outcome === 'blocked';
           c.custom ||= !!line.custom;
         } else if (line.outcome !== 'skipped') c.reason = line.outcome;
       } else {
@@ -228,6 +229,7 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
     l.created += 1;
     if (c.started) {
       l.started += 1;
+      if (c.blocked) l.blocked += 1;
       if (c.custom) l.custom += 1;
     } else if (c.reason) {
       l.failed += 1;
