@@ -48,7 +48,10 @@ export function HeaderInbox({ workspaces, defaultOpen = false }: { workspaces: W
       {open && (
         <div id={popoverId} className="header-inbox-popover" role="dialog" aria-modal="false" aria-label={t.header.inbox}>
           <div className="header-inbox-head">
-            <span className="header-inbox-heading">{t.header.inbox}</span>
+            <span className="header-inbox-heading">
+              <InboxIcon className="icon-xs" aria-hidden />
+              {t.header.inbox}
+            </span>
             <span className="header-inbox-scope">{t.header.inboxScope}</span>
           </div>
           <Inbox

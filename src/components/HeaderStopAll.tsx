@@ -93,7 +93,10 @@ export function HeaderStopAll({ workspaces }: { workspaces: WorkspacesResult }) 
       {open && (
         <div id={popoverId} className="header-inbox-popover" role="dialog" aria-modal="false" aria-label={t.herdr.stopAll}>
           <div className="header-inbox-head">
-            <span className="header-inbox-heading">{t.herdr.stopAll}</span>
+            <span className="header-inbox-heading">
+              <OctagonX className="icon-xs" aria-hidden />
+              {t.herdr.stopAll}
+            </span>
           </div>
           {candidates === 'login' ? (
             <AgentLoginForm onLoggedIn={load} onCancel={close} />
