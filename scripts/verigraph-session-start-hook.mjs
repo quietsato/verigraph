@@ -39,21 +39,22 @@ const project = process.env.VERIGRAPH_PROJECT?.trim();
 const investigation = process.env.VERIGRAPH_INVESTIGATION?.trim();
 const base = serverUrl();
 
-/** Antigravity's hook input is camelCase (`hookEventName`); Claude Code's is snake_case. */
-async function readsAntigravityInput() {
-  if (process.stdin.isTTY) return false; // Run by hand: assume Claude Code rather than wait for input.
+/** The hook input; `{}` when run by hand or unreadable. Antigravity's is camelCase (`hookEventName`); Claude Code's is snake_case. */
+async function readInput() {
+  if (process.stdin.isTTY) return {}; // Run by hand: assume Claude Code rather than wait for input.
   let raw = '';
   for await (const chunk of process.stdin) raw += chunk;
   try {
-    return typeof JSON.parse(raw).hookEventName === 'string';
+    return JSON.parse(raw) ?? {};
   } catch {
-    return false;
+    return {};
   }
 }
 
 async function main() {
   if (!project || !base) return;
-  const antigravity = await readsAntigravityInput();
+  const input = await readInput();
+  const antigravity = typeof input.hookEventName === 'string';
   // A failed fetch ends in main()'s catch: Verigraph being down must not affect the session.
   const query = `project=${encodeURIComponent(project)}${investigation ? `&investigation=${encodeURIComponent(investigation)}` : ''}`;
   const res = await fetch(`${base}/api/presets?${query}`, { signal: AbortSignal.timeout(2000) });
@@ -75,6 +76,15 @@ async function main() {
     ? { injectSteps: [{ systemMessage: { systemMessage: additionalContext } }] }
     : { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } };
   await new Promise((resolve) => process.stdout.write(JSON.stringify(output), resolve));
+  // Tell Verigraph this conversation has the presets, so its first open_investigation or get_graph leaves them out.
+  // Claude Code cuts longer context short (HOOK_CONTEXT_LIMIT in src/components/PresetsPanel.tsx): then the agent still needs them over MCP.
+  if (antigravity || typeof input.session_id !== 'string' || body.presets.length === 0 || additionalContext.length > 10_000) return;
+  await fetch(`${base}/api/claude-code/presets`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sessionId: input.session_id, projectId: project, presets: body.presets }),
+    signal: AbortSignal.timeout(2000),
+  });
 }
 
 main()

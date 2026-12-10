@@ -954,7 +954,17 @@ export interface KpiReport {
    * and the requests the user sent an agent that it answered or cleared in the period, with the median number of graph
    * tool calls made in that investigation from the send until then.
    */
-  toolCalls: { graphReads: number; graphMedianBytes: number | null; graphMaxBytes: number | null; requests: number; callsPerRequest: number | null };
+  toolCalls: {
+    graphReads: number;
+    graphMedianBytes: number | null;
+    graphMaxBytes: number | null;
+    requests: number;
+    callsPerRequest: number | null;
+    /** get_graph replies that carried the presets. */
+    presetsSent: number;
+    /** get_graph replies that left the presets out because the SessionStart hook had given them. */
+    presetsFromHook: number;
+  };
   /** The user's own answers in the period that picked from two or more options, and those of them that picked several. */
   /** Answers to multiSelect questions: those that picked a choice, and of them those that picked several. */
   multiPick: { answered: number; several: number };

@@ -268,7 +268,11 @@ export interface ToolLine {
   bytes: number;
   /** The graph refused the call, as an invariant or a validation error. */
   error?: true;
+  /** A get_graph that carried the presets, or left them out because the SessionStart hook had given them. */
+  presets?: PresetsHandover;
 }
+
+export type PresetsHandover = 'sent' | 'hook';
 
 export type Line = DraftLine | MatchLine | UsageLine | SinceLine | UiLine | AsksSeenLine | LaunchLine | InspectLine | InspectionLine | InspectionOutcomeLine | JourneyLine | InvariantCheckLine | AuditLine | AnswerDayLine | FeedbackLine | RequestResultLine | KpiWatchLine | NextStepAskLine | ToolLine;
 

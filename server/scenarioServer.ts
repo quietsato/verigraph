@@ -86,7 +86,7 @@ import { createTokenHealthReader } from './tokenHealth.ts';
 import type { TrustedNetworks } from './trustedNetworks.ts';
 import { HttpError, isLocalOrigin, isLoopbackRequest, readActor, readBodyBuffer, readCookie, readJsonObject, readQuery, sendJson } from './http.ts';
 import { isSearchMode, SEARCH_MAX_LIMIT, SEARCH_MODES } from '../src/graph/search.ts';
-import { CLAUDE_TOOL_USE_PATH, createClaudeToolUseHandler, createClaudeToolUses } from './clientResume.ts';
+import { CLAUDE_PRESETS_PATH, CLAUDE_TOOL_USE_PATH, createClaudeToolUseHandler, createClaudeToolUses, createHookPresets, createHookPresetsHandler } from './clientResume.ts';
 import { MCP_PATH, createMcpHandler, sendMcpForbidden, type McpHandler } from './mcpHandler.ts';
 import type { EventLog } from './eventLog.ts';
 import { HERDR_TARGET, runHerdr, targetArgs, type AgentsListener, type HerdrWatcher, type RunHerdr } from './herdrAgents.ts';
@@ -573,7 +573,9 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   const scopedGraphApi = createGraphApi((req) => contextFor(scopedTargets.get(req)!, readActor(req)), log);
   const claudeToolUses = createClaudeToolUses();
   const handleClaudeToolUse = createClaudeToolUseHandler(claudeToolUses);
-  const mcp: McpHandler = createMcpHandler({ registry, contextFor, assets, log, claudeToolUses, onJourney: (projectId, action) => noteJourney(projectId, action, 'agent'),
+  const hookPresets = createHookPresets();
+  const handleHookPresets = createHookPresetsHandler(hookPresets);
+  const mcp: McpHandler = createMcpHandler({ registry, contextFor, assets, log, claudeToolUses, hookPresets, onJourney: (projectId, action) => noteJourney(projectId, action, 'agent'),
     onToolCall: (call) => {
       if (!options.draftsFile) return;
       // The call has already happened; failing it over a lost KPI line would make the agent repeat a write.
@@ -1568,6 +1570,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     if (pathname === AGENT_LOGIN_API_PATH) return handleAgentLogin;
     if (pathname === SEARCH_API_PATH) return handleSearch;
     if (pathname === CLAUDE_TOOL_USE_PATH) return handleClaudeToolUse;
+    if (pathname === CLAUDE_PRESETS_PATH) return handleHookPresets;
     if (pathname === HERDR_API_PATH) return handleHerdr;
     if (pathname === STOP_ALL_API_PATH) return handleStopAll;
     if (pathname === NETWORK_API_PATH && options.trustedNetworks) {

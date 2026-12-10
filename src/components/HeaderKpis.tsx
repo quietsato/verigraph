@@ -483,6 +483,12 @@ export function HeaderKpis({
                   days={r.daily}
                 />
                 <Tile
+                  title={k.presetsInGraphReads}
+                  value={r.toolCalls.presetsSent.toLocaleString()}
+                  note={k.presetsInGraphReadsNote(r.toolCalls.presetsFromHook)}
+                  days={r.daily}
+                />
+                <Tile
                   title={k.callsPerRequest}
                   value={r.toolCalls.callsPerRequest !== null ? r.toolCalls.callsPerRequest.toLocaleString() : '—'}
                   note={r.toolCalls.requests ? k.callsPerRequestNote(r.toolCalls.requests) : k.noRequestCalls}
