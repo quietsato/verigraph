@@ -63,12 +63,13 @@ or the default investigation when neither is set):
   unlink         --id <edgeId> [--expected-version N]
   clear-stale    --id <nodeId> [--expected-version N]
                  Acknowledge that a stale node still holds after an upstream premise change.
-  request-human  --id <nodeId> --ask <markdown> [--option <choice>]... [--expected-version N]
+  request-human  --id <nodeId> --ask <markdown> [--option <choice>]... [--multi] [--expected-version N]
                  Flag a node as waiting for a human (on-device check, decision, approval).
                  The status stays as is; the UI lists it under "Waiting on you". --option
-                 offers choices as checkboxes; the user may pick none, one or several.
-                 Read both fields of the answer: option holds a single pick, options holds
-                 two or more, never both. It shows up in "get" under
+                 offers choices as radio buttons; the answer's option holds the pick. Add
+                 --multi when the user may pick several: read option for a single pick
+                 and options for two or more.
+                 The answer shows up in "get" under
                  awaitingHumanNodes[].response; act on it, then run resolve-human.
                  Keep --ask within 600 characters (just the question; put details in
                  a node and reference its ID).
@@ -81,10 +82,11 @@ or the default investigation when neither is set):
                  that does not apply {"check":"demo","result":"na","reason":"...","files":["..."]}.
                  On decision "create", you may open the PR without asking the user; on "ask",
                  run request-human first. Report again after any new commit.
-  proxy-answer   --id <nodeId> (--option <choice> | --text <markdown>) --basis <id>[,<id>...]
+  proxy-answer   --id <nodeId> (--option <choice>... | --text <markdown>) --basis <id>[,<id>...]
                  --reason <text> [--expected-version N]
                  Answer an open question in the user's place when the user has delegated
-                 decisions to you. --basis lists the node IDs the answer rests on. Recorded
+                 decisions to you. Repeat --option only for a --multi question.
+                 --basis lists the node IDs the answer rests on. Recorded
                  as your answer, not the user's. Rejected for the asking session.
   resolve-agent  --id <nodeId> [--nodes E1,E2] [--note text] [--expected-version N]
                  Clear a request the user made in the UI (awaitingAgentNodes in "get")
@@ -282,7 +284,7 @@ const COMMANDS = {
     path: (b) => `/nodes/${encodeURIComponent(take(b, 'id'))}/clear-stale`,
   },
   'request-human': {
-    flags: ['id', 'ask', 'option', 'expected-version'],
+    flags: ['id', 'ask', 'option', 'multi', 'expected-version'],
     method: 'POST',
     path: (b) => `/nodes/${encodeURIComponent(take(b, 'id'))}/request-human`,
   },
@@ -332,7 +334,7 @@ const ALIASES = { conclusion: 'add-conclusion', 'next-action': 'add-next-action'
 /** Flags that may be given more than once; their values are collected into an array. */
 const REPEATABLE = new Set(['ref', 'option', 'constraint', 'watch']);
 /** Flags that take no value. */
-const BOOLEAN = new Set(['force', 'risk', 'no-risk', 'fuzzy', 'regex', 'full', 'no-mermaid']);
+const BOOLEAN = new Set(['force', 'risk', 'no-risk', 'fuzzy', 'regex', 'full', 'no-mermaid', 'multi']);
 /** Flags accepted by every command; they select the target, not the body. */
 const GLOBAL = new Set(['json', 'url', 'project', 'investigation', 'session', 'actor']);
 
@@ -471,7 +473,10 @@ function buildBody(command, flags) {
     else if (name === 'ref') body.references = [...(body.references ?? []), ...value.map(parseRef)];
     else if (name === 'constraint') body.constraints = [...(body.constraints ?? []), ...value];
     else if (name === 'done-when') body.doneWhen = value;
-    else if (name === 'option' && command === 'proxy-answer') body.option = value.at(-1);
+    else if (name === 'option' && command === 'proxy-answer') {
+      if (value.length === 1) body.option = value[0];
+      else body.options = value;
+    } else if (name === 'multi') body.multiSelect = value === true || value === 'true';
     else if (name === 'basis') body.basis = splitList(value);
     else if (name === 'claims') {
       try {

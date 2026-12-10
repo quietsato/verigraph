@@ -135,6 +135,8 @@ export interface AwaitingHumanInfo {
   ask: string;
   /** Choices the asker offers; the human may still answer in free text. */
   options?: readonly string[];
+  /** Set when the choices are not mutually exclusive: the human may pick several. Otherwise at most one. */
+  multiSelect?: true;
   /** ISO-8601 timestamp when the request was made. */
   requestedAt: Timestamp;
   /** Session that asked, when the write was attributed. */

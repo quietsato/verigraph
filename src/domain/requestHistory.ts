@@ -19,6 +19,7 @@ export interface RequestRecord {
   turn: RequestTurn;
   ask: string;
   options?: readonly string[];
+  multiSelect?: true;
   requestedAt: Timestamp;
   requestedBy?: ActorMeta;
   /** The human's answer; only for `human` requests. */
@@ -119,6 +120,7 @@ export function listRequestHistory(events: Iterable<GraphEvent>): RequestRecord[
           turn,
           ask: flag.ask,
           ...('options' in flag && flag.options ? { options: flag.options } : {}),
+          ...('multiSelect' in flag && flag.multiSelect ? { multiSelect: true as const } : {}),
           requestedAt: flag.requestedAt,
           ...(flag.requestedBy ? { requestedBy: flag.requestedBy } : {}),
           ...('response' in flag && flag.response ? { response: flag.response } : {}),

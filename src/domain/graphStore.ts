@@ -125,7 +125,7 @@ export type GraphMutation =
   | { type: 'addEdge'; edge: GraphEdge }
   | { type: 'removeEdge'; edgeId: string }
   | { type: 'clearStale'; nodeId: string }
-  | { type: 'requestHuman'; nodeId: string; ask: string; options?: readonly string[] }
+  | { type: 'requestHuman'; nodeId: string; ask: string; options?: readonly string[]; multiSelect?: true }
   | { type: 'respondHuman'; nodeId: string; answer: HumanAnswer; draft?: boolean }
   | { type: 'discardResponse'; nodeId: string }
   | { type: 'resolveHuman'; nodeId: string }
@@ -381,8 +381,12 @@ export class GraphStore {
    * request. Like `stale`, this is a flag next to the content: it leaves
    * `status`, `updatedAt` / `updatedBy` and everything downstream alone.
    */
-  requestHuman(nodeId: string, ask: string, choices?: readonly string[], options: MutationOptions = {}): GraphNode {
-    this.commit([{ type: 'requestHuman', nodeId, ask, ...(choices !== undefined ? { options: choices } : {}) }], options);
+  requestHuman(nodeId: string, ask: string, choices?: readonly string[], options: MutationOptions & { multiSelect?: boolean } = {}): GraphNode {
+    const { multiSelect, ...rest } = options;
+    this.commit(
+      [{ type: 'requestHuman', nodeId, ask, ...(choices !== undefined ? { options: choices } : {}), ...(multiSelect ? { multiSelect } : {}) }],
+      rest,
+    );
     return this.#graph.nodes[nodeId]!;
   }
 
@@ -955,6 +959,7 @@ function applyMutation(
       const awaitingHuman = Object.freeze({
         ask: mutation.ask,
         ...(mutation.options !== undefined ? { options: Object.freeze([...mutation.options]) } : {}),
+        ...(mutation.multiSelect ? { multiSelect: true as const } : {}),
         requestedAt: timestamp,
         ...(actor ? { requestedBy: actor } : {}),
       });
@@ -971,6 +976,10 @@ function applyMutation(
         throw new DagValidationError('NOT_AWAITING_HUMAN', `${current.id} is not waiting on a human`, { nodeId: current.id });
       }
       const { outcome, text, option, options, proxy } = mutation.answer;
+      const picked = [...new Set([...(option === undefined ? [] : [option]), ...(options ?? [])])];
+      if (picked.length > 1 && !current.awaitingHuman.multiSelect) {
+        throw new DagValidationError('INVALID_AWAITING_HUMAN', `${current.id} asks for at most one choice`, { nodeId: current.id, value: picked });
+      }
       if (proxy) {
         const refused = proxyAnswerError(current, actor);
         if (refused) throw refused;
@@ -983,7 +992,7 @@ function applyMutation(
         outcome,
         ...(text !== undefined && text.trim().length > 0 ? { text } : {}),
         // One pick is stored as `option`, so readers that compare a single choice keep working.
-        ...pickFields([...new Set([...(option === undefined ? [] : [option]), ...(options ?? [])])]),
+        ...pickFields(picked),
         respondedAt: timestamp,
         ...(actor ? { respondedBy: actor } : {}),
         ...(proxy ? { proxy: Object.freeze({ basis: Object.freeze([...proxy.basis]), reason: proxy.reason }) } : {}),

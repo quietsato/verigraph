@@ -1318,6 +1318,26 @@ describe('stale propagation over REST, MCP and CLI', () => {
     expect(got.structuredContent.answeredGuidance).toContain('response.proxy');
   });
 
+  it('takes several proxy picks only on a multi-choice question', async () => {
+    const { api, baseUrl } = await setup();
+    await seedChain(api);
+    const post = (session: string, path: string, body: unknown) =>
+      fetch(`${baseUrl}/api/graph${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Verigraph-Session': session },
+        body: JSON.stringify(body),
+      }).then(async (res) => ({ status: res.status, body: (await res.json()) as any }));
+    const picks = { options: ['Unit', 'E2E'], basis: ['H2'], reason: 'Both changed' };
+
+    await post('child', '/nodes/C1/request-human', { ask: 'Which suites?', options: ['Unit', 'E2E', 'Lint'] });
+    expect((await post('parent', '/nodes/C1/proxy-answer', picks)).status).toBe(400);
+    const multi = await post('child', '/nodes/C1/request-human', { ask: 'Which suites?', options: ['Unit', 'E2E', 'Lint'], multiSelect: true });
+    expect(multi.body.node.awaitingHuman.multiSelect).toBe(true);
+    const ok = await post('parent', '/nodes/C1/proxy-answer', picks);
+    expect(ok.status).toBe(200);
+    expect(ok.body.node.awaitingHuman.response).toMatchObject({ options: ['Unit', 'E2E'] });
+  });
+
   it('lets the user keep or overturn a proxy answer after the agent cleared it, and no agent do either', async () => {
     const { api, callTool, baseUrl } = await setup();
     await seedChain(api);

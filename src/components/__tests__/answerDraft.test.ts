@@ -108,8 +108,25 @@ describe('answer form', () => {
     expect(html).toContain('after the release</textarea>');
     expect(html.match(/checked=""/g)).toHaveLength(1);
     expect(html).toContain('checked=""/><span>Close it');
-    const both = inEnglish(createElement(AwaitingHumanForm, { ask: ask.ask, options: ask.options, onRespond: async () => true, initial: { options: ['Keep it', 'Close it'] } }));
+    expect(html).toContain('type="radio"');
+    const both = inEnglish(createElement(AwaitingHumanForm, { ask: ask.ask, options: ask.options, multiSelect: true, onRespond: async () => true, initial: { options: ['Keep it', 'Close it'] } }));
     expect(both.match(/type="checkbox" checked=""/g)).toHaveLength(2);
+    // An answer saved with several picks before the question took one keeps only the first on a radio.
+    const legacy = inEnglish(createElement(AwaitingHumanForm, { ask: ask.ask, options: ask.options, onRespond: async () => true, initial: { options: ['Keep it', 'Close it'] } }));
+    expect(legacy.match(/checked=""/g)).toHaveLength(1);
+  });
+
+  it('offers radio buttons with a text-only row, and checkboxes only for a multi-choice question', () => {
+    const single = inEnglish(createElement(AwaitingHumanForm, { ask: ask.ask, options: ask.options, onRespond: async () => true }));
+    expect(single).toContain('type="radio"');
+    expect(single).toContain('Reply in text');
+    expect(single).not.toContain('type="checkbox"');
+    expect(single).not.toContain('Pick any that apply');
+    const multi = inEnglish(createElement(AwaitingHumanForm, { ask: ask.ask, options: ask.options, multiSelect: true, onRespond: async () => true }));
+    expect(multi).toContain('type="checkbox"');
+    expect(multi).toContain('Pick any that apply');
+    expect(multi).not.toContain('type="radio"');
+    expect(multi).not.toContain('Reply in text');
   });
 
   it('offers Cancel in place of Close silently while a draft is edited', () => {

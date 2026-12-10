@@ -1257,6 +1257,7 @@ function AwaitingHumanList({
                   key={node.awaitingHuman!.requestedAt}
                   ask={node.awaitingHuman!.ask}
                   options={node.awaitingHuman!.options}
+                  multiSelect={node.awaitingHuman!.multiSelect}
                   nodeId={node.id}
                   onRespond={(answer, draft) => onRespond(node.id, answer, draft)}
                   {...(onDismiss ? { onDismiss: () => onDismiss(node.id) } : {})}
@@ -1453,6 +1454,7 @@ function PastRequestRow({
         <AwaitingHumanForm
           ask={record.ask}
           options={record.options}
+          multiSelect={record.multiSelect}
           compact
           onCancel={() => setOverturning(false)}
           onRespond={async (answer, draft) => {
@@ -2531,6 +2533,7 @@ export function AwaitingHumanBanner({
           <AwaitingHumanForm
             ask={awaiting.ask}
             options={awaiting.options}
+            multiSelect={awaiting.multiSelect}
             nodeId={nodeId}
             initial={editing ? awaiting.response : undefined}
             onCancel={editing ? () => setEditing(false) : undefined}
@@ -2550,10 +2553,25 @@ export function AwaitingHumanBanner({
 /** False in an investigation with auto-assist turned off, where the answer form marks no option as recommended. */
 export const StewardAssistContext = createContext(true);
 
+function OptionLabel({ choice, recommended }: { choice: string; recommended: string | undefined }) {
+  const { t } = useI18n();
+  return (
+    <span>
+      {choice}
+      {choice === recommended && (
+        <span className="awaiting-option-recommended" title={t.awaitingHuman.recommended}>
+          <Star className="icon-xs" role="img" aria-label={t.awaitingHuman.recommended} />
+        </span>
+      )}
+    </span>
+  );
+}
+
 /** The answer form of a request: the offered choices, a free-text answer and the answer / decline buttons. */
 export function AwaitingHumanForm({
   ask,
   options,
+  multiSelect = false,
   onRespond,
   onDismiss,
   labelledBy,
@@ -2564,6 +2582,8 @@ export function AwaitingHumanForm({
 }: {
   ask: string;
   options: readonly string[] | undefined;
+  /** Checkboxes in place of radio buttons, so several choices can be picked. */
+  multiSelect?: boolean | undefined;
   /** `draft`: keep the answer from the agent until it is sent. */
   onRespond: (answer: HumanAnswer, draft: boolean) => Promise<boolean>;
   /** Closes the question without an answer, so the agent is never told; omit to hide the button. */
@@ -2588,8 +2608,12 @@ export function AwaitingHumanForm({
   const recommended = useContext(StewardAssistContext) && recommendsFirstOption(ask) ? options?.[0] : undefined;
   // Which button started the request: every button waits, only that one spins.
   const [busy, setBusy] = useState<'decline' | 'dismiss' | 'draft' | 'send' | null>(null);
-  // Choices are not always exclusive, so any number can be picked; nothing is picked at first.
-  const [picked, setPicked] = useState<readonly string[]>(initial ? pickedOptions(initial) : []);
+  // Nothing is picked at first, so the text-only row does not outshine the offered choices.
+  // A radio keeps one pick, even from an answer saved with several before the question took one.
+  const [picked, setPicked] = useState<readonly string[]>(initial ? pickedOptions(initial).slice(0, multiSelect ? undefined : 1) : []);
+  // The radio row for answering in text alone; checkboxes need no such row, since picking none leaves the text as the answer.
+  const [textOnly, setTextOnly] = useState(initial !== undefined && pickedOptions(initial).length === 0);
+  const radioName = useId();
   const [text, setText] = useState(initial?.text ?? '');
   // With choices, answering needs a pick or some text; without choices an empty answer still acknowledges the ask.
   const canRespond = !hasOptions || picked.length > 0 || text.trim() !== '';
@@ -2624,8 +2648,8 @@ export function AwaitingHumanForm({
         }
       }}
     >
-      {hasOptions && (
-        // Native checkboxes: choices are not always exclusive, and picking none leaves the text alone as the answer.
+      {hasOptions && multiSelect && (
+        // Native checkboxes for choices that are not mutually exclusive.
         <fieldset className="awaiting-options" disabled={busy !== null}>
           <legend className="awaiting-options-legend">{t.awaitingHuman.pickAny}</legend>
           {options.map((choice) => (
@@ -2635,14 +2659,27 @@ export function AwaitingHumanForm({
                 checked={picked.includes(choice)}
                 onChange={(e) => setPicked((prev) => (e.target.checked ? [...prev, choice] : prev.filter((o) => o !== choice)))}
               />
-              <span>
-                {choice}
-                {choice === recommended && (
-                  <span className="awaiting-option-recommended" title={t.awaitingHuman.recommended}>
-                    <Star className="icon-xs" role="img" aria-label={t.awaitingHuman.recommended} />
-                  </span>
-                )}
-              </span>
+              <OptionLabel choice={choice} recommended={recommended} />
+            </label>
+          ))}
+        </fieldset>
+      )}
+      {hasOptions && !multiSelect && (
+        // Native radios: arrow keys move between choices, and the last row lets the user answer in text only.
+        <fieldset className="awaiting-options" disabled={busy !== null}>
+          <legend className="visually-hidden">{t.awaitingHuman.answerLabel}</legend>
+          {[...options, null].map((choice) => (
+            <label key={choice ?? ''} className={`awaiting-option-row${choice === null ? ' is-none' : ''}`}>
+              <input
+                type="radio"
+                name={radioName}
+                checked={choice === null ? textOnly : picked[0] === choice}
+                onChange={() => {
+                  setPicked(choice === null ? [] : [choice]);
+                  setTextOnly(choice === null);
+                }}
+              />
+              {choice === null ? <span>{t.awaitingHuman.noOption}</span> : <OptionLabel choice={choice} recommended={recommended} />}
             </label>
           ))}
         </fieldset>
@@ -2653,7 +2690,10 @@ export function AwaitingHumanForm({
         placeholder={t.awaitingHuman.answerPlaceholder}
         rows={compact ? 2 : 3}
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => {
+          setText(e.target.value);
+          if (hasOptions && !multiSelect && picked.length === 0 && e.target.value.trim() !== '') setTextOnly(true);
+        }}
       />
       {/* Above the buttons, so it stays next to Answer when the quiet buttons wrap below. */}
       <p className="submit-hint awaiting-form-hint">{later ? t.awaitingHuman.remainingHint(others) : t.awaitingHuman.submitHint}</p>
