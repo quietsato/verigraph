@@ -32,6 +32,31 @@ describe('listRequestHistory', () => {
     expect(closedByAgent(settledRecord!)).toBe(false);
   });
 
+  it('counts a settle that sends the request held behind the question as settled, not replaced', () => {
+    const { events, agent, human } = recordedStore();
+    agent.addSymptom({ title: 'Slow' });
+    agent.addEvidence({ title: 'Trace' });
+    human.requestAgent('S1', 'Is the pool too small?', undefined, false, 'human');
+    const answer = agent.answerAgent('S1', 'No.', ['E1']).awaitingAgent!.answer!;
+    agent.requestAgent('S1', 'Rerun the trace');
+    human.settleRequest('S1', answer.answeredAt);
+
+    const [question, held] = listRequestHistory(events).filter((r) => r.turn === 'agent');
+    expect(question).toMatchObject({ question: true, settled: true });
+    expect(question).not.toHaveProperty('replaced');
+    expect(held).toMatchObject({ ask: 'Rerun the trace', requestedBy: { sessionId: 'bot' } });
+    expect(held).not.toHaveProperty('endedAt');
+
+    // Withdrawing a question that holds a request is not a replacement either.
+    human.resolveAgent('S1');
+    human.requestAgent('S1', 'Why so slow?', undefined, false, 'human');
+    agent.requestAgent('S1', 'Rerun it once more');
+    human.resolveAgent('S1');
+    const withdrawn = listRequestHistory(events).filter((r) => r.ask === 'Why so slow?');
+    expect(withdrawn).toHaveLength(1);
+    expect(withdrawn[0]).not.toHaveProperty('replaced');
+  });
+
   it('keeps what an agent said came of a request it cleared, and tells one it cleared without a word from one the user took back', () => {
     const { store, events, agent, human } = recordedStore();
     agent.addSymptom({ title: 'Slow' });

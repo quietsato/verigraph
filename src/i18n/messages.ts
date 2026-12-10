@@ -114,6 +114,8 @@ export interface Messages {
     questionsFreshEvidenceNote: (fresh: number, answered: number) => string;
     questionsWithWrite: string;
     questionsWithWriteNote: (withWrite: number, answered: number) => string;
+    questionsOverwritten: string;
+    questionsOverwrittenNote: string;
     noQuestions: string;
     multiPick: string;
     multiPickNote: (several: number, answered: number) => string;
@@ -1292,6 +1294,10 @@ export interface Messages {
     objectiveAddedAsk: string;
     objectiveFromTextAsk: string;
     answeredTitle: string;
+    /** Over requests from the app or an agent kept behind an answered question until the user settles it. */
+    heldTitle: string;
+    /** Over requests from the app or an agent that the agent reads with the open question. */
+    heldOpenTitle: string;
     answeredBadge: string;
     answerEvidence: string;
     evidenceWarnings: Record<AnswerEvidenceWarning, string>;
@@ -1548,6 +1554,8 @@ const en: Messages = {
     questionsWithWrite: 'Answers sent with a write',
     questionsWithWriteNote: (withWrite, answered) =>
       `${withWrite.toLocaleString()} of ${answered.toLocaleString()} ${answered === 1 ? 'answer was' : 'answers were'} sent in the same call as the evidence, not a call of their own`,
+    questionsOverwritten: 'Questions lost to another request',
+    questionsOverwrittenNote: 'Your questions that a request from the app or an agent replaced before you settled them',
     noQuestions: 'No questions answered by an agent yet',
     multiPick: 'Answers that picked several choices',
     multiPickNote: (several, answered) => `You picked more than one choice in ${several.toLocaleString()} of ${answered.toLocaleString()} ${answered === 1 ? 'answer' : 'answers'} that picked a choice on multi-select questions`,
@@ -2485,6 +2493,7 @@ const en: Messages = {
       agent_answered: 'Agent answered',
       answer_settled: 'Answer settled',
       answer_sent_back: 'Answer sent back',
+      request_held: 'Request held behind your question',
       wait_started: 'Wait started',
       wait_released: 'Wait ended — asked an agent',
       wait_cancelled: 'Wait cancelled',
@@ -2719,6 +2728,8 @@ const en: Messages = {
       'I started this investigation with this objective. Read it, propose and confirm any unclear completion criteria or constraints, and plan hypotheses toward it.',
     objectiveChangedAsk: 'I changed this objective. Review the nodes downstream of it against the new goal and constraints.',
     answeredTitle: "Agent's answer",
+    heldTitle: 'Held until you settle',
+    heldOpenTitle: 'Also asked of the agent',
     answeredBadge: 'Answered',
     answerEvidence: 'Evidence',
     evidenceWarnings: {
@@ -2942,6 +2953,8 @@ const ja: Messages = {
     questionsWithWrite: '書き込みと同時の回答',
     questionsWithWriteNote: (withWrite, answered) =>
       `回答 ${answered.toLocaleString()} 件のうち、根拠を書くのと同じ呼び出しで送られたのは ${withWrite.toLocaleString()} 件`,
+    questionsOverwritten: 'ほかの依頼で消えた質問',
+    questionsOverwrittenNote: 'あなたが決着させる前に、アプリやエージェントの依頼で置き換えられた質問の件数',
     noQuestions: 'エージェントが答えた質問はまだありません',
     multiPick: '複数を選んだ回答',
     multiPickNote: (several, answered) => `複数選択の質問で選択肢を選んだ回答 ${answered.toLocaleString()} 件のうち、複数を選んだのは ${several.toLocaleString()} 件`,
@@ -3862,6 +3875,7 @@ const ja: Messages = {
       agent_answered: 'エージェントが回答',
       answer_settled: '回答を決着',
       answer_sent_back: '回答を差し戻し',
+      request_held: '質問の後ろに依頼を保留',
       wait_started: '待機を開始',
       wait_released: '待機終了・エージェントに依頼',
       wait_cancelled: '待機を取り消し',
@@ -4096,6 +4110,8 @@ const ja: Messages = {
       'この目的で調査を始めました。内容を読み、完了条件や制約がはっきりしない点があれば案を出して確認してください。そのうえで、この目的に向けた仮説を立ててください。',
     objectiveChangedAsk: '目的を書き換えました。新しい目的と制約に照らして、下流のノードを見直してください。',
     answeredTitle: 'エージェントの回答',
+    heldTitle: '決着まで保留中の依頼',
+    heldOpenTitle: 'あわせてエージェントに頼んだこと',
     answeredBadge: '回答済み',
     answerEvidence: '根拠',
     evidenceWarnings: {

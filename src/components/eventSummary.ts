@@ -34,12 +34,20 @@ function requestBody(kind: RequestKind, node: GraphNode, prev: GraphNode | undef
       return prev?.awaitingHuman ? firstLine(prev.awaitingHuman.ask) : '';
     case 'agent_asked':
     case 'agent_drafted':
-    case 'wait_released':
       return node.awaitingAgent ? firstLine(node.awaitingAgent.ask) : '';
+    case 'wait_released':
+    case 'request_held': {
+      const held = node.awaitingAgent?.held;
+      return held && held.requestedAt !== prev?.awaitingAgent?.held?.requestedAt ? firstLine(held.ask.split('\n\n---\n\n').at(-1)!) : node.awaitingAgent ? firstLine(node.awaitingAgent.ask) : '';
+    }
     case 'agent_answered':
       return node.awaitingAgent?.answer ? firstLine(node.awaitingAgent.answer.summary) : '';
-    case 'answer_sent_back':
-      return node.awaitingAgent ? firstLine(node.awaitingAgent.ask.split('\n\n---\n\n').at(-1)!) : '';
+    case 'answer_sent_back': {
+      // The reason comes last, ahead of any request that was held behind the question.
+      const parts = node.awaitingAgent?.ask.split('\n\n---\n\n') ?? [];
+      const held = prev?.awaitingAgent?.held?.ask.split('\n\n---\n\n').length ?? 0;
+      return parts.length > held ? firstLine(parts[parts.length - 1 - held]!) : '';
+    }
     case 'answer_settled':
       return prev?.awaitingAgent?.answer ? firstLine(prev.awaitingAgent.answer.summary) : '';
     case 'agent_closed':
@@ -171,6 +179,7 @@ export type UpdateKind =
   | 'agent_answered'
   | 'answer_settled'
   | 'answer_sent_back'
+  | 'request_held'
   | 'wait_started'
   | 'wait_released'
   | 'wait_cancelled'
@@ -198,11 +207,16 @@ export function updateKind(event: NodeUpdatedEvent, prev?: GraphNode): UpdateKin
       return answer?.response?.draft && answer.requestedAt === ask.requestedAt && answer.ask === ask.ask ? 'answer_discarded' : 'human_asked';
     }
     case 'awaitingAgent':
+      // A settle, send-back or withdrawal that sends the held request leaves a request on the node.
+      if (event.payload.settled) return 'answer_settled';
+      if (event.payload.sentBack) return 'answer_sent_back';
+      if (event.payload.heldReleased) return 'agent_closed';
       if (!node.awaitingAgent) return prev?.awaitingAgent?.draft ? 'agent_draft_discarded' : prev?.awaitingAgent?.answer ? 'answer_settled' : 'agent_closed';
+      // A wait that ends behind the user's question is held there.
+      if (prev?.awaitingNode && !node.awaitingNode) return 'wait_released';
+      if (node.awaitingAgent.held && node.awaitingAgent.held.requestedAt !== prev?.awaitingAgent?.held?.requestedAt) return 'request_held';
       if (node.awaitingAgent.answer) return 'agent_answered';
       if (prev?.awaitingAgent?.answer) return 'answer_sent_back';
-      // A wait that ends turns into a request, logged under `awaitingAgent` alone.
-      if (prev?.awaitingNode && !node.awaitingNode) return 'wait_released';
       return node.awaitingAgent.draft ? 'agent_drafted' : 'agent_asked';
     case 'awaitingNode':
       return node.awaitingNode ? 'wait_started' : 'wait_cancelled';

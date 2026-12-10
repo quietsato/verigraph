@@ -36,7 +36,7 @@ import {
   HYPOTHESIS_STATUSES,
   NEXT_ACTION_STATUSES,
   SEVERITIES,
-  countDrafts, formatWaitTarget, isPendingMemo, sentRequest, sentResponse, type WaitTarget } from '../src/domain/types.ts';
+  agentTurnOf, countDrafts, formatWaitTarget, isPendingMemo, requestAsk, sentRequest, sentResponse, type WaitTarget } from '../src/domain/types.ts';
 import type { CrossMention } from '../src/domain/crossMentions.ts';
 import { DEFAULT_PR_GATE_CHECKS, prGateProblems, type PrGateClaim, type PrGateConfig } from '../src/domain/prGate.ts';
 import { isHumanActor, type ActorMeta, type SessionPresence } from '../src/domain/workspace.ts';
@@ -320,7 +320,7 @@ export function buildAwaitingAgentReport(
     .sort(compareById)
     .flatMap((node): AwaitingAgentNodeSummary[] =>
       sentRequest(node)
-        ? [{ id: node.id, kind: node.kind, title: node.title, ask: node.awaitingAgent!.ask, requestedAt: node.awaitingAgent!.requestedAt, ...(node.awaitingAgent!.origin === 'human' ? { question: true as const } : {}) }]
+        ? [{ id: node.id, kind: node.kind, title: node.title, ask: requestAsk(node.awaitingAgent!), requestedAt: agentTurnOf(node)!.at, ...(node.awaitingAgent!.origin === 'human' ? { question: true as const } : {}) }]
         : [],
     );
   return awaitingAgentNodes.length > 0 ? { awaitingAgentNodes, awaitingAgentGuidance: AWAITING_AGENT_GUIDANCE } : null;
@@ -1259,7 +1259,7 @@ export const GRAPH_OPERATIONS = [
   {
     // The human's side: the UI asks an agent to act on a node. Never offered to agents.
     name: 'verigraph_request_agent',
-    description: 'Ask an agent to act on a node. Replaces any earlier request. With draft, it waits for verigraph_send_drafts. Returns { node, version }.',
+    description: 'Ask an agent to act on a node. Replaces any earlier request, and keeps the requests held behind a question. With draft, it waits for verigraph_send_drafts. Returns { node, version }.',
     inputSchema: objectSchema(
       {
         id: str('Node id.', 1),

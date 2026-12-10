@@ -119,6 +119,36 @@ export interface AwaitingAgentInfo {
   origin?: 'human';
   /** The agent's latest answer; while set, the turn is the user's. */
   answer?: RequestAnswer;
+  /**
+   * Requests the app or an agent made on the node while the user's question was
+   * on it, joined. Agents read it under an open question; it becomes the node's
+   * request once the user settles or withdraws the question, and joins the ask
+   * when they send the answer back.
+   */
+  held?: HeldRequest;
+}
+
+/** A request kept behind the user's question; `requestedAt` and `requestedBy` are those of the latest one. */
+export interface HeldRequest {
+  ask: string;
+  requestedAt: Timestamp;
+  requestedBy?: ActorMeta;
+}
+
+/** Joins asks under one another, as a send-back does. */
+export const joinAsks = (...asks: string[]): string => asks.join('\n\n---\n\n');
+
+/** What an agent reads for a sent request: its ask, with any request held behind it. */
+export function requestAsk(request: AwaitingAgentInfo): string {
+  return request.held ? joinAsks(request.ask, request.held.ask) : request.ask;
+}
+
+/** When the agent's turn on a sent request began and whom it goes back to: a held request counts once it is newer. */
+export function agentTurnOf(node: GraphNode): { at: Timestamp; requestedBy?: ActorMeta } | undefined {
+  const request = sentRequest(node);
+  if (!request) return undefined;
+  const latest = request.held && request.held.requestedAt > request.requestedAt ? request.held : request;
+  return { at: latest.requestedAt, ...(latest.requestedBy ? { requestedBy: latest.requestedBy } : {}) };
 }
 
 /** An agent's answer to a question the user asked: the conclusion in a line or two and the nodes behind it. */

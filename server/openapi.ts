@@ -95,6 +95,10 @@ const baseNode = {
         .object({ summary: z.string(), nodeIds: z.array(z.string()).readonly(), answeredAt: timestamp, answeredBy: ActorMeta.optional(), withWrite: z.literal(true).optional() })
         .optional()
         .meta({ description: "The agent's latest answer; while set, the question waits for the user to settle it or send it back." }),
+      held: z
+        .object({ ask: z.string(), requestedAt: timestamp, requestedBy: ActorMeta.optional() })
+        .optional()
+        .meta({ description: "Requests the app or an agent made while the user's question was on the node. Agents read it under an open question; it becomes the request once the user settles or withdraws the question." }),
     })
     .optional()
     .meta({ description: 'Set while a human waits on an agent to act on the node.' }),
