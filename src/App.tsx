@@ -169,6 +169,8 @@ function Workbench() {
     updateObjective,
     requestAgent,
     resolveAgent,
+    settleRequest,
+    sendBackRequest,
     addMemo,
     withdrawMemo,
     sendDrafts,
@@ -248,7 +250,7 @@ function Workbench() {
         offerUndo(
           t.drafts.discardedRequest(nodeId),
           () => !latestGraph.current.nodes[nodeId] || !!latestGraph.current.nodes[nodeId]?.awaitingAgent,
-          () => requestAgent(nodeId, request.ask),
+          () => requestAgent(nodeId, request.ask, request.origin),
         );
       }
       return ok;
@@ -891,8 +893,10 @@ function Workbench() {
               onRespondHuman={answerHuman}
               onAddObjective={addObjective}
               onUpdateObjective={updateObjective}
-              onRequestAgent={requestAgent}
+              onRequestAgent={(nodeId: string, ask: string) => requestAgent(nodeId, ask, 'human')}
               onResolveAgent={discardDraftRequest}
+              onSettleRequest={settleRequest}
+              onSendBackRequest={sendBackRequest}
               onAddMemo={sendMemo}
               onWithdrawMemo={discardDraftMemo}
               presets={{ state: presets, projects: presetProjects, currentProjectId: targetProjectId ?? undefined }}

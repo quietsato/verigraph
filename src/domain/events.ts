@@ -1,5 +1,5 @@
 import type { ActorMeta } from './workspace.ts';
-import type { GraphEdge, GraphNode, HypothesisGraph, HypothesisStatus, Memo, NodeReference, Timestamp } from './types.ts';
+import type { GraphEdge, GraphNode, HypothesisGraph, HypothesisStatus, Memo, NodeReference, RequestAnswer, Timestamp } from './types.ts';
 
 /**
  * Domain events emitted by `GraphStore`. They describe graph changes only;
@@ -45,6 +45,10 @@ export interface NodeUpdatedPayload {
   node: GraphNode;
   /** Set when this update cleared a request to an agent and the agent said what came of it. */
   resolution?: RequestResolution;
+  /** The answer the user accepted when this update settled their question. */
+  settled?: RequestAnswer;
+  /** The answer the user rejected when this update sent their question back. */
+  sentBack?: RequestAnswer;
 }
 
 /** What an agent did about a request it cleared: the nodes that hold the result, and a word on it. */

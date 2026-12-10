@@ -329,3 +329,21 @@
 }
 .canvas-asks-title > :first-child { flex: none; white-space: nowrap; }
 .canvas-asks-ask { margin-bottom: 8px; }
+
+/* An agent's answer to the user's question, set off from the question above it. */
+.agent-answer {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 6px;
+  border-top: 1px solid color-mix(in srgb, var(--sig-human) 30%, transparent);
+}
+
+.agent-answer-warning {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--sig-amber-text, var(--text-0));
+}

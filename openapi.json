@@ -2137,6 +2137,206 @@
         }
       }
     },
+    "/api/projects/{projectId}/investigations/{investigationId}/graph/nodes/{id}/settle-request": {
+      "post": {
+        "operationId": "settleRequest",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "projectId",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "investigationId",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "answeredAt": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "answeredAt of the answer being settled."
+                  },
+                  "expectedVersion": {
+                    "type": "integer",
+                    "description": "Expected version."
+                  }
+                },
+                "required": [
+                  "answeredAt"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The change was made.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The input is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The project, investigation or node does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The graph changed after expectedVersion, or the edge would make a cycle.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{projectId}/investigations/{investigationId}/graph/nodes/{id}/send-back-request": {
+      "post": {
+        "operationId": "sendBackRequest",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "projectId",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "investigationId",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "answeredAt": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "answeredAt of the answer being sent back."
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "What the answer lacks (Markdown)."
+                  },
+                  "expectedVersion": {
+                    "type": "integer",
+                    "description": "Expected version."
+                  }
+                },
+                "required": [
+                  "answeredAt",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The change was made.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The input is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The project, investigation or node does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The graph changed after expectedVersion, or the edge would make a cycle.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{projectId}/investigations/{investigationId}/graph/nodes/{id}/discard-response": {
       "post": {
         "operationId": "discardResponse",
@@ -2570,6 +2770,13 @@
                   "draft": {
                     "type": "boolean",
                     "description": "Keep it from agents until the drafts are sent."
+                  },
+                  "origin": {
+                    "type": "string",
+                    "enum": [
+                      "human"
+                    ],
+                    "description": "human: a question the user wrote; the agent answers it and the user settles it."
                   },
                   "expectedVersion": {
                     "type": "integer",
@@ -3375,6 +3582,40 @@
               "draft": {
                 "type": "boolean",
                 "const": true
+              },
+              "origin": {
+                "description": "A question the user asked: an agent answers it and only the user settles it.",
+                "type": "string",
+                "const": "human"
+              },
+              "answer": {
+                "description": "The agent's latest answer; while set, the question waits for the user to settle it or send it back.",
+                "type": "object",
+                "properties": {
+                  "summary": {
+                    "type": "string"
+                  },
+                  "nodeIds": {
+                    "readOnly": true,
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "answeredAt": {
+                    "type": "string",
+                    "description": "ISO 8601 time in UTC with milliseconds.",
+                    "format": "date-time"
+                  },
+                  "answeredBy": {
+                    "$ref": "#/components/schemas/ActorMeta"
+                  }
+                },
+                "required": [
+                  "summary",
+                  "nodeIds",
+                  "answeredAt"
+                ]
               }
             },
             "required": [
@@ -3820,6 +4061,40 @@
               "draft": {
                 "type": "boolean",
                 "const": true
+              },
+              "origin": {
+                "description": "A question the user asked: an agent answers it and only the user settles it.",
+                "type": "string",
+                "const": "human"
+              },
+              "answer": {
+                "description": "The agent's latest answer; while set, the question waits for the user to settle it or send it back.",
+                "type": "object",
+                "properties": {
+                  "summary": {
+                    "type": "string"
+                  },
+                  "nodeIds": {
+                    "readOnly": true,
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "answeredAt": {
+                    "type": "string",
+                    "description": "ISO 8601 time in UTC with milliseconds.",
+                    "format": "date-time"
+                  },
+                  "answeredBy": {
+                    "$ref": "#/components/schemas/ActorMeta"
+                  }
+                },
+                "required": [
+                  "summary",
+                  "nodeIds",
+                  "answeredAt"
+                ]
               }
             },
             "required": [
@@ -4106,6 +4381,40 @@
               "draft": {
                 "type": "boolean",
                 "const": true
+              },
+              "origin": {
+                "description": "A question the user asked: an agent answers it and only the user settles it.",
+                "type": "string",
+                "const": "human"
+              },
+              "answer": {
+                "description": "The agent's latest answer; while set, the question waits for the user to settle it or send it back.",
+                "type": "object",
+                "properties": {
+                  "summary": {
+                    "type": "string"
+                  },
+                  "nodeIds": {
+                    "readOnly": true,
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "answeredAt": {
+                    "type": "string",
+                    "description": "ISO 8601 time in UTC with milliseconds.",
+                    "format": "date-time"
+                  },
+                  "answeredBy": {
+                    "$ref": "#/components/schemas/ActorMeta"
+                  }
+                },
+                "required": [
+                  "summary",
+                  "nodeIds",
+                  "answeredAt"
+                ]
               }
             },
             "required": [
@@ -4394,6 +4703,40 @@
               "draft": {
                 "type": "boolean",
                 "const": true
+              },
+              "origin": {
+                "description": "A question the user asked: an agent answers it and only the user settles it.",
+                "type": "string",
+                "const": "human"
+              },
+              "answer": {
+                "description": "The agent's latest answer; while set, the question waits for the user to settle it or send it back.",
+                "type": "object",
+                "properties": {
+                  "summary": {
+                    "type": "string"
+                  },
+                  "nodeIds": {
+                    "readOnly": true,
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "answeredAt": {
+                    "type": "string",
+                    "description": "ISO 8601 time in UTC with milliseconds.",
+                    "format": "date-time"
+                  },
+                  "answeredBy": {
+                    "$ref": "#/components/schemas/ActorMeta"
+                  }
+                },
+                "required": [
+                  "summary",
+                  "nodeIds",
+                  "answeredAt"
+                ]
               }
             },
             "required": [
@@ -4671,6 +5014,40 @@
               "draft": {
                 "type": "boolean",
                 "const": true
+              },
+              "origin": {
+                "description": "A question the user asked: an agent answers it and only the user settles it.",
+                "type": "string",
+                "const": "human"
+              },
+              "answer": {
+                "description": "The agent's latest answer; while set, the question waits for the user to settle it or send it back.",
+                "type": "object",
+                "properties": {
+                  "summary": {
+                    "type": "string"
+                  },
+                  "nodeIds": {
+                    "readOnly": true,
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "answeredAt": {
+                    "type": "string",
+                    "description": "ISO 8601 time in UTC with milliseconds.",
+                    "format": "date-time"
+                  },
+                  "answeredBy": {
+                    "$ref": "#/components/schemas/ActorMeta"
+                  }
+                },
+                "required": [
+                  "summary",
+                  "nodeIds",
+                  "answeredAt"
+                ]
               }
             },
             "required": [
@@ -4952,6 +5329,40 @@
               "draft": {
                 "type": "boolean",
                 "const": true
+              },
+              "origin": {
+                "description": "A question the user asked: an agent answers it and only the user settles it.",
+                "type": "string",
+                "const": "human"
+              },
+              "answer": {
+                "description": "The agent's latest answer; while set, the question waits for the user to settle it or send it back.",
+                "type": "object",
+                "properties": {
+                  "summary": {
+                    "type": "string"
+                  },
+                  "nodeIds": {
+                    "readOnly": true,
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "answeredAt": {
+                    "type": "string",
+                    "description": "ISO 8601 time in UTC with milliseconds.",
+                    "format": "date-time"
+                  },
+                  "answeredBy": {
+                    "$ref": "#/components/schemas/ActorMeta"
+                  }
+                },
+                "required": [
+                  "summary",
+                  "nodeIds",
+                  "answeredAt"
+                ]
               }
             },
             "required": [

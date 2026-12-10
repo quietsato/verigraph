@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { GraphEvent } from '../../src/domain/events.ts';
 import type { GraphEdge, GraphNode, HypothesisGraph, HypothesisNode } from '../../src/domain/types.ts';
-import { ASK_MAX_LENGTH } from '../graphOperations.ts';
+import { ANSWER_SUMMARY_MAX_LENGTH, ASK_MAX_LENGTH } from '../graphOperations.ts';
 import { createScenarioServer } from '../scenarioServer.ts';
 import { connectSse, listen } from './sseTestClient.ts';
 
@@ -1093,6 +1093,22 @@ describe('stale propagation over REST, MCP and CLI', () => {
     const resolved = await callTool('verigraph_resolve_agent', { id: 'H2', nodeIds: ['H1'], note: 'Checked against H1.' });
     expect(resolved.structuredContent.node).not.toHaveProperty('awaitingAgent');
     expect((await callTool('verigraph_get_graph')).structuredContent).not.toHaveProperty('awaitingAgentNodes');
+
+    // A question the user asked is answered, not cleared: it needs evidence, and only the user settles it.
+    await human('/nodes/H2/request-agent', { ask: 'Is it the pool?', origin: 'human' });
+    expect((await callTool('verigraph_get_graph')).structuredContent.awaitingAgentNodes).toEqual([expect.objectContaining({ id: 'H2', question: true })]);
+    const bare = await callTool('verigraph_resolve_agent', { id: 'H2', nodeIds: [], note: 'Fine.' });
+    expect(bare.isError).toBe(true);
+    expect(JSON.stringify(bare.content)).toContain('evidence node in nodeIds');
+    const answered = await callTool('verigraph_resolve_agent', { id: 'H2', nodeIds: ['H1'], note: 'あ'.repeat(ANSWER_SUMMARY_MAX_LENGTH + 1) });
+    expect(answered.structuredContent.warning).toContain(`${ANSWER_SUMMARY_MAX_LENGTH} characters`);
+    const answer = (await callTool('verigraph_get_nodes', { ids: ['H2'] })).structuredContent.nodes[0].awaitingAgent.answer;
+    expect(answer.summary).toHaveLength(ANSWER_SUMMARY_MAX_LENGTH);
+    expect((await callTool('verigraph_get_graph')).structuredContent).not.toHaveProperty('awaitingAgentNodes');
+    expect((await human('/nodes/H2/settle-request', { answeredAt: 'earlier' })).status).not.toBe(200);
+    const settled = await human('/nodes/H2/settle-request', { answeredAt: answer.answeredAt });
+    expect(settled.status).toBe(200);
+    expect(settled.body.node).not.toHaveProperty('awaitingAgent');
   });
 
   it('lets an agent wait on another investigation over MCP and hands the turn back once the target settles', async () => {

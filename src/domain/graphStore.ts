@@ -133,8 +133,11 @@ export type GraphMutation =
   | { type: 'recordPrGate'; nodeId: string; record: Omit<PrGateRecord, 'at' | 'by'> }
   | { type: 'flagPrGateMiss'; nodeId: string; text: string }
   | { type: 'keepProxyAnswer'; nodeId: string }
-  | { type: 'requestAgent'; nodeId: string; ask: string; draft?: boolean }
+  | { type: 'requestAgent'; nodeId: string; ask: string; draft?: boolean; origin?: 'human' }
   | { type: 'resolveAgent'; nodeId: string; resolution?: RequestResolution }
+  | { type: 'answerAgent'; nodeId: string; summary: string; nodeIds: readonly string[] }
+  | { type: 'settleRequest'; nodeId: string; answeredAt: Timestamp }
+  | { type: 'sendBackRequest'; nodeId: string; answeredAt: Timestamp; reason: string }
   | { type: 'waitOn'; nodeId: string; target: WaitTarget; reason: string }
   | { type: 'cancelWait'; nodeId: string }
   | { type: 'releaseWait'; nodeId: string; ask: string; requestedBy?: ActorMeta }
@@ -426,9 +429,34 @@ export class GraphStore {
    * request. The human's side of `requestHuman`: a flag next to the content
    * that leaves `status`, `updatedAt` / `updatedBy` and downstream alone.
    */
-  requestAgent(nodeId: string, ask: string, options: MutationOptions & { draft?: boolean } = {}): GraphNode {
-    const { draft, ...rest } = options;
-    this.commit([{ type: 'requestAgent', nodeId, ask, ...(draft ? { draft } : {}) }], rest);
+  requestAgent(nodeId: string, ask: string, options: MutationOptions & { draft?: boolean; origin?: 'human' } = {}): GraphNode {
+    const { draft, origin, ...rest } = options;
+    this.commit([{ type: 'requestAgent', nodeId, ask, ...(draft ? { draft } : {}), ...(origin ? { origin } : {}) }], rest);
+    return this.#graph.nodes[nodeId]!;
+  }
+
+  /**
+   * An agent answers a question the user asked (`origin: 'human'`): the
+   * request stays, carrying the answer, until the user settles it or sends it
+   * back. Answering again replaces the earlier answer.
+   */
+  answerAgent(nodeId: string, summary: string, nodeIds: readonly string[], options: MutationOptions = {}): GraphNode {
+    this.commit([{ type: 'answerAgent', nodeId, summary, nodeIds }], options);
+    return this.#graph.nodes[nodeId]!;
+  }
+
+  /**
+   * The user accepts the answer on `nodeId` and closes the question.
+   * `answeredAt` names the answer they read; a newer one fails with `ANSWER_CHANGED`.
+   */
+  settleRequest(nodeId: string, answeredAt: Timestamp, options: MutationOptions = {}): GraphNode {
+    this.commit([{ type: 'settleRequest', nodeId, answeredAt }], options);
+    return this.#graph.nodes[nodeId]!;
+  }
+
+  /** The user rejects the answer on `nodeId`: `reason` joins the question and the turn goes back to the agent. */
+  sendBackRequest(nodeId: string, answeredAt: Timestamp, reason: string, options: MutationOptions = {}): GraphNode {
+    this.commit([{ type: 'sendBackRequest', nodeId, answeredAt, reason }], options);
     return this.#graph.nodes[nodeId]!;
   }
 
@@ -1039,6 +1067,7 @@ function applyMutation(
         requestedAt: timestamp,
         ...(actor ? { requestedBy: actor } : {}),
         ...(mutation.draft ? { draft: true as const } : {}),
+        ...(mutation.origin ? { origin: mutation.origin } : {}),
       });
       const node = Object.freeze({ ...current, awaitingAgent });
       assertNodeFields(node);
@@ -1059,6 +1088,57 @@ function applyMutation(
       draft.nodes[node.id] = node;
       draft.version += 1;
       return [{ type: 'node_updated', payload: { nodeId: node.id, patch: {}, node, ...(resolution ? { resolution } : {}) }, version: draft.version }];
+    }
+
+    case 'answerAgent': {
+      const current = requireNode(draft, mutation.nodeId);
+      const request = current.awaitingAgent;
+      if (request?.origin !== 'human' || request.draft) {
+        throw new DagValidationError('INVALID_AWAITING_AGENT', `${current.id} has no question from the user to answer`, { nodeId: current.id });
+      }
+      const nodeIds = [...new Set(mutation.nodeIds)];
+      for (const id of nodeIds) requireNode(draft, id);
+      const answer = Object.freeze({
+        summary: mutation.summary.trim(),
+        nodeIds: Object.freeze(nodeIds),
+        answeredAt: timestamp,
+        ...(actor ? { answeredBy: actor } : {}),
+      });
+      const awaitingAgent = Object.freeze({ ...request, answer });
+      const node = Object.freeze({ ...current, awaitingAgent });
+      assertNodeFields(node);
+      draft.nodes[node.id] = node;
+      draft.version += 1;
+      return [{ type: 'node_updated', payload: { nodeId: node.id, patch: { awaitingAgent }, node }, version: draft.version }];
+    }
+
+    case 'settleRequest':
+    case 'sendBackRequest': {
+      const current = requireNode(draft, mutation.nodeId);
+      const answer = current.awaitingAgent?.answer;
+      if (!answer) throw new DagValidationError('NOT_ANSWERED', `${current.id} has no answer to settle or send back`, { nodeId: current.id });
+      if (answer.answeredAt !== mutation.answeredAt) {
+        throw new DagValidationError('ANSWER_CHANGED', `The answer on ${current.id} changed; read it again`, { nodeId: current.id, value: answer.answeredAt });
+      }
+      if (!isHumanActor(actor)) {
+        throw new DagValidationError('SETTLE_NOT_ALLOWED', `Only the user can settle or send back the answer on ${current.id}`, { nodeId: current.id });
+      }
+      if (mutation.type === 'settleRequest') {
+        const { awaitingAgent: _settled, ...rest } = current;
+        const node = Object.freeze(rest as GraphNode);
+        draft.nodes[node.id] = node;
+        draft.version += 1;
+        return [{ type: 'node_updated', payload: { nodeId: node.id, patch: {}, node, settled: answer }, version: draft.version }];
+      }
+      const reason = mutation.reason.trim();
+      if (!reason) throw new DagValidationError('INVALID_PATCH', 'reason must not be blank', { nodeId: current.id });
+      const { answer: _rejected, ...request } = current.awaitingAgent!;
+      const awaitingAgent = Object.freeze({ ...request, ask: `${request.ask}\n\n---\n\n${reason}`, requestedAt: timestamp, requestedBy: actor! });
+      const node = Object.freeze({ ...current, awaitingAgent });
+      assertNodeFields(node);
+      draft.nodes[node.id] = node;
+      draft.version += 1;
+      return [{ type: 'node_updated', payload: { nodeId: node.id, patch: { awaitingAgent }, node, sentBack: answer }, version: draft.version }];
     }
 
     case 'recordPrGate': {

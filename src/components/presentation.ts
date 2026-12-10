@@ -27,6 +27,8 @@ import {
   MessageSquareOff,
   MessageSquareReply,
   MessageSquareX,
+  Check,
+  Undo2,
 } from 'lucide-react';
 import type { InvestigationPhase } from '../agent/scenarioRunner.ts';
 import type { GraphEventType } from '../domain/events.ts';
@@ -350,6 +352,9 @@ export const REQUEST_KIND_META: Record<RequestKind, { icon: LucideIcon; tone: 'm
   agent_drafted: { icon: Bot, tone: 'muted' },
   agent_draft_discarded: { icon: BotOff, tone: 'muted' },
   agent_closed: { icon: BotCheck, tone: 'muted' },
+  agent_answered: { icon: MessageSquareCheck, tone: 'human' },
+  answer_settled: { icon: Check, tone: 'emerald' },
+  answer_sent_back: { icon: Undo2, tone: 'sky' },
   wait_started: { icon: Hourglass, tone: 'muted' },
   wait_released: { icon: Bot, tone: 'sky' },
   wait_cancelled: { icon: Hourglass, tone: 'muted' },

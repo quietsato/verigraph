@@ -530,6 +530,12 @@ export const workspacePaths = {
   /** `POST` target taking back the user's request on a node, sent or still a draft. */
   graphNodeWithdrawRequest: (projectId: string, investigationId: string, nodeId: string): string =>
     `${workspacePaths.graphNode(projectId, investigationId, nodeId)}/withdraw-request`,
+  /** `POST` target where the user accepts an agent's answer to their question. */
+  graphNodeSettleRequest: (projectId: string, investigationId: string, nodeId: string): string =>
+    `${workspacePaths.graphNode(projectId, investigationId, nodeId)}/settle-request`,
+  /** `POST` target where the user sends an agent's answer back with a reason. */
+  graphNodeSendBackRequest: (projectId: string, investigationId: string, nodeId: string): string =>
+    `${workspacePaths.graphNode(projectId, investigationId, nodeId)}/send-back-request`,
   /** `POST` target sending every draft request and memo at once. */
   graphSendDrafts: (projectId: string, investigationId: string): string => workspacePaths.graph(projectId, investigationId, '/drafts/send'),
   /** `POST` target taking back a memo no agent has handled yet. */
@@ -880,6 +886,12 @@ export interface KpiReport {
   proxyAnswers: { answered: number; overturned: number; unreviewed: number };
   /** Requests to an agent that an agent cleared in the period, and those of them it left a result on (nodes or a note). */
   requestResults: { closed: number; recorded: number };
+  /**
+   * Questions the user asked an agent: those first answered in the period, those of them whose last answer cites
+   * a node made after the question, those the user settled and sent back in the period, and those answered now
+   * and waiting on the user.
+   */
+  questions: { answered: number; freshEvidence: number; settled: number; sentBack: number; waiting: number };
   /** The user's own answers in the period that picked from two or more options, and those of them that picked several. */
   multiPick: { answered: number; several: number };
   /**

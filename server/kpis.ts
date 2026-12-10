@@ -2,10 +2,10 @@ import { FEEDBACK_NOTES_SHOWN, INSPECT_METRICS, type KpiDay, type KpiReport, typ
 import { askKind } from '../src/domain/askKind.ts';
 import { collectAsks, type InvariantCheckLine, type Line } from './answerDrafter.ts';
 import { countMetric } from './loopInspector.ts';
-import { closedByAgent, listRequestHistory } from '../src/domain/requestHistory.ts';
+import { closedByAgent, listRequestHistory, wasAnswered } from '../src/domain/requestHistory.ts';
 import { eventLogLines } from './answerMetric.ts';
 import type { PrGateRecord } from '../src/domain/prGate.ts';
-import { pickedOptions, type GraphNode } from '../src/domain/types.ts';
+import { answeredRequest, pickedOptions, type GraphNode } from '../src/domain/types.ts';
 import { isHumanActor } from '../src/domain/workspace.ts';
 import type { WorkspaceRegistry } from './workspaceRegistry.ts';
 
@@ -40,7 +40,7 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
   }
   // The metrics read from the event logs are counted beside the recorded lines.
   const counted = [...own, ...eventLogLines(registry, projectId, now.toISOString())];
-  const report: KpiReport = { days: span, answered: minutes.length, answerMinutes: null, tokens: 0, costUsd: 0, draftTokens: 0, modelTokens: 0, sinceReview: { updated: 0, viewed: 0, reviews: 0, lists: 0 }, uiUse: { 'node-history': { open: 0, use: 0 }, 'events-split': { open: 0, use: 0 }, 'new-investigation': { open: 0, use: 0 }, 'event-cause': { open: 0, use: 0 }, 'event-diff': { open: 0, use: 0 }, 'event-milestones': { open: 0, use: 0 }, 'event-oldest': { open: 0, use: 0 }, 'row-moved': { open: 0, use: 0 }, 'markdown-export': { open: 0, use: 0 } }, askMarks: { marks: 0, ended: 0, endedUnseen: 0 }, proxyAnswers: { answered: 0, overturned: 0, unreviewed: 0 }, requestResults: { closed: 0, recorded: 0 }, multiPick: { answered: 0, several: 0 }, prGate: { passed: 0, blocked: 0, missed: 0 }, invariants: { checked: 0, warned: 0, blocked: 0, overridden: 0, medianMs: null, byCode: {}, retracted: 0, selfCorrection: { triggered: 0, resolved: 0, oneTurn: 0, medianWrites: null } }, audit: { runs: 0, judged: 0, doubtful: 0, violation: 0, tokens: 0, costUsd: 0 }, inspections: { runs: 0, triggers: [], inspected: 0, opened: 0, acted: 0, tokens: 0 }, launches: { created: 0, started: 0, failed: 0, recovered: 0, custom: 0, reasons: {}, quickTasks: 0 }, journeys: { reads: 0, agentWrites: 0, humanWrites: 0, inspections: 0, investigations: 0 }, feedback: { votes: { 'since-list': { good: 0, bad: 0 } }, notes: [] }, metrics: Object.fromEntries(INSPECT_METRICS.map((m) => [m, countMetric(m, counted, projectId, from, new Date(now.getTime() + 1).toISOString())])) as KpiReport['metrics'], daily: [], byKind: {} };
+  const report: KpiReport = { days: span, answered: minutes.length, answerMinutes: null, tokens: 0, costUsd: 0, draftTokens: 0, modelTokens: 0, sinceReview: { updated: 0, viewed: 0, reviews: 0, lists: 0 }, uiUse: { 'node-history': { open: 0, use: 0 }, 'events-split': { open: 0, use: 0 }, 'new-investigation': { open: 0, use: 0 }, 'event-cause': { open: 0, use: 0 }, 'event-diff': { open: 0, use: 0 }, 'event-milestones': { open: 0, use: 0 }, 'event-oldest': { open: 0, use: 0 }, 'row-moved': { open: 0, use: 0 }, 'markdown-export': { open: 0, use: 0 } }, askMarks: { marks: 0, ended: 0, endedUnseen: 0 }, proxyAnswers: { answered: 0, overturned: 0, unreviewed: 0 }, requestResults: { closed: 0, recorded: 0 }, questions: { answered: 0, freshEvidence: 0, settled: 0, sentBack: 0, waiting: 0 }, multiPick: { answered: 0, several: 0 }, prGate: { passed: 0, blocked: 0, missed: 0 }, invariants: { checked: 0, warned: 0, blocked: 0, overridden: 0, medianMs: null, byCode: {}, retracted: 0, selfCorrection: { triggered: 0, resolved: 0, oneTurn: 0, medianWrites: null } }, audit: { runs: 0, judged: 0, doubtful: 0, violation: 0, tokens: 0, costUsd: 0 }, inspections: { runs: 0, triggers: [], inspected: 0, opened: 0, acted: 0, tokens: 0 }, launches: { created: 0, started: 0, failed: 0, recovered: 0, custom: 0, reasons: {}, quickTasks: 0 }, journeys: { reads: 0, agentWrites: 0, humanWrites: 0, inspections: 0, investigations: 0 }, feedback: { votes: { 'since-list': { good: 0, bad: 0 } }, notes: [] }, metrics: Object.fromEntries(INSPECT_METRICS.map((m) => [m, countMetric(m, counted, projectId, from, new Date(now.getTime() + 1).toISOString())])) as KpiReport['metrics'], daily: [], byKind: {} };
   for (const inv of registry.listInvestigations(projectId)) {
     const graph = registry.getInvestigation(projectId, inv.id)?.store.getGraph();
     for (const node of Object.values(graph?.nodes ?? {})) {
@@ -171,7 +171,23 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
         if (gate.misses?.length) report.prGate.missed += 1;
       }
     }
+    const nodes = registry.getInvestigation(projectId, inv.id)?.store.getGraph().nodes ?? {};
+    for (const node of Object.values(nodes)) {
+      if (answeredRequest(node)) report.questions.waiting += 1;
+    }
     for (const r of listRequestHistory(history)) {
+      if (r.question) {
+        const q = report.questions;
+        if (wasAnswered(r) && r.answers![0]!.answeredAt >= from) {
+          q.answered += 1;
+          if (r.answers!.at(-1)!.nodeIds.some((id) => (nodes[id]?.createdAt ?? '') >= r.requestedAt)) q.freshEvidence += 1;
+        }
+        if (r.endedAt && r.endedAt >= from) {
+          if (r.settled) q.settled += 1;
+          if (r.sentBack) q.sentBack += 1;
+        }
+        continue;
+      }
       if (r.turn === 'agent') {
         // One the user withdrew or replaced has no result to leave.
         if (!closedByAgent(r) || r.endedAt! < from) continue;

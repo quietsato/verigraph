@@ -46,6 +46,9 @@ export type DagValidationCode =
   | 'MEMO_NOT_FOUND'
   | 'MEMO_ALREADY_RESOLVED'
   | 'INVALID_AWAITING_AGENT'
+  | 'NOT_ANSWERED'
+  | 'ANSWER_CHANGED'
+  | 'SETTLE_NOT_ALLOWED'
   | 'INVALID_AWAITING_NODE'
   | 'INVALID_WAIT_TARGET'
   | 'DUPLICATE_EDGE_ID'
@@ -296,10 +299,19 @@ export function validateAwaitingAgent(awaiting: unknown, nodeId?: string): DagVa
   if (typeof awaiting !== 'object' || awaiting === null || Array.isArray(awaiting)) {
     return fail('awaitingAgent must be an object with ask and requestedAt', awaiting);
   }
-  const { ask, requestedAt, requestedBy, draft } = awaiting as Record<string, unknown>;
+  const { ask, requestedAt, requestedBy, draft, origin, answer } = awaiting as Record<string, unknown>;
   if (typeof ask !== 'string' || ask.trim().length === 0) return fail('awaitingAgent.ask must be a non-blank string', ask);
   if (typeof requestedAt !== 'string') return fail('awaitingAgent.requestedAt must be a timestamp string', requestedAt);
   if (draft !== undefined && draft !== true) return fail('awaitingAgent.draft must be true when present', draft);
+  if (origin !== undefined && origin !== 'human') return fail("awaitingAgent.origin must be 'human' when present", origin);
+  if (answer !== undefined) {
+    const a = answer as Record<string, unknown> | null;
+    if (origin !== 'human' || typeof a !== 'object' || a === null || typeof a.summary !== 'string' || !Array.isArray(a.nodeIds) || typeof a.answeredAt !== 'string') {
+      return fail('awaitingAgent.answer must have summary, nodeIds and answeredAt, on a request the user asked', answer);
+    }
+    const by = validateActor(a.answeredBy, 'awaitingAgent.answer.answeredBy', nodeId ? { nodeId } : {});
+    if (by) return by;
+  }
   return validateActor(requestedBy, 'awaitingAgent.requestedBy', nodeId ? { nodeId } : {});
 }
 
