@@ -1,4 +1,4 @@
-import { Bot, Check, ClipboardPaste, Copy, Download, Eye, FileText, X } from 'lucide-react';
+import { Bot, Check, ClipboardPaste, Copy, Download, Eye, FileText, GitCompare, X } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { HypothesisGraph } from '../domain/types.ts';
 import { exportGraphToMarkdown, type MarkdownDetailLevel } from '../domain/exportMarkdown.ts';
@@ -9,6 +9,7 @@ import { UI_USE_API_PATH, workspacePaths, type UiUseRequest } from '../sse/proto
 import { copyTextToClipboard } from './clipboard.ts';
 import { openMenuAt, showToast } from './CopyIdsMenu.tsx';
 import { IconButton } from './IconButton.tsx';
+import { advanceMarkdownCheckpoint, readMarkdownCheckpoint } from './markdownCheckpoint.ts';
 import { ReplyImportDialog } from './ReplyImportDialog.tsx';
 
 const DETAIL_KEY = 'verigraph.mdExport.detail';
@@ -45,8 +46,14 @@ function saveMarkdownExportPrefs(prefs: MarkdownExportPrefs): void {
   }
 }
 
-function recordMarkdownExportKpi(projectId: string, investigationId: string, action: UiUseRequest['action']): void {
-  const body: UiUseRequest = { projectId, investigationId, variant: 'markdown-export', action };
+function recordMarkdownExportKpi(
+  projectId: string,
+  investigationId: string,
+  action: UiUseRequest['action'],
+  variant: UiUseRequest['variant'] = 'markdown-export',
+  extra?: Pick<UiUseRequest, 'chars' | 'fullChars'>,
+): void {
+  const body: UiUseRequest = { projectId, investigationId, variant, action, ...extra };
   void postJson(UI_USE_API_PATH, body).catch(() => {
     // 404 when KPI records are disabled on the server; ignore.
   });
@@ -82,6 +89,7 @@ export async function copyInvestigationMarkdownFromServer(
   const prefs = readMarkdownExportPrefs();
   recordMarkdownExportKpi(projectId, investigationId, 'open');
   let markdown: string;
+  let version: number;
   try {
     const res = await fetch(
       workspacePaths.graphMarkdown(projectId, investigationId, {
@@ -92,6 +100,7 @@ export async function copyInvestigationMarkdownFromServer(
     );
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     markdown = await res.text();
+    version = Number(res.headers.get('X-Verigraph-Version') ?? NaN);
   } catch {
     showToast(t.workspace.fetchMarkdownFailed, 'error');
     return;
@@ -99,6 +108,7 @@ export async function copyInvestigationMarkdownFromServer(
   const copied = await copyTextToClipboard(markdown);
   if (copied) {
     recordMarkdownExportKpi(projectId, investigationId, 'use');
+    if (Number.isInteger(version)) advanceMarkdownCheckpoint(projectId, investigationId, version);
     showToast(t.workspace.copiedMarkdown(markdown.length));
   } else {
     showToast(t.workspace.copyMarkdownFromMenuFailed, 'error');
@@ -131,6 +141,35 @@ export function MarkdownExportControl({ graph, projectId, investigationId, title
   const [previewNotice, setPreviewNotice] = useState<{ message: string; copied?: boolean } | null>(null);
   const [prefs, setPrefs] = useState<MarkdownExportPrefs>(readMarkdownExportPrefs);
   const [replyOpen, setReplyOpen] = useState(false);
+  const [checkpoint, setCheckpoint] = useState<number | null>(null);
+  /** The diff since `checkpoint`; null while there is none to offer. */
+  const [diff, setDiff] = useState<{ markdown: string; changes: number; fullChars: number; version: number } | null>(null);
+
+  useEffect(() => {
+    if (!open || checkpoint === null) {
+      setDiff(null);
+      return;
+    }
+    let live = true;
+    const url = workspacePaths.graphMarkdown(projectId, investigationId, { detail: prefs.detailLevel, mermaid: prefs.includeMermaid, reply: prefs.replyGuide, since: checkpoint });
+    fetch(url)
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const markdown = await res.text();
+        if (!live) return;
+        setDiff({
+          markdown,
+          changes: Number(res.headers.get('X-Verigraph-Delta-Changes') ?? 0),
+          fullChars: Number(res.headers.get('X-Verigraph-Full-Chars') ?? 0),
+          version: Number(res.headers.get('X-Verigraph-Version') ?? NaN),
+        });
+      })
+      // 409 when the history no longer reaches the checkpoint: only the full copy is offered.
+      .catch(() => live && setDiff(null));
+    return () => {
+      live = false;
+    };
+  }, [open, checkpoint, graph.version, projectId, investigationId, prefs.detailLevel, prefs.includeMermaid, prefs.replyGuide]);
 
   const exported = useMemo(() => {
     if (!open && !previewOpen) return null;
@@ -201,12 +240,19 @@ export function MarkdownExportControl({ graph, projectId, investigationId, title
     });
   };
 
-  const handleCopy = async (fromPreview = false) => {
-    const result = computeMarkdown();
+  const handleCopy = async (fromPreview = false, asDiff = false) => {
+    const result = asDiff && diff ? { markdown: diff.markdown, charCount: diff.markdown.length } : computeMarkdown();
     const copied = await copyTextToClipboard(result.markdown);
     if (copied) {
       recordMarkdownExportKpi(projectId, investigationId, 'use');
-      const msg = t.workspace.copiedMarkdown(result.charCount);
+      if (diff && diff.changes > 0 && !fromPreview) {
+        recordMarkdownExportKpi(projectId, investigationId, 'open', 'markdown-diff');
+        if (asDiff) recordMarkdownExportKpi(projectId, investigationId, 'use', 'markdown-diff', { chars: diff.markdown.length, fullChars: diff.fullChars });
+      }
+      const version = asDiff && diff && Number.isInteger(diff.version) ? diff.version : graph.version;
+      advanceMarkdownCheckpoint(projectId, investigationId, version);
+      setCheckpoint(version);
+      const msg = asDiff && diff ? t.workspace.copiedMarkdownDiff(diff.markdown.length, diff.fullChars) : t.workspace.copiedMarkdown(result.charCount);
       if (fromPreview) {
         setPreviewNotice({ message: msg, copied: true });
       } else {
@@ -296,6 +342,7 @@ export function MarkdownExportControl({ graph, projectId, investigationId, title
           setOpen(isOpen);
           if (isOpen) {
             setPrefs(readMarkdownExportPrefs());
+            setCheckpoint(readMarkdownCheckpoint(projectId, investigationId));
             recordMarkdownExportKpi(projectId, investigationId, 'open');
           }
         }}
@@ -321,10 +368,23 @@ export function MarkdownExportControl({ graph, projectId, investigationId, title
         {renderReplyCheck('md-export-check')}
         {prefs.replyGuide && <p className="md-export-hint md-export-reply-hint">{t.workspace.exportMarkdownReplyHint}</p>}
         <div className="md-export-actions">
-          <button type="button" className="btn btn-primary" onClick={() => void handleCopy(false)}>
-            <Copy className="icon-xs" aria-hidden />
-            {t.workspace.copyAsMarkdown}
-          </button>
+          {diff ? (
+            <div className="md-export-copies">
+              <button type="button" className="btn btn-primary" disabled={diff.changes === 0} onClick={() => void handleCopy(false, true)}>
+                <GitCompare className="icon-xs" aria-hidden />
+                {diff.changes === 0 ? t.workspace.noMarkdownChanges : t.workspace.copyMarkdownDiff(diff.changes)}
+              </button>
+              <button type="button" className="btn btn-quiet" onClick={() => void handleCopy(false)}>
+                <Copy className="icon-xs" aria-hidden />
+                {t.workspace.copyMarkdownFull}
+              </button>
+            </div>
+          ) : (
+            <button type="button" className="btn btn-primary" onClick={() => void handleCopy(false)}>
+              <Copy className="icon-xs" aria-hidden />
+              {t.workspace.copyAsMarkdown}
+            </button>
+          )}
           <div className="md-export-secondary">
             <button type="button" className="btn btn-quiet" onClick={() => openPreview(false)}>
               <Eye className="icon-xs" aria-hidden />

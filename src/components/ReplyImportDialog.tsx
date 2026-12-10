@@ -6,6 +6,7 @@ import { workspacePaths } from "../sse/protocol.ts";
 import { copyTextToClipboard } from "./clipboard.ts";
 import { showToast } from "./CopyIdsMenu.tsx";
 import { IconButton } from "./IconButton.tsx";
+import { advanceMarkdownCheckpoint } from "./markdownCheckpoint.ts";
 
 const AGENT_KEY = "verigraph.mdReply.agent";
 
@@ -23,6 +24,8 @@ type ReplyResult =
         status?: string;
         duplicate?: boolean;
       }[];
+      version: number;
+      previousVersion?: number;
     }
   | {
       ok: false;
@@ -81,6 +84,14 @@ export function ReplyImportDialog({
         recordUiUse({ projectId, investigationId }, "markdown-reply", "open");
       if (res.ok && res.applied) {
         recordUiUse({ projectId, investigationId }, "markdown-reply", "use");
+        // The next diff should not echo the reply back, but must keep what others wrote since the last copy.
+        if (res.previousVersion !== undefined)
+          advanceMarkdownCheckpoint(
+            projectId,
+            investigationId,
+            res.version,
+            res.previousVersion,
+          );
         showToast(t.workspace.replyApplied(res.changes.length));
         dialogRef.current?.close();
         return;

@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { exportGraphToMarkdown, type MarkdownDetailLevel } from '../src/domain/exportMarkdown.ts';
+import { exportGraphDeltaToMarkdown, exportGraphToMarkdown, type MarkdownDetailLevel, type MarkdownExportResult } from '../src/domain/exportMarkdown.ts';
+import { graphAtVersion } from '../src/domain/graphReducer.ts';
 import {
   describeRequestError,
   runOperation,
@@ -277,18 +278,40 @@ export function createGraphApi(resolve: GraphContext | GraphContextResolver, log
         sendError(res, 400, 'INVALID_INPUT', 'reply must be "0", "1", "false", or "true"');
         return;
       }
+      const rawSince = readQuery(req, 'since');
+      if (rawSince !== undefined && !/^\d{1,15}$/.test(rawSince)) {
+        sendError(res, 400, 'INVALID_INPUT', 'since must be a graph version (a whole number)');
+        return;
+      }
       try {
         const ctx = resolveContext(req);
         const detailLevel: MarkdownDetailLevel = rawDetail ?? 'summary';
         const includeMermaid = rawMermaid !== '0' && rawMermaid !== 'false';
-        const result = exportGraphToMarkdown(ctx.store.getGraph(), {
+        const graph = ctx.store.getGraph();
+        const options = {
           title: ctx.investigationTitle,
           projectId: ctx.projectId,
           investigationId: ctx.investigationId,
           detailLevel,
           includeMermaid,
           replyGuide: rawReply === '1' || rawReply === 'true',
-        });
+        };
+        let result: MarkdownExportResult;
+        if (rawSince === undefined) {
+          result = exportGraphToMarkdown(graph, options);
+        } else {
+          const since = Number(rawSince);
+          const before = since <= graph.version ? graphAtVersion([...(ctx.history?.() ?? [])], since) : undefined;
+          if (!before) {
+            sendError(res, 409, 'SINCE_UNAVAILABLE', `Cannot build a diff from version ${since}: the history does not reach it (current version ${graph.version}). Export the full Markdown instead.`);
+            return;
+          }
+          const delta = exportGraphDeltaToMarkdown(before, graph, options);
+          result = delta;
+          res.setHeader('X-Verigraph-Delta-Changes', String(delta.nodeCount + delta.edgeCount + (delta.openChanged ? 1 : 0)));
+          res.setHeader('X-Verigraph-Full-Chars', String(exportGraphToMarkdown(graph, options).charCount));
+        }
+        res.setHeader('X-Verigraph-Version', String(graph.version));
         const safeName = (ctx.investigationId ?? '').replace(/[^A-Za-z0-9._-]/g, '_') || 'investigation';
         res.writeHead(200, {
           'Content-Type': 'text/markdown; charset=utf-8',

@@ -506,11 +506,12 @@ export const workspacePaths = {
   graph: (projectId: string, investigationId: string, subPath = ''): string =>
     `${workspacePaths.investigation(projectId, investigationId)}/graph${subPath}`,
   /** `GET` deterministic Markdown export of the investigation graph. */
-  graphMarkdown: (projectId: string, investigationId: string, options?: { detail?: 'summary' | 'full'; mermaid?: boolean; reply?: boolean }): string => {
+  graphMarkdown: (projectId: string, investigationId: string, options?: { detail?: 'summary' | 'full'; mermaid?: boolean; reply?: boolean; since?: number }): string => {
     const params = new URLSearchParams();
     if (options?.detail) params.set('detail', options.detail);
     if (options?.mermaid !== undefined) params.set('mermaid', options.mermaid ? '1' : '0');
     if (options?.reply) params.set('reply', '1');
+    if (options?.since !== undefined) params.set('since', String(options.since));
     const qs = params.toString();
     return workspacePaths.graph(projectId, investigationId, `/markdown${qs ? `?${qs}` : ''}`);
   },
@@ -751,9 +752,10 @@ export const UI_USE_API_PATH = '/api/kpis/ui-use';
  * `node-memo`: `open` when the memo form opens from a node's menu with the node's id in it; `use` when a memo is sent or drafted from it.
  * `memo-mention`: `open` when typing `@` in a memo form shows the node list; `use` when a node is picked from it.
  * `markdown-reply`: `open` when a reply pasted from a chat-only agent is checked; `use` when it is written to the graph.
+ * `markdown-diff`: `open` when Markdown is copied while a diff since the last copy is offered; `use` when the diff is the one copied, with its length and the full export's.
  * `answer-focus`: `open` when the reader picks an answered question in the settle list, which lights its evidence on the graph; `use` when they open a node cited in an answer, from that list or from the node details.
  */
-export type UiVariant = 'node-history' | 'events-split' | 'new-investigation' | 'event-cause' | 'event-diff' | 'event-milestones' | 'event-oldest' | 'row-moved' | 'markdown-export' | 'writer-cost' | 'answer-focus' | 'canvas-memo' | 'node-memo' | 'memo-mention' | 'markdown-reply';
+export type UiVariant = 'node-history' | 'events-split' | 'new-investigation' | 'event-cause' | 'event-diff' | 'event-milestones' | 'event-oldest' | 'row-moved' | 'markdown-export' | 'writer-cost' | 'answer-focus' | 'canvas-memo' | 'node-memo' | 'memo-mention' | 'markdown-reply' | 'markdown-diff';
 
 export interface UiUseRequest {
   projectId: string;
@@ -761,6 +763,9 @@ export interface UiUseRequest {
   variant: UiVariant;
   /** `open` when the reader opens it, `use` when they click a row inside. */
   action: 'open' | 'use';
+  /** For a `markdown-diff` use: characters copied, and those the full export would have had. */
+  chars?: number;
+  fullChars?: number;
 }
 
 /**
@@ -921,6 +926,8 @@ export interface KpiReport {
   sinceReview: { updated: number; viewed: number; reviews: number; lists: number };
   /** How often each way to read a node beside its history came into view and was clicked inside. */
   uiUse: Record<UiVariant, { open: number; use: number }>;
+  /** Characters of the Markdown diffs copied, and of the full exports they replaced. */
+  markdownDiff: { chars: number; fullChars: number };
   /**
    * Times the reader marked the waiting questions as seen, the questions asked after a mark that have ended, and
    * those of them that ended before the next mark without the reader answering or closing them. A mark is a

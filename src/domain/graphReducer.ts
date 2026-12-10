@@ -166,3 +166,16 @@ export function applyGraphEvents(state: GraphStreamState, events: Iterable<Graph
   for (const event of events) next = applyGraphEvent(next, event);
   return next;
 }
+
+/**
+ * The graph as it stood at `version`, replayed from the log (oldest first).
+ * Undefined when the log does not reach back that far, or a snapshot after
+ * `version` replaced the graph, so a comparison with today would mislead.
+ */
+export function graphAtVersion(events: readonly GraphEvent[], version: number): HypothesisGraph | undefined {
+  const first = events[0];
+  if (version > 0 && !(first && first.version <= version && (first.type === 'snapshot' || first.version <= 1))) return undefined;
+  if (events.some((e) => e.type === 'snapshot' && e.version > version)) return undefined;
+  const upTo = events.filter((e) => e.version <= version);
+  return { ...applyGraphEvents(createInitialStreamState(), upTo).graph, version };
+}

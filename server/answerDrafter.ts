@@ -92,6 +92,8 @@ export interface UiLine {
   at: string;
   variant: UiVariant;
   action: 'open' | 'use';
+  chars?: number;
+  fullChars?: number;
 }
 
 /** One try to start an agent from the page, or a creation without one. */

@@ -24,7 +24,7 @@ Workspace commands:
 Graph commands (target the investigation given by --project and --investigation,
 or the default investigation when neither is set):
   get                                   Print the current graph
-  export-md [--full] [--no-mermaid]     Export the investigation as structured Markdown (default: summary + Mermaid)
+  export-md [--full] [--no-mermaid] [--since N]  Export the investigation as structured Markdown (default: summary + Mermaid); --since N exports only what changed after graph version N
   add-objective  --title T [--id O1] [--done-when ..] [--constraint ..]...
                  [--summary ..] [--detail ..] [--ref ..]...
                  (the goal of the investigation; --constraint repeats, one condition each)
@@ -212,12 +212,13 @@ const COMMANDS = {
   },
   get: { flags: [], method: 'GET', path: () => '' },
   'export-md': {
-    flags: ['full', 'no-mermaid'],
+    flags: ['full', 'no-mermaid', 'since'],
     method: 'GET',
     path: (b) => {
       const params = new URLSearchParams();
       if (b.full) params.set('detail', 'full');
       if (b['no-mermaid']) params.set('mermaid', '0');
+      if (b.since !== undefined) params.set('since', String(b.since));
       const qs = params.toString();
       return `/markdown${qs ? `?${qs}` : ''}`;
     },
