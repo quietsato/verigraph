@@ -599,7 +599,34 @@ it('counts the requests an agent cleared and those it left a result on, leaving 
   store.resolveAgent('S1', bot, { nodeIds: ['S1'], note: 'Ran.' });
   store.resolveAgent('S2', bot);
   store.resolveAgent('S3', human);
-  expect(computeKpis(registry, [], 'vg', new Date(), 2).requestResults).toEqual({ closed: 2, recorded: 1 });
+  expect(computeKpis(registry, [], 'vg', new Date(), 2).requestResults).toEqual({ closed: 2, recorded: 1, released: 0, releasedEmpty: 0 });
+});
+
+it('counts the held requests sent on settle or withdrawal, and those the agent closed with nothing written', () => {
+  vi.useFakeTimers();
+  let tick = Date.parse('2026-12-07T00:00:00Z');
+  vi.setSystemTime(tick);
+  const step = () => vi.setSystemTime((tick += 1000));
+  const registry = new WorkspaceRegistry({ eventLog: new MemoryEventLog() });
+  const { store } = registry.openInvestigation({ projectId: 'vg', investigationId: 'inv', title: 'UI' }).runtime;
+  const bot = { actor: { sessionId: 'bot' } };
+  const human = { actor: { sessionId: 'human', kind: 'human' as const } };
+  for (const id of ['S1', 'S2', 'S3']) store.commit([{ type: 'addNode', node: { id, kind: 'symptom', title: 'Slow' } as never }], bot);
+  for (const id of ['S1', 'S2', 'S3']) store.requestAgent(id, 'Why?', { ...human, origin: 'human' });
+  step();
+  // An automatic request on each node is held behind the user's question.
+  for (const id of ['S1', 'S2', 'S3']) store.requestAgent(id, 'The PR gate was missed.', bot);
+  for (const id of ['S1', 'S2']) store.answerAgent(id, 'Because.', [id], bot);
+  step();
+  // S1 and S2 are settled and S3 withdrawn: each sends what it held.
+  for (const id of ['S1', 'S2']) store.settleRequest(id, store.getGraph().nodes[id]!.awaitingAgent!.answer!.answeredAt, human);
+  store.resolveAgent('S3', human);
+  step();
+  store.resolveAgent('S1', bot, { nodeIds: ['S1'], note: 'Ran the gate.' });
+  store.resolveAgent('S2', bot, { nodeIds: [], note: 'Already done.' });
+  store.resolveAgent('S3', bot);
+  vi.useRealTimers();
+  expect(computeKpis(registry, [], 'vg', new Date('2026-12-07T12:00:00Z'), 2).requestResults).toEqual({ closed: 3, recorded: 2, released: 3, releasedEmpty: 2 });
 });
 
 it('counts the evidence retracted within the days asked for', () => {
