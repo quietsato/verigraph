@@ -25,7 +25,10 @@ export const DEFAULT_PLAYBACK_INTERVAL_MS = 900;
 
 /** Fixed workspace-level endpoints. */
 export const WORKSPACE_API_PATHS = {
-  /** Meta stream: one `workspaces` frame on connect, then one per change. */
+  /**
+   * Meta stream: one `workspaces` frame on connect, then one per change.
+   * With `?patch=1`, changes come as `workspaces-patch` frames instead (see `diffWorkspace`).
+   */
   events: '/api/workspaces/events',
   projects: '/api/projects',
 } as const;
@@ -457,6 +460,8 @@ export interface AssetUploadResponse {
 
 /** SSE event name of the frames sent by `WORKSPACE_API_PATHS.events`. */
 export const WORKSPACE_SSE_EVENT = 'workspaces';
+/** SSE event name of the change frames sent to a client that asked for `?patch=1`. */
+export const WORKSPACE_PATCH_SSE_EVENT = 'workspaces-patch';
 
 /** Request headers that select a target or attribute a write. */
 export const VERIGRAPH_HEADERS = {
@@ -984,6 +989,8 @@ export interface KpiReport {
    * and the requests the user sent an agent that it answered or cleared in the period, with the median number of graph
    * tool calls made in that investigation from the send until then.
    */
+  /** What the workspace streams sent, over every project: bytes and hours connected, and the hours of streams that took patches. */
+  workspaceStream: { bytes: number; hours: number; patchHours: number };
   toolCalls: {
     graphReads: number;
     graphMedianBytes: number | null;

@@ -138,6 +138,9 @@ export interface Messages {
     noGraphReads: string;
     presetsInGraphReads: string;
     presetsInGraphReadsNote: (fromHook: number) => string;
+    workspaceTraffic: string;
+    workspaceTrafficNote: (connected: string, total: string, patched: number) => string;
+    noWorkspaceTraffic: string;
     callsPerRequest: string;
     callsPerRequestNote: (requests: number) => string;
     noRequestCalls: string;
@@ -1675,6 +1678,9 @@ const en: Messages = {
     presetsInGraphReads: 'Presets sent to agents over MCP',
     presetsInGraphReadsNote: (fromHook) =>
       `In open_investigation or get_graph replies · ${fromHook.toLocaleString()} more left out because the session start hook had already given them`,
+    workspaceTraffic: 'Project list stream traffic',
+    workspaceTrafficNote: (connected, total, patched) => `Sent per hour of open connection · ${total} over ${connected} connected, all projects · ${patched}% of that time on patch streams`,
+    noWorkspaceTraffic: 'No project list traffic recorded yet · recorded when a connection closes and hourly',
     callsPerRequest: 'Tool calls per request',
     callsPerRequestNote: (requests) =>
       `Median graph tool calls from sending a request until the agent answered or cleared it · ${requests.toLocaleString()} ${requests === 1 ? 'request' : 'requests'}`,
@@ -3165,6 +3171,9 @@ const ja: Messages = {
     noGraphReads: 'グラフを読んだ記録はまだありません',
     presetsInGraphReads: 'MCP でプリセットを渡した回数',
     presetsInGraphReadsNote: (fromHook) => `open_investigation と get_graph の応答に載せた回数 · セッション開始フックで渡し済みのため省いたのは ${fromHook.toLocaleString()} 回`,
+    workspaceTraffic: 'プロジェクトと調査の一覧の送信量',
+    workspaceTrafficNote: (connected, total, patched) => `接続 1 時間あたりの送信量 · 全プロジェクト合計 ${connected}の接続で ${total} · 接続時間の ${patched}% は差分で受信`,
+    noWorkspaceTraffic: '一覧の送信はまだ記録されていません · 接続を閉じたときと 1 時間ごとに記録します',
     callsPerRequest: '依頼 1 件あたりのツール呼び出し',
     callsPerRequestNote: (requests) => `依頼を送ってからエージェントが答えるか片付けるまでのグラフのツール呼び出し回数の中央値 · 依頼 ${requests.toLocaleString()} 件`,
     noRequestCalls: 'エージェントが答えたか片付けた依頼はまだありません',

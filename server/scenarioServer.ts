@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { existsSync } from 'node:fs';
 import type { ScenarioController } from '../src/agent/scenarioRunner.ts';
 import { INVESTIGATION_STATUSES, LABEL_MAX_LENGTH, LABELS_MAX, RESUME_SESSION_ID_PATTERN, type ActorMeta, type HerdrAgent, type HerdrSettings, type HerdrTarget, type WorkspaceSnapshot } from '../src/domain/workspace.ts';
+import { diffWorkspace, type WorkspacePatch } from '../src/domain/workspacePatch.ts';
 import { PRESETS_GUIDANCE } from '../src/domain/presets.ts';
 import {
   AGENT_LOGIN_API_PATH,
@@ -52,6 +53,7 @@ import {
   SERVER_UPDATE_PATH,
   WORKSPACE_API_PATHS,
   WORKSPACE_SSE_EVENT,
+  WORKSPACE_PATCH_SSE_EVENT,
   type CreateInvestigationRequest,
   type CreateProjectRequest,
   type HerdrSettingsInfo,
@@ -593,7 +595,25 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
 
   // ── Workspace meta stream ─────────────────────────────────────────────
 
-  const workspaceClients = new Set<ServerResponse>();
+  /** Each open workspace stream: the last snapshot it got when it takes patches, and the bytes sent since `since` for the KPIs. */
+  interface WorkspaceClient { last?: WorkspaceSnapshot; patch: boolean; bytes: number; since: number }
+  const workspaceClients = new Map<ServerResponse, WorkspaceClient>();
+  const sendWorkspace = (res: ServerResponse, client: WorkspaceClient, frame: string): void => {
+    client.bytes += Buffer.byteLength(frame);
+    res.write(frame);
+  };
+  /** Records the bytes a stream was sent since the last record, so the KPIs can show the traffic per hour. */
+  const recordWorkspaceTraffic = (client: WorkspaceClient, now = Date.now()): void => {
+    if (options.draftsFile && client.bytes > 0) {
+      try {
+        fileDraftStore(options.draftsFile).append({ type: 'stream', projectId: '', stream: 'workspaces', at: new Date(now).toISOString(), bytes: client.bytes, ms: now - client.since, patch: client.patch });
+      } catch (error) {
+        log(`Could not record the workspace stream traffic for the KPIs: ${errorMessage(error)}`);
+      }
+    }
+    client.bytes = 0;
+    client.since = now;
+  };
   const minutesMs = (minutes: number) => (minutes > 0 ? minutes * 60_000 : undefined);
   const poker = options.herdrPoke
     ? createHerdrPoker({
@@ -686,6 +706,8 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
 
   const workspaceFrame = (snapshot: WorkspaceSnapshot): string =>
     `event: ${WORKSPACE_SSE_EVENT}\ndata: ${JSON.stringify(snapshot)}\n\n`;
+  const workspacePatchFrame = (patch: WorkspacePatch): string =>
+    `event: ${WORKSPACE_PATCH_SSE_EVENT}\ndata: ${JSON.stringify(patch)}\n\n`;
 
   const stopWorkspaceFeed = (): void => {
     if (!autoPoke) herdr?.stop();
@@ -696,15 +718,34 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   };
 
   const dropWorkspaceClient = (res: ServerResponse): void => {
+    const client = workspaceClients.get(res);
+    if (!client) return;
+    recordWorkspaceTraffic(client);
     workspaceClients.delete(res);
     if (workspaceClients.size === 0) stopWorkspaceFeed();
   };
 
   const broadcastWorkspace = (snapshot: WorkspaceSnapshot): void => {
-    const frame = workspaceFrame(snapshot);
-    for (const client of [...workspaceClients]) {
-      if (client.writableEnded || client.destroyed) dropWorkspaceClient(client);
-      else client.write(frame);
+    let full: string | undefined;
+    // Streams that last got the same snapshot share one patch frame.
+    const patches = new Map<WorkspaceSnapshot, string>();
+    for (const [client, state] of [...workspaceClients]) {
+      if (client.writableEnded || client.destroyed) {
+        dropWorkspaceClient(client);
+        continue;
+      }
+      if (!state.last) {
+        sendWorkspace(client, state, (full ??= workspaceFrame(snapshot)));
+        continue;
+      }
+      let frame = patches.get(state.last);
+      if (frame === undefined) {
+        const patch = diffWorkspace(state.last, snapshot);
+        frame = patch === null ? (full ??= workspaceFrame(snapshot)) : patch ? workspacePatchFrame(patch) : '';
+        patches.set(state.last, frame);
+      }
+      state.last = snapshot;
+      if (frame) sendWorkspace(client, state, frame);
     }
   };
 
@@ -717,8 +758,12 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     res.flushHeaders();
     req.socket.setKeepAlive?.(true);
     req.socket.setNoDelay?.(true);
-    res.write(`retry: 1500\n\n${workspaceFrame(registry.listProjects())}`);
-    workspaceClients.add(res);
+    const snapshot = registry.listProjects();
+    const patch = new URL(req.url ?? '/', 'http://localhost').searchParams.get('patch') === '1';
+    // Kept in the same synchronous step as the write: change notices arrive in a later microtask.
+    const client: WorkspaceClient = { ...(patch ? { last: snapshot } : {}), patch, bytes: 0, since: Date.now() };
+    workspaceClients.set(res, client);
+    sendWorkspace(res, client, `retry: 1500\n\n${workspaceFrame(snapshot)}`);
     herdr?.start();
     if (!unsubscribeWorkspace) {
       unsubscribeWorkspace = registry.subscribeWorkspaceChanges((snapshot) => {
@@ -727,7 +772,12 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     }
     if (!workspaceHeartbeat) {
       workspaceHeartbeat = setInterval(() => {
-        for (const client of workspaceClients) client.write(': keep-alive\n\n');
+        const now = Date.now();
+        for (const [res, client] of workspaceClients) {
+          sendWorkspace(res, client, ': keep-alive\n\n');
+          // A stream left open for days still shows up in the KPIs.
+          if (now - client.since >= 3_600_000) recordWorkspaceTraffic(client, now);
+        }
       }, workspaceHeartbeatMs);
       workspaceHeartbeat.unref();
     }
@@ -1687,7 +1737,10 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
       stopWorkspaceFeed();
       herdr?.stop();
       options.trustedNetworks?.stop();
-      for (const client of workspaceClients) client.end();
+      for (const [res, client] of workspaceClients) {
+        recordWorkspaceTraffic(client);
+        res.end();
+      }
       workspaceClients.clear();
       await registry.dispose();
     },

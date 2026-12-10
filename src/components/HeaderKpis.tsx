@@ -284,6 +284,7 @@ export function HeaderKpis({
 
   const r = typeof report === 'object' ? report : undefined;
   const kilobytes = (bytes: number) => `${(bytes / 1024).toFixed(1)} KB`;
+  const size = (bytes: number) => (bytes < 1024 * 1024 ? kilobytes(bytes) : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
   const minutes = (m: number) => (m < 60 ? k.minutes(Math.round(m * 10) / 10) : k.hours(Math.round(m / 6) / 10));
   return (
     <>
@@ -522,6 +523,13 @@ export function HeaderKpis({
                   title={k.presetsInGraphReads}
                   value={r.toolCalls.presetsSent.toLocaleString()}
                   note={k.presetsInGraphReadsNote(r.toolCalls.presetsFromHook)}
+                  days={r.daily}
+                />
+                <Tile
+                  title={k.workspaceTraffic}
+                  // Under an hour the first whole snapshot dominates, so the rate would mislead.
+                  value={r.workspaceStream.hours >= 1 ? `${size(r.workspaceStream.bytes / r.workspaceStream.hours)}/h` : '—'}
+                  note={r.workspaceStream.hours > 0 ? k.workspaceTrafficNote(minutes(r.workspaceStream.hours * 60), size(r.workspaceStream.bytes), Math.round((r.workspaceStream.patchHours / r.workspaceStream.hours) * 100)) : k.noWorkspaceTraffic}
                   days={r.daily}
                 />
                 <Tile
