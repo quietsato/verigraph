@@ -1,5 +1,5 @@
 /* Good and bad buttons for a feature: a question, the two buttons right after it, and after bad a note field on its own line. */
-.feature-feedback { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; flex-basis: 100%; font-size: 12px; }
+.feature-feedback { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 12px; }
 .feature-feedback-q { color: var(--text-2); }
 .feature-feedback-btns { display: inline-flex; gap: 6px; }
 .feature-feedback-btn,
