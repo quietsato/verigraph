@@ -147,7 +147,7 @@ export function HeaderStopAll({ workspaces }: { workspaces: WorkspacesResult }) 
                 <button type="button" className="btn" onClick={close}>
                   {t.herdr.stopAllCancel}
                 </button>
-                <button type="button" className="btn header-stop-all-submit" disabled={busy || checked.size === 0} aria-busy={busy} onClick={() => void submit()}>
+                <button type="button" className="btn btn-danger" disabled={busy || checked.size === 0} aria-busy={busy} onClick={() => void submit()}>
                   <OctagonX className="icon-xs" aria-hidden />
                   {t.herdr.stopAllSubmit(checked.size)}
                 </button>

@@ -145,7 +145,7 @@ export function TrustedNetworkRows() {
                     <button type="button" className="btn" autoFocus disabled={busy !== null} onClick={() => setConfirming(null)}>
                       {t.network.cancel}
                     </button>
-                    <button type="button" className="btn presets-danger" disabled={busy !== null} aria-busy={busy === network.id} onClick={() => send(network.id, 'DELETE')}>
+                    <button type="button" className="btn btn-danger" disabled={busy !== null} aria-busy={busy === network.id} onClick={() => send(network.id, 'DELETE')}>
                       {t.network.confirm}
                     </button>
                   </li>

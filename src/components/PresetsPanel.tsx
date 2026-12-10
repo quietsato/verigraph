@@ -624,7 +624,7 @@ function PresetRow({
             </button>
             <button
               type="button"
-              className="btn presets-danger"
+              className="btn btn-danger"
               disabled={deleting}
               onClick={() => {
                 setDeleting(true);
@@ -1150,7 +1150,7 @@ function PresetForm({
         <div key="guard" className="preset-form-foot is-guard" role="alert">
           <span className="preset-guard-text">{p.unsaved}</span>
           <span className="preset-foot-actions">
-            <button type="button" className="btn presets-danger" onClick={onCancel}>
+            <button type="button" className="btn btn-danger" onClick={onCancel}>
               {p.discard}
             </button>
             <button

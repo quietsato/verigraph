@@ -92,6 +92,32 @@
   border-color: transparent;
 }
 
+/* The button that carries out a removal, a stop or a discard, after the user has confirmed it. */
+.btn-danger {
+  color: var(--sig-rose-ink);
+  background: var(--sig-rose);
+  border-color: transparent;
+  font-weight: 600;
+}
+
+.btn-danger svg {
+  color: inherit;
+}
+
+@media (hover: hover) {
+  .btn-danger:hover:not(:disabled) {
+    color: var(--sig-rose-ink);
+    background: color-mix(in srgb, var(--sig-rose) 85%, black);
+    border-color: transparent;
+  }
+}
+
+.btn-danger:active:not(:disabled) {
+  color: var(--sig-rose-ink);
+  background: color-mix(in srgb, var(--sig-rose) 85%, black);
+  border-color: transparent;
+}
+
 .icon-btn {
   display: grid;
   place-items: center;
