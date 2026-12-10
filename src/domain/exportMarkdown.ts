@@ -20,6 +20,7 @@ import {
   type NodeReference,
   type ObjectiveNode,
   type SymptomNode,
+  pickedOptions,
 } from './types.ts';
 
 const byNumericId = (a: GraphNode, b: GraphNode) => a.id.localeCompare(b.id, undefined, { numeric: true });
@@ -477,7 +478,7 @@ function renderOpenItems(graph: HypothesisGraph, nodes: readonly GraphNode[]): s
       } else {
         const answerParts = [
           response.outcome === 'decline' ? 'declined' : null,
-          response.option ? `picked \`${singleLine(response.option)}\`` : null,
+          pickedOptions(response).length > 0 ? `picked ${pickedOptions(response).map((o) => `\`${singleLine(o)}\``).join(', ')}` : null,
           response.text ? singleLine(cleanText(response.text)) : null,
         ].filter(Boolean);
         items.push(`- **Human answered (pending agent)** (${node.id}: ${singleLine(node.title)}): ${answerParts.join(' — ') || 'responded'}`);

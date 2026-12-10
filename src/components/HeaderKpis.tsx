@@ -276,6 +276,12 @@ export function HeaderKpis({ projectId }: { projectId: string }) {
                   days={r.daily}
                 />
                 <Tile
+                  title={k.multiPick}
+                  value={r.multiPick.answered ? `${Math.round((r.multiPick.several / r.multiPick.answered) * 100)}%` : '—'}
+                  note={r.multiPick.answered ? k.multiPickNote(r.multiPick.several, r.multiPick.answered) : k.noMultiPick}
+                  days={r.daily}
+                />
+                <Tile
                   title={k.prGate}
                   value={r.prGate.passed + r.prGate.blocked ? r.prGate.passed.toLocaleString() : '—'}
                   note={r.prGate.passed + r.prGate.blocked ? k.prGateNote(r.prGate.blocked, r.prGate.missed) : k.noPrGate}

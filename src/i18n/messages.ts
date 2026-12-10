@@ -101,6 +101,9 @@ export interface Messages {
     requestResults: string;
     requestResultsNote: (recorded: number, closed: number) => string;
     noRequestResults: string;
+    multiPick: string;
+    multiPickNote: (several: number, answered: number) => string;
+    noMultiPick: string;
     /** PR questions the gate spared the user. */
     prGate: string;
     prGateNote: (blocked: number, missed: number) => string;
@@ -1320,7 +1323,6 @@ export interface Messages {
     /** Heading of the investigations an agent settled without asking, which only the user's reading closes. */
     reviewSectionTitle: string;
     answerLabel: string;
-    noOption: string;
     /** Tooltip and accessible name of the mark on the option the user usually picks. */
     recommended: string;
     answerPlaceholder: string;
@@ -1483,6 +1485,9 @@ const en: Messages = {
     requestResults: 'Requests closed with a result',
     requestResultsNote: (recorded, closed) => `Agents left a result on ${recorded.toLocaleString()} of ${closed.toLocaleString()} ${closed === 1 ? 'request' : 'requests'} they closed`,
     noRequestResults: 'No requests closed by an agent yet',
+    multiPick: 'Answers with several choices',
+    multiPickNote: (several, answered) => `You picked several choices in ${several.toLocaleString()} of ${answered.toLocaleString()} ${answered === 1 ? 'answer' : 'answers'} to questions with choices`,
+    noMultiPick: 'No answers to questions with choices yet',
     prGate: 'PR gate passes',
     prGateNote: (blocked, missed) => `${blocked.toLocaleString()} blocked; ${missed.toLocaleString()} ${missed === 1 ? 'miss' : 'misses'} flagged`,
     noPrGate: 'No PR gate runs yet',
@@ -2675,7 +2680,6 @@ const en: Messages = {
     answeredSectionTitle: 'Waiting on agent',
     reviewSectionTitle: 'Ready for review',
     answerLabel: 'Your answer',
-    noOption: 'Reply in text',
     recommended: 'Recommended',
     answerPlaceholder: 'Answer or note (Markdown, optional)',
     respond: 'Answer',
@@ -2820,6 +2824,9 @@ const ja: Messages = {
     requestResults: '結果つきで完了した依頼',
     requestResultsNote: (recorded, closed) => `エージェントが完了させた依頼 ${closed.toLocaleString()} 件のうち、結果が残ったのは ${recorded.toLocaleString()} 件`,
     noRequestResults: 'エージェントが完了させた依頼はまだありません',
+    multiPick: '複数を選んだ回答',
+    multiPickNote: (several, answered) => `選択肢のある質問への回答 ${answered.toLocaleString()} 件のうち、複数を選んだのは ${several.toLocaleString()} 件`,
+    noMultiPick: '選択肢のある質問への回答はまだありません',
     prGate: 'PR の関門の通過',
     prGateNote: (blocked, missed) => `止まったのは ${blocked.toLocaleString()} 件、見落としが付いたのは ${missed.toLocaleString()} 件`,
     noPrGate: 'PR の関門はまだ動いていません',
@@ -3995,7 +4002,6 @@ const ja: Messages = {
     answeredSectionTitle: 'エージェント待ち',
     reviewSectionTitle: 'レビュー待ち',
     answerLabel: 'あなたの回答',
-    noOption: 'テキストで回答',
     recommended: '推奨',
     answerPlaceholder: '回答や理由 (Markdown、省略可)',
     respond: '回答する',

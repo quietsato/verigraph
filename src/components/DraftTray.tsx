@@ -1,6 +1,6 @@
 import { useCallback, useId, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Send, Trash2 } from 'lucide-react';
-import { isPendingMemo, type HumanResponseOutcome, type HypothesisGraph } from '../domain/types.ts';
+import { isPendingMemo, pickedOptions, type HumanResponseOutcome, type HypothesisGraph } from '../domain/types.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { IconButton } from './IconButton.tsx';
 import { useDismiss } from './keys.ts';
@@ -31,7 +31,7 @@ function listDrafts(graph: HypothesisGraph, memoLabel: string, outcomeLabel: Rec
   for (const node of Object.values(graph.nodes)) {
     const response = node.awaitingHuman?.response;
     if (response?.draft) {
-      const text = response.text || response.option || outcomeLabel[response.outcome];
+      const text = response.text || pickedOptions(response).join(', ') || outcomeLabel[response.outcome];
       items.push({ key: `a:${node.id}`, tag: node.id, title: node.title, text, nodeId: node.id, answer: true });
     }
   }

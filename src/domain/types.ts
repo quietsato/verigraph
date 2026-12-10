@@ -144,12 +144,24 @@ export interface ProxyBasis {
   kept?: { at: Timestamp };
 }
 
+/** The choices an answer picked, however many: `option` holds one, `options` two or more. */
+export function pickedOptions(answer: { option?: string | undefined; options?: readonly string[] | undefined }): readonly string[] {
+  return answer.options ?? (answer.option === undefined ? [] : [answer.option]);
+}
+
+/** The answer fields for the picked choices, so a single pick keeps the `option` that readers of one choice compare. */
+export function pickFields(picked: readonly string[]): { option?: string; options?: readonly string[] } {
+  return picked.length === 0 ? {} : picked.length === 1 ? { option: picked[0]! } : { options: [...picked] };
+}
+
 export interface HumanResponse {
   outcome: HumanResponseOutcome;
   /** Free-text answer or reason, as Markdown. */
   text?: string;
-  /** One of the request's `options`, when the human picked one. */
+  /** One of the request's `options`, when the human picked exactly one. */
   option?: string;
+  /** Two or more of the request's `options`, when the human picked several; never set with `option`. */
+  options?: readonly string[];
   respondedAt: Timestamp;
   respondedBy?: ActorMeta;
   /** Present when an agent answered in the user's place; `respondedBy` is that agent. */

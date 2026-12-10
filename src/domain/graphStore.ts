@@ -21,6 +21,7 @@ import {
   HYPOTHESIS_STATUSES,
   isEvidentialRelation,
   isSettledStatus,
+  pickFields,
   type ConclusionPolarity,
   type EvidenceNode,
   type AwaitingHumanInfo,
@@ -156,6 +157,8 @@ export interface HumanAnswer {
   outcome: HumanResponseOutcome;
   text?: string;
   option?: string;
+  /** Two or more picked choices; see `pickFields`. */
+  options?: readonly string[];
   /** An agent answering in the user's place; see `proxyAnswerError` for who may. */
   proxy?: ProxyBasis;
 }
@@ -939,7 +942,7 @@ function applyMutation(
       if (current.awaitingHuman === undefined) {
         throw new DagValidationError('NOT_AWAITING_HUMAN', `${current.id} is not waiting on a human`, { nodeId: current.id });
       }
-      const { outcome, text, option, proxy } = mutation.answer;
+      const { outcome, text, option, options, proxy } = mutation.answer;
       if (proxy) {
         const refused = proxyAnswerError(current, actor);
         if (refused) throw refused;
@@ -951,7 +954,8 @@ function applyMutation(
       const response = Object.freeze({
         outcome,
         ...(text !== undefined && text.trim().length > 0 ? { text } : {}),
-        ...(option !== undefined ? { option } : {}),
+        // One pick is stored as `option`, so readers that compare a single choice keep working.
+        ...pickFields([...new Set([...(option === undefined ? [] : [option]), ...(options ?? [])])]),
         respondedAt: timestamp,
         ...(actor ? { respondedBy: actor } : {}),
         ...(proxy ? { proxy: Object.freeze({ basis: Object.freeze([...proxy.basis]), reason: proxy.reason }) } : {}),

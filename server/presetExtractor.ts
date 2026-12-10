@@ -2,7 +2,7 @@ import { tmpdir } from 'node:os';
 import { runCommand } from './runCommand.ts';
 import type { GraphEvent } from '../src/domain/events.ts';
 import { isActivePreset, PRESET_REVIEW_KINDS, type Preset, type PresetExtraction, type PresetReview, type PresetReviewProposal, type PresetReviewRun } from '../src/domain/presets.ts';
-import type { GraphNode } from '../src/domain/types.ts';
+import { pickedOptions, type GraphNode } from '../src/domain/types.ts';
 import type { AuditFinding, DecisionAudit } from '../src/domain/audit.ts';
 import type { AnswerDrafter, DraftStore } from './answerDrafter.ts';
 import type { LoopInspector } from './loopInspector.ts';
@@ -52,14 +52,14 @@ export function collectHumanInput(investigationId: string, events: readonly Grap
     const node = payload.node;
     if (node) {
       const response = node.awaitingHuman?.response;
-      if (response && (response.text || response.option)) {
+      if (response && (response.text || pickedOptions(response).length > 0)) {
         add(`answer:${node.id}:${response.respondedAt}`, {
           investigationId,
           nodeId: node.id,
           at: response.respondedAt,
           kind: 'answer',
           question: clip(node.awaitingHuman!.ask),
-          text: clip([response.option, response.text].filter(Boolean).join(' / ')),
+          text: clip([...pickedOptions(response), response.text].filter(Boolean).join(' / ')),
         });
       }
       const request = node.awaitingAgent;

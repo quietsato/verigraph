@@ -61,6 +61,8 @@ import {
   type NodeStaleInfo,
   type SymptomNode,
   unansweredAsks,
+  pickFields,
+  pickedOptions,
 } from '../domain/types.ts';
 import { recommendsFirstOption } from '../domain/askKind.ts';
 import type { GraphEvent } from '../domain/events.ts';
@@ -1453,7 +1455,7 @@ function ProxyNote({ response }: { response: HumanResponse }) {
   return (
     <div className="proxy-note">
       <Undo2 className="icon-xs" aria-hidden />
-      <span className="proxy-note-reason">{t.proxyAnswer.overturned(overturns.option ?? overturns.text ?? t.awaitingHuman.outcome[overturns.outcome])}</span>
+      <span className="proxy-note-reason">{t.proxyAnswer.overturned((pickedOptions(overturns).join(', ') || overturns.text) ?? t.awaitingHuman.outcome[overturns.outcome])}</span>
     </div>
   );
 }
@@ -2372,7 +2374,11 @@ export function AwaitingHumanBanner({
         <div className={`awaiting-answer outcome-${response.outcome}${response.proxy ? (response.proxy.kept ? ' is-proxy is-kept' : ' is-proxy') : ''}`}>
           <div className="awaiting-answer-head">
             <span className="awaiting-outcome">{t.awaitingHuman.outcome[response.outcome]}</span>
-            {response.option && <span className="awaiting-option is-picked">{response.option}</span>}
+            {pickedOptions(response).map((picked) => (
+              <span key={picked} className="awaiting-option is-picked">
+                {picked}
+              </span>
+            ))}
             <span className="dag-node-spacer" />
             {response.respondedBy && (
               <span className="awaiting-by">{t.awaitingHuman.respondedBy(actorLabel(response.respondedBy))}</span>
@@ -2413,7 +2419,7 @@ export function AwaitingHumanBanner({
                         {
                           outcome: response.outcome,
                           ...(response.text ? { text: response.text } : {}),
-                          ...(response.option ? { option: response.option } : {}),
+                          ...pickFields(pickedOptions(response)),
                         },
                         false,
                       ),
@@ -2479,7 +2485,7 @@ export function AwaitingHumanForm({
   /** A shorter text box, for a form inside the overview. */
   compact?: boolean;
   /** A saved draft to edit. */
-  initial?: { option?: string; text?: string } | undefined;
+  initial?: { option?: string; options?: readonly string[]; text?: string } | undefined;
   /** Leaves the draft as it was, in place of closing the question. */
   onCancel?: (() => void) | undefined;
   /** The asking node: while other questions are unanswered, the answer waits as a draft until the last one. */
@@ -2494,12 +2500,11 @@ export function AwaitingHumanForm({
   const recommended = useContext(StewardAssistContext) && recommendsFirstOption(ask) ? options?.[0] : undefined;
   // Which button started the request: every button waits, only that one spins.
   const [busy, setBusy] = useState<'decline' | 'dismiss' | 'draft' | 'send' | null>(null);
-  // With choices, nothing is picked at first, so the text-only row does not outshine the offered choices.
-  const [option, setOption] = useState<string | null | undefined>(initial?.option ?? (hasOptions && !initial ? undefined : null));
-  const radioName = useId();
+  // Choices are not always exclusive, so any number can be picked; nothing is picked at first.
+  const [picked, setPicked] = useState<readonly string[]>(initial ? pickedOptions(initial) : []);
   const [text, setText] = useState(initial?.text ?? '');
-  // Answering needs a choice or some text; without choices an empty answer still acknowledges the ask.
-  const canRespond = option !== undefined || text.trim() !== '';
+  // With choices, answering needs a pick or some text; without choices an empty answer still acknowledges the ask.
+  const canRespond = !hasOptions || picked.length > 0 || text.trim() !== '';
   const run = (key: NonNullable<typeof busy>, action: () => Promise<boolean>) => {
     if (busy) return;
     setBusy(key);
@@ -2508,7 +2513,8 @@ export function AwaitingHumanForm({
   const answer = (outcome: HumanAnswer['outcome']): HumanAnswer => ({
     outcome,
     ...(text.trim() ? { text: text.trim() } : {}),
-    ...(outcome === 'respond' && typeof option === 'string' ? { option } : {}),
+    // Kept in the order offered, not the order clicked.
+    ...(outcome === 'respond' ? pickFields((options ?? []).filter((o) => picked.includes(o))) : {}),
   });
   return (
     <form
@@ -2531,20 +2537,19 @@ export function AwaitingHumanForm({
       }}
     >
       {hasOptions && (
-        // Native radios: arrow keys move between choices, and the last row lets the user answer in text only.
+        // Native checkboxes: choices are not always exclusive, and picking none leaves the text alone as the answer.
         <fieldset className="awaiting-options" disabled={busy !== null}>
           <legend className="visually-hidden">{t.awaitingHuman.answerLabel}</legend>
-          {[...options, null].map((choice) => (
-            <label key={choice ?? ''} className={`awaiting-option-row${choice === null ? ' is-none' : ''}`}>
+          {options.map((choice) => (
+            <label key={choice} className="awaiting-option-row">
               <input
-                type="radio"
-                name={radioName}
-                checked={option === choice}
-                onChange={() => setOption(choice)}
+                type="checkbox"
+                checked={picked.includes(choice)}
+                onChange={(e) => setPicked((prev) => (e.target.checked ? [...prev, choice] : prev.filter((o) => o !== choice)))}
               />
               <span>
-                {choice ?? t.awaitingHuman.noOption}
-                {choice !== null && choice === recommended && (
+                {choice}
+                {choice === recommended && (
                   <span className="awaiting-option-recommended" title={t.awaitingHuman.recommended}>
                     <Star className="icon-xs" role="img" aria-label={t.awaitingHuman.recommended} />
                   </span>
@@ -2560,10 +2565,7 @@ export function AwaitingHumanForm({
         placeholder={t.awaitingHuman.answerPlaceholder}
         rows={compact ? 2 : 3}
         value={text}
-        onChange={(e) => {
-          setText(e.target.value);
-          if (option === undefined && e.target.value.trim() !== '') setOption(null);
-        }}
+        onChange={(e) => setText(e.target.value)}
       />
       {/* Above the buttons, so it stays next to Answer when the quiet buttons wrap below. */}
       <p className="submit-hint awaiting-form-hint">{later ? t.awaitingHuman.remainingHint(others) : t.awaitingHuman.submitHint}</p>
