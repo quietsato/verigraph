@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   DEFAULT_LEFT_WIDTH,
-  DEFAULT_RIGHT_WIDTH,
+  defaultRightWidth,
   LEFT_SIDEBAR_OPEN_KEY,
   RIGHT_SIDEBAR_OPEN_KEY,
   clampLeftWidth,
@@ -105,7 +105,7 @@ export function usePanelLayout(): PanelLayout {
   // Canvas first: without a stored choice the right panel starts closed and opens on selection.
   const [rightOpen, setRightOpen] = useState(() => loadBoolean(RIGHT_SIDEBAR_OPEN_KEY, false));
   const [preferredLeftWidth, setPreferredLeftWidth] = useState(loadLeftWidth);
-  const [preferredRightWidth, setPreferredRightWidth] = useState(loadRightWidth);
+  const [preferredRightWidth, setPreferredRightWidth] = useState(() => loadRightWidth(undefined, defaultRightWidth(viewportWidth())));
   const [viewport, setViewport] = useState(viewportWidth);
   const [viewportH, setViewportH] = useState(viewportHeight);
   const [dock, setDockState] = useState(loadPanelDock);
@@ -162,8 +162,9 @@ export function usePanelLayout(): PanelLayout {
   }, []);
 
   const resetRightWidth = useCallback(() => {
-    setPreferredRightWidth(DEFAULT_RIGHT_WIDTH);
-    saveRightWidth(DEFAULT_RIGHT_WIDTH);
+    const width = defaultRightWidth(viewportWidth());
+    setPreferredRightWidth(width);
+    saveRightWidth(width);
   }, []);
 
   const setDock = useCallback((next: PanelDock) => {

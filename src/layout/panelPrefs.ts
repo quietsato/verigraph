@@ -29,6 +29,9 @@ export const MAX_LEFT_WIDTH = 440;
 export const MAX_LEFT_VIEWPORT_RATIO = 0.35;
 
 export const DEFAULT_RIGHT_WIDTH = 380;
+/** The unsaved right panel width grows with the viewport between DEFAULT_RIGHT_WIDTH and this cap. */
+export const MAX_DEFAULT_RIGHT_WIDTH = 520;
+export const DEFAULT_RIGHT_VIEWPORT_RATIO = 0.32;
 export const MIN_RIGHT_WIDTH = 300;
 /** Keep just enough horizontal room so the resize handle never scrolls off the left edge. */
 export const MIN_CANVAS_REMAINDER = 80;
@@ -135,12 +138,21 @@ export function clampRightWidth(width: number, viewportWidth?: number): number {
   return Math.min(maxRightWidth(viewportWidth), Math.max(MIN_RIGHT_WIDTH, Math.round(width)));
 }
 
+/** Width for a panel the user never resized: a share of the viewport, so wide screens give the details room. */
+export function defaultRightWidth(viewportWidth?: number): number {
+  if (viewportWidth === undefined || !Number.isFinite(viewportWidth)) return DEFAULT_RIGHT_WIDTH;
+  return Math.min(MAX_DEFAULT_RIGHT_WIDTH, Math.max(DEFAULT_RIGHT_WIDTH, Math.round(viewportWidth * DEFAULT_RIGHT_VIEWPORT_RATIO)));
+}
+
 /** The stored width, clamped only to the absolute bounds; the viewport bound is applied at render time. */
-export function loadRightWidth(storage: PrefsStorage | undefined = getDefaultStorage()): number {
+export function loadRightWidth(
+  storage: PrefsStorage | undefined = getDefaultStorage(),
+  fallback: number = DEFAULT_RIGHT_WIDTH,
+): number {
   const stored = read(RIGHT_SIDEBAR_WIDTH_KEY, storage);
-  if (stored === null || stored.trim() === '') return DEFAULT_RIGHT_WIDTH;
+  if (stored === null || stored.trim() === '') return fallback;
   const parsed = Number(stored);
-  return Number.isFinite(parsed) ? clampRightWidth(parsed) : DEFAULT_RIGHT_WIDTH;
+  return Number.isFinite(parsed) ? clampRightWidth(parsed) : fallback;
 }
 
 export function saveRightWidth(width: number, storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
