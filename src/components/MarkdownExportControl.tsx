@@ -1,4 +1,4 @@
-import { Check, Copy, Download, Eye, FileText, X } from 'lucide-react';
+import { Bot, Check, ClipboardPaste, Copy, Download, Eye, FileText, X } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { HypothesisGraph } from '../domain/types.ts';
 import { exportGraphToMarkdown, type MarkdownDetailLevel } from '../domain/exportMarkdown.ts';
@@ -9,13 +9,16 @@ import { UI_USE_API_PATH, workspacePaths, type UiUseRequest } from '../sse/proto
 import { copyTextToClipboard } from './clipboard.ts';
 import { openMenuAt, showToast } from './CopyIdsMenu.tsx';
 import { IconButton } from './IconButton.tsx';
+import { ReplyImportDialog } from './ReplyImportDialog.tsx';
 
 const DETAIL_KEY = 'verigraph.mdExport.detail';
 const MERMAID_KEY = 'verigraph.mdExport.mermaid';
+const REPLY_KEY = 'verigraph.mdExport.reply';
 
 export interface MarkdownExportPrefs {
   detailLevel: MarkdownDetailLevel;
   includeMermaid: boolean;
+  replyGuide: boolean;
 }
 
 export function readMarkdownExportPrefs(): MarkdownExportPrefs {
@@ -25,9 +28,10 @@ export function readMarkdownExportPrefs(): MarkdownExportPrefs {
     return {
       detailLevel: rawDetail === 'full' ? 'full' : 'summary',
       includeMermaid: rawMermaid !== '0',
+      replyGuide: window.localStorage.getItem(REPLY_KEY) === '1',
     };
   } catch {
-    return { detailLevel: 'summary', includeMermaid: true };
+    return { detailLevel: 'summary', includeMermaid: true, replyGuide: false };
   }
 }
 
@@ -35,6 +39,7 @@ function saveMarkdownExportPrefs(prefs: MarkdownExportPrefs): void {
   try {
     window.localStorage.setItem(DETAIL_KEY, prefs.detailLevel);
     window.localStorage.setItem(MERMAID_KEY, prefs.includeMermaid ? '1' : '0');
+    window.localStorage.setItem(REPLY_KEY, prefs.replyGuide ? '1' : '0');
   } catch {
     // Storage can be unavailable in private browsing; ignore.
   }
@@ -82,6 +87,7 @@ export async function copyInvestigationMarkdownFromServer(
       workspacePaths.graphMarkdown(projectId, investigationId, {
         detail: prefs.detailLevel,
         mermaid: prefs.includeMermaid,
+        reply: prefs.replyGuide,
       }),
     );
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -124,6 +130,7 @@ export function MarkdownExportControl({ graph, projectId, investigationId, title
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewNotice, setPreviewNotice] = useState<{ message: string; copied?: boolean } | null>(null);
   const [prefs, setPrefs] = useState<MarkdownExportPrefs>(readMarkdownExportPrefs);
+  const [replyOpen, setReplyOpen] = useState(false);
 
   const exported = useMemo(() => {
     if (!open && !previewOpen) return null;
@@ -133,8 +140,9 @@ export function MarkdownExportControl({ graph, projectId, investigationId, title
       investigationId,
       detailLevel: prefs.detailLevel,
       includeMermaid: prefs.includeMermaid,
+      replyGuide: prefs.replyGuide,
     });
-  }, [open, previewOpen, graph, title, projectId, investigationId, prefs.detailLevel, prefs.includeMermaid]);
+  }, [open, previewOpen, graph, title, projectId, investigationId, prefs.detailLevel, prefs.includeMermaid, prefs.replyGuide]);
 
   const computeMarkdown = () =>
     exported ??
@@ -144,6 +152,7 @@ export function MarkdownExportControl({ graph, projectId, investigationId, title
       investigationId,
       detailLevel: prefs.detailLevel,
       includeMermaid: prefs.includeMermaid,
+      replyGuide: prefs.replyGuide,
     });
 
   useEffect(() => {
@@ -246,6 +255,14 @@ export function MarkdownExportControl({ graph, projectId, investigationId, title
     </div>
   );
 
+  const renderReplyCheck = (className: string) => (
+    <label className={className}>
+      <input type="checkbox" checked={prefs.replyGuide} onChange={(e) => updatePrefs({ replyGuide: e.target.checked })} />
+      <Bot className="icon-xs" aria-hidden />
+      <span>{t.workspace.exportMarkdownReply}</span>
+    </label>
+  );
+
   return (
     <>
       <IconButton
@@ -301,6 +318,8 @@ export function MarkdownExportControl({ graph, projectId, investigationId, title
           />
           <span>{t.workspace.exportMarkdownMermaid}</span>
         </label>
+        {renderReplyCheck('md-export-check')}
+        {prefs.replyGuide && <p className="md-export-hint md-export-reply-hint">{t.workspace.exportMarkdownReplyHint}</p>}
         <div className="md-export-actions">
           <button type="button" className="btn btn-primary" onClick={() => void handleCopy(false)}>
             <Copy className="icon-xs" aria-hidden />
@@ -316,6 +335,19 @@ export function MarkdownExportControl({ graph, projectId, investigationId, title
               {t.workspace.downloadMarkdown}
             </button>
           </div>
+          {prefs.replyGuide && (
+            <button
+              type="button"
+              className="btn btn-quiet"
+              onClick={() => {
+                hidePopoverSafely(popoverRef.current);
+                setReplyOpen(true);
+              }}
+            >
+              <ClipboardPaste className="icon-xs" aria-hidden />
+              {t.workspace.pasteReply}
+            </button>
+          )}
         </div>
       </div>
       <dialog
@@ -358,6 +390,7 @@ export function MarkdownExportControl({ graph, projectId, investigationId, title
               />
               <span>{t.workspace.exportMarkdownMermaid}</span>
             </label>
+            {renderReplyCheck('md-export-check md-preview-check')}
           </div>
           <textarea
             ref={textareaRef}
@@ -387,6 +420,7 @@ export function MarkdownExportControl({ graph, projectId, investigationId, title
           </div>
         </div>
       </dialog>
+      {replyOpen && <ReplyImportDialog projectId={projectId} investigationId={investigationId} onClose={() => setReplyOpen(false)} />}
     </>
   );
 }

@@ -56,6 +56,8 @@ export interface MarkdownExportOptions {
   detailLevel?: MarkdownDetailLevel;
   /** Include a compact Mermaid `flowchart TD` skeleton of the causal DAG (default `true`). */
   includeMermaid?: boolean;
+  /** End with a Request section and how a chat-only agent replies in a JSON block that Verigraph imports (default `false`). */
+  replyGuide?: boolean;
 }
 
 export interface MarkdownExportResult {
@@ -664,6 +666,46 @@ function renderEvidenceSection(
 }
 
 /** Converts a Verigraph `HypothesisGraph` into a structured, deterministic Markdown document. */
+export const REQUEST_PLACEHOLDER = '(Write your request here.)';
+
+/** Where the user writes the request, and the reply format `server/replyImport.ts` reads. */
+function renderReplyGuide(nodes: readonly GraphNode[]): string[][] {
+  const request = ['## Request', ''];
+  const questions = nodes.filter((n) => sentRequest(n)?.origin === 'human');
+  if (questions.length) {
+    request.push('Answer these questions from the user. Put each answer in `answers` on the operation that adds its evidence.', '');
+    for (const n of questions) request.push(`- **${n.id}** (${singleLine(n.title)}): ${singleLine(cleanText(requestAsk(sentRequest(n)!)))}`);
+    request.push('');
+  }
+  request.push(REQUEST_PLACEHOLDER);
+  const ids = (kind: GraphNode['kind']) => nodes.filter((n) => n.kind === kind).map((n) => n.id).join(', ') || 'none';
+  const example = [
+      { op: 'add_hypothesis', ref: 'h1', title: 'Short claim', summary: 'Why it may hold.', links: [{ fromNodeId: '<objective or symptom id>', relation: 'suggests' }] },
+      { op: 'add_evidence', title: 'What you checked', summary: 'What it showed.', evaluations: [{ targetId: '$h1', relation: 'supports' }] },
+      { op: 'update_hypothesis_status', id: '<hypothesis id>', status: 'invalidated', summary: 'Why it no longer holds.' },
+      { op: 'add_next_action', title: 'Do this next', summary: 'What to do and why.', links: [{ fromNodeId: '$h1' }] },
+  ];
+  const reply = [
+    '## How to reply',
+    '',
+    'Write your answer for the user in Markdown first. Then end the reply with a ```json code block in the chat message itself, not in a file or canvas, with nothing after it. It holds the changes to record in this investigation and must be strict JSON: double quotes, no comments, no trailing commas.',
+    '',
+    '```json',
+    `{"operations": [\n${example.map((op) => `  ${JSON.stringify(op)}`).join(',\n')}\n]}`,
+    '```',
+    '',
+    '- `op` is one of `add_hypothesis`, `add_evidence`, `add_next_action`, `update_hypothesis_status`.',
+    '- `add_hypothesis` links come from an objective or symptom (`suggests`) or a parent hypothesis (`derives`). `add_evidence` evaluations target a hypothesis or next action (`supports` or `refutes`). `add_next_action` links come from a hypothesis or conclusion.',
+    '- `status` of a hypothesis is one of `pending`, `investigating`, `validated`, `invalidated`, `inconclusive`.',
+    '- Every new node needs `title` and `summary`.',
+    '- To answer a question from the Request section, add `"answers": [{"id": "<question node id>", "note": "one or two sentences"}]` to the `add_evidence` operation that holds the answer.',
+    '- Do not set `id` on new nodes. Give a node a `ref` and write `"$ref"` to point at it in a later operation.',
+    `- Use only these existing ids. Objectives: ${ids('objective')}. Symptoms: ${ids('symptom')}. Hypotheses: ${ids('hypothesis')}. Conclusions: ${ids('conclusion')}. Next actions: ${ids('next_action')}.`,
+    '- `"operations": []` is fine when there is nothing to record. Keep it to 20 operations or fewer.',
+  ];
+  return [request, reply];
+}
+
 export function exportGraphToMarkdown(
   graph: HypothesisGraph,
   options: MarkdownExportOptions = {},
@@ -758,6 +800,8 @@ export function exportGraphToMarkdown(
 
   const unlinkedSection = renderEvidenceSection('## Unlinked Evidence', unlinkedEvidence, linksByEvidence, full);
   if (unlinkedSection.length) sections.push(unlinkedSection);
+
+  if (options.replyGuide) sections.push(...renderReplyGuide(nodes));
 
   const markdown = `${sections.map((s) => s.join('\n')).join('\n\n')}\n`;
   return {

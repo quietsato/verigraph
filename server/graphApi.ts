@@ -8,6 +8,7 @@ import {
 } from './graphOperations.ts';
 import { readJsonObject, readQuery, readValidationOptions, sendJson } from './http.ts';
 import { errorMessage } from './errorMessage.ts';
+import { importReply } from './replyImport.ts';
 
 /**
  * Local Graph Mutation API, mounted at `/api/graph` (default investigation)
@@ -271,6 +272,11 @@ export function createGraphApi(resolve: GraphContext | GraphContextResolver, log
         sendError(res, 400, 'INVALID_INPUT', 'mermaid must be "0", "1", "false", or "true"');
         return;
       }
+      const rawReply = readQuery(req, 'reply');
+      if (rawReply !== undefined && rawReply !== '0' && rawReply !== '1' && rawReply !== 'false' && rawReply !== 'true') {
+        sendError(res, 400, 'INVALID_INPUT', 'reply must be "0", "1", "false", or "true"');
+        return;
+      }
       try {
         const ctx = resolveContext(req);
         const detailLevel: MarkdownDetailLevel = rawDetail ?? 'summary';
@@ -281,6 +287,7 @@ export function createGraphApi(resolve: GraphContext | GraphContextResolver, log
           investigationId: ctx.investigationId,
           detailLevel,
           includeMermaid,
+          replyGuide: rawReply === '1' || rawReply === 'true',
         });
         const safeName = (ctx.investigationId ?? '').replace(/[^A-Za-z0-9._-]/g, '_') || 'investigation';
         res.writeHead(200, {
@@ -296,6 +303,35 @@ export function createGraphApi(resolve: GraphContext | GraphContextResolver, log
         } else {
           const message = errorMessage(error);
           log(`GET ${pathname} failed: ${message}`);
+          sendError(res, 500, 'INTERNAL_ERROR', message);
+        }
+      }
+      return;
+    }
+    if (rest === '/reply') {
+      if (req.method !== 'POST') {
+        res.setHeader('Allow', 'POST');
+        sendError(res, 405, 'METHOD_NOT_ALLOWED', `Method ${req.method ?? '?'} not allowed on ${pathname}`);
+        return;
+      }
+      try {
+        const body = await readJsonObject(req, MAX_BODY_BYTES);
+        if (typeof body.text !== 'string' || (body.agent !== undefined && typeof body.agent !== 'string')) {
+          sendError(res, 400, 'INVALID_INPUT', 'text must be a string, agent an optional string');
+          return;
+        }
+        const agent = typeof body.agent === 'string' ? body.agent.trim().slice(0, 60) : '';
+        const result = importReply(resolveContext(req), body.text, {
+          apply: body.apply === true,
+          actor: { sessionId: 'pasted-reply', label: agent ? `${agent} (pasted)` : 'Pasted reply' },
+        });
+        sendJson(res, 200, result);
+      } catch (error) {
+        const mapped = describeRequestError(error);
+        if (mapped) sendJson(res, mapped.status, mapped.body);
+        else {
+          const message = errorMessage(error);
+          log(`POST ${pathname} failed: ${message}`);
           sendError(res, 500, 'INTERNAL_ERROR', message);
         }
       }
