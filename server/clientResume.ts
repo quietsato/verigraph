@@ -18,6 +18,8 @@ import { HttpError, readJsonObject, sendJson } from './http.ts';
  */
 
 export const CLAUDE_TOOL_USE_PATH = '/api/claude-code/tool-uses';
+/** The SessionStart hook posts here the presets it put into a conversation, after writing them out. */
+export const CLAUDE_PRESETS_PATH = '/api/claude-code/presets';
 
 const ANTIGRAVITY_CONVERSATION_KEY = 'antigravity.google/conversation_id';
 const CLAUDE_TOOL_USE_KEY = 'claudecode/toolUseId';
@@ -61,26 +63,71 @@ export function resumeFromMeta(meta: unknown, claude: ClaudeToolUses): ClientRes
   return typeof toolUseId === 'string' ? claude.take(toolUseId) : undefined;
 }
 
+/** Reads the JSON body of a hook's POST, or answers the error itself and returns undefined. */
+async function readHookPost(req: IncomingMessage, res: ServerResponse, maxBytes: number): Promise<Record<string, unknown> | undefined> {
+  if (req.method !== 'POST') {
+    res.setHeader('Allow', 'POST');
+    sendJson(res, 405, { error: { code: 'METHOD_NOT_ALLOWED', message: 'Use POST' } });
+    return undefined;
+  }
+  try {
+    return await readJsonObject(req, maxBytes);
+  } catch (error) {
+    if (!(error instanceof HttpError)) throw error;
+    sendJson(res, error.status, { error: { code: 'INVALID_INPUT', message: error.message } });
+    return undefined;
+  }
+}
+
 /** `POST CLAUDE_TOOL_USE_PATH` with `{ toolUseId, sessionId, cwd }` from the Claude Code hook. */
 export function createClaudeToolUseHandler(claude: ClaudeToolUses) {
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
-    if (req.method !== 'POST') {
-      res.setHeader('Allow', 'POST');
-      return sendJson(res, 405, { error: { code: 'METHOD_NOT_ALLOWED', message: 'Use POST' } });
-    }
-    let body: Record<string, unknown>;
-    try {
-      body = await readJsonObject(req, 16 * 1024);
-    } catch (error) {
-      if (error instanceof HttpError) return sendJson(res, error.status, { error: { code: 'INVALID_INPUT', message: error.message } });
-      throw error;
-    }
+    const body = await readHookPost(req, res, 16 * 1024);
+    if (!body) return;
     const { toolUseId, sessionId, cwd } = body;
     const resume = { client: 'claude-code', sessionId, cwd } as ClientResume;
     if (typeof toolUseId !== 'string' || toolUseId.length === 0 || toolUseId.length > 256 || typeof cwd !== 'string' || !isValid(resume)) {
       return sendJson(res, 400, { error: { code: 'INVALID_INPUT', message: 'Expected { toolUseId, sessionId, cwd } strings' } });
     }
     claude.register(toolUseId, resume);
+    res.writeHead(204).end();
+  };
+}
+
+/**
+ * Presets the SessionStart hook put into a Claude Code conversation, by session and project, so the first
+ * open_investigation or get_graph of that conversation does not hand them over again.
+ */
+export interface HookPresets {
+  note: (sessionId: string, projectId: string, json: string) => void;
+  get: (sessionId: string, projectId: string) => string | undefined;
+}
+
+export function createHookPresets(max = DEFAULT_MAX_PENDING): HookPresets {
+  // Insertion order doubles as age: the oldest sessions are dropped first.
+  const given = new Map<string, string>();
+  const key = (sessionId: string, projectId: string) => `${sessionId}\0${projectId}`;
+  return {
+    note: (sessionId, projectId, json) => {
+      given.delete(key(sessionId, projectId));
+      given.set(key(sessionId, projectId), json);
+      while (given.size > max) given.delete(given.keys().next().value!);
+    },
+    get: (sessionId, projectId) => given.get(key(sessionId, projectId)),
+  };
+}
+
+/** `POST CLAUDE_PRESETS_PATH` with `{ sessionId, projectId, presets }` from the SessionStart hook. */
+export function createHookPresetsHandler(hookPresets: HookPresets) {
+  return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    // Japanese presets near the hook's 10,000-character limit take about 30 KB of UTF-8.
+    const body = await readHookPost(req, res, 64 * 1024);
+    if (!body) return;
+    const { sessionId, projectId, presets } = body;
+    if (typeof projectId !== 'string' || projectId.length === 0 || !Array.isArray(presets) || !isValid({ client: 'claude-code', sessionId, cwd: '/' } as ClientResume)) {
+      return sendJson(res, 400, { error: { code: 'INVALID_INPUT', message: 'Expected { sessionId, projectId, presets }' } });
+    }
+    hookPresets.note(sessionId as string, projectId, JSON.stringify(presets));
     res.writeHead(204).end();
   };
 }

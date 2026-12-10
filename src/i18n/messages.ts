@@ -135,6 +135,8 @@ export interface Messages {
     graphReplySize: string;
     graphReplySizeNote: (reads: number, largest: string) => string;
     noGraphReads: string;
+    presetsInGraphReads: string;
+    presetsInGraphReadsNote: (fromHook: number) => string;
     callsPerRequest: string;
     callsPerRequestNote: (requests: number) => string;
     noRequestCalls: string;
@@ -1647,6 +1649,9 @@ const en: Messages = {
     graphReplySize: 'Graph read size',
     graphReplySizeNote: (reads, largest) => `Median of ${reads.toLocaleString()} get_graph ${reads === 1 ? 'reply' : 'replies'} · largest ${largest}`,
     noGraphReads: 'No graph reads recorded yet',
+    presetsInGraphReads: 'Presets sent to agents over MCP',
+    presetsInGraphReadsNote: (fromHook) =>
+      `In open_investigation or get_graph replies · ${fromHook.toLocaleString()} more left out because the session start hook had already given them`,
     callsPerRequest: 'Tool calls per request',
     callsPerRequestNote: (requests) =>
       `Median graph tool calls from sending a request until the agent answered or cleared it · ${requests.toLocaleString()} ${requests === 1 ? 'request' : 'requests'}`,
@@ -3114,6 +3119,8 @@ const ja: Messages = {
     graphReplySize: 'グラフを読んだときの応答サイズ',
     graphReplySizeNote: (reads, largest) => `get_graph の応答 ${reads.toLocaleString()} 件の中央値 · 最大 ${largest}`,
     noGraphReads: 'グラフを読んだ記録はまだありません',
+    presetsInGraphReads: 'MCP でプリセットを渡した回数',
+    presetsInGraphReadsNote: (fromHook) => `open_investigation と get_graph の応答に載せた回数 · セッション開始フックで渡し済みのため省いたのは ${fromHook.toLocaleString()} 回`,
     callsPerRequest: '依頼 1 件あたりのツール呼び出し',
     callsPerRequestNote: (requests) => `依頼を送ってからエージェントが答えるか片付けるまでのグラフのツール呼び出し回数の中央値 · 依頼 ${requests.toLocaleString()} 件`,
     noRequestCalls: 'エージェントが答えたか片付けた依頼はまだありません',

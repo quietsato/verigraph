@@ -2,10 +2,11 @@ import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { PRESETS_GUIDANCE, SUGGEST_PRESET_GUIDANCE } from '../src/domain/presets.ts';
 import type { ActorMeta, ClientResume } from '../src/domain/workspace.ts';
+import type { PresetsHandover } from './answerDrafter.ts';
 import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
 import { ProtocolError, ProtocolErrorCode, Server, isInitializeRequest, type CallToolResult, type Tool } from '@modelcontextprotocol/server';
 import { z } from 'zod';
-import { createClaudeToolUses, resumeFromMeta, type ClaudeToolUses } from './clientResume.ts';
+import { createClaudeToolUses, createHookPresets, resumeFromMeta, type ClaudeToolUses, type HookPresets } from './clientResume.ts';
 import {
   ASSET_MIME_TYPE_LIST,
   AssetError,
@@ -297,10 +298,12 @@ export interface McpHandlerOptions {
   maxSessions?: number;
   /** Claude Code tool uses registered by its hook. Defaults to an empty, private registry. */
   claudeToolUses?: ClaudeToolUses;
+  /** Presets the SessionStart hook already gave Claude Code conversations. Defaults to an empty, private registry. */
+  hookPresets?: HookPresets;
   /** Hears each read or write of a project's journeys by an agent. */
   onJourney?: (projectId: string, action: 'read' | 'write') => void;
   /** Hears each graph tool an agent called, with the size of its reply in bytes. */
-  onToolCall?: (call: { projectId: string; investigationId: string; at: string; tool: string; bytes: number; error?: true }) => void;
+  onToolCall?: (call: { projectId: string; investigationId: string; at: string; tool: string; bytes: number; error?: true; presets?: PresetsHandover }) => void;
 }
 
 export interface McpHandler {
@@ -316,6 +319,7 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
   const onJourney = options.onJourney ?? (() => {});
   const maxSessions = options.maxSessions ?? DEFAULT_MAX_SESSIONS;
   const claudeToolUses = options.claudeToolUses ?? createClaudeToolUses();
+  const hookPresets = options.hookPresets ?? createHookPresets();
   /** Insertion order doubles as LRU order. */
   const sessions = new Map<string, McpSession>();
   /** SDK transports of initialized MCP sessions, by `Mcp-Session-Id`. */
@@ -358,14 +362,25 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
     return journeys.length > 0 ? { journeys, journeysGuidance: JOURNEYS_GUIDANCE } : {};
   };
 
-  const presetsDelta = (key: string | undefined, projectId: string, always: boolean): Record<string, unknown> => {
+  const presetsDelta = (
+    key: string | undefined,
+    projectId: string,
+    always: boolean,
+    resume?: ClientResume,
+  ): { fields: Record<string, unknown>; handover?: PresetsHandover } => {
     const presets = registry.presetsFor(projectId);
     const json = JSON.stringify(presets);
-    const sent = key ? (sessions.get(key)?.presetsSent ?? '[]') : undefined;
-    if (!always && (sent === undefined || sent === json)) return {};
+    // The SessionStart hook already put this exact list into the conversation: count it as sent.
+    const known = key ? sessions.get(key)?.presetsSent : undefined;
+    if (key && known === undefined && resume?.client === 'claude-code' && hookPresets.get(resume.sessionId, projectId) === json) {
+      if (key) upsertSession(key, { presetsSent: json });
+      return { fields: {}, ...(presets.length > 0 ? { handover: 'hook' as const } : {}) };
+    }
+    const sent = key ? (known ?? '[]') : undefined;
+    if (!always && (sent === undefined || sent === json)) return { fields: {} };
     if (key) upsertSession(key, { presetsSent: json });
-    if (presets.length === 0 && always) return {};
-    return { presets, presetsGuidance: PRESETS_GUIDANCE };
+    if (presets.length === 0 && always) return { fields: {} };
+    return { fields: { presets, presetsGuidance: PRESETS_GUIDANCE }, handover: 'sent' };
   };
 
   const resolveTarget = ({ projectId, investigationId }: Required<TargetSelector>): InvestigationRuntime => {
@@ -380,7 +395,7 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
     }
   };
 
-  const runWorkspaceTool = async (scope: RequestScope, name: WorkspaceToolName, args: Record<string, unknown>): Promise<Record<string, unknown>> => {
+  const runWorkspaceTool = async (scope: RequestScope, name: WorkspaceToolName, args: Record<string, unknown>, resume?: ClientResume): Promise<Record<string, unknown>> => {
     switch (name) {
       case 'verigraph_list_projects':
         return { ...registry.listProjects() };
@@ -414,16 +429,22 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
           actor,
         });
         const { projectId, id: investigationId } = runtime.meta;
-        return {
+        const delta = presetsDelta(sessionKey(scope), projectId, true, resume);
+        const result = {
           projectId,
           investigationId,
           created,
           investigation: registry.getInvestigationSummary(projectId, investigationId),
           graphVersion: runtime.store.version,
           activeSessions: registry.getActiveSessions(runtime),
-          ...presetsDelta(sessionKey(scope), projectId, true),
+          ...delta.fields,
           ...journeysOf(projectId),
         };
+        // Recorded only when presets were handed over or skipped, for the KPI that compares the two.
+        if (delta.handover) {
+          options.onToolCall?.({ projectId, investigationId, at: new Date().toISOString(), tool: name, bytes: Buffer.byteLength(JSON.stringify(result)), presets: delta.handover });
+        }
+        return result;
       }
       case 'verigraph_list_journeys': {
         const projectId = args.projectId as string;
@@ -470,21 +491,24 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
       throw new ProtocolError(ProtocolErrorCode.InvalidParams, `Unknown tool: ${String(name)}`);
     }
     const args = rawArgs ?? {};
+    // Taken once: Claude Code's registration of the tool use is forgotten when read.
+    const resume = resumeFromMeta(meta, claudeToolUses);
     try {
       if (workspaceTool) {
         validateInput(workspaceTool.schema, args);
-        return toolResult(await runWorkspaceTool(scope, workspaceTool.name, args as Record<string, unknown>));
+        return toolResult(await runWorkspaceTool(scope, workspaceTool.name, args as Record<string, unknown>, resume));
       }
       // Headers only fill in a target the call left out, so a bridge configured for one investigation still works.
       const targeted = { ...scope.target, ...(args as Record<string, unknown>) };
       validateInput(withTarget(graphOperation!.inputSchema), targeted);
       const { projectId, investigationId, ...input } = targeted as Record<string, unknown>;
       const runtime = resolveTarget({ projectId: projectId as string, investigationId: investigationId as string });
-      const actor = resolveActor(scope, resumeFromMeta(meta, claudeToolUses));
+      const actor = resolveActor(scope, resume);
       // Stamped before the call, so the call that answers or clears a request falls inside the request's window.
       const at = new Date().toISOString();
+      let presets: PresetsHandover | undefined;
       const note = (reply: CallToolResult): CallToolResult => {
-        options.onToolCall?.({ projectId: runtime.meta.projectId, investigationId: runtime.meta.id, at, tool: name as string, bytes: Buffer.byteLength((reply.content[0] as { text: string }).text), ...(reply.isError ? { error: true as const } : {}) });
+        options.onToolCall?.({ projectId: runtime.meta.projectId, investigationId: runtime.meta.id, at, tool: name as string, bytes: Buffer.byteLength((reply.content[0] as { text: string }).text), ...(reply.isError ? { error: true as const } : {}), ...(presets ? { presets } : {}) });
         return reply;
       };
       let result: Record<string, unknown>;
@@ -497,7 +521,11 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
         throw error;
       }
       // The title often states the goal when no objective node does, so the outline carries it.
-      if (name === 'verigraph_get_graph') Object.assign(result, { title: runtime.meta.title }, presetsDelta(sessionKey(scope), runtime.meta.projectId, false));
+      if (name === 'verigraph_get_graph') {
+        const delta = presetsDelta(sessionKey(scope), runtime.meta.projectId, false, resume);
+        presets = delta.handover;
+        Object.assign(result, { title: runtime.meta.title }, delta.fields);
+      }
       return note(toolResult(name === 'verigraph_get_graph' || name === 'verigraph_get_nodes' ? result : withoutNodeText(result)));
     } catch (error) {
       if (error instanceof AssetError) return toolResult({ error: { code: error.code, message: error.message } }, true);

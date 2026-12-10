@@ -4,6 +4,7 @@ import { promisify } from 'node:util';
 import { afterEach, describe, expect, it } from 'vitest';
 import { PRESETS_API_PATH, PRESET_SUGGESTIONS_API_PATH } from '../../src/sse/protocol.ts';
 import { MemoryWorkspacePersistence } from '../persistence.ts';
+import { CLAUDE_TOOL_USE_PATH } from '../clientResume.ts';
 import { createScenarioServer } from '../scenarioServer.ts';
 import { WorkspaceRegistry } from '../workspaceRegistry.ts';
 import { listen } from './sseTestClient.ts';
@@ -65,8 +66,8 @@ async function setup() {
     const init = await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } });
     return {
       instructions: init.instructions as string,
-      call: async (name: string, args: Json = {}) => {
-        const result = await rpc('tools/call', { name, arguments: args });
+      call: async (name: string, args: Json = {}, meta?: Json) => {
+        const result = await rpc('tools/call', { name, arguments: args, ...(meta ? { _meta: meta } : {}) });
         // Errors carry no structuredContent, only the same JSON as text.
         return (result.structuredContent ?? JSON.parse(result.content[0].text)) as Json;
       },
@@ -154,6 +155,30 @@ describe('presets', () => {
     await request('PATCH', `${PRESETS_API_PATH}/P1`, { enabled: false });
     expect(await runSessionStartHook(baseUrl, 'ops')).toBe('');
     expect(await runSessionStartHook('http://127.0.0.1:9', 'verigraph')).toBe('');
+  });
+
+  it('are not handed again to the Claude Code session the SessionStart hook already gave them', async () => {
+    const { request, mcpClient, baseUrl } = await setup();
+    await request('POST', PRESETS_API_PATH, { text: 'Everywhere' });
+    await runSessionStartHook(baseUrl, 'ops');
+    const toolUse = async (toolUseId: string) => {
+      const body = JSON.stringify({ toolUseId, sessionId: CLAUDE_HOOK_INPUT.session_id, cwd: CLAUDE_HOOK_INPUT.cwd });
+      await fetch(`${baseUrl}${CLAUDE_TOOL_USE_PATH}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+      return { 'claudecode/toolUseId': toolUseId };
+    };
+    const ids = { projectId: 'ops', investigationId: 'inc-1' };
+
+    const agent = await mcpClient();
+    expect((await agent.call('verigraph_open_investigation', { ...ids, title: 'Disk' }, await toolUse('toolu_1'))).presets).toBeUndefined();
+    expect((await (await mcpClient()).call('verigraph_open_investigation', ids)).presets).toEqual([{ id: 'P1', text: 'Everywhere' }]);
+
+    await request('POST', PRESETS_API_PATH, { text: 'Later' });
+    expect((await agent.call('verigraph_get_graph', ids, await toolUse('toolu_2'))).presets).toHaveLength(2);
+
+    // Claude Code cuts a longer context short, so MCP still hands them over.
+    await request('POST', PRESETS_API_PATH, { text: 'x'.repeat(10_000) });
+    await runSessionStartHook(baseUrl, 'ops');
+    expect((await (await mcpClient()).call('verigraph_open_investigation', ids, await toolUse('toolu_3'))).presets).toHaveLength(3);
   });
 
   it('bring the objectives of the investigation in VERIGRAPH_INVESTIGATION through the SessionStart hook, even with no presets', async () => {
