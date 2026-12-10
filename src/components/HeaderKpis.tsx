@@ -517,7 +517,7 @@ export function HeaderKpis({
                 <Tile
                   title={k.kpiWatch}
                   value={r.kpiWatch.runs ? `${r.kpiWatch.flagged}/${r.kpiWatch.runs}` : '—'}
-                  note={r.kpiWatch.runs ? k.kpiWatchNote(r.kpiWatch.changes.slice(0, 3).map((c) => c.metric).join(', ')) : k.noKpiWatch}
+                  note={r.kpiWatch.runs ? k.kpiWatchNote(r.kpiWatch.changes.slice(0, 3).map((c) => c.metric).join(', ')) + (r.kpiWatch.memos ? k.kpiWatchMemos(r.kpiWatch.acted, r.kpiWatch.memos) : '') : k.noKpiWatch}
                   days={r.daily}
                 />
                 <Tile

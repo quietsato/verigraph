@@ -294,6 +294,7 @@ const UPDATE_PROJECT_SCHEMA = objectSchema(
     description: z.string().describe('Description'),
     archived: z.boolean().describe('Archived'),
     prGate: z.object({ enabled: z.boolean(), checks: z.array(z.record(z.string(), z.unknown())) }).describe('PR gate'),
+    kpiWatchInvestigation: z.string().min(1).nullable().describe('Investigation the KPI watch writes to'),
   },
   [],
   { minProperties: 1 },
@@ -760,8 +761,9 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
         if (method === 'PATCH') {
           const body = await readJsonBody(req);
           validateInput(UPDATE_PROJECT_SCHEMA, body, 'body');
-          if ((body as UpdateProjectRequest).prGate !== undefined && !canEditSettings(req)) {
-            return sendApiError(res, 403, 'FORBIDDEN', 'The PR gate can only be changed on the machine the server runs on, or after logging in');
+          const { prGate, kpiWatchInvestigation } = body as UpdateProjectRequest;
+          if ((prGate !== undefined || kpiWatchInvestigation !== undefined) && !canEditSettings(req)) {
+            return sendApiError(res, 403, 'FORBIDDEN', 'The PR gate and the KPI watch can only be changed on the machine the server runs on, or after logging in');
           }
           const project = registry.updateProject(projectId, body as UpdateProjectRequest);
           return sendJson(res, 200, { project });

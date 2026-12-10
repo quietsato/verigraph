@@ -75,6 +75,8 @@ export interface ProjectMeta {
   archived?: true;
   /** The checks that let an agent open a PR without asking; absent means off, with the default checks. */
   prGate?: PrGateConfig;
+  /** The investigation the KPI watch leaves a memo in when a KPI moves, waking its assignee; absent means the watch only records. */
+  kpiWatchInvestigation?: string;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }

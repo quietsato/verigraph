@@ -106,6 +106,8 @@ export interface KpiWatchLine {
   projectId: string;
   at: string;
   changes: KpiChange[];
+  /** The memo the changes were left in, when the project names an investigation for them. */
+  memo?: { investigationId: string; id: string };
 }
 
 /** One run of the loop inspector, with the inspections that became due in it. */

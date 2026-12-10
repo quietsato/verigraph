@@ -6457,6 +6457,9 @@
           "prGate": {
             "$ref": "#/components/schemas/PrGateConfig"
           },
+          "kpiWatchInvestigation": {
+            "type": "string"
+          },
           "createdAt": {
             "type": "string",
             "description": "ISO 8601 time in UTC with milliseconds.",
@@ -6621,6 +6624,9 @@
           },
           "prGate": {
             "$ref": "#/components/schemas/PrGateConfig"
+          },
+          "kpiWatchInvestigation": {
+            "type": "string"
           },
           "createdAt": {
             "type": "string",
