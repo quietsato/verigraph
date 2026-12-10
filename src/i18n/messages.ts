@@ -1597,7 +1597,7 @@ const en: Messages = {
     requestResultsNote: (recorded, closed) => `Agents left a result on ${recorded.toLocaleString()} of ${closed.toLocaleString()} ${closed === 1 ? 'request' : 'requests'} they closed`,
     noRequestResults: 'No requests closed by an agent yet',
     releasedEmpty: 'Held requests closed with nothing written',
-    releasedEmptyNote: (empty, released) => `Agents wrote nothing for ${empty.toLocaleString()} of ${released.toLocaleString()} ${released === 1 ? 'request' : 'requests'} sent after a question was settled or withdrawn`,
+    releasedEmptyNote: (empty, released) => `Of ${released.toLocaleString()} ${released === 1 ? 'request' : 'requests'} sent after a question was settled or withdrawn and closed by an agent, ${empty.toLocaleString()} closed with nothing written`,
     noReleased: 'No held requests sent yet',
     questionsSettled: 'Answers you settled',
     questionsSettledNote: (settled, sentBack, waiting, settleTime) =>
@@ -3040,7 +3040,7 @@ const ja: Messages = {
     requestResultsNote: (recorded, closed) => `エージェントが完了させた依頼 ${closed.toLocaleString()} 件のうち、結果が残ったのは ${recorded.toLocaleString()} 件`,
     noRequestResults: 'エージェントが完了させた依頼はまだありません',
     releasedEmpty: '何も書かずに閉じた保留の依頼',
-    releasedEmptyNote: (empty, released) => `質問の決着や取り下げのあとに送った依頼 ${released.toLocaleString()} 件のうち、エージェントが何も書かずに閉じたのは ${empty.toLocaleString()} 件`,
+    releasedEmptyNote: (empty, released) => `質問の決着や取り下げのあとに送り、エージェントが閉じた依頼 ${released.toLocaleString()} 件のうち、何も書かずに閉じたのは ${empty.toLocaleString()} 件`,
     noReleased: '保留から送った依頼はまだありません',
     questionsSettled: '決着させた回答',
     questionsSettledNote: (settled, sentBack, waiting, settleTime) =>

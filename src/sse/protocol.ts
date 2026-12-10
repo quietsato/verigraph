@@ -929,7 +929,7 @@ export interface KpiReport {
    */
   proxyAnswers: { answered: number; overturned: number; unreviewed: number };
   /** Requests to an agent that an agent cleared in the period, and those of them it left a result on (nodes or a note). */
-  /** `released`: requests held behind a question and sent when it was settled or withdrawn; `releasedEmpty`: those closed with no node named. */
+  /** `released`: requests held behind a question, sent when it was settled or withdrawn, that an agent closed; `releasedEmpty`: those closed with no node named. */
   requestResults: { closed: number; recorded: number; released: number; releasedEmpty: number };
   /**
    * Questions the user asked an agent: those first answered in the period, those of them whose last answer cites
