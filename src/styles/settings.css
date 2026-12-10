@@ -492,6 +492,14 @@
   opacity: 0.45;
 }
 
+/* Forced colors drop the inset shadow and the background, which are all that mark the chosen segment. */
+@media (forced-colors: active) {
+  .settings-segmented button.is-on {
+    color: HighlightText;
+    background: Highlight;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .settings-backdrop {
     animation: none;

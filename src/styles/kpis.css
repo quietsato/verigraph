@@ -49,39 +49,14 @@
   color: var(--text-0);
 }
 
+/* Looks like the settings' segmented control; only its width and spacing are the panel's. */
 .kpi-periods {
   display: inline-flex;
-  gap: 4px;
   margin-bottom: 12px;
 }
 
 .kpi-periods button {
-  min-height: max(28px, var(--control-h-xs));
-  padding: 0 10px;
-  font: inherit;
-  font-size: 0.8125rem;
-  color: var(--text-2);
-  background: transparent;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-
-.kpi-periods button:focus-visible {
-  outline: 2px solid var(--sig-sky);
-  outline-offset: 1px;
-}
-
-.kpi-periods button:hover {
-  color: var(--text-0);
-  background: var(--bg-hover);
-}
-
-.kpi-periods button[aria-pressed='true'] {
-  font-weight: 600;
-  color: var(--sig-sky-text);
-  background: color-mix(in srgb, var(--sig-sky) 15%, transparent);
-  border-color: var(--sig-sky);
+  flex: none;
 }
 
 .kpi-tiles {
@@ -261,11 +236,6 @@
 @media (forced-colors: active) {
   .kpi-spark path {
     stroke: CanvasText;
-  }
-
-  .kpi-periods button[aria-pressed='true'] {
-    color: HighlightText;
-    background: Highlight;
   }
 }
 

@@ -295,9 +295,9 @@ export function HeaderKpis({
               <X />
             </IconButton>
           </header>
-          <div className="kpi-periods" role="group" aria-label={k.period}>
+          <div className="settings-segmented kpi-periods" role="group" aria-label={k.period}>
             {PERIODS.map((p) => (
-              <button key={p} type="button" aria-pressed={period === p} onClick={() => setPeriod(p)}>
+              <button key={p} type="button" className={period === p ? 'is-on' : ''} aria-pressed={period === p} onClick={() => setPeriod(p)}>
                 {p ? k.days(p) : k.all}
               </button>
             ))}
