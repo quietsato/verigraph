@@ -1,5 +1,5 @@
 import { CheckCheck, ChevronDown, ChevronUp, History, LocateFixed } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { GraphNode } from '../domain/types.ts';
 import type { SinceChange } from '../graph/changesSince.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
@@ -16,6 +16,8 @@ interface Props {
   onSelect: (id: string) => void;
   /** The reader opened the list. */
   onListOpen?: () => void;
+  /** Shown while the list is open, between the buttons and the list. */
+  feedback?: ReactNode;
 }
 
 /** Which nodes changed since the reader last marked the investigation as seen, over the canvas. Nothing when none did. */
@@ -29,7 +31,7 @@ export function SinceBar({ onListOpen, ...props }: Props) {
 }
 
 /** The bar itself. Closed, it lists the changed ids; open, it lists every change with its title and diff, so they read in one place. */
-export function SinceBarView({ changes, nodes, onMarkSeen, onSelect, open, onToggle }: Omit<Props, 'onListOpen'> & { open: boolean; onToggle: () => void }) {
+export function SinceBarView({ changes, nodes, onMarkSeen, onSelect, open, onToggle, feedback }: Omit<Props, 'onListOpen'> & { open: boolean; onToggle: () => void }) {
   const { t } = useI18n();
   if (changes.size === 0) return null;
   // Added first, as the counts read.
@@ -70,6 +72,7 @@ export function SinceBarView({ changes, nodes, onMarkSeen, onSelect, open, onTog
           {t.since.markSeen}
         </button>
       </span>
+      {open && feedback}
       {open && (
         // An empty title, so the bar's own tooltip does not sit over the text being read.
         <ul className="since-list" title="">

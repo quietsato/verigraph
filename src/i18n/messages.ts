@@ -8,7 +8,7 @@ import type { PresetReviewKind } from '../domain/presets.ts';
 import type { AgentDecisionKind, AuditFindingKind } from '../domain/audit.ts';
 import type { CleanUpOutcome, HerdrAgentStatus, InvestigationDisplayStatus } from '../domain/workspace.ts';
 import type { StreamConnection } from '../sse/useGraphStream.ts';
-import type { InspectMetric, InspectTrigger, LaunchFailureReason, ServerUpdateResult, UiVariant } from '../sse/protocol.ts';
+import type { FeedbackFeature, InspectMetric, InspectTrigger, LaunchFailureReason, ServerUpdateResult, UiVariant } from '../sse/protocol.ts';
 import type { LayoutDirection } from '../graph/direction.ts';
 import type { FontScalePresetId, InputModePref, SlowModeStepMs } from '../layout/panelPrefs.ts';
 import type { Theme } from '../theme/theme.ts';
@@ -136,6 +136,15 @@ export interface Messages {
     eventViewNote: (opened: number) => string;
     rowMovedNote: (opened: number) => string;
     markdownExportNote: (opened: number) => string;
+    featureFeedback: string;
+    featureFeedbackNote: string;
+    noFeatureFeedback: string;
+    feedbackFeature: string;
+    feedbackGood: string;
+    feedbackBad: string;
+    /** How often the list of changes was judged, out of the reviews in which it was opened. */
+    feedbackSinceRate: (pressed: number, lists: number) => string;
+    feedbackNotes: string;
     inspections: string;
     inspectionsNote: (runs: number) => string;
     /** Section: how large Claude Code's requests were on the server's machine, per model. */
@@ -580,6 +589,21 @@ export interface Messages {
     ariaLabel: string;
     enableTitle: string;
     disableTitle: string;
+  };
+  /** Good and bad buttons placed on a feature. */
+  feedback: {
+    /** Names the feature being judged, so the reader knows what the buttons are about. */
+    question: Record<FeedbackFeature, string>;
+    /** Shown in place of the question once one was pressed. */
+    thanks: string;
+    /** Shown once the note was sent. */
+    noteSent: string;
+    good: string;
+    bad: string;
+    /** The optional note after pressing bad. */
+    noteLabel: string;
+    send: string;
+    feature: Record<FeedbackFeature, string>;
   };
   /** What changed since the reader last marked the investigation as seen, so a reader who looked away finds it again. */
   since: {
@@ -1491,6 +1515,14 @@ const en: Messages = {
     eventViewNote: (opened) => `Event row clicks · turned on ${opened.toLocaleString()} ${opened === 1 ? 'time' : 'times'}`,
     rowMovedNote: (opened) => `Sidebar moves with no sort or status change · opened an investigation ${opened.toLocaleString()} ${opened === 1 ? 'time' : 'times'}`,
     markdownExportNote: (opened) => `Copied or downloaded · menu opened ${opened.toLocaleString()} ${opened === 1 ? 'time' : 'times'}`,
+    featureFeedback: 'Feature feedback',
+    featureFeedbackNote: 'Presses of "Useful" and "Not useful", by feature',
+    noFeatureFeedback: 'No feedback yet',
+    feedbackFeature: 'Feature',
+    feedbackGood: 'Useful',
+    feedbackBad: 'Not useful',
+    feedbackSinceRate: (pressed, lists) => `List of changes: pressed ${pressed.toLocaleString()} ${pressed === 1 ? 'time' : 'times'} over ${lists.toLocaleString()} ${lists === 1 ? 'review' : 'reviews'} in which the list was opened`,
+    feedbackNotes: 'Notes left after "Not useful"',
     inspections: 'Due for inspection',
     tokenHealth: 'Claude Code context & tokens',
     tokenHealthNote:
@@ -1939,6 +1971,16 @@ const en: Messages = {
     ariaLabel: 'Auto-follow the latest updated node',
     enableTitle: 'Auto-follow off · click to focus each newly updated node',
     disableTitle: 'Auto-follow on · click to stop following updates',
+  },
+  feedback: {
+    question: { 'since-list': 'Was this list of changes useful?' },
+    thanks: 'Thanks for the feedback.',
+    noteSent: 'Note sent. Thank you.',
+    good: 'Useful',
+    bad: 'Not useful',
+    noteLabel: 'What was wrong? (optional)',
+    send: 'Send',
+    feature: { 'since-list': 'List of changes' },
   },
   since: {
     region: 'Unseen changes',
@@ -2806,6 +2848,14 @@ const ja: Messages = {
     eventViewNote: (opened) => `イベント行クリック · オン ${opened.toLocaleString()} 回`,
     rowMovedNote: (opened) => `サイドバーで並び順・状態の変更なし · 調査表示 ${opened.toLocaleString()} 回`,
     markdownExportNote: (opened) => `コピー・保存 · メニュー表示 ${opened.toLocaleString()} 回`,
+    featureFeedback: '機能への評価',
+    featureFeedbackNote: '「役に立った」「役に立たなかった」を押した回数を機能ごとに集計',
+    noFeatureFeedback: '評価はまだありません',
+    feedbackFeature: '機能',
+    feedbackGood: '役に立った',
+    feedbackBad: '役に立たなかった',
+    feedbackSinceRate: (pressed, lists) => `変更の一覧: 一覧を開いて確認した ${lists.toLocaleString()} 回に対し、ボタンを押したのは ${pressed.toLocaleString()} 回`,
+    feedbackNotes: '「役に立たなかった」のあとに書かれた一言',
     inspections: '検査時期に達した項目',
     tokenHealth: 'Claude Code のコンテキストとトークン',
     tokenHealthNote:
@@ -3240,6 +3290,16 @@ const ja: Messages = {
     ariaLabel: '直近更新ノードを自動追従',
     enableTitle: '自動追従: オフ · クリックすると更新されたノードへ自動でフォーカスします',
     disableTitle: '自動追従: オン · クリックで追従を止めます',
+  },
+  feedback: {
+    question: { 'since-list': 'この変更の一覧は役に立ちましたか' },
+    thanks: 'ありがとうございます。',
+    noteSent: '送信しました。ありがとうございます。',
+    good: '役に立った',
+    bad: '役に立たなかった',
+    noteLabel: 'よくなかった点があれば書いてください',
+    send: '送信',
+    feature: { 'since-list': '変更の一覧' },
   },
   since: {
     region: '前回確認からの変更',

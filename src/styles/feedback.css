@@ -1,0 +1,23 @@
+/* Good and bad buttons for a feature: a question, the two buttons right after it, and after bad a note field on its own line. */
+.feature-feedback { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; flex-basis: 100%; font-size: 12px; }
+.feature-feedback-q { color: var(--text-2); }
+.feature-feedback-btns { display: inline-flex; gap: 6px; }
+.feature-feedback-btn,
+.feature-feedback-send { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 32px; min-height: 28px; padding: 3px 8px; border: 1px solid var(--line-strong); border-radius: 6px; background: color-mix(in srgb, currentColor 8%, transparent); color: inherit; font: inherit; cursor: pointer; }
+.feature-feedback-btn[aria-disabled='true'],
+.feature-feedback-send:disabled { cursor: default; opacity: 0.45; }
+/* The pressed one stays readable while both are disabled; not by colour alone, it is also the only one at full strength. */
+.feature-feedback-btn.is-picked[aria-disabled='true'] { opacity: 1; border-color: currentColor; background: color-mix(in srgb, currentColor 22%, transparent); }
+.feature-feedback-note { display: flex; gap: 6px; flex-basis: 100%; }
+.feature-feedback-note input { flex: 1; min-width: 0; padding: 4px 8px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--bg); color: inherit; font: inherit; }
+/* Touch screens get a full-size target. */
+@media (pointer: coarse) {
+  .feature-feedback-btn,
+  .feature-feedback-send { min-width: 44px; min-height: 40px; }
+  /* 16px keeps a phone browser from zooming the page when the field takes the focus. */
+  .feature-feedback-note input { min-height: 40px; font-size: 16px; }
+}
+
+.kpi-feedback-notes { display: grid; gap: 6px; margin: 6px 0 0; padding: 0; list-style: none; }
+.kpi-feedback-notes li { padding: 6px 8px; border-left: 3px solid var(--line-strong); border-radius: 6px; background: color-mix(in srgb, currentColor 6%, transparent); font-size: 0.8125rem; overflow-wrap: anywhere; }
+.kpi-feedback-notes time { display: block; font-size: 0.75rem; color: var(--text-2); }
