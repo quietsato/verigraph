@@ -582,6 +582,8 @@ export interface UpdateProjectRequest {
   description?: string;
   archived?: boolean;
   prGate?: PrGateConfig;
+  /** The investigation the KPI watch writes to; null stops it writing. */
+  kpiWatchInvestigation?: string | null;
 }
 
 /** Body of `POST workspacePaths.agentFocus(...)`. */
@@ -973,8 +975,8 @@ export interface KpiReport {
     tokens: number;
     costUsd: number;
   };
-  /** The KPI watch's runs in the period, those that found something move, and what moved, newest first. */
-  kpiWatch: { runs: number; flagged: number; changes: (KpiChange & { at: string })[] };
+  /** The KPI watch's runs in the period, those that found something move, and what moved, newest first; then the memos it left for an agent and those the agent turned into nodes. */
+  kpiWatch: { runs: number; flagged: number; changes: (KpiChange & { at: string })[]; memos: number; acted: number };
   /** Times the server asked an idle assignee what the user must decide, and of those, the ones to an agent already asked with no turn between. */
   nextStepAsks: { asked: number; repeated: number };
   /** The inspector's runs in the period, and what became due for an inspection, newest first. */

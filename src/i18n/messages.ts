@@ -98,6 +98,7 @@ export interface Messages {
     proxyAnswers: string;
     kpiWatch: string;
     kpiWatchNote: (latest: string) => string;
+    kpiWatchMemos: (acted: number, memos: number) => string;
     noKpiWatch: string;
     nextStepAsks: string;
     nextStepAsksNote: (repeated: number) => string;
@@ -576,6 +577,16 @@ export interface Messages {
     };
     /** Saved ways to start an agent, edited as one list. */
     /** The PR gate of one project. */
+    kpiWatch: {
+      section: string;
+      description: string;
+      project: string;
+      target: string;
+      none: string;
+      saved: string;
+      cleared: string;
+      readOnly: string;
+    };
     prGate: {
       section: string;
       description: string;
@@ -1545,6 +1556,7 @@ const en: Messages = {
     noNextStepAsks: 'No agent has been asked about its next step yet',
     kpiWatch: 'KPI watch',
     kpiWatchNote: (latest) => (latest ? `Runs that saw a KPI move, out of all runs · latest: ${latest}` : 'Runs that saw a KPI move, out of all runs · nothing moved yet'),
+    kpiWatchMemos: (acted, memos) => ` · memos an agent turned into nodes: ${acted}/${memos}`,
     noKpiWatch: 'Not run yet. Every 12 hours it compares yesterday with the week before',
     proxyAnswersNote: (overturned, unreviewed) => `${overturned.toLocaleString()} overturned; ${unreviewed.toLocaleString()} unreviewed`,
     noProxyAnswers: 'No proxy answers yet',
@@ -2028,6 +2040,16 @@ const en: Messages = {
       saved: 'Saved',
       readOnly: 'These settings can only be changed from a browser on the machine running the server.',
       saveFailed: 'Could not save automatic actions',
+    },
+    kpiWatch: {
+      section: 'KPI watch',
+      description: 'Every 12 hours the server compares the KPIs with the week before. When one moves, it leaves a memo in the investigation chosen here, and that memo wakes its agent.',
+      project: 'Project',
+      target: 'Write to',
+      none: 'Nowhere, only record',
+      saved: 'The KPI watch will write to this investigation',
+      cleared: 'The KPI watch will only record',
+      readOnly: 'The KPI watch can only be changed from a browser on the machine running the server, or after logging in.',
     },
     prGate: {
       section: 'PR gate',
@@ -2952,6 +2974,7 @@ const ja: Messages = {
     noNextStepAsks: 'まだどのエージェントにも次の一手を尋ねていない',
     kpiWatch: 'KPI の監視',
     kpiWatchNote: (latest) => (latest ? `変化を見つけた回と全実行の回数。直近は ${latest}` : '変化を見つけた回と全実行の回数。まだ変化はない'),
+    kpiWatchMemos: (acted, memos) => `。エージェントがノードにしたメモは ${acted}/${memos}`,
     noKpiWatch: 'まだ実行していない。12 時間ごとに、前日をその前の 1 週間と比べる',
     proxyAnswersNote: (overturned, unreviewed) => `覆したのは ${overturned.toLocaleString()} 件、未確認は ${unreviewed.toLocaleString()} 件`,
     noProxyAnswers: '代行の回答はまだありません',
@@ -3419,6 +3442,16 @@ const ja: Messages = {
       saved: '保存しました',
       readOnly: 'この設定は、サーバーが動いているマシンのブラウザからだけ変えられます。',
       saveFailed: '自動の動作の設定を保存できませんでした',
+    },
+    kpiWatch: {
+      section: 'KPI の監視',
+      description: 'サーバーが 12 時間ごとに KPI を前の週と比べます。変化があれば、ここで選んだ調査にメモを書き、その調査のエージェントを起こします。',
+      project: 'プロジェクト',
+      target: '書き先',
+      none: '書かずに記録だけする',
+      saved: 'KPI の監視がこの調査に書くようにしました',
+      cleared: 'KPI の監視は記録だけにしました',
+      readOnly: 'KPI の監視は、サーバーが動いているマシンのブラウザか、ログインしたブラウザからだけ変えられます。',
     },
     prGate: {
       section: 'PR の関門',

@@ -1,13 +1,21 @@
+import { isArchived, type ActorMeta } from '../src/domain/workspace.ts';
 import type { KpiChange, KpiDay, KpiReport } from '../src/sse/protocol.ts';
 import type { DraftStore, Line } from './answerDrafter.ts';
+import { runOperation } from './graphOperations.ts';
+import { localeOf } from './inspectionText.ts';
 import { computeKpis } from './kpis.ts';
+import { contextOf } from './loopInspection.ts';
 import { userActive } from './loopInspector.ts';
+import type { Locale } from './modelRouter.ts';
+import { collectHumanInput } from './presetExtractor.ts';
 import type { WorkspaceRegistry } from './workspaceRegistry.ts';
 
 /**
  * Compares, every 12 hours the user was around, the last whole day's KPIs that
  * the loop inspector does not look at with the seven days before it, and
- * records what moved. Plain code over the records: it costs no tokens.
+ * records what moved. Plain code over the records: it costs no tokens. When
+ * the project names an investigation for it, what moved goes there as a memo,
+ * and the memo is what brings that investigation's agent in.
  */
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -55,6 +63,31 @@ export function findChanges(report: KpiReport, lines: readonly Line[], projectId
   return out;
 }
 
+export const KPI_WATCH_ACTOR: ActorMeta = Object.freeze({ sessionId: 'kpi-watch', label: 'kpi-watch' });
+
+const MEMO_TEXT = {
+  en: { head: 'The KPI watch saw these KPIs move.', table: '| KPI | Rule | Before | After |', ask: 'For each one, find the cause and record it as evidence. Add a next action for what should change, and ask the user with verigraph_request_human where a decision is theirs.' },
+  ja: { head: 'KPI の監視が、次の指標の変化を見つけました。', table: '| 指標 | 規則 | 前 | 後 |', ask: '変化ごとに原因を調べて evidence に記録してください。直すべきことは next action にし、ユーザーが決めることは verigraph_request_human で尋ねてください。' },
+} satisfies Record<Locale, { head: string; table: string; ask: string }>;
+
+const shown = (c: KpiChange, n: number) => (c.rule === 'rate' ? `${Math.round(n * 100)}%` : Math.round(n).toLocaleString('en'));
+
+export function memoText(changes: readonly KpiChange[], locale: Locale): string {
+  const t = MEMO_TEXT[locale];
+  return [t.head, '', t.table, '| --- | --- | ---: | ---: |', ...changes.map((c) => `| ${c.metric} | ${c.rule} | ${shown(c, c.before)} | ${shown(c, c.after)} |`), '', t.ask].join('\n');
+}
+
+/** Leaves the changes as a memo in the project's chosen investigation, whose assignee the memo wakes; the memo's id, or undefined when there is nowhere to write. */
+function leaveMemo(registry: WorkspaceRegistry, projectId: string, changes: readonly KpiChange[]): { investigationId: string; id: string } | undefined {
+  const investigationId = registry.getProject(projectId)?.kpiWatchInvestigation;
+  const runtime = investigationId ? registry.getInvestigation(projectId, investigationId) : undefined;
+  const project = registry.getProject(projectId);
+  if (!investigationId || !runtime || !project || isArchived(project, runtime.meta)) return undefined;
+  const locale = localeOf(collectHumanInput(investigationId, registry.readHistory(projectId, investigationId), undefined).map((i) => i.text));
+  const { memo } = runOperation({ ...contextOf(registry, runtime), actor: KPI_WATCH_ACTOR }, 'verigraph_add_memo', { text: memoText(changes, locale) }) as { memo: { id: string } };
+  return { investigationId, id: memo.id };
+}
+
 export interface KpiWatch {
   /** Records what moved in the project, at most every 12 hours and only when the user did something since the last run. */
   watch: (projectId: string) => void;
@@ -73,7 +106,14 @@ export function createKpiWatch({ registry, store, now = () => new Date().toISOSt
       // Two days back rather than from the last run: a call's line is stamped when it started, so it can land after a run that it predates. `seen` keeps it from being recorded twice.
       const since = new Date(Date.parse(at) - 48 * HOUR_MS).toISOString();
       const changes = findChanges(computeKpis(registry, lines, projectId, new Date(at), 9), lines, projectId, since).filter((c) => !seen.has(c.key));
-      store.append({ type: 'kpi-watch', projectId, at, changes });
+      let memo: ReturnType<typeof leaveMemo>;
+      try {
+        memo = changes.length > 0 ? leaveMemo(registry, projectId, changes) : undefined;
+      } catch (error) {
+        // The run is still recorded, so a memo that cannot be written does not retry every tick.
+        console.warn(`[kpi-watch] could not leave a memo for ${projectId}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+      store.append({ type: 'kpi-watch', projectId, at, changes, ...(memo ? { memo } : {}) });
     },
   };
 }

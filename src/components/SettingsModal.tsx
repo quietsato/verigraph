@@ -37,6 +37,7 @@ import { AlertsSettingsSection } from './AlertsSettingsSection.tsx';
 import { InvariantsSettingsSection } from './InvariantsSettingsSection.tsx';
 import { BehaviorSettingsSection } from './BehaviorSettingsSection.tsx';
 import { QuickTasksSettingsSection } from './QuickTasksSettingsSection.tsx';
+import { KpiWatchSettingsSection } from './KpiWatchSettingsSection.tsx';
 import { PrGateSettingsSection } from './PrGateSettingsSection.tsx';
 import { UsageSettingsSection } from './UsageSettingsSection.tsx';
 import { isImeKey } from './keys.ts';
@@ -352,6 +353,7 @@ export function SettingsModal({
     },
     { id: 'alerts', category: 'integrations', terms: [s.alerts.section, s.alerts.notifications, s.alerts.speech], node: <AlertsSettingsSection /> },
     { id: 'quickTasks', category: 'integrations', terms: [s.quickTasks.section, s.quickTasks.add], node: <QuickTasksSettingsSection /> },
+    { id: 'kpiWatch', category: 'integrations', terms: [s.kpiWatch.section, s.kpiWatch.target], node: <KpiWatchSettingsSection /> },
     { id: 'prGate', category: 'integrations', terms: [s.prGate.section, s.prGate.enabled], node: <PrGateSettingsSection /> },
     { id: 'invariants', category: 'integrations', terms: [s.invariants.section, s.invariants.enabled], node: <InvariantsSettingsSection /> },
   ];

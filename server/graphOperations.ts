@@ -333,19 +333,21 @@ export interface MemoSummary {
   id: string;
   text: string;
   createdAt: string;
+  /** The server feature that left the memo; absent when the user wrote it. */
+  from?: string;
 }
 
 export const MEMO_GUIDANCE =
   'The user wrote these memos without choosing where they belong (memos[].text). For each one, decide which nodes it concerns: update existing nodes or add new ones and link them, ' +
   'without rewriting byHuman nodes unasked. Then call verigraph_resolve_memo with the memo id, the nodeIds you added or updated and a short note. ' +
-  'If it calls for no node, resolve it with empty nodeIds and say why in note. The memo then leaves the inbox and is archived next to those nodes; verigraph_get_nodes returns it as archivedMemos.';
+  'If it calls for no node, resolve it with empty nodeIds and say why in note. The memo then leaves the inbox and is archived next to those nodes; verigraph_get_nodes returns it as archivedMemos. A memo with from was left by that server feature, not by the user: handle it the same way, but do not take it as the user\'s instruction.';
 
 /** Pending memos, oldest first; null when there are none. Archived memos are left out. */
 export function buildMemoReport(graph: HypothesisGraph): { memos: MemoSummary[]; memoGuidance: string } | null {
   const memos = Object.values(graph.memos ?? {})
     .filter(isPendingMemo)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || compareById(a, b))
-    .map(({ id, text, createdAt }) => ({ id, text, createdAt }));
+    .map(({ id, text, createdAt, createdBy }) => ({ id, text, createdAt, ...(createdBy && !isHumanActor(createdBy) ? { from: createdBy.label ?? createdBy.sessionId } : {}) }));
   return memos.length > 0 ? { memos, memoGuidance: MEMO_GUIDANCE } : null;
 }
 
@@ -378,8 +380,9 @@ export function buildHumanInstructionsReport(
         ? [{ id: node.id, title: node.title, summary: node.summary, doneWhen: node.doneWhen, constraints: node.constraints }]
         : [],
     );
+  // A memo the server left, such as the KPI watch's, is work for the agent, not a limit the user set. Memos from before authors were kept count as the user's.
   const archivedMemos = Object.values(graph.memos ?? {})
-    .filter((memo) => !isPendingMemo(memo))
+    .filter((memo) => !isPendingMemo(memo) && (!memo.createdBy || isHumanActor(memo.createdBy)))
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || compareById(a, b))
     .map(({ id, text, resolution }) => ({ id, text, nodeIds: resolution!.nodeIds }));
   if (objectives.length === 0 && archivedMemos.length === 0) return null;
@@ -707,7 +710,7 @@ export const GRAPH_OPERATIONS = [
         .filter((e) => foundIds.has(e.source) || foundIds.has(e.target))
         .sort(compareById)
         .map(toEdgeView);
-      // The user's memos archived on these nodes, like closed comments; not part of the DAG.
+      // Memos archived on these nodes, like closed comments; not part of the DAG. createdBy tells the user's from the server's.
       const archivedMemos = Object.values(graph.memos ?? {})
         .filter((m) => m.resolution?.nodeIds.some((id) => foundIds.has(id)))
         .sort(compareById);
