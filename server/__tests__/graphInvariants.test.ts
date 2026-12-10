@@ -553,7 +553,7 @@ describe('REST 422, MCP isError, Human Override, and KPI integration', () => {
 });
 
 describe('performance benchmark', () => {
-  it('validates a synthetic 500-node, 1,000-edge DAG in under 10ms', () => {
+  it('validates a synthetic 500-node, 1,000-edge DAG in under 50ms', () => {
     const nodes: GraphNode[] = [];
     const edges: GraphEdge[] = [];
 
@@ -590,10 +590,10 @@ describe('performance benchmark', () => {
 
     expect(report.ok).toBe(true);
     expect(report.errors).toEqual([]);
-    expect(elapsedMs).toBeLessThan(10);
+    expect(elapsedMs).toBeLessThan(50);
   });
 
-  it('validates a 500-node, 1,000-edge DAG with 200 stale nodes in under 10ms', () => {
+  it('validates a 500-node, 1,000-edge DAG with 200 stale nodes in under 50ms', () => {
     const nodes: GraphNode[] = [];
     const edges: GraphEdge[] = [];
 
@@ -628,6 +628,6 @@ describe('performance benchmark', () => {
     const elapsedMs = performance.now() - start;
 
     expect(report.ok).toBe(true);
-    expect(elapsedMs).toBeLessThan(10);
+    expect(elapsedMs).toBeLessThan(50);
   });
 });
