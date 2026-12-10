@@ -109,6 +109,8 @@ export interface Messages {
     questionsSettledNote: (settled: number, sentBack: number, waiting: number, settleTime: string | null) => string;
     questionsFreshEvidence: string;
     questionsFreshEvidenceNote: (fresh: number, answered: number) => string;
+    questionsWithWrite: string;
+    questionsWithWriteNote: (withWrite: number, answered: number) => string;
     noQuestions: string;
     multiPick: string;
     multiPickNote: (several: number, answered: number) => string;
@@ -1537,6 +1539,9 @@ const en: Messages = {
     questionsFreshEvidence: 'Answers with new evidence',
     questionsFreshEvidenceNote: (fresh, answered) =>
       `${fresh.toLocaleString()} of ${answered.toLocaleString()} ${answered === 1 ? 'answer cites' : 'answers cite'} a node made after the question`,
+    questionsWithWrite: 'Answers sent with a write',
+    questionsWithWriteNote: (withWrite, answered) =>
+      `${withWrite.toLocaleString()} of ${answered.toLocaleString()} ${answered === 1 ? 'answer was' : 'answers were'} sent in the same call as the evidence, not a call of their own`,
     noQuestions: 'No questions answered by an agent yet',
     multiPick: 'Answers that picked several choices',
     multiPickNote: (several, answered) => `You picked more than one choice in ${several.toLocaleString()} of ${answered.toLocaleString()} ${answered === 1 ? 'answer' : 'answers'} that picked a choice on multi-select questions`,
@@ -2925,6 +2930,9 @@ const ja: Messages = {
     questionsFreshEvidence: '新しい根拠つきの回答',
     questionsFreshEvidenceNote: (fresh, answered) =>
       `回答 ${answered.toLocaleString()} 件のうち、質問の後に作られたノードを根拠に挙げたのは ${fresh.toLocaleString()} 件`,
+    questionsWithWrite: '書き込みと同時の回答',
+    questionsWithWriteNote: (withWrite, answered) =>
+      `回答 ${answered.toLocaleString()} 件のうち、根拠を書くのと同じ呼び出しで送られたのは ${withWrite.toLocaleString()} 件`,
     noQuestions: 'エージェントが答えた質問はまだありません',
     multiPick: '複数を選んだ回答',
     multiPickNote: (several, answered) => `複数選択の質問で選択肢を選んだ回答 ${answered.toLocaleString()} 件のうち、複数を選んだのは ${several.toLocaleString()} 件`,

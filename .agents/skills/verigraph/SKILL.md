@@ -76,7 +76,7 @@ The user also writes in the UI: they add objectives, change them, and send nodes
 - When the user wants you to act on a node, it carries `awaitingAgent` (`ask`, `requestedAt`). The UI shows an outlined "Agent's turn" pill and lists it under "Waiting on the agent".
 - `verigraph_get_graph` lists them in `awaitingAgentNodes`, and the outline marks each `awaitingAgent: true`. Check it when you start or resume work, together with `awaitingHumanNodes`.
 - Do what the `ask` says: plan from a new objective, review the nodes downstream of a changed one, re-check a verdict the user sent back. Then clear the request with `verigraph_resolve_agent`, passing `nodeIds` (the nodes that hold the result) and a short `note`.
-- For an entry with `question: true`, call `verigraph_resolve_agent` with the answer in `note` (one or two sentences, at most 300 characters) and at least one evidence node in `nodeIds`. Add the evidence node first if none exists. Name anything unchecked in `note`.
+- For an entry with `question: true`, answer it in the call that adds or updates its evidence: pass `answers: [{ id, note }]` to `verigraph_add_evidence`, `verigraph_add_conclusion`, `verigraph_add_hypothesis`, `verigraph_add_next_action` or `verigraph_update_node`. `note` is the answer in one or two sentences, at most 300 characters; the node that call writes becomes evidence, and `nodeIds` adds more. When the evidence already exists, call `verigraph_resolve_agent` with the answer in `note` and at least one evidence node in `nodeIds`. Name anything unchecked in `note`.
 - An answered question leaves `awaitingAgentNodes`. If the user sends it back, it returns with their reason appended to `ask`; answer it again.
 
 ## Waiting on another investigation (`awaitingNode`)

@@ -135,7 +135,7 @@ export type GraphMutation =
   | { type: 'keepProxyAnswer'; nodeId: string }
   | { type: 'requestAgent'; nodeId: string; ask: string; draft?: boolean; origin?: 'human' }
   | { type: 'resolveAgent'; nodeId: string; resolution?: RequestResolution }
-  | { type: 'answerAgent'; nodeId: string; summary: string; nodeIds: readonly string[] }
+  | { type: 'answerAgent'; nodeId: string; summary: string; nodeIds: readonly string[]; withWrite?: true }
   | { type: 'settleRequest'; nodeId: string; answeredAt: Timestamp }
   | { type: 'sendBackRequest'; nodeId: string; answeredAt: Timestamp; reason: string }
   | { type: 'waitOn'; nodeId: string; target: WaitTarget; reason: string }
@@ -444,8 +444,8 @@ export class GraphStore {
    * request stays, carrying the answer, until the user settles it or sends it
    * back. Answering again replaces the earlier answer.
    */
-  answerAgent(nodeId: string, summary: string, nodeIds: readonly string[], options: MutationOptions = {}): GraphNode {
-    this.commit([{ type: 'answerAgent', nodeId, summary, nodeIds }], options);
+  answerAgent(nodeId: string, summary: string, nodeIds: readonly string[], options: MutationOptions = {}, withWrite = false): GraphNode {
+    this.commit([{ type: 'answerAgent', nodeId, summary, nodeIds, ...(withWrite ? { withWrite } : {}) }], options);
     return this.#graph.nodes[nodeId]!;
   }
 
@@ -1112,6 +1112,7 @@ function applyMutation(
         nodeIds: Object.freeze(nodeIds),
         answeredAt: timestamp,
         ...(actor ? { answeredBy: actor } : {}),
+        ...(mutation.withWrite ? { withWrite: true as const } : {}),
       });
       const awaitingAgent = Object.freeze({ ...request, answer });
       const node = Object.freeze({ ...current, awaitingAgent });

@@ -692,6 +692,39 @@
                     },
                     "description": "Primary sources."
                   },
+                  "answers": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Id of a node in awaitingAgentNodes with question: true."
+                        },
+                        "note": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "The answer, one or two sentences naming anything unchecked, up to 300 characters."
+                        },
+                        "nodeIds": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "Node id."
+                          },
+                          "description": "More evidence nodes; the node this call writes is included."
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "note"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "description": "Answer questions in this call instead of verigraph_resolve_agent. The node this call writes counts as evidence."
+                  },
                   "links": {
                     "type": "array",
                     "items": {
@@ -850,6 +883,39 @@
                     },
                     "description": "Primary sources."
                   },
+                  "answers": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Id of a node in awaitingAgentNodes with question: true."
+                        },
+                        "note": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "The answer, one or two sentences naming anything unchecked, up to 300 characters."
+                        },
+                        "nodeIds": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "Node id."
+                          },
+                          "description": "More evidence nodes; the node this call writes is included."
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "note"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "description": "Answer questions in this call instead of verigraph_resolve_agent. The node this call writes counts as evidence."
+                  },
                   "evaluations": {
                     "type": "array",
                     "items": {
@@ -1003,6 +1069,39 @@
                       "description": "Source."
                     },
                     "description": "Primary sources."
+                  },
+                  "answers": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Id of a node in awaitingAgentNodes with question: true."
+                        },
+                        "note": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "The answer, one or two sentences naming anything unchecked, up to 300 characters."
+                        },
+                        "nodeIds": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "Node id."
+                          },
+                          "description": "More evidence nodes; the node this call writes is included."
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "note"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "description": "Answer questions in this call instead of verigraph_resolve_agent. The node this call writes counts as evidence."
                   },
                   "polarity": {
                     "type": "string",
@@ -1160,6 +1259,39 @@
                       "description": "Source."
                     },
                     "description": "Primary sources."
+                  },
+                  "answers": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Id of a node in awaitingAgentNodes with question: true."
+                        },
+                        "note": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "The answer, one or two sentences naming anything unchecked, up to 300 characters."
+                        },
+                        "nodeIds": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "Node id."
+                          },
+                          "description": "More evidence nodes; the node this call writes is included."
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "note"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "description": "Answer questions in this call instead of verigraph_resolve_agent. The node this call writes counts as evidence."
                   },
                   "status": {
                     "type": "string",
@@ -1515,6 +1647,39 @@
                       "description": "Source."
                     },
                     "description": "Primary sources. Replaces; [] clears."
+                  },
+                  "answers": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Id of a node in awaitingAgentNodes with question: true."
+                        },
+                        "note": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "The answer, one or two sentences naming anything unchecked, up to 300 characters."
+                        },
+                        "nodeIds": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "Node id."
+                          },
+                          "description": "More evidence nodes; the node this call writes is included."
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "note"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "description": "Answer questions in this call instead of verigraph_resolve_agent. The node this call writes counts as evidence."
                   },
                   "expectedVersion": {
                     "type": "integer",
@@ -3619,6 +3784,10 @@
                   },
                   "answeredBy": {
                     "$ref": "#/components/schemas/ActorMeta"
+                  },
+                  "withWrite": {
+                    "type": "boolean",
+                    "const": true
                   }
                 },
                 "required": [
@@ -4098,6 +4267,10 @@
                   },
                   "answeredBy": {
                     "$ref": "#/components/schemas/ActorMeta"
+                  },
+                  "withWrite": {
+                    "type": "boolean",
+                    "const": true
                   }
                 },
                 "required": [
@@ -4418,6 +4591,10 @@
                   },
                   "answeredBy": {
                     "$ref": "#/components/schemas/ActorMeta"
+                  },
+                  "withWrite": {
+                    "type": "boolean",
+                    "const": true
                   }
                 },
                 "required": [
@@ -4740,6 +4917,10 @@
                   },
                   "answeredBy": {
                     "$ref": "#/components/schemas/ActorMeta"
+                  },
+                  "withWrite": {
+                    "type": "boolean",
+                    "const": true
                   }
                 },
                 "required": [
@@ -5051,6 +5232,10 @@
                   },
                   "answeredBy": {
                     "$ref": "#/components/schemas/ActorMeta"
+                  },
+                  "withWrite": {
+                    "type": "boolean",
+                    "const": true
                   }
                 },
                 "required": [
@@ -5366,6 +5551,10 @@
                   },
                   "answeredBy": {
                     "$ref": "#/components/schemas/ActorMeta"
+                  },
+                  "withWrite": {
+                    "type": "boolean",
+                    "const": true
                   }
                 },
                 "required": [

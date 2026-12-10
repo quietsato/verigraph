@@ -430,8 +430,8 @@ export class InvestigationAgent {
     return this.#store.requestAgent(nodeId, ask, { ...this.#options(options), draft, ...(origin ? { origin } : {}) });
   }
 
-  answerAgent(nodeId: string, summary: string, nodeIds: readonly string[], options?: AgentCallOptions): GraphNode {
-    return this.#store.answerAgent(nodeId, summary, nodeIds, this.#options(options));
+  answerAgent(nodeId: string, summary: string, nodeIds: readonly string[], options?: AgentCallOptions, withWrite = false): GraphNode {
+    return this.#store.answerAgent(nodeId, summary, nodeIds, this.#options(options), withWrite);
   }
 
   settleRequest(nodeId: string, answeredAt: string, options?: AgentCallOptions): GraphNode {

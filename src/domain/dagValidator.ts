@@ -309,6 +309,7 @@ export function validateAwaitingAgent(awaiting: unknown, nodeId?: string): DagVa
     if (origin !== 'human' || typeof a !== 'object' || a === null || typeof a.summary !== 'string' || !Array.isArray(a.nodeIds) || typeof a.answeredAt !== 'string') {
       return fail('awaitingAgent.answer must have summary, nodeIds and answeredAt, on a request the user asked', answer);
     }
+    if (a.withWrite !== undefined && a.withWrite !== true) return fail('awaitingAgent.answer.withWrite must be true when present', a.withWrite);
     const by = validateActor(a.answeredBy, 'awaitingAgent.answer.answeredBy', nodeId ? { nodeId } : {});
     if (by) return by;
   }

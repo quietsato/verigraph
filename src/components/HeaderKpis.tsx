@@ -413,6 +413,12 @@ export function HeaderKpis({
                   days={r.daily}
                 />
                 <Tile
+                  title={k.questionsWithWrite}
+                  value={r.questions.answered ? `${Math.round((r.questions.withWrite / r.questions.answered) * 100)}%` : '—'}
+                  note={r.questions.answered ? k.questionsWithWriteNote(r.questions.withWrite, r.questions.answered) : k.noQuestions}
+                  days={r.daily}
+                />
+                <Tile
                   title={k.multiPick}
                   value={r.multiPick.answered ? `${Math.round((r.multiPick.several / r.multiPick.answered) * 100)}%` : '—'}
                   note={r.multiPick.answered ? k.multiPickNote(r.multiPick.several, r.multiPick.answered) : k.noMultiPick}
