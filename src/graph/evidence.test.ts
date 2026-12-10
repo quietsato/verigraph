@@ -54,6 +54,15 @@ describe('evidence counts', () => {
     expect(countHypothesisEvidence(sampleGraph, 'missing')).toEqual({ supports: 0, refutes: 0 });
     expect(computeEvidenceCounts(sampleGraph).H4).toEqual({ supports: 1, refutes: 0 });
   });
+
+  it('leaves retracted evidence out of the counts but keeps it attached', () => {
+    const e1 = sampleGraph.nodes.E1!;
+    const graph: HypothesisGraph = { ...sampleGraph, nodes: { ...sampleGraph.nodes, E1: { ...e1, kind: 'evidence', retracted: true } as typeof e1 } };
+    expect(countHypothesisEvidence(graph, 'H1')).toEqual({ supports: 1, refutes: 0 });
+    expect(countHypothesisEvidence(graph, 'H2')).toEqual({ supports: 0, refutes: 1 });
+    const { attachments } = partitionEvidence(Object.values(graph.nodes), Object.values(graph.edges));
+    expect(attachments.H1!.find((a) => a.evidence.id === 'E1')?.evidence.retracted).toBe(true);
+  });
 });
 
 describe('session filter', () => {

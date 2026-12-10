@@ -292,7 +292,7 @@ export function HeaderKpis({ projectId }: { projectId: string }) {
                   value={r.invariants.checked ? r.invariants.checked.toLocaleString() : '—'}
                   note={
                     r.invariants.checked
-                      ? k.invariantsNote(r.invariants.warned, r.invariants.blocked, r.invariants.overridden, r.invariants.medianMs)
+                      ? `${k.invariantsNote(r.invariants.warned, r.invariants.blocked, r.invariants.overridden, r.invariants.medianMs)}${r.invariants.retracted ? ` · ${k.invariantsRetracted(r.invariants.retracted)}` : ''}`
                       : k.noInvariants
                   }
                   days={r.daily}

@@ -857,6 +857,8 @@ export interface KpiReport {
     overridden: number;
     medianMs: number | null;
     byCode: Record<string, number>;
+    /** Evidence withdrawn in the window, kept in the graph but no longer counted. */
+    retracted: number;
     selfCorrection: {
       triggered: number;
       resolved: number;

@@ -104,3 +104,16 @@
   height: 0;
   overflow: hidden;
 }
+
+/* Retracted evidence stays in view, struck through and muted; it no longer counts. */
+.attached-evidence-row.is-retracted .attached-evidence-mark {
+  color: var(--text-3);
+  background: color-mix(in srgb, var(--text-3) 14%, transparent);
+}
+
+.attached-evidence-row.is-retracted .attached-evidence-title,
+.dag-node.is-retracted .dag-node-title,
+.inspector-evidence-card.is-retracted .inspector-evidence-title {
+  color: var(--text-3);
+  text-decoration: line-through;
+}
