@@ -24,7 +24,7 @@ describe('WriterCostList', () => {
     expect(html).toContain('Checkout latency regression');
     expect(html.match(/class="kpi-writer-open"/g)).toHaveLength(5);
     expect(html).toContain('2 other investigations');
-    expect(html).toContain('$10.00</td><td>10%');
+    expect(html).toContain('¥1,500</td><td>10%');
     expect(html.match(/role="img"/g)).toHaveLength(2);
     expect(html).toContain('Opened from this list 1 time · list shown 3 times');
   });

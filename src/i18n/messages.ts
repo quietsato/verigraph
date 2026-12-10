@@ -155,7 +155,7 @@ export interface Messages {
     invariantTriggers: string;
     /** Decision audit runs and LLM cost. */
     decisionAudit: string;
-    decisionAuditNote: (usd: string, judged: number, doubtful: number, violation: number) => string;
+    decisionAuditNote: (cost: string, judged: number, doubtful: number, violation: number) => string;
     noDecisionAudit: string;
     launches: string;
     oneClick: string;
@@ -213,7 +213,7 @@ export interface Messages {
     inspectMetrics: Record<InspectMetric, string>;
     inspectReasons: Record<InspectTrigger['reason'], string>;
     tokens: string;
-    tokensNote: (usd: string, draftPercent: number, modelPercent: number, auditPercent: number, draftMax: string) => string;
+    tokensNote: (cost: string, draftPercent: number, modelPercent: number, auditPercent: number, draftMax: string) => string;
     writerCost: string;
     writerCostNote: (tokens: string, sessions: number, foundPercent: number, unpriced: string) => string;
     noWriterCost: string;
@@ -223,6 +223,7 @@ export interface Messages {
     writerCostShare: string;
     writerCostOthers: (count: number) => string;
     writerCostUnpriced: string;
+    costRate: (rate: string) => string;
     writerCostListUse: (opened: number, shown: number) => string;
     byKind: string;
     byKindLegend: string;
@@ -515,6 +516,8 @@ export interface Messages {
     themeLabel: string;
     theme: Record<Theme, string>;
     languageLabel: string;
+    currencyLabel: string;
+    jpyRateLabel: string;
     directionLabel: string;
     direction: Record<LayoutDirection, string>;
     inputModeLabel: string;
@@ -1627,8 +1630,8 @@ const en: Messages = {
     invariantRule: 'Rule',
     invariantTriggers: 'Writes flagged',
     decisionAudit: 'Decision audit tokens',
-    decisionAuditNote: (usd, judged, doubtful, violation) =>
-      `$${usd} · ${judged.toLocaleString()} judged · ${doubtful.toLocaleString()} doubtful · ${violation.toLocaleString()} ${violation === 1 ? 'violation' : 'violations'}`,
+    decisionAuditNote: (cost, judged, doubtful, violation) =>
+      `${cost} · ${judged.toLocaleString()} judged · ${doubtful.toLocaleString()} doubtful · ${violation.toLocaleString()} ${violation === 1 ? 'violation' : 'violations'}`,
     noDecisionAudit: 'No decision audits recorded yet',
     launches: 'Start with agent',
     oneClick: 'Started in one click',
@@ -1686,8 +1689,8 @@ const en: Messages = {
       declined: 'Used less often than in the previous period',
     },
     tokens: 'Tokens used',
-    tokensNote: (usd, draftPercent, modelPercent, auditPercent, draftMax) =>
-      `$${usd} · ${draftPercent}% drafting (largest run ${draftMax}) · ${modelPercent}% model selection · ${auditPercent}% audit`,
+    tokensNote: (cost, draftPercent, modelPercent, auditPercent, draftMax) =>
+      `${cost} · ${draftPercent}% drafting (largest run ${draftMax}) · ${modelPercent}% model selection · ${auditPercent}% audit`,
     writerCost: 'Cost of agents writing investigations',
     writerCostNote: (tokens, sessions, foundPercent, unpriced) =>
       `Estimate at list prices · ${tokens} tokens · ${sessions} sessions · session records found for ${foundPercent}% of agent writes${unpriced ? ` · ${unpriced} tokens without a price` : ''}`,
@@ -1698,6 +1701,7 @@ const en: Messages = {
     writerCostShare: 'Share',
     writerCostOthers: (count) => `${count.toLocaleString()} other ${count === 1 ? 'investigation' : 'investigations'}`,
     writerCostUnpriced: 'Some tokens have no price, so the cost is higher than shown',
+    costRate: (rate) => `Converted from USD at ¥${rate} per dollar`,
     writerCostListUse: (opened, shown) => `Opened from this list ${opened.toLocaleString()} ${opened === 1 ? 'time' : 'times'} · list shown ${shown.toLocaleString()} ${shown === 1 ? 'time' : 'times'}`,
     byKind: 'Matches by question type',
     byKindLegend: 'Counts matching human answers. A green check marks types where the draft beat always picking the first option.',
@@ -1986,6 +1990,8 @@ const en: Messages = {
     themeLabel: 'Theme',
     theme: { dark: 'Dark', light: 'Light' },
     languageLabel: 'Language',
+    currencyLabel: 'Currency',
+    jpyRateLabel: 'Yen per dollar',
     directionLabel: 'Graph layout',
     direction: { RIGHT: 'Left → Right (LR)', DOWN: 'Top → Bottom (TB)' },
     inputModeLabel: 'Input mode',
@@ -3054,8 +3060,8 @@ const ja: Messages = {
     invariantRule: 'ルール',
     invariantTriggers: '検出回数',
     decisionAudit: '判断監査のトークン',
-    decisionAuditNote: (usd, judged, doubtful, violation) =>
-      `$${usd}・判定済み ${judged.toLocaleString()} 件・疑わしい ${doubtful.toLocaleString()} 件・違反 ${violation.toLocaleString()} 件`,
+    decisionAuditNote: (cost, judged, doubtful, violation) =>
+      `${cost}・判定済み ${judged.toLocaleString()} 件・疑わしい ${doubtful.toLocaleString()} 件・違反 ${violation.toLocaleString()} 件`,
     noDecisionAudit: '判断監査の記録はまだありません',
     launches: 'エージェントで開始',
     oneClick: '1 クリックで起動',
@@ -3113,8 +3119,8 @@ const ja: Messages = {
       declined: '前の期間より使用頻度が下がっています',
     },
     tokens: 'トークン消費量',
-    tokensNote: (usd, draftPercent, modelPercent, auditPercent, draftMax) =>
-      `$${usd}・うち案の作成 ${draftPercent}% で 1 回の最大は ${draftMax}、モデル選択 ${modelPercent}%、判断監査 ${auditPercent}%`,
+    tokensNote: (cost, draftPercent, modelPercent, auditPercent, draftMax) =>
+      `${cost}・うち案の作成 ${draftPercent}% で 1 回の最大は ${draftMax}、モデル選択 ${modelPercent}%、判断監査 ${auditPercent}%`,
     writerCost: '調査を書くエージェントの費用',
     writerCostNote: (tokens, sessions, foundPercent, unpriced) =>
       `定価での見積もり・${tokens} トークン・${sessions} セッション・書き込みの ${foundPercent}% でセッション記録を確認${unpriced ? `・料金不明 ${unpriced} トークン` : ''}`,
@@ -3125,6 +3131,7 @@ const ja: Messages = {
     writerCostShare: '割合',
     writerCostOthers: (count) => `ほかの調査 ${count.toLocaleString()} 件`,
     writerCostUnpriced: '料金不明のトークンを含むため、実際の費用はこれより高くなります',
+    costRate: (rate) => `1 ドル ${rate} 円で USD から換算`,
     writerCostListUse: (opened, shown) => `この一覧から開いた回数 ${opened.toLocaleString()}・一覧の表示回数 ${shown.toLocaleString()}`,
     byKind: '質問の種類別の一致数',
     byKindLegend: '人の回答と一致した件数です。緑のチェックは、常に先頭の選択肢を選んだ場合を上回った種類です。',
@@ -3399,6 +3406,8 @@ const ja: Messages = {
     themeLabel: 'テーマ',
     theme: { dark: 'ダーク', light: 'ライト' },
     languageLabel: '言語',
+    currencyLabel: '通貨',
+    jpyRateLabel: '1 ドルあたりの円',
     directionLabel: 'グラフの向き',
     direction: { RIGHT: '横方向 (LR)', DOWN: '縦方向 (TB)' },
     inputModeLabel: '操作モード',
