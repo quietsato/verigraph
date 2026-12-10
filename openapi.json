@@ -266,11 +266,21 @@
               ]
             },
             "description": "End with a Request section and instructions for a chat-only agent to reply in a JSON block (default 0)."
+          },
+          {
+            "in": "query",
+            "name": "since",
+            "schema": {
+              "description": "Export only what changed after this graph version: added, updated and retracted nodes, changed edges, and the open items. Mermaid is left out.",
+              "type": "string",
+              "pattern": "^\\d{1,15}$"
+            },
+            "description": "Export only what changed after this graph version: added, updated and retracted nodes, changed edges, and the open items. Mermaid is left out."
           }
         ],
         "responses": {
           "200": {
-            "description": "The investigation formatted as Markdown.",
+            "description": "The investigation formatted as Markdown. X-Verigraph-Version is the graph version exported; with since, X-Verigraph-Delta-Changes counts the changed nodes and edges and X-Verigraph-Full-Chars is the length of the full export.",
             "content": {
               "text/markdown": {
                 "schema": {
@@ -291,6 +301,16 @@
           },
           "404": {
             "description": "The project or investigation does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The history no longer reaches the since version; export the full Markdown instead.",
             "content": {
               "application/json": {
                 "schema": {
@@ -352,7 +372,7 @@
         },
         "responses": {
           "200": {
-            "description": "{ ok: true, applied, changes, version } or { ok: false, problems, fixRequest }.",
+            "description": "{ ok: true, applied, changes, version, previousVersion } or { ok: false, problems, fixRequest }.",
             "content": {
               "application/json": {
                 "schema": {

@@ -811,3 +811,102 @@ export function exportGraphToMarkdown(
     edgeCount: edges.length,
   };
 }
+
+/** Node fields whose change a delta export reports. */
+const DELTA_FIELDS = ['title', 'summary', 'detail', 'status', 'polarity', 'doneWhen', 'constraints', 'severity', 'source', 'risk', 'references', 'retracted', 'retractedReason'] as const;
+
+const field = (node: GraphNode, key: string): unknown => (node as unknown as Record<string, unknown>)[key];
+const isRetracted = (node: GraphNode) => isEvidence(node) && node.retracted === true;
+
+function renderDeltaNode(node: GraphNode, full: boolean, before?: GraphNode): string[] {
+  const status = field(node, 'status') ?? field(node, 'polarity');
+  const previous = before && (field(before, 'status') ?? field(before, 'polarity'));
+  const state = status === undefined ? '' : previous !== undefined && previous !== status ? ` (\`${String(previous)} -> ${String(status)}\`)` : ` (\`${String(status)}\`)`;
+  const title = isEvidence(node) ? evidenceTitle(node) : singleLine(node.title);
+  const severity = field(node, 'severity');
+  const lines = [`### ${node.id}: ${title} · ${node.kind}${state}${severity ? ` \`${String(severity)}\`` : ''}`];
+  if (node.summary?.trim()) lines.push('', cleanText(node.summary));
+  if (isObjective(node)) {
+    if (node.doneWhen?.trim()) lines.push('', `**Done when**: ${cleanText(node.doneWhen)}`);
+    if (node.constraints?.length) lines.push('', '**Constraints**:', ...node.constraints.map((c) => `- ${cleanText(c)}`));
+  }
+  if (full) {
+    const detail = formatDetail(node.detail, 4);
+    if (detail.length) lines.push('', ...detail);
+  }
+  const refs = formatReferences(node.references);
+  if (refs.length) lines.push('', ...refs);
+  return lines;
+}
+
+export interface MarkdownDeltaResult extends MarkdownExportResult {
+  added: number;
+  updated: number;
+  removed: number;
+  /** Whether the open questions and pending items differ, which a reader acts on even when no node content changed. */
+  openChanged: boolean;
+}
+
+/**
+ * Only what changed between `before` and `graph`, for a reader who already has
+ * the full export of `before`: added and updated nodes in full, removed or
+ * retracted ones as one line, and changed edges as text. Open questions are
+ * always listed, since they are what the reader is asked to act on.
+ */
+export function exportGraphDeltaToMarkdown(
+  before: HypothesisGraph,
+  graph: HypothesisGraph,
+  options: MarkdownExportOptions = {},
+): MarkdownDeltaResult {
+  const full = options.detailLevel === 'full';
+  const nodes = Object.values(graph.nodes).sort(byNumericId);
+  const added: GraphNode[] = [];
+  const updated: GraphNode[] = [];
+  const removed: GraphNode[] = [];
+  for (const node of nodes) {
+    const prev = before.nodes[node.id];
+    if (!prev) {
+      if (!isRetracted(node)) added.push(node);
+    } else if (isRetracted(node) && !isRetracted(prev)) removed.push(node);
+    else if (DELTA_FIELDS.some((k) => JSON.stringify(field(prev, k)) !== JSON.stringify(field(node, k)))) updated.push(node);
+  }
+  for (const prev of Object.values(before.nodes).sort(byNumericId)) if (!graph.nodes[prev.id]) removed.push(prev);
+  // Evidence added and withdrawn in between was never seen by the reader, so its edges are left out too.
+  const unseen = (id: string) => !before.nodes[id] && graph.nodes[id] !== undefined && isRetracted(graph.nodes[id]!);
+
+  const edgeLine = (e: GraphEdge) => `- ${e.source} --${e.relation}--> ${e.target}${e.label ? ` (${singleLine(e.label)})` : ''}`;
+  const addedEdges = Object.values(graph.edges).filter((e) => !before.edges[e.id] && !unseen(e.source) && !unseen(e.target)).map(edgeLine);
+  const removedEdges = Object.values(before.edges).filter((e) => !graph.edges[e.id]).map(edgeLine);
+
+  const headingTitle = singleLine(options.title || options.investigationId || 'Investigation');
+  const idSuffix = options.projectId && options.investigationId ? ` (\`${options.projectId}/${options.investigationId}\`)` : '';
+  const sections: string[][] = [
+    [
+      `# ${headingTitle}${idSuffix}: changes since version ${before.version}`,
+      '',
+      `Changes up to version ${graph.version}: ${added.length} added, ${updated.length} updated, ${removed.length} removed or retracted. Nodes not listed here are unchanged since the earlier export.`,
+    ],
+  ];
+  if (added.length) sections.push(['## Added', ...added.flatMap((n) => ['', ...renderDeltaNode(n, full)])]);
+  if (updated.length) sections.push(['## Updated', ...updated.flatMap((n) => ['', ...renderDeltaNode(n, full, before.nodes[n.id])])]);
+  if (removed.length) sections.push(['## Removed or retracted', '', ...removed.map((n) => `- ${n.id}: ${singleLine(n.title)}`)]);
+  if (addedEdges.length || removedEdges.length) {
+    sections.push(['## Edges', ...(addedEdges.length ? ['', 'Added:', ...addedEdges] : []), ...(removedEdges.length ? ['', 'Removed:', ...removedEdges] : [])]);
+  }
+  const openSection = renderOpenItems(graph, nodes);
+  if (openSection.length) sections.push(openSection);
+  const openChanged = openSection.join('\n') !== renderOpenItems(before, Object.values(before.nodes).sort(byNumericId)).join('\n');
+  if (options.replyGuide) sections.push(...renderReplyGuide(nodes));
+
+  const markdown = `${sections.map((s) => s.join('\n')).join('\n\n')}\n`;
+  return {
+    markdown,
+    charCount: markdown.length,
+    nodeCount: added.length + updated.length + removed.length,
+    edgeCount: addedEdges.length + removedEdges.length,
+    openChanged,
+    added: added.length,
+    updated: updated.length,
+    removed: removed.length,
+  };
+}

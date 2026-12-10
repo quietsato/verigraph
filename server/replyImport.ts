@@ -43,7 +43,14 @@ export interface ReplyChange {
 }
 
 export type ReplyResult =
-  | { ok: true; applied: boolean; changes: ReplyChange[]; version: number }
+  /** `previousVersion`: the graph version before the reply was written, when it was. */
+  | {
+      ok: true;
+      applied: boolean;
+      changes: ReplyChange[];
+      version: number;
+      previousVersion?: number;
+    }
   | { ok: false; problems: ReplyProblem[]; fixRequest: string };
 
 type Operation = Record<string, unknown>;
@@ -267,6 +274,7 @@ export function importReply(
       version: ctx.store.version,
     };
   // ponytail: no rollback if a write fails mid-way on the real graph (the copy skips beforeWrite); add one if that shows up.
+  const previousVersion = ctx.store.version;
   const real = runAll({ ...ctx, actor: options.actor }, operations);
   if (real.problems.length > 0)
     throw new Error(
@@ -277,5 +285,6 @@ export function importReply(
     applied: true,
     changes: real.changes,
     version: ctx.store.version,
+    previousVersion,
   };
 }

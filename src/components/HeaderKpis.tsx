@@ -411,6 +411,17 @@ export function HeaderKpis({
                   days={r.daily}
                 />
                 <Tile
+                  title={k.uiVariants['markdown-diff']}
+                  value={r.uiUse['markdown-diff'].open ? r.uiUse['markdown-diff'].use.toLocaleString() : '—'}
+                  note={
+                    r.uiUse['markdown-diff'].open
+                      ? k.markdownDiffNote(r.uiUse['markdown-diff'].open, r.markdownDiff.fullChars ? Math.round((r.markdownDiff.chars / r.markdownDiff.fullChars) * 100) : null)
+                      : k.uiNotShown
+                  }
+                  series={r.daily.map((d) => d.uiUse['markdown-diff'])}
+                  days={r.daily}
+                />
+                <Tile
                   title={k.asksEndedUnseen}
                   value={r.askMarks.marks ? r.askMarks.endedUnseen.toLocaleString() : '—'}
                   note={r.askMarks.marks ? k.asksEndedUnseenNote(r.askMarks.endedUnseen, r.askMarks.ended, r.askMarks.marks) : k.noAskMarks}

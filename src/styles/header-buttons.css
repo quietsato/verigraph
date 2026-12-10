@@ -167,10 +167,16 @@
   gap: 8px;
 }
 
-.md-export-actions > .btn {
+.md-export-actions > .btn,
+.md-export-copies > .btn {
   width: 100%;
   min-height: 36px;
   justify-content: center;
+}
+
+.md-export-copies {
+  display: grid;
+  gap: 6px;
 }
 
 .md-export-secondary {

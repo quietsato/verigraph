@@ -425,15 +425,17 @@ export function buildOpenApiDocument() {
               detail: z.enum(['summary', 'full']).optional().meta({ description: 'Omit or include node verification details (default summary).' }),
               mermaid: z.enum(['0', '1', 'false', 'true']).optional().meta({ description: 'Include the Mermaid flowchart skeleton (default 1).' }),
               reply: z.enum(['0', '1', 'false', 'true']).optional().meta({ description: 'End with a Request section and instructions for a chat-only agent to reply in a JSON block (default 0).' }),
+              since: z.string().regex(/^\d{1,15}$/).optional().meta({ description: 'Export only what changed after this graph version: added, updated and retracted nodes, changed edges, and the open items. Mermaid is left out.' }),
             }),
           },
           responses: {
             '200': {
-              description: 'The investigation formatted as Markdown.',
+              description: 'The investigation formatted as Markdown. X-Verigraph-Version is the graph version exported; with since, X-Verigraph-Delta-Changes counts the changed nodes and edges and X-Verigraph-Full-Chars is the length of the full export.',
               content: { 'text/markdown': { schema: z.string() } },
             },
             '400': json('The query parameters are invalid.', ErrorBody),
             '404': notFound,
+            '409': json('The history no longer reaches the since version; export the full Markdown instead.', ErrorBody),
           },
         },
       },
@@ -455,7 +457,7 @@ export function buildOpenApiDocument() {
             },
           },
           responses: {
-            '200': json('{ ok: true, applied, changes, version } or { ok: false, problems, fixRequest }.', z.record(z.string(), z.unknown())),
+            '200': json('{ ok: true, applied, changes, version, previousVersion } or { ok: false, problems, fixRequest }.', z.record(z.string(), z.unknown())),
             '400': json('The body is invalid.', ErrorBody),
             '404': notFound,
           },
