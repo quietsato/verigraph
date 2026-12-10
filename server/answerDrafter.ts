@@ -403,7 +403,9 @@ export function buildJudgePrompt(pairs: readonly { id: string; question: string;
   ].join('\n');
 }
 
-const runDraftClaude = createRunClaude(DRAFT_SYSTEM_PROMPT);
+/** A draft run usually costs about $0.003, so a run that reaches this has gone wrong and is stopped. */
+const DRAFT_BUDGET_USD = 0.05;
+const runDraftClaude = createRunClaude(DRAFT_SYSTEM_PROMPT, DRAFT_BUDGET_USD);
 
 export interface AnswerDrafter {
   /** Drafts the questions asked since the last runs and compares the answers given to an option with the drafts. */
@@ -425,13 +427,26 @@ export interface AnswerDrafterOptions {
 const DRAFT_WINDOW_MS = 2 * 60 * 60 * 1000;
 /** At most this many questions per call, the newest. */
 const MAX_ASKS = 50;
+/** A prompt longer than this drops its oldest questions until it fits. */
+export const MAX_PROMPT_CHARS = 40_000;
+
+/** The prompt `build` makes from the newest of `items` that fit in `MAX_PROMPT_CHARS`, keeping at least one; and those items. */
+function fitPrompt<T>(items: T[], build: (items: T[]) => string): { prompt: string; items: T[] } {
+  let kept = items;
+  let prompt = build(kept);
+  while (prompt.length > MAX_PROMPT_CHARS && kept.length > 1) {
+    kept = kept.slice(1);
+    prompt = build(kept);
+  }
+  return { prompt, items: kept };
+}
 
 export function createAnswerDrafter({
   registry,
   store,
   run = runDraftClaude,
   // An injected `run` serves the judging too, so tests never reach claude.
-  runJudge = run === runDraftClaude ? createRunClaude(JUDGE_SYSTEM_PROMPT) : run,
+  runJudge = run === runDraftClaude ? createRunClaude(JUDGE_SYSTEM_PROMPT, DRAFT_BUDGET_USD) : run,
   log = () => {},
   now = () => new Date().toISOString(),
 }: AnswerDrafterOptions): AnswerDrafter {
@@ -455,15 +470,17 @@ export function createAnswerDrafter({
     const asks = asksOf(projectId);
     const { drafts, compared } = state();
     const from = new Date(Date.parse(now()) - DRAFT_WINDOW_MS).toISOString();
-    const fresh = asks
+    const candidates = asks
       .filter((a) => !drafts.has(a.key) && a.requestedAt >= from && askKind(a.ask) === 'choice')
       .sort((a, b) => a.requestedAt.localeCompare(b.requestedAt))
       .slice(-MAX_ASKS)
       .map((a, i) => ({ ...a, id: `Q${i + 1}` }));
+    // The user's answer is never in the prompt, even when it arrived before this run.
+    const presets = registry.presetsFor(projectId);
+    const { prompt, items: fresh } = fitPrompt(candidates, (list) => buildDraftPrompt(project.name, presets, list));
     if (fresh.length > 0) {
       try {
-        // The user's answer is never in the prompt, even when it arrived before this run.
-        const output = (await call('draft', projectId, run, buildDraftPrompt(project.name, registry.presetsFor(projectId), fresh), DRAFT_SCHEMA)) as { drafts?: { id: string; option?: string; text: string; presets?: string[] }[] };
+        const output = (await call('draft', projectId, run, prompt, DRAFT_SCHEMA)) as { drafts?: { id: string; option?: string; text: string; presets?: string[] }[] };
         const at = now();
         for (const d of output.drafts ?? []) {
           const a = fresh.find((x) => x.id === d.id);
@@ -506,8 +523,9 @@ export function createAnswerDrafter({
         return { key: a.key, id: `P${i + 1}`, question: a.ask, predicted: [d.option, d.text].filter(Boolean).join(' / '), actual: [...pickedOptions(a.answer!), a.answer!.text].filter(Boolean).join(' / ') };
       });
     if (pending.length === 0) return;
+    const { prompt } = fitPrompt(pending, (list) => buildJudgePrompt(list.map(({ key: _, ...p }) => p)));
     try {
-      const output = (await call('judge', projectId, runJudge, buildJudgePrompt(pending.map(({ key: _, ...p }) => p)), JUDGE_SCHEMA)) as { verdicts?: { id: string; match: boolean }[] };
+      const output = (await call('judge', projectId, runJudge, prompt, JUDGE_SCHEMA)) as { verdicts?: { id: string; match: boolean }[] };
       const at = now();
       for (const v of output.verdicts ?? []) {
         const p = pending.find((x) => x.id === v.id);

@@ -885,6 +885,8 @@ export interface KpiReport {
   tokens: number;
   costUsd: number;
   draftTokens: number;
+  /** Tokens of the largest single drafting run. */
+  draftMaxTokens: number;
   /** Tokens the judge that picks a launched agent's model used. */
   modelTokens: number;
   /** Changed nodes the reader marked as seen, and how many of them they had opened first. */

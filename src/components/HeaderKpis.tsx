@@ -379,6 +379,7 @@ export function HeaderKpis({ projectId }: { projectId: string }) {
                     percent(r.draftTokens, r.tokens),
                     percent(r.modelTokens, r.tokens),
                     percent(r.audit.tokens, r.tokens),
+                    r.draftMaxTokens.toLocaleString(),
                   )}
                   series={r.daily.map((d) => d.tokens)}
                   days={r.daily}

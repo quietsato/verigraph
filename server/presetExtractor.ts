@@ -184,11 +184,18 @@ export class ClaudeUnavailableError extends Error {}
 export interface ClaudeUsage {
   tokens: number;
   costUsd: number;
+  /** How `tokens` splits, the round trips the run took, and the length of the prompt it was given. */
+  input?: number;
+  output?: number;
+  cacheRead?: number;
+  cacheWrite?: number;
+  turns?: number;
+  promptChars?: number;
 }
 
 /** A `RunClaude` that calls the claude CLI with haiku, under the given system prompt. */
 export const createRunClaude =
-  (systemPrompt: string): RunClaude =>
+  (systemPrompt: string, maxBudgetUsd = 0.5): RunClaude =>
   async (prompt, schema = PROPOSALS_SCHEMA, onUsage) => {
     let stdout: string;
     try {
@@ -203,7 +210,7 @@ export const createRunClaude =
           '--setting-sources=',
           '--no-session-persistence',
           '--model=haiku',
-          '--max-budget-usd=0.5',
+          `--max-budget-usd=${maxBudgetUsd}`,
           // Runs on a schedule with nobody watching, so it never offers itself to Remote Control.
           '--settings={"remoteControlAtStartup":false}',
           `--system-prompt=${systemPrompt}`,
@@ -215,10 +222,11 @@ export const createRunClaude =
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new ClaudeUnavailableError('claude is not installed');
       throw error;
     }
-    const result = JSON.parse(stdout) as { is_error?: boolean; result?: string; structured_output?: unknown; usage?: Record<string, unknown>; total_cost_usd?: number };
+    const result = JSON.parse(stdout) as { is_error?: boolean; result?: string; structured_output?: unknown; usage?: Record<string, unknown>; total_cost_usd?: number; num_turns?: number };
     if (onUsage && result.usage) {
-      const tokens = ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'].reduce((sum, k) => sum + (Number(result.usage![k]) || 0), 0);
-      onUsage({ tokens, costUsd: result.total_cost_usd ?? 0 });
+      const n = (key: string) => Number(result.usage![key]) || 0;
+      const split = { input: n('input_tokens'), output: n('output_tokens'), cacheRead: n('cache_read_input_tokens'), cacheWrite: n('cache_creation_input_tokens') };
+      onUsage({ tokens: split.input + split.output + split.cacheRead + split.cacheWrite, costUsd: result.total_cost_usd ?? 0, ...split, ...(typeof result.num_turns === 'number' ? { turns: result.num_turns } : {}), promptChars: prompt.length });
     }
     if (result.is_error || result.structured_output === undefined) throw new Error(result.result || 'claude returned no structured output');
     return result.structured_output;
