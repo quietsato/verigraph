@@ -1780,9 +1780,9 @@ function CopyNodeIdsButton({ target }: { target: IdTarget }) {
     }
   };
   return (
-    <button type="button" className="icon-btn inspector-copy-ids" aria-label={t.workspace.copyAllIds} title={idsForChat(target)} onClick={() => void copy()}>
+    <IconButton className="icon-btn inspector-copy-ids" label={t.workspace.copyAllIds} title={idsForChat(target)} onClick={() => void copy()}>
       <Copy />
-    </button>
+    </IconButton>
   );
 }
 

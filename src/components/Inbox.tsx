@@ -11,6 +11,7 @@ import type { WorkspaceActions, WorkspacesResult } from '../sse/useWorkspaces.ts
 import { HerdrAgentBadge, StopStateIcon, isStalled } from './HerdrAgentBadge.tsx';
 import { isPokeable, useInvestigationRow, type InvestigationHandlers } from './InvestigationRow.tsx';
 import { AwaitingCount, WaitPill, useMinuteClock } from './WaitPill.tsx';
+import { IconButton } from './IconButton.tsx';
 
 // One copy of the pins for every list that shows investigations, so a pin set from the header inbox shows in the sidebar at once.
 let pinnedKeysCache: readonly string[] | undefined;
@@ -324,9 +325,9 @@ function InboxRow({
         {badge}
       </button>
       {isPokeable(investigation) && (
-        <button type="button" className="ws-icon-btn ws-inbox-poke" aria-label={t.herdr.poke} title={t.herdr.poke} disabled={row.sending === 'poke'} aria-busy={row.sending === 'poke'} onClick={row.poke}>
+        <IconButton className="ws-icon-btn ws-inbox-poke" label={t.herdr.poke} disabled={row.sending === 'poke'} aria-busy={row.sending === 'poke'} onClick={row.poke}>
           <BellRing className="icon-xs" aria-hidden />
-        </button>
+        </IconButton>
       )}
       {/* Only the touch stylesheet shows it: a tap has no right-click, so the menu needs its own button. */}
       {row.moreButton('ws-icon-btn ws-inbox-more')}

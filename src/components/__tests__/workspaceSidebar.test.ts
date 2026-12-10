@@ -166,8 +166,8 @@ describe('WorkspaceSidebar archived investigations', () => {
     expect(inbox).toContain('エージェントに通知する');
     expect(inbox).toContain('エージェントに質問する');
     // Only the row whose agent can be told gets the notify button outside the menu.
-    expect(inbox.match(/class="ws-icon-btn ws-inbox-poke" aria-label="エージェントに通知する"/g)).toHaveLength(1);
-    expect(tree.match(/class="ws-icon-btn ws-tree-inv-more" aria-label="エージェントに通知する"/g)).toHaveLength(1);
+    expect(inbox.match(/aria-label="エージェントに通知する"[^>]*class="icon-button size-sm ws-icon-btn ws-inbox-poke"/g)).toHaveLength(1);
+    expect(tree.match(/aria-label="エージェントに通知する"[^>]*class="icon-button size-sm ws-icon-btn ws-tree-inv-more"/g)).toHaveLength(1);
   });
 
   it('offers no poke or ask for an agent on a herdr session that is only watched', () => {

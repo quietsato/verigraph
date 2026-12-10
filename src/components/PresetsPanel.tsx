@@ -7,6 +7,7 @@ import { useI18n } from '../i18n/I18nContext.tsx';
 import { formatRelativeTime } from '../i18n/relativeTime.ts';
 import type { PresetsState } from '../sse/usePresets.ts';
 import { isImeKey, isSubmitChord } from './keys.ts';
+import { IconButton } from './IconButton.tsx';
 
 export interface ProjectChoice {
   id: string;
@@ -352,9 +353,9 @@ export function PresetsPanel({
         <div className="presets-error" role="alert">
           <AlertCircle className="icon-sm" aria-hidden />
           <span>{banner}</span>
-          <button type="button" className="presets-icon-btn" aria-label={p.dismissError} title={p.dismissError} onClick={() => setBanner(null)}>
+          <IconButton size="xs" className="presets-icon-btn" label={p.dismissError} onClick={() => setBanner(null)}>
             <X className="icon-sm" />
-          </button>
+          </IconButton>
         </div>
       )}
 
@@ -550,22 +551,18 @@ function PresetRow({
         </button>
         <div className="preset-row-controls">
           {!archived && (
-            <button
-              type="button"
+            <IconButton size="xs"
               className="presets-icon-btn preset-row-action"
-              aria-label={p.edit}
-              title={p.edit}
+              label={p.edit}
               disabled={editDisabled || confirming || toggling}
               onClick={onEdit}
             >
               <Pencil size={12} />
-            </button>
+            </IconButton>
           )}
-          <button
-            type="button"
+          <IconButton size="xs"
             className="presets-icon-btn preset-row-action"
-            aria-label={archived ? p.unarchive : p.archive}
-            title={archived ? p.unarchive : p.archive}
+            label={archived ? p.unarchive : p.archive}
             disabled={toggling || confirming}
             onClick={() => {
               setToggling(true);
@@ -573,18 +570,16 @@ function PresetRow({
             }}
           >
             {archived ? <ArchiveRestore size={12} /> : <Archive size={12} />}
-          </button>
+          </IconButton>
           {archived ? (
-            <button
-              type="button"
+            <IconButton size="xs"
               className="presets-icon-btn preset-row-action is-danger preset-row-delete"
-              aria-label={p.delete}
-              title={p.delete}
+              label={p.delete}
               disabled={confirming || toggling}
               onClick={onAskDelete}
             >
               <Trash2 size={12} />
-            </button>
+            </IconButton>
           ) : (
             <button
               type="button"

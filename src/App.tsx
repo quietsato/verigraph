@@ -950,15 +950,13 @@ function Workbench() {
                             ? {}
                             : {
                                 projectAction: (
-                                  <button
-                                    type="button"
+                                  <IconButton
                                     className="ws-icon-btn"
-                                    aria-label={t.workspace.newInvestigationIn(workspaces.project.name)}
-                                    title={t.workspace.newInvestigationIn(workspaces.project.name)}
+                                    label={t.workspace.newInvestigationIn(workspaces.project.name)}
                                     onClick={() => startInvestigationHere(investigation.projectId, investigation.id)}
                                   >
                                     <Plus />
-                                  </button>
+                                  </IconButton>
                                 ),
                               }),
                           projectName: investigation.stopped ? (

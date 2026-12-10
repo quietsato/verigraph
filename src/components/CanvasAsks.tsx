@@ -7,6 +7,7 @@ import { isCompactNow } from '../layout/compact.ts';
 import { AwaitingHumanForm } from './InspectorPanel.tsx';
 import { MarkdownSummary } from './MarkdownSummary.tsx';
 import { NodeRefTag } from './NodeRefTag.tsx';
+import { IconButton } from './IconButton.tsx';
 
 /**
  * Open questions float over the canvas, in full and answerable in place, whether or not the side panel is open.
@@ -36,16 +37,14 @@ export function CanvasAsks({
           {title}
           <span className="needs-review-count">{nodes.length}</span>
         </span>
-        <button
-          type="button"
+        <IconButton
           className="icon-btn"
           aria-expanded={!collapsed}
-          aria-label={collapsed ? t.awaitingHuman.asksExpand : t.awaitingHuman.asksCollapse}
-          title={collapsed ? t.awaitingHuman.asksExpand : t.awaitingHuman.asksCollapse}
+          label={collapsed ? t.awaitingHuman.asksExpand : t.awaitingHuman.asksCollapse}
           onClick={() => setCollapsed((c) => !c)}
         >
           {collapsed ? <ChevronDown className="icon-xs" /> : <ChevronUp className="icon-xs" />}
-        </button>
+        </IconButton>
       </h3>
       {!collapsed && nodes.map((node) => (
         <div key={node.id} className="canvas-asks-row">

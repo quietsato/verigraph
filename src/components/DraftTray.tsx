@@ -202,9 +202,9 @@ export function CanvasDrafts({ graph, ...handlers }: { graph: HypothesisGraph } 
           {t.drafts.title}
           <span className="needs-review-count">{items.length}</span>
         </span>
-        <button type="button" className="icon-btn" aria-expanded={!collapsed} aria-label={toggle} title={toggle} onClick={() => setCollapsed((c) => !c)}>
+        <IconButton className="icon-btn" aria-expanded={!collapsed} label={toggle} onClick={() => setCollapsed((c) => !c)}>
           {collapsed ? <ChevronDown className="icon-xs" /> : <ChevronUp className="icon-xs" />}
-        </button>
+        </IconButton>
       </h3>
       {!collapsed && (
         <>

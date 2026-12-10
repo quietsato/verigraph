@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent, type KeyboardEvent, type ReactNode
 import { ChevronDown, ChevronRight, X } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { isImeKey, isSubmitChord } from './keys.ts';
+import { IconButton } from './IconButton.tsx';
 
 /** One-line create form: Enter submits, Escape cancels. A multiline one keeps its text on Escape, so only the cancel button drops what was written. */
 export function InlineForm({
@@ -143,9 +144,9 @@ export function InlineForm({
           {secondary.label}
         </button>
       )}
-      <button type="button" className="ws-icon-btn" aria-label={t.workspace.cancel} title={t.workspace.cancel} onClick={onCancel}>
+      <IconButton className="ws-icon-btn" label={t.workspace.cancel} onClick={onCancel}>
         <X className="icon-xs" />
-      </button>
+      </IconButton>
     </form>
   );
 }
