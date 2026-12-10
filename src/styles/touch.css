@@ -62,58 +62,12 @@
 }
 
 /* Stand-ins for right-click menus; mouse mode keeps the right-click. */
-.ws-inbox-more,
 .inspector-copy-ids {
   display: none;
 }
 
-[data-input='touch'] :is(.ws-inbox-more, .inspector-copy-ids) {
+[data-input='touch'] .inspector-copy-ids {
   display: grid;
-}
-
-/* A right-click change in flight: the ⋯ spins over the row's corner, like the notify button, so the row keeps its height. */
-:root:not([data-input='touch']) .ws-inbox-more[aria-busy='true'] {
-  position: absolute;
-  top: 2px;
-  right: 2px;
-  display: grid;
-  background: var(--bg-hover);
-}
-
-[data-input='touch'] .ws-inbox-item {
-  display: flex;
-  align-items: center;
-}
-
-/* No hover to reveal it: it stands beside the ⋯. */
-[data-input='touch'] .ws-icon-btn.ws-inbox-poke {
-  position: static;
-  display: grid;
-  background: transparent;
-}
-
-[data-input='touch'] .ws-inbox-item:has(> .ws-inbox-poke) .ws-inbox-row > :not(.ws-inbox-row-title) {
-  visibility: visible;
-}
-
-[data-input='touch'] .ws-inbox-item .ws-inbox-row {
-  flex: 1;
-  min-width: 0;
-}
-
-/* The current row's highlight spans its ⋯ too, as on the tree rows. */
-[data-input='touch'] .ws-inbox-item:has(> .ws-inbox-row.is-current) {
-  margin-inline: -10px;
-  padding-right: 6px;
-  background: color-mix(in srgb, var(--sig-sky) var(--ws-current-tint), transparent);
-  box-shadow: inset 2px 0 0 var(--sig-sky);
-}
-
-[data-input='touch'] .ws-inbox-row.is-current {
-  width: auto;
-  margin-inline: 0;
-  background: transparent;
-  box-shadow: none;
 }
 
 /* The fit flyout opens on tap (FitModeControl's is-open), not on the focus a tap leaves behind. */

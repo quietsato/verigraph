@@ -533,18 +533,18 @@ body.is-resizing-panel .ws-sidebar {
  * Strongest tint that keeps the title at 10:1 and the violet badge text at
  * 4.5:1 or more. Below ~20% the dark band matched the hover color.
  */
-.ws-sidebar {
+.ws-sidebar,
+.header-inbox-popover {
   --ws-current-tint: 23%;
   --ws-current-tint-hover: 29%;
 }
 
-[data-theme='light'] .ws-sidebar {
+[data-theme='light'] :is(.ws-sidebar, .header-inbox-popover) {
   --ws-current-tint: 19%;
   --ws-current-tint-hover: 25%;
 }
 
-.ws-tree-inv.is-current,
-.ws-inbox-row.is-current {
+.ws-tree-inv.is-current {
   color: var(--text-0);
   background: color-mix(in srgb, var(--sig-sky) var(--ws-current-tint), transparent);
   border-radius: 0;
@@ -559,30 +559,18 @@ body.is-resizing-panel .ws-sidebar {
   padding-right: 12px;
 }
 
-/* Flat list: no indent, only the 10px .ws-tree padding on both sides. */
-.ws-tree-flat .ws-tree-inv.is-current {
+/* Flat list and waiting lists: no indent, only the 10px .ws-tree padding on both sides. */
+:is(.ws-tree-flat, .ws-inbox-list) .ws-tree-inv.is-current {
   margin-inline: -10px;
   padding-left: 10px;
   padding-right: 12px;
-}
-
-.ws-inbox-row.is-current {
-  width: calc(100% + 20px);
-  margin-inline: -10px;
-  padding-left: 20px;
-  padding-right: 16px;
-}
-
-.ws-inbox-row.is-current .ws-inbox-row-title {
-  font-weight: 600;
 }
 
 .ws-tree-inv.is-current :is(.ws-tree-inv-btn, .ws-tree-inv-title) {
   color: var(--text-0);
 }
 
-.ws-tree-inv.is-current:hover,
-.ws-inbox-row.is-current:hover {
+.ws-tree-inv.is-current:hover {
   background: color-mix(in srgb, var(--sig-sky) var(--ws-current-tint-hover), transparent);
 }
 
@@ -663,6 +651,7 @@ body.is-resizing-panel .ws-sidebar {
   list-style: none;
 }
 
+/* The PiP window's waiting list; the sidebar's lists use the tree's rows. */
 .ws-inbox-row {
   display: flex;
   align-items: center;
@@ -678,31 +667,8 @@ body.is-resizing-panel .ws-sidebar {
   cursor: pointer;
 }
 
-.ws-inbox-row:hover:not(.is-current) {
+.ws-inbox-row:hover {
   background: var(--bg-hover);
-}
-
-
-/* The notify button takes the wait pill's place on hover; half a pill would read as broken. */
-.ws-inbox-item {
-  position: relative;
-}
-
-.ws-icon-btn.ws-inbox-poke {
-  position: absolute;
-  top: 2px;
-  right: 2px;
-  display: none;
-  background: var(--bg-hover);
-}
-
-.ws-inbox-item:is(:hover, :focus-within) .ws-icon-btn.ws-inbox-poke,
-.ws-icon-btn.ws-inbox-poke[aria-busy='true'] {
-  display: grid;
-}
-
-.ws-inbox-item:has(> .ws-inbox-poke):is(:hover, :focus-within) .ws-inbox-row > :not(.ws-inbox-row-title) {
-  visibility: hidden;
 }
 
 .ws-inbox-row-title {
@@ -1128,11 +1094,6 @@ body.is-resizing-panel .ws-sidebar {
 .overview-project .stop-state-icon {
   margin: 0 4px 0 2px;
   vertical-align: -2px;
-}
-
-.ws-stop-state {
-  display: inline-flex;
-  flex: none;
 }
 
 .ws-inv-agent-usage {

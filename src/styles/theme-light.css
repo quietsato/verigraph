@@ -183,7 +183,7 @@
 
 [data-theme='light'] .ws-tree-project-row:hover,
 [data-theme='light'] .ws-tree-inv:hover:not(.is-current),
-[data-theme='light'] .ws-inbox-row:hover:not(.is-current) {
+[data-theme='light'] .ws-inbox-row:hover {
   background: var(--bg-active);
 }
 
