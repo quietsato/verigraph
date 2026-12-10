@@ -6,7 +6,8 @@ import type { GraphNode } from '../../domain/types.ts';
 import { I18nProvider } from '../../i18n/I18nContext.tsx';
 import { NodeRefProvider } from '../NodeRefContext.tsx';
 import { EventLog } from '../EventLog.tsx';
-import { filterEvents, groupWrites, isMilestone, shownWrites, updateKind } from '../eventSummary.ts';
+import { filterEvents, groupWrites, isMilestone, shownWrites, summarizeEvent, updateKind } from '../eventSummary.ts';
+import { MESSAGES } from '../../i18n/messages.ts';
 
 const at = (minute: number) => new Date(Date.UTC(2026, 11, 1, 0, minute)).toISOString();
 const node = (id: string) => ({ id, kind: 'hypothesis', title: id, status: 'pending', createdAt: at(0), updatedAt: at(0) }) as GraphNode;
@@ -240,6 +241,25 @@ describe('update kinds', () => {
     const back = { ...question, ask: 'Check the device\n\n---\n\nAgain', requestedAt: at(3) };
     expect(updateKind(update({ awaitingAgent: back }, { awaitingAgent: back }), before({ awaitingAgent: withAnswer }))).toBe('answer_sent_back');
     expect(updateKind(update({}, {}))).toBe('fields');
+  });
+
+  it('tell a request held behind a question from the settle, send-back or withdrawal that sends it', () => {
+    const question = { ...ask, origin: 'human' };
+    const withAnswer = { ...question, answer: { summary: 'No.', nodeIds: ['E1'], answeredAt: at(2) } };
+    const holding = { ...withAnswer, held: { ask: 'Rerun it', requestedAt: at(3) } };
+    expect(updateKind(update({ awaitingAgent: holding }, { awaitingAgent: holding }), before({ awaitingAgent: withAnswer }))).toBe('request_held');
+    expect(updateKind(update({ awaitingAgent: holding }, { awaitingAgent: holding }), before({ awaitingAgent: withAnswer, awaitingNode: wait }))).toBe('wait_released');
+    const sent = { ask: 'Rerun it', requestedAt: at(4) };
+    const ended = (extra: object) =>
+      ({ ...update({ awaitingAgent: sent }, { awaitingAgent: sent }), payload: { ...update({ awaitingAgent: sent }, { awaitingAgent: sent }).payload, ...extra } }) as GraphEvent & { type: 'node_updated' };
+    expect(updateKind(ended({ settled: withAnswer.answer }), before({ awaitingAgent: holding }))).toBe('answer_settled');
+    expect(updateKind(ended({ heldReleased: true }), before({ awaitingAgent: holding }))).toBe('agent_closed');
+    // The answer stays while the user re-reads it; a later answer is not a new hold.
+    expect(updateKind(update({ awaitingAgent: holding }, { awaitingAgent: holding }), before({ awaitingAgent: holding }))).toBe('agent_answered');
+    // A send-back row reads the user's reason, not the held request joined after it.
+    const back = { ...question, ask: 'Check the device\n\n---\n\nWhich one?\n\n---\n\nRerun it', requestedAt: at(5) };
+    const sentBack = { ...update({ awaitingAgent: back }, { awaitingAgent: back }), payload: { ...update({ awaitingAgent: back }, { awaitingAgent: back }).payload, sentBack: withAnswer.answer } } as GraphEvent;
+    expect(summarizeEvent(sentBack, MESSAGES.en, undefined, undefined, before({ awaitingAgent: holding })).text).toBe('H1 · Which one?');
   });
 
   it('read requests, answers and waits from the patch and the nodes around it', () => {

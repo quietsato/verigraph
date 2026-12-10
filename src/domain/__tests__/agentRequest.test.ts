@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { InvestigationAgent } from '../../agent/investigationAgent.ts';
 import { DagValidationError } from '../dagValidator.ts';
 import { GraphStore } from '../graphStore.ts';
-import { answerEvidenceWarning, answeredRequest, sentRequest, type AwaitingAgentInfo, type GraphNode, type RequestAnswer } from '../types.ts';
+import { agentTurnOf, answerEvidenceWarning, answeredRequest, requestAsk, sentRequest, type AwaitingAgentInfo, type GraphNode, type RequestAnswer } from '../types.ts';
 import { HUMAN_ACTOR } from '../workspace.ts';
 
 describe('agent requests', () => {
@@ -50,6 +50,66 @@ describe('agent requests', () => {
 
     const again = agent.answerAgent('S1', 'No, in production either.', ['E1']);
     expect(human.settleRequest('S1', again.awaitingAgent!.answer!.answeredAt)).not.toHaveProperty('awaitingAgent');
+  });
+
+  it("keeps the user's question when the app or an agent asks on the same node", () => {
+    let tick = 0;
+    const store = new GraphStore({ now: () => `2026-12-05T09:00:${String(tick++).padStart(2, '0')}.000Z` });
+    const human = new InvestigationAgent(store).withActor(HUMAN_ACTOR);
+    const agent = new InvestigationAgent(store).withActor({ sessionId: 'bot' });
+    const waiter = { sessionId: 'waiter' };
+    agent.addSymptom({ title: 'Slow' });
+    agent.addEvidence({ title: 'Trace' });
+
+    // An open question holds the ask; the agent reads both, and its turn starts with the newer one.
+    const asked = human.requestAgent('S1', 'Is the pool too small?', undefined, false, 'human');
+    const added = agent.requestAgent('S1', 'Check the cache too');
+    expect(added.awaitingAgent).toMatchObject({ ask: 'Is the pool too small?', origin: 'human', requestedAt: asked.awaitingAgent!.requestedAt, held: { ask: 'Check the cache too' } });
+    expect(requestAsk(added.awaitingAgent!)).toBe('Is the pool too small?\n\n---\n\nCheck the cache too');
+    expect(agentTurnOf(added)).toEqual({ at: added.awaitingAgent!.held!.requestedAt, requestedBy: { sessionId: 'bot' } });
+
+    // An answered one keeps holding the asks, joined, until the user settles it; the agent is not told meanwhile.
+    const answeredAt = agent.answerAgent('S1', 'No.', ['E1']).awaitingAgent!.answer!.answeredAt;
+    agent.waitOn('S1', { projectId: 'p', investigationId: 'other' }, 'Needs the other fix');
+    const released = store.releaseWait('S1', 'The other investigation ended', {}, waiter);
+    expect(released?.awaitingAgent?.held).toMatchObject({ requestedBy: waiter });
+    const held = agent.requestAgent('S1', 'Rerun the trace');
+    expect(held.awaitingAgent).toMatchObject({ answer: { summary: 'No.' }, held: { ask: 'Check the cache too\n\n---\n\nThe other investigation ended\n\n---\n\nRerun the trace', requestedBy: { sessionId: 'bot' } } });
+    expect(sentRequest(held)).toBeUndefined();
+    expect(agentTurnOf(held)).toBeUndefined();
+    const settled = human.settleRequest('S1', answeredAt);
+    expect(settled.awaitingAgent).toEqual({ ask: 'Check the cache too\n\n---\n\nThe other investigation ended\n\n---\n\nRerun the trace', requestedAt: expect.any(String), requestedBy: { sessionId: 'bot' } });
+
+    // A send-back takes the held ask after the user's reason.
+    agent.resolveAgent('S1');
+    human.requestAgent('S1', 'Why so slow?', undefined, false, 'human');
+    const again = agent.answerAgent('S1', 'Locks.', ['E1']).awaitingAgent!.answer!.answeredAt;
+    agent.requestAgent('S1', 'Rerun the trace');
+    const back = human.sendBackRequest('S1', again, 'Which locks?');
+    expect(back.awaitingAgent).toMatchObject({ ask: 'Why so slow?\n\n---\n\nWhich locks?\n\n---\n\nRerun the trace', origin: 'human' });
+    expect(back.awaitingAgent).not.toHaveProperty('held');
+
+    // Withdrawing the question, open or answered, sends what it held.
+    agent.requestAgent('S1', 'Rerun the trace');
+    expect(human.resolveAgent('S1').awaitingAgent).toMatchObject({ ask: 'Rerun the trace' });
+    agent.resolveAgent('S1');
+
+    // The user may replace their own question; what it held stays behind the new one or joins a plain request.
+    human.requestAgent('S1', 'Is it the disk?', undefined, false, 'human');
+    agent.requestAgent('S1', 'Rerun the trace');
+    expect(human.requestAgent('S1', 'Is it the network?', undefined, false, 'human').awaitingAgent).toMatchObject({ ask: 'Is it the network?', held: { ask: 'Rerun the trace' } });
+    // A draft question gives way to the app, but the request it held goes along.
+    human.requestAgent('S1', 'Is it the disk?', undefined, false, 'human');
+    expect(human.requestAgent('S1', 'Draft: is it DNS?', undefined, true, 'human').awaitingAgent).toMatchObject({ draft: true, held: { ask: 'Rerun the trace' } });
+    expect(agent.requestAgent('S1', 'Check DNS').awaitingAgent).toMatchObject({ ask: 'Rerun the trace\n\n---\n\nCheck DNS' });
+    agent.resolveAgent('S1');
+    human.requestAgent('S1', 'Is it the disk?', undefined, false, 'human');
+    agent.requestAgent('S1', 'Rerun the trace');
+    expect(human.requestAgent('S1', 'Never mind, look at the logs').awaitingAgent).toEqual({
+      ask: 'Never mind, look at the logs\n\n---\n\nRerun the trace',
+      requestedAt: expect.any(String),
+      requestedBy: HUMAN_ACTOR,
+    });
   });
 
   it('rejects a blank ask and an unknown actor kind', () => {

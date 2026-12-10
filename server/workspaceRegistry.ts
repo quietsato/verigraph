@@ -21,7 +21,7 @@ import {
 } from '../src/domain/presets.ts';
 import type { QuickTask } from '../src/domain/quickTasks.ts';
 import { JOURNEY_LIMIT, replaceJourneys, saveJourney, type JourneyInput, type ProjectJourneys } from '../src/domain/journeys.ts';
-import { countDrafts, formatWaitTarget, isSentMemo, sentRequest, sentResponse, stillAsking, type Timestamp, type WaitTarget } from '../src/domain/types.ts';
+import { agentTurnOf, countDrafts, formatWaitTarget, isSentMemo, sentResponse, stillAsking, type Timestamp, type WaitTarget } from '../src/domain/types.ts';
 import type { AuditFinding, DecisionAudit } from '../src/domain/audit.ts';
 import { waitTargetState } from '../src/domain/waits.ts';
 import { Worker } from 'node:worker_threads';
@@ -934,8 +934,8 @@ export class WorkspaceRegistry {
     for (const node of asking ? [] : nodes) {
       const answer = sentResponse(node);
       if (answer) turns.push({ at: answer.respondedAt, conversationId: node.awaitingHuman!.requestedBy?.resume?.sessionId });
-      const request = sentRequest(node);
-      if (request) turns.push({ at: request.requestedAt, conversationId: request.requestedBy?.resume?.sessionId });
+      const turn = agentTurnOf(node);
+      if (turn) turns.push({ at: turn.at, conversationId: turn.requestedBy?.resume?.sessionId });
     }
     for (const memo of Object.values(graph.memos ?? {})) {
       if (isSentMemo(memo)) turns.push({ at: memo.createdAt });
@@ -1495,7 +1495,7 @@ export class WorkspaceRegistry {
         const respondedAt = sentResponse(node)?.respondedAt;
         if (node.awaitingHuman && !respondedAt) openAsks.push({ nodeId: node.id, requestedAt: node.awaitingHuman.requestedAt });
         if (node.awaitingNode) waitingOn.add(`${node.awaitingNode.target.projectId}/${node.awaitingNode.target.investigationId}`);
-        for (const at of [respondedAt, sentRequest(node)?.requestedAt]) {
+        for (const at of [respondedAt, agentTurnOf(node)?.at]) {
           if (at && (!agentTurnSince || at > agentTurnSince)) agentTurnSince = at;
         }
       }

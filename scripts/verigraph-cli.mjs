@@ -564,7 +564,10 @@ function agentTurns(graph, project, investigation, since) {
   const asking = nodes.some((node) => node.awaitingHuman && !node.awaitingHuman.response);
   for (const node of asking ? [] : nodes) {
     push({ nodeId: node.id, kind: 'answered', at: node.awaitingHuman?.response?.respondedAt });
-    push({ nodeId: node.id, kind: 'requested', at: node.awaitingAgent?.requestedAt });
+    // A sent request, or the newer request held behind the user's question.
+    const r = node.awaitingAgent;
+    const held = r?.held && r.held.requestedAt > r.requestedAt ? r.held : undefined;
+    push({ nodeId: node.id, kind: 'requested', at: r && !r.answer && !r.draft ? (held ?? r).requestedAt : undefined });
   }
   for (const memo of Object.values(graph.memos ?? {})) {
     if (!memo.resolution) push({ memoId: memo.id, kind: 'memo', at: memo.createdAt });

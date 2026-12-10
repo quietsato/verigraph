@@ -24,6 +24,8 @@ import {
   pickFields,
   type ConclusionPolarity,
   type EvidenceNode,
+  type AwaitingAgentInfo,
+  joinAsks,
   type AwaitingHumanInfo,
   type GraphEdge,
   type GraphNode,
@@ -646,6 +648,36 @@ function proxyAnswerError(node: GraphNode, actor: ActorMeta | undefined): DagVal
   return null;
 }
 
+/**
+ * The request a node holds after the app or an agent asks for something: a
+ * sent question the user asked stays, with the request held behind it.
+ */
+function placeAppRequest(current: GraphNode, request: AwaitingAgentInfo): AwaitingAgentInfo {
+  const question = current.awaitingAgent;
+  if (question?.origin !== 'human') return request;
+  // An unsent draft question gives way, but what it held goes with the new request.
+  if (question.draft) return question.held ? Object.freeze({ ...request, ask: joinAsks(question.held.ask, request.ask) }) : request;
+  const held = Object.freeze({
+    ask: question.held ? joinAsks(question.held.ask, request.ask) : request.ask,
+    requestedAt: request.requestedAt,
+    ...(request.requestedBy ? { requestedBy: request.requestedBy } : {}),
+  });
+  return Object.freeze({ ...question, held });
+}
+
+/** The user's own request replaces the node's, and keeps what was held: behind a new question, or under a plain request's ask. */
+function placeUserRequest(current: GraphNode, request: AwaitingAgentInfo): AwaitingAgentInfo {
+  const held = current.awaitingAgent?.held;
+  if (!held) return request;
+  return Object.freeze(request.origin === 'human' ? { ...request, held } : { ...request, ask: joinAsks(request.ask, held.ask) });
+}
+
+/** The request held behind a question, sent now that the question is gone. */
+function releaseHeld(question: AwaitingAgentInfo | undefined, timestamp: Timestamp): AwaitingAgentInfo | undefined {
+  const held = question?.held;
+  return held ? Object.freeze({ ask: held.ask, requestedAt: timestamp, ...(held.requestedBy ? { requestedBy: held.requestedBy } : {}) }) : undefined;
+}
+
 function requireNode(draft: Draft, nodeId: string): GraphNode {
   const node = Object.hasOwn(draft.nodes, nodeId) ? draft.nodes[nodeId] : undefined;
   if (!node) throw new DagValidationError('NODE_NOT_FOUND', `Node ${nodeId} does not exist`, { nodeId });
@@ -1071,13 +1103,15 @@ function applyMutation(
 
     case 'requestAgent': {
       const current = requireNode(draft, mutation.nodeId);
-      const awaitingAgent = Object.freeze({
+      const request = Object.freeze({
         ask: mutation.ask,
         requestedAt: timestamp,
         ...(actor ? { requestedBy: actor } : {}),
         ...(mutation.draft ? { draft: true as const } : {}),
         ...(mutation.origin ? { origin: mutation.origin } : {}),
       });
+      // The user may replace their own question; an agent's request may not.
+      const awaitingAgent = isHumanActor(actor) ? placeUserRequest(current, request) : placeAppRequest(current, request);
       const node = Object.freeze({ ...current, awaitingAgent });
       assertNodeFields(node);
       draft.nodes[node.id] = node;
@@ -1089,14 +1123,21 @@ function applyMutation(
       const current = requireNode(draft, mutation.nodeId);
       if (current.awaitingAgent === undefined) return [];
       const { awaitingAgent: _resolved, ...rest } = current;
-      const node = Object.freeze(rest as GraphNode);
+      const released = releaseHeld(current.awaitingAgent, timestamp);
+      const node = Object.freeze((released ? { ...rest, awaitingAgent: released } : rest) as GraphNode);
       const nodeIds = [...new Set(mutation.resolution?.nodeIds ?? [])];
       for (const id of nodeIds) requireNode(draft, id);
       const note = mutation.resolution?.note?.trim();
       const resolution = nodeIds.length > 0 || note ? Object.freeze({ nodeIds: Object.freeze(nodeIds), ...(note ? { note } : {}) }) : undefined;
       draft.nodes[node.id] = node;
       draft.version += 1;
-      return [{ type: 'node_updated', payload: { nodeId: node.id, patch: {}, node, ...(resolution ? { resolution } : {}) }, version: draft.version }];
+      return [
+        {
+          type: 'node_updated',
+          payload: { nodeId: node.id, patch: released ? { awaitingAgent: released } : {}, node, ...(resolution ? { resolution } : {}), ...(released ? { heldReleased: true as const } : {}) },
+          version: draft.version,
+        },
+      ];
     }
 
     case 'answerAgent': {
@@ -1135,15 +1176,16 @@ function applyMutation(
       }
       if (mutation.type === 'settleRequest') {
         const { awaitingAgent: _settled, ...rest } = current;
-        const node = Object.freeze(rest as GraphNode);
+        const released = releaseHeld(current.awaitingAgent, timestamp);
+        const node = Object.freeze((released ? { ...rest, awaitingAgent: released } : rest) as GraphNode);
         draft.nodes[node.id] = node;
         draft.version += 1;
-        return [{ type: 'node_updated', payload: { nodeId: node.id, patch: {}, node, settled: answer }, version: draft.version }];
+        return [{ type: 'node_updated', payload: { nodeId: node.id, patch: released ? { awaitingAgent: released } : {}, node, settled: answer }, version: draft.version }];
       }
       const reason = mutation.reason.trim();
       if (!reason) throw new DagValidationError('INVALID_PATCH', 'reason must not be blank', { nodeId: current.id });
-      const { answer: _rejected, ...request } = current.awaitingAgent!;
-      const awaitingAgent = Object.freeze({ ...request, ask: `${request.ask}\n\n---\n\n${reason}`, requestedAt: timestamp, requestedBy: actor! });
+      const { answer: _rejected, held, ...request } = current.awaitingAgent!;
+      const awaitingAgent = Object.freeze({ ...request, ask: joinAsks(request.ask, reason, ...(held ? [held.ask] : [])), requestedAt: timestamp, requestedBy: actor! });
       const node = Object.freeze({ ...current, awaitingAgent });
       assertNodeFields(node);
       draft.nodes[node.id] = node;
@@ -1179,8 +1221,8 @@ function applyMutation(
         throw new DagValidationError('INVALID_ACTOR', `Only the user can flag a miss on ${current.id}`, { nodeId: current.id });
       }
       const prGate: PrGateRecord = Object.freeze({ ...current.prGate, misses: Object.freeze([...(current.prGate.misses ?? []), Object.freeze({ text, at: timestamp })]) });
-      // The agent that passed the gate is told at once, so the miss turns into a fix and a proposed check.
-      const awaitingAgent = Object.freeze({ ask: prGateMissAsk(prGate.commit, text), requestedAt: timestamp, requestedBy: actor! });
+      // The agent that passed the gate is told at once, so the miss turns into a fix and a proposed check; behind the user's question if one is on the node.
+      const awaitingAgent = placeAppRequest(current, Object.freeze({ ask: prGateMissAsk(prGate.commit, text), requestedAt: timestamp, requestedBy: actor! }));
       const node = Object.freeze({ ...current, prGate, awaitingAgent });
       assertNodeFields(node);
       draft.nodes[node.id] = node;
@@ -1212,7 +1254,7 @@ function applyMutation(
       const requestedBy = mutation.type === 'releaseWait' ? (mutation.requestedBy ?? actor) : undefined;
       const awaitingAgent =
         mutation.type === 'releaseWait'
-          ? Object.freeze({ ask: mutation.ask, requestedAt: timestamp, ...(requestedBy ? { requestedBy } : {}) })
+          ? placeAppRequest(current, Object.freeze({ ask: mutation.ask, requestedAt: timestamp, ...(requestedBy ? { requestedBy } : {}) }))
           : undefined;
       const node = Object.freeze((awaitingAgent ? { ...rest, awaitingAgent } : rest) as GraphNode);
       assertNodeFields(node);

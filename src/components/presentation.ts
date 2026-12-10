@@ -355,6 +355,7 @@ export const REQUEST_KIND_META: Record<RequestKind, { icon: LucideIcon; tone: 'm
   agent_answered: { icon: MessageSquareCheck, tone: 'human' },
   answer_settled: { icon: Check, tone: 'emerald' },
   answer_sent_back: { icon: Undo2, tone: 'sky' },
+  request_held: { icon: Hourglass, tone: 'sky' },
   wait_started: { icon: Hourglass, tone: 'muted' },
   wait_released: { icon: Bot, tone: 'sky' },
   wait_cancelled: { icon: Hourglass, tone: 'muted' },

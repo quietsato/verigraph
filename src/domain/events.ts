@@ -49,6 +49,8 @@ export interface NodeUpdatedPayload {
   settled?: RequestAnswer;
   /** The answer the user rejected when this update sent their question back. */
   sentBack?: RequestAnswer;
+  /** The user withdrew their question, and the request held behind it took its place. */
+  heldReleased?: true;
 }
 
 /** What an agent did about a request it cleared: the nodes that hold the result, and a word on it. */

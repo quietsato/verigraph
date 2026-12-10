@@ -112,6 +112,19 @@ export function AgentRequestBanner({
         </time>
       </div>
       <MarkdownSummary text={awaiting.ask} placement="left" className="awaiting-ask-text" />
+      {awaiting.held && (
+        <div className="agent-answer agent-held">
+          <div className="stale-banner-head">
+            <Hourglass size={12} strokeWidth={2.5} aria-hidden />
+            <span className="stale-banner-title">{answer ? t.agentRequest.heldTitle : t.agentRequest.heldOpenTitle}</span>
+            <span className="dag-node-spacer" />
+            <time className="inspector-time" dateTime={awaiting.held.requestedAt}>
+              {formatTime(awaiting.held.requestedAt)}
+            </time>
+          </div>
+          <MarkdownSummary text={awaiting.held.ask} placement="left" className="awaiting-ask-text" />
+        </div>
+      )}
       {answer && (
         <div className="agent-answer">
           <div className="stale-banner-head">

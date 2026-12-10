@@ -6,6 +6,7 @@ import {
   isObjective,
   isSentMemo,
   isSymptom,
+  requestAsk,
   sentRequest,
   sentResponse,
   type ConclusionNode,
@@ -486,7 +487,7 @@ function renderOpenItems(graph: HypothesisGraph, nodes: readonly GraphNode[]): s
     }
     const agentAsk = sentRequest(node);
     if (agentAsk) {
-      items.push(`- **Waiting on agent** (${node.id}: ${singleLine(node.title)}): ${singleLine(cleanText(agentAsk.ask))}`);
+      items.push(`- **Waiting on agent** (${node.id}: ${singleLine(node.title)}): ${singleLine(cleanText(requestAsk(agentAsk)))}`);
     }
     if (node.awaitingNode) {
       const t = node.awaitingNode.target;

@@ -299,11 +299,19 @@ export function validateAwaitingAgent(awaiting: unknown, nodeId?: string): DagVa
   if (typeof awaiting !== 'object' || awaiting === null || Array.isArray(awaiting)) {
     return fail('awaitingAgent must be an object with ask and requestedAt', awaiting);
   }
-  const { ask, requestedAt, requestedBy, draft, origin, answer } = awaiting as Record<string, unknown>;
+  const { ask, requestedAt, requestedBy, draft, origin, answer, held } = awaiting as Record<string, unknown>;
   if (typeof ask !== 'string' || ask.trim().length === 0) return fail('awaitingAgent.ask must be a non-blank string', ask);
   if (typeof requestedAt !== 'string') return fail('awaitingAgent.requestedAt must be a timestamp string', requestedAt);
   if (draft !== undefined && draft !== true) return fail('awaitingAgent.draft must be true when present', draft);
   if (origin !== undefined && origin !== 'human') return fail("awaitingAgent.origin must be 'human' when present", origin);
+  if (held !== undefined) {
+    const h = held as Record<string, unknown> | null;
+    if (origin !== 'human' || typeof h !== 'object' || h === null || typeof h.ask !== 'string' || h.ask.trim().length === 0 || typeof h.requestedAt !== 'string') {
+      return fail('awaitingAgent.held must have a non-blank ask and requestedAt, on a question the user asked', held);
+    }
+    const by = validateActor(h.requestedBy, 'awaitingAgent.held.requestedBy', nodeId ? { nodeId } : {});
+    if (by) return by;
+  }
   if (answer !== undefined) {
     const a = answer as Record<string, unknown> | null;
     if (origin !== 'human' || typeof a !== 'object' || a === null || typeof a.summary !== 'string' || !Array.isArray(a.nodeIds) || typeof a.answeredAt !== 'string') {

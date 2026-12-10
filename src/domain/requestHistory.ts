@@ -82,7 +82,7 @@ export function listRequestHistory(events: Iterable<GraphEvent>): RequestRecord[
     if (answer && record.answers?.at(-1)?.answeredAt !== answer.answeredAt) (record.answers ??= []).push(answer);
   };
 
-  const observe = (nodeId: string, node: GraphNode | undefined, event: GraphEvent, outcome?: { resolution?: RequestResolution; settled?: RequestAnswer; sentBack?: RequestAnswer }) => {
+  const observe = (nodeId: string, node: GraphNode | undefined, event: GraphEvent, outcome?: { resolution?: RequestResolution; settled?: RequestAnswer; sentBack?: RequestAnswer; heldReleased?: true }) => {
     for (const turn of ['human', 'agent'] as const) {
       const key = `${turn} ${nodeId}`;
       const current = open.get(key);
@@ -97,8 +97,9 @@ export function listRequestHistory(events: Iterable<GraphEvent>): RequestRecord[
         if (event.actor) current.endedBy = event.actor;
         if (turn === 'agent' && outcome?.settled) current.settled = true;
         if (turn === 'agent' && outcome?.sentBack) current.sentBack = true;
-        // A send-back keeps the question open with a new ask; it is not a replacement.
-        if (flag && !current.sentBack) current.replaced = true;
+        // A send-back keeps the question open with a new ask, and a settle or a
+        // withdrawal may send the request held behind it; none is a replacement.
+        if (flag && !current.sentBack && !current.settled && !outcome?.heldReleased) current.replaced = true;
         else if (turn === 'agent' && outcome?.resolution) current.result = outcome.resolution;
         open.delete(key);
         ended.set(key, current);
