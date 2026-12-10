@@ -26,6 +26,8 @@ import { useTheme } from '../theme/ThemeContext.tsx';
 import { systemTheme, type Theme } from '../theme/theme.ts';
 import { IconButton } from './IconButton.tsx';
 import { useCodeWrap } from './CodeWrapContext.tsx';
+import { useCurrency } from './CurrencyContext.tsx';
+import { CURRENCIES, DEFAULT_CURRENCY, DEFAULT_JPY_RATE } from './currency.ts';
 import { DEFAULT_CODE_WRAP } from './codeWrap.ts';
 import { StatusBadge } from './DagNode.tsx';
 import { SettingSwitch } from './SettingSwitch.tsx';
@@ -105,6 +107,15 @@ export function SettingsModal({
   const { theme, setTheme } = useTheme();
   const { mode: inputMode, pref: inputPref, setPref: setInputPref } = useInputMode();
   const { codeWrap, setCodeWrap } = useCodeWrap();
+  const { currency, jpyRate, setCurrency, setJpyRate } = useCurrency();
+  // A rate that is not a positive number is rejected and the field shows the saved one again.
+  const [rateDraft, setRateDraft] = useState<string | null>(null);
+  const commitJpyRate = () => {
+    if (rateDraft === null) return;
+    const rate = Number(rateDraft);
+    if (Number.isFinite(rate) && rate > 0) setJpyRate(rate);
+    setRateDraft(null);
+  };
   const [category, setCategory] = useState<CategoryId>('appearance');
   const [search, setSearch] = useState('');
   const titleId = useId();
@@ -263,6 +274,43 @@ export function SettingsModal({
             </SegmentButton>
           ))}
         </SettingRow>
+      ),
+    },
+    {
+      id: 'currency',
+      category: 'appearance',
+      terms: [s.currencyLabel, s.jpyRateLabel, ...CURRENCIES],
+      modified: currency !== DEFAULT_CURRENCY || jpyRate !== DEFAULT_JPY_RATE,
+      reset: () => {
+        setCurrency(DEFAULT_CURRENCY);
+        setJpyRate(DEFAULT_JPY_RATE);
+      },
+      node: (
+        <>
+          <SettingRow label={s.currencyLabel}>
+            {CURRENCIES.map((value) => (
+              <SegmentButton key={value} on={currency === value} onClick={() => setCurrency(value)}>
+                {value}
+              </SegmentButton>
+            ))}
+          </SettingRow>
+          {currency === 'JPY' && (
+            <label className="settings-row">
+              <span className="settings-row-label">{s.jpyRateLabel}</span>
+              <input
+                className="settings-quick-input settings-behavior-number"
+                type="number"
+                min={0.01}
+                step="any"
+                inputMode="decimal"
+                value={rateDraft ?? String(jpyRate)}
+                onChange={(e) => setRateDraft(e.target.value)}
+                onBlur={commitJpyRate}
+                onKeyDown={(e) => e.key === 'Enter' && commitJpyRate()}
+              />
+            </label>
+          )}
+        </>
       ),
     },
     {

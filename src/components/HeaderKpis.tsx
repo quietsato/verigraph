@@ -3,6 +3,7 @@ import { ChartLine, CircleCheck, CircleHelp, CircleMinus, TriangleAlert, X } fro
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { FEEDBACK_FEATURES, KPI_API_PATH, UI_USE_API_PATH, type KpiDay, type KpiReport, type LaunchFailureReason, type TokenHealth, type UiUseRequest, type UiVariant, type WriterUsage } from '../sse/protocol.ts';
 import { postJson, requestJson } from '../sse/http.ts';
+import { useCostFormat } from './CurrencyContext.tsx';
 import { IconButton } from './IconButton.tsx';
 import { Journeys } from './Journeys.tsx';
 
@@ -30,12 +31,12 @@ function Sparkline({ values, top }: { values: readonly (number | null)[]; top?: 
 }
 
 /** `top` sets the sparkline's scale, so tiles compared side by side share it. */
-function Tile({ title, value, note, series, top, days }: { title: string; value: string; note: string; series?: (number | null)[]; top?: number; days: KpiDay[] }) {
+function Tile({ title, value, note, hint, series, top, days }: { title: string; value: string; note: string; hint?: string; series?: (number | null)[]; top?: number; days: KpiDay[] }) {
   return (
     <section className="kpi-tile">
       <h3>{title}</h3>
-      <p className="kpi-value">{value}</p>
-      <p className="kpi-note">{note}</p>
+      <p className="kpi-value" title={hint || undefined}>{value}</p>
+      <p className="kpi-note" title={hint || undefined}>{note}</p>
       {series && days.length > 1 && <Sparkline values={series} top={top} />}
     </section>
   );
@@ -133,6 +134,7 @@ const WRITER_TOP = 5;
 /** The investigations whose writers cost the most, each opening its investigation, with the rest summed in one row. */
 export function WriterCostList({ writers, uiUse, titles, onOpen }: { writers: WriterUsage; uiUse: { open: number; use: number }; titles: ReadonlyMap<string, string>; onOpen: (investigationId: string) => void }) {
   const k = useI18n().t.kpis;
+  const { cost, rateNote } = useCostFormat();
   const id = useId();
   const rows = writers.byInvestigation;
   if (rows.length === 0) return null;
@@ -146,7 +148,7 @@ export function WriterCostList({ writers, uiUse, titles, onOpen }: { writers: Wr
   );
   return (
     <>
-      <table className="kpi-kinds kpi-writers" aria-labelledby={id}>
+      <table className="kpi-kinds kpi-writers" aria-labelledby={id} title={rateNote || undefined}>
         <caption id={id}>{k.writerCostByInvestigation}</caption>
         <thead>
           <tr>
@@ -164,7 +166,7 @@ export function WriterCostList({ writers, uiUse, titles, onOpen }: { writers: Wr
                 </button>
                 {row.unpricedTokens > 0 && unpriced}
               </th>
-              <td>${row.costUsd.toFixed(2)}</td>
+              <td>{cost(row.costUsd)}</td>
               <td>{share(row.costUsd)}</td>
             </tr>
           ))}
@@ -174,7 +176,7 @@ export function WriterCostList({ writers, uiUse, titles, onOpen }: { writers: Wr
                 {k.writerCostOthers(rest.length)}
                 {rest.some((row) => row.unpricedTokens > 0) && unpriced}
               </th>
-              <td>${restUsd.toFixed(2)}</td>
+              <td>{cost(restUsd)}</td>
               <td>{share(restUsd)}</td>
             </tr>
           )}
@@ -233,6 +235,7 @@ export function HeaderKpis({
 }) {
   const { t, locale } = useI18n();
   const k = t.kpis;
+  const { cost, rateNote } = useCostFormat();
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   const [period, setPeriod] = useState<Period>(7);
@@ -511,8 +514,9 @@ export function HeaderKpis({
                 <Tile
                   title={k.tokens}
                   value={r.tokens.toLocaleString()}
+                  hint={rateNote}
                   note={k.tokensNote(
-                    r.costUsd.toFixed(2),
+                    cost(r.costUsd),
                     percent(r.draftTokens, r.tokens),
                     percent(r.modelTokens, r.tokens),
                     percent(r.audit.tokens, r.tokens),
@@ -523,7 +527,8 @@ export function HeaderKpis({
                 />
                 <Tile
                   title={k.writerCost}
-                  value={r.writers ? `$${r.writers.costUsd.toFixed(2)}` : '—'}
+                  value={r.writers ? cost(r.writers.costUsd) : '—'}
+                  hint={rateNote}
                   note={
                     r.writers
                       ? k.writerCostNote(
@@ -552,9 +557,10 @@ export function HeaderKpis({
                 <Tile
                   title={k.decisionAudit}
                   value={r.audit.runs || r.audit.tokens ? r.audit.tokens.toLocaleString() : '—'}
+                  hint={rateNote}
                   note={
                     r.audit.runs || r.audit.tokens
-                      ? k.decisionAuditNote(r.audit.costUsd.toFixed(2), r.audit.judged, r.audit.doubtful, r.audit.violation)
+                      ? k.decisionAuditNote(cost(r.audit.costUsd), r.audit.judged, r.audit.doubtful, r.audit.violation)
                       : k.noDecisionAudit
                   }
                   days={r.daily}

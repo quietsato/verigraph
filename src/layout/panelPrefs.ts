@@ -38,7 +38,7 @@ export const RIGHT_WIDTH_STEP = 20;
 /** The subset of `Storage` the helpers need. */
 export type PrefsStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
-function getDefaultStorage(): PrefsStorage | undefined {
+export function getDefaultStorage(): PrefsStorage | undefined {
   try {
     const win = (globalThis as { window?: { localStorage?: PrefsStorage } }).window;
     const storage = win?.localStorage;
@@ -48,7 +48,7 @@ function getDefaultStorage(): PrefsStorage | undefined {
   }
 }
 
-function read(key: string, storage: PrefsStorage | undefined): string | null {
+export function read(key: string, storage: PrefsStorage | undefined): string | null {
   if (!storage) return null;
   try {
     return storage.getItem(key);
@@ -57,7 +57,7 @@ function read(key: string, storage: PrefsStorage | undefined): string | null {
   }
 }
 
-function write(key: string, value: string, storage: PrefsStorage | undefined): boolean {
+export function write(key: string, value: string, storage: PrefsStorage | undefined): boolean {
   if (!storage) return false;
   try {
     storage.setItem(key, value);
