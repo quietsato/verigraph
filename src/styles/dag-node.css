@@ -16,7 +16,7 @@
   cursor: pointer;
   overflow: hidden;
   box-shadow: var(--shadow-card);
-  transition: border-color 140ms, box-shadow 140ms, opacity 140ms;
+  transition: border-color 140ms, box-shadow 140ms, background-color 140ms, filter 140ms;
 }
 
 .dag-node:hover {
@@ -393,6 +393,26 @@
   --text-0: var(--text-3);
   --text-1: var(--text-3);
   --text-2: var(--text-3);
+}
+
+/* The receded states above flatten border and shadow, so restore hover, related and selected feedback on top of them. */
+.dag-node.kind-hypothesis.status-invalidated:hover,
+.dag-node.kind-next_action.action-status-obsolete:hover,
+.dag-node.kind-next_action.action-status-finished:hover {
+  border-color: var(--line-focus);
+}
+
+.dag-node.kind-hypothesis.status-invalidated.is-related,
+.dag-node.kind-next_action.action-status-obsolete.is-related,
+.dag-node.kind-next_action.action-status-finished.is-related {
+  border-color: var(--line-related);
+}
+
+.dag-node.kind-hypothesis.status-invalidated.is-selected,
+.dag-node.kind-next_action.action-status-obsolete.is-selected,
+.dag-node.kind-next_action.action-status-finished.is-selected {
+  border-color: var(--node-ring);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--node-ring) 18%, transparent), var(--shadow-selected);
 }
 
 .dag-node-summary {
