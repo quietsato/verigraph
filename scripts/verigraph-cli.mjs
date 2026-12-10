@@ -6,6 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { extname } from 'node:path';
 import { serverUrl, unreachable } from './serverUrl.mjs';
+import { collect, formatSummary } from './processUsage.mjs';
 
 const HELP = `Usage: verigraph-cli <command> [options]
 
@@ -129,6 +130,21 @@ Alert commands:
                                         nothing. Exits 0 when the server is not reachable, so
                                         scripts keep working even when Verigraph is not running.
                                         Example: verigraph-cli alerts --check speech || exit 0
+
+Resource commands:
+  resources [--top 15] [--sort rss|cpu] One sample of CPU and memory (RSS). Prints three tables:
+                                        - by kind: claude, antigravity, verigraph-mcp,
+                                          verigraph-server, herdr, vitest, vite, other processes
+                                          under an agent, and the rest of the system
+                                        - by agent: each agent with all its descendants, sorted
+                                          by --sort; --top sets how many agents to show
+                                        - process trees whose parent exited and that still hold
+                                          Verigraph, vite or vitest processes
+                                        The agent table overlaps the kind table. CPU is percent of
+                                        one core, so totals can exceed 100%. RSS counts shared pages
+                                        in every process, so totals are approximate. Reads ps and,
+                                        when available, \`herdr pane list\` for pane titles. Needs
+                                        no server and stops nothing.
 
 Image commands:
   upload-image <file> [--alt ..]        Upload a PNG/JPEG/WebP/GIF (max 10 MB) and print { url, markdown }.
@@ -704,6 +720,17 @@ async function alerts(flags, base) {
   process.stdout.write(`${JSON.stringify({ notifications: info.notifications, speech: info.speech }, null, 2)}\n`);
 }
 
+async function resources(flags) {
+  for (const name of Object.keys(flags)) {
+    if (!['top', 'sort', 'help'].includes(name)) throw new UsageError(`Unknown option --${name} for resources`);
+  }
+  const top = flags.top === undefined ? 15 : toNumber('top', flags.top);
+  if (!Number.isInteger(top) || top < 0) throw new UsageError('--top must be a non-negative integer');
+  const sortBy = flags.sort ?? 'rss';
+  if (sortBy !== 'rss' && sortBy !== 'cpu') throw new UsageError('--sort must be rss or cpu');
+  process.stdout.write(formatSummary(await collect(sortBy), top, sortBy));
+}
+
 async function main() {
   const parsed = parseArgs(process.argv.slice(2));
   const { positionals, flags } = parsed;
@@ -714,6 +741,7 @@ async function main() {
   }
   if (command === 'wait-turn') return waitTurn(flags, baseUrl(flags));
   if (command === 'alerts') return alerts(flags, baseUrl(flags));
+  if (command === 'resources') return resources(flags);
   if (!Object.hasOwn(COMMANDS, command)) throw new UsageError(`Unknown command: ${command}`);
 
   const spec = COMMANDS[command];
