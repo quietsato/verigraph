@@ -401,6 +401,12 @@ export function HeaderKpis({ projectId }: { projectId: string }) {
                   days={r.daily}
                 />
                 <Tile
+                  title={k.kpiWatch}
+                  value={r.kpiWatch.runs ? `${r.kpiWatch.flagged}/${r.kpiWatch.runs}` : '—'}
+                  note={r.kpiWatch.runs ? k.kpiWatchNote(r.kpiWatch.changes.slice(0, 3).map((c) => c.metric).join(', ')) : k.noKpiWatch}
+                  days={r.daily}
+                />
+                <Tile
                   title={k.decisionAudit}
                   value={r.audit.runs || r.audit.tokens ? r.audit.tokens.toLocaleString() : '—'}
                   note={

@@ -28,7 +28,7 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
   const daily = new Map<string, KpiDay & { minutes: number[]; updated: number; viewed: number }>();
   for (let i = 0; i < span; i += 1) {
     const day = new Date(today - (span - 1 - i) * DAY_MS).toISOString().slice(0, 10);
-    daily.set(day, { day, answered: 0, medianMinutes: null, tokens: 0, sinceViewedRate: null, uiUse: { 'node-history': 0, 'events-split': 0, 'new-investigation': 0, 'event-cause': 0, 'event-diff': 0, 'event-milestones': 0, 'event-oldest': 0, 'row-moved': 0, 'markdown-export': 0 }, oneClickRate: null, minutes: [], updated: 0, viewed: 0 });
+    daily.set(day, { day, answered: 0, medianMinutes: null, tokens: 0, sinceViewedRate: null, uiUse: { 'node-history': 0, 'events-split': 0, 'new-investigation': 0, 'event-cause': 0, 'event-diff': 0, 'event-milestones': 0, 'event-oldest': 0, 'row-moved': 0, 'markdown-export': 0 }, oneClickRate: null, minutes: [], updated: 0, viewed: 0, sinceUpdated: 0, created: 0 });
   }
   const minutes: number[] = [];
   for (const a of answers) {
@@ -40,7 +40,7 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
   }
   // The metrics read from the event logs are counted beside the recorded lines.
   const counted = [...own, ...eventLogLines(registry, projectId, now.toISOString())];
-  const report: KpiReport = { days: span, answered: minutes.length, answerMinutes: null, tokens: 0, costUsd: 0, draftTokens: 0, draftMaxTokens: 0, modelTokens: 0, sinceReview: { updated: 0, viewed: 0, reviews: 0, lists: 0 }, uiUse: { 'node-history': { open: 0, use: 0 }, 'events-split': { open: 0, use: 0 }, 'new-investigation': { open: 0, use: 0 }, 'event-cause': { open: 0, use: 0 }, 'event-diff': { open: 0, use: 0 }, 'event-milestones': { open: 0, use: 0 }, 'event-oldest': { open: 0, use: 0 }, 'row-moved': { open: 0, use: 0 }, 'markdown-export': { open: 0, use: 0 } }, askMarks: { marks: 0, ended: 0, endedUnseen: 0 }, proxyAnswers: { answered: 0, overturned: 0, unreviewed: 0 }, requestResults: { closed: 0, recorded: 0 }, questions: { answered: 0, freshEvidence: 0, settled: 0, sentBack: 0, waiting: 0 }, multiPick: { answered: 0, several: 0 }, prGate: { passed: 0, blocked: 0, missed: 0 }, invariants: { checked: 0, warned: 0, blocked: 0, overridden: 0, medianMs: null, byCode: {}, retracted: 0, selfCorrection: { triggered: 0, resolved: 0, oneTurn: 0, medianWrites: null } }, audit: { runs: 0, judged: 0, doubtful: 0, violation: 0, tokens: 0, costUsd: 0 }, inspections: { runs: 0, triggers: [], inspected: 0, opened: 0, acted: 0, tokens: 0 }, launches: { created: 0, started: 0, blocked: 0, failed: 0, recovered: 0, custom: 0, reasons: {}, quickTasks: 0 }, journeys: { reads: 0, agentWrites: 0, humanWrites: 0, inspections: 0, investigations: 0 }, feedback: { votes: { 'since-list': { good: 0, bad: 0 } }, notes: [] }, metrics: Object.fromEntries(INSPECT_METRICS.map((m) => [m, countMetric(m, counted, projectId, from, new Date(now.getTime() + 1).toISOString())])) as KpiReport['metrics'], daily: [], byKind: {} };
+  const report: KpiReport = { days: span, answered: minutes.length, answerMinutes: null, tokens: 0, costUsd: 0, draftTokens: 0, draftMaxTokens: 0, modelTokens: 0, sinceReview: { updated: 0, viewed: 0, reviews: 0, lists: 0 }, uiUse: { 'node-history': { open: 0, use: 0 }, 'events-split': { open: 0, use: 0 }, 'new-investigation': { open: 0, use: 0 }, 'event-cause': { open: 0, use: 0 }, 'event-diff': { open: 0, use: 0 }, 'event-milestones': { open: 0, use: 0 }, 'event-oldest': { open: 0, use: 0 }, 'row-moved': { open: 0, use: 0 }, 'markdown-export': { open: 0, use: 0 } }, askMarks: { marks: 0, ended: 0, endedUnseen: 0 }, proxyAnswers: { answered: 0, overturned: 0, unreviewed: 0 }, requestResults: { closed: 0, recorded: 0 }, questions: { answered: 0, freshEvidence: 0, settled: 0, sentBack: 0, waiting: 0 }, multiPick: { answered: 0, several: 0 }, prGate: { passed: 0, blocked: 0, missed: 0 }, invariants: { checked: 0, warned: 0, blocked: 0, overridden: 0, medianMs: null, byCode: {}, retracted: 0, selfCorrection: { triggered: 0, resolved: 0, oneTurn: 0, medianWrites: null } }, audit: { runs: 0, judged: 0, doubtful: 0, violation: 0, tokens: 0, costUsd: 0 }, kpiWatch: { runs: 0, flagged: 0, changes: [] }, inspections: { runs: 0, triggers: [], inspected: 0, opened: 0, acted: 0, tokens: 0 }, launches: { created: 0, started: 0, blocked: 0, failed: 0, recovered: 0, custom: 0, reasons: {}, quickTasks: 0 }, journeys: { reads: 0, agentWrites: 0, humanWrites: 0, inspections: 0, investigations: 0 }, feedback: { votes: { 'since-list': { good: 0, bad: 0 } }, notes: [] }, metrics: Object.fromEntries(INSPECT_METRICS.map((m) => [m, countMetric(m, counted, projectId, from, new Date(now.getTime() + 1).toISOString())])) as KpiReport['metrics'], daily: [], byKind: {} };
   for (const inv of registry.listInvestigations(projectId)) {
     const graph = registry.getInvestigation(projectId, inv.id)?.store.getGraph();
     for (const node of Object.values(graph?.nodes ?? {})) {
@@ -146,6 +146,10 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
         const c = created.get(line.investigationId);
         if (c && !c.started && c.reason && isStart(line.outcome)) c.recovered = true;
       }
+    } else if (line.type === 'kpi-watch') {
+      report.kpiWatch.runs += 1;
+      if (line.changes.length > 0) report.kpiWatch.flagged += 1;
+      report.kpiWatch.changes.unshift(...line.changes.map((c) => ({ ...c, at: line.at })));
     } else if (line.type === 'inspect') {
       report.inspections.runs += 1;
       report.inspections.triggers.unshift(...line.triggers.map((t) => ({ ...t, at: line.at })));
@@ -242,6 +246,7 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
   }
   for (const [day, d] of daily) {
     const cs = [...created.values()].filter((c) => c.day === day);
+    d.created = cs.length;
     if (cs.length) d.oneClickRate = cs.filter((c) => c.started).length / cs.length;
   }
   if (invariantDurations.length > 0) {
@@ -286,6 +291,6 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
     const sorted = minutes.sort((a, b) => a - b);
     report.answerMinutes = { median: quantile(sorted, 0.5), p90: quantile(sorted, 0.9) };
   }
-  report.daily = [...daily.values()].map(({ minutes: m, updated, viewed, ...d }) => ({ ...d, medianMinutes: median(m), sinceViewedRate: updated ? viewed / updated : null }));
+  report.daily = [...daily.values()].map(({ minutes: m, updated, viewed, ...d }) => ({ ...d, medianMinutes: median(m), sinceViewedRate: updated ? viewed / updated : null, sinceUpdated: updated }));
   return report;
 }
