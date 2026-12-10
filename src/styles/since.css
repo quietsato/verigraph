@@ -5,8 +5,7 @@
   right: calc(12px + var(--canvas-covered-right, 0px));
   z-index: 6;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  flex-direction: column;
   gap: 8px;
   max-width: 46%;
   padding: 6px 10px;
@@ -15,6 +14,8 @@
   background: var(--bg-raised);
   font-size: 12px;
 }
+
+.since-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
 .since-seen-btn,
 .since-chip {
@@ -73,9 +74,9 @@
 .since-diff del + ins { margin-left: 2px; }
 .since-diff-folded { margin: 0 3px; padding: 0 6px; border-radius: 999px; background: color-mix(in srgb, currentColor 12%, transparent); opacity: 0.7; }
 
-/* Open, the bar lists every change with its diff; it grows down over the canvas and scrolls inside. */
-.since-bar.is-open { width: 46%; max-height: calc(100% - 20px); overflow-y: auto; }
-.since-list { flex-basis: 100%; display: grid; gap: 8px; margin: 2px 0 0; padding: 0; list-style: none; }
+/* Open, the bar lists every change with its diff; it grows down over the canvas and only the list scrolls, so the buttons stay at the top. */
+.since-bar.is-open { width: 46%; max-height: calc(100% - 20px); }
+.since-list { display: grid; gap: 8px; min-height: 0; margin: 2px 0 0; padding: 0; list-style: none; overflow-y: auto; }
 .since-item { padding: 6px 8px; border-left: 3px solid var(--sig-amber); border-radius: 6px; background: color-mix(in srgb, var(--sig-amber) 8%, transparent); }
 .since-item.is-added { border-left-color: var(--sig-emerald); background: color-mix(in srgb, var(--sig-emerald) 8%, transparent); }
 .since-item-head { display: flex; gap: 6px; align-items: baseline; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }

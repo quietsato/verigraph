@@ -46,32 +46,35 @@ export function SinceBarView({ changes, nodes, onMarkSeen, onSelect, open, onTog
   };
   return (
     <div className={`since-bar${open ? ' is-open' : ''}`} role="group" aria-label={t.since.region} title={t.since.region}>
-      <History className="icon-xs" aria-hidden />
-      <span className="since-count">
-        {added > 0 && <span className="since-added">{t.since.added(added)}</span>}
-        {ids.length - added > 0 && <span className="since-updated">{t.since.updated(ids.length - added)}</span>}
-      </span>
-      {!open && (
-        <span className="since-chips">
-          {ids.slice(0, MAX_CHIPS).map((id) => (
-            <button key={id} type="button" className={`since-chip is-${changes.get(id)!.kind}`} title={hint(id)} onClick={() => onSelect(id)}>
-              {id}
-            </button>
-          ))}
-          {ids.length > MAX_CHIPS && <span className="since-more">+{ids.length - MAX_CHIPS}</span>}
+      {/* Its own row, so it stays in place while the list under it scrolls. */}
+      <div className="since-head">
+        <History className="icon-xs" aria-hidden />
+        <span className="since-count">
+          {added > 0 && <span className="since-added">{t.since.added(added)}</span>}
+          {ids.length - added > 0 && <span className="since-updated">{t.since.updated(ids.length - added)}</span>}
         </span>
-      )}
-      {/* One group, so the two buttons keep their place at the right edge and wrap together. */}
-      <span className="since-actions">
-        <button type="button" className="since-seen-btn" aria-expanded={open} onClick={onToggle}>
-          {open ? <ChevronUp className="icon-xs" aria-hidden /> : <ChevronDown className="icon-xs" aria-hidden />}
-          {open ? t.since.hideList : t.since.showList}
-        </button>
-        <button type="button" className="since-seen-btn" onClick={onMarkSeen}>
-          <CheckCheck className="icon-xs" aria-hidden />
-          {t.since.markSeen}
-        </button>
-      </span>
+        {!open && (
+          <span className="since-chips">
+            {ids.slice(0, MAX_CHIPS).map((id) => (
+              <button key={id} type="button" className={`since-chip is-${changes.get(id)!.kind}`} title={hint(id)} onClick={() => onSelect(id)}>
+                {id}
+              </button>
+            ))}
+            {ids.length > MAX_CHIPS && <span className="since-more">+{ids.length - MAX_CHIPS}</span>}
+          </span>
+        )}
+        {/* One group, so the two buttons keep their place at the right edge and wrap together. */}
+        <span className="since-actions">
+          <button type="button" className="since-seen-btn" aria-expanded={open} onClick={onToggle}>
+            {open ? <ChevronUp className="icon-xs" aria-hidden /> : <ChevronDown className="icon-xs" aria-hidden />}
+            {open ? t.since.hideList : t.since.showList}
+          </button>
+          <button type="button" className="since-seen-btn" onClick={onMarkSeen}>
+            <CheckCheck className="icon-xs" aria-hidden />
+            {t.since.markSeen}
+          </button>
+        </span>
+      </div>
       {open && feedback}
       {open && (
         // An empty title, so the bar's own tooltip does not sit over the text being read.
