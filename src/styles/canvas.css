@@ -264,7 +264,6 @@
 
 .react-flow__attribution {
   background: transparent !important;
-  opacity: 0.3;
 }
 
 .react-flow__attribution a {
@@ -280,8 +279,16 @@
   transition: opacity 180ms ease;
 }
 
-.react-flow__node-dag.is-dimmed {
-  opacity: 0.3;
+/* Dimmed cards lose their chrome and color, but text keeps --text-4 so it stays legible. */
+.react-flow__node-dag.is-dimmed .dag-node {
+  --text-0: var(--text-4);
+  --text-1: var(--text-4);
+  --text-2: var(--text-4);
+  --text-3: var(--text-4);
+  background: var(--bg-canvas);
+  border-color: var(--line);
+  box-shadow: none;
+  filter: saturate(0.3);
 }
 
 .react-flow__edge {

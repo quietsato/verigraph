@@ -43,7 +43,7 @@
 .since-chip.is-updated { border-color: var(--sig-amber); color: var(--sig-amber-text); }
 
 /* Cards outside the diff step back; the selection's own dimming still wins. */
-.react-flow__node-dag.is-since-old:not(.is-dimmed) { opacity: 0.6; }
+.react-flow__node-dag.is-since-old:not(.is-dimmed) .dag-node { --text-0: var(--text-3); --text-1: var(--text-3); --text-2: var(--text-3); }
 
 .dag-node.is-since-added { box-shadow: 0 0 0 3px var(--sig-emerald); }
 .dag-node.is-since-updated { box-shadow: 0 0 0 3px var(--sig-amber); }
