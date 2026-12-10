@@ -86,6 +86,7 @@ import {
   groupRelatedEdges,
   sortEdgesByNeighbour,
 } from '../graph/inspectorSelectors.ts';
+import { IconButton } from './IconButton.tsx';
 import { ActionStatusBadge, AwaitingHumanPill, EvidenceCountPills, SeverityBadge, StatusBadge } from './DagNode.tsx';
 import type { HumanAnswer, ObjectiveDraft } from '../domain/graphStore.ts';
 import { idsForChat, showToast, type IdTarget } from './CopyIdsMenu.tsx';
@@ -1859,9 +1860,9 @@ function NodeDetails({
             {formatTime(node.updatedAt)}
           </time>
           {copyScope && <CopyNodeIdsButton target={{ ...copyScope, nodeId: node.id }} />}
-          <button type="button" className="icon-btn" aria-label={t.inspector.close} onClick={() => onSelect(null)}>
-            <X />
-          </button>
+          <IconButton className="icon-btn" label={t.inspector.close} onClick={() => onSelect(null)}>
+            <X aria-hidden />
+          </IconButton>
         </div>
 
         <NodeTitle node={node} statusClass={statusClass} onRename={onRename} />
