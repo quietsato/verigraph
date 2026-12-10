@@ -836,6 +836,7 @@ function Workbench() {
               changeMarks={changeMarks}
               sinceChanges={since.changes}
               copyScope={streamTarget}
+              {...(streamTarget ? { onAddMemo: sendMemo } : {})}
             />
             {streamTarget && !compact && sinceBar}
             <FilterBar

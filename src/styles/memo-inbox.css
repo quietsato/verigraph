@@ -84,3 +84,16 @@
 .memo-subtitle {
   margin: 4px 0 0;
 }
+
+/* The canvas's memo form: a floating panel over the graph. */
+.quick-memo {
+  width: min(26rem, calc(100vw - 16px));
+  padding: 8px;
+}
+.quick-memo-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  font-weight: 600;
+}

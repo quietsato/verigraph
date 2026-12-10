@@ -1,5 +1,7 @@
 /** Minimal JSON-over-HTTP helpers shared by the stream and workspace hooks. */
 
+import { UI_USE_API_PATH, type UiUseRequest, type UiVariant } from './protocol.ts';
+
 export async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, { headers: { Accept: 'application/json' }, cache: 'no-store', ...init });
   if (!res.ok) {
@@ -33,4 +35,12 @@ export function sendJson<T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: s
 
 export function postJson<T>(path: string, body?: unknown, headers?: Record<string, string>): Promise<T> {
   return sendJson<T>('POST', path, body, headers);
+}
+
+/** Counts a UI feature being shown (`open`) or used (`use`) for the KPI panel; a failure is dropped. */
+/** Counts how often a UI variant is opened and used, for the KPI panel. Without a scope it records nothing. */
+export function recordUiUse(scope: { projectId: string; investigationId: string } | null, variant: UiVariant, action: UiUseRequest['action']) {
+  if (!scope) return;
+  const body: UiUseRequest = { projectId: scope.projectId, investigationId: scope.investigationId, variant, action };
+  postJson(UI_USE_API_PATH, body).catch(() => {});
 }

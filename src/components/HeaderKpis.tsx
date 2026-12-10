@@ -341,6 +341,16 @@ export function HeaderKpis({
                   series={r.daily.map((d) => d.uiUse['answer-focus'])}
                   days={r.daily}
                 />
+                {(['canvas-memo', 'node-memo'] as const).map((v) => (
+                  <Tile
+                    key={v}
+                    title={k.uiVariants[v]}
+                    value={r.uiUse[v].open ? r.uiUse[v].use.toLocaleString() : '—'}
+                    note={r.uiUse[v].open ? k.memoFormNote(r.uiUse[v].open) : k.uiNotShown}
+                    series={r.daily.map((d) => d.uiUse[v])}
+                    days={r.daily}
+                  />
+                ))}
                 <Tile
                   title={k.uiVariants['event-cause']}
                   value={r.uiUse['event-cause'].use.toLocaleString()}
