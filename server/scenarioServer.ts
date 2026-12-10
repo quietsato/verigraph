@@ -1197,7 +1197,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     const report = computeKpis(registry, options.draftsFile ? fileDraftStore(options.draftsFile).read() : [], projectId, now, days);
     // The session records are read only while the user has the usage display on, as the status line's numbers are.
     let read: (ProjectHistory & { title: string })[] | undefined;
-    const histories = () => (read ??= registry.listProjects().projects.flatMap((p) => p.investigations.map((inv) => ({ projectId: p.id, title: inv.title, events: registry.readHistory(p.id, inv.id) }))));
+    const histories = () => (read ??= registry.listProjects().projects.flatMap((p) => p.investigations.map((inv) => ({ projectId: p.id, investigationId: inv.id, title: inv.title, events: registry.readHistory(p.id, inv.id) }))));
     if (readTokenHealth && usageEnabled(options.usageDir!)) {
       report.tokenHealth = readTokenHealth(now.getTime(), readUsageLimits(options.usageDir!).sevenDay);
       const ids = new Set(report.tokenHealth.sessions.map((s) => s.sessionId));
@@ -1228,7 +1228,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   const UiUseSchema = z.object({
     projectId: z.string(),
     investigationId: z.string(),
-    variant: z.enum(['node-history', 'events-split', 'new-investigation', 'event-cause', 'event-diff', 'event-milestones', 'event-oldest', 'row-moved', 'markdown-export']),
+    variant: z.enum(['node-history', 'events-split', 'new-investigation', 'event-cause', 'event-diff', 'event-milestones', 'event-oldest', 'row-moved', 'markdown-export', 'writer-cost']),
     action: z.enum(['open', 'use']),
   });
 

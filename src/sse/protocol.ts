@@ -739,8 +739,9 @@ export const UI_USE_API_PATH = '/api/kpis/ui-use';
  * `event-oldest`: `open` when an event list switches to oldest first; `use` when a row is clicked while it reads that way.
  * `row-moved`: `open` when another investigation becomes the open one; `use` when its row moves while nobody changed the sort order or a status.
  * `markdown-export`: `open` when the Markdown export menu opens; `use` when the reader copies or downloads Markdown.
+ * `writer-cost`: `open` when the KPI panel shows the investigations by writer cost, sent for the costliest one; `use` when the reader opens an investigation from that list.
  */
-export type UiVariant = 'node-history' | 'events-split' | 'new-investigation' | 'event-cause' | 'event-diff' | 'event-milestones' | 'event-oldest' | 'row-moved' | 'markdown-export';
+export type UiVariant = 'node-history' | 'events-split' | 'new-investigation' | 'event-cause' | 'event-diff' | 'event-milestones' | 'event-oldest' | 'row-moved' | 'markdown-export' | 'writer-cost';
 
 export interface UiUseRequest {
   projectId: string;
@@ -882,6 +883,8 @@ export interface WriterUsage {
   agentWrites: number;
   /** Of `agentWrites`, those by a session whose record was found, so its tokens are counted. */
   measuredWrites: number;
+  /** The same tokens and cost per investigation, costliest first; ids only, as the screen has the titles. */
+  byInvestigation: { investigationId: string; tokens: number; costUsd: number; unpricedTokens: number }[];
 }
 
 export interface KpiReport {

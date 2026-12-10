@@ -191,6 +191,13 @@ export interface Messages {
     writerCost: string;
     writerCostNote: (tokens: string, sessions: number, foundPercent: number, unpriced: string) => string;
     noWriterCost: string;
+    writerCostByInvestigation: string;
+    writerCostInvestigation: string;
+    writerCostAmount: string;
+    writerCostShare: string;
+    writerCostOthers: (count: number) => string;
+    writerCostUnpriced: string;
+    writerCostListUse: (opened: number, shown: number) => string;
     byKind: string;
     byKindLegend: string;
     noKinds: string;
@@ -1500,7 +1507,7 @@ const en: Messages = {
     sinceCheckedNote: (viewed, updated, lists, reviews) => `Opened ${viewed} of ${updated} changed ${updated === 1 ? 'node' : 'nodes'} before marking as seen · list of changes opened in ${lists} of ${reviews} ${reviews === 1 ? 'review' : 'reviews'}`,
     noSinceReviews: 'No changes marked as seen yet',
     uiCompare: 'Node history layout comparison',
-    uiVariants: { 'node-history': 'History inside node details', 'events-split': 'Event list below node details', 'new-investigation': 'New investigations from overview', 'event-cause': 'Nodes opened from request rows', 'event-diff': 'Nodes opened from diff rows', 'event-milestones': 'Nodes opened in milestones view', 'event-oldest': 'Nodes opened in oldest-first order', 'row-moved': 'Current investigation row moves', 'markdown-export': 'Markdown exports' },
+    uiVariants: { 'node-history': 'History inside node details', 'events-split': 'Event list below node details', 'new-investigation': 'New investigations from overview', 'event-cause': 'Nodes opened from request rows', 'event-diff': 'Nodes opened from diff rows', 'event-milestones': 'Nodes opened in milestones view', 'event-oldest': 'Nodes opened in oldest-first order', 'row-moved': 'Current investigation row moves', 'markdown-export': 'Markdown exports', 'writer-cost': 'Investigations opened from agent cost' },
     uiUseNote: (uses, opens) => `${uses === 1 ? 'Row click' : 'Row clicks'} · shown ${opens.toLocaleString()} ${opens === 1 ? 'time' : 'times'}`,
     uiNotShown: 'Not shown yet',
     newInvestigationNote: (opened) => `Created · form opened ${opened.toLocaleString()} ${opened === 1 ? 'time' : 'times'}`,
@@ -1608,6 +1615,13 @@ const en: Messages = {
     writerCostNote: (tokens, sessions, foundPercent, unpriced) =>
       `Estimate at list prices · ${tokens} tokens · ${sessions} sessions · session records found for ${foundPercent}% of agent writes${unpriced ? ` · ${unpriced} tokens without a price` : ''}`,
     noWriterCost: 'Estimated while "Show in the header" under Claude Code usage is on.',
+    writerCostByInvestigation: 'Agent cost by investigation',
+    writerCostInvestigation: 'Investigation',
+    writerCostAmount: 'Cost',
+    writerCostShare: 'Share',
+    writerCostOthers: (count) => `${count.toLocaleString()} other ${count === 1 ? 'investigation' : 'investigations'}`,
+    writerCostUnpriced: 'Some tokens have no price, so the cost is higher than shown',
+    writerCostListUse: (opened, shown) => `Opened from this list ${opened.toLocaleString()} ${opened === 1 ? 'time' : 'times'} · list shown ${shown.toLocaleString()} ${shown === 1 ? 'time' : 'times'}`,
     byKind: 'Matches by question type',
     byKindLegend: 'Counts matching human answers. A green check marks types where the draft beat always picking the first option.',
     noKinds: 'No drafts have been compared with the first option yet.',
@@ -2870,7 +2884,7 @@ const ja: Messages = {
     sinceCheckedNote: (viewed, updated, lists, reviews) => `確認済みにする前に、変更された ${updated} 件のうち ${viewed} 件を開きました。確認 ${reviews} 回のうち ${lists} 回は変更の一覧を開きました。`,
     noSinceReviews: '確認済みにした変更はまだありません',
     uiCompare: 'ノード履歴レイアウトの比較',
-    uiVariants: { 'node-history': 'ノード詳細内の履歴', 'events-split': 'ノード詳細下のイベント一覧', 'new-investigation': '概要からの新規調査', 'event-cause': '依頼の行から開いたノード', 'event-diff': '差分の行から開いたノード', 'event-milestones': '節目表示で開いたノード', 'event-oldest': '古い順で開いたノード', 'row-moved': '開いている調査の行の移動', 'markdown-export': 'Markdown 出力' },
+    uiVariants: { 'node-history': 'ノード詳細内の履歴', 'events-split': 'ノード詳細下のイベント一覧', 'new-investigation': '概要からの新規調査', 'event-cause': '依頼の行から開いたノード', 'event-diff': '差分の行から開いたノード', 'event-milestones': '節目表示で開いたノード', 'event-oldest': '古い順で開いたノード', 'row-moved': '開いている調査の行の移動', 'markdown-export': 'Markdown 出力', 'writer-cost': 'エージェントの費用から開いた調査' },
     uiUseNote: (_uses, opens) => `行クリック · 表示 ${opens.toLocaleString()} 回`,
     uiNotShown: 'まだ表示されていません',
     newInvestigationNote: (opened) => `作成 · フォーム表示 ${opened.toLocaleString()} 回`,
@@ -2978,6 +2992,13 @@ const ja: Messages = {
     writerCostNote: (tokens, sessions, foundPercent, unpriced) =>
       `定価での見積もり・${tokens} トークン・${sessions} セッション・書き込みの ${foundPercent}% でセッション記録を確認${unpriced ? `・料金不明 ${unpriced} トークン` : ''}`,
     noWriterCost: '「Claude Code 利用枠」をヘッダーに表示している間に見積もります。',
+    writerCostByInvestigation: '調査ごとのエージェントの費用',
+    writerCostInvestigation: '調査',
+    writerCostAmount: '費用',
+    writerCostShare: '割合',
+    writerCostOthers: (count) => `ほかの調査 ${count.toLocaleString()} 件`,
+    writerCostUnpriced: '料金不明のトークンを含むため、実際の費用はこれより高くなります',
+    writerCostListUse: (opened, shown) => `この一覧から開いた回数 ${opened.toLocaleString()}・一覧の表示回数 ${shown.toLocaleString()}`,
     byKind: '質問の種類別の一致数',
     byKindLegend: '人の回答と一致した件数です。緑のチェックは、常に先頭の選択肢を選んだ場合を上回った種類です。',
     noKinds: '先頭の選択肢と比較できる案はまだありません。',

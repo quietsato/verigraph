@@ -729,7 +729,13 @@ function Workbench() {
           />
           <HeaderInbox workspaces={workspaces} />
           <HeaderStopAll workspaces={workspaces} />
-          {targetProjectId && <HeaderKpis projectId={targetProjectId} />}
+          {targetProjectId && (
+            <HeaderKpis
+              projectId={targetProjectId}
+              investigations={workspaces.snapshot?.projects.find((p) => p.id === targetProjectId)?.investigations}
+              onOpenInvestigation={(investigationId) => openTarget({ projectId: targetProjectId, investigationId }, null)}
+            />
+          )}
           <SourceControl
             connection={connection}
             status={status}
