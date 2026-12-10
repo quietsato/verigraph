@@ -102,8 +102,6 @@
 .mention-list {
   margin: 4px 0 0;
   padding: 4px;
-  max-height: 14rem;
-  overflow-y: auto;
   list-style: none;
   border: 1px solid var(--line);
   border-radius: var(--radius);

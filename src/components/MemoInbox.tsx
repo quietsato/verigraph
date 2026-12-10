@@ -218,7 +218,7 @@ export function MemoComposer({
               >
                 <Icon className="icon-xs" aria-hidden />
                 <span className="mention-id">{node.id}</span>
-                <span className="mention-title">{node.title}</span>
+                <span className="mention-title" title={node.title}>{node.title}</span>
               </li>
             );
           })}
@@ -309,14 +309,16 @@ export function QuickMemoPopover({
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [open, onClose]);
-  // The `@` node list makes the form taller after it was placed, so lift it to keep its buttons on screen.
+  // Keep the form above the bottom of the canvas it sits in, so it leaves the narrow layout's tab bar uncovered and
+  // stays there when the `@` node list makes it taller.
   useEffect(() => {
     const menu = popoverRef.current;
     if (!open || !menu) return;
     const observer = new ResizeObserver(() => {
       const rect = menu.getBoundingClientRect();
       const { innerHeight } = menu.ownerDocument.defaultView ?? window;
-      if (rect.bottom > innerHeight - 8) menu.style.top = `${Math.max(8, innerHeight - rect.height - 8)}px`;
+      const bottom = Math.min(innerHeight, menu.parentElement?.getBoundingClientRect().bottom ?? innerHeight) - 8;
+      if (rect.bottom > bottom) menu.style.top = `${Math.max(8, bottom - rect.height)}px`;
     });
     observer.observe(menu);
     return () => observer.disconnect();
@@ -335,7 +337,7 @@ export function QuickMemoPopover({
             <NotebookPen className="icon-xs" aria-hidden />
             <span className="quick-memo-title">{t.memo.label}</span>
             <span className="dag-node-spacer" />
-            <IconButton label={t.memo.quickClose} onClick={onClose}>
+            <IconButton className="icon-btn" label={t.memo.quickClose} onClick={onClose}>
               <X />
             </IconButton>
           </div>
