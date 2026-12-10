@@ -334,6 +334,13 @@ export function HeaderKpis({
                   days={r.daily}
                 />
                 <Tile
+                  title={k.uiVariants['answer-focus']}
+                  value={r.uiUse['answer-focus'].use.toLocaleString()}
+                  note={k.answerFocusNote(r.uiUse['answer-focus'].open)}
+                  series={r.daily.map((d) => d.uiUse['answer-focus'])}
+                  days={r.daily}
+                />
+                <Tile
                   title={k.uiVariants['event-cause']}
                   value={r.uiUse['event-cause'].use.toLocaleString()}
                   note={k.eventCauseNote}

@@ -656,6 +656,9 @@ export function InspectorPanel({
         <div
           key={scopeKey}
           className={`panel-body inspector${overviewSplitActive ? ' is-overview-split' : ''}`}
+          onClickCapture={(e) => {
+            if ((e.target as Element).closest('.agent-answer .awaiting-by [data-node-id]')) recordUiUse(copyScope, 'answer-focus', 'use');
+          }}
           {...(tabs.length > 1 ? { role: 'tabpanel', id: panelId('details'), 'aria-labelledby': tabId('details') } : {})}
         >
           {/* In wide panels with overview-split enabled, the overview stays visible beside the selected node details. */}
@@ -680,6 +683,7 @@ export function InspectorPanel({
                 graph={graph}
                 visibleIds={visibleIds}
                 selectedId={selectedId}
+                scope={copyScope}
                 {...(onSettleRequest ? { onSettle: onSettleRequest } : {})}
                 {...(onSendBackRequest ? { onSendBack: onSendBackRequest } : {})}
               />
@@ -1273,12 +1277,14 @@ export function AnswersToSettle({
   graph,
   visibleIds,
   selectedId,
+  scope = null,
   onSettle,
   onSendBack,
 }: {
   graph: HypothesisGraph;
   visibleIds: ReadonlySet<string>;
   selectedId?: string | null;
+  scope?: { projectId: string; investigationId: string } | null;
   onSettle?: (nodeId: string, answeredAt: string) => Promise<boolean>;
   onSendBack?: (nodeId: string, answeredAt: string, reason: string) => Promise<boolean>;
 }) {
@@ -1293,7 +1299,12 @@ export function AnswersToSettle({
         {t.agentRequest.settleSectionTitle}
         <span className="needs-review-count">{nodes.length}</span>
       </h3>
-      <ol className="needs-review-list">
+      <ol
+        className="needs-review-list"
+        onClickCapture={(e) => {
+          if ((e.target as Element).closest('.needs-review-row > .node-ref-tag, .needs-review-title')) recordUiUse(scope, 'answer-focus', 'open');
+        }}
+      >
         {nodes.map((node) => {
           const selected = selectedId === node.id;
           return (

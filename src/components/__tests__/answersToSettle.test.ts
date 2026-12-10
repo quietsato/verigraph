@@ -54,6 +54,11 @@ describe('answers to settle', () => {
     expect(html.match(/>Send back</g)).toHaveLength(2);
   });
 
+  it('renders the cited nodes as buttons the reader can open, which the evidence KPI counts', () => {
+    const html = render(graphOf(older, evidence));
+    expect(html).toMatch(/class="agent-answer"[\s\S]*awaiting-by"[\s\S]*data-node-id="E1"/);
+  });
+
   it('renders nothing when no answer waits for the user', () => {
     expect(render(graphOf(open, draft))).toBe('');
   });

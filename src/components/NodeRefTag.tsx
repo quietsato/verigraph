@@ -83,8 +83,8 @@ export function NodeRefTag({
     if (e.key !== 'Enter' && e.key !== ' ') return;
     e.preventDefault();
     e.stopPropagation();
-    close();
-    jumpTo(id);
+    // Go through the click so the containers that count clicks see the key too.
+    (e.currentTarget as HTMLElement).click();
   };
 
   return (
