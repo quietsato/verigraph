@@ -761,6 +761,30 @@ export interface AsksSeenRequest {
   replaced: number;
 }
 
+/**
+ * `POST` when the reader presses good or bad on a feature, or sends a note
+ * after pressing bad. A server that keeps no KPI records answers 404.
+ */
+export const FEEDBACK_API_PATH = '/api/kpis/feedback';
+
+/** The features that carry the buttons. `since-list`: the list of every change since the reader last marked an investigation as seen. */
+export const FEEDBACK_FEATURES = ['since-list'] as const;
+export type FeedbackFeature = (typeof FEEDBACK_FEATURES)[number];
+export type FeedbackVote = 'good' | 'bad';
+/** The longest note kept. */
+export const FEEDBACK_NOTE_MAX = 280;
+/** The newest notes a KPI report carries. */
+export const FEEDBACK_NOTES_SHOWN = 10;
+
+/** One press (`vote`), or the note sent after a press of bad (`note`): exactly one of the two. */
+export interface FeedbackRequest {
+  projectId: string;
+  investigationId?: string;
+  feature: FeedbackFeature;
+  vote?: FeedbackVote;
+  note?: string;
+}
+
 /** The metrics the loop inspector counts: each has chances for a feature to be used and the times it was. */
 export const INSPECT_METRICS = ['since-review', 'draft-match', 'new-investigation', 'markdown-export', 'answer-day'] as const;
 export type InspectMetric = (typeof INSPECT_METRICS)[number];
@@ -887,6 +911,8 @@ export interface KpiReport {
   };
   /** How the project's journeys were used in the period: reads and writes by agents, writes by the user, the inspections told which journey their metric measures; and the investigations that name one, ever. */
   journeys: { reads: number; agentWrites: number; humanWrites: number; inspections: number; investigations: number };
+  /** What the user pressed on each feature in the period, and the newest notes they left after pressing bad, newest first. */
+  feedback: { votes: Record<FeedbackFeature, { good: number; bad: number }>; notes: { feature: FeedbackFeature; at: string; text: string }[] };
   /** Each metric's chances and uses in the period, counted the way the inspector counts them, so a journey shows the numbers an inspection would be opened on. */
   metrics: Record<InspectMetric, { opportunities: number; uses: number }>;
   /**

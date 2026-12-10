@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { ChartLine, CircleCheck, CircleMinus, X } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext.tsx';
-import { KPI_API_PATH, type KpiDay, type KpiReport, type LaunchFailureReason, type TokenHealth, type UiVariant } from '../sse/protocol.ts';
+import { FEEDBACK_FEATURES, KPI_API_PATH, type KpiDay, type KpiReport, type LaunchFailureReason, type TokenHealth, type UiVariant } from '../sse/protocol.ts';
 import { requestJson } from '../sse/http.ts';
 import { IconButton } from './IconButton.tsx';
 import { Journeys } from './Journeys.tsx';
@@ -140,6 +140,7 @@ export function HeaderKpis({ projectId }: { projectId: string }) {
   const kindsId = useId();
   const rulesId = useId();
   const inspectionsId = useId();
+  const feedbackId = useId();
 
   useEffect(() => {
     if (!open) return;
@@ -420,6 +421,50 @@ export function HeaderKpis({ projectId }: { projectId: string }) {
                       })}
                     </tbody>
                   </table>
+                </>
+              )}
+              <h3 className="kpi-sub" id={feedbackId}>
+                {k.featureFeedback}
+              </h3>
+              <p className="kpi-note">{k.featureFeedbackNote}</p>
+              {FEEDBACK_FEATURES.every((f) => r.feedback.votes[f].good + r.feedback.votes[f].bad === 0) && r.feedback.notes.length === 0 ? (
+                <p className="kpi-empty">{k.noFeatureFeedback}</p>
+              ) : (
+                <>
+                  <table className="kpi-kinds" aria-labelledby={feedbackId}>
+                    <thead>
+                      <tr>
+                        <th scope="col">{k.feedbackFeature}</th>
+                        <th scope="col">{k.feedbackGood}</th>
+                        <th scope="col">{k.feedbackBad}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {FEEDBACK_FEATURES.map((f) => (
+                        <tr key={f}>
+                          <th scope="row">{t.feedback.feature[f]}</th>
+                          <td>{r.feedback.votes[f].good.toLocaleString(locale)}</td>
+                          <td>{r.feedback.votes[f].bad.toLocaleString(locale)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {r.sinceReview.lists > 0 && <p className="kpi-note">{k.feedbackSinceRate(r.feedback.votes['since-list'].good + r.feedback.votes['since-list'].bad, r.sinceReview.lists)}</p>}
+                  {r.feedback.notes.length > 0 && (
+                    <>
+                      <p className="kpi-note">{k.feedbackNotes}</p>
+                      <ul className="kpi-feedback-notes">
+                        {r.feedback.notes.map((note) => (
+                          <li key={`${note.at}:${note.text}`}>
+                            <time dateTime={note.at}>
+                              {t.feedback.feature[note.feature]} · {new Date(note.at).toLocaleString(locale, { dateStyle: 'short', timeStyle: 'short' })}
+                            </time>
+                            {note.text}
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
                 </>
               )}
               <h3 className="kpi-sub" id={inspectionsId}>

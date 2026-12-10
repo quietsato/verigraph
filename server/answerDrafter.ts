@@ -6,7 +6,7 @@ import { errorMessage } from './errorMessage.ts';
 import { type ClaudeUsage, createRunClaude, type RunClaude } from './presetExtractor.ts';
 import type { WorkspaceRegistry } from './workspaceRegistry.ts';
 import { askKind } from '../src/domain/askKind.ts';
-import type { InspectMetric, InspectTrigger, InspectVerdict, LaunchKpiRequest, SceneLabel, UiVariant } from '../src/sse/protocol.ts';
+import type { FeedbackFeature, FeedbackVote, InspectMetric, InspectTrigger, InspectVerdict, LaunchKpiRequest, SceneLabel, UiVariant } from '../src/sse/protocol.ts';
 
 /**
  * Drafts the answer the user would give to each question an agent asks, and
@@ -206,7 +206,18 @@ export interface AnswerDayLine {
   minutes?: number;
 }
 
-export type Line = DraftLine | MatchLine | UsageLine | SinceLine | UiLine | AsksSeenLine | LaunchLine | InspectLine | InspectionLine | InspectionOutcomeLine | JourneyLine | InvariantCheckLine | AuditLine | AnswerDayLine;
+/** The user pressed good or bad on a feature (`vote`), or sent a note after pressing bad (`note`). */
+export interface FeedbackLine {
+  type: 'feedback';
+  projectId: string;
+  investigationId?: string;
+  at: string;
+  feature: FeedbackFeature;
+  vote?: FeedbackVote;
+  note?: string;
+}
+
+export type Line = DraftLine | MatchLine | UsageLine | SinceLine | UiLine | AsksSeenLine | LaunchLine | InspectLine | InspectionLine | InspectionOutcomeLine | JourneyLine | InvariantCheckLine | AuditLine | AnswerDayLine | FeedbackLine;
 
 export interface DraftStore {
   read: () => Line[];
@@ -298,7 +309,7 @@ export function summarizeDrafts(lines: readonly Line[]) {
   const out: Record<string, Tally> = {};
   const asks = new Map<string, string>();
   for (const line of lines) {
-    if (line.type === 'answer-day' || line.type === 'since' || line.type === 'ui' || line.type === 'asks-seen' || line.type === 'launch' || line.type === 'inspect' || line.type === 'inspection' || line.type === 'inspection-outcome' || line.type === 'journey' || line.type === 'invariant' || line.type === 'audit') continue;
+    if (line.type === 'answer-day' || line.type === 'feedback' || line.type === 'since' || line.type === 'ui' || line.type === 'asks-seen' || line.type === 'launch' || line.type === 'inspect' || line.type === 'inspection' || line.type === 'inspection-outcome' || line.type === 'journey' || line.type === 'invariant' || line.type === 'audit') continue;
     if (line.type === 'usage' && line.by === 'audit') continue;
     const p = (out[line.projectId] ??= { drafted: 0, compared: 0, matched: 0, byOption: [0, 0], byJudge: [0, 0], byKind: {}, tokens: 0, costUsd: 0 });
     if (line.type === 'draft') {

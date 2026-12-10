@@ -20,6 +20,9 @@ import {
   KPI_API_PATH,
   ASKS_SEEN_API_PATH,
   SINCE_REVIEW_API_PATH,
+  FEEDBACK_API_PATH,
+  FEEDBACK_FEATURES,
+  FEEDBACK_NOTE_MAX,
   UI_USE_API_PATH,
   LAUNCH_KPI_API_PATH,
   LAUNCH_OUTCOMES,
@@ -1206,6 +1209,16 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     action: z.enum(['open', 'use']),
   });
 
+  const FeedbackSchema = z
+    .object({
+      projectId: z.string(),
+      investigationId: z.string().optional(),
+      feature: z.enum(FEEDBACK_FEATURES),
+      vote: z.enum(['good', 'bad']).optional(),
+      note: z.string().trim().min(1).max(FEEDBACK_NOTE_MAX).optional(),
+    })
+    .refine((r) => (r.vote === undefined) !== (r.note === undefined), { path: ['vote'], message: 'send either vote or note' });
+
   const LaunchKpiSchema = z.object({
     projectId: z.string(),
     investigationId: z.string(),
@@ -1234,6 +1247,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
       return sendJson(res, 200, {});
     };
   const handleSinceReview = kpiRecord(SinceReviewSchema, (body, at) => ({ type: 'since', at, ...body }));
+  const handleFeedback = kpiRecord(FeedbackSchema, (body, at) => ({ type: 'feedback', at, ...body }));
   const handleUiUse = kpiRecord(UiUseSchema, (body, at) => ({ type: 'ui', at, ...body }));
   const count = z.number().int().min(0).max(10_000);
   const handleAsksSeen = kpiRecord(z.object({ projectId: z.string(), added: count, replaced: count }), (body, at) => ({ type: 'asks-seen', at, ...body }));
@@ -1522,6 +1536,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     }
     if (pathname === KPI_API_PATH) return handleKpis;
     if (pathname === SINCE_REVIEW_API_PATH) return handleSinceReview;
+    if (pathname === FEEDBACK_API_PATH) return handleFeedback;
     if (pathname === UI_USE_API_PATH) return handleUiUse;
     if (pathname === ASKS_SEEN_API_PATH) return handleAsksSeen;
     if (pathname === LAUNCH_KPI_API_PATH) return handleLaunchKpi;

@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, it } from 'vitest';
-import { ASKS_SEEN_API_PATH, KPI_API_PATH, SINCE_REVIEW_API_PATH, UI_USE_API_PATH, type KpiReport, type LaunchOutcome } from '../../src/sse/protocol.ts';
+import { ASKS_SEEN_API_PATH, FEEDBACK_API_PATH, KPI_API_PATH, SINCE_REVIEW_API_PATH, UI_USE_API_PATH, type KpiReport, type LaunchOutcome } from '../../src/sse/protocol.ts';
 import { createScenarioServer } from '../scenarioServer.ts';
 import { listen } from './sseTestClient.ts';
 import type { GraphEvent } from '../../src/domain/events.ts';
@@ -531,4 +531,51 @@ it('counts the evidence retracted within the days asked for', () => {
   const now = new Date('2026-12-07T12:00:00Z');
   expect(computeKpis(registry, [], 'vg', now, 2).invariants.retracted).toBe(1);
   expect(computeKpis(registry, [], 'vg', now, 7).invariants.retracted).toBe(2);
+});
+
+it('records a press of good or bad and a note for the KPIs, and refuses a body that is neither or both', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'vg-kpis-'));
+  const server = createScenarioServer({ intervalMs: 20, draftsFile: path.join(dir, 'drafts.jsonl') });
+  const http = await listen((req, res) => server.middleware(req, res, () => res.writeHead(404).end()));
+  try {
+    const post = (body: object) => fetch(`${http.baseUrl}${FEEDBACK_API_PATH}`, { method: 'POST', body: JSON.stringify(body) });
+    const base = { projectId: 'demo', investigationId: 'inc-4127', feature: 'since-list' };
+    expect((await post({ ...base, vote: 'good' })).status).toBe(200);
+    expect((await post({ ...base, vote: 'bad' })).status).toBe(200);
+    expect((await post({ ...base, note: '  Too long to read.  ' })).status).toBe(200);
+    // A feature outside an investigation can carry the buttons too.
+    expect((await post({ projectId: 'demo', feature: 'since-list', vote: 'bad' })).status).toBe(200);
+    expect((await post(base)).status).toBe(400);
+    expect((await post({ ...base, vote: 'bad', note: 'Both' })).status).toBe(400);
+    expect((await post({ ...base, note: ' ' })).status).toBe(400);
+    expect((await post({ ...base, note: 'x'.repeat(281) })).status).toBe(400);
+    expect((await post({ ...base, note: 'y'.repeat(280) })).status).toBe(200);
+    expect((await post({ ...base, feature: 'unknown', vote: 'good' })).status).toBe(400);
+    expect((await post({ ...base, investigationId: 'missing', vote: 'good' })).status).toBe(404);
+    const report = (await (await fetch(`${http.baseUrl}${KPI_API_PATH}?project=demo&days=7`)).json()) as KpiReport;
+    // A note is not a second press.
+    expect(report.feedback.votes).toEqual({ 'since-list': { good: 1, bad: 2 } });
+    // Newest first.
+    expect(report.feedback.notes.map((n) => [n.feature, n.text])).toEqual([['since-list', 'y'.repeat(280)], ['since-list', 'Too long to read.']]);
+  } finally {
+    await http.close();
+    server.dispose();
+    rmSync(dir, { recursive: true });
+  }
+});
+
+it('counts feedback of the period and project only, keeps the newest notes, and leaves out a feature the code no longer knows', () => {
+  const registry = new WorkspaceRegistry({ eventLog: new MemoryEventLog() });
+  registry.openInvestigation({ projectId: 'vg', investigationId: 'inv', title: 'T' });
+  const line = (at: string, patch: object, projectId = 'vg') => ({ type: 'feedback', projectId, at, feature: 'since-list', ...patch }) as Line;
+  const lines: Line[] = [
+    line('2026-12-01T10:00:00Z', { vote: 'bad' }),
+    line('2026-12-07T09:00:00Z', { vote: 'good' }),
+    line('2026-12-07T09:01:00Z', { vote: 'good' }, 'other'),
+    line('2026-12-07T09:02:00Z', { feature: 'gone', vote: 'good' }),
+    ...Array.from({ length: 12 }, (_, i) => line(`2026-12-07T10:${String(i).padStart(2, '0')}:00Z`, { note: `n${i}` })),
+  ];
+  const report = computeKpis(registry, lines, 'vg', new Date('2026-12-07T12:00:00Z'), 1);
+  expect(report.feedback.votes).toEqual({ 'since-list': { good: 1, bad: 0 } });
+  expect(report.feedback.notes.map((n) => n.text)).toEqual(['n11', 'n10', 'n9', 'n8', 'n7', 'n6', 'n5', 'n4', 'n3', 'n2']);
 });

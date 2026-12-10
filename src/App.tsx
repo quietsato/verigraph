@@ -63,6 +63,7 @@ import { useGraphStream, type StreamTarget } from './sse/useGraphStream.ts';
 import { useHistoryEvents } from './sse/useRequestHistory.ts';
 import { useChangesSince } from './sse/useChangesSince.ts';
 import { SinceBar } from './components/SinceBar.tsx';
+import { FeatureFeedback, clearFeedback } from './components/FeatureFeedback.tsx';
 import { HeaderFocusAgent } from './components/HeaderFocusAgent.tsx';
 import { listRequestHistory } from './domain/requestHistory.ts';
 import { useWorkspaces } from './sse/useWorkspaces.ts';
@@ -654,7 +655,24 @@ function Workbench() {
   // Wait for the workspace before offering playback for a target that is not known yet.
   const showEmptyState = nodeCount === 0 && investigation !== null;
 
-  const sinceBar = <SinceBar changes={since.changes} nodes={graph.nodes} onMarkSeen={since.markSeen} onSelect={selectNode} onListOpen={since.markListOpened} />;
+  // One press per review: marking as seen ends the review, so the next one can be judged again.
+  const [sinceReviewNo, setSinceReviewNo] = useState(0);
+  const markSinceSeen = () => {
+    since.markSeen();
+    if (targetKey) clearFeedback('since-list', targetKey);
+    // The bar may stay up when another change is already there: a new key gives the next review its own buttons.
+    setSinceReviewNo((n) => n + 1);
+  };
+  const sinceBar = (
+    <SinceBar
+      changes={since.changes}
+      nodes={graph.nodes}
+      onMarkSeen={markSinceSeen}
+      onSelect={selectNode}
+      onListOpen={since.markListOpened}
+      feedback={streamTarget && targetKey && <FeatureFeedback key={`${targetKey}:${sinceReviewNo}`} feature="since-list" scope={targetKey} projectId={streamTarget.projectId} investigationId={streamTarget.investigationId} />}
+    />
+  );
 
   return (
     <div className="app">
