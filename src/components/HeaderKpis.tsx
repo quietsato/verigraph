@@ -404,6 +404,13 @@ export function HeaderKpis({
                   days={r.daily}
                 />
                 <Tile
+                  title={k.uiVariants['markdown-reply']}
+                  value={r.uiUse['markdown-reply'].open ? r.uiUse['markdown-reply'].use.toLocaleString() : '—'}
+                  note={r.uiUse['markdown-reply'].open ? k.markdownReplyNote(r.uiUse['markdown-reply'].open) : k.uiNotShown}
+                  series={r.daily.map((d) => d.uiUse['markdown-reply'])}
+                  days={r.daily}
+                />
+                <Tile
                   title={k.asksEndedUnseen}
                   value={r.askMarks.marks ? r.askMarks.endedUnseen.toLocaleString() : '—'}
                   note={r.askMarks.marks ? k.asksEndedUnseenNote(r.askMarks.endedUnseen, r.askMarks.ended, r.askMarks.marks) : k.noAskMarks}

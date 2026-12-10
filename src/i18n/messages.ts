@@ -180,6 +180,7 @@ export interface Messages {
     eventViewNote: (opened: number) => string;
     rowMovedNote: (opened: number) => string;
     markdownExportNote: (opened: number) => string;
+    markdownReplyNote: (checked: number) => string;
     featureFeedback: string;
     featureFeedbackNote: string;
     noFeatureFeedback: string;
@@ -433,6 +434,26 @@ export interface Messages {
     exportMarkdownSummaryHint: string;
     exportMarkdownFullHint: string;
     exportMarkdownMermaid: string;
+    exportMarkdownReply: string;
+    exportMarkdownReplyHint: string;
+    pasteReply: string;
+    pasteReplyHint: string;
+    replyText: string;
+    replyAgent: string;
+    replyAgentPlaceholder: string;
+    checkReply: string;
+    applyReply: string;
+    replyProblems: string;
+    copyFixRequest: string;
+    fixRequestCopied: string;
+    replyChanges: (count: number) => string;
+    replyNoChanges: string;
+    replyDuplicate: string;
+    replyOperation: (index: number, message: string) => string;
+    replyAdd: string;
+    replyStatusChange: (status: string) => string;
+    replyApplied: (count: number) => string;
+    replyFailed: string;
     exportMarkdownStats: (nodes: number, chars: number) => string;
     copiedMarkdown: (chars: number) => string;
     copyFallbackOpened: string;
@@ -1571,7 +1592,7 @@ const en: Messages = {
     sinceCheckedNote: (viewed, updated, lists, reviews) => `Opened ${viewed} of ${updated} changed ${updated === 1 ? 'node' : 'nodes'} before marking as seen · list of changes opened in ${lists} of ${reviews} ${reviews === 1 ? 'review' : 'reviews'}`,
     noSinceReviews: 'No changes marked as seen yet',
     uiCompare: 'Node history layout comparison',
-    uiVariants: { 'node-history': 'History inside node details', 'events-split': 'Event list below node details', 'new-investigation': 'New investigations from overview', 'event-cause': 'Nodes opened from request rows', 'event-diff': 'Nodes opened from diff rows', 'event-milestones': 'Nodes opened in milestones view', 'event-oldest': 'Nodes opened in oldest-first order', 'row-moved': 'Current investigation row moves', 'markdown-export': 'Markdown exports', 'writer-cost': 'Investigations opened from agent cost', 'answer-focus': 'Evidence opened from answers', 'canvas-memo': 'Memos from the canvas', 'node-memo': 'Memos from a node menu', 'memo-mention': 'Nodes picked with @ in memos' },
+    uiVariants: { 'node-history': 'History inside node details', 'events-split': 'Event list below node details', 'new-investigation': 'New investigations from overview', 'event-cause': 'Nodes opened from request rows', 'event-diff': 'Nodes opened from diff rows', 'event-milestones': 'Nodes opened in milestones view', 'event-oldest': 'Nodes opened in oldest-first order', 'row-moved': 'Current investigation row moves', 'markdown-export': 'Markdown exports', 'writer-cost': 'Investigations opened from agent cost', 'answer-focus': 'Evidence opened from answers', 'canvas-memo': 'Memos from the canvas', 'node-memo': 'Memos from a node menu', 'memo-mention': 'Nodes picked with @ in memos', 'markdown-reply': 'Replies pasted from Markdown' },
     uiUseNote: (uses, opens) => `${uses === 1 ? 'Row click' : 'Row clicks'} · shown ${opens.toLocaleString()} ${opens === 1 ? 'time' : 'times'}`,
     uiNotShown: 'Not shown yet',
     newInvestigationNote: (opened) => `Created · form opened ${opened.toLocaleString()} ${opened === 1 ? 'time' : 'times'}`,
@@ -1667,6 +1688,7 @@ const en: Messages = {
     eventViewNote: (opened) => `Event row clicks · turned on ${opened.toLocaleString()} ${opened === 1 ? 'time' : 'times'}`,
     rowMovedNote: (opened) => `Sidebar moves with no sort or status change · opened an investigation ${opened.toLocaleString()} ${opened === 1 ? 'time' : 'times'}`,
     markdownExportNote: (opened) => `Copied or downloaded · menu opened ${opened.toLocaleString()} ${opened === 1 ? 'time' : 'times'}`,
+    markdownReplyNote: (checked) => `Applied · checked ${checked.toLocaleString()} ${checked === 1 ? 'time' : 'times'}`,
     featureFeedback: 'Feature feedback',
     featureFeedbackNote: 'Presses of "Useful" and "Not useful", by feature',
     noFeatureFeedback: 'No feedback yet',
@@ -1923,6 +1945,26 @@ const en: Messages = {
     exportMarkdownSummaryHint: 'All nodes and references without long verification logs — compact for browser AI chats.',
     exportMarkdownFullHint: 'Includes node verification details, queries, and code blocks.',
     exportMarkdownMermaid: 'Include Mermaid graph',
+    exportMarkdownReply: 'For an external agent',
+    exportMarkdownReplyHint: 'Ends with a Request section and asks the agent to reply with changes you can paste back.',
+    pasteReply: 'Paste reply',
+    pasteReplyHint: "Paste the agent's whole reply. Verigraph reads the JSON block at the end.",
+    replyText: 'Reply',
+    replyAgent: 'Agent',
+    replyAgentPlaceholder: 'e.g. ChatGPT',
+    checkReply: 'Check',
+    applyReply: 'Apply',
+    replyProblems: 'The reply could not be imported.',
+    copyFixRequest: 'Copy fix request',
+    fixRequestCopied: 'Copied. Paste it into the chat.',
+    replyChanges: (count) => `${count} ${count === 1 ? 'change' : 'changes'} to apply`,
+    replyNoChanges: 'The reply has no changes to record.',
+    replyDuplicate: 'A node with this title already exists',
+    replyOperation: (index, message) => `Operation ${index}: ${message}`,
+    replyAdd: 'Add',
+    replyStatusChange: (status) => `Status → ${status}`,
+    replyApplied: (count) => `Applied ${count} ${count === 1 ? 'change' : 'changes'}`,
+    replyFailed: 'Could not reach the server.',
     exportMarkdownStats: (nodes, chars) => `${nodes} ${nodes === 1 ? 'node' : 'nodes'} · ${chars.toLocaleString()} chars`,
     copiedMarkdown: (chars) => `Copied Markdown (${chars.toLocaleString()} chars)`,
     copyFallbackOpened: 'Clipboard blocked — text selected for manual copy.',
@@ -3014,7 +3056,7 @@ const ja: Messages = {
     sinceCheckedNote: (viewed, updated, lists, reviews) => `確認済みにする前に、変更された ${updated} 件のうち ${viewed} 件を開きました。確認 ${reviews} 回のうち ${lists} 回は変更の一覧を開きました。`,
     noSinceReviews: '確認済みにした変更はまだありません',
     uiCompare: 'ノード履歴レイアウトの比較',
-    uiVariants: { 'node-history': 'ノード詳細内の履歴', 'events-split': 'ノード詳細下のイベント一覧', 'new-investigation': '概要からの新規調査', 'event-cause': '依頼の行から開いたノード', 'event-diff': '差分の行から開いたノード', 'event-milestones': '節目表示で開いたノード', 'event-oldest': '古い順で開いたノード', 'row-moved': '開いている調査の行の移動', 'markdown-export': 'Markdown 出力', 'writer-cost': 'エージェントの費用から開いた調査', 'answer-focus': '回答から開いた根拠', 'canvas-memo': 'キャンバスから書いたメモ', 'node-memo': 'ノードのメニューから書いたメモ', 'memo-mention': 'メモで @ から選んだノード' },
+    uiVariants: { 'node-history': 'ノード詳細内の履歴', 'events-split': 'ノード詳細下のイベント一覧', 'new-investigation': '概要からの新規調査', 'event-cause': '依頼の行から開いたノード', 'event-diff': '差分の行から開いたノード', 'event-milestones': '節目表示で開いたノード', 'event-oldest': '古い順で開いたノード', 'row-moved': '開いている調査の行の移動', 'markdown-export': 'Markdown 出力', 'writer-cost': 'エージェントの費用から開いた調査', 'answer-focus': '回答から開いた根拠', 'canvas-memo': 'キャンバスから書いたメモ', 'node-memo': 'ノードのメニューから書いたメモ', 'memo-mention': 'メモで @ から選んだノード', 'markdown-reply': 'Markdown から貼り付けた返答' },
     uiUseNote: (_uses, opens) => `行クリック · 表示 ${opens.toLocaleString()} 回`,
     uiNotShown: 'まだ表示されていません',
     newInvestigationNote: (opened) => `作成 · フォーム表示 ${opened.toLocaleString()} 回`,
@@ -3107,6 +3149,7 @@ const ja: Messages = {
     eventViewNote: (opened) => `イベント行クリック · オン ${opened.toLocaleString()} 回`,
     rowMovedNote: (opened) => `サイドバーで並び順・状態の変更なし · 調査表示 ${opened.toLocaleString()} 回`,
     markdownExportNote: (opened) => `コピー・保存 · メニュー表示 ${opened.toLocaleString()} 回`,
+    markdownReplyNote: (checked) => `反映 · 確認 ${checked.toLocaleString()} 回`,
     featureFeedback: '機能への評価',
     featureFeedbackNote: '「役に立った」「役に立たなかった」を押した回数を機能ごとに集計',
     noFeatureFeedback: '評価はまだありません',
@@ -3349,6 +3392,26 @@ const ja: Messages = {
     exportMarkdownSummaryHint: '検証詳細の長いログを除き、全ノードと参照リンクを簡潔にまとめます (AI チャット向け)。',
     exportMarkdownFullHint: '各ノードの検証詳細 (クエリやコードブロック) も含めて出力します。',
     exportMarkdownMermaid: 'Mermaid グラフを含める',
+    exportMarkdownReply: '外部エージェント向け',
+    exportMarkdownReplyHint: '末尾に依頼を書く欄を付け、貼り戻せる形で変更を返すようエージェントに頼みます。',
+    pasteReply: '返答を貼り付け',
+    pasteReplyHint: 'エージェントの返答を丸ごと貼り付けてください。末尾の JSON ブロックを読み取ります。',
+    replyText: '返答',
+    replyAgent: 'エージェント',
+    replyAgentPlaceholder: '例: ChatGPT',
+    checkReply: '確認',
+    applyReply: '反映',
+    replyProblems: '返答を取り込めませんでした。',
+    copyFixRequest: '修正の依頼をコピー',
+    fixRequestCopied: 'コピーしました。チャットに貼り付けてください。',
+    replyChanges: (count) => `反映する変更 ${count} 件`,
+    replyNoChanges: '返答に記録する変更はありません。',
+    replyDuplicate: '同じ題のノードが既にあります',
+    replyOperation: (index, message) => `${index} 件目の操作: ${message}`,
+    replyAdd: '追加',
+    replyStatusChange: (status) => `状態 → ${status}`,
+    replyApplied: (count) => `${count} 件を反映しました`,
+    replyFailed: 'サーバーに接続できませんでした。',
     exportMarkdownStats: (nodes, chars) => `${nodes} ノード · ${chars.toLocaleString()} 文字`,
     copiedMarkdown: (chars) => `Markdown をコピーしました (${chars.toLocaleString()} 文字)`,
     copyFallbackOpened: '直接コピーできなかったためテキストを選択しました。そのままコピーしてください。',

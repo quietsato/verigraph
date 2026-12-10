@@ -894,3 +894,73 @@
     transform: scale(0.94);
   }
 }
+
+.md-export-reply-hint {
+  margin-top: -6px;
+}
+
+.reply-hint {
+  margin: 0;
+}
+
+.reply-agent {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8125rem;
+  color: var(--text-1);
+}
+
+.reply-agent input {
+  flex: 0 1 220px;
+  min-width: 0;
+  padding: 5px 8px;
+  font: inherit;
+  color: var(--text-0);
+  background: var(--bg-panel);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+}
+
+.reply-problems,
+.reply-changes {
+  max-height: 30%;
+  overflow: auto;
+  font-size: 0.8125rem;
+}
+
+.reply-problems p,
+.reply-changes p {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 4px;
+  font-weight: 600;
+}
+
+.reply-problems p {
+  color: var(--sig-rose-text);
+}
+
+.reply-problems ul,
+.reply-changes ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.reply-change-id {
+  font-family: var(--font-mono);
+  color: var(--text-2);
+}
+
+.reply-change-op {
+  color: var(--text-3);
+}
+
+.reply-change-dup {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 6px;
+  color: var(--sig-amber-text);
+}

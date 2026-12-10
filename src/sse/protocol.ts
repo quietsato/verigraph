@@ -506,13 +506,16 @@ export const workspacePaths = {
   graph: (projectId: string, investigationId: string, subPath = ''): string =>
     `${workspacePaths.investigation(projectId, investigationId)}/graph${subPath}`,
   /** `GET` deterministic Markdown export of the investigation graph. */
-  graphMarkdown: (projectId: string, investigationId: string, options?: { detail?: 'summary' | 'full'; mermaid?: boolean }): string => {
+  graphMarkdown: (projectId: string, investigationId: string, options?: { detail?: 'summary' | 'full'; mermaid?: boolean; reply?: boolean }): string => {
     const params = new URLSearchParams();
     if (options?.detail) params.set('detail', options.detail);
     if (options?.mermaid !== undefined) params.set('mermaid', options.mermaid ? '1' : '0');
+    if (options?.reply) params.set('reply', '1');
     const qs = params.toString();
     return workspacePaths.graph(projectId, investigationId, `/markdown${qs ? `?${qs}` : ''}`);
   },
+  /** `POST` target that checks, and with `apply` writes, a reply pasted from a chat-only agent. */
+  graphReply: (projectId: string, investigationId: string): string => workspacePaths.graph(projectId, investigationId, '/reply'),
   /** `PATCH` target for editing one node's content fields. */
   graphNode: (projectId: string, investigationId: string, nodeId: string): string =>
     workspacePaths.graph(projectId, investigationId, `/nodes/${seg(nodeId)}`),
@@ -747,9 +750,10 @@ export const UI_USE_API_PATH = '/api/kpis/ui-use';
  * `canvas-memo`: `open` when the memo form opens on the graph from its button, the `M` key or the touch menu; `use` when a memo is sent or drafted from it.
  * `node-memo`: `open` when the memo form opens from a node's menu with the node's id in it; `use` when a memo is sent or drafted from it.
  * `memo-mention`: `open` when typing `@` in a memo form shows the node list; `use` when a node is picked from it.
+ * `markdown-reply`: `open` when a reply pasted from a chat-only agent is checked; `use` when it is written to the graph.
  * `answer-focus`: `open` when the reader picks an answered question in the settle list, which lights its evidence on the graph; `use` when they open a node cited in an answer, from that list or from the node details.
  */
-export type UiVariant = 'node-history' | 'events-split' | 'new-investigation' | 'event-cause' | 'event-diff' | 'event-milestones' | 'event-oldest' | 'row-moved' | 'markdown-export' | 'writer-cost' | 'answer-focus' | 'canvas-memo' | 'node-memo' | 'memo-mention';
+export type UiVariant = 'node-history' | 'events-split' | 'new-investigation' | 'event-cause' | 'event-diff' | 'event-milestones' | 'event-oldest' | 'row-moved' | 'markdown-export' | 'writer-cost' | 'answer-focus' | 'canvas-memo' | 'node-memo' | 'memo-mention' | 'markdown-reply';
 
 export interface UiUseRequest {
   projectId: string;

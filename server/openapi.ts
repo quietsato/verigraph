@@ -424,6 +424,7 @@ export function buildOpenApiDocument() {
             query: z.object({
               detail: z.enum(['summary', 'full']).optional().meta({ description: 'Omit or include node verification details (default summary).' }),
               mermaid: z.enum(['0', '1', 'false', 'true']).optional().meta({ description: 'Include the Mermaid flowchart skeleton (default 1).' }),
+              reply: z.enum(['0', '1', 'false', 'true']).optional().meta({ description: 'End with a Request section and instructions for a chat-only agent to reply in a JSON block (default 0).' }),
             }),
           },
           responses: {
@@ -432,6 +433,30 @@ export function buildOpenApiDocument() {
               content: { 'text/markdown': { schema: z.string() } },
             },
             '400': json('The query parameters are invalid.', ErrorBody),
+            '404': notFound,
+          },
+        },
+      },
+      '/api/projects/{projectId}/investigations/{investigationId}/graph/reply': {
+        post: {
+          operationId: 'importReply',
+          description:
+            'Check, and with apply write, a reply pasted from a chat-only agent: the last JSON block with an operations array. Operations run on a copy first; the graph changes only when all of them pass.',
+          requestParams: scope,
+          requestBody: {
+            content: {
+              'application/json': {
+                schema: z.object({
+                  text: z.string().meta({ description: 'The whole reply, prose and JSON block.' }),
+                  apply: z.boolean().optional().meta({ description: 'Write the operations when all pass (default false).' }),
+                  agent: z.string().optional().meta({ description: 'Name of the agent that wrote the reply, for attribution.' }),
+                }),
+              },
+            },
+          },
+          responses: {
+            '200': json('{ ok: true, applied, changes, version } or { ok: false, problems, fixRequest }.', z.record(z.string(), z.unknown())),
+            '400': json('The body is invalid.', ErrorBody),
             '404': notFound,
           },
         },
