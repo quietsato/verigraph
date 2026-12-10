@@ -162,6 +162,8 @@ histogram_quantile(0.99, rate(db_pool_wait_seconds_bucket[5m]))
 
 **Images.** Upload a PNG, JPEG, WebP or GIF (max 10 MB; SVG is rejected) with `verigraph_upload_image` (`{ "dataBase64": "...", "mimeType": "image/png", "alt": "..." }`) or `node scripts/verigraph-cli.mjs upload-image ./shot.png --alt "..."`. Both return `{ url, markdown }`; paste `markdown` into `detail`. Image URLs must be `https://`, `http://` or a `/api/assets/...` path returned by the upload; other URLs are not rendered. Always write alt text that says what the image shows.
 
+**Structure diffs.** When you review a code change or record a conclusion about one, run `node scripts/verigraph-cli.mjs structure-diff <base>...<head> --project <projectId> --investigation <investigationId>` inside the repository under review. If it prints anything, paste the output into the `detail` of the evidence for that change. If it prints nothing, skip this step.
+
 `detail` replaces the whole text on `update_node` and `update_hypothesis_status`, so read the node with `verigraph_get_nodes` first and send the full Markdown, including what you want to keep.
 
 ## References

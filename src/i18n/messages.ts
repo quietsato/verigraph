@@ -151,6 +151,10 @@ export interface Messages {
     prGate: string;
     prGateNote: (blocked: number, missed: number) => string;
     noPrGate: string;
+    /** verigraph-cli structure-diff runs and how many of their images reached evidence. */
+    structureDiff: string;
+    structureDiffNote: (drawn: number, pasted: number, off: number, medianMs: number | null) => string;
+    noStructureDiff: string;
     /** Deterministic graph invariant checks on writes. */
     invariants: string;
     invariantsNote: (warned: number, blocked: number, overridden: number, medianMs: number | null) => string;
@@ -654,6 +658,10 @@ export interface Messages {
       turnedOn: string;
       turnedOff: string;
       readOnly: string;
+      structureDiff: string;
+      structureDiffNote: string;
+      structureDiffOn: string;
+      structureDiffOff: string;
     };
     quickTasks: {
       section: string;
@@ -1666,6 +1674,10 @@ const en: Messages = {
     prGate: 'PR gate passes',
     prGateNote: (blocked, missed) => `${blocked.toLocaleString()} blocked; ${missed.toLocaleString()} ${missed === 1 ? 'miss' : 'misses'} flagged`,
     noPrGate: 'No PR gate runs yet',
+    structureDiff: 'Structure diff runs',
+    structureDiffNote: (drawn, pasted, off, medianMs) =>
+      `${drawn.toLocaleString()} drew images, ${pasted.toLocaleString()} of them pasted into evidence; ${off.toLocaleString()} stopped while off${medianMs === null ? '' : `; median ${(medianMs / 1000).toFixed(1)}s to draw`}`,
+    noStructureDiff: 'No structure diff runs yet',
     invariants: 'Invariant checks',
     invariantsNote: (warned, blocked, overridden, medianMs) =>
       `${warned.toLocaleString()} warned; ${blocked.toLocaleString()} blocked; ${overridden.toLocaleString()} overridden${medianMs !== null ? ` (${medianMs.toFixed(1)} ms median)` : ''}`,
@@ -2175,6 +2187,10 @@ const en: Messages = {
       turnedOn: 'PR gate turned on',
       turnedOff: 'PR gate turned off',
       readOnly: 'The PR gate can only be changed from a browser on the machine running the server, or after logging in.',
+      structureDiff: 'Attach structure diffs to reviews',
+      structureDiffNote: 'When on, verigraph-cli structure-diff compares a change with Projections and prints images for evidence. When off, it prints nothing.',
+      structureDiffOn: 'Structure diffs turned on',
+      structureDiffOff: 'Structure diffs turned off',
     },
     quickTasks: {
       section: 'Quick tasks',
@@ -3134,6 +3150,10 @@ const ja: Messages = {
     prGate: 'PR の関門の通過',
     prGateNote: (blocked, missed) => `止まったのは ${blocked.toLocaleString()} 件、見落としが付いたのは ${missed.toLocaleString()} 件`,
     noPrGate: 'PR の関門はまだ動いていません',
+    structureDiff: '構造の比較図の実行',
+    structureDiffNote: (drawn, pasted, off, medianMs) =>
+      `図を出したのは ${drawn.toLocaleString()} 回で、そのうち evidence に貼られたのは ${pasted.toLocaleString()} 回。無効のため止まったのは ${off.toLocaleString()} 回${medianMs === null ? '' : `。図を出すまでの時間の中央値は ${(medianMs / 1000).toFixed(1)} 秒`}`,
+    noStructureDiff: '構造の比較図はまだ実行されていません',
     invariants: 'グラフ整合チェック',
     invariantsNote: (warned, blocked, overridden, medianMs) =>
       `警告 ${warned.toLocaleString()} 件、ブロック ${blocked.toLocaleString()} 件、例外許可 ${overridden.toLocaleString()} 件${medianMs !== null ? `・中央値 ${medianMs.toFixed(1)} ms` : ''}`,
@@ -3629,6 +3649,10 @@ const ja: Messages = {
       turnedOn: 'PR の関門を有効にしました',
       turnedOff: 'PR の関門を無効にしました',
       readOnly: 'PR の関門は、サーバーが動いているマシンのブラウザか、ログインしたブラウザからだけ変えられます。',
+      structureDiff: 'レビューに構造の比較図を添える',
+      structureDiffNote: '有効にすると、verigraph-cli structure-diff が Projections で変更を比べ、evidence に貼る図を出します。無効のときは何も出しません。',
+      structureDiffOn: '構造の比較図を有効にしました',
+      structureDiffOff: '構造の比較図を無効にしました',
     },
     quickTasks: {
       section: 'クイックタスク',

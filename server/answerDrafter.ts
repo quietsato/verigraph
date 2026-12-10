@@ -6,7 +6,7 @@ import { errorMessage } from './errorMessage.ts';
 import { type ClaudeUsage, createRunClaude, type RunClaude } from './presetExtractor.ts';
 import type { WorkspaceRegistry } from './workspaceRegistry.ts';
 import { askKind } from '../src/domain/askKind.ts';
-import type { FeedbackFeature, FeedbackVote, InspectMetric, InspectTrigger, InspectVerdict, KpiChange, LaunchKpiRequest, SceneLabel, UiVariant } from '../src/sse/protocol.ts';
+import type { FeedbackFeature, FeedbackVote, InspectMetric, InspectTrigger, InspectVerdict, KpiChange, LaunchKpiRequest, SceneLabel, StructureDiffKpiRequest, UiVariant } from '../src/sse/protocol.ts';
 
 /**
  * Drafts the answer the user would give to each question an agent asks, and
@@ -99,6 +99,12 @@ export interface UiLine {
 /** One try to start an agent from the page, or a creation without one. */
 export interface LaunchLine extends LaunchKpiRequest {
   type: 'launch';
+  at: string;
+}
+
+/** One run of `verigraph-cli structure-diff`. */
+export interface StructureDiffLine extends StructureDiffKpiRequest {
+  type: 'structure-diff';
   at: string;
 }
 
@@ -274,7 +280,7 @@ export interface ToolLine {
 
 export type PresetsHandover = 'sent' | 'hook';
 
-export type Line = DraftLine | MatchLine | UsageLine | SinceLine | UiLine | AsksSeenLine | LaunchLine | InspectLine | InspectionLine | InspectionOutcomeLine | JourneyLine | InvariantCheckLine | AuditLine | AnswerDayLine | FeedbackLine | RequestResultLine | KpiWatchLine | NextStepAskLine | ToolLine;
+export type Line = DraftLine | MatchLine | UsageLine | SinceLine | UiLine | AsksSeenLine | LaunchLine | InspectLine | InspectionLine | InspectionOutcomeLine | JourneyLine | InvariantCheckLine | AuditLine | AnswerDayLine | FeedbackLine | RequestResultLine | KpiWatchLine | NextStepAskLine | ToolLine | StructureDiffLine;
 
 export interface DraftStore {
   read: () => Line[];
@@ -366,7 +372,7 @@ export function summarizeDrafts(lines: readonly Line[]) {
   const out: Record<string, Tally> = {};
   const asks = new Map<string, string>();
   for (const line of lines) {
-    if (line.type === 'answer-day' || line.type === 'feedback' || line.type === 'request-result' || line.type === 'since' || line.type === 'ui' || line.type === 'asks-seen' || line.type === 'launch' || line.type === 'inspect' || line.type === 'inspection' || line.type === 'inspection-outcome' || line.type === 'journey' || line.type === 'invariant' || line.type === 'audit' || line.type === 'kpi-watch' || line.type === 'next-step-ask' || line.type === 'tool') continue;
+    if (line.type === 'answer-day' || line.type === 'feedback' || line.type === 'request-result' || line.type === 'since' || line.type === 'ui' || line.type === 'asks-seen' || line.type === 'launch' || line.type === 'inspect' || line.type === 'inspection' || line.type === 'inspection-outcome' || line.type === 'journey' || line.type === 'invariant' || line.type === 'audit' || line.type === 'kpi-watch' || line.type === 'next-step-ask' || line.type === 'tool' || line.type === 'structure-diff') continue;
     if (line.type === 'usage' && line.by === 'audit') continue;
     const p = (out[line.projectId] ??= { drafted: 0, compared: 0, matched: 0, byOption: [0, 0], byJudge: [0, 0], byKind: {}, tokens: 0, costUsd: 0 });
     if (line.type === 'draft') {

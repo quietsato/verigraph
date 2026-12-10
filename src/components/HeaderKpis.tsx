@@ -513,6 +513,16 @@ export function HeaderKpis({
                   days={r.daily}
                 />
                 <Tile
+                  title={k.structureDiff}
+                  value={r.structureDiff.runs ? r.structureDiff.runs.toLocaleString() : '—'}
+                  note={
+                    r.structureDiff.runs
+                      ? k.structureDiffNote(r.structureDiff.outcomes.drawn ?? 0, r.structureDiff.pasted, r.structureDiff.outcomes.off ?? 0, r.structureDiff.medianMs)
+                      : k.noStructureDiff
+                  }
+                  days={r.daily}
+                />
+                <Tile
                   title={k.sinceChecked}
                   value={r.sinceReview.updated ? `${Math.round((r.sinceReview.viewed / r.sinceReview.updated) * 100)}%` : '—'}
                   note={r.sinceReview.updated ? k.sinceCheckedNote(r.sinceReview.viewed, r.sinceReview.updated, r.sinceReview.lists, r.sinceReview.reviews) : k.noSinceReviews}

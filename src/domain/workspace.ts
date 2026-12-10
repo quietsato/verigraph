@@ -75,6 +75,8 @@ export interface ProjectMeta {
   archived?: true;
   /** The checks that let an agent open a PR without asking; absent means off, with the default checks. */
   prGate?: PrGateConfig;
+  /** `verigraph-cli structure-diff` runs for this project only while set; absent means off. */
+  structureDiff?: true;
   /** The investigation the KPI watch leaves a memo in when a KPI moves, waking its assignee; absent means the watch only records. */
   kpiWatchInvestigation?: string;
   /**

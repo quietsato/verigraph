@@ -3,8 +3,10 @@
 // (or /api/projects/:pid/investigations/:iid/graph/* when a target is given).
 // Zero dependencies; Node 20+. Run `node scripts/verigraph-cli.mjs --help`.
 
-import { readFileSync } from 'node:fs';
-import { extname } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { extname, join } from 'node:path';
 import { serverUrl, unreachable } from './serverUrl.mjs';
 import { collect, formatSummary } from './processUsage.mjs';
 
@@ -149,6 +151,17 @@ Resource commands:
 Image commands:
   upload-image <file> [--alt ..]        Upload a PNG/JPEG/WebP/GIF (max 10 MB) and print { url, markdown }.
                                         Paste the markdown into --detail to show the image.
+
+Structure diff:
+  structure-diff <base>...<head> [--project P] [--investigation I]
+                                        Run inside any git repository. Compares the change with the
+                                        built-in Projections extractors that apply to the changed files,
+                                        need no setup and do not run the repository's code, uploads an
+                                        image of each one that changed and prints Markdown for --detail.
+                                        Prints nothing when the project has not turned structure diffs on
+                                        in Settings, Projections is not installed or nothing changed.
+                                        Each run is recorded for the KPIs.
+                                        Check out <head> first: the extractors are chosen from the working tree.
 
 Verification details:
   --detail <markdown>  Markdown shown in the node's "Verification details" section: fenced code
@@ -731,6 +744,83 @@ async function resources(flags) {
   process.stdout.write(formatSummary(await collect(sortBy), top, sortBy));
 }
 
+async function structureDiff(range, flags, base) {
+  if (!range) throw new UsageError('structure-diff needs a range such as main...HEAD');
+  for (const name of Object.keys(flags)) {
+    if (!['url', 'project', 'investigation'].includes(name)) throw new UsageError(`Unknown option --${name} for structure-diff`);
+  }
+  const project = flagOrEnv(flags, 'project', 'VERIGRAPH_PROJECT');
+  const investigation = flagOrEnv(flags, 'investigation', 'VERIGRAPH_INVESTIGATION');
+  if (!project) throw new UsageError('--project (or VERIGRAPH_PROJECT) is required');
+  const warn = (message) => process.stderr.write(`structure-diff: ${message}\n`);
+  if (!base) {
+    warn(`${unreachable(base)}.`);
+    process.exitCode = 2;
+    return;
+  }
+  const started = Date.now();
+  // Best effort: a server that keeps no KPI records answers 404, and the run goes on without it.
+  const record = (outcome, candidates = 0, images = []) =>
+    fetch(`${base}/api/kpis/structure-diff`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ projectId: project, ...(investigation ? { investigationId: investigation } : {}), outcome, candidates, images, ms: Date.now() - started }),
+    }).catch(() => {});
+  const res = await fetch(`${base}/api/projects/${encodeURIComponent(project)}`);
+  if (!res.ok) throw new UsageError(`${project}: no such project (HTTP ${res.status})`);
+  if ((await res.json()).project?.structureDiff !== true) return record('off');
+  // Every run that gets past the switch is counted, including the ones that stop on an error.
+  let recorded = false;
+  try {
+    await drawStructureDiff(range, base, warn, async (...args) => {
+      recorded = true;
+      await record(...args);
+    });
+  } catch (error) {
+    if (!recorded) await record('failed');
+    throw error;
+  }
+}
+
+async function drawStructureDiff(range, base, warn, record) {
+  let structureDiffSections;
+  try {
+    // Loaded here: node:path matchesGlob needs a newer Node than the rest of the CLI.
+    ({ structureDiffSections } = await import('./structureDiff.mjs'));
+  } catch (error) {
+    await record('failed');
+    return warn(`needs Node 22.5 or later (${error.message})`);
+  }
+  try {
+    execFileSync('git', ['rev-parse', '--verify', '--quiet', range.split(/\.{2,3}/)[0] || 'HEAD'], { stdio: 'ignore' });
+  } catch {
+    throw new UsageError(`${range}: not a revision range in this git repository`);
+  }
+  const dir = mkdtempSync(join(tmpdir(), 'verigraph-structure-diff-'));
+  let images = 0;
+  const urls = [];
+  try {
+    const { outcome, candidates, sections } = await structureDiffSections({
+      range,
+      // Numbered, not named by id: ids come from the repository under review.
+      pngPath: () => join(dir, `${(images += 1)}.png`),
+      run: (cmd, args) => execFileSync(cmd, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 120_000, stdio: ['ignore', 'pipe', 'pipe'] }),
+      upload: async (file, alt) => {
+        const up = await fetch(`${base}/api/assets?alt=${encodeURIComponent(alt)}`, { method: 'POST', headers: { 'Content-Type': 'image/png' }, body: readFileSync(file) });
+        if (!up.ok) throw new Error(`upload failed: HTTP ${up.status}`);
+        const asset = await up.json();
+        urls.push(asset.url);
+        return asset.markdown;
+      },
+      warn,
+    });
+    if (sections.length) process.stdout.write(`${sections.join('\n\n')}\n`);
+    await record(outcome, candidates, urls);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 async function main() {
   const parsed = parseArgs(process.argv.slice(2));
   const { positionals, flags } = parsed;
@@ -742,6 +832,7 @@ async function main() {
   if (command === 'wait-turn') return waitTurn(flags, baseUrl(flags));
   if (command === 'alerts') return alerts(flags, baseUrl(flags));
   if (command === 'resources') return resources(flags);
+  if (command === 'structure-diff') return structureDiff(positionals[0], flags, baseUrl(flags));
   if (!Object.hasOwn(COMMANDS, command)) throw new UsageError(`Unknown command: ${command}`);
 
   const spec = COMMANDS[command];

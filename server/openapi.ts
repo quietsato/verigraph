@@ -218,6 +218,7 @@ export const ProjectMeta = z
     prGate: PrGateConfig.optional(),
     kpiWatchInvestigation: z.string().optional(),
     kpiWatchLaunch: z.string().optional(),
+    structureDiff: z.literal(true).optional(),
     createdAt: timestamp,
     updatedAt: timestamp,
   })

@@ -221,6 +221,12 @@ describe('project & investigation REST API', () => {
     expect(on.body.project.prGate.enabled).toBe(true);
     expect((await request('PATCH', workspacePaths.project('shop'), { prGate: { enabled: true, checks: [] } })).status).toBe(400);
 
+    // Structure diffs are off until turned on, from this machine only, and can be turned off again.
+    expect(on.body.project.structureDiff).toBeUndefined();
+    expect((await request('PATCH', workspacePaths.project('shop'), { structureDiff: true }, { 'X-Forwarded-For': '192.0.2.10' })).status).toBe(403);
+    expect((await request('PATCH', workspacePaths.project('shop'), { structureDiff: true }, agent)).body.project.structureDiff).toBe(true);
+    expect((await request('PATCH', workspacePaths.project('shop'), { structureDiff: false }, agent)).body.project.structureDiff).toBeUndefined();
+
     const stopped = await report(always);
     expect(stopped.body).toMatchObject({ decision: 'ask', missing: ['demo: not reported', 'review: not reported'] });
     expect(stopped.body.node.prGate).toMatchObject({ commit: 'abc1234', decision: 'stop', by: { sessionId: 'child' } });

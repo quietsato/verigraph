@@ -357,8 +357,8 @@ export class WorkspaceRegistry {
   /** Renames a project, replaces its description, and/or archives or restores it. */
   updateProject(projectId: string, patch: UpdateProjectInput): ProjectMeta {
     const project = this.#requireProject(projectId);
-    if (patch.name === undefined && patch.description === undefined && patch.archived === undefined && patch.prGate === undefined && patch.kpiWatchInvestigation === undefined && patch.kpiWatchLaunch === undefined) {
-      throw new WorkspaceError('INVALID_INPUT', 'Nothing to update: pass name, description, archived, prGate, kpiWatchInvestigation and/or kpiWatchLaunch');
+    if (patch.name === undefined && patch.description === undefined && patch.archived === undefined && patch.prGate === undefined && patch.structureDiff === undefined && patch.kpiWatchInvestigation === undefined && patch.kpiWatchLaunch === undefined) {
+      throw new WorkspaceError('INVALID_INPUT', 'Nothing to update: pass name, description, archived, prGate, structureDiff, kpiWatchInvestigation and/or kpiWatchLaunch');
     }
     const watchTo = patch.kpiWatchInvestigation;
     if (watchTo !== undefined && watchTo !== null && !this.#investigations.get(projectId)?.has(watchTo)) {
@@ -373,16 +373,21 @@ export class WorkspaceRegistry {
     if (patch.archived !== undefined && typeof patch.archived !== 'boolean') {
       throw new WorkspaceError('INVALID_INPUT', 'archived must be a boolean');
     }
-    const { archived: _was, kpiWatchInvestigation: _to, kpiWatchLaunch: _on, ...rest } = project;
+    if (patch.structureDiff !== undefined && typeof patch.structureDiff !== 'boolean') {
+      throw new WorkspaceError('INVALID_INPUT', 'structureDiff must be a boolean');
+    }
+    const { archived: _was, structureDiff: _diff, kpiWatchInvestigation: _to, kpiWatchLaunch: _on, ...rest } = project;
     const kpiWatchInvestigation = watchTo === undefined ? project.kpiWatchInvestigation : (watchTo ?? undefined);
     const kpiWatchLaunch = patch.kpiWatchLaunch === undefined ? project.kpiWatchLaunch : (patch.kpiWatchLaunch ?? undefined);
     const archived = patch.archived ?? project.archived === true;
+    const structureDiff = patch.structureDiff ?? project.structureDiff === true;
     const next: ProjectMeta = {
       ...rest,
       ...(name !== undefined ? { name } : {}),
       ...(patch.description !== undefined ? { description: patch.description } : {}),
       ...(archived ? { archived: true as const } : {}),
       ...(prGate ? { prGate } : {}),
+      ...(structureDiff ? { structureDiff: true as const } : {}),
       ...(kpiWatchInvestigation ? { kpiWatchInvestigation } : {}),
       ...(kpiWatchLaunch ? { kpiWatchLaunch } : {}),
       updatedAt: this.#now(),
@@ -397,6 +402,7 @@ export class WorkspaceRegistry {
       ...(patch.description !== undefined ? { description: patch.description } : {}),
       ...(patch.archived !== undefined ? { archived } : {}),
       ...(prGate ? { prGate } : {}),
+      ...(patch.structureDiff !== undefined ? { structureDiff } : {}),
       ...(watchTo !== undefined ? { kpiWatchInvestigation: watchTo } : {}),
       ...(patch.kpiWatchLaunch !== undefined ? { kpiWatchLaunch: patch.kpiWatchLaunch } : {}),
     });
