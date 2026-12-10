@@ -352,7 +352,7 @@
   display: none;
 }
 
-/* Paused: dimmed, not struck through; the switch and, when open, a pill say why. */
+/* Paused: dimmed, not struck through; the switch and a pause icon say why. */
 .preset-row.is-paused :is(.preset-id, .preset-row-text, .preset-row-meta) {
   color: var(--text-3);
   opacity: 0.58;
@@ -456,6 +456,19 @@
 
 .preset-pill.is-muted {
   color: var(--text-3);
+}
+
+.preset-pill.is-icon {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* Outside the meta so it stays at full strength and survives the hover that hides the meta. */
+.preset-row-paused {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  color: var(--text-2);
 }
 
 /* An audit finding that breaks a preset. */
