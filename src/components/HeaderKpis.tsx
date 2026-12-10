@@ -355,6 +355,13 @@ export function HeaderKpis({
                   />
                 ))}
                 <Tile
+                  title={k.uiVariants['draft-bar']}
+                  value={r.uiUse['draft-bar'].open ? r.uiUse['draft-bar'].use.toLocaleString() : '—'}
+                  note={r.uiUse['draft-bar'].open ? k.draftBarNote(r.uiUse['draft-bar'].open) : k.uiNotShown}
+                  series={r.daily.map((d) => d.uiUse['draft-bar'])}
+                  days={r.daily}
+                />
+                <Tile
                   title={k.uiVariants['memo-mention']}
                   value={r.uiUse['memo-mention'].open ? r.uiUse['memo-mention'].use.toLocaleString() : '—'}
                   note={r.uiUse['memo-mention'].open ? k.mentionNote(r.uiUse['memo-mention'].open) : k.uiNotShown}
