@@ -19,6 +19,7 @@ import { formatRelativeTime } from '../i18n/relativeTime.ts';
 import { openMenuAt } from './CopyIdsMenu.tsx';
 import { HERDR_STATUS_ICONS } from './HerdrAgentBadge.tsx';
 import { isImeKey } from './keys.ts';
+import { IconButton } from './IconButton.tsx';
 
 /** Agents waiting for input come first: they are the ones free to take an investigation. */
 const free = (agent: LinkableAgent) => agent.status === 'idle' || agent.status === 'done';
@@ -273,9 +274,9 @@ function LaunchHead({ labelId, busy = false, onBack }: { labelId: string; busy?:
   return (
     <div className="ws-agent-launch-head">
       {onBack && (
-        <button type="button" className="icon-btn" aria-label={t.herdr.launchBack} title={t.herdr.launchBack} onClick={onBack} disabled={busy}>
+        <IconButton className="icon-btn" label={t.herdr.launchBack} onClick={onBack} disabled={busy}>
           <ChevronLeft className="icon-xs" aria-hidden />
-        </button>
+        </IconButton>
       )}
       <span className="ws-menu-label" id={labelId}>
         {t.herdr.launchAgent}

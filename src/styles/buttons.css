@@ -119,12 +119,6 @@
 }
 
 .icon-btn {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 24px;
-  height: 24px;
-  padding: 0;
   color: var(--text-3);
   background: transparent;
   border: 1px solid transparent;

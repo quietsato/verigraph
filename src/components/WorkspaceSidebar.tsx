@@ -692,33 +692,27 @@ function ProjectNode({
             <HerdrAgentCounts project={project} />
             <span className="ws-tree-count">{project.investigations.length}</span>
           </button>
-          <button
-            type="button"
+          <IconButton
             className="ws-icon-btn ws-tree-rename"
-            aria-label={t.rename.project}
-            title={t.rename.project}
+            label={t.rename.project}
             onClick={() => setRenaming(true)}
           >
             <Pencil className="icon-xs" />
-          </button>
+          </IconButton>
           {/* Adding would quietly restore the project; restoring is the menu's job. */}
           {!project.archived && (
-            <button
-              type="button"
+            <IconButton
               className={`ws-icon-btn ws-tree-add ${adding ? 'is-active' : ''}`}
-              aria-label={t.workspace.newInvestigationIn(project.name)}
-              title={t.workspace.newInvestigationIn(project.name)}
+              label={t.workspace.newInvestigationIn(project.name)}
               aria-pressed={adding}
               onClick={onStartAdding}
             >
               <Plus />
-            </button>
+            </IconButton>
           )}
-          <button
-            type="button"
+          <IconButton
             className="ws-icon-btn ws-tree-project-more"
-            aria-label={t.workspace.moreActions(project.name)}
-            title={t.workspace.moreActions(project.name)}
+            label={t.workspace.moreActions(project.name)}
             aria-haspopup="menu"
             aria-controls={menuId}
             aria-busy={archiving}
@@ -728,7 +722,7 @@ function ProjectNode({
             }}
           >
             <Ellipsis className="icon-xs" />
-          </button>
+          </IconButton>
           <ProjectMenu
             menuRef={menuRef}
             menuId={menuId}
@@ -925,9 +919,9 @@ function InvestigationNode({
       </button>
       {/* Shown and hidden with the ⋯ beside it. */}
       {isPokeable(investigation) && (
-        <button type="button" className="ws-icon-btn ws-tree-inv-more" aria-label={t.herdr.poke} title={t.herdr.poke} disabled={row.sending === 'poke'} aria-busy={row.sending === 'poke'} onClick={row.poke}>
+        <IconButton className="ws-icon-btn ws-tree-inv-more" label={t.herdr.poke} disabled={row.sending === 'poke'} aria-busy={row.sending === 'poke'} onClick={row.poke}>
           <BellRing className="icon-xs" aria-hidden />
-        </button>
+        </IconButton>
       )}
       {row.moreButton('ws-icon-btn ws-tree-inv-more')}
       {row.menu}

@@ -11,6 +11,7 @@ import { AgentPicker, recordLaunch } from './AgentPicker.tsx';
 import { CopyIdsMenuItems, openMenuAt, showToast } from './CopyIdsMenu.tsx';
 import { copyInvestigationMarkdownFromServer } from './MarkdownExportControl.tsx';
 import { primaryAgent } from './HerdrAgentBadge.tsx';
+import { IconButton } from './IconButton.tsx';
 import { InlineForm } from './InlineForm.tsx';
 import { InlineRenameForm } from './InlineRenameForm.tsx';
 import { isImeKey } from './keys.ts';
@@ -87,11 +88,9 @@ export function useInvestigationRow(investigation: InvestigationSummary, title: 
       openMenu(e.clientX, e.clientY);
     },
     moreButton: (className: string) => (
-      <button
-        type="button"
+      <IconButton
         className={className}
-        aria-label={t.workspace.moreActions(title)}
-        title={t.workspace.moreActions(title)}
+        label={t.workspace.moreActions(title)}
         aria-haspopup="menu"
         aria-controls={menuId}
         // The menu closes as its item runs, so the row's ⋯ spins in its place until the server answers; a poke spins the row's bell instead.
@@ -102,7 +101,7 @@ export function useInvestigationRow(investigation: InvestigationSummary, title: 
         }}
       >
         <Ellipsis className="icon-xs" />
-      </button>
+      </IconButton>
     ),
     menu: (
       <InvestigationMenu
@@ -311,22 +310,22 @@ export function PokeButton({ investigation, className }: { investigation: Invest
     // Where the stop button was, at its size; the line above the title says it is stopped.
     const label = `${t.herdr.stoppedTitle(investigation.stopped.terminated !== undefined)} ${t.herdr.resume}`;
     return (
-      <button type="button" className={className} aria-label={label} title={label} disabled={agentSend.sending === 'resume'} aria-busy={agentSend.sending === 'resume'} onClick={agentSend.resume}>
+      <IconButton className={className} label={label} disabled={agentSend.sending === 'resume'} aria-busy={agentSend.sending === 'resume'} onClick={agentSend.resume}>
         <Play className="icon-xs" aria-hidden />
-      </button>
+      </IconButton>
     );
   }
   return (
     <>
       {isPokeable(investigation) && (
-        <button type="button" className={className} aria-label={t.herdr.poke} title={t.herdr.poke} disabled={agentSend.sending === 'poke'} aria-busy={agentSend.sending === 'poke'} onClick={agentSend.poke}>
+        <IconButton className={className} label={t.herdr.poke} disabled={agentSend.sending === 'poke'} aria-busy={agentSend.sending === 'poke'} onClick={agentSend.poke}>
           <BellRing className="icon-xs" aria-hidden />
-        </button>
+        </IconButton>
       )}
       {canStop(investigation) && (
-        <button type="button" className={`${className} is-danger`} aria-label={t.herdr.stop} title={t.herdr.stop} disabled={agentSend.sending === 'stop'} aria-busy={agentSend.sending === 'stop'} onClick={agentSend.stop}>
+        <IconButton className={`${className} is-danger`} label={t.herdr.stop} disabled={agentSend.sending === 'stop'} aria-busy={agentSend.sending === 'stop'} onClick={agentSend.stop}>
           <OctagonX className="icon-xs" aria-hidden />
-        </button>
+        </IconButton>
       )}
     </>
   );
