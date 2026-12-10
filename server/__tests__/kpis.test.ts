@@ -527,7 +527,7 @@ it('aggregates invariant byCode counts, self-correction episodes, and decision a
   });
 });
 
-it('counts the questions agents answered, those citing a node made after the question, and what the user did with them', () => {
+it('counts the questions agents answered, those citing a node made after the question, what the user did with them, and how long settling took', () => {
   // Each write a second apart: a question sent back in the same instant would read as the same question.
   let tick = Date.parse('2026-12-07T09:00:00Z');
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -554,7 +554,7 @@ it('counts the questions agents answered, those citing a node made after the que
   store.sendBackRequest('S2', answeredAt('S2'), 'Show me.', human);
   store.answerAgent('S3', 'Because.', ['E0'], bot);
   vi.useRealTimers();
-  expect(computeKpis(registry, [], 'vg', new Date('2026-12-07T12:00:00Z'), 2).questions).toEqual({ answered: 3, freshEvidence: 1, settled: 1, sentBack: 1, waiting: 1 });
+  expect(computeKpis(registry, [], 'vg', new Date('2026-12-07T12:00:00Z'), 2).questions).toEqual({ answered: 3, freshEvidence: 1, settled: 1, sentBack: 1, waiting: 1, settleMinutes: 1 / 60 });
 });
 
 it('counts the requests an agent cleared and those it left a result on, leaving out the ones the user took back', () => {

@@ -1,5 +1,6 @@
 /** What the inspector panel lists, picked and ordered from the graph; pure, so tests need no rendering. */
 import {
+  answeredRequest,
   isAwaitingAgent,
   isAwaitingHuman,
   isConclusion,
@@ -87,6 +88,14 @@ export function listAwaitingHumanNodes(graph: HypothesisGraph): GraphNode[] {
   return Object.values(graph.nodes)
     .filter(isAwaitingHuman)
     .sort((a, b) => a.awaitingHuman!.requestedAt.localeCompare(b.awaitingHuman!.requestedAt) || byNumericId(a, b));
+}
+
+/** Questions an agent answered that wait for the user to settle or send back, oldest answer first. */
+export function listAnsweredQuestions(graph: HypothesisGraph): GraphNode[] {
+  const at = (n: GraphNode) => answeredRequest(n)!.answer.answeredAt;
+  return Object.values(graph.nodes)
+    .filter((n) => answeredRequest(n) !== undefined)
+    .sort((a, b) => at(a).localeCompare(at(b)) || byNumericId(a, b));
 }
 
 /** When the agent's turn on a node began: the human's answer, else the human's request. */

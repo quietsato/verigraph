@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { InvestigationAgent } from '../../agent/investigationAgent.ts';
 import { DagValidationError } from '../dagValidator.ts';
 import { GraphStore } from '../graphStore.ts';
-import { answeredRequest, sentRequest } from '../types.ts';
+import { answerEvidenceWarning, answeredRequest, sentRequest, type AwaitingAgentInfo, type GraphNode, type RequestAnswer } from '../types.ts';
 import { HUMAN_ACTOR } from '../workspace.ts';
 
 describe('agent requests', () => {
@@ -60,5 +60,34 @@ describe('agent requests', () => {
     expect(() =>
       agent.withActor({ sessionId: 'x', kind: 'robot' as 'human' }).addSymptom({ title: 'Other' }),
     ).toThrow(DagValidationError);
+  });
+});
+
+describe('answerEvidenceWarning', () => {
+  const at = (iso: string) => ({ createdAt: iso, updatedAt: iso });
+  const nodes = {
+    H1: { id: 'H1', kind: 'hypothesis', title: 'Asked', status: 'investigating', ...at('2026-12-07T09:00:05Z') },
+    E0: { id: 'E0', kind: 'evidence', title: 'Old', ...at('2026-12-07T08:00:00Z') },
+    E1: { id: 'E1', kind: 'evidence', title: 'New', ...at('2026-12-07T09:00:10Z') },
+    E2: { id: 'E2', kind: 'evidence', title: 'Retracted', retracted: true, ...at('2026-12-07T09:00:10Z') },
+    E3: { id: 'E3', kind: 'evidence', title: 'Stale', stale: { fromNodeIds: ['H1'], reason: 'node_updated', markedAt: '2026-12-07T09:00:20Z' }, ...at('2026-12-07T09:00:10Z') },
+  } as unknown as Record<string, GraphNode>;
+  const request = (nodeIds: string[]) => ({
+    ask: 'Why?',
+    requestedAt: '2026-12-07T09:00:00Z',
+    answer: { summary: 'Because.', nodeIds, answeredAt: '2026-12-07T09:00:30Z' },
+  }) as AwaitingAgentInfo & { answer: RequestAnswer };
+
+  it.each([
+    [[], 'none'],
+    [['H1'], 'self'],
+    [['H1', 'E2'], 'stale'],
+    [['E1', 'E3'], 'stale'],
+    [['H1', 'E0'], 'old'],
+    [['H1', 'E1'], null],
+    [['E0', 'E1'], null],
+    [['H1', 'E9'], 'none'],
+  ] as const)('judges %j as %s', (ids, expected) => {
+    expect(answerEvidenceWarning(nodes, 'H1', request([...ids]))).toBe(expected);
   });
 });

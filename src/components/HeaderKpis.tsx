@@ -396,7 +396,7 @@ export function HeaderKpis({
                 <Tile
                   title={k.questionsSettled}
                   value={r.questions.settled + r.questions.sentBack ? `${Math.round((r.questions.settled / (r.questions.settled + r.questions.sentBack)) * 100)}%` : '—'}
-                  note={r.questions.settled + r.questions.sentBack || r.questions.waiting ? k.questionsSettledNote(r.questions.settled, r.questions.sentBack, r.questions.waiting) : k.noQuestions}
+                  note={r.questions.settled + r.questions.sentBack || r.questions.waiting ? k.questionsSettledNote(r.questions.settled, r.questions.sentBack, r.questions.waiting, r.questions.settleMinutes !== null ? minutes(r.questions.settleMinutes) : null) : k.noQuestions}
                   days={r.daily}
                 />
                 <Tile

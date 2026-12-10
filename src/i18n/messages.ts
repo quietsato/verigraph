@@ -1,5 +1,5 @@
 import type { InvestigationPhase } from '../agent/scenarioRunner.ts';
-import type { EdgeRelation, HumanResponseOutcome, HypothesisStatus, NextActionStatus, NodeKind, Severity, StaleReason } from '../domain/types.ts';
+import type { AnswerEvidenceWarning, EdgeRelation, HumanResponseOutcome, HypothesisStatus, NextActionStatus, NodeKind, Severity, StaleReason } from '../domain/types.ts';
 import type { RequestTurn } from '../domain/requestHistory.ts';
 import type { GraphEventType } from '../domain/events.ts';
 import type { NodePatch } from '../domain/graphStore.ts';
@@ -105,7 +105,7 @@ export interface Messages {
     requestResultsNote: (recorded: number, closed: number) => string;
     noRequestResults: string;
     questionsSettled: string;
-    questionsSettledNote: (settled: number, sentBack: number, waiting: number) => string;
+    questionsSettledNote: (settled: number, sentBack: number, waiting: number, settleTime: string | null) => string;
     questionsFreshEvidence: string;
     questionsFreshEvidenceNote: (fresh: number, answered: number) => string;
     noQuestions: string;
@@ -1285,8 +1285,8 @@ export interface Messages {
     answeredTitle: string;
     answeredBadge: string;
     answerEvidence: string;
-    noEvidence: string;
-    selfEvidence: string;
+    evidenceWarnings: Record<AnswerEvidenceWarning, string>;
+    settleSectionTitle: string;
     settle: string;
     sendBack: string;
     sendBackLabel: string;
@@ -1525,8 +1525,8 @@ const en: Messages = {
     requestResultsNote: (recorded, closed) => `Agents left a result on ${recorded.toLocaleString()} of ${closed.toLocaleString()} ${closed === 1 ? 'request' : 'requests'} they closed`,
     noRequestResults: 'No requests closed by an agent yet',
     questionsSettled: 'Answers you settled',
-    questionsSettledNote: (settled, sentBack, waiting) =>
-      `${settled.toLocaleString()} settled, ${sentBack.toLocaleString()} sent back · ${waiting.toLocaleString()} waiting on you`,
+    questionsSettledNote: (settled, sentBack, waiting, settleTime) =>
+      `${settled.toLocaleString()} settled, ${sentBack.toLocaleString()} sent back · ${waiting.toLocaleString()} waiting on you${settleTime ? ` · settled ${settleTime} after the answer (median)` : ''}`,
     questionsFreshEvidence: 'Answers with new evidence',
     questionsFreshEvidenceNote: (fresh, answered) =>
       `${fresh.toLocaleString()} of ${answered.toLocaleString()} ${answered === 1 ? 'answer cites' : 'answers cite'} a node made after the question`,
@@ -2700,8 +2700,13 @@ const en: Messages = {
     answeredTitle: "Agent's answer",
     answeredBadge: 'Answered',
     answerEvidence: 'Evidence',
-    noEvidence: 'No evidence nodes. Check the answer before settling it.',
-    selfEvidence: 'The only evidence is this node itself.',
+    evidenceWarnings: {
+      none: 'No evidence nodes. Check the answer before settling it.',
+      self: 'The only evidence is this node itself.',
+      stale: 'Some evidence is stale or retracted.',
+      old: 'No evidence was added or updated after the question.',
+    },
+    settleSectionTitle: 'Answers to settle',
     settle: 'Settle',
     sendBack: 'Send back',
     sendBackLabel: 'What does the answer lack?',
@@ -2902,8 +2907,8 @@ const ja: Messages = {
     requestResultsNote: (recorded, closed) => `エージェントが完了させた依頼 ${closed.toLocaleString()} 件のうち、結果が残ったのは ${recorded.toLocaleString()} 件`,
     noRequestResults: 'エージェントが完了させた依頼はまだありません',
     questionsSettled: '決着させた回答',
-    questionsSettledNote: (settled, sentBack, waiting) =>
-      `決着 ${settled.toLocaleString()} 件、差し戻し ${sentBack.toLocaleString()} 件 · あなたの確認待ち ${waiting.toLocaleString()} 件`,
+    questionsSettledNote: (settled, sentBack, waiting, settleTime) =>
+      `決着 ${settled.toLocaleString()} 件、差し戻し ${sentBack.toLocaleString()} 件 · あなたの確認待ち ${waiting.toLocaleString()} 件${settleTime ? ` · 回答から決着まで中央値 ${settleTime}` : ''}`,
     questionsFreshEvidence: '新しい根拠つきの回答',
     questionsFreshEvidenceNote: (fresh, answered) =>
       `回答 ${answered.toLocaleString()} 件のうち、質問の後に作られたノードを根拠に挙げたのは ${fresh.toLocaleString()} 件`,
@@ -4060,8 +4065,13 @@ const ja: Messages = {
     answeredTitle: 'エージェントの回答',
     answeredBadge: '回答済み',
     answerEvidence: '根拠',
-    noEvidence: '根拠のノードがありません。決着させる前に回答を確かめてください。',
-    selfEvidence: '根拠に挙がっているのはこのノードだけです。',
+    evidenceWarnings: {
+      none: '根拠のノードがありません。決着させる前に回答を確かめてください。',
+      self: '根拠に挙がっているのはこのノードだけです。',
+      stale: '根拠に、見直し待ちか撤回されたノードがあります。',
+      old: '質問の後に追加や更新された根拠がありません。',
+    },
+    settleSectionTitle: '決着待ちの回答',
     settle: '決着',
     sendBack: '差し戻す',
     sendBackLabel: '回答に足りない点',
