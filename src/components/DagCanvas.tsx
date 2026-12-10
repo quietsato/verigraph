@@ -272,6 +272,19 @@ export function DagCanvas({
 
   // Quick fit: the main button repeats the last picked mode, and automatic re-fits follow it too.
   const wrapRef = useRef<HTMLDivElement>(null);
+  // The cards floating at the top left stop above the zoom controls; they read the controls' room from the bottom here.
+  useEffect(() => {
+    const wrap = wrapRef.current;
+    const canvas = wrap?.parentElement;
+    const controls = wrap?.querySelector('.react-flow__controls');
+    if (!canvas || !controls || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      const room = canvas.getBoundingClientRect().bottom - controls.getBoundingClientRect().top;
+      canvas.style.setProperty('--canvas-controls-room', `${Math.round(room)}px`);
+    });
+    observer.observe(controls);
+    return () => observer.disconnect();
+  }, []);
   const [fitMode, setFitMode] = useState<CanvasFitMode>(() => loadCanvasFitMode());
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
