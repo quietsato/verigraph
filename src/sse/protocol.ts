@@ -932,6 +932,12 @@ export interface KpiReport {
    * `oldestWaitingMinutes` is how long the oldest answer still waiting on the user has waited.
    */
   questions: { answered: number; freshEvidence: number; withWrite: number; overwritten: number; settled: number; sentBack: number; waiting: number; settleMinutes: number | null; reasked: number; oldestWaitingMinutes: number | null };
+  /**
+   * What agents spend on the graph tools: the get_graph replies in the period with the median and largest size in bytes,
+   * and the requests the user sent an agent that it answered or cleared in the period, with the median number of graph
+   * tool calls made in that investigation from the send until then.
+   */
+  toolCalls: { graphReads: number; graphMedianBytes: number | null; graphMaxBytes: number | null; requests: number; callsPerRequest: number | null };
   /** The user's own answers in the period that picked from two or more options, and those of them that picked several. */
   /** Answers to multiSelect questions: those that picked a choice, and of them those that picked several. */
   multiPick: { answered: number; several: number };

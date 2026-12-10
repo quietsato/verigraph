@@ -280,6 +280,7 @@ export function HeaderKpis({
   };
 
   const r = typeof report === 'object' ? report : undefined;
+  const kilobytes = (bytes: number) => `${(bytes / 1024).toFixed(1)} KB`;
   const minutes = (m: number) => (m < 60 ? k.minutes(Math.round(m * 10) / 10) : k.hours(Math.round(m / 6) / 10));
   return (
     <>
@@ -429,6 +430,18 @@ export function HeaderKpis({
                   title={k.questionsOldestWaiting}
                   value={r.questions.oldestWaitingMinutes !== null ? minutes(r.questions.oldestWaitingMinutes) : '—'}
                   note={r.questions.waiting ? k.questionsOldestWaitingNote(r.questions.waiting) : k.noQuestionsWaiting}
+                  days={r.daily}
+                />
+                <Tile
+                  title={k.graphReplySize}
+                  value={r.toolCalls.graphMedianBytes !== null ? kilobytes(r.toolCalls.graphMedianBytes) : '—'}
+                  note={r.toolCalls.graphMaxBytes !== null ? k.graphReplySizeNote(r.toolCalls.graphReads, kilobytes(r.toolCalls.graphMaxBytes)) : k.noGraphReads}
+                  days={r.daily}
+                />
+                <Tile
+                  title={k.callsPerRequest}
+                  value={r.toolCalls.callsPerRequest !== null ? r.toolCalls.callsPerRequest.toLocaleString() : '—'}
+                  note={r.toolCalls.requests ? k.callsPerRequestNote(r.toolCalls.requests) : k.noRequestCalls}
                   days={r.daily}
                 />
                 <Tile
