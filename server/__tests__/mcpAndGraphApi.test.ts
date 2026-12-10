@@ -1111,6 +1111,53 @@ describe('stale propagation over REST, MCP and CLI', () => {
     expect(settled.body.node).not.toHaveProperty('awaitingAgent');
   });
 
+  it('answers the user\'s questions in the same call as the write that holds the evidence', async () => {
+    const { api, callTool, baseUrl } = await setup();
+    await seedChain(api);
+    const ask = (id: string, origin?: 'human') =>
+      fetch(`${baseUrl}/api/graph/nodes/${id}/request-agent`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Verigraph-Human': '1' },
+        body: JSON.stringify({ ask: 'Is it the pool?', ...(origin ? { origin } : {}) }),
+      });
+    await ask('H1', 'human');
+    await ask('H2', 'human');
+    await ask('C1');
+    const answerOf = async (id: string) => (await callTool('verigraph_get_nodes', { ids: [id] })).structuredContent.nodes[0].awaitingAgent?.answer;
+
+    // A plain request, a missing node, unknown evidence or a bad answer refuses the whole call, the write included.
+    for (const answers of [[{ id: 'C1', note: 'Done.' }], [{ id: 'H9', note: 'Yes.' }], [{ id: 'H1', note: 'Yes.', nodeIds: ['E9'] }], [{ id: 'H1', note: 'Yes.' }, { id: 'S1', note: 'Yes.' }], [{ id: 'H1', note: 'Yes.' }, { id: 'H1', note: 'No.' }]]) {
+      expect((await callTool('verigraph_add_evidence', { id: 'E1', title: 'Pool at max', answers })).isError).toBe(true);
+    }
+    expect(await answerOf('H1')).toBeUndefined();
+    expect((await callTool('verigraph_get_nodes', { ids: ['E1'] })).structuredContent.missingIds).toEqual(['E1']);
+
+    // The written node joins the evidence, and one call answers several questions.
+    const added = await callTool('verigraph_add_evidence', {
+      id: 'E1',
+      title: 'Pool at max',
+      evaluations: [{ targetId: 'H1', relation: 'supports' }],
+      answers: [{ id: 'H1', note: 'Yes, the pool hit its limit.' }, { id: 'H2', note: 'No, but '.concat('x'.repeat(ANSWER_SUMMARY_MAX_LENGTH)), nodeIds: ['S1'] }],
+    });
+    expect(added.isError).toBeFalsy();
+    expect(added.structuredContent.node.id).toBe('E1');
+    expect(added.structuredContent.answered.map((n: GraphNode) => n.id)).toEqual(['H1', 'H2']);
+    expect(added.structuredContent.warning).toContain('H2');
+    expect(await answerOf('H1')).toMatchObject({ summary: 'Yes, the pool hit its limit.', nodeIds: ['E1'], withWrite: true });
+    expect(await answerOf('H2')).toMatchObject({ nodeIds: ['S1', 'E1'], withWrite: true });
+    expect((await callTool('verigraph_get_graph')).structuredContent.awaitingAgentNodes.map((n: { id: string }) => n.id)).toEqual(['C1']);
+
+    // An update answers too, and a separate resolve_agent is not marked as riding on a write.
+    await ask('H1', 'human');
+    await callTool('verigraph_update_node', { id: 'E1', summary: 'Pool at 50/50', answers: [{ id: 'H1', note: 'Still yes.' }] });
+    expect(await answerOf('H1')).toMatchObject({ summary: 'Still yes.', nodeIds: ['E1'], withWrite: true });
+    // Answers alone are no write; evidence that is already there goes through resolve_agent.
+    await ask('H1', 'human');
+    expect((await callTool('verigraph_update_node', { id: 'E1', answers: [{ id: 'H1', note: 'Yes again.' }] })).isError).toBe(true);
+    await callTool('verigraph_resolve_agent', { id: 'H1', nodeIds: ['E1'], note: 'Yes.' });
+    expect(await answerOf('H1')).not.toHaveProperty('withWrite');
+  });
+
   it('lets an agent wait on another investigation over MCP and hands the turn back once the target settles', async () => {
     const { callTool } = await setup();
     const target = { projectId: 'p', investigationId: 'target' };

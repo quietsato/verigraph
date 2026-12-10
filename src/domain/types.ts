@@ -127,6 +127,8 @@ export interface RequestAnswer {
   nodeIds: readonly string[];
   answeredAt: Timestamp;
   answeredBy?: ActorMeta;
+  /** Sent in the same call as a graph write instead of a call of its own. */
+  withWrite?: true;
 }
 
 /** What a node is waiting for a human to do. */

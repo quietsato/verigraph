@@ -92,7 +92,7 @@ const baseNode = {
       draft: z.literal(true).optional(),
       origin: z.literal('human').optional().meta({ description: 'A question the user asked: an agent answers it and only the user settles it.' }),
       answer: z
-        .object({ summary: z.string(), nodeIds: z.array(z.string()).readonly(), answeredAt: timestamp, answeredBy: ActorMeta.optional() })
+        .object({ summary: z.string(), nodeIds: z.array(z.string()).readonly(), answeredAt: timestamp, answeredBy: ActorMeta.optional(), withWrite: z.literal(true).optional() })
         .optional()
         .meta({ description: "The agent's latest answer; while set, the question waits for the user to settle it or send it back." }),
     })

@@ -307,7 +307,7 @@ export const NEXT_ACTION_GUIDANCE =
   'If this action cannot start until the user approves, decides or checks something, call verigraph_request_human on it now. A question asked only in your chat reply leaves the graph showing nobody waiting on the user.';
 
 export const AWAITING_AGENT_GUIDANCE =
-  'A human asked you to act on these nodes (awaitingAgentNodes[].ask), e.g. a new or changed objective, a node they added, or a verdict they sent back. Read each with verigraph_get_nodes, do what is asked, then call verigraph_resolve_agent, passing nodeIds (the nodes that hold the result) and a short note. For an entry with question: true, pass the answer in note (one or two sentences, naming anything unchecked) and at least one evidence node in nodeIds. ';
+  'A human asked you to act on these nodes (awaitingAgentNodes[].ask), e.g. a new or changed objective, a node they added, or a verdict they sent back. Read each with verigraph_get_nodes, do what is asked, then call verigraph_resolve_agent, passing nodeIds (the nodes that hold the result) and a short note. For an entry with question: true, answer in the write that adds or updates its evidence, passing answers: [{ id, note }] (one or two sentences, naming anything unchecked); otherwise pass the answer in note and at least one evidence node in nodeIds. ';
 
 /** Longest answer summary kept; a longer one is cut here. */
 export const ANSWER_SUMMARY_MAX_LENGTH = 300;
@@ -594,6 +594,46 @@ export const objectSchema = (
   return extra.minProperties ? schema.meta({ minProperties: extra.minProperties }) : schema;
 };
 
+/** Answers to the user's questions, recorded along with the write that holds their evidence. */
+const ANSWERS_FIELD = z
+  .array(
+    objectSchema(
+      {
+        id: str('Id of a node in awaitingAgentNodes with question: true.', 1),
+        note: str(`The answer, one or two sentences naming anything unchecked, up to ${ANSWER_SUMMARY_MAX_LENGTH} characters.`, 1),
+        nodeIds: z.array(str('Node id.', 1)).describe('More evidence nodes; the node this call writes is included.'),
+      },
+      ['id', 'note'],
+    ),
+  )
+  .describe('Answer questions in this call instead of verigraph_resolve_agent. The node this call writes counts as evidence.');
+
+/** Refuses answers that could not be recorded, before the write they ride on runs. */
+function checkAnswers(ctx: GraphContext, answers: readonly { id: string; nodeIds?: readonly string[] }[], writtenId: unknown): void {
+  const seen = new Set<string>();
+  for (const answer of answers) {
+    if (seen.has(answer.id)) throw new DagValidationError('INVALID_PATCH', `${answer.id} is answered twice in one call`, { nodeId: answer.id });
+    seen.add(answer.id);
+    const request = ctx.store.getNode(answer.id)?.awaitingAgent;
+    if (request?.origin !== 'human' || request.draft) {
+      throw new DagValidationError('INVALID_AWAITING_AGENT', `${answer.id} has no question from the user to answer`, { nodeId: answer.id });
+    }
+    for (const id of answer.nodeIds ?? []) {
+      if (id !== writtenId && !ctx.store.getNode(id)) throw new DagValidationError('NODE_NOT_FOUND', `Evidence node ${id} for ${answer.id} does not exist`, { nodeId: id });
+    }
+  }
+}
+
+/** Records an answer to the user's question, cutting a long note; the warning says so. */
+function answerQuestion(ctx: GraphContext, id: string, note: string, nodeIds: readonly string[], options: MutationOptions, withWrite = false): { node: GraphNode; warning?: string } {
+  const cut = note.length > ANSWER_SUMMARY_MAX_LENGTH;
+  const summary = cut ? `${note.slice(0, ANSWER_SUMMARY_MAX_LENGTH - 1)}…` : note;
+  return {
+    node: agentOf(ctx).answerAgent(id, summary, nodeIds, options, withWrite),
+    ...(cut ? { warning: `The answer on ${id} was cut to ${ANSWER_SUMMARY_MAX_LENGTH} characters. Put the details in an evidence node.` } : {}),
+  };
+}
+
 export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_get_graph',
@@ -740,6 +780,7 @@ export const GRAPH_OPERATIONS = [
         summary: FIELDS.summary,
         detail: FIELDS.detail,
         references: referencesField(),
+        answers: ANSWERS_FIELD,
         links: z
           .array(
             objectSchema(
@@ -773,6 +814,7 @@ export const GRAPH_OPERATIONS = [
         summary: FIELDS.summary,
         detail: FIELDS.detail,
         references: referencesField(),
+        answers: ANSWERS_FIELD,
         evaluations: z
           .array(
             objectSchema(
@@ -805,6 +847,7 @@ export const GRAPH_OPERATIONS = [
         summary: str('Causal chain and remediation.'),
         detail: FIELDS.detail,
         references: referencesField(),
+        answers: ANSWERS_FIELD,
         polarity: FIELDS.polarity,
         links: z
           .array(objectSchema({ fromNodeId: str('Hypothesis id.', 1), label: str('Edge label.') }, ['fromNodeId']))
@@ -831,6 +874,7 @@ export const GRAPH_OPERATIONS = [
         summary: str('What to do and why.'),
         detail: FIELDS.detail,
         references: referencesField(),
+        answers: ANSWERS_FIELD,
         status: FIELDS.nextActionStatus,
         links: z
           .array(objectSchema({ fromNodeId: str('Conclusion or hypothesis id.', 1), label: str('Edge label.') }, ['fromNodeId']))
@@ -898,6 +942,7 @@ export const GRAPH_OPERATIONS = [
         polarity: FIELDS.polarity.describe("Conclusions only: 'positive'|'negative' (rose/red)."),
         status: FIELDS.nextActionStatus.describe('Next actions only (hypotheses: update_hypothesis_status).'),
         references: referencesField(' Replaces; [] clears.'),
+        answers: ANSWERS_FIELD,
         expectedVersion: FIELDS.expectedVersion,
       },
       ['id'],
@@ -1235,7 +1280,7 @@ export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_resolve_agent',
     description:
-      "Clear a human's awaitingAgent request once you have acted on it. Pass nodeIds (the nodes that hold the result) and a short note. For an entry with question: true, pass the answer in note (one or two sentences, naming anything unchecked) and at least one evidence node in nodeIds. Returns { node, version, warning? }.",
+      "Clear a human's awaitingAgent request once you have acted on it. Pass nodeIds (the nodes that hold the result) and a short note. For an entry with question: true, pass the answer in note (one or two sentences, naming anything unchecked) and at least one evidence node in nodeIds; when you write its evidence, pass answers on that write instead. Returns { node, version, warning? }.",
     inputSchema: objectSchema(
       {
         id: str('Node id.', 1),
@@ -1260,13 +1305,8 @@ export const GRAPH_OPERATIONS = [
             { nodeId: node.id },
           );
         }
-        const cut = note.length > ANSWER_SUMMARY_MAX_LENGTH;
-        const summary = cut ? `${note.slice(0, ANSWER_SUMMARY_MAX_LENGTH - 1)}…` : note;
-        return {
-          node: agentOf(ctx).answerAgent(node.id, summary, nodeIds, versionGuard(input)),
-          version: ctx.store.version,
-          ...(cut ? { warning: `note was cut to ${ANSWER_SUMMARY_MAX_LENGTH} characters. Put the details in a node listed in nodeIds.` } : {}),
-        };
+        const answered = answerQuestion(ctx, node.id, note, nodeIds, versionGuard(input));
+        return { ...answered, version: ctx.store.version };
       }
       const resolution = { nodeIds, ...(note ? { note } : {}) };
       return { node: agentOf(ctx).resolveAgent(input.id as string, versionGuard(input), resolution), version: ctx.store.version };
@@ -1633,7 +1673,12 @@ export function commitGraphMutation(
 export function runOperation(ctx: GraphContext, name: GraphOperationName, input: unknown): Record<string, unknown> {
   const op = OPERATIONS_BY_NAME.get(name)!;
   validateInput(op.inputSchema, input ?? {});
-  const args = (input ?? {}) as Record<string, unknown>;
+  const { answers: rawAnswers, ...args } = (input ?? {}) as Record<string, unknown>;
+  const answers = (rawAnswers ?? []) as { id: string; note: string; nodeIds?: string[] }[];
+  if (answers.length > 0) {
+    if (isHumanActor(ctx.actor)) throw new DagValidationError('INVALID_PATCH', 'Only agents answer questions', {});
+    checkAnswers(ctx, answers, args.id);
+  }
   op.precheck?.(ctx, args);
   ctx.recordActivity?.();
   if (!op.write) return op.run(ctx, args);
@@ -1675,6 +1720,8 @@ export function runOperation(ctx: GraphContext, name: GraphOperationName, input:
             },
             () => op.run(ctx, args),
           );
+    // Outside the validator: an answer touches no invariant, so checking it again would only count the call twice.
+    result = recordAnswers(ctx, result, answers);
   } finally {
     unsubscribe();
   }
@@ -1684,6 +1731,19 @@ export function runOperation(ctx: GraphContext, name: GraphOperationName, input:
     ...(report ?? {}),
     ...(invariantWarnings.length > 0 ? { invariantWarnings } : {}),
   };
+}
+
+/** Records the answers that ride on a write, with the written node as evidence. */
+function recordAnswers(ctx: GraphContext, result: Record<string, unknown>, answers: readonly { id: string; note: string; nodeIds?: string[] }[]): Record<string, unknown> {
+  if (answers.length === 0) return result;
+  const written = (result.node as GraphNode | undefined)?.id;
+  const warnings: string[] = [];
+  const answered = answers.map((a) => {
+    const { node, warning } = answerQuestion(ctx, a.id, a.note.trim(), [...(a.nodeIds ?? []), ...(written ? [written] : [])], {}, true);
+    if (warning) warnings.push(warning);
+    return node;
+  });
+  return { ...result, answered, version: ctx.store.version, ...(warnings.length > 0 ? { warning: warnings.join(' ') } : {}) };
 }
 
 // ── Error mapping ────────────────────────────────────────────────────────
