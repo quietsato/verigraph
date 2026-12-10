@@ -635,6 +635,28 @@ describe('conclusions over REST, MCP and CLI', () => {
     expect(JSON.parse(linked.stdout).edge).toMatchObject({ source: 'O2', target: 'H1', relation: 'suggests' });
   });
 
+  it('leaves out humanInstructions on a read that passes back the mark of the same ones', async () => {
+    const { callTool } = await setup();
+    expect((await callTool('verigraph_get_graph')).structuredContent).not.toHaveProperty('instructionsMark');
+    await callTool('verigraph_add_objective', { title: 'Pick a scanner', constraints: ['Mac'] });
+    const first = (await callTool('verigraph_get_graph')).structuredContent;
+    expect(first.humanInstructions.objectives).toHaveLength(1);
+    const mark = first.instructionsMark;
+    expect(mark).toEqual(expect.any(String));
+
+    const again = (await callTool('verigraph_get_graph', { instructionsMark: mark })).structuredContent;
+    expect(again).not.toHaveProperty('humanInstructions');
+    expect(again.instructionsMark).toBe(mark);
+    expect(again.humanInstructionsGuidance).toContain('without instructionsMark');
+    // Any other mark, such as one from before a change, gets them in full.
+    expect((await callTool('verigraph_get_graph', { instructionsMark: 'stale' })).structuredContent.humanInstructions.objectives).toHaveLength(1);
+
+    await callTool('verigraph_update_node', { id: 'O1', constraints: ['Mac', 'Under $300'] });
+    const changed = (await callTool('verigraph_get_graph', { instructionsMark: mark, view: 'full' })).structuredContent;
+    expect(changed.humanInstructions.objectives[0].constraints).toEqual(['Mac', 'Under $300']);
+    expect(changed.instructionsMark).not.toBe(mark);
+  });
+
   it('verigraph-cli.mjs adds conclusions and infers concludes on link', { timeout: SCRIPT_TIMEOUT_MS }, async () => {
     const { baseUrl, api, runtime } = await setup();
     await seed(api);
