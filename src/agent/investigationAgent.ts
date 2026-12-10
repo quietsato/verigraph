@@ -425,9 +425,21 @@ export class InvestigationAgent {
     return this.#store.getNode(nodeId)!;
   }
 
-  /** `draft`: keep it from agents until `sendDrafts`. */
-  requestAgent(nodeId: string, ask: string, options?: AgentCallOptions, draft = false): GraphNode {
-    return this.#store.requestAgent(nodeId, ask, { ...this.#options(options), draft });
+  /** `draft`: keep it from agents until `sendDrafts`. `origin: 'human'`: a question the user settles. */
+  requestAgent(nodeId: string, ask: string, options?: AgentCallOptions, draft = false, origin?: 'human'): GraphNode {
+    return this.#store.requestAgent(nodeId, ask, { ...this.#options(options), draft, ...(origin ? { origin } : {}) });
+  }
+
+  answerAgent(nodeId: string, summary: string, nodeIds: readonly string[], options?: AgentCallOptions): GraphNode {
+    return this.#store.answerAgent(nodeId, summary, nodeIds, this.#options(options));
+  }
+
+  settleRequest(nodeId: string, answeredAt: string, options?: AgentCallOptions): GraphNode {
+    return this.#store.settleRequest(nodeId, answeredAt, this.#options(options));
+  }
+
+  sendBackRequest(nodeId: string, answeredAt: string, reason: string, options?: AgentCallOptions): GraphNode {
+    return this.#store.sendBackRequest(nodeId, answeredAt, reason, this.#options(options));
   }
 
   resolveAgent(nodeId: string, options?: AgentCallOptions, resolution?: RequestResolution): GraphNode {

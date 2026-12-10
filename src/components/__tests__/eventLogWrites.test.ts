@@ -230,6 +230,15 @@ describe('update kinds', () => {
     expect(updateKind(update({}, {}), before({ awaitingAgent: ask }))).toBe('agent_closed');
     expect(updateKind(update({}, {}), before({ awaitingNode: wait }))).toBe('wait_cancelled');
     expect(updateKind(update({}, {}), before({ awaitingAgent: { ...ask, draft: true } }))).toBe('agent_draft_discarded');
+  });
+
+  it('tell an answer to a question from the user settling it or sending it back', () => {
+    const question = { ...ask, origin: 'human' };
+    const withAnswer = { ...question, answer: { summary: 'No.', nodeIds: ['E1'], answeredAt: at(2) } };
+    expect(updateKind(update({ awaitingAgent: withAnswer }, { awaitingAgent: withAnswer }), before({ awaitingAgent: question }))).toBe('agent_answered');
+    expect(updateKind(update({}, {}), before({ awaitingAgent: withAnswer }))).toBe('answer_settled');
+    const back = { ...question, ask: 'Check the device\n\n---\n\nAgain', requestedAt: at(3) };
+    expect(updateKind(update({ awaitingAgent: back }, { awaitingAgent: back }), before({ awaitingAgent: withAnswer }))).toBe('answer_sent_back');
     expect(updateKind(update({}, {}))).toBe('fields');
   });
 

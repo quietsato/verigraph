@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, FilePen, Hourglass, MessageSquareReply, Send } from 'lucide-react';
+import { Check, FilePen, Hourglass, MessageSquareCheck, MessageSquareReply, Send, TriangleAlert, Undo2 } from 'lucide-react';
 import { formatWaitTarget, type AwaitingAgentInfo, type AwaitingNodeInfo } from '../domain/types.ts';
 import { isHumanActor, type ActorMeta } from '../domain/workspace.ts';
 import { actorLabel } from '../graph/filter.ts';
@@ -22,6 +22,15 @@ export function AwaitingAgentPill({ awaiting }: { awaiting: AwaitingAgentInfo })
       <span className="draft-badge" title={awaiting.ask}>
         <FilePen className="icon-xs" strokeWidth={2.5} aria-hidden />
         {t.agentRequest.draftBadge}
+      </span>
+    );
+  }
+  // An answered question is the user's turn: settle it or send it back.
+  if (awaiting.answer) {
+    return (
+      <span className="awaiting-pill" title={awaiting.answer.summary}>
+        <MessageSquareCheck className="icon-xs" strokeWidth={2.5} aria-hidden />
+        {t.agentRequest.answeredBadge}
       </span>
     );
   }
@@ -57,19 +66,37 @@ export function AwaitingNodePill({ awaiting, compact = false }: { awaiting: Awai
   );
 }
 
-/** The user's open request on a node, with a button to withdraw it. */
+/**
+ * The user's open request on a node, with a button to withdraw it. Once an
+ * agent answers a question the user asked, it shows the answer and its
+ * evidence, with buttons to settle it or send it back.
+ */
 export function AgentRequestBanner({
+  nodeId,
   awaiting,
   onWithdraw,
+  onSettle,
+  onSendBack,
   formatTime,
 }: {
+  nodeId: string;
   awaiting: AwaitingAgentInfo;
   onWithdraw?: () => Promise<boolean>;
+  onSettle?: (answeredAt: string) => Promise<boolean>;
+  onSendBack?: (answeredAt: string, reason: string) => Promise<boolean>;
   formatTime: (iso: string) => string;
 }) {
   const { t } = useI18n();
   const name = useActorName();
   const [busy, setBusy] = useState(false);
+  const [reason, setReason] = useState<string | null>(null);
+  const answer = awaiting.draft ? undefined : awaiting.answer;
+  const run = (action: () => Promise<boolean>) => {
+    setBusy(true);
+    void action().finally(() => setBusy(false));
+  };
+  const evidenceWarning = answer && (answer.nodeIds.length === 0 ? t.agentRequest.noEvidence : answer.nodeIds.every((id) => id === nodeId) ? t.agentRequest.selfEvidence : null);
+  const hint = awaiting.draft ? t.agentRequest.draftHint : answer ? t.agentRequest.answeredHint : awaiting.origin === 'human' ? t.agentRequest.questionHint : t.agentRequest.handledHint;
   return (
     <div className={`awaiting-banner ${awaiting.draft ? 'is-draft' : 'is-answered'}`} role="status">
       <div className="stale-banner-head">
@@ -81,27 +108,93 @@ export function AgentRequestBanner({
         </time>
       </div>
       <MarkdownSummary text={awaiting.ask} placement="left" className="awaiting-ask-text" />
-      <div className="awaiting-banner-foot">
-        <span className="awaiting-by">
-          {awaiting.requestedBy && !awaiting.draft ? `${t.agentRequest.requestedBy(name(awaiting.requestedBy))} · ` : ''}
-          {awaiting.draft ? t.agentRequest.draftHint : t.agentRequest.handledHint}
-        </span>
-        <span className="dag-node-spacer" />
-        {onWithdraw && (
-          <button
-            type="button"
-            className="awaiting-secondary"
-            disabled={busy}
-            aria-busy={busy}
-            onClick={() => {
-              setBusy(true);
-              void onWithdraw().finally(() => setBusy(false));
+      {answer && (
+        <div className="agent-answer">
+          <div className="stale-banner-head">
+            <MessageSquareCheck size={12} strokeWidth={2.5} aria-hidden />
+            <span className="stale-banner-title">{t.agentRequest.answeredTitle}</span>
+            <span className="dag-node-spacer" />
+            <time className="inspector-time" dateTime={answer.answeredAt}>
+              {formatTime(answer.answeredAt)}
+            </time>
+          </div>
+          <MarkdownSummary text={answer.summary} placement="left" className="awaiting-ask-text" />
+          {answer.nodeIds.length > 0 && (
+            <MarkdownSummary text={`${t.agentRequest.answerEvidence}: ${answer.nodeIds.join(', ')}`} placement="left" className="awaiting-by" />
+          )}
+          {evidenceWarning && (
+            <p className="agent-answer-warning" role="alert">
+              <TriangleAlert size={12} strokeWidth={2.5} aria-hidden />
+              {evidenceWarning}
+            </p>
+          )}
+        </div>
+      )}
+      {answer && reason !== null ? (
+        <form
+          className="objective-form agent-request-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!busy && reason.trim() && onSendBack) run(() => onSendBack(answer.answeredAt, reason.trim()));
+          }}
+        >
+          <textarea
+            className="objective-input"
+            aria-label={t.agentRequest.sendBackLabel}
+            placeholder={t.agentRequest.sendBackPlaceholder}
+            rows={2}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && !isImeKey(e)) {
+                e.preventDefault();
+                setReason(null);
+              }
             }}
-          >
-            {awaiting.draft ? t.agentRequest.discard : t.agentRequest.withdraw}
-          </button>
-        )}
-      </div>
+            autoFocus
+          />
+          <div className="awaiting-banner-foot">
+            <span className="dag-node-spacer" />
+            <button type="button" className="awaiting-secondary" disabled={busy} onClick={() => setReason(null)}>
+              {t.agentRequest.cancel}
+            </button>
+            <button type="submit" className="awaiting-resolve" disabled={busy || !reason.trim()} aria-busy={busy}>
+              <Undo2 size={12} aria-hidden />
+              {t.agentRequest.sendBackSubmit}
+            </button>
+          </div>
+        </form>
+      ) : (
+        <div className="awaiting-banner-foot">
+          <span className="awaiting-by">
+            {awaiting.requestedBy && !awaiting.draft ? `${t.agentRequest.requestedBy(name(awaiting.requestedBy))} · ` : ''}
+            {hint}
+          </span>
+          <span className="dag-node-spacer" />
+          {answer ? (
+            <>
+              {onSendBack && (
+                <button type="button" className="awaiting-secondary" disabled={busy} onClick={() => setReason('')}>
+                  <Undo2 size={12} aria-hidden />
+                  {t.agentRequest.sendBack}
+                </button>
+              )}
+              {onSettle && (
+                <button type="button" className="awaiting-resolve" disabled={busy} aria-busy={busy} onClick={() => run(() => onSettle(answer.answeredAt))}>
+                  <Check size={12} aria-hidden />
+                  {t.agentRequest.settle}
+                </button>
+              )}
+            </>
+          ) : (
+            onWithdraw && (
+              <button type="button" className="awaiting-secondary" disabled={busy} aria-busy={busy} onClick={() => run(onWithdraw)}>
+                {awaiting.draft ? t.agentRequest.discard : t.agentRequest.withdraw}
+              </button>
+            )
+          )}
+        </div>
+      )}
     </div>
   );
 }

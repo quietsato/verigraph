@@ -207,6 +207,10 @@ interface InspectorPanelProps {
   onRequestAgent?: (nodeId: string, ask: string) => Promise<boolean>;
   /** Withdraws the user's request on a node; omit to hide the button. */
   onResolveAgent?: (nodeId: string) => Promise<boolean>;
+  /** Accepts the agent's answer to the user's question; omit to hide the button. */
+  onSettleRequest?: (nodeId: string, answeredAt: string) => Promise<boolean>;
+  /** Sends the agent's answer back with a reason; omit to hide the button. */
+  onSendBackRequest?: (nodeId: string, answeredAt: string, reason: string) => Promise<boolean>;
   /** Drops a memo in the inbox for an agent to place; omit to hide the memo form. */
   onAddMemo?: (text: string, draft: boolean) => Promise<boolean>;
   /** Takes back a memo no agent has handled yet; omit to hide the button. */
@@ -286,6 +290,8 @@ export function InspectorPanel({
   onUpdateObjective,
   onRequestAgent,
   onResolveAgent,
+  onSettleRequest,
+  onSendBackRequest,
   onAddMemo,
   onWithdrawMemo,
   presets,
@@ -709,6 +715,8 @@ export function InspectorPanel({
                     : {})}
                   {...(onRequestAgent ? { onRequestAgent } : {})}
                   {...(onResolveAgent ? { onResolveAgent } : {})}
+                  {...(onSettleRequest ? { onSettleRequest } : {})}
+                  {...(onSendBackRequest ? { onSendBackRequest } : {})}
                   pastRequests={pastRequests(requests, node.id)}
                   stream={stream}
                   onSelectField={selectField}
@@ -1734,6 +1742,8 @@ interface NodeDetailsProps {
   onUpdateObjective?: (nodeId: string, patch: Partial<ObjectiveDraft>) => Promise<boolean>;
   onRequestAgent?: (nodeId: string, ask: string) => Promise<boolean>;
   onResolveAgent?: (nodeId: string) => Promise<boolean>;
+  onSettleRequest?: (nodeId: string, answeredAt: string) => Promise<boolean>;
+  onSendBackRequest?: (nodeId: string, answeredAt: string, reason: string) => Promise<boolean>;
   pastRequests: readonly RequestRecord[];
   /** The event log, for the node's change history; absent hides that section. */
   stream: EventStreamInfo | null;
@@ -1764,6 +1774,8 @@ function NodeDetails({
   onUpdateObjective,
   onRequestAgent,
   onResolveAgent,
+  onSettleRequest,
+  onSendBackRequest,
   pastRequests: past,
   stream,
   linkSeen,
@@ -1878,9 +1890,12 @@ function NodeDetails({
         {node.awaitingAgent ? (
           <AgentRequestBanner
             key={node.awaitingAgent.requestedAt}
+            nodeId={node.id}
             awaiting={node.awaitingAgent}
             formatTime={formatTime}
             {...(onResolveAgent ? { onWithdraw: () => onResolveAgent(node.id) } : {})}
+            {...(onSettleRequest ? { onSettle: (answeredAt: string) => onSettleRequest(node.id, answeredAt) } : {})}
+            {...(onSendBackRequest ? { onSendBack: (answeredAt: string, reason: string) => onSendBackRequest(node.id, answeredAt, reason) } : {})}
           />
         ) : (
           onRequestAgent && <AgentRequestComposer onRequest={(ask) => onRequestAgent(node.id, ask)} />

@@ -101,6 +101,11 @@ export interface Messages {
     requestResults: string;
     requestResultsNote: (recorded: number, closed: number) => string;
     noRequestResults: string;
+    questionsSettled: string;
+    questionsSettledNote: (settled: number, sentBack: number, waiting: number) => string;
+    questionsFreshEvidence: string;
+    questionsFreshEvidenceNote: (fresh: number, answered: number) => string;
+    noQuestions: string;
     multiPick: string;
     multiPickNote: (several: number, answered: number) => string;
     noMultiPick: string;
@@ -1258,6 +1263,18 @@ export interface Messages {
     byHuman: string;
     objectiveAddedAsk: string;
     objectiveFromTextAsk: string;
+    answeredTitle: string;
+    answeredBadge: string;
+    answerEvidence: string;
+    noEvidence: string;
+    selfEvidence: string;
+    settle: string;
+    sendBack: string;
+    sendBackLabel: string;
+    sendBackPlaceholder: string;
+    sendBackSubmit: string;
+    answeredHint: string;
+    questionHint: string;
     objectiveChangedAsk: string;
   };
   /** Requests and memos the user wrote but has not sent: the header's tray and the sidebar's mark. */
@@ -1485,6 +1502,13 @@ const en: Messages = {
     requestResults: 'Requests closed with a result',
     requestResultsNote: (recorded, closed) => `Agents left a result on ${recorded.toLocaleString()} of ${closed.toLocaleString()} ${closed === 1 ? 'request' : 'requests'} they closed`,
     noRequestResults: 'No requests closed by an agent yet',
+    questionsSettled: 'Answers you settled',
+    questionsSettledNote: (settled, sentBack, waiting) =>
+      `${settled.toLocaleString()} settled, ${sentBack.toLocaleString()} sent back · ${waiting.toLocaleString()} waiting on you`,
+    questionsFreshEvidence: 'Answers with new evidence',
+    questionsFreshEvidenceNote: (fresh, answered) =>
+      `${fresh.toLocaleString()} of ${answered.toLocaleString()} ${answered === 1 ? 'answer cites' : 'answers cite'} a node made after the question`,
+    noQuestions: 'No questions answered by an agent yet',
     multiPick: 'Answers with several choices',
     multiPickNote: (several, answered) => `You picked several choices in ${several.toLocaleString()} of ${answered.toLocaleString()} ${answered === 1 ? 'answer' : 'answers'} to questions with choices`,
     noMultiPick: 'No answers to questions with choices yet',
@@ -2402,6 +2426,9 @@ const en: Messages = {
       agent_drafted: 'Draft request saved',
       agent_draft_discarded: 'Draft request discarded',
       agent_closed: 'Agent request closed',
+      agent_answered: 'Agent answered',
+      answer_settled: 'Answer settled',
+      answer_sent_back: 'Answer sent back',
       wait_started: 'Wait started',
       wait_released: 'Wait ended — asked an agent',
       wait_cancelled: 'Wait cancelled',
@@ -2635,6 +2662,18 @@ const en: Messages = {
     objectiveFromTextAsk:
       'I started this investigation with this objective. Read it, propose and confirm any unclear completion criteria or constraints, and plan hypotheses toward it.',
     objectiveChangedAsk: 'I changed this objective. Review the nodes downstream of it against the new goal and constraints.',
+    answeredTitle: "Agent's answer",
+    answeredBadge: 'Answered',
+    answerEvidence: 'Evidence',
+    noEvidence: 'No evidence nodes. Check the answer before settling it.',
+    selfEvidence: 'The only evidence is this node itself.',
+    settle: 'Settle',
+    sendBack: 'Send back',
+    sendBackLabel: 'What does the answer lack?',
+    sendBackPlaceholder: 'e.g. This has not been checked in production yet',
+    sendBackSubmit: 'Send back',
+    answeredHint: 'Settle if the answer is enough, or send it back.',
+    questionHint: 'The agent answers with a conclusion and evidence, then you settle it.',
   },
   drafts: {
     title: 'Drafts',
@@ -2824,6 +2863,13 @@ const ja: Messages = {
     requestResults: '結果つきで完了した依頼',
     requestResultsNote: (recorded, closed) => `エージェントが完了させた依頼 ${closed.toLocaleString()} 件のうち、結果が残ったのは ${recorded.toLocaleString()} 件`,
     noRequestResults: 'エージェントが完了させた依頼はまだありません',
+    questionsSettled: '決着させた回答',
+    questionsSettledNote: (settled, sentBack, waiting) =>
+      `決着 ${settled.toLocaleString()} 件、差し戻し ${sentBack.toLocaleString()} 件 · あなたの確認待ち ${waiting.toLocaleString()} 件`,
+    questionsFreshEvidence: '新しい根拠つきの回答',
+    questionsFreshEvidenceNote: (fresh, answered) =>
+      `回答 ${answered.toLocaleString()} 件のうち、質問の後に作られたノードを根拠に挙げたのは ${fresh.toLocaleString()} 件`,
+    noQuestions: 'エージェントが答えた質問はまだありません',
     multiPick: '複数を選んだ回答',
     multiPickNote: (several, answered) => `選択肢のある質問への回答 ${answered.toLocaleString()} 件のうち、複数を選んだのは ${several.toLocaleString()} 件`,
     noMultiPick: '選択肢のある質問への回答はまだありません',
@@ -3724,6 +3770,9 @@ const ja: Messages = {
       agent_drafted: 'エージェントへの依頼を下書き保存',
       agent_draft_discarded: '依頼の下書きを破棄',
       agent_closed: 'エージェントへの依頼を解除',
+      agent_answered: 'エージェントが回答',
+      answer_settled: '回答を決着',
+      answer_sent_back: '回答を差し戻し',
       wait_started: '待機を開始',
       wait_released: '待機終了・エージェントに依頼',
       wait_cancelled: '待機を取り消し',
@@ -3957,6 +4006,18 @@ const ja: Messages = {
     objectiveFromTextAsk:
       'この目的で調査を始めました。内容を読み、完了条件や制約がはっきりしない点があれば案を出して確認してください。そのうえで、この目的に向けた仮説を立ててください。',
     objectiveChangedAsk: '目的を書き換えました。新しい目的と制約に照らして、下流のノードを見直してください。',
+    answeredTitle: 'エージェントの回答',
+    answeredBadge: '回答済み',
+    answerEvidence: '根拠',
+    noEvidence: '根拠のノードがありません。決着させる前に回答を確かめてください。',
+    selfEvidence: '根拠に挙がっているのはこのノードだけです。',
+    settle: '決着',
+    sendBack: '差し戻す',
+    sendBackLabel: '回答に足りない点',
+    sendBackPlaceholder: '例: 本番環境ではまだ確かめていない',
+    sendBackSubmit: '差し戻す',
+    answeredHint: '回答で足りれば決着、足りなければ差し戻してください。',
+    questionHint: 'エージェントが結論と根拠を添えて答えます。読んで決着させるか、差し戻してください。',
   },
   drafts: {
     title: '下書き',

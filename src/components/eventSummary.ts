@@ -36,6 +36,12 @@ function requestBody(kind: RequestKind, node: GraphNode, prev: GraphNode | undef
     case 'agent_drafted':
     case 'wait_released':
       return node.awaitingAgent ? firstLine(node.awaitingAgent.ask) : '';
+    case 'agent_answered':
+      return node.awaitingAgent?.answer ? firstLine(node.awaitingAgent.answer.summary) : '';
+    case 'answer_sent_back':
+      return node.awaitingAgent ? firstLine(node.awaitingAgent.ask.split('\n\n---\n\n').at(-1)!) : '';
+    case 'answer_settled':
+      return prev?.awaitingAgent?.answer ? firstLine(prev.awaitingAgent.answer.summary) : '';
     case 'agent_closed':
     case 'agent_draft_discarded':
       return prev?.awaitingAgent ? firstLine(prev.awaitingAgent.ask) : '';
@@ -162,6 +168,9 @@ export type UpdateKind =
   | 'agent_drafted'
   | 'agent_draft_discarded'
   | 'agent_closed'
+  | 'agent_answered'
+  | 'answer_settled'
+  | 'answer_sent_back'
   | 'wait_started'
   | 'wait_released'
   | 'wait_cancelled'
@@ -189,7 +198,9 @@ export function updateKind(event: NodeUpdatedEvent, prev?: GraphNode): UpdateKin
       return answer?.response?.draft && answer.requestedAt === ask.requestedAt && answer.ask === ask.ask ? 'answer_discarded' : 'human_asked';
     }
     case 'awaitingAgent':
-      if (!node.awaitingAgent) return prev?.awaitingAgent?.draft ? 'agent_draft_discarded' : 'agent_closed';
+      if (!node.awaitingAgent) return prev?.awaitingAgent?.draft ? 'agent_draft_discarded' : prev?.awaitingAgent?.answer ? 'answer_settled' : 'agent_closed';
+      if (node.awaitingAgent.answer) return 'agent_answered';
+      if (prev?.awaitingAgent?.answer) return 'answer_sent_back';
       // A wait that ends turns into a request, logged under `awaitingAgent` alone.
       if (prev?.awaitingNode && !node.awaitingNode) return 'wait_released';
       return node.awaitingAgent.draft ? 'agent_drafted' : 'agent_asked';

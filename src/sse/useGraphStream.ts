@@ -84,10 +84,14 @@ export interface GraphStreamResult {
   addObjective: (draft: ObjectiveDraft, ask: string) => Promise<boolean>;
   /** Saves the user's edit of an objective and asks an agent to act on it with `ask`. */
   updateObjective: (nodeId: string, patch: Partial<ObjectiveDraft>, ask: string) => Promise<boolean>;
-  /** Asks an agent to act on a node, e.g. to re-check a verdict. */
-  requestAgent: (nodeId: string, ask: string) => Promise<boolean>;
+  /** Asks an agent to act on a node, e.g. to re-check a verdict; by default a question the agent answers and the user settles. */
+  requestAgent: (nodeId: string, ask: string, origin?: 'human') => Promise<boolean>;
   /** Withdraws the user's request on a node. */
   resolveAgent: (nodeId: string) => Promise<boolean>;
+  /** Accepts the agent's answer (`answeredAt`) to the user's question and closes it. */
+  settleRequest: (nodeId: string, answeredAt: string) => Promise<boolean>;
+  /** Sends the agent's answer (`answeredAt`) back with `reason`. */
+  sendBackRequest: (nodeId: string, answeredAt: string, reason: string) => Promise<boolean>;
   /** Drops a memo in the inbox for an agent to place. Live and mock modes only. */
   addMemo: (text: string, draft: boolean) => Promise<boolean>;
   /** Takes back a memo no agent has handled yet. Live and mock modes only. */
@@ -483,8 +487,19 @@ export function useGraphStream(
   );
 
   const requestAgent = useCallback(
-    (nodeId: string, ask: string) =>
-      writeGraph((pid, iid) => postJson(workspacePaths.graphNodeRequestAgent(pid, iid, nodeId), { ask, draft: true })),
+    (nodeId: string, ask: string, origin?: 'human') =>
+      writeGraph((pid, iid) => postJson(workspacePaths.graphNodeRequestAgent(pid, iid, nodeId), { ask, draft: true, ...(origin ? { origin } : {}) })),
+    [writeGraph],
+  );
+
+  const settleRequest = useCallback(
+    (nodeId: string, answeredAt: string) => writeGraph((pid, iid) => postJson(workspacePaths.graphNodeSettleRequest(pid, iid, nodeId), { answeredAt })),
+    [writeGraph],
+  );
+
+  const sendBackRequest = useCallback(
+    (nodeId: string, answeredAt: string, reason: string) =>
+      writeGraph((pid, iid) => postJson(workspacePaths.graphNodeSendBackRequest(pid, iid, nodeId), { answeredAt, reason })),
     [writeGraph],
   );
 
@@ -534,6 +549,8 @@ export function useGraphStream(
     updateObjective,
     requestAgent,
     resolveAgent,
+    settleRequest,
+    sendBackRequest,
     addMemo,
     withdrawMemo,
     sendDrafts,

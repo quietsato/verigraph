@@ -1,6 +1,6 @@
 import type { GraphEvent, RequestResolution } from './events.ts';
 import { isHumanActor, type ActorMeta } from './workspace.ts';
-import type { GraphNode, HumanResponse, Timestamp } from './types.ts';
+import type { GraphNode, HumanResponse, RequestAnswer, Timestamp } from './types.ts';
 
 /**
  * Requests between humans and agents, rebuilt from the event log.
@@ -30,6 +30,19 @@ export interface RequestRecord {
   replaced?: true;
   /** What the agent said came of it when it cleared the request; only for `agent` requests. */
   result?: RequestResolution;
+  /** A question the user asked (`origin: 'human'`); only for `agent` requests. */
+  question?: true;
+  /** Each answer an agent gave to the question, oldest first. */
+  answers?: RequestAnswer[];
+  /** The user accepted the last answer. */
+  settled?: true;
+  /** The user sent the last answer back; the question goes on as a new record. */
+  sentBack?: true;
+}
+
+/** A question an agent answered at least once, whatever the user did with it. */
+export function wasAnswered(record: RequestRecord): boolean {
+  return (record.answers?.length ?? 0) > 0;
 }
 
 /** A request an agent cleared without saying what came of it. One the human withdrew or replaced has no result to miss. */
@@ -63,20 +76,29 @@ export function listRequestHistory(events: Iterable<GraphEvent>): RequestRecord[
   /** Last ended record per key, which a restore reopens. */
   const ended = new Map<string, RequestRecord>();
 
-  const observe = (nodeId: string, node: GraphNode | undefined, event: GraphEvent, resolution?: RequestResolution) => {
+  const noteAnswer = (record: RequestRecord, flag: Flag) => {
+    const answer = 'answer' in flag ? flag.answer : undefined;
+    if (answer && record.answers?.at(-1)?.answeredAt !== answer.answeredAt) (record.answers ??= []).push(answer);
+  };
+
+  const observe = (nodeId: string, node: GraphNode | undefined, event: GraphEvent, outcome?: { resolution?: RequestResolution; settled?: RequestAnswer; sentBack?: RequestAnswer }) => {
     for (const turn of ['human', 'agent'] as const) {
       const key = `${turn} ${nodeId}`;
       const current = open.get(key);
       const flag = flagOf(node, turn);
       if (current && flag && current.requestedAt === flag.requestedAt) {
         if ('response' in flag && flag.response) current.response = flag.response;
+        noteAnswer(current, flag);
         continue;
       }
       if (current) {
         current.endedAt = event.timestamp;
         if (event.actor) current.endedBy = event.actor;
-        if (flag) current.replaced = true;
-        else if (turn === 'agent' && resolution) current.result = resolution;
+        if (turn === 'agent' && outcome?.settled) current.settled = true;
+        if (turn === 'agent' && outcome?.sentBack) current.sentBack = true;
+        // A send-back keeps the question open with a new ask; it is not a replacement.
+        if (flag && !current.sentBack) current.replaced = true;
+        else if (turn === 'agent' && outcome?.resolution) current.result = outcome.resolution;
         open.delete(key);
         ended.set(key, current);
       }
@@ -100,7 +122,9 @@ export function listRequestHistory(events: Iterable<GraphEvent>): RequestRecord[
           requestedAt: flag.requestedAt,
           ...(flag.requestedBy ? { requestedBy: flag.requestedBy } : {}),
           ...('response' in flag && flag.response ? { response: flag.response } : {}),
+          ...('origin' in flag && flag.origin === 'human' ? { question: true as const } : {}),
         };
+        noteAnswer(record, flag);
         records.push(record);
         open.set(key, record);
       }
@@ -113,7 +137,7 @@ export function listRequestHistory(events: Iterable<GraphEvent>): RequestRecord[
         observe(event.payload.node.id, event.payload.node, event);
         break;
       case 'node_updated':
-        observe(event.payload.nodeId, event.payload.node, event, event.payload.resolution);
+        observe(event.payload.nodeId, event.payload.node, event, event.payload);
         break;
       case 'snapshot': {
         // A reset replaces the whole graph: requests on nodes it dropped end here.

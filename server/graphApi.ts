@@ -160,6 +160,22 @@ const ROUTES: Route[] = [
   },
   {
     method: 'POST',
+    pattern: /^\/nodes\/([^/]+)\/settle-request$/,
+    operation: 'verigraph_settle_request',
+    status: 200,
+    input: ([id], body) => ({ ...body, id }),
+    inPath: 'NODE_NOT_FOUND',
+  },
+  {
+    method: 'POST',
+    pattern: /^\/nodes\/([^/]+)\/send-back-request$/,
+    operation: 'verigraph_send_back_request',
+    status: 200,
+    input: ([id], body) => ({ ...body, id }),
+    inPath: 'NODE_NOT_FOUND',
+  },
+  {
+    method: 'POST',
     pattern: /^\/nodes\/([^/]+)\/withdraw-request$/,
     operation: 'verigraph_withdraw_request',
     status: 200,

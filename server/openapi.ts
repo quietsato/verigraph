@@ -85,7 +85,17 @@ const baseNode = {
     .optional()
     .meta({ description: 'Set while the node waits on a human; `response` is their answer.' }),
   awaitingAgent: z
-    .object({ ask: z.string(), requestedAt: timestamp, requestedBy: ActorMeta.optional(), draft: z.literal(true).optional() })
+    .object({
+      ask: z.string(),
+      requestedAt: timestamp,
+      requestedBy: ActorMeta.optional(),
+      draft: z.literal(true).optional(),
+      origin: z.literal('human').optional().meta({ description: 'A question the user asked: an agent answers it and only the user settles it.' }),
+      answer: z
+        .object({ summary: z.string(), nodeIds: z.array(z.string()).readonly(), answeredAt: timestamp, answeredBy: ActorMeta.optional() })
+        .optional()
+        .meta({ description: "The agent's latest answer; while set, the question waits for the user to settle it or send it back." }),
+    })
     .optional()
     .meta({ description: 'Set while a human waits on an agent to act on the node.' }),
   awaitingNode: z
@@ -451,6 +461,12 @@ export function buildOpenApiDocument() {
       [`${GRAPH}/nodes/{id}/proxy-answer`]: { post: write('proxyAnswer', 'verigraph_proxy_answer', 200, NodeResult, node) },
       [`${GRAPH}/nodes/{id}/withdraw-request`]: {
         post: write('withdrawRequest', 'verigraph_withdraw_request', 200, NodeResult, node),
+      },
+      [`${GRAPH}/nodes/{id}/settle-request`]: {
+        post: write('settleRequest', 'verigraph_settle_request', 200, NodeResult, node),
+      },
+      [`${GRAPH}/nodes/{id}/send-back-request`]: {
+        post: write('sendBackRequest', 'verigraph_send_back_request', 200, NodeResult, node),
       },
       [`${GRAPH}/nodes/{id}/discard-response`]: {
         post: write('discardResponse', 'verigraph_discard_response', 200, NodeResult, node),

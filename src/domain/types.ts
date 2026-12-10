@@ -111,6 +111,22 @@ export interface AwaitingAgentInfo {
   requestedBy?: ActorMeta;
   /** Written but not sent yet: agents do not see it until the user sends the drafts together. */
   draft?: true;
+  /**
+   * `human`: a question the user wrote in the request form. An agent answers it
+   * (`answer`) and only the user settles it or sends it back. Absent for
+   * requests the app made, which the agent clears itself.
+   */
+  origin?: 'human';
+  /** The agent's latest answer; while set, the turn is the user's. */
+  answer?: RequestAnswer;
+}
+
+/** An agent's answer to a question the user asked: the conclusion in a line or two and the nodes behind it. */
+export interface RequestAnswer {
+  summary: string;
+  nodeIds: readonly string[];
+  answeredAt: Timestamp;
+  answeredBy?: ActorMeta;
 }
 
 /** What a node is waiting for a human to do. */
@@ -299,9 +315,15 @@ export function isSentMemo(memo: Memo): boolean {
   return isPendingMemo(memo) && !memo.draft;
 }
 
-/** The request an agent should act on: a draft one is still the user's. */
+/** The request an agent should act on: a draft one is still the user's, and an answered one waits for the user. */
 export function sentRequest(node: GraphNode): AwaitingAgentInfo | undefined {
-  return node.awaitingAgent?.draft ? undefined : node.awaitingAgent;
+  return node.awaitingAgent?.draft || node.awaitingAgent?.answer ? undefined : node.awaitingAgent;
+}
+
+/** A question an agent answered that waits for the user to settle it or send it back. */
+export function answeredRequest(node: GraphNode): (AwaitingAgentInfo & { answer: RequestAnswer }) | undefined {
+  const request = node.awaitingAgent;
+  return request?.answer && !request.draft ? (request as AwaitingAgentInfo & { answer: RequestAnswer }) : undefined;
 }
 
 /** The answer an agent should act on: a draft one is still the user's. */

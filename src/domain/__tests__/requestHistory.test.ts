@@ -15,6 +15,23 @@ function recordedStore() {
 }
 
 describe('listRequestHistory', () => {
+  it('keeps each answer to a question the user asked, and whether they sent it back or settled it', () => {
+    const { events, agent, human } = recordedStore();
+    agent.addSymptom({ title: 'Slow' });
+    agent.addEvidence({ title: 'Trace' });
+    human.requestAgent('S1', 'Is the pool too small?', undefined, false, 'human');
+    const first = agent.answerAgent('S1', 'No.', ['E1']).awaitingAgent!.answer!;
+    human.sendBackRequest('S1', first.answeredAt, 'Check production.');
+    const second = agent.answerAgent('S1', 'No, in production either.', ['E1']).awaitingAgent!.answer!;
+    human.settleRequest('S1', second.answeredAt);
+
+    const [backRecord, settledRecord] = listRequestHistory(events).filter((r) => r.turn === 'agent');
+    expect(backRecord).toMatchObject({ question: true, answers: [first], sentBack: true })
+    expect(backRecord).not.toHaveProperty('replaced');;
+    expect(settledRecord).toMatchObject({ question: true, answers: [second], settled: true });
+    expect(closedByAgent(settledRecord!)).toBe(false);
+  });
+
   it('keeps what an agent said came of a request it cleared, and tells one it cleared without a word from one the user took back', () => {
     const { store, events, agent, human } = recordedStore();
     agent.addSymptom({ title: 'Slow' });

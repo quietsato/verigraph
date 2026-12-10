@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { ASKS_SEEN_API_PATH, FEEDBACK_API_PATH, KPI_API_PATH, SINCE_REVIEW_API_PATH, UI_USE_API_PATH, type KpiReport, type LaunchOutcome } from '../../src/sse/protocol.ts';
 import { createScenarioServer } from '../scenarioServer.ts';
 import { listen } from './sseTestClient.ts';
@@ -523,6 +523,36 @@ it('aggregates invariant byCode counts, self-correction episodes, and decision a
     oneTurn: 0,
     medianWrites: null,
   });
+});
+
+it('counts the questions agents answered, those citing a node made after the question, and what the user did with them', () => {
+  // Each write a second apart: a question sent back in the same instant would read as the same question.
+  let tick = Date.parse('2026-12-07T09:00:00Z');
+  vi.useFakeTimers({ toFake: ['Date'] });
+  const step = () => vi.setSystemTime((tick += 1000));
+  const registry = new WorkspaceRegistry({ eventLog: new MemoryEventLog() });
+  const { store } = registry.openInvestigation({ projectId: 'vg', investigationId: 'inv', title: 'UI' }).runtime;
+  const bot = { actor: { sessionId: 'bot' } };
+  const human = { actor: { sessionId: 'human', kind: 'human' as const } };
+  const old = '2000-01-01T00:00:00Z';
+  store.addNode({ id: 'E0', kind: 'evidence', title: 'Old', createdAt: old, updatedAt: old });
+  for (const id of ['S1', 'S2', 'S3']) store.commit([{ type: 'addNode', node: { id, kind: 'symptom', title: 'Slow' } as never }], bot);
+  step();
+  for (const id of ['S1', 'S2', 'S3']) store.requestAgent(id, 'Why?', { ...human, origin: 'human' });
+  step();
+  const fresh = new Date(tick).toISOString();
+  store.addNode({ id: 'E1', kind: 'evidence', title: 'New', createdAt: fresh, updatedAt: fresh });
+  const answeredAt = (id: string) => store.getNode(id)!.awaitingAgent!.answer!.answeredAt;
+  step();
+  store.answerAgent('S1', 'Because.', ['E1'], bot);
+  step();
+  store.settleRequest('S1', answeredAt('S1'), human);
+  store.answerAgent('S2', 'Because.', ['E0'], bot);
+  step();
+  store.sendBackRequest('S2', answeredAt('S2'), 'Show me.', human);
+  store.answerAgent('S3', 'Because.', ['E0'], bot);
+  vi.useRealTimers();
+  expect(computeKpis(registry, [], 'vg', new Date('2026-12-07T12:00:00Z'), 2).questions).toEqual({ answered: 3, freshEvidence: 1, settled: 1, sentBack: 1, waiting: 1 });
 });
 
 it('counts the requests an agent cleared and those it left a result on, leaving out the ones the user took back', () => {

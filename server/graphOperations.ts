@@ -299,13 +299,18 @@ export interface AwaitingAgentNodeSummary {
   title: string;
   ask: string;
   requestedAt: string;
+  /** The human asked a question: answer it in the note, with evidence in nodeIds. */
+  question?: true;
 }
 
 export const NEXT_ACTION_GUIDANCE =
   'If this action cannot start until the user approves, decides or checks something, call verigraph_request_human on it now. A question asked only in your chat reply leaves the graph showing nobody waiting on the user.';
 
 export const AWAITING_AGENT_GUIDANCE =
-  'A human asked you to act on these nodes (awaitingAgentNodes[].ask), e.g. a new or changed objective, a node they added, or a verdict they sent back. Read each with verigraph_get_nodes, do what is asked, then call verigraph_resolve_agent to clear the request, passing nodeIds (the nodes that hold the result) and a short note.';
+  'A human asked you to act on these nodes (awaitingAgentNodes[].ask), e.g. a new or changed objective, a node they added, or a verdict they sent back. Read each with verigraph_get_nodes, do what is asked, then call verigraph_resolve_agent, passing nodeIds (the nodes that hold the result) and a short note. For an entry with question: true, pass the answer in note (one or two sentences, naming anything unchecked) and at least one evidence node in nodeIds. ';
+
+/** Longest answer summary kept; a longer one is cut here. */
+export const ANSWER_SUMMARY_MAX_LENGTH = 300;
 
 /** Every node a human is waiting on an agent for, sorted by id; null when there are none. */
 export function buildAwaitingAgentReport(
@@ -314,8 +319,8 @@ export function buildAwaitingAgentReport(
   const awaitingAgentNodes = Object.values(graph.nodes)
     .sort(compareById)
     .flatMap((node): AwaitingAgentNodeSummary[] =>
-      node.awaitingAgent
-        ? [{ id: node.id, kind: node.kind, title: node.title, ask: node.awaitingAgent.ask, requestedAt: node.awaitingAgent.requestedAt }]
+      sentRequest(node)
+        ? [{ id: node.id, kind: node.kind, title: node.title, ask: node.awaitingAgent!.ask, requestedAt: node.awaitingAgent!.requestedAt, ...(node.awaitingAgent!.origin === 'human' ? { question: true as const } : {}) }]
         : [],
     );
   return awaitingAgentNodes.length > 0 ? { awaitingAgentNodes, awaitingAgentGuidance: AWAITING_AGENT_GUIDANCE } : null;
@@ -1206,6 +1211,7 @@ export const GRAPH_OPERATIONS = [
         id: str('Node id.', 1),
         ask: str('What the agent should do (Markdown).', 1),
         draft: z.boolean().describe('Keep it from agents until the drafts are sent.'),
+        origin: z.enum(['human']).describe('human: a question the user wrote; the agent answers it and the user settles it.'),
         expectedVersion: FIELDS.expectedVersion,
       },
       ['id', 'ask'],
@@ -1213,19 +1219,19 @@ export const GRAPH_OPERATIONS = [
     write: true,
     mcp: false,
     run: (ctx, input) => ({
-      node: agentOf(ctx).requestAgent(input.id as string, input.ask as string, versionGuard(input), input.draft === true),
+      node: agentOf(ctx).requestAgent(input.id as string, input.ask as string, versionGuard(input), input.draft === true, input.origin === 'human' ? 'human' : undefined),
       version: ctx.store.version,
     }),
   },
   {
     name: 'verigraph_resolve_agent',
     description:
-      "Clear a human's awaitingAgent request once you have acted on it. Pass nodeIds (the nodes that hold the result) and a short note. Returns { node, version }.",
+      "Clear a human's awaitingAgent request once you have acted on it. Pass nodeIds (the nodes that hold the result) and a short note. For an entry with question: true, pass the answer in note (one or two sentences, naming anything unchecked) and at least one evidence node in nodeIds. Returns { node, version, warning? }.",
     inputSchema: objectSchema(
       {
         id: str('Node id.', 1),
-        nodeIds: z.array(str('Node id.', 1)).describe('IDs of nodes you added or updated for the request; [] if none.'),
-        note: str('What you did, or why there is no node.'),
+        nodeIds: z.array(str('Node id.', 1)).describe('IDs of nodes you added or updated for the request; [] if none. For a question, the evidence nodes behind the answer; at least one.'),
+        note: str(`What you did, or why there is no node. For a question, the answer, up to ${ANSWER_SUMMARY_MAX_LENGTH} characters.`),
         expectedVersion: FIELDS.expectedVersion,
       },
       ['id'],
@@ -1235,9 +1241,59 @@ export const GRAPH_OPERATIONS = [
       // A draft is the user's until they send it; agents cannot see it, so they cannot clear it either.
       const node = ctx.store.getNode(input.id as string);
       if (node?.awaitingAgent?.draft) return { node: withoutDrafts(ctx.store.getGraph()).nodes[node.id], version: ctx.store.version };
-      const resolution = { nodeIds: Array.isArray(input.nodeIds) ? (input.nodeIds as string[]) : [], ...(typeof input.note === 'string' ? { note: input.note } : {}) };
+      const nodeIds = Array.isArray(input.nodeIds) ? (input.nodeIds as string[]) : [];
+      const note = typeof input.note === 'string' ? input.note.trim() : '';
+      if (node?.awaitingAgent?.origin === 'human' && !isHumanActor(ctx.actor)) {
+        if (!note || nodeIds.length === 0) {
+          throw new DagValidationError(
+            'INVALID_PATCH',
+            `${node.id} is a question from the user. Pass the answer in note and at least one evidence node in nodeIds; add the evidence node first if none exists.`,
+            { nodeId: node.id },
+          );
+        }
+        const cut = note.length > ANSWER_SUMMARY_MAX_LENGTH;
+        const summary = cut ? `${note.slice(0, ANSWER_SUMMARY_MAX_LENGTH - 1)}…` : note;
+        return {
+          node: agentOf(ctx).answerAgent(node.id, summary, nodeIds, versionGuard(input)),
+          version: ctx.store.version,
+          ...(cut ? { warning: `note was cut to ${ANSWER_SUMMARY_MAX_LENGTH} characters. Put the details in a node listed in nodeIds.` } : {}),
+        };
+      }
+      const resolution = { nodeIds, ...(note ? { note } : {}) };
       return { node: agentOf(ctx).resolveAgent(input.id as string, versionGuard(input), resolution), version: ctx.store.version };
     },
+  },
+  {
+    // The human's side: accepts an agent's answer and closes the question. Never offered to agents.
+    name: 'verigraph_settle_request',
+    description: 'Settle the answered question on a node. Returns { node, version }.',
+    inputSchema: objectSchema(
+      { id: str('Node id.', 1), answeredAt: str('answeredAt of the answer being settled.', 1), expectedVersion: FIELDS.expectedVersion },
+      ['id', 'answeredAt'],
+    ),
+    write: true,
+    mcp: false,
+    run: (ctx, input) => ({ node: agentOf(ctx).settleRequest(input.id as string, input.answeredAt as string, versionGuard(input)), version: ctx.store.version }),
+  },
+  {
+    // The human's side: rejects an agent's answer, giving the question back with a reason. Never offered to agents.
+    name: 'verigraph_send_back_request',
+    description: 'Send the answered question on a node back to the agent with a reason. Returns { node, version }.',
+    inputSchema: objectSchema(
+      {
+        id: str('Node id.', 1),
+        answeredAt: str('answeredAt of the answer being sent back.', 1),
+        reason: str('What the answer lacks (Markdown).', 1),
+        expectedVersion: FIELDS.expectedVersion,
+      },
+      ['id', 'answeredAt', 'reason'],
+    ),
+    write: true,
+    mcp: false,
+    run: (ctx, input) => ({
+      node: agentOf(ctx).sendBackRequest(input.id as string, input.answeredAt as string, input.reason as string, versionGuard(input)),
+      version: ctx.store.version,
+    }),
   },
   {
     // The human's side: takes back a request, sent or still a draft. Never offered to agents.
