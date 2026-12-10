@@ -114,6 +114,10 @@ export interface Messages {
     requestResults: string;
     requestResultsNote: (recorded: number, closed: number) => string;
     noRequestResults: string;
+    /** Requests held behind a question, sent on settle or withdrawal, that the agent closed without naming a node. */
+    releasedEmpty: string;
+    releasedEmptyNote: (empty: number, released: number) => string;
+    noReleased: string;
     questionsSettled: string;
     questionsSettledNote: (settled: number, sentBack: number, waiting: number, settleTime: string | null) => string;
     questionsFreshEvidence: string;
@@ -1592,6 +1596,9 @@ const en: Messages = {
     requestResults: 'Requests closed with a result',
     requestResultsNote: (recorded, closed) => `Agents left a result on ${recorded.toLocaleString()} of ${closed.toLocaleString()} ${closed === 1 ? 'request' : 'requests'} they closed`,
     noRequestResults: 'No requests closed by an agent yet',
+    releasedEmpty: 'Held requests closed with nothing written',
+    releasedEmptyNote: (empty, released) => `Agents wrote nothing for ${empty.toLocaleString()} of ${released.toLocaleString()} ${released === 1 ? 'request' : 'requests'} sent after a question was settled or withdrawn`,
+    noReleased: 'No held requests sent yet',
     questionsSettled: 'Answers you settled',
     questionsSettledNote: (settled, sentBack, waiting, settleTime) =>
       `${settled.toLocaleString()} settled, ${sentBack.toLocaleString()} sent back · ${waiting.toLocaleString()} waiting on you${settleTime ? ` · settled ${settleTime} after the answer (median)` : ''}`,
@@ -3032,6 +3039,9 @@ const ja: Messages = {
     requestResults: '結果つきで完了した依頼',
     requestResultsNote: (recorded, closed) => `エージェントが完了させた依頼 ${closed.toLocaleString()} 件のうち、結果が残ったのは ${recorded.toLocaleString()} 件`,
     noRequestResults: 'エージェントが完了させた依頼はまだありません',
+    releasedEmpty: '何も書かずに閉じた保留の依頼',
+    releasedEmptyNote: (empty, released) => `質問の決着や取り下げのあとに送った依頼 ${released.toLocaleString()} 件のうち、エージェントが何も書かずに閉じたのは ${empty.toLocaleString()} 件`,
+    noReleased: '保留から送った依頼はまだありません',
     questionsSettled: '決着させた回答',
     questionsSettledNote: (settled, sentBack, waiting, settleTime) =>
       `決着 ${settled.toLocaleString()} 件、差し戻し ${sentBack.toLocaleString()} 件 · あなたの確認待ち ${waiting.toLocaleString()} 件${settleTime ? ` · 回答から決着まで中央値 ${settleTime}` : ''}`,

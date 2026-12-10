@@ -422,6 +422,12 @@ export function HeaderKpis({
                   days={r.daily}
                 />
                 <Tile
+                  title={k.releasedEmpty}
+                  value={r.requestResults.released ? `${Math.round((r.requestResults.releasedEmpty / r.requestResults.released) * 100)}%` : '—'}
+                  note={r.requestResults.released ? k.releasedEmptyNote(r.requestResults.releasedEmpty, r.requestResults.released) : k.noReleased}
+                  days={r.daily}
+                />
+                <Tile
                   title={k.questionsSettled}
                   value={r.questions.settled + r.questions.sentBack ? `${Math.round((r.questions.settled / (r.questions.settled + r.questions.sentBack)) * 100)}%` : '—'}
                   note={r.questions.settled + r.questions.sentBack || r.questions.waiting ? k.questionsSettledNote(r.questions.settled, r.questions.sentBack, r.questions.waiting, r.questions.settleMinutes !== null ? minutes(r.questions.settleMinutes) : null) : k.noQuestions}

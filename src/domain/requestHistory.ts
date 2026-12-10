@@ -41,6 +41,8 @@ export interface RequestRecord {
   settled?: true;
   /** The user sent the last answer back; the question goes on as a new record. */
   sentBack?: true;
+  /** Held behind a question and sent when the user settled or withdrew it; only for `agent` requests. */
+  released?: true;
 }
 
 /** A question an agent answered at least once, whatever the user did with it. */
@@ -132,6 +134,8 @@ export function listRequestHistory(events: Iterable<GraphEvent>): RequestRecord[
           ...('response' in flag && flag.response ? { response: flag.response } : {}),
           ...('draft' in flag && flag.draft ? { draft: true as const } : {}),
           ...('origin' in flag && flag.origin === 'human' ? { question: true as const } : {}),
+          // A settle leaves a request on the node only when one was held behind the question.
+          ...(turn === 'agent' && (outcome?.heldReleased || outcome?.settled) ? { released: true as const } : {}),
         };
         noteAnswer(record, flag);
         records.push(record);
