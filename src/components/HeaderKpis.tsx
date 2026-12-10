@@ -141,7 +141,7 @@ function LaunchTiles({ report: r }: { report: KpiReport }) {
         <Tile
           title={k.oneClick}
           value={l.created ? `${percent(l.started, l.created)}%` : '—'}
-          note={l.created ? k.oneClickNote(l.started, l.created, l.quickTasks) : k.noCreates}
+          note={l.created ? k.oneClickNote(l.started, l.created, l.quickTasks, l.blocked) : k.noCreates}
           series={r.daily.map((d) => d.oneClickRate)}
           top={1}
           days={r.daily}
