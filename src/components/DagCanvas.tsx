@@ -869,7 +869,9 @@ export function DagCanvas({
                 className="ws-inv-menu-item"
                 onClick={() => {
                   nodeMenuRef.current?.hidePopover();
-                  openMemo('node-memo', menuAt.current.x, menuAt.current.y, menuNodeId);
+                  // Below the node rather than at the pointer, so the form leaves the node it is about in view.
+                  const r = wrapRef.current?.querySelector(`.react-flow__node[data-id="${CSS.escape(menuNodeId)}"]`)?.getBoundingClientRect();
+                  openMemo('node-memo', r ? r.left : menuAt.current.x, r ? r.bottom + 6 : menuAt.current.y, menuNodeId);
                 }}
               >
                 <NotebookPen className="icon-xs" aria-hidden />
