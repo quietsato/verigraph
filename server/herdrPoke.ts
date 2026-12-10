@@ -1,6 +1,7 @@
 import { sentResponse, type NextActionNode } from '../src/domain/types.ts';
 import { waitingOn } from '../src/domain/waiting.ts';
 import { canPoke, canSend, isArchived, type CleanUpOutcome, type HerdrAgent, type InvestigationSummary, type PokeResult } from '../src/domain/workspace.ts';
+import type { DraftStore } from './answerDrafter.ts';
 import { runHerdr, targetArgs, type RunHerdr } from './herdrAgents.ts';
 import type { WorkspaceRegistry } from './workspaceRegistry.ts';
 import { errorMessage } from './errorMessage.ts';
@@ -81,6 +82,8 @@ export interface HerdrPokerOptions {
   nextStepAfterMs?: number | (() => number | undefined);
   /** Close the assignee of an archived investigation with this. Absent: archiving closes nothing. */
   removeWorktree?: RemoveWorktree;
+  /** Where the next-step asks are kept across restarts. Absent: in memory only, so a restart may ask again. */
+  store?: DraftStore;
   now?: () => number;
   log?: (message: string) => void;
 }
@@ -125,6 +128,7 @@ export function createHerdrPoker({
   autoAfterMs,
   nextStepAfterMs,
   removeWorktree,
+  store,
   now = Date.now,
   log = () => {},
 }: HerdrPokerOptions): HerdrPoker {
@@ -132,8 +136,16 @@ export function createHerdrPoker({
   // In memory only: a restart may send one more.
   const autoSent = new Set<string>();
   // Investigations already asked what the user must decide, as `project/investigation` to the assignee's conversation.
-  // Cleared when the user's or an agent's turn comes, so the next stop is asked about once again. In memory only, like `autoSent`.
+  // Cleared when the user's or an agent's turn comes, so the next stop is asked about once again. Kept in `store`, so a restart does not ask again.
   const nextStepAsked = new Map<string, string>();
+  for (const line of store?.read() ?? []) {
+    if (line.type !== 'next-step-ask') continue;
+    const key = `${line.projectId}/${line.investigationId}`;
+    if (line.conversationId === null) nextStepAsked.delete(key);
+    else nextStepAsked.set(key, line.conversationId);
+  }
+  const noteAsk = (projectId: string, investigationId: string, at: number, conversationId: string | null) =>
+    store?.append({ type: 'next-step-ask', projectId, investigationId, at: new Date(at).toISOString(), conversationId });
   // Workspaces already tried, as `target/workspace`: a refused one is not retried every poll.
   // ponytail: in memory only, so after committing or stashing the changes a restart retries; retry on a git status change if that is too slow.
   const removeTried = new Set<string>();
@@ -184,11 +196,11 @@ export function createHerdrPoker({
     auto: async () => {
       const autoMs = typeof autoAfterMs === 'function' ? autoAfterMs() : autoAfterMs;
       const nextStepMs = typeof nextStepAfterMs === 'function' ? nextStepAfterMs() : nextStepAfterMs;
-      if ((autoMs === undefined && nextStepMs === undefined && removeWorktree === undefined) || autoRunning) return;
+      if (autoRunning) return;
       autoRunning = true;
       try {
         if (autoMs !== undefined) await autoOnce(autoMs);
-        if (nextStepMs !== undefined) await askNextStep(nextStepMs);
+        await askNextStep(nextStepMs);
         if (removeWorktree !== undefined) await closeArchived(removeWorktree);
       } finally {
         autoRunning = false;
@@ -216,21 +228,26 @@ export function createHerdrPoker({
     }
   }
 
-  async function askNextStep(afterMs: number): Promise<void> {
+  /** Clears the record on a turn of the user's or an agent's, even where nothing is asked, so a stored record does not outlive it; asks only with `afterMs`. */
+  async function askNextStep(afterMs: number | undefined): Promise<void> {
     const at = now();
     for (const project of registry.listProjects().projects) {
       if (project.archived) continue;
       for (const inv of project.investigations) {
-        if (inv.stopped || inv.stewardOptOut) continue;
         const key = `${project.id}/${inv.id}`;
         const waiting = waitingOn(inv, at);
-        if (waiting?.kind === 'human' || waiting?.kind === 'agent') nextStepAsked.delete(key);
+        if ((waiting?.kind === 'human' || waiting?.kind === 'agent') && nextStepAsked.delete(key)) noteAsk(project.id, inv.id, at, null);
+        if (afterMs === undefined || inv.stopped || inv.stewardOptOut) continue;
         if (waiting?.kind !== 'next' || at - Date.parse(waiting.since) < afterMs) continue;
         const assignee = inv.assignee && registry.assigneeAgent(project.id, inv.id);
         if (!assignee || !canSend(assignee) || nextStepAsked.get(key) === inv.assignee!.conversationId) continue;
+        // Not retried every poll; kept across a restart only once sent, so a failed send gets one more try after it.
         nextStepAsked.set(key, inv.assignee!.conversationId);
         const result = await send([assignee], nextStepText(project.id, inv.id));
-        if (result.sent.length > 0) log(`asked ${result.sent.join(', ')} what ${key} needs from the user`);
+        if (result.sent.length > 0) {
+          noteAsk(project.id, inv.id, at, inv.assignee!.conversationId);
+          log(`asked ${result.sent.join(', ')} what ${key} needs from the user`);
+        }
         for (const { paneId, reason } of result.skipped) log(`could not ask ${paneId} about ${key}: ${reason}`);
       }
     }

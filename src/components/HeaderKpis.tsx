@@ -508,6 +508,12 @@ export function HeaderKpis({
                   days={r.daily}
                 />
                 <Tile
+                  title={k.nextStepAsks}
+                  value={r.nextStepAsks.asked ? r.nextStepAsks.asked.toLocaleString() : '—'}
+                  note={r.nextStepAsks.asked ? k.nextStepAsksNote(r.nextStepAsks.repeated) : k.noNextStepAsks}
+                  days={r.daily}
+                />
+                <Tile
                   title={k.decisionAudit}
                   value={r.audit.runs || r.audit.tokens ? r.audit.tokens.toLocaleString() : '—'}
                   note={

@@ -99,6 +99,9 @@ export interface Messages {
     kpiWatch: string;
     kpiWatchNote: (latest: string) => string;
     noKpiWatch: string;
+    nextStepAsks: string;
+    nextStepAsksNote: (repeated: number) => string;
+    noNextStepAsks: string;
     proxyAnswersNote: (overturned: number, unreviewed: number) => string;
     noProxyAnswers: string;
     /** Requests to an agent that it cleared with a result left on them. */
@@ -1525,6 +1528,9 @@ const en: Messages = {
     asksEndedUnseenNote: (unseen, ended, marks) => `${unseen.toLocaleString()} of ${ended.toLocaleString()} closed ${ended === 1 ? 'question' : 'questions'}; marked as seen ${marks.toLocaleString()} ${marks === 1 ? 'time' : 'times'}`,
     noAskMarks: 'Available after the first Mark as seen',
     proxyAnswers: 'Proxy answers',
+    nextStepAsks: 'Next-step asks',
+    nextStepAsksNote: (repeated) => `Times an idle agent with open next actions was asked what the user must decide · ${repeated} repeated with no turn between`,
+    noNextStepAsks: 'No agent has been asked about its next step yet',
     kpiWatch: 'KPI watch',
     kpiWatchNote: (latest) => (latest ? `Runs that saw a KPI move, out of all runs · latest: ${latest}` : 'Runs that saw a KPI move, out of all runs · nothing moved yet'),
     noKpiWatch: 'Not run yet. Every 12 hours it compares yesterday with the week before',
@@ -2916,6 +2922,9 @@ const ja: Messages = {
     asksEndedUnseenNote: (unseen, ended, marks) => `終了した ${ended.toLocaleString()} 件中 ${unseen.toLocaleString()} 件、確認済みにしたのは ${marks.toLocaleString()} 回`,
     noAskMarks: 'まだ確認済みにしていません',
     proxyAnswers: '代行の回答',
+    nextStepAsks: '次の一手の問い合わせ',
+    nextStepAsksNote: (repeated) => `次の一手を残して止まったエージェントに、ユーザーが決めることを尋ねた回数。そのうち間にターンがなく同じ相手に繰り返したのは ${repeated} 回`,
+    noNextStepAsks: 'まだどのエージェントにも次の一手を尋ねていない',
     kpiWatch: 'KPI の監視',
     kpiWatchNote: (latest) => (latest ? `変化を見つけた回と全実行の回数。直近は ${latest}` : '変化を見つけた回と全実行の回数。まだ変化はない'),
     noKpiWatch: 'まだ実行していない。12 時間ごとに、前日をその前の 1 週間と比べる',

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HUMAN_ACTOR, type HerdrAgent } from '../../src/domain/workspace.ts';
 import { DISCARD_AND_CLOSE, KEEP_WORKSPACE, PROTECTED_WORKSPACE, closeAskTitle, createHerdrPoker, createRemoveHerdrWorkspace, nextStepText, pokeText } from '../herdrPoke.ts';
 import { targetArgs } from '../herdrAgents.ts';
+import type { Line } from '../answerDrafter.ts';
 import { WorkspaceRegistry } from '../workspaceRegistry.ts';
 
 const cleanups: (() => unknown)[] = [];
@@ -208,6 +209,61 @@ describe('createHerdrPoker', () => {
     now += 15 * 60_000;
     await poker.auto();
     expect(run).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not ask the same agent again after a restart, until a turn comes', async () => {
+    const { registry, runtime } = await setup();
+    runtime.agent.withActor(HUMAN_ACTOR).respondHuman('S1', { outcome: 'respond', text: 'yes' });
+    runtime.agent.withActor(asker('a')).resolveHuman('S1');
+    registry.updateInvestigation('shop', 'cart', { assignee: 'a' });
+    const run = vi.fn(async () => {});
+    const lines: Line[] = [];
+    const store = { read: () => [...lines], append: (line: Line) => void lines.push(line) };
+    let now = Date.now() + 15 * 60_000;
+    const start = () => createHerdrPoker({ registry, run, nextStepAfterMs: 15 * 60_000, store, now: () => now });
+
+    await start().auto();
+    expect(run).toHaveBeenCalledTimes(1);
+    await start().auto();
+    expect(run).toHaveBeenCalledTimes(1);
+
+    // A turn of the user's clears the record, also for the next start.
+    const before = start();
+    runtime.agent.withActor(HUMAN_ACTOR).requestAgent('S2', 'How far along are you?');
+    await before.auto();
+    runtime.agent.withActor(asker('a')).resolveAgent('S2');
+    now += 15 * 60_000;
+    await start().auto();
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(lines.map((l) => l.type === 'next-step-ask' && l.conversationId)).toEqual(['a', null, 'a']);
+  });
+
+  it('keeps a failed ask for one more try after a restart, and clears the record on a turn while out of the steward scope', async () => {
+    const { registry, runtime } = await setup();
+    runtime.agent.withActor(HUMAN_ACTOR).respondHuman('S1', { outcome: 'respond', text: 'yes' });
+    runtime.agent.withActor(asker('a')).resolveHuman('S1');
+    registry.updateInvestigation('shop', 'cart', { assignee: 'a' });
+    const lines: Line[] = [];
+    const store = { read: () => [...lines], append: (line: Line) => void lines.push(line) };
+    let now = Date.now() + 15 * 60_000;
+    const failing = vi.fn(async () => {
+      throw new Error('agent_blocked');
+    });
+    const poker = createHerdrPoker({ registry, run: failing, nextStepAfterMs: 15 * 60_000, store, now: () => now });
+    await poker.auto();
+    await poker.auto();
+    expect(failing).toHaveBeenCalledTimes(1);
+    expect(lines).toEqual([]);
+
+    const run = vi.fn(async () => {});
+    await createHerdrPoker({ registry, run, nextStepAfterMs: 15 * 60_000, store, now: () => now }).auto();
+    expect(run).toHaveBeenCalledTimes(1);
+
+    registry.updateInvestigation('shop', 'cart', { stewardOptOut: true });
+    const optedOut = createHerdrPoker({ registry, run, store, now: () => now });
+    runtime.agent.withActor(HUMAN_ACTOR).requestAgent('S2', 'How far along are you?');
+    await optedOut.auto();
+    expect(lines.map((l) => l.type === 'next-step-ask' && l.conversationId)).toEqual(['a', null]);
   });
 
   it('out of the steward scope, asks no next step and closes nothing on its own, but the button still closes', async () => {

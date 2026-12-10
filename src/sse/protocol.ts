@@ -974,6 +974,8 @@ export interface KpiReport {
   };
   /** The KPI watch's runs in the period, those that found something move, and what moved, newest first. */
   kpiWatch: { runs: number; flagged: number; changes: (KpiChange & { at: string })[] };
+  /** Times the server asked an idle assignee what the user must decide, and of those, the ones to an agent already asked with no turn between. */
+  nextStepAsks: { asked: number; repeated: number };
   /** The inspector's runs in the period, and what became due for an inspection, newest first. */
   inspections: {
     runs: number;
