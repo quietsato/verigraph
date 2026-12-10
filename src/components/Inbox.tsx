@@ -1,17 +1,16 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { ArrowLeftRight, BellRing, CheckCheck, ChevronRight, CircleCheck, CirclePlus, Hand, Hourglass, MessageSquareMore, MessageSquareReply, Pin, Send } from 'lucide-react';
+import { ArrowLeftRight, CheckCheck, ChevronRight, CircleCheck, CirclePlus, Hand, Hourglass, MessageSquareMore, MessageSquareReply, Pin, Send } from 'lucide-react';
 import { askChangesSince, openAsksOf, type AskChanges, type SeenAsks } from '../domain/askChanges.ts';
 import { displayStatus, isArchived, type InvestigationSummary, type ProjectSummary } from '../domain/workspace.ts';
 import { waitingOn } from '../domain/waiting.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { loadCollapsedInboxSections, loadPinnedInvestigations, loadSeenAsks, saveCollapsedInboxSections, savePinnedInvestigations, saveSeenAsks } from '../layout/panelPrefs.ts';
-import { postJson } from '../sse/http.ts';
+import { postJson, recordUiUse } from '../sse/http.ts';
 import { ASKS_SEEN_API_PATH, type AsksSeenRequest } from '../sse/protocol.ts';
 import type { WorkspaceActions, WorkspacesResult } from '../sse/useWorkspaces.ts';
-import { HerdrAgentBadge, StopStateIcon, isStalled } from './HerdrAgentBadge.tsx';
-import { isPokeable, useInvestigationRow, type InvestigationHandlers } from './InvestigationRow.tsx';
-import { AwaitingCount, WaitPill, useMinuteClock } from './WaitPill.tsx';
-import { IconButton } from './IconButton.tsx';
+import { StopStateIcon } from './HerdrAgentBadge.tsx';
+import { InvestigationRow, type InvestigationHandlers } from './InvestigationRow.tsx';
+import { useMinuteClock } from './WaitPill.tsx';
 
 // One copy of the pins for every list that shows investigations, so a pin set from the header inbox shows in the sidebar at once.
 let pinnedKeysCache: readonly string[] | undefined;
@@ -71,6 +70,7 @@ export function useInvestigationHandlers(workspaces: WorkspacesResult, afterNavi
     pinned: pinnedKeys.includes(investigationKey(p.id, inv.id)),
     onTogglePin: () => togglePinned(investigationKey(p.id, inv.id)),
     onSelect: () => {
+      recordUiUse({ projectId: p.id, investigationId: inv.id }, 'inbox-row', 'open');
       actions.select({ projectId: p.id, investigationId: inv.id });
       afterNavigate();
     },
@@ -156,7 +156,6 @@ export function Inbox({
   agentTurn.sort((a, b) => a.investigation.agentTurnSince!.localeCompare(b.investigation.agentTurnSince!));
   stalled.sort((a, b) => a.since.localeCompare(b.since));
   nextStep.sort((a, b) => a.since.localeCompare(b.since));
-  const since = new Map([...stalled, ...nextStep].map((e) => [e.investigation, e.since]));
   // Pin order, not tree order: the user decides what comes first.
   const pinnedEntries = pinnedKeys.flatMap((key) => pinned.get(key) ?? []);
   if (yourTurn.length + inReview.length + unsent.length + agentTurn.length + nextStep.length + stalled.length + stoppedEntries.length + pinnedEntries.length === 0) return empty;
@@ -167,7 +166,8 @@ export function Inbox({
     title: string,
     icon: ReactNode,
     entries: InboxEntry[],
-    badge: (inv: InvestigationSummary, project: ProjectSummary) => ReactNode,
+    // Only what the row itself does not show: it carries the same status, agent and wait badges as the tree.
+    extra?: (inv: InvestigationSummary, project: ProjectSummary) => ReactNode,
     action?: ReactNode,
   ) =>
     entries.length > 0 && (
@@ -187,17 +187,25 @@ export function Inbox({
         </summary>
         {action}
         <ul className="ws-inbox-list">
-          {entries.map(({ project, investigation: inv }) => (
-            <InboxRow
-              key={`${project.id}/${inv.id}`}
-              investigation={inv}
-              title={content(inv.title)}
-              projectName={project.name}
-              current={project.id === currentProjectId && inv.id === currentInvestigationId}
-              badge={badge(inv, project)}
-              {...handlersFor(project, inv)}
-            />
-          ))}
+          {entries.map(({ project, investigation: inv }) => {
+            const handlers = handlersFor(project, inv);
+            const onSelect = () => {
+              recordUiUse({ projectId: project.id, investigationId: inv.id }, 'inbox-row', 'use');
+              handlers.onSelect();
+            };
+            return (
+              <InvestigationRow
+                key={`${project.id}/${inv.id}`}
+                investigation={inv}
+                title={content(inv.title)}
+                projectName={project.name}
+                current={project.id === currentProjectId && inv.id === currentInvestigationId}
+                extra={extra?.(inv, project)}
+                {...handlers}
+                onSelect={onSelect}
+              />
+            );
+          })}
         </ul>
       </details>
     );
@@ -207,7 +215,6 @@ export function Inbox({
       {section('human', t.awaitingHuman.sectionTitle, <Hand className="icon-xs ws-inbox-icon is-your-turn" strokeWidth={2.5} aria-hidden />, yourTurn, (inv, project) => (
         <span className="ws-ask-badges">
           <AskChangeMarks changes={askChanges.get(investigationKey(project.id, inv.id))} />
-          <AwaitingCount count={inv.awaitingHumanCount ?? 0} />
         </span>
       ), yourTurn.some(({ project, investigation }) => askChanges.has(investigationKey(project.id, investigation.id))) && (
         <button
@@ -229,57 +236,18 @@ export function Inbox({
           <CheckCheck className="icon-xs" aria-hidden />
         </button>
       ))}
-      {section('review', t.awaitingHuman.reviewSectionTitle, <CircleCheck className="icon-xs ws-inbox-icon inv-status-done" strokeWidth={2.5} aria-hidden />, inReview, () => null)}
+      {section('review', t.awaitingHuman.reviewSectionTitle, <CircleCheck className="icon-xs ws-inbox-icon inv-status-done" strokeWidth={2.5} aria-hidden />, inReview)}
       {section('drafts', t.drafts.sectionTitle, <Send className="icon-xs ws-inbox-icon is-drafts" strokeWidth={2.5} aria-hidden />, unsent, (inv) => (
         <span className="ws-draft-pill" title={t.drafts.button(inv.draftCount!)}>
           <Send className="icon-xs" strokeWidth={2.5} aria-hidden />
           {t.drafts.pill(inv.draftCount!)}
         </span>
       ))}
-      {section(
-        'agent',
-        t.awaitingHuman.answeredSectionTitle,
-        <MessageSquareReply className="icon-xs ws-inbox-icon is-agent-turn" strokeWidth={2.5} aria-hidden />,
-        agentTurn,
-        (inv) => (
-          <>
-            <HerdrAgentBadge investigation={inv} />
-            <WaitPill kind="agent" since={inv.agentTurnSince!} now={now} compact unread={isStalled(inv)} />
-          </>
-        ),
-      )}
-      {section(
-        'next',
-        t.awaitingHuman.nextStepSectionTitle,
-        <MessageSquareMore className="icon-xs ws-inbox-icon is-next-step" strokeWidth={2.5} aria-hidden />,
-        nextStep,
-        // No agent badge: every row here has a finished agent, and the pill says so.
-        (inv) => <WaitPill kind="next" since={since.get(inv)!} now={now} compact />,
-      )}
-      {section(
-        'stalled',
-        t.awaitingHuman.stalledSectionTitle,
-        <Hourglass className="icon-xs ws-inbox-icon" strokeWidth={2.5} aria-hidden />,
-        stalled,
-        (inv) => (
-          <>
-            <HerdrAgentBadge investigation={inv} />
-            <WaitPill kind="stalled" since={since.get(inv)!} now={now} compact />
-          </>
-        ),
-      )}
-      {section('stopped', t.herdr.stoppedPill, <StopStateIcon terminated={false} />, stoppedEntries, (inv) => (
-        // The section holds terminated ones too, so each row says which.
-        <span
-          className="ws-stop-state"
-          role="img"
-          aria-label={inv.stopped?.terminated ? t.herdr.terminatedPill : t.herdr.stoppedPill}
-          title={inv.stopped?.terminated ? t.herdr.terminatedPill : t.herdr.stoppedPill}
-        >
-          <StopStateIcon terminated={inv.stopped?.terminated !== undefined} />
-        </span>
-      ))}
-      {section('pinned', t.workspace.pinnedSection, <Pin className="icon-xs ws-inbox-icon" strokeWidth={2.5} aria-hidden />, pinnedEntries, () => null)}
+      {section('agent', t.awaitingHuman.answeredSectionTitle, <MessageSquareReply className="icon-xs ws-inbox-icon is-agent-turn" strokeWidth={2.5} aria-hidden />, agentTurn)}
+      {section('next', t.awaitingHuman.nextStepSectionTitle, <MessageSquareMore className="icon-xs ws-inbox-icon is-next-step" strokeWidth={2.5} aria-hidden />, nextStep)}
+      {section('stalled', t.awaitingHuman.stalledSectionTitle, <Hourglass className="icon-xs ws-inbox-icon" strokeWidth={2.5} aria-hidden />, stalled)}
+      {section('stopped', t.herdr.stoppedPill, <StopStateIcon terminated={false} />, stoppedEntries)}
+      {section('pinned', t.workspace.pinnedSection, <Pin className="icon-xs ws-inbox-icon" strokeWidth={2.5} aria-hidden />, pinnedEntries)}
     </div>
   );
 }
@@ -290,48 +258,4 @@ function selectWaitRef(actions: WorkspaceActions, ref: string, afterNavigate: ()
   if (!projectId || !investigationId) return;
   actions.select({ projectId, investigationId });
   afterNavigate();
-}
-
-/** A row of the waiting lists: the same investigation as in the tree below, so it opens the same menu on right-click. */
-function InboxRow({
-  investigation,
-  title,
-  projectName,
-  current,
-  badge,
-  ...handlers
-}: InvestigationHandlers & {
-  investigation: InvestigationSummary;
-  title: string;
-  projectName: string;
-  current: boolean;
-  badge: ReactNode;
-}) {
-  const { t } = useI18n();
-  const row = useInvestigationRow(investigation, title, handlers);
-
-  if (row.form) return <li>{row.form}</li>;
-
-  return (
-    <li className="ws-inbox-item" onContextMenu={row.onContextMenu}>
-      <button
-        type="button"
-        className={`ws-inbox-row${current ? ' is-current' : ''}`}
-        aria-current={current ? 'true' : undefined}
-        title={`${projectName} / ${title}`}
-        onClick={handlers.onSelect}
-      >
-        <span className="ws-inbox-row-title">{title}</span>
-        {badge}
-      </button>
-      {isPokeable(investigation) && (
-        <IconButton size="xs" className="ws-icon-btn ws-inbox-poke" label={t.herdr.poke} disabled={row.sending === 'poke'} aria-busy={row.sending === 'poke'} onClick={row.poke}>
-          <BellRing className="icon-xs" aria-hidden />
-        </IconButton>
-      )}
-      {/* Only the touch stylesheet shows it: a tap has no right-click, so the menu needs its own button. */}
-      {row.moreButton('ws-icon-btn ws-inbox-more')}
-      {row.menu}
-    </li>
-  );
 }

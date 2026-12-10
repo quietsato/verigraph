@@ -52,16 +52,16 @@ describe('HeaderInbox', () => {
   it('opens to the waiting rows, each with the same menu as the sidebar', () => {
     const html = render([inv('a', 'active', 1)], 'ja', true);
     expect(html).toContain('class="header-inbox-popover"');
-    expect(html).toMatch(/class="ws-inbox-row[^"]*"[^>]*title="p \/ a"/);
+    expect(html).toMatch(/class="ws-tree-inv-btn"[^>]*title="p \/ a · /);
     expect(html).toMatch(/class="ws-inv-menu" role="menu"/);
   });
 
-  it('lists an investigation whose agent finished with work open under its own heading, without the agent badge', () => {
+  it('lists an investigation whose agent finished with work open under its own heading, with the agent badge the tree shows', () => {
     const finished = { ...inv('a', 'active'), updatedAt: new Date().toISOString(), agents: [{ target: 'session:default', paneId: 'w1:p1', status: 'done' }] };
     const html = render([finished], 'ja', true);
     expect(html).toContain('aria-label="次の指示が必要"');
     expect(html).toMatch(/class="ws-agent-turn-pill is-next"[^>]*title="次の指示が必要: エージェントは手を止めていますが、調査はまだ進行中です/);
-    expect(html).not.toContain('ws-herdr-agent');
+    expect(html).toContain('ws-herdr-agent');
     expect(html).not.toContain('止まっている調査');
   });
 
@@ -69,7 +69,7 @@ describe('HeaderInbox', () => {
     const settled = { ...inv('a', 'active'), actionsDone: true };
     const alone = render([settled, { ...inv('r', 'resolved'), actionsDone: true }], 'ja', true);
     expect(alone).toContain('aria-label="レビュー待ち"');
-    expect(alone).toMatch(/class="ws-inbox-row[^"]*"[^>]*title="p \/ a"/);
+    expect(alone).toMatch(/class="ws-tree-inv-btn"[^>]*title="p \/ a · /);
     expect(alone).not.toContain('title="p / r"');
     expect(alone).not.toContain('aria-label="要対応"');
     expect(alone).not.toContain('header-inbox-empty');

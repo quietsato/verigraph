@@ -422,6 +422,13 @@ export function HeaderKpis({
                   days={r.daily}
                 />
                 <Tile
+                  title={k.uiVariants['inbox-row']}
+                  value={r.uiUse['inbox-row'].open ? `${Math.round((r.uiUse['inbox-row'].use / r.uiUse['inbox-row'].open) * 100)}%` : '—'}
+                  note={r.uiUse['inbox-row'].open ? k.inboxRowNote(r.uiUse['inbox-row'].open) : k.uiNotShown}
+                  series={r.daily.map((d) => d.uiUse['inbox-row'])}
+                  days={r.daily}
+                />
+                <Tile
                   title={k.asksEndedUnseen}
                   value={r.askMarks.marks ? r.askMarks.endedUnseen.toLocaleString() : '—'}
                   note={r.askMarks.marks ? k.asksEndedUnseenNote(r.askMarks.endedUnseen, r.askMarks.ended, r.askMarks.marks) : k.noAskMarks}

@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { I18nProvider } from '../../i18n/I18nContext.tsx';
 import type { WorkspacesResult } from '../../sse/useWorkspaces.ts';
 import { PokeButton } from '../InvestigationRow.tsx';
-import { modelLabel, WorkspaceSidebar } from '../WorkspaceSidebar.tsx';
+import { WorkspaceSidebar } from '../WorkspaceSidebar.tsx';
+import { modelLabel } from '../InvestigationRow.tsx';
 
 const workspaces = {
   snapshot: null,
@@ -146,7 +147,7 @@ describe('WorkspaceSidebar archived investigations', () => {
     expect(tree.match(/class="ws-agent-turn-pill"/g)).toHaveLength(2);
   });
 
-  it('gives each waiting row the same menu as its tree row', () => {
+  it('draws each waiting row with the tree row, so both show the same status, agent and menu', () => {
     const html = render({
       workspaces: withInvestigations(
         { ...inv('mine', 'active'), awaitingHumanCount: 1 },
@@ -166,7 +167,15 @@ describe('WorkspaceSidebar archived investigations', () => {
     expect(inbox).toContain('エージェントに通知する');
     expect(inbox).toContain('エージェントに質問する');
     // Only the row whose agent can be told gets the notify button outside the menu.
-    expect(inbox.match(/aria-label="エージェントに通知する"[^>]*class="icon-button size-xs ws-icon-btn ws-inbox-poke"/g)).toHaveLength(1);
+    expect(inbox.match(/aria-label="エージェントに通知する"[^>]*class="icon-button size-sm ws-icon-btn ws-tree-inv-more"/g)).toHaveLength(1);
+    // The waiting rows name the project, since they mix projects.
+    expect(inbox.match(/class="ws-inv-project"/g)).toHaveLength(2);
+    const statusIcons = (part: string) => part.match(/class="inv-status-icon-wrap" role="img" aria-label="[^"]*"/g);
+    expect(statusIcons(inbox)).toHaveLength(2);
+    expect(statusIcons(inbox)).toEqual(statusIcons(tree));
+    const agentLines = (part: string) => part.match(/class="ws-herdr-agent[^"]*" title="[^"]*"/g);
+    expect(agentLines(inbox)).toHaveLength(1);
+    expect(agentLines(inbox)).toEqual(agentLines(tree));
     expect(tree.match(/aria-label="エージェントに通知する"[^>]*class="icon-button size-sm ws-icon-btn ws-tree-inv-more"/g)).toHaveLength(1);
   });
 

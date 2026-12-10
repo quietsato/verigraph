@@ -11,18 +11,15 @@ import {
 import {
   Archive,
   ArchiveRestore,
-  BellRing,
   Check,
   ChevronRight,
   Ellipsis,
-  Hourglass,
   Pencil,
   Plus,
   RefreshCw,
-  Hand,
   Play,
 } from 'lucide-react';
-import { type AgentUsage, displayStatus, isArchived, type InvestigationSummary, type ProjectSummary } from '../domain/workspace.ts';
+import { isArchived, type InvestigationSummary, type ProjectSummary } from '../domain/workspace.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { openMenuAt } from './CopyIdsMenu.tsx';
 import { formatRelativeTime } from '../i18n/relativeTime.ts';
@@ -41,15 +38,14 @@ import {
   type RowPlace,
   type WorkspaceSortOrder,
 } from '../layout/workspaceSort.ts';
-import { HerdrAgentBadge, HerdrAgentCounts, StopStateIcon, isStalled, primaryAgent } from './HerdrAgentBadge.tsx';
+import { HerdrAgentCounts, isStalled } from './HerdrAgentBadge.tsx';
 import { waitingOn, type WaitKind } from '../domain/waiting.ts';
 import { IconButton } from './IconButton.tsx';
 import { AwaitingCount, WaitPill, useMinuteClock } from './WaitPill.tsx';
 import { InlineRenameForm } from './InlineRenameForm.tsx';
 import { PanelResizeHandle } from './PanelResizeHandle.tsx';
 import type { WorkspacesResult } from '../sse/useWorkspaces.ts';
-import { InvestigationSelectionProvider, SelectionBar, selectionKey, useInvestigationSelection, WithoutInvestigationSelection } from './InvestigationSelection.tsx';
-import { InvestigationStatusIcon } from './InvestigationStatusIcon.tsx';
+import { InvestigationSelectionProvider, SelectionBar, WithoutInvestigationSelection } from './InvestigationSelection.tsx';
 import { Inbox, useInvestigationHandlers } from './Inbox.tsx';
 import { QuickTaskInput } from './QuickTaskInput.tsx';
 import { InlineForm } from './InlineForm.tsx';
@@ -57,7 +53,7 @@ import { LaunchSettings, LaunchSummary, launchOutcome, launchWithDefaults, recor
 import { showToast } from './CopyIdsMenu.tsx';
 import { UI_USE_API_PATH, workspacePaths, type UiUseRequest } from '../sse/protocol.ts';
 import { postJson } from '../sse/http.ts';
-import { closeMenuThen, isPokeable, useInvestigationRow, type InvestigationHandlers } from './InvestigationRow.tsx';
+import { closeMenuThen, InvestigationRow, type InvestigationHandlers } from './InvestigationRow.tsx';
 
 export const WORKSPACE_SIDEBAR_ID = 'workspace-sidebar';
 
@@ -278,7 +274,7 @@ export function WorkspaceSidebar({
     />
   );
   const renderFlat = ({ project: p, investigation: inv }: (typeof flatInvestigations)[number]) => (
-    <InvestigationNode
+    <InvestigationRow
       key={`${p.id}/${inv.id}`}
       investigation={inv}
       title={content(inv.title)}
@@ -633,7 +629,7 @@ function ProjectNode({
     return true;
   };
   const renderInvestigation = (inv: InvestigationSummary) => (
-    <InvestigationNode
+    <InvestigationRow
       key={inv.id}
       investigation={inv}
       title={content(inv.title)}
@@ -784,151 +780,6 @@ function ProjectNode({
   );
 }
 
-function InvestigationNode({
-  investigation,
-  title,
-  projectName,
-  current,
-  ...handlers
-}: InvestigationHandlers & {
-  investigation: InvestigationSummary;
-  title: string;
-  projectName?: string;
-  current: boolean;
-}) {
-  const { t, locale } = useI18n();
-  const row = useInvestigationRow(investigation, title, handlers);
-  const selection = useInvestigationSelection();
-  const key = selectionKey(investigation.projectId, investigation.id);
-  const selected = selection?.keys.has(key) ?? false;
-  const sessions = investigation.activeSessions.length;
-  const awaiting = investigation.awaitingHumanCount ?? 0;
-  const now = useMinuteClock();
-  const waiting = waitingOn(investigation, now);
-  const agent = primaryAgent(investigation.agents ?? []);
-  const status = displayStatus(investigation);
-  const statusLabel = t.workspace.status[status];
-  const archived = investigation.status === 'archived';
-  const updatedRelative = formatRelativeTime(investigation.updatedAt, locale);
-  const updatedWhileArchived =
-    archived && investigation.updatedWhileArchivedAt
-      ? t.workspace.updatedWhileArchived(formatRelativeTime(investigation.updatedWhileArchivedAt, locale))
-      : null;
-  // Node count, update time and the rest live in the tooltip so each row stays one line; only the waiting badges stay visible.
-  const tooltip = [
-    `${projectName ? `${projectName} / ` : ''}${title}`,
-    statusLabel,
-    investigation.isDemo ? t.workspace.demo : null,
-    t.workspace.nodeCount(investigation.nodeCount),
-    t.workspace.lastDagUpdate(updatedRelative),
-    updatedWhileArchived,
-    sessions > 0 ? t.sessions.count(sessions) : null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
-
-  if (row.form) return <li className={`ws-tree-inv is-renaming ${current ? 'is-current' : ''}`}>{row.form}</li>;
-
-  return (
-    <li className={`ws-tree-inv ${current ? 'is-current' : ''}${selected ? ' is-selected' : ''}`} data-inv-key={selection ? key : undefined} onContextMenu={row.onContextMenu}>
-      <button
-        type="button"
-        className="ws-tree-inv-btn"
-        aria-current={current ? 'true' : undefined}
-        aria-pressed={selection && selection.keys.size > 0 ? selected : undefined}
-        title={tooltip}
-        onKeyDown={(e) => selection?.handleKey(key, e)}
-        onClick={(e) => {
-          if (selection?.handleClick(key, e)) return;
-          selection?.clear();
-          handlers.onSelect();
-        }}
-        onDoubleClick={row.startRename}
-      >
-        <InvestigationStatusIcon status={status} />
-        <span className="ws-tree-inv-body">
-          {projectName && <span className="ws-inv-project">{projectName}</span>}
-          <span className="ws-tree-inv-title">{title}</span>
-          {(agent || investigation.stopped) && (
-            // The badge moves here from the row's end, so the title gets the full width.
-            // Stopped replaces the agent's own status, which no longer says whether anything will run.
-            <span className="ws-inv-agent">
-              {investigation.stopped ? (
-                <>
-                  <StopStateIcon terminated={investigation.stopped.terminated !== undefined} />
-                  <span>{investigation.stopped.terminated ? t.herdr.terminatedPill : t.herdr.stoppedPill}</span>
-                </>
-              ) : (
-                agent && (
-                  <>
-                    <HerdrAgentBadge investigation={investigation} />
-                    <span aria-hidden>{t.herdr.status[agent.status]}</span>
-                  </>
-                )
-              )}
-              {agent?.name && <span className="ws-inv-agent-name">{agent.name}</span>}
-              {/* The model stays whole; a long agent name gives way first. */}
-              {agent?.usage?.model && (
-                <span className="ws-inv-agent-model" title={agent.usage.model}>
-                  · {modelLabel(agent.usage.model)}
-                </span>
-              )}
-            </span>
-          )}
-          {agent?.usage && <AgentUsageText usage={agent.usage} />}
-        </span>
-        {updatedWhileArchived && (
-          <span className="ws-archived-updated" aria-label={updatedWhileArchived}>
-            <RefreshCw className="icon-xs" strokeWidth={2.5} aria-hidden />
-          </span>
-        )}
-        {investigation.stewardOptOut && (
-          <span className="ws-steward-optout" title={t.herdr.stewardOptedOut}>
-            <Hand className="icon-xs" strokeWidth={2.5} aria-hidden />
-            <span className="visually-hidden">{t.herdr.stewardOptedOutShort}</span>
-          </span>
-        )}
-        <AwaitingCount count={awaiting} />
-        {waiting && waiting.kind !== 'human' && (
-          <WaitPill
-            kind={waiting.kind}
-            since={waiting.since}
-            now={now}
-            compact
-            unread={waiting.kind === 'agent' && isStalled(investigation)}
-          />
-        )}
-        {investigation.waitingOn && (
-          // The row is a button, so the pill cannot be one; it takes the click with the mouse, and the
-          // keyboard reaches the same target through the wait pill on the node.
-          <span
-            className="ws-agent-turn-pill is-waiting is-link"
-            title={investigation.waitingOn.join('\n')}
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              handlers.onOpenWaitTarget(investigation.waitingOn![0]!);
-            }}
-          >
-            <Hourglass className="icon-xs" strokeWidth={2.5} aria-hidden />
-            {t.awaitingHuman.waitingOn(
-              investigation.waitingOn.map((ref) => ref.slice(ref.indexOf('/') + 1)).join(', '),
-            )}
-          </span>
-        )}
-      </button>
-      {/* Shown and hidden with the ⋯ beside it. */}
-      {isPokeable(investigation) && (
-        <IconButton className="ws-icon-btn ws-tree-inv-more" label={t.herdr.poke} disabled={row.sending === 'poke'} aria-busy={row.sending === 'poke'} onClick={row.poke}>
-          <BellRing className="icon-xs" aria-hidden />
-        </IconButton>
-      )}
-      {row.moreButton('ws-icon-btn ws-tree-inv-more')}
-      {row.menu}
-    </li>
-  );
-}
-
 /** Projects are only archived, never deleted, so no click loses an investigation. */
 function ProjectMenu({
   menuRef,
@@ -957,31 +808,5 @@ function ProjectMenu({
         {archived ? t.workspace.unarchive : t.workspace.archive}
       </button>
     </div>
-  );
-}
-
-/** `claude-opus-5-5` as "Opus 5.5", the way Claude Code names it; an id of another shape as it is. */
-export function modelLabel(id: string): string {
-  const m = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/.exec(id);
-  const [, family, major, minor] = m ?? [];
-  if (!family) return id;
-  return `${family.charAt(0).toUpperCase()}${family.slice(1)} ${major}${minor ? `.${minor}` : ''}`;
-}
-
-/** The agent's context and tokens, on a line under its status: "ctx 41% · 計 1.23M tok"; the tooltip spells out the context. */
-function AgentUsageText({ usage }: { usage: AgentUsage }) {
-  const { t, locale } = useI18n();
-  const percent = usage.contextPercent !== undefined ? Math.round(usage.contextPercent) : undefined;
-  // k and M in every locale: developers read token counts that way.
-  const tokens = usage.tokens !== undefined ? t.herdr.tokens(new Intl.NumberFormat('en', { notation: 'compact', maximumSignificantDigits: 3 }).format(usage.tokens)) : undefined;
-  const title = t.herdr.usageTitle(percent !== undefined ? `${percent}%` : '-', usage.tokens !== undefined ? new Intl.NumberFormat(locale).format(usage.tokens) : '-', usage.model ?? '-');
-  return (
-    <span className="ws-inv-agent-usage" title={title}>
-      {/* Only the context turns amber: the total does not run out, and the row's other amber means a wait. */}
-      {percent !== undefined && <span className={percent >= 80 ? 'is-warn' : undefined}>{t.herdr.context(percent)}</span>}
-      {percent !== undefined && tokens && ' · '}
-      {/* A narrow row moves the total to its own line rather than cutting it. */}
-      {tokens && <span>{tokens}</span>}
-    </span>
   );
 }

@@ -188,6 +188,7 @@ export interface Messages {
     markdownExportNote: (opened: number) => string;
     markdownReplyNote: (checked: number) => string;
     markdownDiffNote: (copies: number, percent: number | null) => string;
+    inboxRowNote: (opened: number) => string;
     featureFeedback: string;
     featureFeedbackNote: string;
     noFeatureFeedback: string;
@@ -1607,7 +1608,7 @@ const en: Messages = {
     sinceCheckedNote: (viewed, updated, lists, reviews) => `Opened ${viewed} of ${updated} changed ${updated === 1 ? 'node' : 'nodes'} before marking as seen · list of changes opened in ${lists} of ${reviews} ${reviews === 1 ? 'review' : 'reviews'}`,
     noSinceReviews: 'No changes marked as seen yet',
     uiCompare: 'Node history layout comparison',
-    uiVariants: { 'node-history': 'History inside node details', 'events-split': 'Event list below node details', 'new-investigation': 'New investigations from overview', 'event-cause': 'Nodes opened from request rows', 'event-diff': 'Nodes opened from diff rows', 'event-milestones': 'Nodes opened in milestones view', 'event-oldest': 'Nodes opened in oldest-first order', 'row-moved': 'Current investigation row moves', 'markdown-export': 'Markdown exports', 'writer-cost': 'Investigations opened from agent cost', 'answer-focus': 'Evidence opened from answers', 'canvas-memo': 'Memos from the canvas', 'node-memo': 'Memos from a node menu', 'memo-mention': 'Nodes picked with @ in memos', 'markdown-reply': 'Replies pasted from Markdown', 'markdown-diff': 'Markdown diffs copied' },
+    uiVariants: { 'node-history': 'History inside node details', 'events-split': 'Event list below node details', 'new-investigation': 'New investigations from overview', 'event-cause': 'Nodes opened from request rows', 'event-diff': 'Nodes opened from diff rows', 'event-milestones': 'Nodes opened in milestones view', 'event-oldest': 'Nodes opened in oldest-first order', 'row-moved': 'Current investigation row moves', 'markdown-export': 'Markdown exports', 'writer-cost': 'Investigations opened from agent cost', 'answer-focus': 'Evidence opened from answers', 'canvas-memo': 'Memos from the canvas', 'node-memo': 'Memos from a node menu', 'memo-mention': 'Nodes picked with @ in memos', 'markdown-reply': 'Replies pasted from Markdown', 'markdown-diff': 'Markdown diffs copied', 'inbox-row': 'Investigations opened from waiting lists' },
     uiUseNote: (uses, opens) => `${uses === 1 ? 'Row click' : 'Row clicks'} · shown ${opens.toLocaleString()} ${opens === 1 ? 'time' : 'times'}`,
     uiNotShown: 'Not shown yet',
     newInvestigationNote: (opened) => `Created · form opened ${opened.toLocaleString()} ${opened === 1 ? 'time' : 'times'}`,
@@ -1712,6 +1713,7 @@ const en: Messages = {
     markdownExportNote: (opened) => `Copied or downloaded · menu opened ${opened.toLocaleString()} ${opened === 1 ? 'time' : 'times'}`,
     markdownReplyNote: (checked) => `Applied · checked ${checked.toLocaleString()} ${checked === 1 ? 'time' : 'times'}`,
     markdownDiffNote: (copies, percent) => `Diff offered on ${copies.toLocaleString()} ${copies === 1 ? 'copy' : 'copies'}${percent === null ? '' : ` · diffs were ${percent}% the size of the full text`}`,
+    inboxRowNote: (opened) => `Of ${opened.toLocaleString()} ${opened === 1 ? 'investigation' : 'investigations'} opened from the sidebar or the inbox`,
     featureFeedback: 'Feature feedback',
     featureFeedbackNote: 'Presses of "Useful" and "Not useful", by feature',
     noFeatureFeedback: 'No feedback yet',
@@ -3087,7 +3089,7 @@ const ja: Messages = {
     sinceCheckedNote: (viewed, updated, lists, reviews) => `確認済みにする前に、変更された ${updated} 件のうち ${viewed} 件を開きました。確認 ${reviews} 回のうち ${lists} 回は変更の一覧を開きました。`,
     noSinceReviews: '確認済みにした変更はまだありません',
     uiCompare: 'ノード履歴レイアウトの比較',
-    uiVariants: { 'node-history': 'ノード詳細内の履歴', 'events-split': 'ノード詳細下のイベント一覧', 'new-investigation': '概要からの新規調査', 'event-cause': '依頼の行から開いたノード', 'event-diff': '差分の行から開いたノード', 'event-milestones': '節目表示で開いたノード', 'event-oldest': '古い順で開いたノード', 'row-moved': '開いている調査の行の移動', 'markdown-export': 'Markdown 出力', 'writer-cost': 'エージェントの費用から開いた調査', 'answer-focus': '回答から開いた根拠', 'canvas-memo': 'キャンバスから書いたメモ', 'node-memo': 'ノードのメニューから書いたメモ', 'memo-mention': 'メモで @ から選んだノード', 'markdown-reply': 'Markdown から貼り付けた返答', 'markdown-diff': 'Markdown の差分コピー' },
+    uiVariants: { 'node-history': 'ノード詳細内の履歴', 'events-split': 'ノード詳細下のイベント一覧', 'new-investigation': '概要からの新規調査', 'event-cause': '依頼の行から開いたノード', 'event-diff': '差分の行から開いたノード', 'event-milestones': '節目表示で開いたノード', 'event-oldest': '古い順で開いたノード', 'row-moved': '開いている調査の行の移動', 'markdown-export': 'Markdown 出力', 'writer-cost': 'エージェントの費用から開いた調査', 'answer-focus': '回答から開いた根拠', 'canvas-memo': 'キャンバスから書いたメモ', 'node-memo': 'ノードのメニューから書いたメモ', 'memo-mention': 'メモで @ から選んだノード', 'markdown-reply': 'Markdown から貼り付けた返答', 'markdown-diff': 'Markdown の差分コピー', 'inbox-row': '待ちの一覧から開いた調査' },
     uiUseNote: (_uses, opens) => `行クリック · 表示 ${opens.toLocaleString()} 回`,
     uiNotShown: 'まだ表示されていません',
     newInvestigationNote: (opened) => `作成 · フォーム表示 ${opened.toLocaleString()} 回`,
@@ -3188,6 +3190,7 @@ const ja: Messages = {
     markdownExportNote: (opened) => `コピー・保存 · メニュー表示 ${opened.toLocaleString()} 回`,
     markdownReplyNote: (checked) => `反映 · 確認 ${checked.toLocaleString()} 回`,
     markdownDiffNote: (copies, percent) => `差分を選べたコピー ${copies.toLocaleString()} 回${percent === null ? '' : ` · 差分の長さは全文の ${percent}%`}`,
+    inboxRowNote: (opened) => `サイドバーとインボックスから開いた ${opened.toLocaleString()} 回のうち`,
     featureFeedback: '機能への評価',
     featureFeedbackNote: '「役に立った」「役に立たなかった」を押した回数を機能ごとに集計',
     noFeatureFeedback: '評価はまだありません',
