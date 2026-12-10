@@ -2,7 +2,8 @@ import { createElement, createRef } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { I18nProvider } from '../../i18n/I18nContext.tsx';
-import { QuickMemoPopover, withNodeId } from '../MemoInbox.tsx';
+import type { GraphNode } from '../../domain/types.ts';
+import { mentionAt, mentionCandidates, QuickMemoPopover, withNodeId } from '../MemoInbox.tsx';
 import { NodeRefProvider } from '../NodeRefContext.tsx';
 
 describe('withNodeId', () => {
@@ -23,6 +24,37 @@ describe('withNodeId', () => {
   });
   it('appends on the same line after trailing blank lines', () => {
     expect(withNodeId('check the pool\n\n', 'H3')).toBe('check the pool H3 ');
+  });
+});
+
+describe('mentionAt', () => {
+  it('finds an @ that starts a word, with what follows it up to the caret', () => {
+    expect(mentionAt('@', 1)).toEqual({ start: 0, query: '' });
+    expect(mentionAt('see @H3', 7)).toEqual({ start: 4, query: 'H3' });
+    expect(mentionAt('line\n@po', 8)).toEqual({ start: 5, query: 'po' });
+    expect(mentionAt('see @H3 and more', 6)).toEqual({ start: 4, query: 'H' });
+    expect(mentionAt('原因は ＠接続', 7)).toEqual({ start: 4, query: '接続' });
+  });
+  it('ignores an @ inside a word or one the caret has left', () => {
+    expect(mentionAt('ops@example.local', 17)).toBeNull();
+    expect(mentionAt('see @H3 and', 11)).toBeNull();
+  });
+});
+
+describe('mentionCandidates', () => {
+  const nodes = [
+    { id: 'H10', kind: 'hypothesis', title: 'Cache warm-up' },
+    { id: 'H2', kind: 'hypothesis', title: 'Pool exhaustion' },
+    { id: 'E1', kind: 'evidence', title: 'Pool telemetry' },
+  ] as GraphNode[];
+  it('lists id matches in id order before title matches', () => {
+    expect(mentionCandidates(nodes, 'h').map((n) => n.id)).toEqual(['H2', 'H10']);
+    expect(mentionCandidates(nodes, 'pool').map((n) => n.id)).toEqual(['H2', 'E1']);
+    expect(mentionCandidates(nodes, 'WARM').map((n) => n.id)).toEqual(['H10']);
+  });
+  it('lists every node for a bare @, up to the limit', () => {
+    expect(mentionCandidates(nodes, '', 2).map((n) => n.id)).toEqual(['E1', 'H2']);
+    expect(mentionCandidates(nodes, 'zzz')).toEqual([]);
   });
 });
 

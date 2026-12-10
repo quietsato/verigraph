@@ -97,3 +97,50 @@
   margin-bottom: 6px;
   font-weight: 600;
 }
+
+/* The nodes offered after `@` in a memo, in the form's flow so a popover never clips them. */
+.mention-list {
+  margin: 4px 0 0;
+  padding: 4px;
+  max-height: 14rem;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.mention-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.mention-option.is-active {
+  background: var(--bg-active);
+  box-shadow: inset 3px 0 0 var(--link);
+}
+@media (forced-colors: active) {
+  .mention-option.is-active {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+.mention-option > svg {
+  flex: none;
+  color: var(--text-3);
+}
+.mention-id {
+  flex: none;
+  min-width: 3ch;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--text-2);
+}
+.mention-title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-0);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

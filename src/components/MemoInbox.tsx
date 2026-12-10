@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { Archive, FilePen, FilePlus, NotebookPen, Send, X } from 'lucide-react';
-import { isPendingMemo, unansweredAsks, type HypothesisGraph, type Memo } from '../domain/types.ts';
+import { isPendingMemo, unansweredAsks, type GraphNode, type HypothesisGraph, type Memo } from '../domain/types.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { MarkdownSummary } from './MarkdownSummary.tsx';
 import { NodeRefTag } from './NodeRefTag.tsx';
 import { IconButton } from './IconButton.tsx';
 import { isDraftChord, isImeKey, isSubmitChord } from './keys.ts';
 import { useNodeRefs } from './NodeRefContext.tsx';
+import { KIND_META } from './presentation.ts';
 
 /** Memos still waiting for an agent, newest first. */
 export function listMemos(graph: HypothesisGraph): Memo[] {
@@ -24,12 +25,14 @@ export function MemoInbox({
   memos,
   onAdd,
   onWithdraw,
+  onMention,
   formatTime,
 }: {
   memos: readonly Memo[];
   /** Sends the memo and tells the agent, or with `draft` keeps it unsent. */
   onAdd?: (text: string, draft: boolean) => Promise<boolean>;
   onWithdraw?: (memoId: string) => Promise<boolean>;
+  onMention?: (action: 'open' | 'use') => void;
   formatTime: (iso: string) => string;
 }) {
   const { t } = useI18n();
@@ -41,7 +44,7 @@ export function MemoInbox({
         <NotebookPen className="icon-xs" />
         {t.memo.sectionTitle}
       </h3>
-      {onAdd && <MemoComposer onAdd={onAdd} />}
+      {onAdd && <MemoComposer onAdd={onAdd} {...(onMention ? { onMention } : {})} />}
       {memos.length > 0 && (
         <>
           {/* The count sits on the pending list, so the tab's count reads as "waiting", not as a total. */}
@@ -71,6 +74,7 @@ export function MemoComposer({
   text: outerText,
   onTextChange,
   onSent,
+  onMention,
   autoFocus,
 }: {
   onAdd: (text: string, draft: boolean) => Promise<boolean>;
@@ -78,6 +82,8 @@ export function MemoComposer({
   onTextChange?: (text: string) => void;
   /** After the memo was written, sent or as a draft. */
   onSent?: (draft: boolean) => void;
+  /** `open` when typing `@` shows the node list, `use` when a node is picked from it. */
+  onMention?: (action: 'open' | 'use') => void;
   /** A number refocuses whenever it changes, keeping the form and an unfinished send as they are. */
   autoFocus?: boolean | number;
 }) {
@@ -88,8 +94,41 @@ export function MemoComposer({
   // Which button sent the memo, so only that one spins while both wait.
   const [busy, setBusy] = useState<'draft' | 'send' | null>(null);
   // While a question is unanswered the agent waits for it, so a memo only joins the drafts.
-  const waiting = unansweredAsks(useNodeRefs().graph) > 0;
+  const { graph } = useNodeRefs();
+  const waiting = unansweredAsks(graph) > 0;
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  // The `@` before the caret, its node list, and the `@` whose list Escape closed.
+  const [caret, setCaret] = useState<number | null>(null);
+  const [active, setActive] = useState(0);
+  const [dismissed, setDismissed] = useState<number | null>(null);
+  const shownFor = useRef<number | null>(null);
+  const listId = useId();
+  const mention = caret === null ? null : mentionAt(text, caret);
+  const candidates = mention && mention.start !== dismissed ? mentionCandidates(Object.values(graph.nodes), mention.query) : [];
+  const listOpen = candidates.length > 0;
+  const current = Math.min(active, candidates.length - 1);
+  // Counted once per `@`, however many letters follow it; leaving the `@` also forgets that Escape closed it.
+  useEffect(() => {
+    if (!mention) {
+      if (caret !== null) {
+        shownFor.current = null;
+        setDismissed(null);
+      }
+    } else if (listOpen && shownFor.current !== mention.start) {
+      shownFor.current = mention.start;
+      onMention?.('open');
+    }
+  });
+
+  const pick = (id: string) => {
+    const input = inputRef.current;
+    if (!mention || caret === null || !input) return;
+    const at = mention.start + id.length + 1;
+    setText(`${text.slice(0, mention.start)}${id} ${text.slice(caret)}`);
+    setCaret(at);
+    onMention?.('use');
+    requestAnimationFrame(() => input.setSelectionRange(at, at));
+  };
   // Focus with the caret after the text, so a prefilled node id is followed by what the user types.
   useEffect(() => {
     const input = inputRef.current;
@@ -134,9 +173,59 @@ export function MemoComposer({
         rows={3}
         ref={inputRef}
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        aria-autocomplete="list"
+        aria-controls={listOpen ? listId : undefined}
+        aria-activedescendant={listOpen ? `${listId}-${current}` : undefined}
+        onChange={(e) => {
+          setText(e.target.value);
+          setCaret(e.target.selectionStart);
+          setActive(0);
+        }}
+        onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
+        onBlur={() => setCaret(null)}
+        onKeyDown={(e) => {
+          if (!listOpen || !mention || isImeKey(e)) return;
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            setActive((current + (e.key === 'ArrowDown' ? 1 : candidates.length - 1)) % candidates.length);
+          } else if ((e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) {
+            e.preventDefault();
+            pick(candidates[current]!.id);
+          } else if (e.key === 'Escape') {
+            // Closes the list only: the popover holding the form skips a prevented Escape.
+            e.preventDefault();
+            setDismissed(mention.start);
+          }
+        }}
       />
-      <div className="awaiting-banner-foot">
+      {listOpen && (
+        <ul id={listId} className="mention-list" role="listbox" aria-label={t.memo.mentionList}>
+          {candidates.map((node, i) => {
+            const Icon = KIND_META[node.kind].icon;
+            return (
+              <li
+                key={node.id}
+                id={`${listId}-${i}`}
+                role="option"
+                aria-selected={i === current}
+                ref={i === current ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
+                className={i === current ? 'mention-option is-active' : 'mention-option'}
+                // On mousedown, so the textarea keeps focus and its caret.
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  if (e.button === 0) pick(node.id);
+                }}
+              >
+                <Icon className="icon-xs" aria-hidden />
+                <span className="mention-id">{node.id}</span>
+                <span className="mention-title">{node.title}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {/* Keep focus in the textarea, or the list closing on blur moves the buttons out from under the click. */}
+      <div className="awaiting-banner-foot" onMouseDown={listOpen ? (e) => e.preventDefault() : undefined}>
         <span className="submit-hint">{waiting ? t.memo.waitingHint : t.memo.submitHint}</span>
         <span className="dag-node-spacer" />
         {waiting ? (
@@ -159,6 +248,20 @@ export function MemoComposer({
       </div>
     </form>
   );
+}
+
+/** The `@` right before `caret` and what follows it, when it starts a word. */
+export function mentionAt(text: string, caret: number): { start: number; query: string } | null {
+  const m = /(?:^|\s)[@＠]([^\s@＠]*)$/.exec(text.slice(0, caret));
+  return m ? { start: caret - m[1]!.length - 1, query: m[1]! } : null;
+}
+
+/** Nodes whose id starts with `query`, then those whose title contains it. */
+export function mentionCandidates(nodes: readonly GraphNode[], query: string, limit = 8): GraphNode[] {
+  const q = query.toLowerCase();
+  const byId = nodes.filter((n) => n.id.toLowerCase().startsWith(q)).sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }));
+  const byTitle = q ? nodes.filter((n) => !n.id.toLowerCase().startsWith(q) && n.title.toLowerCase().includes(q)) : [];
+  return [...byId, ...byTitle].slice(0, limit);
 }
 
 /** What takes keys before the canvas: a modal or an open menu. */
@@ -192,6 +295,7 @@ export function QuickMemoPopover({
   text: string;
   onTextChange: (text: string) => void;
   onSent: (draft: boolean) => void;
+  onMention?: (action: 'open' | 'use') => void;
 }) {
   const { t } = useI18n();
   // A manual popover has no light dismiss, and Escape must work while focus is on the graph.
@@ -205,6 +309,18 @@ export function QuickMemoPopover({
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [open, onClose]);
+  // The `@` node list makes the form taller after it was placed, so lift it to keep its buttons on screen.
+  useEffect(() => {
+    const menu = popoverRef.current;
+    if (!open || !menu) return;
+    const observer = new ResizeObserver(() => {
+      const rect = menu.getBoundingClientRect();
+      const { innerHeight } = menu.ownerDocument.defaultView ?? window;
+      if (rect.bottom > innerHeight - 8) menu.style.top = `${Math.max(8, innerHeight - rect.height - 8)}px`;
+    });
+    observer.observe(menu);
+    return () => observer.disconnect();
+  }, [open, popoverRef]);
   return (
     <div
       ref={popoverRef}

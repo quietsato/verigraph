@@ -93,6 +93,8 @@ export interface Messages {
     answerFocusNote: (picked: number) => string;
     /** Under the canvas memo tiles: how often the form was opened from that entry. */
     memoFormNote: (opened: number) => string;
+    /** Under the `@` tile: how often the node list was shown. */
+    mentionNote: (shown: number) => string;
     asksEndedUnseen: string;
     asksEndedUnseenNote: (unseen: number, ended: number, marks: number) => string;
     noAskMarks: string;
@@ -1286,6 +1288,8 @@ export interface Messages {
     quickClose: string;
     /** Node menu item that opens the canvas's memo form with the node's id in it. */
     aboutNode: (nodeId: string) => string;
+    /** The list of nodes shown after `@` in a memo. */
+    mentionList: string;
     pendingTitle: string;
     label: string;
     placeholder: string;
@@ -1558,13 +1562,14 @@ const en: Messages = {
     sinceCheckedNote: (viewed, updated, lists, reviews) => `Opened ${viewed} of ${updated} changed ${updated === 1 ? 'node' : 'nodes'} before marking as seen · list of changes opened in ${lists} of ${reviews} ${reviews === 1 ? 'review' : 'reviews'}`,
     noSinceReviews: 'No changes marked as seen yet',
     uiCompare: 'Node history layout comparison',
-    uiVariants: { 'node-history': 'History inside node details', 'events-split': 'Event list below node details', 'new-investigation': 'New investigations from overview', 'event-cause': 'Nodes opened from request rows', 'event-diff': 'Nodes opened from diff rows', 'event-milestones': 'Nodes opened in milestones view', 'event-oldest': 'Nodes opened in oldest-first order', 'row-moved': 'Current investigation row moves', 'markdown-export': 'Markdown exports', 'writer-cost': 'Investigations opened from agent cost', 'answer-focus': 'Evidence opened from answers', 'canvas-memo': 'Memos from the canvas', 'node-memo': 'Memos from a node menu' },
+    uiVariants: { 'node-history': 'History inside node details', 'events-split': 'Event list below node details', 'new-investigation': 'New investigations from overview', 'event-cause': 'Nodes opened from request rows', 'event-diff': 'Nodes opened from diff rows', 'event-milestones': 'Nodes opened in milestones view', 'event-oldest': 'Nodes opened in oldest-first order', 'row-moved': 'Current investigation row moves', 'markdown-export': 'Markdown exports', 'writer-cost': 'Investigations opened from agent cost', 'answer-focus': 'Evidence opened from answers', 'canvas-memo': 'Memos from the canvas', 'node-memo': 'Memos from a node menu', 'memo-mention': 'Nodes picked with @ in memos' },
     uiUseNote: (uses, opens) => `${uses === 1 ? 'Row click' : 'Row clicks'} · shown ${opens.toLocaleString()} ${opens === 1 ? 'time' : 'times'}`,
     uiNotShown: 'Not shown yet',
     newInvestigationNote: (opened) => `Created · form opened ${opened.toLocaleString()} ${opened === 1 ? 'time' : 'times'}`,
     eventCauseNote: 'Clicks on request, answer and wait rows in the event lists',
     answerFocusNote: (picked) => `Evidence opened from answers; answers picked in Answers to settle: ${picked}`,
     memoFormNote: (opened) => `Sent or drafted · form opened ${opened.toLocaleString()} ${opened === 1 ? 'time' : 'times'}`,
+    mentionNote: (shown) => `Picked · list shown ${shown.toLocaleString()} ${shown === 1 ? 'time' : 'times'}`,
     asksEndedUnseen: 'Closed before marked seen',
     asksEndedUnseenNote: (unseen, ended, marks) => `${unseen.toLocaleString()} of ${ended.toLocaleString()} closed ${ended === 1 ? 'question' : 'questions'}; marked as seen ${marks.toLocaleString()} ${marks === 1 ? 'time' : 'times'}`,
     noAskMarks: 'Available after the first Mark as seen',
@@ -2757,9 +2762,10 @@ const en: Messages = {
     quickOpenKey: 'Write a memo (M)',
     quickClose: 'Close memo',
     aboutNode: (nodeId) => `Write a memo about ${nodeId}`,
+    mentionList: 'Nodes to mention',
     pendingTitle: 'Pending memos',
     label: 'Memo to the agent',
-    placeholder: 'Anything: a hunch, something you noticed, a request. The agent decides where it belongs.',
+    placeholder: 'Anything: a hunch, something you noticed, a request. The agent decides where it belongs. Type @ to mention a node.',
     submit: 'Send',
     submitTitle: 'Send with your other drafts and notify the agent',
     addToDraft: 'Add to draft',
@@ -2991,13 +2997,14 @@ const ja: Messages = {
     sinceCheckedNote: (viewed, updated, lists, reviews) => `確認済みにする前に、変更された ${updated} 件のうち ${viewed} 件を開きました。確認 ${reviews} 回のうち ${lists} 回は変更の一覧を開きました。`,
     noSinceReviews: '確認済みにした変更はまだありません',
     uiCompare: 'ノード履歴レイアウトの比較',
-    uiVariants: { 'node-history': 'ノード詳細内の履歴', 'events-split': 'ノード詳細下のイベント一覧', 'new-investigation': '概要からの新規調査', 'event-cause': '依頼の行から開いたノード', 'event-diff': '差分の行から開いたノード', 'event-milestones': '節目表示で開いたノード', 'event-oldest': '古い順で開いたノード', 'row-moved': '開いている調査の行の移動', 'markdown-export': 'Markdown 出力', 'writer-cost': 'エージェントの費用から開いた調査', 'answer-focus': '回答から開いた根拠', 'canvas-memo': 'キャンバスから書いたメモ', 'node-memo': 'ノードのメニューから書いたメモ' },
+    uiVariants: { 'node-history': 'ノード詳細内の履歴', 'events-split': 'ノード詳細下のイベント一覧', 'new-investigation': '概要からの新規調査', 'event-cause': '依頼の行から開いたノード', 'event-diff': '差分の行から開いたノード', 'event-milestones': '節目表示で開いたノード', 'event-oldest': '古い順で開いたノード', 'row-moved': '開いている調査の行の移動', 'markdown-export': 'Markdown 出力', 'writer-cost': 'エージェントの費用から開いた調査', 'answer-focus': '回答から開いた根拠', 'canvas-memo': 'キャンバスから書いたメモ', 'node-memo': 'ノードのメニューから書いたメモ', 'memo-mention': 'メモで @ から選んだノード' },
     uiUseNote: (_uses, opens) => `行クリック · 表示 ${opens.toLocaleString()} 回`,
     uiNotShown: 'まだ表示されていません',
     newInvestigationNote: (opened) => `作成 · フォーム表示 ${opened.toLocaleString()} 回`,
     eventCauseNote: 'イベント一覧で依頼・回答・待機の行をクリックした回数',
     answerFocusNote: (picked) => `回答から根拠を開いた回数。決着待ちの一覧で回答を選んだ回数は ${picked}`,
     memoFormNote: (opened) => `送信または下書き · フォーム表示 ${opened.toLocaleString()} 回`,
+    mentionNote: (shown) => `選択 · 候補の表示 ${shown.toLocaleString()} 回`,
     asksEndedUnseen: '確認前に終了した質問',
     asksEndedUnseenNote: (unseen, ended, marks) => `終了した ${ended.toLocaleString()} 件中 ${unseen.toLocaleString()} 件、確認済みにしたのは ${marks.toLocaleString()} 回`,
     noAskMarks: 'まだ確認済みにしていません',
@@ -4170,9 +4177,10 @@ const ja: Messages = {
     quickOpenKey: 'メモを書く (M)',
     quickClose: 'メモを閉じる',
     aboutNode: (nodeId) => `${nodeId} についてメモを書く`,
+    mentionList: '言及するノード',
     pendingTitle: '処理待ちのメモ',
     label: 'エージェントへのメモ',
-    placeholder: '思いつき、気づいたこと、頼みたいことなど何でも。どこに反映するかはエージェントが決めます。',
+    placeholder: '思いつき、気づいたこと、頼みたいことなど何でも。どこに反映するかはエージェントが決めます。@ でノードを指せます。',
     submit: '送信',
     submitTitle: 'ほかの下書きとまとめて送信し、エージェントに通知します',
     addToDraft: '下書きに追加',

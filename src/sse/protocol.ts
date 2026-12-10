@@ -744,9 +744,10 @@ export const UI_USE_API_PATH = '/api/kpis/ui-use';
  * `writer-cost`: `open` when the KPI panel shows the investigations by writer cost, sent for the costliest one; `use` when the reader opens an investigation from that list.
  * `canvas-memo`: `open` when the memo form opens on the graph from its button, the `M` key or the touch menu; `use` when a memo is sent or drafted from it.
  * `node-memo`: `open` when the memo form opens from a node's menu with the node's id in it; `use` when a memo is sent or drafted from it.
+ * `memo-mention`: `open` when typing `@` in a memo form shows the node list; `use` when a node is picked from it.
  * `answer-focus`: `open` when the reader picks an answered question in the settle list, which lights its evidence on the graph; `use` when they open a node cited in an answer, from that list or from the node details.
  */
-export type UiVariant = 'node-history' | 'events-split' | 'new-investigation' | 'event-cause' | 'event-diff' | 'event-milestones' | 'event-oldest' | 'row-moved' | 'markdown-export' | 'writer-cost' | 'answer-focus' | 'canvas-memo' | 'node-memo';
+export type UiVariant = 'node-history' | 'events-split' | 'new-investigation' | 'event-cause' | 'event-diff' | 'event-milestones' | 'event-oldest' | 'row-moved' | 'markdown-export' | 'writer-cost' | 'answer-focus' | 'canvas-memo' | 'node-memo' | 'memo-mention';
 
 export interface UiUseRequest {
   projectId: string;

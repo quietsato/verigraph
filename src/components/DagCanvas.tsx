@@ -898,6 +898,7 @@ export function DagCanvas({
           onAdd={onAddMemo}
           text={memoTexts[memoScope] ?? ''}
           onTextChange={setMemoText}
+          onMention={(action) => recordUiUse(copyScope, 'memo-mention', action)}
           onSent={() => {
             // A send that finishes after switching investigations leaves the new one's form alone.
             if (memoScopeRef.current !== memoScope) return;

@@ -620,6 +620,7 @@ export function InspectorPanel({
             formatTime={formatTime}
             {...(onAddMemo ? { onAdd: onAddMemo } : {})}
             {...(onWithdrawMemo ? { onWithdraw: onWithdrawMemo } : {})}
+            onMention={(action) => recordUiUse(copyScope, 'memo-mention', action)}
           />
           <MemoArchive memos={archivedMemos} formatTime={formatTime} />
           <PastRequestList
