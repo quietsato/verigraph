@@ -48,6 +48,8 @@ export const METRIC_SUBJECTS: Record<InspectMetric, string> = {
     'Feature: a button beside the investigation title exports the DAG as structured Markdown for copying into a browser chat or downloading as .md. Chance: the user opened the export menu. Used: they copied or downloaded the Markdown.',
   'answer-day':
     'Feature: when an agent cannot go on without the user, it asks them a question, which the product shows in the inbox, on the canvas and in a notification. Chance: a question the user was asked, leaving out the ones another agent answered for them or the asking agent withdrew within 24 hours. Used: the user answered it within 24 hours.',
+  'request-result':
+    'Feature: when an agent closes a request the user sent it, it can name the nodes that hold the result and add a short note, which the product shows on the past request. Chance: a request an agent closed, leaving out the ones the user withdrew or replaced. Used: the agent left a result on it.',
 };
 
 type SceneSource = (input: { registry: WorkspaceRegistry; lines: readonly Line[]; projectId: string; from: string; to: string; locale?: Locale }) => Omit<Scene, 'id'>[];
@@ -114,6 +116,14 @@ const SCENES: Record<InspectMetric, SceneSource> = {
     return lines.flatMap((line) => {
       if (line.type !== 'answer-day' || line.projectId !== projectId || line.at < from || line.at >= to) return [];
       return [{ at: line.at, used: line.used, text: t.asked(titles.get(line.investigationId) ?? line.investigationId, line.ask, line.minutes) }];
+    });
+  },
+  'request-result': ({ registry, lines, projectId, from, to, locale = 'en' }) => {
+    const t = INSPECTION_TEXT[locale].scene;
+    const titles = new Map(registry.listInvestigations(projectId).map((inv) => [inv.id, inv.title]));
+    return lines.flatMap((line) => {
+      if (line.type !== 'request-result' || line.projectId !== projectId || line.at < from || line.at >= to) return [];
+      return [{ at: line.at, used: line.used, text: t.closed(titles.get(line.investigationId) ?? line.investigationId, line.ask, line.used) }];
     });
   },
 };

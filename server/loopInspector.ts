@@ -4,7 +4,7 @@ import { INSPECT_METRICS, type InspectMetric, type InspectTrigger } from '../src
 import type { DraftStore, Line } from './answerDrafter.ts';
 import { errorMessage } from './errorMessage.ts';
 import { METRIC_SUBJECTS, collectScenes, sinceUsed, openInspectionInvestigation, revealInspection, runInspection } from './loopInspection.ts';
-import { answerDayLines } from './answerMetric.ts';
+import { eventLogLines } from './answerMetric.ts';
 import { localeOf } from './inspectionText.ts';
 import { collectHumanInput, type RunClaude } from './presetExtractor.ts';
 import type { WorkspaceRegistry } from './workspaceRegistry.ts';
@@ -52,6 +52,8 @@ const COUNTERS: Record<InspectMetric, (line: Line) => Counts | undefined> = {
       : undefined,
   // One question the user was asked is a chance to answer it; answering within a day uses it.
   'answer-day': (line) => (line.type === 'answer-day' ? { opportunities: 1, uses: line.used ? 1 : 0 } : undefined),
+  // One request an agent closed is a chance to say where its result is; leaving a result uses it.
+  'request-result': (line) => (line.type === 'request-result' ? { opportunities: 1, uses: line.used ? 1 : 0 } : undefined),
 };
 
 /** A metric's counts over the lines of one project written in `[from, to)`. */
@@ -187,7 +189,7 @@ export function createLoopInspector({ registry, store, run, log = () => {}, now 
       const repeatedAfter = new Date(Date.parse(at) - REPEAT_DAYS * DAY_MS).toISOString();
       const recent = new Set(runs.filter((l) => l.at > repeatedAfter).flatMap((l) => (l.type === 'inspect' ? l.triggers.map((t) => t.key) : [])));
       // What the event logs say is counted beside what the file records.
-      const counted = [...lines, ...answerDayLines(registry, projectId, at)];
+      const counted = [...lines, ...eventLogLines(registry, projectId, at)];
       const due = evaluate(counted, declarations, projectId, at);
       store.append({ type: 'inspect', projectId, at, triggers: due.filter((t) => !recent.has(t.key)) });
       if (!run) return;

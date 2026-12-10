@@ -1,6 +1,6 @@
-import { listRequestHistory, type RequestRecord } from '../src/domain/requestHistory.ts';
+import { closedByAgent, listRequestHistory, type RequestRecord } from '../src/domain/requestHistory.ts';
 import { isHumanActor } from '../src/domain/workspace.ts';
-import type { AnswerDayLine } from './answerDrafter.ts';
+import type { AnswerDayLine, RequestResultLine } from './answerDrafter.ts';
 import type { WorkspaceRegistry } from './workspaceRegistry.ts';
 
 /**
@@ -33,11 +33,12 @@ export function answerOutcome(record: RequestRecord, now: number): { used: boole
   return now - asked >= IN_TIME_MS ? { used: false } : undefined;
 }
 
-/** One line per question the user was asked in a project, dated when it was asked. */
-export function answerDayLines(registry: WorkspaceRegistry, projectId: string, now: string): AnswerDayLine[] {
+/** One line per question the user was asked and per request an agent closed in a project, dated when asked and when closed. */
+export function eventLogLines(registry: WorkspaceRegistry, projectId: string, now: string): (AnswerDayLine | RequestResultLine)[] {
   const at = Date.parse(now);
   return registry.listInvestigations(projectId).flatMap((inv) =>
-    listRequestHistory(registry.readHistory(projectId, inv.id)).flatMap((record): AnswerDayLine[] => {
+    listRequestHistory(registry.readHistory(projectId, inv.id)).flatMap((record): (AnswerDayLine | RequestResultLine)[] => {
+      if (closedByAgent(record)) return [{ type: 'request-result', projectId, investigationId: inv.id, at: record.endedAt!, ask: record.ask, used: record.result !== undefined }];
       const outcome = answerOutcome(record, at);
       return outcome ? [{ type: 'answer-day', projectId, investigationId: inv.id, at: record.requestedAt, ask: record.ask, ...outcome }] : [];
     }),

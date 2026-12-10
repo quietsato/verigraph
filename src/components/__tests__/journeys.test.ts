@@ -108,7 +108,7 @@ describe('JourneysView', () => {
   });
 
   it('shows under each journey in use what it is measured by, with the counts, and what is tied to none', () => {
-    const metrics = { 'since-review': { opportunities: 15, uses: 12 }, 'draft-match': { opportunities: 0, uses: 0 }, 'new-investigation': { opportunities: 3, uses: 1 }, 'markdown-export': { opportunities: 2, uses: 2 }, 'answer-day': { opportunities: 0, uses: 0 } };
+    const metrics = { 'since-review': { opportunities: 15, uses: 12 }, 'draft-match': { opportunities: 0, uses: 0 }, 'new-investigation': { opportunities: 3, uses: 1 }, 'markdown-export': { opportunities: 2, uses: 2 }, 'answer-day': { opportunities: 0, uses: 0 }, 'request-result': { opportunities: 0, uses: 0 } };
     const items = [journey('J1', 'Buy', { metrics: ['since-review', 'draft-match', 'markdown-export', 'gone'] }), journey('J2', 'Return'), journey('J3', 'Old', { archived: true, metrics: ['new-investigation'] })];
     const html = render({ items, metrics });
     expect(html).toContain('Changes reviewed<span class="journey-metric-value">used 12 of 15 chances</span>');
@@ -117,18 +117,18 @@ describe('JourneysView', () => {
     expect(html.match(/Not measured yet/g)).toHaveLength(1);
     // An archived journey measures nothing: its metric counts as tied to none.
     expect(html).toContain('Not tied to a journey: New investigations from overview');
-    expect(untied(items)).toEqual(['new-investigation', 'answer-day']);
+    expect(untied(items)).toEqual(['new-investigation', 'answer-day', 'request-result']);
     // Without the report the names still show; with every metric tied, or no journey in use, the note goes.
     expect(render({ items })).toContain('Changes reviewed<span class="journey-metric-value">—</span>');
-    expect(render({ items: [journey('J1', 'Buy', { metrics: ['since-review', 'draft-match', 'new-investigation', 'markdown-export', 'answer-day'] })] })).not.toContain('Not tied to a journey');
+    expect(render({ items: [journey('J1', 'Buy', { metrics: ['since-review', 'draft-match', 'new-investigation', 'markdown-export', 'answer-day', 'request-result'] })] })).not.toContain('Not tied to a journey');
     expect(render({ items: [] })).not.toContain('Not tied to a journey');
   });
 
   it('offers the known metrics when editing, and a dropped one only where it is still set', () => {
     const editing = render({ items: [journey('J1', 'Buy', { metrics: ['since-review', 'gone'] }), journey('J2', 'Return')], editing: 'J1' });
-    expect(editing.match(/type="checkbox"/g)).toHaveLength(6);
+    expect(editing.match(/type="checkbox"/g)).toHaveLength(7);
     expect(editing.match(/type="checkbox" checked=""/g)).toHaveLength(2);
-    expect(render({ items: [journey('J1', 'Buy')], editing: 'new' }).match(/type="checkbox"/g)).toHaveLength(5);
+    expect(render({ items: [journey('J1', 'Buy')], editing: 'new' }).match(/type="checkbox"/g)).toHaveLength(6);
   });
 
   it('shows how the list was used and a failed save together with the list', () => {

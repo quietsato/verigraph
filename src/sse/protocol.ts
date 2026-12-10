@@ -786,7 +786,7 @@ export interface FeedbackRequest {
 }
 
 /** The metrics the loop inspector counts: each has chances for a feature to be used and the times it was. */
-export const INSPECT_METRICS = ['since-review', 'draft-match', 'new-investigation', 'markdown-export', 'answer-day'] as const;
+export const INSPECT_METRICS = ['since-review', 'draft-match', 'new-investigation', 'markdown-export', 'answer-day', 'request-result'] as const;
 export type InspectMetric = (typeof INSPECT_METRICS)[number];
 
 /** One condition that says a feature is due for an inspection. */
