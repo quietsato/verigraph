@@ -1,6 +1,6 @@
 import { createContext, memo, useContext, type MouseEvent } from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
-import { CircleCheck, Hand, MessageSquareReply, RefreshCw, User } from 'lucide-react';
+import { CircleCheck, Hand, MessageSquareReply, RefreshCw, Undo2, User } from 'lucide-react';
 import { isHumanActor } from '../domain/workspace.ts';
 import { AwaitingAgentPill, AwaitingNodePill } from './AgentRequest.tsx';
 import type { NodeChangeKind } from '../graph/followLatest.ts';
@@ -21,6 +21,7 @@ import type { AttachedEvidence } from '../graph/evidence.ts';
 import type { EvidenceCounts } from '../graph/filter.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { MarkdownSummary } from './MarkdownSummary.tsx';
+import { RetractedPill } from './RetractedMark.tsx';
 import { nodeIcon, nodeKindLabel, nodeSource } from './presentation.ts';
 
 export interface EvidenceInteraction {
@@ -39,6 +40,8 @@ export const EvidenceInteractionContext = createContext<EvidenceInteraction | un
 
 /** Opens and closes the canvas node preview. The value is stable, so hovering never re-renders cards. */
 export interface CanvasHover {
+  /** Whether hovering opens the preview; when it does not, rows fall back to a native tooltip. */
+  previews: boolean;
   enter: (nodeId: string, anchor: HTMLElement) => void;
   leave: () => void;
   close: () => void;
@@ -158,7 +161,7 @@ function AttachedEvidenceList({
           <li key={evidence.id}>
             <button
               type="button"
-              className={`attached-evidence-row relation-${relation} ${active ? 'is-active' : ''} ${selected ? 'is-selected' : ''}${since?.has(evidence.id) ? ` is-since-${since.get(evidence.id)!.kind}` : ''}`}
+              className={`attached-evidence-row relation-${relation} ${active ? 'is-active' : ''} ${selected ? 'is-selected' : ''}${evidence.retracted ? ' is-retracted' : ''}${since?.has(evidence.id) ? ` is-since-${since.get(evidence.id)!.kind}` : ''}`}
               onClick={select}
               onMouseEnter={(e) => {
                 interaction?.onHover(evidence.id);
@@ -172,11 +175,12 @@ function AttachedEvidenceList({
               }}
               onFocus={() => interaction?.onHover(evidence.id)}
               onBlur={() => interaction?.onHover(null)}
-              aria-label={`${t.evidence[relation]} ${evidence.id} ${evidence.title}`}
+              aria-label={`${t.evidence[relation]} ${evidence.id} ${evidence.title}${evidence.retracted ? ` · ${t.evidence.retractedTitle(evidence.retractedReason)}` : ''}`}
+              title={evidence.retracted && !hover?.previews ? t.evidence.retractedTitle(evidence.retractedReason) : undefined}
               aria-pressed={selected}
             >
               <span className="attached-evidence-mark" aria-hidden>
-                {relation === 'supports' ? '+' : '−'}
+                {evidence.retracted ? <Undo2 className="icon-xs" strokeWidth={2.5} /> : relation === 'supports' ? '+' : '−'}
               </span>
               <span className="attached-evidence-id">{evidence.id}</span>
               <span className="attached-evidence-title">{evidence.title}</span>
@@ -259,6 +263,7 @@ function DagNodeComponent({ data, selected }: NodeProps<DagFlowNode>) {
     hostsActive ? 'hosts-active-evidence' : '',
     attached && attached.length > 0 ? 'has-attached' : '',
     node.stale ? 'is-stale' : '',
+    node.kind === 'evidence' && node.retracted ? 'is-retracted' : '',
     isAwaitingHuman(node) ? 'is-awaiting-human' : '',
     since?.has(node.id) ? `is-since-${since.get(node.id)!.kind}` : '',
   ]
@@ -302,6 +307,7 @@ function DagNodeComponent({ data, selected }: NodeProps<DagFlowNode>) {
         {node.awaitingAgent && <AwaitingAgentPill awaiting={node.awaitingAgent} />}
         {node.awaitingNode && <AwaitingNodePill awaiting={node.awaitingNode} compact />}
         {node.stale && <OutdatedPill stale={node.stale} />}
+        {node.kind === 'evidence' && node.retracted && <RetractedPill evidence={node} />}
         {node.kind === 'symptom' && node.severity && <SeverityBadge severity={node.severity} />}
         {node.kind === 'hypothesis' && <StatusBadge status={node.status} risk={isRiskHypothesis(node)} />}
         {node.kind === 'next_action' && <ActionStatusBadge status={nextActionStatus(node)} />}

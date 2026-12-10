@@ -108,6 +108,7 @@ import {
   nodeSource,
 } from './presentation.ts';
 import { MarkdownSummary } from './MarkdownSummary.tsx';
+import { RetractedBanner, RetractedPill } from './RetractedMark.tsx';
 import type { ChangedField, SinceChange } from '../graph/changesSince.ts';
 import { ChangedFields } from './FieldDiff.tsx';
 import { ObjectiveDetails, Objectives } from './ObjectiveEditor.tsx';
@@ -1838,6 +1839,7 @@ function NodeDetails({
               {t.stale.badge}
             </span>
           )}
+          {node.kind === 'evidence' && node.retracted && <RetractedPill evidence={node} />}
           <span className="dag-node-spacer" />
           <time className="inspector-time" dateTime={node.updatedAt} title={t.inspector.updated}>
             {formatTime(node.updatedAt)}
@@ -1882,6 +1884,7 @@ function NodeDetails({
           onRequestAgent && <AgentRequestComposer onRequest={(ask) => onRequestAgent(node.id, ask)} />
         )}
         {node.stale && <StaleBanner stale={node.stale} />}
+        {node.kind === 'evidence' && node.retracted && <RetractedBanner evidence={node} formatTime={formatTime} />}
         {node.prGate && <PrGateBanner key={node.prGate.at} gate={node.prGate} {...(onFlagGateMiss ? { onFlagMiss: (text: string) => onFlagGateMiss(node.id, text) } : {})} />}
 
         {node.kind === 'objective' && (
@@ -2682,7 +2685,7 @@ function EvidenceDetailCard({ item }: { item: AttachedEvidenceItem }) {
   const detail = verificationDetailText(evidence);
   const source = nodeSource(evidence);
   return (
-    <article className={`inspector-evidence-card relation-${relation}`} aria-label={`${evidence.id} ${evidence.title}`}>
+    <article className={`inspector-evidence-card relation-${relation}${evidence.retracted ? ' is-retracted' : ''}`} aria-label={`${evidence.id} ${evidence.title}`}>
       <header className="inspector-evidence-head">
         <span className={`inspector-evidence-relation relation-${relation}`}>{t.evidence[relation]}</span>
         <NodeRefTag id={evidence.id} placement="left" />
@@ -2692,6 +2695,7 @@ function EvidenceDetailCard({ item }: { item: AttachedEvidenceItem }) {
             {t.stale.badge}
           </span>
         )}
+        {evidence.retracted && <RetractedPill evidence={evidence} />}
       </header>
       <p className="inspector-evidence-title">{evidence.title}</p>
       {(edge.label || source) && (

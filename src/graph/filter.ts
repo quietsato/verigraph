@@ -267,11 +267,16 @@ export function countHypothesisEvidence(graph: HypothesisGraph, hypothesisId: st
   return computeEvidenceCounts(graph)[hypothesisId] ?? NO_EVIDENCE;
 }
 
-/** Evidence counts for every node that is the target of a `supports` or `refutes` edge. */
+/**
+ * Evidence counts for every node that is the target of a `supports` or `refutes` edge.
+ * Retracted evidence is left out, as the graph invariants leave it out.
+ */
 export function computeEvidenceCounts(graph: HypothesisGraph): Record<string, EvidenceCounts> {
   const counts: Record<string, EvidenceCounts> = {};
   for (const edge of Object.values(graph.edges)) {
     if (edge.relation !== 'supports' && edge.relation !== 'refutes') continue;
+    const source = graph.nodes[edge.source];
+    if (source?.kind === 'evidence' && source.retracted === true) continue;
     const entry = (counts[edge.target] ??= { supports: 0, refutes: 0 });
     entry[edge.relation] += 1;
   }

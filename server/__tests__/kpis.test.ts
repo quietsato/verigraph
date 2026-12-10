@@ -517,3 +517,18 @@ it('counts the requests an agent cleared and those it left a result on, leaving 
   store.resolveAgent('S3', human);
   expect(computeKpis(registry, [], 'vg', new Date(), 2).requestResults).toEqual({ closed: 2, recorded: 1 });
 });
+
+it('counts the evidence retracted within the days asked for', () => {
+  const registry = new WorkspaceRegistry({ eventLog: new MemoryEventLog() });
+  registry.openInvestigation({ projectId: 'vg', investigationId: 'inv', title: 'UI' });
+  const store = registry.requireInvestigation('vg', 'inv').store;
+  const at = '2026-12-01T00:00:00Z';
+  const evidence = (id: string, retractedAt?: string) =>
+    store.addNode({ id, kind: 'evidence', title: id, createdAt: at, updatedAt: at, ...(retractedAt ? { retracted: true, retractedAt } : {}) });
+  evidence('E1', '2026-12-07T09:00:00Z');
+  evidence('E2', '2026-12-02T09:00:00Z');
+  evidence('E3');
+  const now = new Date('2026-12-07T12:00:00Z');
+  expect(computeKpis(registry, [], 'vg', now, 2).invariants.retracted).toBe(1);
+  expect(computeKpis(registry, [], 'vg', now, 7).invariants.retracted).toBe(2);
+});

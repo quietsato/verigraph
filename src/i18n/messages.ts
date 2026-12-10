@@ -108,6 +108,7 @@ export interface Messages {
     /** Deterministic graph invariant checks on writes. */
     invariants: string;
     invariantsNote: (warned: number, blocked: number, overridden: number, medianMs: number | null) => string;
+    invariantsRetracted: (n: number) => string;
     noInvariants: string;
     invariantSelfCorrection: string;
     invariantSelfCorrectionNote: (resolved: number, triggered: number, oneTurn: number, medianWrites: number | null) => string;
@@ -276,6 +277,10 @@ export interface Messages {
     sharedHypsTitle: (n: number) => string;
     attachedList: string;
     selectEvidence: (id: string) => string;
+    /** Withdrawn evidence: kept in the graph, no longer counted as support or refutation. */
+    retracted: string;
+    retractedTitle: (reason?: string) => string;
+    retractedNoReason: string;
   };
   workspace: {
     loading: string;
@@ -1458,6 +1463,7 @@ const en: Messages = {
     invariantsNote: (warned, blocked, overridden, medianMs) =>
       `${warned.toLocaleString()} warned; ${blocked.toLocaleString()} blocked; ${overridden.toLocaleString()} overridden${medianMs !== null ? ` (${medianMs.toFixed(1)} ms median)` : ''}`,
     noInvariants: 'No invariant checks yet',
+    invariantsRetracted: (n) => `${n.toLocaleString()} evidence ${n === 1 ? 'item' : 'items'} retracted`,
     invariantSelfCorrection: 'Agent self-correction rate',
     invariantSelfCorrectionNote: (resolved, triggered, oneTurn, medianWrites) =>
       `${resolved.toLocaleString()} of ${triggered.toLocaleString()} fixed · ${oneTurn.toLocaleString()} in 1 write${medianWrites !== null ? ` · median ${medianWrites} ${medianWrites === 1 ? 'write' : 'writes'} to fix` : ''}`,
@@ -1636,6 +1642,9 @@ const en: Messages = {
     sharedHypsTitle: (n) => `Shared by ${n} hypotheses`,
     attachedList: 'Linked evidence',
     selectEvidence: (id) => `Show evidence ${id}`,
+    retracted: 'Retracted',
+    retractedTitle: (reason) => (reason ? `Retracted: ${reason}` : 'Retracted'),
+    retractedNoReason: 'No reason was given. It no longer counts as support or refutation.',
   },
   workspace: {
     loading: 'Loading workspace…',
@@ -2769,6 +2778,7 @@ const ja: Messages = {
     invariantsNote: (warned, blocked, overridden, medianMs) =>
       `警告 ${warned.toLocaleString()} 件、ブロック ${blocked.toLocaleString()} 件、例外許可 ${overridden.toLocaleString()} 件${medianMs !== null ? `・中央値 ${medianMs.toFixed(1)} ms` : ''}`,
     noInvariants: '整合チェックはまだ動いていません',
+    invariantsRetracted: (n) => `取り下げた証拠 ${n.toLocaleString()} 件`,
     invariantSelfCorrection: '整合違反の自己修正率',
     invariantSelfCorrectionNote: (resolved, triggered, oneTurn, medianWrites) =>
       `${resolved.toLocaleString()}/${triggered.toLocaleString()} 件解消・1 回の書き込みで解消 ${oneTurn.toLocaleString()} 件${medianWrites !== null ? `・解消までの中央値 ${medianWrites} 回` : ''}`,
@@ -2933,6 +2943,9 @@ const ja: Messages = {
     sharedHypsTitle: (n) => `${n} 件の仮説で共有されている証拠`,
     attachedList: '紐づく証拠',
     selectEvidence: (id) => `証拠 ${id} の詳細を表示`,
+    retracted: '取り下げ済み',
+    retractedTitle: (reason) => (reason ? `取り下げ済み: ${reason}` : '取り下げ済み'),
+    retractedNoReason: '理由は書かれていません。支持にも反証にも数えません。',
   },
   workspace: {
     loading: 'ワークスペースを読み込み中…',
