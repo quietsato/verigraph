@@ -18,6 +18,7 @@ export function PrGateSettingsSection() {
   const [projects, setProjects] = useState<readonly ProjectSummary[]>([]);
   const [projectId, setProjectId] = useState('');
   const [saved, setSaved] = useState<PrGateConfig | null>(null);
+  const [diffOn, setDiffOn] = useState(false);
   const [canEdit, setCanEdit] = useState(true);
   const [draft, setDraft] = useState<PrGateConfig | null>(null);
   const [busy, setBusy] = useState(false);
@@ -51,6 +52,7 @@ export function PrGateSettingsSection() {
       (res) => {
         if (shown.current !== id) return;
         setSaved(res.project.prGate ?? DEFAULT_PR_GATE);
+        setDiffOn(res.project.structureDiff === true);
         setCanEdit(res.canEdit);
         setDraft(null);
       },
@@ -87,6 +89,14 @@ export function PrGateSettingsSection() {
         setDraft((d) => d && { ...d, enabled });
       }),
       enabled ? s.turnedOn : s.turnedOff,
+    );
+
+  const toggleDiff = (on: boolean) =>
+    run(
+      sendJson('PATCH', `${WORKSPACE_API_PATHS.projects}/${encodeURIComponent(projectId)}`, { structureDiff: on }).then(() => {
+        if (shown.current === projectId) setDiffOn(on);
+      }),
+      on ? s.structureDiffOn : s.structureDiffOff,
     );
 
   if (projects.length === 0) return null;
@@ -143,6 +153,12 @@ export function PrGateSettingsSection() {
               {s.save}
             </button>
           </div>
+        </fieldset>
+      )}
+      {saved && (
+        <fieldset className="settings-quick-task-fields" disabled={busy || !canEdit}>
+          <SettingSwitch label={s.structureDiff} checked={diffOn} onChange={toggleDiff} />
+          <p className="settings-note">{s.structureDiffNote}</p>
         </fieldset>
       )}
       {!canEdit && <p className="settings-note">{s.readOnly}</p>}

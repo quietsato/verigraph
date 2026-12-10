@@ -6584,6 +6584,10 @@
           "kpiWatchLaunch": {
             "type": "string"
           },
+          "structureDiff": {
+            "type": "boolean",
+            "const": true
+          },
           "createdAt": {
             "type": "string",
             "description": "ISO 8601 time in UTC with milliseconds.",
@@ -6754,6 +6758,10 @@
           },
           "kpiWatchLaunch": {
             "type": "string"
+          },
+          "structureDiff": {
+            "type": "boolean",
+            "const": true
           },
           "createdAt": {
             "type": "string",

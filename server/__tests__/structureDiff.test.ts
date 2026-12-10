@@ -37,8 +37,10 @@ describe('structureDiffSections', () => {
       if (args.includes('openapi')) throw Object.assign(new Error('exit 1'), { stderr: 'compare broke\nmore' });
       return '1 change in 1 step: 1 added.\n  Added entity left-pad\n';
     };
-    const sections = await structureDiffSections({ range: 'a...b', pngPath: (id) => `/tmp/${id}.png`, run, upload: async (f) => `![x](${f})`, warn: (m) => warnings.push(m) });
-    expect(sections).toEqual(['### Deps\n\n```\n1 change in 1 step: 1 added.\n  Added entity left-pad\n```\n\n![x](/tmp/deps.png)']);
+    const result = await structureDiffSections({ range: 'a...b', pngPath: (id) => `/tmp/${id}.png`, run, upload: async (f) => `![x](${f})`, warn: (m) => warnings.push(m) });
+    expect(result.outcome).toBe('drawn');
+    expect(result.candidates).toBe(2);
+    expect(result.sections).toEqual(['### Deps\n\n```\n1 change in 1 step: 1 added.\n  Added entity left-pad\n```\n\n![x](/tmp/deps.png)']);
     expect(warnings).toEqual(['openapi: compare broke']);
   });
 
@@ -47,7 +49,27 @@ describe('structureDiffSections', () => {
     const run = () => {
       throw Object.assign(new Error('spawn projections ENOENT'), { code: 'ENOENT' });
     };
-    expect(await structureDiffSections({ range: 'a...b', pngPath: () => '', run, upload: async () => '', warn: (m) => warnings.push(m) })).toEqual([]);
+    expect(await structureDiffSections({ range: 'a...b', pngPath: () => '', run, upload: async () => '', warn: (m) => warnings.push(m) })).toEqual({ outcome: 'no-tool', candidates: 0, sections: [] });
     expect(warnings).toEqual([]);
+  });
+
+  it('tells apart no candidate, no change and every comparison failing', async () => {
+    const outcome = async (changed: string, compare: () => string) =>
+      (
+        await structureDiffSections({
+          range: 'a...b',
+          pngPath: () => '',
+          run: (cmd, args) => (cmd === 'git' ? changed : args[0] === 'explore' ? JSON.stringify({ candidates }) : compare()),
+          upload: async () => '',
+          warn: () => {},
+        })
+      ).outcome;
+    expect(await outcome('README.md\n', () => '')).toBe('no-candidate');
+    expect(await outcome('openapi.json\n', () => 'OpenAPI\n\nNo changes.\n')).toBe('no-change');
+    expect(
+      await outcome('openapi.json\n', () => {
+        throw new Error('exit 1');
+      }),
+    ).toBe('failed');
   });
 });

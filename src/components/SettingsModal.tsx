@@ -402,7 +402,7 @@ export function SettingsModal({
     { id: 'alerts', category: 'integrations', terms: [s.alerts.section, s.alerts.notifications, s.alerts.speech], node: <AlertsSettingsSection /> },
     { id: 'quickTasks', category: 'integrations', terms: [s.quickTasks.section, s.quickTasks.add], node: <QuickTasksSettingsSection /> },
     { id: 'kpiWatch', category: 'integrations', terms: [s.kpiWatch.section, s.kpiWatch.target], node: <KpiWatchSettingsSection /> },
-    { id: 'prGate', category: 'integrations', terms: [s.prGate.section, s.prGate.enabled], node: <PrGateSettingsSection /> },
+    { id: 'prGate', category: 'integrations', terms: [s.prGate.section, s.prGate.enabled, s.prGate.structureDiff], node: <PrGateSettingsSection /> },
     { id: 'invariants', category: 'integrations', terms: [s.invariants.section, s.invariants.enabled], node: <InvariantsSettingsSection /> },
   ];
   const query = search.trim().toLowerCase();

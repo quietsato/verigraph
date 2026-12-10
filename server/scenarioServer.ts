@@ -25,6 +25,8 @@ import {
   FEEDBACK_NOTE_MAX,
   UI_USE_API_PATH,
   LAUNCH_KPI_API_PATH,
+  STRUCTURE_DIFF_KPI_API_PATH,
+  STRUCTURE_DIFF_OUTCOMES,
   LAUNCH_OUTCOMES,
   type UsageInfo,
   MODEL_JUDGE_API_PATH,
@@ -294,6 +296,7 @@ const UPDATE_PROJECT_SCHEMA = objectSchema(
     description: z.string().describe('Description'),
     archived: z.boolean().describe('Archived'),
     prGate: z.object({ enabled: z.boolean(), checks: z.array(z.record(z.string(), z.unknown())) }).describe('PR gate'),
+    structureDiff: z.boolean().describe('Let verigraph-cli structure-diff run'),
     kpiWatchInvestigation: z.string().min(1).nullable().describe('Investigation the KPI watch writes to'),
     kpiWatchLaunch: z.string().min(1).nullable().describe('herdr server the KPI watch starts agents on'),
   },
@@ -774,9 +777,9 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
         if (method === 'PATCH') {
           const body = await readJsonBody(req);
           validateInput(UPDATE_PROJECT_SCHEMA, body, 'body');
-          const { prGate, kpiWatchInvestigation, kpiWatchLaunch } = body as UpdateProjectRequest;
-          if ((prGate !== undefined || kpiWatchInvestigation !== undefined || kpiWatchLaunch !== undefined) && !canEditSettings(req)) {
-            return sendApiError(res, 403, 'FORBIDDEN', 'The PR gate and the KPI watch can only be changed on the machine the server runs on, or after logging in');
+          const { prGate, structureDiff, kpiWatchInvestigation, kpiWatchLaunch } = body as UpdateProjectRequest;
+          if ((prGate !== undefined || structureDiff !== undefined || kpiWatchInvestigation !== undefined || kpiWatchLaunch !== undefined) && !canEditSettings(req)) {
+            return sendApiError(res, 403, 'FORBIDDEN', 'The PR gate, structure diffs and the KPI watch can only be changed on the machine the server runs on, or after logging in');
           }
           if (kpiWatchLaunch && (!options.launchAgent || !registry.getHerdrSettings().send.includes(kpiWatchLaunch))) {
             return sendApiError(res, 403, 'FORBIDDEN', 'Sending is not turned on for that herdr server');
@@ -1298,6 +1301,15 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   const count = z.number().int().min(0).max(10_000);
   const handleAsksSeen = kpiRecord(z.object({ projectId: z.string(), added: count, replaced: count }), (body, at) => ({ type: 'asks-seen', at, ...body }));
   const handleLaunchKpi = kpiRecord(LaunchKpiSchema, (body, at) => ({ type: 'launch', at, ...body }));
+  const StructureDiffKpiSchema = z.object({
+    projectId: z.string(),
+    investigationId: z.string().optional(),
+    outcome: z.enum(STRUCTURE_DIFF_OUTCOMES),
+    candidates: count,
+    images: z.array(z.string().min(1).max(500)).max(100),
+    ms: z.number().int().min(0).max(86_400_000),
+  });
+  const handleStructureDiffKpi = kpiRecord(StructureDiffKpiSchema, (body, at) => ({ type: 'structure-diff', at, ...body }));
 
   /** Jev sends the objectives to TypeSafe: turning it on needs this machine or a login. */
   const handleModelJudge = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
@@ -1587,6 +1599,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     if (pathname === UI_USE_API_PATH) return handleUiUse;
     if (pathname === ASKS_SEEN_API_PATH) return handleAsksSeen;
     if (pathname === LAUNCH_KPI_API_PATH) return handleLaunchKpi;
+    if (pathname === STRUCTURE_DIFF_KPI_API_PATH) return handleStructureDiffKpi;
     if (pathname === MODEL_JUDGE_API_PATH && options.suggestModel) return handleModelJudge;
     if (pathname === ALERTS_API_PATH) return handleAlerts;
     if (pathname === INVARIANTS_API_PATH) return handleInvariants;

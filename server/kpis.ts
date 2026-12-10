@@ -1,6 +1,6 @@
 import { FEEDBACK_NOTES_SHOWN, INSPECT_METRICS, type KpiDay, type KpiReport, type LaunchFailureReason, type LaunchOutcome } from '../src/sse/protocol.ts';
 import { askKind } from '../src/domain/askKind.ts';
-import { collectAsks, type InvariantCheckLine, type Line } from './answerDrafter.ts';
+import { collectAsks, type InvariantCheckLine, type Line, type StructureDiffLine } from './answerDrafter.ts';
 import { countMetric } from './loopInspector.ts';
 import { closedByAgent, listRequestHistory, wasAnswered } from '../src/domain/requestHistory.ts';
 import { eventLogLines } from './answerMetric.ts';
@@ -40,7 +40,7 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
   }
   // The metrics read from the event logs are counted beside the recorded lines.
   const counted = [...own, ...eventLogLines(registry, projectId, now.toISOString())];
-  const report: KpiReport = { days: span, answered: minutes.length, answerMinutes: null, tokens: 0, costUsd: 0, draftTokens: 0, draftMaxTokens: 0, modelTokens: 0, sinceReview: { updated: 0, viewed: 0, reviews: 0, lists: 0 }, uiUse: { 'node-history': { open: 0, use: 0 }, 'events-split': { open: 0, use: 0 }, 'new-investigation': { open: 0, use: 0 }, 'event-cause': { open: 0, use: 0 }, 'event-diff': { open: 0, use: 0 }, 'event-milestones': { open: 0, use: 0 }, 'event-oldest': { open: 0, use: 0 }, 'row-moved': { open: 0, use: 0 }, 'markdown-export': { open: 0, use: 0 }, 'writer-cost': { open: 0, use: 0 }, 'answer-focus': { open: 0, use: 0 }, 'canvas-memo': { open: 0, use: 0 }, 'node-memo': { open: 0, use: 0 }, 'memo-mention': { open: 0, use: 0 }, 'markdown-reply': { open: 0, use: 0 }, 'markdown-diff': { open: 0, use: 0 } }, markdownDiff: { chars: 0, fullChars: 0 }, askMarks: { marks: 0, ended: 0, endedUnseen: 0 }, proxyAnswers: { answered: 0, overturned: 0, unreviewed: 0 }, requestResults: { closed: 0, recorded: 0, released: 0, releasedEmpty: 0 }, questions: { answered: 0, freshEvidence: 0, withWrite: 0, overwritten: 0, settled: 0, sentBack: 0, waiting: 0, settleMinutes: null, reasked: 0, oldestWaitingMinutes: null }, toolCalls: { graphReads: 0, graphMedianBytes: null, graphMaxBytes: null, requests: 0, callsPerRequest: null, presetsSent: 0, presetsFromHook: 0 }, multiPick: { answered: 0, several: 0 }, singlePick: { answered: 0, textOnly: 0 }, prGate: { passed: 0, blocked: 0, missed: 0 }, invariants: { checked: 0, warned: 0, blocked: 0, overridden: 0, medianMs: null, byCode: {}, retracted: 0, selfCorrection: { triggered: 0, resolved: 0, oneTurn: 0, medianWrites: null } }, audit: { runs: 0, judged: 0, doubtful: 0, violation: 0, tokens: 0, costUsd: 0 }, kpiWatch: { runs: 0, flagged: 0, changes: [], memos: 0, acted: 0, opened: [], launched: 0, settled: 0, tokens: null }, nextStepAsks: { asked: 0, repeated: 0 }, inspections: { runs: 0, triggers: [], inspected: 0, opened: 0, acted: 0, tokens: 0 }, launches: { created: 0, started: 0, blocked: 0, failed: 0, recovered: 0, custom: 0, reasons: {}, quickTasks: 0 }, journeys: { reads: 0, agentWrites: 0, humanWrites: 0, inspections: 0, investigations: 0 }, feedback: { votes: { 'since-list': { good: 0, bad: 0 } }, notes: [] }, metrics: Object.fromEntries(INSPECT_METRICS.map((m) => [m, countMetric(m, counted, projectId, from, new Date(now.getTime() + 1).toISOString())])) as KpiReport['metrics'], daily: [], byKind: {} };
+  const report: KpiReport = { days: span, answered: minutes.length, answerMinutes: null, tokens: 0, costUsd: 0, draftTokens: 0, draftMaxTokens: 0, modelTokens: 0, sinceReview: { updated: 0, viewed: 0, reviews: 0, lists: 0 }, uiUse: { 'node-history': { open: 0, use: 0 }, 'events-split': { open: 0, use: 0 }, 'new-investigation': { open: 0, use: 0 }, 'event-cause': { open: 0, use: 0 }, 'event-diff': { open: 0, use: 0 }, 'event-milestones': { open: 0, use: 0 }, 'event-oldest': { open: 0, use: 0 }, 'row-moved': { open: 0, use: 0 }, 'markdown-export': { open: 0, use: 0 }, 'writer-cost': { open: 0, use: 0 }, 'answer-focus': { open: 0, use: 0 }, 'canvas-memo': { open: 0, use: 0 }, 'node-memo': { open: 0, use: 0 }, 'memo-mention': { open: 0, use: 0 }, 'markdown-reply': { open: 0, use: 0 }, 'markdown-diff': { open: 0, use: 0 } }, markdownDiff: { chars: 0, fullChars: 0 }, askMarks: { marks: 0, ended: 0, endedUnseen: 0 }, proxyAnswers: { answered: 0, overturned: 0, unreviewed: 0 }, requestResults: { closed: 0, recorded: 0, released: 0, releasedEmpty: 0 }, questions: { answered: 0, freshEvidence: 0, withWrite: 0, overwritten: 0, settled: 0, sentBack: 0, waiting: 0, settleMinutes: null, reasked: 0, oldestWaitingMinutes: null }, toolCalls: { graphReads: 0, graphMedianBytes: null, graphMaxBytes: null, requests: 0, callsPerRequest: null, presetsSent: 0, presetsFromHook: 0 }, multiPick: { answered: 0, several: 0 }, singlePick: { answered: 0, textOnly: 0 }, prGate: { passed: 0, blocked: 0, missed: 0 }, structureDiff: { runs: 0, outcomes: {}, pasted: 0, medianMs: null }, invariants: { checked: 0, warned: 0, blocked: 0, overridden: 0, medianMs: null, byCode: {}, retracted: 0, selfCorrection: { triggered: 0, resolved: 0, oneTurn: 0, medianWrites: null } }, audit: { runs: 0, judged: 0, doubtful: 0, violation: 0, tokens: 0, costUsd: 0 }, kpiWatch: { runs: 0, flagged: 0, changes: [], memos: 0, acted: 0, opened: [], launched: 0, settled: 0, tokens: null }, nextStepAsks: { asked: 0, repeated: 0 }, inspections: { runs: 0, triggers: [], inspected: 0, opened: 0, acted: 0, tokens: 0 }, launches: { created: 0, started: 0, blocked: 0, failed: 0, recovered: 0, custom: 0, reasons: {}, quickTasks: 0 }, journeys: { reads: 0, agentWrites: 0, humanWrites: 0, inspections: 0, investigations: 0 }, feedback: { votes: { 'since-list': { good: 0, bad: 0 } }, notes: [] }, metrics: Object.fromEntries(INSPECT_METRICS.map((m) => [m, countMetric(m, counted, projectId, from, new Date(now.getTime() + 1).toISOString())])) as KpiReport['metrics'], daily: [], byKind: {} };
   for (const inv of registry.listInvestigations(projectId)) {
     const graph = registry.getInvestigation(projectId, inv.id)?.store.getGraph();
     for (const node of Object.values(graph?.nodes ?? {})) {
@@ -62,6 +62,9 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
   const asks = new Map<string, string>();
   // The agent each investigation was last asked about its next step, until a turn came.
   const asked = new Map<string, string>();
+  const diffRuns: StructureDiffLine[] = [];
+  // Evidence details across the project, to tell which structure-diff images were pasted into one.
+  const details: string[] = [];
   for (const line of own) {
     if (line.type === 'draft') asks.set(line.key, line.ask);
     if (line.type === 'next-step-ask') {
@@ -151,6 +154,10 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
       report.audit.judged += line.judged;
       report.audit.doubtful += line.doubtful;
       report.audit.violation += line.violation;
+    } else if (line.type === 'structure-diff') {
+      report.structureDiff.runs += 1;
+      report.structureDiff.outcomes[line.outcome] = (report.structureDiff.outcomes[line.outcome] ?? 0) + 1;
+      diffRuns.push(line);
     } else if (line.type === 'launch') {
       if (line.via === 'quick-task') {
         if (isStart(line.outcome)) report.launches.quickTasks += 1;
@@ -208,6 +215,7 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
       }
     }
     const nodes = registry.getInvestigation(projectId, inv.id)?.store.getGraph().nodes ?? {};
+    for (const node of Object.values(nodes)) if (node.kind === 'evidence' && node.detail) details.push(node.detail);
     for (const node of Object.values(nodes)) {
       const waiting = answeredRequest(node);
       if (!waiting) continue;
@@ -365,5 +373,8 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
     const runtime = registry.getInvestigation(projectId, id);
     if (runtime && (runtime.meta.status !== 'active' || Object.values(runtime.store.getGraph().nodes).some((n) => n.kind === 'conclusion'))) report.kpiWatch.settled += 1;
   }
+  const drawn = diffRuns.filter((l) => l.outcome === 'drawn');
+  report.structureDiff.pasted = drawn.filter((l) => l.images.some((url) => details.some((d) => d.includes(url)))).length;
+  report.structureDiff.medianMs = median(drawn.map((l) => l.ms));
   return report;
 }

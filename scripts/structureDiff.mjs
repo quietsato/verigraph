@@ -32,21 +32,25 @@ export function compareSummary(stdout) {
 }
 
 /**
- * Markdown sections, one per candidate whose comparison found changes. `run(cmd, args)` returns
- * stdout and throws on failure; `upload(file, alt)` returns image Markdown. A candidate that fails
- * is reported through `warn` and skipped, so the others still come out.
+ * Markdown sections, one per candidate whose comparison found changes, with the run's outcome and
+ * the number of candidates compared. `run(cmd, args)` returns stdout and throws on failure;
+ * `upload(file, alt)` returns image Markdown. A candidate that fails is reported through `warn`
+ * and skipped, so the others still come out.
  */
 export async function structureDiffSections({ range, pngPath, run, upload, warn }) {
   let explore;
   try {
     explore = JSON.parse(run('projections', ['explore', '--list', '--json']));
   } catch (error) {
-    if (error.code !== 'ENOENT') warn(`projections explore failed: ${firstLine(error)}`);
-    return [];
+    if (error.code === 'ENOENT') return { outcome: 'no-tool', candidates: 0, sections: [] };
+    warn(`projections explore failed: ${firstLine(error)}`);
+    return { outcome: 'failed', candidates: 0, sections: [] };
   }
   const changed = run('git', ['-c', 'core.quotePath=false', 'diff', '--name-only', range]).split('\n').filter(Boolean);
+  const candidates = pickCandidates(explore, changed);
   const sections = [];
-  for (const candidate of pickCandidates(explore, changed)) {
+  let failed = 0;
+  for (const candidate of candidates) {
     try {
       const png = pngPath(candidate.id);
       const summary = compareSummary(run('projections', ['compare', range, '-p', candidate.id, '--png', png]));
@@ -54,10 +58,12 @@ export async function structureDiffSections({ range, pngPath, run, upload, warn 
       const image = await upload(png, `${candidate.title}: ${range}`);
       sections.push(`### ${candidate.title}\n\n\`\`\`\n${summary}\n\`\`\`\n\n${image}`);
     } catch (error) {
+      failed += 1;
       warn(`${candidate.id}: ${firstLine(error)}`);
     }
   }
-  return sections;
+  const outcome = sections.length ? 'drawn' : failed ? 'failed' : candidates.length ? 'no-change' : 'no-candidate';
+  return { outcome, candidates: candidates.length, sections };
 }
 
 const firstLine = (error) => String(error.stderr || error.message).trim().split('\n')[0];

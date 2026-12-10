@@ -586,6 +586,8 @@ export interface UpdateProjectRequest {
   description?: string;
   archived?: boolean;
   prGate?: PrGateConfig;
+  /** Lets `verigraph-cli structure-diff` run for this project. */
+  structureDiff?: boolean;
   /** The investigation the KPI watch writes to; null stops it writing. */
   kpiWatchInvestigation?: string | null;
   /** The herdr server the KPI watch opens an investigation and starts an agent on; null stops it. */
@@ -782,6 +784,27 @@ export const LAUNCH_OUTCOMES = ['ok', 'blocked', 'skipped', 'no-dir', 'no-target
 export type LaunchOutcome = (typeof LAUNCH_OUTCOMES)[number];
 export type LaunchFailureReason = Exclude<LaunchOutcome, 'ok' | 'blocked' | 'skipped'>;
 
+/**
+ * `POST` by `verigraph-cli structure-diff` after each run, for the KPIs of how often it runs and
+ * whether its images reach evidence. A server that keeps no KPI records answers 404.
+ */
+export const STRUCTURE_DIFF_KPI_API_PATH = '/api/kpis/structure-diff';
+
+/** `off`: the project has not turned it on. `drawn`: at least one image came out. The rest say why none did. */
+export const STRUCTURE_DIFF_OUTCOMES = ['off', 'no-tool', 'no-candidate', 'no-change', 'failed', 'drawn'] as const;
+export type StructureDiffOutcome = (typeof STRUCTURE_DIFF_OUTCOMES)[number];
+
+export interface StructureDiffKpiRequest {
+  projectId: string;
+  investigationId?: string;
+  outcome: StructureDiffOutcome;
+  /** Extractors compared. */
+  candidates: number;
+  /** URLs of the uploaded images, to tell later whether evidence shows them. */
+  images: string[];
+  ms: number;
+}
+
 export interface LaunchKpiRequest {
   projectId: string;
   investigationId: string;
@@ -975,6 +998,8 @@ export interface KpiReport {
    * the agent to ask, and the passed ones the user later flagged a miss on.
    */
   prGate: { passed: number; blocked: number; missed: number };
+  /** `verigraph-cli structure-diff` runs in the period by outcome, the drawn ones whose images some evidence shows, and the median run time. */
+  structureDiff: { runs: number; outcomes: Partial<Record<StructureDiffOutcome, number>>; pasted: number; medianMs: number | null };
   /**
    * Deterministic graph invariant checks on write operations in the period:
    * total checks, warnings emitted, writes blocked in enforce mode, human overrides,

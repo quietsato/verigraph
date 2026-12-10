@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, it, vi } from 'vitest';
-import { ASKS_SEEN_API_PATH, FEEDBACK_API_PATH, KPI_API_PATH, SINCE_REVIEW_API_PATH, UI_USE_API_PATH, type KpiReport, type LaunchOutcome } from '../../src/sse/protocol.ts';
+import { ASKS_SEEN_API_PATH, FEEDBACK_API_PATH, KPI_API_PATH, SINCE_REVIEW_API_PATH, UI_USE_API_PATH, type KpiReport, type LaunchOutcome, type StructureDiffOutcome } from '../../src/sse/protocol.ts';
 import { createScenarioServer } from '../scenarioServer.ts';
 import { listen } from './sseTestClient.ts';
 import type { GraphEvent } from '../../src/domain/events.ts';
@@ -784,4 +784,14 @@ it('records each graph tool an agent calls over MCP with the size of its reply',
     server.dispose();
     rmSync(dir, { recursive: true });
   }
+});
+
+it('counts structure-diff runs by outcome, and the drawn ones whose images some evidence shows', () => {
+  const registry = new WorkspaceRegistry({ eventLog: new MemoryEventLog() });
+  const { store } = registry.openInvestigation({ projectId: 'vg', investigationId: 'inv', title: 'Review' }).runtime;
+  const at = '2026-12-07T10:00:00Z';
+  store.addNode({ id: 'E1', kind: 'evidence', title: 'API', detail: '![OpenAPI](/api/assets/a.png)', createdAt: at, updatedAt: at });
+  const run = (outcome: StructureDiffOutcome, ms: number, images: string[] = []): Line => ({ type: 'structure-diff', projectId: 'vg', at, outcome, candidates: images.length, images, ms });
+  const lines = [run('off', 10), run('no-change', 300), run('drawn', 4000, ['/api/assets/a.png']), run('drawn', 5000, ['/api/assets/b.png'])];
+  expect(computeKpis(registry, lines, 'vg', new Date('2026-12-07T12:00:00Z'), 1).structureDiff).toEqual({ runs: 4, outcomes: { off: 1, 'no-change': 1, drawn: 2 }, pasted: 1, medianMs: 5000 });
 });

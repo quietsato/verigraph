@@ -16,4 +16,4 @@ export function structureDiffSections(options: {
   run: (cmd: string, args: string[]) => string;
   upload: (file: string, alt: string) => Promise<string>;
   warn: (message: string) => void;
-}): Promise<string[]>;
+}): Promise<{ outcome: 'no-tool' | 'no-candidate' | 'no-change' | 'failed' | 'drawn'; candidates: number; sections: string[] }>;
