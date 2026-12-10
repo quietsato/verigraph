@@ -228,26 +228,6 @@
   color: var(--text-0);
 }
 
-.settings-close {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  color: var(--text-2);
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: var(--radius);
-  cursor: pointer;
-}
-
-.settings-close:hover {
-  color: var(--text-0);
-  background: var(--bg-hover);
-}
-
-.settings-close:focus-visible,
 .settings-segmented button:focus-visible,
 .settings-slider:focus-visible {
   outline: 2px solid var(--focus-ring);

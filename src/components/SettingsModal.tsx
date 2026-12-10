@@ -24,6 +24,7 @@ import {
 } from '../layout/panelPrefs.ts';
 import { useTheme } from '../theme/ThemeContext.tsx';
 import { systemTheme, type Theme } from '../theme/theme.ts';
+import { IconButton } from './IconButton.tsx';
 import { useCodeWrap } from './CodeWrapContext.tsx';
 import { DEFAULT_CODE_WRAP } from './codeWrap.ts';
 import { StatusBadge } from './DagNode.tsx';
@@ -373,9 +374,9 @@ export function SettingsModal({
           <h2 id={titleId} className="settings-title">
             {s.title}
           </h2>
-          <button ref={closeRef} type="button" className="settings-close" aria-label={s.close} title={s.close} onClick={onClose}>
-            <X className="icon-md" strokeWidth={2} />
-          </button>
+          <IconButton ref={closeRef} className="header-icon-btn" label={s.close} onClick={onClose}>
+            <X className="icon-md" aria-hidden />
+          </IconButton>
         </header>
 
         <div className="settings-layout">
