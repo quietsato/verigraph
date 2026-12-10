@@ -94,10 +94,6 @@
   outline-offset: 2px;
 }
 
-.dag-node.kind-hypothesis.status-invalidated.hosts-active-evidence {
-  opacity: 0.8;
-}
-
 .dag-marker-defs {
   position: absolute;
   width: 0;

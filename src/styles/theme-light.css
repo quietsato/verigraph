@@ -139,7 +139,6 @@
 
 [data-theme='light'] .dag-node.kind-next_action.action-status-obsolete {
   background: var(--bg-secondary);
-  opacity: 0.6;
 }
 
 [data-theme='light'] .dag-node.kind-evidence {
@@ -149,7 +148,6 @@
 
 [data-theme='light'] .dag-node.kind-hypothesis.status-invalidated {
   background: var(--bg-secondary);
-  opacity: 0.6;
 }
 
 [data-theme='light'] .attached-evidence {

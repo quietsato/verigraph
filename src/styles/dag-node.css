@@ -16,7 +16,7 @@
   cursor: pointer;
   overflow: hidden;
   box-shadow: var(--shadow-card);
-  transition: border-color 140ms, box-shadow 140ms, opacity 140ms;
+  transition: border-color 140ms, box-shadow 140ms, background-color 140ms, filter 140ms;
 }
 
 .dag-node:hover {
@@ -170,19 +170,12 @@
   border-style: dashed;
   border-color: var(--line-strong);
   box-shadow: none;
-  opacity: 0.42;
 }
 
 .dag-node.kind-hypothesis.status-invalidated .dag-node-title {
   color: var(--text-2);
   text-decoration: line-through;
   text-decoration-color: var(--text-4);
-}
-
-.dag-node.kind-hypothesis.status-invalidated:hover,
-.dag-node.kind-hypothesis.status-invalidated.is-selected,
-.dag-node.kind-hypothesis.status-invalidated.is-related {
-  opacity: 0.8;
 }
 
 /*
@@ -354,7 +347,8 @@
   background: var(--bg-raised);
   border-color: var(--line);
   box-shadow: none;
-  opacity: 0.6;
+  --text-0: var(--text-2);
+  --text-1: var(--text-2);
 }
 
 .dag-node.kind-next_action.action-status-finished::before {
@@ -370,13 +364,6 @@
   display: none;
 }
 
-.dag-node.kind-next_action.action-status-finished:hover,
-.dag-node.kind-next_action.action-status-finished.is-selected,
-.dag-node.kind-next_action.action-status-finished.is-related,
-.dag-node.kind-next_action.action-status-finished.hosts-active-evidence {
-  opacity: 0.9;
-}
-
 /* Obsolete next action: no longer needed after a premise/conclusion change — muted like invalidated. */
 .dag-node.kind-next_action.action-status-obsolete {
   --node-ring: var(--st-invalidated);
@@ -384,7 +371,6 @@
   border-style: dashed;
   border-color: var(--line-strong);
   box-shadow: none;
-  opacity: 0.42;
 }
 
 .dag-node.kind-next_action.action-status-obsolete::before {
@@ -401,11 +387,32 @@
   text-decoration-color: var(--text-4);
 }
 
+/* Receded cards mute text through the palette, not opacity, so every line stays readable. */
+.dag-node.kind-hypothesis.status-invalidated,
+.dag-node.kind-next_action.action-status-obsolete {
+  --text-0: var(--text-3);
+  --text-1: var(--text-3);
+  --text-2: var(--text-3);
+}
+
+/* The receded states above flatten border and shadow, so restore hover, related and selected feedback on top of them. */
+.dag-node.kind-hypothesis.status-invalidated:hover,
 .dag-node.kind-next_action.action-status-obsolete:hover,
-.dag-node.kind-next_action.action-status-obsolete.is-selected,
+.dag-node.kind-next_action.action-status-finished:hover {
+  border-color: var(--line-focus);
+}
+
+.dag-node.kind-hypothesis.status-invalidated.is-related,
 .dag-node.kind-next_action.action-status-obsolete.is-related,
-.dag-node.kind-next_action.action-status-obsolete.hosts-active-evidence {
-  opacity: 0.8;
+.dag-node.kind-next_action.action-status-finished.is-related {
+  border-color: var(--line-related);
+}
+
+.dag-node.kind-hypothesis.status-invalidated.is-selected,
+.dag-node.kind-next_action.action-status-obsolete.is-selected,
+.dag-node.kind-next_action.action-status-finished.is-selected {
+  border-color: var(--node-ring);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--node-ring) 18%, transparent), var(--shadow-selected);
 }
 
 .dag-node-summary {
