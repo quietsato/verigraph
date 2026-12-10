@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest';
+import { expect, it, onTestFinished, vi } from 'vitest';
 import type { GraphNode } from '../../src/domain/types.ts';
 import { HUMAN_ACTOR } from '../../src/domain/workspace.ts';
 import type { DraftStore, Line } from '../answerDrafter.ts';
@@ -300,6 +300,7 @@ it('writes the investigation in Japanese for a user who writes Japanese, names t
 });
 
 it('checks its own writes against the rules the Beta switch turns on, unless the environment names them', () => {
+  onTestFinished(() => void vi.unstubAllEnvs());
   vi.stubEnv('VERIGRAPH_INVARIANTS_ENFORCE_CODES', undefined);
   const registry = new WorkspaceRegistry({ eventLog: new MemoryEventLog() });
   const runtime = registry.createInvestigation(registry.createProject({ name: 'P' }).id, { title: 'inspection' });
@@ -309,5 +310,4 @@ it('checks its own writes against the rules the Beta switch turns on, unless the
   registry.setInvariantsBeta(true);
   vi.stubEnv('VERIGRAPH_INVARIANTS_ENFORCE_CODES', 'DAG_CYCLE_DETECTED');
   expect(contextOf(registry, runtime).invariantEnforceCodes).toBeUndefined();
-  vi.unstubAllEnvs();
 });
