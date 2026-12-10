@@ -302,8 +302,10 @@ export function DagCanvas({
       const wrap = wrapRef.current;
       // On touch, a fit nobody asked for never shrinks the graph past reading size; the start of the flow shows first.
       const readable = automatic && touchRef.current;
-      if ((mode === 'all' && !readable) || !current || !wrap) {
-        void fitView({ ...FIT_VIEW_OPTIONS, duration });
+      const covered = coveredRight(wrap);
+      const fitOptions = { ...FIT_VIEW_OPTIONS, padding: { ...FIT_VIEW_OPTIONS.padding, right: `${FIT_INSETS.right + covered}px` as const }, duration };
+      if (!current || !wrap) {
+        void fitView(fitOptions);
         return;
       }
       const byId = new Map(current.nodes.map((n) => [n.id, n]));
@@ -312,14 +314,16 @@ export function DagCanvas({
       // Nothing laid out yet: a fitView here would wait for the first cards and then undo the real fit.
       if (!bounds) return;
       if (wrap.clientWidth === 0 || wrap.clientHeight === 0) {
-        void fitView({ ...FIT_VIEW_OPTIONS, duration });
+        void fitView(fitOptions);
         return;
       }
       const viewport = computeFitViewport(
         bounds,
         { width: wrap.clientWidth, height: wrap.clientHeight },
         mode,
-        readable ? { minZoom: TOUCH_READABLE_ZOOM, anchor: boundsOfLayout(rootIds(current), current.positions, sizeOf), insets: { top: filterBarInset(wrap) } } : {},
+        readable
+          ? { minZoom: TOUCH_READABLE_ZOOM, anchor: boundsOfLayout(rootIds(current), current.positions, sizeOf), insets: { top: filterBarInset(wrap), right: FIT_INSETS.right + covered } }
+          : { insets: { right: FIT_INSETS.right + covered } },
       );
       void setViewport(viewport, { duration });
     },
@@ -404,7 +408,9 @@ export function DagCanvas({
     focusedLayoutRef.current = layout;
     const size = nodeSize(node, layout.sizes);
     const zoom = Math.min(Math.max(getZoom(), FOCUS_ZOOM.min), FOCUS_ZOOM.max);
-    void setCenter(position.x + size.width / 2, position.y + size.height / 2, { zoom, duration: 450 });
+    // Center in the part of the canvas the overlaid panel leaves visible.
+    const covered = coveredRight(wrapRef.current);
+    void setCenter(position.x + size.width / 2 + covered / (2 * zoom), position.y + size.height / 2, { zoom, duration: 450 });
     setPulse({
       id: node.id,
       nonce: focusRequest.nonce,
@@ -1070,6 +1076,12 @@ function CanvasMoreMenu({ items }: { items: readonly CanvasMoreItem[] }) {
 function rootIds(layout: LayoutSnapshot): string[] {
   const downstream = new Set([...layout.edges.map((e) => flowEndpoints(e).to), ...layout.layoutLinks.map((l) => l.to)]);
   return layout.nodes.map((n) => n.id).filter((id) => !downstream.has(id));
+}
+
+/** Width of the canvas's right edge hidden under a panel floating over it; 0 when the panel sits beside the canvas. */
+function coveredRight(wrap: HTMLElement | null): number {
+  if (!wrap) return 0;
+  return parseFloat(getComputedStyle(wrap).getPropertyValue('--canvas-covered-right')) || 0;
 }
 
 /** Room above the fitted graph: the floating FilterBar wraps to two rows on a phone, taller than `FIT_INSETS.top` assumes. */

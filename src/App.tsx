@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
 import { FolderTree, GitFork, LayoutList, Network, PanelLeftClose, PictureInPicture2, PanelLeftOpen, PanelRightClose, PanelRightOpen, Plus, Settings } from 'lucide-react';
 import { SCENARIO_INCIDENT } from './agent/scenarioRunner.ts';
@@ -809,7 +809,7 @@ function Workbench() {
           {panels.leftOpen && !leftPinned && !compact && (
             <div className="ws-sidebar-backdrop" aria-hidden="true" onClick={collapseLeft} />
           )}
-          <div className={`work-area dock-${compact ? 'right' : panels.dock}`}>
+          <div className={`work-area dock-${compact ? 'right' : panels.dock}`} style={{ '--right-panel-width': `${panels.rightWidth}px` } as CSSProperties}>
           <div className={`canvas-column ${showDock ? 'has-dock' : ''}`}>
             <DagCanvas
               nodes={visible.nodes}

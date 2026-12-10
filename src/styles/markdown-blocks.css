@@ -21,6 +21,8 @@
 
 .md-code-toolbar {
   position: absolute;
+  /* Above the fade that marks more code to the right. */
+  z-index: 1;
   top: 4px;
   right: 4px;
   left: 8px;
@@ -93,6 +95,19 @@
   overflow-x: auto;
   white-space: pre;
   overflow-wrap: normal;
+}
+
+/* The fade tells a line runs on past the edge; scrolling to the end clears it. */
+.md-code.has-more-right::after {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  bottom: 1px;
+  width: 40px;
+  content: '';
+  background: linear-gradient(to right, transparent, var(--bg-recessed));
+  border-radius: 0 var(--radius) var(--radius) 0;
+  pointer-events: none;
 }
 
 .md-code-wrap {

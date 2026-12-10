@@ -147,55 +147,10 @@ body.is-moving-panel * {
   min-height: 36px;
 }
 
-.panel-dock-group {
-  display: flex;
-  flex: none;
-  gap: 1px;
-  margin-right: 4px;
-  padding: 2px;
-  background: var(--bg-hover);
-  border-radius: var(--radius-sm);
-}
-
 .panel-dock-menu {
   position: relative;
   flex: none;
   margin-right: 4px;
-}
-
-.panel-popout-btn {
-  flex: none;
-  margin: 0 4px;
-}
-
-/* Last in the row once the dock menu and close button step aside. */
-.side-panel.is-popout .panel-popout-btn {
-  margin-right: 8px;
-}
-
-.panel-overview-split-btn {
-  flex: none;
-  margin: 0 4px;
-}
-
-.panel-overview-split-btn.is-active {
-  background: var(--bg-active);
-  box-shadow: 0 0 0 1px var(--line-strong);
-}
-
-.panel-dock-popover {
-  position: absolute;
-  top: calc(100% + 4px);
-  right: 0;
-  z-index: 30;
-  display: flex;
-  flex-direction: column;
-  min-width: 170px;
-  padding: 4px;
-  background: var(--bg-panel);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-pop);
 }
 
 .panel-dock-item {
@@ -353,11 +308,6 @@ body.is-moving-panel * {
     padding: 0 5px;
   }
 
-  .panel-overview-split-btn {
-    margin: 0 2px;
-  }
-
-  .panel-dock-group,
   .panel-dock-menu {
     margin-right: 2px;
   }
@@ -453,7 +403,6 @@ body.is-moving-panel * {
     border-left: 0;
   }
   .panel-resize-handle,
-  .panel-overview-split-btn,
   .panel-dock-menu,
   .panel-collapse-btn {
     display: none;
@@ -478,4 +427,64 @@ body.is-moving-panel * {
 
 .panel-events-split {
   border-top: 1px solid var(--line);
+}
+
+.panel-dock-heading {
+  padding: 6px 8px 2px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.panel-dock-popover [role='group'] + [role='group'] {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+}
+
+.panel-dock-item:disabled {
+  color: var(--text-3);
+  font-weight: 400;
+  background: transparent;
+  cursor: default;
+}
+
+.panel-dock-popover {
+  width: max-content;
+  min-width: 150px;
+  max-width: min(300px, calc(100vw - 16px));
+}
+
+.panel-dock-popover .panel-dock-item {
+  width: 100%;
+  white-space: normal;
+}
+
+/*
+  Mid-width screens: sharing the width left both the canvas and the panel cramped, so the right-docked
+  panel floats over the canvas at a roomier width instead.
+*/
+/* Registered so the canvas script reads the resolved pixels when fitting the graph. */
+@property --canvas-covered-right {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+
+@media (min-width: 821px) and (max-width: 1180px) {
+  .work-area.dock-right:has(> .side-panel:not(.is-popout):not([hidden])) {
+    --canvas-covered-right: max(var(--right-panel-width, var(--right-panel-default-width)), min(460px, 48vw));
+  }
+
+  .side-panel.dock-right:not(.is-popout) {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 15;
+    width: var(--canvas-covered-right);
+    box-shadow: var(--shadow-pop);
+  }
 }

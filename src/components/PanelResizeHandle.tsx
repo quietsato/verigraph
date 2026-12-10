@@ -59,7 +59,10 @@ export function PanelResizeHandle({ side = 'right', width, onResize, onReset }: 
     if (e.button !== 0) return;
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
-    drag.current = { pointerId: e.pointerId, startX: pos(e), startWidth: width, last: width };
+    // The overlaid right panel can show wider than its saved width; grow or shrink from what is on screen.
+    const shown = side === 'right' ? Math.round(e.currentTarget.parentElement?.getBoundingClientRect().width ?? width) : width;
+    const start = Math.max(width, shown);
+    drag.current = { pointerId: e.pointerId, startX: pos(e), startWidth: start, last: start };
     setDragging(true);
     // The panel may sit in its own window, so mark the body of the document the handle is in.
     const { body } = e.currentTarget.ownerDocument;

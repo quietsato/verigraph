@@ -3,7 +3,7 @@
 .playback-dock {
   position: absolute;
   bottom: 16px;
-  left: 50%;
+  left: calc((100% - var(--canvas-covered-right, 0px)) / 2);
   transform: translateX(-50%);
   z-index: 10;
   display: flex;
@@ -11,7 +11,7 @@
   gap: 2px;
   min-height: 36px;
   /* Leave room for the canvas controls on the left and the minimap on the right. */
-  max-width: calc(100% - 128px);
+  max-width: calc(100% - 128px - var(--canvas-covered-right, 0px));
   padding: 0 5px;
   background: color-mix(in srgb, var(--bg-panel) 82%, transparent);
   border: 1px solid var(--line-strong);
