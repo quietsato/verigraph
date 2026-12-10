@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { InvestigationSummary, ProjectSummary } from '../../domain/workspace.ts';
-import { flattenInvestigations, movedOnItsOwn, projectDagUpdatedAt, sortProjects } from '../workspaceSort.ts';
+import { flattenInvestigations, movedOnItsOwn, rowMoveStep, projectDagUpdatedAt, sortProjects } from '../workspaceSort.ts';
 
 const inv = (id: string, projectId: string, title: string, createdAt: string, updatedAt: string): InvestigationSummary => ({
   id,
@@ -109,5 +109,25 @@ describe('movedOnItsOwn', () => {
     expect(movedOnItsOwn(rows('a', 'b'), [{ key: 'b', status: 'active', label: 'b' }, { key: 'a', status: 'active', label: 'renamed' }], 'b')).toBe(false);
     expect(movedOnItsOwn(rows('a', 'b'), rows('a'), 'b')).toBe(false);
     expect(movedOnItsOwn(rows('a', 'b'), rows('a', 'b'), 'b')).toBe(false);
+  });
+});
+
+describe('rowMoveStep', () => {
+  const rows = (...keys: string[]) => keys.map((key) => ({ key, status: 'active' as const, label: key }));
+  const seen = (key: string, ...order: string[]) => ({ rows: rows(...order), key, view: 'updated' });
+
+  it('records an open, then a move of the same row', () => {
+    expect(rowMoveStep(null, seen('b', 'a', 'b'), true)).toBe('open');
+    expect(rowMoveStep(seen('b', 'a', 'b'), seen('b', 'b', 'a'), true)).toBe('use');
+  });
+
+  it('counts every investigation opened while the sidebar is hidden, but no move it could not show', () => {
+    expect(rowMoveStep(seen('a', 'a', 'b', 'c'), seen('b', 'a', 'b', 'c'), false)).toBe('open');
+    expect(rowMoveStep(seen('b', 'a', 'b', 'c'), seen('c', 'a', 'b', 'c'), false)).toBe('open');
+    expect(rowMoveStep(seen('c', 'a', 'b', 'c'), seen('c', 'c', 'a', 'b'), false)).toBeNull();
+  });
+
+  it('records nothing with no investigation open', () => {
+    expect(rowMoveStep(null, seen('', 'a'), true)).toBeNull();
   });
 });

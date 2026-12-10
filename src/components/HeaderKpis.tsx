@@ -245,8 +245,8 @@ export function HeaderKpis({ projectId }: { projectId: string }) {
                 />
                 <Tile
                   title={k.uiVariants['row-moved']}
-                  value={r.uiUse['row-moved'].open ? r.uiUse['row-moved'].use.toLocaleString() : '—'}
-                  note={r.uiUse['row-moved'].open ? k.rowMovedNote(r.uiUse['row-moved'].open) : k.uiNotShown}
+                  value={r.uiUse['row-moved'].open || r.uiUse['row-moved'].use ? r.uiUse['row-moved'].use.toLocaleString() : '—'}
+                  note={r.uiUse['row-moved'].open || r.uiUse['row-moved'].use ? k.rowMovedNote(r.uiUse['row-moved'].open) : k.uiNotShown}
                   series={r.daily.map((d) => d.uiUse['row-moved'])}
                   days={r.daily}
                 />
