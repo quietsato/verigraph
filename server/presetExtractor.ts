@@ -463,11 +463,7 @@ export function createPresetExtractor({
     const due = (last: { ranAt: string } | undefined) => !last || Date.parse(last.ranAt) <= dueBefore;
     for (const { id } of registry.listProjects().projects) {
       await inspector?.inspect(id).catch((error: unknown) => log(`loop inspection for ${id} failed: ${errorMessage(error)}`));
-      try {
-        kpiWatch?.watch(id);
-      } catch (error) {
-        log(`KPI watch for ${id} failed: ${errorMessage(error)}`);
-      }
+      await kpiWatch?.watch(id).catch((error: unknown) => log(`KPI watch for ${id} failed: ${errorMessage(error)}`));
       if (unavailable) continue;
       await drafter?.draft(id).catch(() => {});
       if (due(registry.getExtraction(id))) await extract(id).catch(() => {});

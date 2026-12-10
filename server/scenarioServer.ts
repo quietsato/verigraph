@@ -295,6 +295,7 @@ const UPDATE_PROJECT_SCHEMA = objectSchema(
     archived: z.boolean().describe('Archived'),
     prGate: z.object({ enabled: z.boolean(), checks: z.array(z.record(z.string(), z.unknown())) }).describe('PR gate'),
     kpiWatchInvestigation: z.string().min(1).nullable().describe('Investigation the KPI watch writes to'),
+    kpiWatchLaunch: z.string().min(1).nullable().describe('herdr server the KPI watch starts agents on'),
   },
   [],
   { minProperties: 1 },
@@ -771,9 +772,12 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
         if (method === 'PATCH') {
           const body = await readJsonBody(req);
           validateInput(UPDATE_PROJECT_SCHEMA, body, 'body');
-          const { prGate, kpiWatchInvestigation } = body as UpdateProjectRequest;
-          if ((prGate !== undefined || kpiWatchInvestigation !== undefined) && !canEditSettings(req)) {
+          const { prGate, kpiWatchInvestigation, kpiWatchLaunch } = body as UpdateProjectRequest;
+          if ((prGate !== undefined || kpiWatchInvestigation !== undefined || kpiWatchLaunch !== undefined) && !canEditSettings(req)) {
             return sendApiError(res, 403, 'FORBIDDEN', 'The PR gate and the KPI watch can only be changed on the machine the server runs on, or after logging in');
+          }
+          if (kpiWatchLaunch && (!options.launchAgent || !registry.getHerdrSettings().send.includes(kpiWatchLaunch))) {
+            return sendApiError(res, 403, 'FORBIDDEN', 'Sending is not turned on for that herdr server');
           }
           const project = registry.updateProject(projectId, body as UpdateProjectRequest);
           return sendJson(res, 200, { project });
@@ -1229,6 +1233,8 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     if (readSessionCalls && usageEnabled(options.usageDir!) && report.daily[0]) {
       const { usage, daily } = computeWriterUsage(histories(), projectId, `${report.daily[0].day}T00:00:00.000Z`, readSessionCalls);
       report.writers = usage;
+      const opened = new Set(report.kpiWatch.opened);
+      if (opened.size) report.kpiWatch.tokens = usage.byInvestigation.filter((row) => opened.has(row.investigationId)).reduce((sum, row) => sum + row.tokens, 0);
       for (const d of report.daily) d.writerCostUsd = daily.get(d.day) ?? 0;
     }
     return sendJson(res, 200, report);

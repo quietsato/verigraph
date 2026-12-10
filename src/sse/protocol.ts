@@ -584,6 +584,8 @@ export interface UpdateProjectRequest {
   prGate?: PrGateConfig;
   /** The investigation the KPI watch writes to; null stops it writing. */
   kpiWatchInvestigation?: string | null;
+  /** The herdr server the KPI watch opens an investigation and starts an agent on; null stops it. */
+  kpiWatchLaunch?: string | null;
 }
 
 /** Body of `POST workspacePaths.agentFocus(...)`. */
@@ -985,7 +987,19 @@ export interface KpiReport {
     costUsd: number;
   };
   /** The KPI watch's runs in the period, those that found something move, and what moved, newest first; then the memos it left for an agent and those the agent turned into nodes. */
-  kpiWatch: { runs: number; flagged: number; changes: (KpiChange & { at: string })[]; memos: number; acted: number };
+  kpiWatch: {
+    runs: number;
+    flagged: number;
+    changes: (KpiChange & { at: string })[];
+    memos: number;
+    acted: number;
+    /** Investigations the watch opened, oldest first; the agents it started that got to work, not stopping at a prompt; and the investigations that reached a conclusion or were closed. */
+    opened: string[];
+    launched: number;
+    settled: number;
+    /** Tokens the agents writing the opened investigations used; present with `writers`. */
+    tokens: number | null;
+  };
   /** Times the server asked an idle assignee what the user must decide, and of those, the ones to an agent already asked with no turn between. */
   nextStepAsks: { asked: number; repeated: number };
   /** The inspector's runs in the period, and what became due for an inspection, newest first. */

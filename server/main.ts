@@ -172,6 +172,8 @@ function askSupervisorToUpdate(): Promise<ServerUpdateResult> {
   });
 }
 
+// Shared by the launch form and the KPI watch.
+const launchAgent = createLaunchAgent();
 const runtime = createScenarioServer({
   persistence,
   eventLog,
@@ -193,7 +195,7 @@ const runtime = createScenarioServer({
       intervalHours: () => behavior().presetExtractHours,
       store: draftsStore,
       drafter: createAnswerDrafter({ registry, log, store: draftsStore }),
-      kpiWatch: createKpiWatch({ registry, store: draftsStore }),
+      kpiWatch: createKpiWatch({ registry, store: draftsStore, launchAgent }),
       inspector: createLoopInspector({ registry, log, store: draftsStore, run: createRunClaude(INSPECT_SYSTEM_PROMPT), invariantsMode: () => behavior().invariantsMode }),
     });
   },
@@ -213,7 +215,7 @@ const runtime = createScenarioServer({
     removeWorktree: createRemoveHerdrWorkspace({ ownWorkspace: process.env.HERDR_WORKSPACE_ID }),
   },
   // Likewise only a page on this machine may start one.
-  launchAgent: createLaunchAgent(),
+  launchAgent,
   // Only macOS has a way here to bring the terminal showing herdr forward; elsewhere just the focus moves.
   herdrFocus: process.platform === 'darwin' ? { raise: raiseHerdrApp } : {},
   // Never closes the herdr workspace this server runs in.

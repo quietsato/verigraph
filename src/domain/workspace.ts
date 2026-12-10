@@ -77,6 +77,11 @@ export interface ProjectMeta {
   prGate?: PrGateConfig;
   /** The investigation the KPI watch leaves a memo in when a KPI moves, waking its assignee; absent means the watch only records. */
   kpiWatchInvestigation?: string;
+  /**
+   * The herdr server the KPI watch starts an agent on. While set, a move opens a new investigation, made the one
+   * `kpiWatchInvestigation` names, unless the one named is still active, which gets a memo instead.
+   */
+  kpiWatchLaunch?: string;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }

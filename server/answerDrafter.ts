@@ -108,6 +108,8 @@ export interface KpiWatchLine {
   changes: KpiChange[];
   /** The memo the changes were left in, when the project names an investigation for them. */
   memo?: { investigationId: string; id: string };
+  /** The investigation an agent was to be started in for the changes, a new one or the last whose start failed; whether one got to work, and why not. */
+  opened?: { investigationId: string; launched: boolean; reason?: 'not-allowed' | 'no-repository' | 'failed' | 'blocked' };
 }
 
 /** One run of the loop inspector, with the inspections that became due in it. */
