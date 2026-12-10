@@ -123,6 +123,12 @@ export interface Messages {
     questionsOldestWaitingNote: (waiting: number) => string;
     noQuestionsWaiting: string;
     noQuestionsSettled: string;
+    graphReplySize: string;
+    graphReplySizeNote: (reads: number, largest: string) => string;
+    noGraphReads: string;
+    callsPerRequest: string;
+    callsPerRequestNote: (requests: number) => string;
+    noRequestCalls: string;
     noQuestions: string;
     multiPick: string;
     multiPickNote: (several: number, answered: number) => string;
@@ -1582,6 +1588,13 @@ const en: Messages = {
       `Time since the agent answered · ${waiting.toLocaleString()} ${waiting === 1 ? 'answer' : 'answers'} waiting for you to settle or send back`,
     noQuestionsWaiting: 'No answers waiting on you',
     noQuestionsSettled: 'No answers settled yet',
+    graphReplySize: 'Graph read size',
+    graphReplySizeNote: (reads, largest) => `Median of ${reads.toLocaleString()} get_graph ${reads === 1 ? 'reply' : 'replies'} · largest ${largest}`,
+    noGraphReads: 'No graph reads recorded yet',
+    callsPerRequest: 'Tool calls per request',
+    callsPerRequestNote: (requests) =>
+      `Median graph tool calls from sending a request until the agent answered or cleared it · ${requests.toLocaleString()} ${requests === 1 ? 'request' : 'requests'}`,
+    noRequestCalls: 'No requests answered or cleared yet',
     noQuestions: 'No questions answered by an agent yet',
     multiPick: 'Answers that picked several choices',
     multiPickNote: (several, answered) => `You picked more than one choice in ${several.toLocaleString()} of ${answered.toLocaleString()} ${answered === 1 ? 'answer' : 'answers'} that picked a choice on multi-select questions`,
@@ -2998,6 +3011,12 @@ const ja: Messages = {
     questionsOldestWaitingNote: (waiting) => `エージェントが答えてからの時間 · 決着か差し戻しを待つ回答 ${waiting.toLocaleString()} 件`,
     noQuestionsWaiting: 'あなたの確認を待っている回答はありません',
     noQuestionsSettled: '決着させた回答はまだありません',
+    graphReplySize: 'グラフを読んだときの応答サイズ',
+    graphReplySizeNote: (reads, largest) => `get_graph の応答 ${reads.toLocaleString()} 件の中央値 · 最大 ${largest}`,
+    noGraphReads: 'グラフを読んだ記録はまだありません',
+    callsPerRequest: '依頼 1 件あたりのツール呼び出し',
+    callsPerRequestNote: (requests) => `依頼を送ってからエージェントが答えるか片付けるまでのグラフのツール呼び出し回数の中央値 · 依頼 ${requests.toLocaleString()} 件`,
+    noRequestCalls: 'エージェントが答えたか片付けた依頼はまだありません',
     noQuestions: 'エージェントが答えた質問はまだありません',
     multiPick: '複数を選んだ回答',
     multiPickNote: (several, answered) => `複数選択の質問で選択肢を選んだ回答 ${answered.toLocaleString()} 件のうち、複数を選んだのは ${several.toLocaleString()} 件`,

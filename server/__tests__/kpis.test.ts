@@ -675,3 +675,84 @@ it('counts the next-step asks in the period, and the ones repeated to the same a
   ];
   expect(computeKpis(registry, lines, 'vg', new Date('2026-12-07T12:00:00Z'), 1).nextStepAsks).toEqual({ asked: 3, repeated: 1 });
 });
+
+it('counts the get_graph reply sizes, and the graph tool calls made between sending a request and its first answer or clearing', () => {
+  let tick = Date.parse('2026-12-07T09:00:00Z');
+  vi.useFakeTimers({ toFake: ['Date'] });
+  const step = () => vi.setSystemTime((tick += 1000));
+  vi.setSystemTime(tick);
+  const at = () => new Date(tick).toISOString();
+  const registry = new WorkspaceRegistry({ eventLog: new MemoryEventLog() });
+  const { store } = registry.openInvestigation({ projectId: 'vg', investigationId: 'inv', title: 'UI' }).runtime;
+  registry.openInvestigation({ projectId: 'vg', investigationId: 'other', title: 'Other' });
+  const bot = { actor: { sessionId: 'bot' } };
+  const human = { actor: { sessionId: 'human', kind: 'human' as const } };
+  const lines: Line[] = [];
+  // Stamped in the same instant as the write it made, as the server stamps a call before running it.
+  const call = (tool: string, bytes = 100, extra: Partial<Line> = {}) => lines.push({ type: 'tool', projectId: 'vg', investigationId: 'inv', at: at(), tool, bytes, ...extra } as Line);
+  for (const id of ['S0', 'S1', 'S2', 'S3', 'S4']) store.commit([{ type: 'addNode', node: { id, kind: 'symptom', title: 'Slow' } as never }], bot);
+  // Sent before any call was recorded, so its count would come out short.
+  store.requestAgent('S0', 'Run it again', human);
+  step();
+  call('verigraph_get_graph', 9000);
+  step();
+  store.requestAgent('S1', 'Why?', { ...human, origin: 'human' });
+  store.requestAgent('S2', 'Run it again', human);
+  // The app's own request is not one the user sent.
+  store.requestAgent('S3', 'Run it again', bot);
+  store.requestAgent('S4', 'Why not?', { ...human, origin: 'human' });
+  step();
+  call('verigraph_get_graph', 3000);
+  call('verigraph_get_nodes');
+  call('verigraph_get_graph', 1000, { investigationId: 'other' });
+  // A refused call counts as a call, but its reply is no graph read.
+  call('verigraph_get_graph', 50_000, { error: true });
+  step();
+  call('verigraph_add_evidence');
+  store.answerAgent('S1', 'Because.', ['S1'], bot);
+  step();
+  store.sendBackRequest('S1', store.getNode('S1')!.awaitingAgent!.answer!.answeredAt, 'Show me.', human);
+  call('verigraph_get_graph', 2000);
+  call('verigraph_resolve_agent');
+  for (const id of ['S0', 'S2', 'S3', 'S4']) store.resolveAgent(id, bot);
+  step();
+  call('verigraph_answer');
+  store.answerAgent('S1', 'Here.', ['S1'], bot);
+  step();
+  // Calls after the answer or clearing do not count.
+  call('verigraph_get_graph', 4000);
+  // S1 first asked: get_graph, get_nodes, the refused call, add_evidence. S2 and S4, cleared, the question without an answer: those and get_graph,
+  // resolve_agent. S1 sent back: get_graph, resolve_agent, the answering call.
+  expect(computeKpis(registry, lines, 'vg', new Date(tick), 1).toolCalls).toEqual({ graphReads: 5, graphMedianBytes: 3000, graphMaxBytes: 9000, requests: 4, callsPerRequest: 6 });
+  vi.useRealTimers();
+});
+
+it('records each graph tool an agent calls over MCP with the size of its reply', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'vg-kpis-'));
+  const draftsFile = path.join(dir, 'drafts.jsonl');
+  const server = createScenarioServer({ intervalMs: 20, draftsFile });
+  const http = await listen((req, res) => server.middleware(req, res, () => res.writeHead(404).end()));
+  try {
+    const res = await fetch(`${http.baseUrl}/mcp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'verigraph_get_graph', arguments: { projectId: 'demo', investigationId: 'inc-4127' } } }),
+    });
+    const text = ((await res.json()) as { result: { content: [{ text: string }] } }).result.content[0].text;
+    const refused = await fetch(`${http.baseUrl}/mcp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'verigraph_update_node', arguments: { projectId: 'demo', investigationId: 'inc-4127', id: 'missing', title: 'x' } } }),
+    });
+    expect(((await refused.json()) as { result: { isError?: boolean } }).result.isError).toBe(true);
+    const lines = readFileSync(draftsFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as Line);
+    expect(lines).toEqual([
+      { type: 'tool', projectId: 'demo', investigationId: 'inc-4127', at: expect.any(String), tool: 'verigraph_get_graph', bytes: Buffer.byteLength(text) },
+      { type: 'tool', projectId: 'demo', investigationId: 'inc-4127', at: expect.any(String), tool: 'verigraph_update_node', bytes: expect.any(Number), error: true },
+    ]);
+  } finally {
+    await http.close();
+    server.dispose();
+    rmSync(dir, { recursive: true });
+  }
+});

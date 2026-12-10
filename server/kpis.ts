@@ -40,7 +40,7 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
   }
   // The metrics read from the event logs are counted beside the recorded lines.
   const counted = [...own, ...eventLogLines(registry, projectId, now.toISOString())];
-  const report: KpiReport = { days: span, answered: minutes.length, answerMinutes: null, tokens: 0, costUsd: 0, draftTokens: 0, draftMaxTokens: 0, modelTokens: 0, sinceReview: { updated: 0, viewed: 0, reviews: 0, lists: 0 }, uiUse: { 'node-history': { open: 0, use: 0 }, 'events-split': { open: 0, use: 0 }, 'new-investigation': { open: 0, use: 0 }, 'event-cause': { open: 0, use: 0 }, 'event-diff': { open: 0, use: 0 }, 'event-milestones': { open: 0, use: 0 }, 'event-oldest': { open: 0, use: 0 }, 'row-moved': { open: 0, use: 0 }, 'markdown-export': { open: 0, use: 0 }, 'writer-cost': { open: 0, use: 0 }, 'answer-focus': { open: 0, use: 0 } }, askMarks: { marks: 0, ended: 0, endedUnseen: 0 }, proxyAnswers: { answered: 0, overturned: 0, unreviewed: 0 }, requestResults: { closed: 0, recorded: 0 }, questions: { answered: 0, freshEvidence: 0, withWrite: 0, overwritten: 0, settled: 0, sentBack: 0, waiting: 0, settleMinutes: null, reasked: 0, oldestWaitingMinutes: null }, multiPick: { answered: 0, several: 0 }, singlePick: { answered: 0, textOnly: 0 }, prGate: { passed: 0, blocked: 0, missed: 0 }, invariants: { checked: 0, warned: 0, blocked: 0, overridden: 0, medianMs: null, byCode: {}, retracted: 0, selfCorrection: { triggered: 0, resolved: 0, oneTurn: 0, medianWrites: null } }, audit: { runs: 0, judged: 0, doubtful: 0, violation: 0, tokens: 0, costUsd: 0 }, kpiWatch: { runs: 0, flagged: 0, changes: [], memos: 0, acted: 0 }, nextStepAsks: { asked: 0, repeated: 0 }, inspections: { runs: 0, triggers: [], inspected: 0, opened: 0, acted: 0, tokens: 0 }, launches: { created: 0, started: 0, blocked: 0, failed: 0, recovered: 0, custom: 0, reasons: {}, quickTasks: 0 }, journeys: { reads: 0, agentWrites: 0, humanWrites: 0, inspections: 0, investigations: 0 }, feedback: { votes: { 'since-list': { good: 0, bad: 0 } }, notes: [] }, metrics: Object.fromEntries(INSPECT_METRICS.map((m) => [m, countMetric(m, counted, projectId, from, new Date(now.getTime() + 1).toISOString())])) as KpiReport['metrics'], daily: [], byKind: {} };
+  const report: KpiReport = { days: span, answered: minutes.length, answerMinutes: null, tokens: 0, costUsd: 0, draftTokens: 0, draftMaxTokens: 0, modelTokens: 0, sinceReview: { updated: 0, viewed: 0, reviews: 0, lists: 0 }, uiUse: { 'node-history': { open: 0, use: 0 }, 'events-split': { open: 0, use: 0 }, 'new-investigation': { open: 0, use: 0 }, 'event-cause': { open: 0, use: 0 }, 'event-diff': { open: 0, use: 0 }, 'event-milestones': { open: 0, use: 0 }, 'event-oldest': { open: 0, use: 0 }, 'row-moved': { open: 0, use: 0 }, 'markdown-export': { open: 0, use: 0 }, 'writer-cost': { open: 0, use: 0 }, 'answer-focus': { open: 0, use: 0 } }, askMarks: { marks: 0, ended: 0, endedUnseen: 0 }, proxyAnswers: { answered: 0, overturned: 0, unreviewed: 0 }, requestResults: { closed: 0, recorded: 0 }, questions: { answered: 0, freshEvidence: 0, withWrite: 0, overwritten: 0, settled: 0, sentBack: 0, waiting: 0, settleMinutes: null, reasked: 0, oldestWaitingMinutes: null }, toolCalls: { graphReads: 0, graphMedianBytes: null, graphMaxBytes: null, requests: 0, callsPerRequest: null }, multiPick: { answered: 0, several: 0 }, singlePick: { answered: 0, textOnly: 0 }, prGate: { passed: 0, blocked: 0, missed: 0 }, invariants: { checked: 0, warned: 0, blocked: 0, overridden: 0, medianMs: null, byCode: {}, retracted: 0, selfCorrection: { triggered: 0, resolved: 0, oneTurn: 0, medianWrites: null } }, audit: { runs: 0, judged: 0, doubtful: 0, violation: 0, tokens: 0, costUsd: 0 }, kpiWatch: { runs: 0, flagged: 0, changes: [], memos: 0, acted: 0 }, nextStepAsks: { asked: 0, repeated: 0 }, inspections: { runs: 0, triggers: [], inspected: 0, opened: 0, acted: 0, tokens: 0 }, launches: { created: 0, started: 0, blocked: 0, failed: 0, recovered: 0, custom: 0, reasons: {}, quickTasks: 0 }, journeys: { reads: 0, agentWrites: 0, humanWrites: 0, inspections: 0, investigations: 0 }, feedback: { votes: { 'since-list': { good: 0, bad: 0 } }, notes: [] }, metrics: Object.fromEntries(INSPECT_METRICS.map((m) => [m, countMetric(m, counted, projectId, from, new Date(now.getTime() + 1).toISOString())])) as KpiReport['metrics'], daily: [], byKind: {} };
   for (const inv of registry.listInvestigations(projectId)) {
     const graph = registry.getInvestigation(projectId, inv.id)?.store.getGraph();
     for (const node of Object.values(graph?.nodes ?? {})) {
@@ -49,6 +49,11 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
   }
   const invariantDurations: number[] = [];
   const settleMinutes: number[] = [];
+  const toolLines = own.flatMap((l) => (l.type === 'tool' ? [l] : []));
+  const graphBytes = toolLines.flatMap((l) => (l.tool === 'verigraph_get_graph' && !l.error && l.at >= from ? [l.bytes] : []));
+  // A request sent before calls were first recorded would count its calls short.
+  const firstCall = toolLines[0]?.at;
+  const callsPerRequest: number[] = [];
   const invariantLines: InvariantCheckLine[] = [];
   const lastWarning = new Map<string, string | undefined>();
   // Each investigation the new investigation form created, once however often its agent was retried.
@@ -204,7 +209,14 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
       report.questions.oldestWaitingMinutes = Math.max(report.questions.oldestWaitingMinutes ?? 0, age);
     }
     const requests = listRequestHistory(history);
+    const calls = toolLines.filter((l) => l.investigationId === inv.id);
     for (const r of requests) {
+      // The agent's work on a request the user sent ends with its first answer, or when it clears a plain request.
+      // ponytail: counts every agent's calls in the investigation, so agents working side by side inflate it; count only the answering session's if that matters.
+      const done = r.turn === 'agent' && !r.draft && isHumanActor(r.requestedBy) ? (r.answers?.[0]?.answeredAt ?? (closedByAgent(r) ? r.endedAt : undefined)) : undefined;
+      if (done && done >= from && firstCall !== undefined && firstCall <= r.requestedAt) {
+        callsPerRequest.push(calls.filter((l) => l.at >= r.requestedAt && l.at <= done).length);
+      }
       if (r.question) {
         const q = report.questions;
         if (wasAnswered(r) && r.answers![0]!.answeredAt >= from) {
@@ -285,6 +297,7 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
     if (cs.length) d.oneClickRate = cs.filter((c) => c.started).length / cs.length;
   }
   report.questions.settleMinutes = median(settleMinutes);
+  report.toolCalls = { graphReads: graphBytes.length, graphMedianBytes: median(graphBytes), graphMaxBytes: graphBytes.length ? graphBytes.reduce((a, b) => Math.max(a, b)) : null, requests: callsPerRequest.length, callsPerRequest: median(callsPerRequest) };
   if (invariantDurations.length > 0) {
     report.invariants.medianMs = median(invariantDurations);
   }

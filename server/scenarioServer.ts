@@ -572,7 +572,17 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   const scopedGraphApi = createGraphApi((req) => contextFor(scopedTargets.get(req)!, readActor(req)), log);
   const claudeToolUses = createClaudeToolUses();
   const handleClaudeToolUse = createClaudeToolUseHandler(claudeToolUses);
-  const mcp: McpHandler = createMcpHandler({ registry, contextFor, assets, log, claudeToolUses, onJourney: (projectId, action) => noteJourney(projectId, action, 'agent') });
+  const mcp: McpHandler = createMcpHandler({ registry, contextFor, assets, log, claudeToolUses, onJourney: (projectId, action) => noteJourney(projectId, action, 'agent'),
+    onToolCall: (call) => {
+      if (!options.draftsFile) return;
+      // The call has already happened; failing it over a lost KPI line would make the agent repeat a write.
+      try {
+        fileDraftStore(options.draftsFile).append({ type: 'tool', ...call });
+      } catch (error) {
+        log(`Could not record the ${call.tool} call for the KPIs: ${errorMessage(error)}`);
+      }
+    },
+  });
 
   // ── Workspace meta stream ─────────────────────────────────────────────
 

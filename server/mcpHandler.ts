@@ -299,6 +299,8 @@ export interface McpHandlerOptions {
   claudeToolUses?: ClaudeToolUses;
   /** Hears each read or write of a project's journeys by an agent. */
   onJourney?: (projectId: string, action: 'read' | 'write') => void;
+  /** Hears each graph tool an agent called, with the size of its reply in bytes. */
+  onToolCall?: (call: { projectId: string; investigationId: string; at: string; tool: string; bytes: number; error?: true }) => void;
 }
 
 export interface McpHandler {
@@ -479,10 +481,24 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
       const { projectId, investigationId, ...input } = targeted as Record<string, unknown>;
       const runtime = resolveTarget({ projectId: projectId as string, investigationId: investigationId as string });
       const actor = resolveActor(scope, resumeFromMeta(meta, claudeToolUses));
-      const result = runOperation(contextFor(runtime, actor), name as GraphOperationName, input);
+      // Stamped before the call, so the call that answers or clears a request falls inside the request's window.
+      const at = new Date().toISOString();
+      const note = (reply: CallToolResult): CallToolResult => {
+        options.onToolCall?.({ projectId: runtime.meta.projectId, investigationId: runtime.meta.id, at, tool: name as string, bytes: Buffer.byteLength((reply.content[0] as { text: string }).text), ...(reply.isError ? { error: true as const } : {}) });
+        return reply;
+      };
+      let result: Record<string, unknown>;
+      try {
+        result = runOperation(contextFor(runtime, actor), name as GraphOperationName, input);
+      } catch (error) {
+        // A write the graph refused is still a call the agent spent, often followed by a retry.
+        const mapped = describeGraphError(error);
+        if (mapped) return note(toolResult(mapped.body as unknown as Record<string, unknown>, true));
+        throw error;
+      }
       // The title often states the goal when no objective node does, so the outline carries it.
       if (name === 'verigraph_get_graph') Object.assign(result, { title: runtime.meta.title }, presetsDelta(sessionKey(scope), runtime.meta.projectId, false));
-      return toolResult(name === 'verigraph_get_graph' || name === 'verigraph_get_nodes' ? result : withoutNodeText(result));
+      return note(toolResult(name === 'verigraph_get_graph' || name === 'verigraph_get_nodes' ? result : withoutNodeText(result)));
     } catch (error) {
       if (error instanceof AssetError) return toolResult({ error: { code: error.code, message: error.message } }, true);
       // Maps GraphInvariantError (violations + suggestion), DagValidationError, CycleDetectedError, etc.

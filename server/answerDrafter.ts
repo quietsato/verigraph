@@ -254,7 +254,19 @@ export interface NextStepAskLine {
   conversationId: string | null;
 }
 
-export type Line = DraftLine | MatchLine | UsageLine | SinceLine | UiLine | AsksSeenLine | LaunchLine | InspectLine | InspectionLine | InspectionOutcomeLine | JourneyLine | InvariantCheckLine | AuditLine | AnswerDayLine | FeedbackLine | RequestResultLine | KpiWatchLine | NextStepAskLine;
+/** One MCP call to a graph tool by an agent: which tool, and how many bytes its reply was. Never its arguments or text. */
+export interface ToolLine {
+  type: 'tool';
+  projectId: string;
+  investigationId: string;
+  at: string;
+  tool: string;
+  bytes: number;
+  /** The graph refused the call, as an invariant or a validation error. */
+  error?: true;
+}
+
+export type Line = DraftLine | MatchLine | UsageLine | SinceLine | UiLine | AsksSeenLine | LaunchLine | InspectLine | InspectionLine | InspectionOutcomeLine | JourneyLine | InvariantCheckLine | AuditLine | AnswerDayLine | FeedbackLine | RequestResultLine | KpiWatchLine | NextStepAskLine | ToolLine;
 
 export interface DraftStore {
   read: () => Line[];
@@ -346,7 +358,7 @@ export function summarizeDrafts(lines: readonly Line[]) {
   const out: Record<string, Tally> = {};
   const asks = new Map<string, string>();
   for (const line of lines) {
-    if (line.type === 'answer-day' || line.type === 'feedback' || line.type === 'request-result' || line.type === 'since' || line.type === 'ui' || line.type === 'asks-seen' || line.type === 'launch' || line.type === 'inspect' || line.type === 'inspection' || line.type === 'inspection-outcome' || line.type === 'journey' || line.type === 'invariant' || line.type === 'audit' || line.type === 'kpi-watch' || line.type === 'next-step-ask') continue;
+    if (line.type === 'answer-day' || line.type === 'feedback' || line.type === 'request-result' || line.type === 'since' || line.type === 'ui' || line.type === 'asks-seen' || line.type === 'launch' || line.type === 'inspect' || line.type === 'inspection' || line.type === 'inspection-outcome' || line.type === 'journey' || line.type === 'invariant' || line.type === 'audit' || line.type === 'kpi-watch' || line.type === 'next-step-ask' || line.type === 'tool') continue;
     if (line.type === 'usage' && line.by === 'audit') continue;
     const p = (out[line.projectId] ??= { drafted: 0, compared: 0, matched: 0, byOption: [0, 0], byJudge: [0, 0], byKind: {}, tokens: 0, costUsd: 0 });
     if (line.type === 'draft') {
