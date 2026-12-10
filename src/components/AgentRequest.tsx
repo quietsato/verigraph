@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Hourglass, MessageSquareReply, Send } from 'lucide-react';
+import { Check, FilePen, Hourglass, MessageSquareReply, Send } from 'lucide-react';
 import { formatWaitTarget, type AwaitingAgentInfo, type AwaitingNodeInfo } from '../domain/types.ts';
 import { isHumanActor, type ActorMeta } from '../domain/workspace.ts';
 import { actorLabel } from '../graph/filter.ts';
@@ -20,6 +20,7 @@ export function AwaitingAgentPill({ awaiting }: { awaiting: AwaitingAgentInfo })
   if (awaiting.draft) {
     return (
       <span className="draft-badge" title={awaiting.ask}>
+        <FilePen className="icon-xs" strokeWidth={2.5} aria-hidden />
         {t.agentRequest.draftBadge}
       </span>
     );

@@ -47,7 +47,7 @@ export function WaitPill({
   const title = `${label} · ${new Date(since).toLocaleString(locale)}`;
   if (kind === 'stalled') {
     return (
-      <span className="ws-stalled-pill" title={title} aria-label={label}>
+      <span className="ws-stalled-pill" role="img" title={title} aria-label={label}>
         {elapsed}
       </span>
     );
@@ -59,7 +59,14 @@ export function WaitPill({
       title={title}
     >
       <Icon className="icon-xs" strokeWidth={2.5} aria-hidden />
-      {iconOnly ? <span className="visually-hidden">{label}</span> : compact ? <span aria-label={label}>{elapsed}</span> : label}
+      {iconOnly ? <span className="visually-hidden">{label}</span> : compact ? (
+        <>
+          <span aria-hidden>{elapsed}</span>
+          <span className="visually-hidden">{label}</span>
+        </>
+      ) : (
+        label
+      )}
     </span>
   );
 }
@@ -69,7 +76,7 @@ export function AwaitingCount({ count }: { count: number }) {
   const { t } = useI18n();
   if (count <= 0) return null;
   return (
-    <span className="ws-awaiting-pill" aria-label={t.awaitingHuman.count(count)}>
+    <span className="ws-awaiting-pill" role="img" aria-label={t.awaitingHuman.count(count)} title={t.awaitingHuman.count(count)}>
       {count}
     </span>
   );

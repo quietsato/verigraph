@@ -245,10 +245,10 @@ function SearchPanel({ onClose, onOpen }: { onClose: () => void; onOpen: (target
               className="search-group"
             >
               <div id={`${listId}-g${g}`} className="search-group-head">
-                <InvestigationStatusIcon status={inv.status} />
+                <InvestigationStatusIcon status={inv.status} titled />
                 <span className="search-group-title">{inv.title}</span>
                 <span className="search-group-project">{inv.projectName}</span>
-                {inv.status === 'archived' && <span className="search-group-badge">{t.workspace.status.archived}</span>}
+                {inv.status === 'archived' && <span className="search-group-badge" aria-hidden>{t.workspace.status.archived}</span>}
                 {inv.hitCount > inv.hits.length && (
                   <span className="search-group-more">{t.search.moreHits(inv.hitCount - inv.hits.length)}</span>
                 )}

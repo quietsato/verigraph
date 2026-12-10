@@ -139,7 +139,10 @@ describe('WorkspaceSidebar archived investigations', () => {
     expect(inbox).toContain('aria-label="未回答の質問: 2 件"');
     // The tree rows keep their own badges too.
     const tree = html.slice(html.indexOf('class="ws-tree-projects"'));
-    expect(tree).toContain('aria-label="未回答の質問: 2 件"');
+    expect(tree).toContain('role="img" aria-label="未回答の質問: 2 件"');
+    // The row shows its status only as an icon, so the icon carries the name, once.
+    expect(tree).toContain('role="img" aria-label="進行中"');
+    expect(tree).not.toContain('<span class="visually-hidden">進行中</span>');
     expect(tree.match(/class="ws-agent-turn-pill"/g)).toHaveLength(2);
   });
 

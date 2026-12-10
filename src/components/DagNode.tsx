@@ -1,6 +1,6 @@
 import { createContext, memo, useContext, type MouseEvent } from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
-import { CircleCheck, Hand, MessageSquareReply, RefreshCw, Undo2, User } from 'lucide-react';
+import { CircleCheck, FilePen, Hand, MessageSquareReply, RefreshCw, Undo2, User } from 'lucide-react';
 import { isHumanActor } from '../domain/workspace.ts';
 import { AwaitingAgentPill, AwaitingNodePill } from './AgentRequest.tsx';
 import type { NodeChangeKind } from '../graph/followLatest.ts';
@@ -219,6 +219,7 @@ export function AwaitingHumanPill({ awaiting }: { awaiting: AwaitingHumanInfo })
   if (awaiting.response?.draft) {
     return (
       <span className="draft-badge" title={awaiting.response.text ?? awaiting.response.option ?? awaiting.ask}>
+        <FilePen className="icon-xs" strokeWidth={2.5} aria-hidden />
         {t.awaitingHuman.draftBadge}
       </span>
     );

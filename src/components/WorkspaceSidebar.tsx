@@ -866,7 +866,7 @@ function InvestigationNode({
               {investigation.stopped ? (
                 <>
                   <StopStateIcon terminated={investigation.stopped.terminated !== undefined} />
-                  <span aria-hidden>{investigation.stopped.terminated ? t.herdr.terminatedPill : t.herdr.stoppedPill}</span>
+                  <span>{investigation.stopped.terminated ? t.herdr.terminatedPill : t.herdr.stoppedPill}</span>
                 </>
               ) : (
                 agent && (
@@ -887,7 +887,6 @@ function InvestigationNode({
           )}
           {agent?.usage && <AgentUsageText usage={agent.usage} />}
         </span>
-        <span className="visually-hidden">{statusLabel}</span>
         {updatedWhileArchived && (
           <span className="ws-archived-updated" aria-label={updatedWhileArchived}>
             <RefreshCw className="icon-xs" strokeWidth={2.5} aria-hidden />
