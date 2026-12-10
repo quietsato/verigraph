@@ -821,7 +821,8 @@
 }
 
 /* Drafts keep one color, the tray's sky, instead of the amber of a human's turn. */
-.draft-tray-foot .awaiting-resolve {
+.draft-tray-foot .awaiting-resolve,
+.draft-bar .awaiting-resolve {
   color: var(--bg-raised);
   background: var(--sig-sky);
   border-color: var(--sig-sky);
@@ -965,3 +966,15 @@
   margin-left: 6px;
   color: var(--sig-amber-text);
 }
+
+/* Drafts bar pinned to the top of the side panel. */
+.draft-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 22px;
+  background: color-mix(in srgb, var(--sig-sky) 12%, var(--bg-raised));
+  border-bottom: 1px solid var(--line);
+  font-size: 0.8125rem;
+}
+.draft-bar-text { flex: 1; min-width: 0; }

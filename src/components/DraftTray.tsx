@@ -7,6 +7,9 @@ import { useDismiss } from './keys.ts';
 import { isPokeable, sendToAgents } from './InvestigationRow.tsx';
 import type { InvestigationSummary } from '../domain/workspace.ts';
 import { isCompactNow } from '../layout/compact.ts';
+import { recordUiUse } from '../sse/http.ts';
+import { showToast } from './CopyIdsMenu.tsx';
+import type { Messages } from '../i18n/messages.ts';
 
 const NOTIFY_KEY = 'verigraph.notifyAfterSend';
 
@@ -50,6 +53,18 @@ type DraftHandlers = {
   onDiscardMemo: (memoId: string) => Promise<boolean>;
   onSelectNode: (nodeId: string) => void;
 };
+
+/** Sends every draft, tells the agents when asked to, and counts where the send came from for the KPI panel. */
+async function sendAll(investigation: InvestigationSummary | undefined, onSend: () => Promise<boolean>, notify: boolean, t: Messages, fromBar: boolean): Promise<boolean> {
+  const sent = await onSend();
+  if (!sent) return false;
+  const scope = investigation ? { projectId: investigation.projectId, investigationId: investigation.id } : null;
+  recordUiUse(scope, 'draft-bar', 'open');
+  if (fromBar) recordUiUse(scope, 'draft-bar', 'use');
+  // A refused page (another machine not logged in) is left to the poke button, which asks for the password.
+  if (notify && investigation && isPokeable(investigation) && (await sendToAgents(investigation, t, { question: undefined })) === 'password') showToast(t.awaitingHuman.sentNotTold, 'unsent');
+  return true;
+}
 
 /** The list and the send footer, shared by the header popover and the canvas panel. */
 /** The send button's key in `busy`; item keys are never empty. */
@@ -121,12 +136,7 @@ function DraftBody({ items, investigation, onSend, onDiscardRequest, onDiscardRe
         disabled={busy !== null}
         aria-busy={busy === SEND}
         onClick={() =>
-          run(SEND, async () => {
-            const sent = await onSend();
-            // A refused page (another machine not logged in) is left to the poke button, which asks for the password.
-            if (sent && notify && investigation) await sendToAgents(investigation, t, { question: undefined });
-            return sent;
-          })
+          run(SEND, () => sendAll(investigation, onSend, notify, t, false))
         }
       >
         <Send size={12} aria-hidden />
@@ -213,5 +223,35 @@ export function CanvasDrafts({ graph, ...handlers }: { graph: HypothesisGraph } 
         </>
       )}
     </section>
+  );
+}
+
+/**
+ * The count and Send all pinned to the top of the side panel, so drafts written
+ * in the node details go out from where they were written, on a phone too.
+ */
+export function DraftBar({ graph, investigation, onSend }: { graph: HypothesisGraph } & Pick<DraftHandlers, 'investigation' | 'onSend'>) {
+  const { t } = useI18n();
+  const [busy, setBusy] = useState(false);
+  const items = listDrafts(graph, t.drafts.memo, t.awaitingHuman.outcome);
+  if (items.length === 0) return null;
+  return (
+    <div className="draft-bar" role="region" aria-label={t.drafts.title}>
+      <Send className="icon-xs" aria-hidden />
+      <span className="draft-bar-text">{t.drafts.button(items.length)}</span>
+      <button
+        type="button"
+        className="awaiting-resolve"
+        disabled={busy}
+        aria-busy={busy}
+        onClick={() => {
+          setBusy(true);
+          void sendAll(investigation, onSend, storedNotify(), t, true).finally(() => setBusy(false));
+        }}
+      >
+        <Send size={12} aria-hidden />
+        {t.drafts.sendAll(items.length)}
+      </button>
+    </div>
   );
 }

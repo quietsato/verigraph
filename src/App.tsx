@@ -30,7 +30,7 @@ import { nodesBeforeUpdates } from './graph/changesSince.ts';
 import { HeaderInbox } from './components/HeaderInbox.tsx';
 import { HeaderStopAll } from './components/HeaderStopAll.tsx';
 import { HeaderKpis } from './components/HeaderKpis.tsx';
-import { CanvasDrafts, DraftTray } from './components/DraftTray.tsx';
+import { CanvasDrafts, DraftBar, DraftTray } from './components/DraftTray.tsx';
 import { SearchDialog } from './components/SearchDialog.tsx';
 import { IconButton } from './components/IconButton.tsx';
 import { DagCanvas, type FocusRequest } from './components/DagCanvas.tsx';
@@ -883,6 +883,7 @@ function Workbench() {
             <PanelHost popout={compact ? null : popout.popout}>
             <StewardAssistContext.Provider value={!investigation?.stewardOptOut}>
             <InspectorPanel
+              draftBar={<DraftBar graph={graph} investigation={investigation ?? undefined} onSend={sendDrafts} />}
               graph={displayGraph}
               sinceChanges={since.changes}
               copyScope={streamTarget}

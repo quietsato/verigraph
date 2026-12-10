@@ -220,6 +220,8 @@ interface InspectorPanelProps {
   onWithdrawMemo?: (memoId: string) => Promise<boolean>;
   /** The user's presets; omit to hide the presets tab. */
   presets?: PresetsTabProps;
+  /** Shown above the tabs: the drafts bar with the count and Send all. */
+  draftBar?: React.ReactNode;
   tab: SidePanelTab;
   onTabChange: (tab: SidePanelTab) => void;
   stream: EventStreamInfo | null;
@@ -274,6 +276,7 @@ interface InspectorPanelProps {
 
 /** The right side panel: node details, plus the event stream as a second tab. */
 export function InspectorPanel({
+  draftBar,
   graph,
   sinceChanges,
   copyScope = null,
@@ -482,6 +485,7 @@ export function InspectorPanel({
         FLOAT_EDGES.map((edge) => (
           <div key={edge} className={`float-resize-handle edge-${edge}`} aria-hidden="true" {...resizeProps(edge)} />
         ))}
+      {draftBar}
       <div className={`panel-tabs-row ${floating ? 'is-draggable' : ''}`} {...(floating ? moveProps : {})}>
         {tabs.length > 1 ? (
           <div className="panel-tabs" role="tablist" aria-label={t.panel.tabs}>

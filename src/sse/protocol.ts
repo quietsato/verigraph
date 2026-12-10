@@ -756,9 +756,10 @@ export const UI_USE_API_PATH = '/api/kpis/ui-use';
  * `markdown-reply`: `open` when a reply pasted from a chat-only agent is checked; `use` when it is written to the graph.
  * `markdown-diff`: `open` when Markdown is copied while a diff since the last copy is offered; `use` when the diff is the one copied, with its length and the full export's.
  * `inbox-row`: `open` when a sidebar or header-inbox row opens an investigation, from the tree or a waiting list; `use` when that row was in a waiting list.
+ * `draft-bar`: `open` when drafts are sent with Send all from anywhere; `use` when they are sent from the bar at the top of the side panel.
  * `answer-focus`: `open` when the reader picks an answered question in the settle list, which lights its evidence on the graph; `use` when they open a node cited in an answer, from that list or from the node details.
  */
-export type UiVariant = 'node-history' | 'events-split' | 'new-investigation' | 'event-cause' | 'event-diff' | 'event-milestones' | 'event-oldest' | 'row-moved' | 'markdown-export' | 'writer-cost' | 'answer-focus' | 'canvas-memo' | 'node-memo' | 'memo-mention' | 'markdown-reply' | 'markdown-diff' | 'inbox-row';
+export type UiVariant = 'node-history' | 'events-split' | 'new-investigation' | 'event-cause' | 'event-diff' | 'event-milestones' | 'event-oldest' | 'row-moved' | 'markdown-export' | 'writer-cost' | 'answer-focus' | 'canvas-memo' | 'node-memo' | 'memo-mention' | 'markdown-reply' | 'markdown-diff' | 'inbox-row' | 'draft-bar';
 
 export interface UiUseRequest {
   projectId: string;
