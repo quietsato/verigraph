@@ -363,8 +363,8 @@ export class InvestigationAgent {
     return this.#store.clearNodeStale(nodeId, this.#options(options)) ?? this.#store.getNode(nodeId)!;
   }
 
-  requestHuman(nodeId: string, ask: string, choices?: readonly string[], options?: AgentCallOptions): GraphNode {
-    return this.#store.requestHuman(nodeId, ask, choices, this.#options(options));
+  requestHuman(nodeId: string, ask: string, choices?: readonly string[], options?: AgentCallOptions, multiSelect = false): GraphNode {
+    return this.#store.requestHuman(nodeId, ask, choices, { ...this.#options(options), multiSelect });
   }
 
   /** `draft`: keep the answer from agents until `sendDrafts`. */

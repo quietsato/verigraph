@@ -116,6 +116,12 @@
   outline-offset: 2px;
 }
 
+.awaiting-option-row.is-none {
+  color: var(--text-2);
+  background: transparent;
+  border-style: dashed;
+}
+
 .awaiting-option-row input {
   margin: 0;
   accent-color: var(--sig-human);

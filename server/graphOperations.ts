@@ -971,7 +971,10 @@ export const GRAPH_OPERATIONS = [
           `Question or request for the human (Markdown, max ${ASK_MAX_LENGTH} characters). Keep it brief; put supporting details in a node and reference it by ID (IDs auto-link with titles in the UI).`,
           1,
         ).max(ASK_MAX_LENGTH, ASK_TOO_LONG),
-        options: z.array(str('Choice.', 1)).min(1).describe('Choices shown as checkboxes; the user may pick none, one or several. Read both fields: response.option holds a single pick, response.options holds two or more. Only one of them is set, and neither when the user answers in text alone.'),
+        options: z.array(str('Choice.', 1)).min(1).describe('Choices shown as radio buttons; the user picks one or answers in text alone. response.option holds the pick.'),
+        multiSelect: z
+          .boolean()
+          .describe('Set true when the choices are not mutually exclusive: they become checkboxes, and response.options holds two or more picks in place of response.option. Requires options.'),
         expectedVersion: FIELDS.expectedVersion,
       },
       ['id', 'ask'],
@@ -983,6 +986,7 @@ export const GRAPH_OPERATIONS = [
         input.ask as string,
         input.options as string[] | undefined,
         versionGuard(input),
+        input.multiSelect === true,
       ),
       version: ctx.store.version,
     }),
@@ -1023,12 +1027,16 @@ export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_proxy_answer',
     description:
-      'Answer an open verigraph_request_human question in the user\'s place when the user has delegated decisions to you. Pass option or text, the node IDs the answer rests on (basis), and why (reason). Recorded as your answer, not the user\'s; the user can overturn it. Rejected if called by the asking session or if the question is already answered. Returns { node, version }.',
+      'Answer an open verigraph_request_human question in the user\'s place when the user has delegated decisions to you. Pass option, options or text, the node IDs the answer rests on (basis), and why (reason). Recorded as your answer, not the user\'s; the user can overturn it. Rejected if called by the asking session or if the question is already answered. Returns { node, version }.',
     inputSchema: objectSchema(
       {
         id: str('Node id.', 1),
         text: z.string().describe('Answer (Markdown).'),
         option: str('One of the request options.', 1),
+        options: z
+          .array(str('One of the request options.', 1))
+          .min(2)
+          .describe('Two or more request options, in place of option. Only for a multiSelect request.'),
         basis: z.array(str('Node id.', 1)).min(1).describe('Node IDs in this investigation that the answer rests on.'),
         reason: str('Why this answer, in a sentence or two.', 1),
         expectedVersion: FIELDS.expectedVersion,
@@ -1037,8 +1045,8 @@ export const GRAPH_OPERATIONS = [
     ),
     write: true,
     run: (ctx, input) => {
-      if (typeof input.option !== 'string' && !(typeof input.text === 'string' && input.text.trim())) {
-        throw new InvalidRequestError('Either input.option or input.text is required');
+      if (typeof input.option !== 'string' && !Array.isArray(input.options) && !(typeof input.text === 'string' && input.text.trim())) {
+        throw new InvalidRequestError('One of input.option, input.options or input.text is required');
       }
       return {
         node: agentOf(ctx).respondHuman(
@@ -1047,6 +1055,7 @@ export const GRAPH_OPERATIONS = [
             outcome: 'respond',
             ...(typeof input.text === 'string' ? { text: input.text } : {}),
             ...(typeof input.option === 'string' ? { option: input.option } : {}),
+            ...(Array.isArray(input.options) ? { options: input.options as string[] } : {}),
             proxy: { basis: input.basis as string[], reason: input.reason as string },
           },
           versionGuard(input),

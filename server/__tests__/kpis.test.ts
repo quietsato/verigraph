@@ -222,14 +222,14 @@ it('counts proxy answers, the ones the user overturned and the ones not reviewed
   expect(computeKpis(registry, [], 'vg', new Date('2026-12-07T12:00:00Z'), 30).proxyAnswers).toEqual({ answered: 4, overturned: 1, unreviewed: 2 });
 });
 
-it('counts the user\'s answers to questions with choices, and those that picked several', () => {
+it('counts the user\'s answers to multi-choice questions that picked several, and single-choice answers in text only', () => {
   const eventLog = new MemoryEventLog();
   const registry = new WorkspaceRegistry({ eventLog });
   registry.openInvestigation({ projectId: 'vg', investigationId: 'inv', title: 'UI' });
   const human = { sessionId: 'human', kind: 'human' };
   const at = '2026-12-07T10:00:00Z';
-  const answer = (id: string, options: string[], response: object) =>
-    eventLog.append('vg', 'inv', asked(id, '2026-12-07T10:01:00Z', human, { ask: 'Which apply?', options, requestedAt: at, requestedBy: agent, response: { outcome: 'respond', respondedAt: '2026-12-07T10:01:00Z', respondedBy: human, ...response } }));
+  const answer = (id: string, options: string[], response: object, multiSelect = true) =>
+    eventLog.append('vg', 'inv', asked(id, '2026-12-07T10:01:00Z', human, { ask: 'Which apply?', options, ...(multiSelect ? { multiSelect } : {}), requestedAt: at, requestedBy: agent, response: { outcome: 'respond', respondedAt: '2026-12-07T10:01:00Z', respondedBy: human, ...response } }));
   // A1: one pick. A2: two picks. A3: text only. A4: one choice offered. A5: a draft. A6: an agent in the user's place.
   answer('A1', ['A', 'B'], { option: 'A' });
   answer('A2', ['A', 'B', 'C'], { options: ['A', 'C'] });
@@ -237,7 +237,12 @@ it('counts the user\'s answers to questions with choices, and those that picked 
   answer('A4', ['A'], { option: 'A' });
   answer('A5', ['A', 'B'], { options: ['A', 'B'], draft: true });
   answer('A6', ['A', 'B'], { options: ['A', 'B'], respondedBy: agent });
-  expect(computeKpis(registry, [], 'vg', new Date('2026-12-07T12:00:00Z'), 2).multiPick).toEqual({ answered: 2, several: 1 });
+  // B1: a single-choice pick. B2: a single-choice answer in text only.
+  answer('B1', ['A', 'B'], { option: 'A' }, false);
+  answer('B2', ['A', 'B'], { text: 'Neither' }, false);
+  const report = computeKpis(registry, [], 'vg', new Date('2026-12-07T12:00:00Z'), 2);
+  expect(report.multiPick).toEqual({ answered: 2, several: 1 });
+  expect(report.singlePick).toEqual({ answered: 2, textOnly: 1 });
 });
 
 it('counts the marks of seen questions, and the questions that ended between two marks without the reader', () => {

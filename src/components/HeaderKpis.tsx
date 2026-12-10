@@ -419,6 +419,12 @@ export function HeaderKpis({
                   days={r.daily}
                 />
                 <Tile
+                  title={k.singlePickTextOnly}
+                  value={r.singlePick.answered ? `${Math.round((r.singlePick.textOnly / r.singlePick.answered) * 100)}%` : '—'}
+                  note={r.singlePick.answered ? k.singlePickTextOnlyNote(r.singlePick.textOnly, r.singlePick.answered) : k.noSinglePick}
+                  days={r.daily}
+                />
+                <Tile
                   title={k.prGate}
                   value={r.prGate.passed + r.prGate.blocked ? r.prGate.passed.toLocaleString() : '—'}
                   note={r.prGate.passed + r.prGate.blocked ? k.prGateNote(r.prGate.blocked, r.prGate.missed) : k.noPrGate}

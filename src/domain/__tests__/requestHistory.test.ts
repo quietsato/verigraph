@@ -182,8 +182,9 @@ describe('listRequestHistory', () => {
     human.respondHuman('S1', { outcome: 'respond', options: ['B'] });
     expect(answer()).toMatchObject({ option: 'B' });
     expect(answer()).not.toHaveProperty('options');
+    expect(() => human.respondHuman('S1', { outcome: 'respond', options: ['A', 'B'] })).toThrow(/at most one choice/);
     agent.resolveHuman('S1');
-    agent.requestHuman('S1', 'Which apply?', ['A', 'B', 'C']);
+    agent.requestHuman('S1', 'Which apply?', ['A', 'B', 'C'], undefined, true);
     human.respondHuman('S1', { outcome: 'respond', option: 'A', options: ['C', 'A'] });
     expect(answer()).toMatchObject({ options: ['A', 'C'] });
     expect(answer()).not.toHaveProperty('option');

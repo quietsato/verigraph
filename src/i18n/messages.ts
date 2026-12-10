@@ -113,6 +113,9 @@ export interface Messages {
     multiPick: string;
     multiPickNote: (several: number, answered: number) => string;
     noMultiPick: string;
+    singlePickTextOnly: string;
+    singlePickTextOnlyNote: (textOnly: number, answered: number) => string;
+    noSinglePick: string;
     /** PR questions the gate spared the user. */
     prGate: string;
     prGateNote: (blocked: number, missed: number) => string;
@@ -1364,6 +1367,7 @@ export interface Messages {
     recommended: string;
     answerPlaceholder: string;
     pickAny: string;
+    noOption: string;
     respond: string;
     decline: string;
     outcome: Record<HumanResponseOutcome, string>;
@@ -1535,8 +1539,11 @@ const en: Messages = {
       `${fresh.toLocaleString()} of ${answered.toLocaleString()} ${answered === 1 ? 'answer cites' : 'answers cite'} a node made after the question`,
     noQuestions: 'No questions answered by an agent yet',
     multiPick: 'Answers that picked several choices',
-    multiPickNote: (several, answered) => `You picked more than one choice in ${several.toLocaleString()} of ${answered.toLocaleString()} ${answered === 1 ? 'answer' : 'answers'} that picked a choice`,
-    noMultiPick: 'No answers that picked a choice yet',
+    multiPickNote: (several, answered) => `You picked more than one choice in ${several.toLocaleString()} of ${answered.toLocaleString()} ${answered === 1 ? 'answer' : 'answers'} to multi-choice questions`,
+    noMultiPick: 'No answers to multi-choice questions yet',
+    singlePickTextOnly: 'Single-choice answers in text only',
+    singlePickTextOnlyNote: (textOnly, answered) => `${textOnly.toLocaleString()} of ${answered.toLocaleString()} ${answered === 1 ? 'answer' : 'answers'} to single-choice questions picked no choice`,
+    noSinglePick: 'No answers to single-choice questions yet',
     prGate: 'PR gate passes',
     prGateNote: (blocked, missed) => `${blocked.toLocaleString()} blocked; ${missed.toLocaleString()} ${missed === 1 ? 'miss' : 'misses'} flagged`,
     noPrGate: 'No PR gate runs yet',
@@ -2765,6 +2772,7 @@ const en: Messages = {
     recommended: 'Recommended',
     answerPlaceholder: 'Answer or note in Markdown',
     pickAny: 'Pick any that apply',
+    noOption: 'Reply in text',
     respond: 'Answer',
     decline: 'Decline',
     outcome: { respond: 'Answered', decline: 'Declined' },
@@ -2919,8 +2927,11 @@ const ja: Messages = {
       `回答 ${answered.toLocaleString()} 件のうち、質問の後に作られたノードを根拠に挙げたのは ${fresh.toLocaleString()} 件`,
     noQuestions: 'エージェントが答えた質問はまだありません',
     multiPick: '複数を選んだ回答',
-    multiPickNote: (several, answered) => `選択肢を選んだ回答 ${answered.toLocaleString()} 件のうち、複数を選んだのは ${several.toLocaleString()} 件`,
-    noMultiPick: '選択肢を選んだ回答はまだありません',
+    multiPickNote: (several, answered) => `複数選択の質問で選択肢を選んだ回答 ${answered.toLocaleString()} 件のうち、複数を選んだのは ${several.toLocaleString()} 件`,
+    noMultiPick: '複数選択の質問への回答はまだありません',
+    singlePickTextOnly: '単一選択に文字だけで答えた回答',
+    singlePickTextOnlyNote: (textOnly, answered) => `単一選択の質問への回答 ${answered.toLocaleString()} 件のうち、選択肢を選ばなかったのは ${textOnly.toLocaleString()} 件`,
+    noSinglePick: '単一選択の質問への回答はまだありません',
     prGate: 'PR の関門の通過',
     prGateNote: (blocked, missed) => `止まったのは ${blocked.toLocaleString()} 件、見落としが付いたのは ${missed.toLocaleString()} 件`,
     noPrGate: 'PR の関門はまだ動いていません',
@@ -4132,6 +4143,7 @@ const ja: Messages = {
     recommended: '推奨',
     answerPlaceholder: '回答や理由を Markdown で入力',
     pickAny: '当てはまるものをすべて選べます',
+    noOption: 'テキストで回答',
     respond: '回答する',
     decline: '見送る',
     outcome: { respond: '回答', decline: '見送り' },

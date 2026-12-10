@@ -930,7 +930,10 @@ export interface KpiReport {
    */
   questions: { answered: number; freshEvidence: number; settled: number; sentBack: number; waiting: number; settleMinutes: number | null };
   /** The user's own answers in the period that picked from two or more options, and those of them that picked several. */
+  /** Answers to multiSelect questions: those that picked a choice, and of them those that picked several. */
   multiPick: { answered: number; several: number };
+  /** Answers to single-choice questions, and of them those that picked no choice. */
+  singlePick: { answered: number; textOnly: number };
   /**
    * PR gate decisions in the period: those that let a PR through without asking, those that sent
    * the agent to ask, and the passed ones the user later flagged a miss on.

@@ -58,6 +58,7 @@ export function CanvasAsks({
             key={node.awaitingHuman!.requestedAt}
             ask={node.awaitingHuman!.ask}
             options={node.awaitingHuman!.options}
+            multiSelect={node.awaitingHuman!.multiSelect}
             nodeId={node.id}
             onRespond={(answer, draft) => onRespond(node.id, answer, draft)}
             onDismiss={() => onDismiss(node.id)}

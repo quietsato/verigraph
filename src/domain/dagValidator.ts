@@ -348,7 +348,7 @@ export function validateAwaitingHuman(awaiting: unknown, nodeId?: string): DagVa
   if (typeof awaiting !== 'object' || awaiting === null || Array.isArray(awaiting)) {
     return fail('awaitingHuman must be an object with ask and requestedAt', awaiting);
   }
-  const { ask, options, requestedAt, requestedBy, response } = awaiting as Record<string, unknown>;
+  const { ask, options, multiSelect, requestedAt, requestedBy, response } = awaiting as Record<string, unknown>;
   if (typeof ask !== 'string' || ask.trim().length === 0) return fail('awaitingHuman.ask must be a non-blank string', ask);
   if (options !== undefined) {
     if (
@@ -363,6 +363,9 @@ export function validateAwaitingHuman(awaiting: unknown, nodeId?: string): DagVa
         options,
       );
     }
+  }
+  if (multiSelect !== undefined && (multiSelect !== true || options === undefined)) {
+    return fail('awaitingHuman.multiSelect must be true and come with options', multiSelect);
   }
   if (typeof requestedAt !== 'string') return fail('awaitingHuman.requestedAt must be a timestamp string', requestedAt);
   const actorDetails = nodeId ? { nodeId } : {};
