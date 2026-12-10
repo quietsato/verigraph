@@ -903,7 +903,7 @@
 
 .concluded-from-label,
 .proposed-from-label {
-  flex: 0 1 auto;
+  flex: none;
   max-width: 12em;
   min-width: 0;
   overflow: hidden;
@@ -953,11 +953,8 @@
 /* Investigation summary: a callout card whose left rail takes the node's signal color. */
 .summary-block {
   margin-top: 22px;
-  padding: 12px 14px;
-  background: var(--bg-raised);
-  border: 1px solid var(--line-strong);
+  padding: 2px 0 2px 14px;
   border-left: 3px solid var(--summary-accent, var(--line-control));
-  border-radius: var(--radius-lg);
 }
 
 .summary-block .panel-eyebrow {
@@ -969,7 +966,7 @@
 .md-summary.summary-text {
   margin: 0;
   font-size: 0.95rem;
-  line-height: 1.8;
+  line-height: 1.6;
   color: var(--text-0);
 }
 

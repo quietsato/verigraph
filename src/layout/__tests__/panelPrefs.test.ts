@@ -37,6 +37,10 @@ import {
   DEFAULT_FONT_SCALE,
   DEFAULT_LEFT_WIDTH,
   DEFAULT_RIGHT_WIDTH,
+  clearRightWidth,
+  defaultRightWidth,
+  loadStoredRightWidth,
+  MAX_DEFAULT_RIGHT_WIDTH,
   FONT_SCALE_KEY,
   FONT_SCALE_PRESETS,
   FONT_SCALE_STEP,
@@ -207,6 +211,18 @@ describe('right panel width', () => {
     expect(loadRightWidth(memoryStorage({ [RIGHT_SIDEBAR_WIDTH_KEY]: '1280' }))).toBe(1280);
     expect(loadRightWidth(memoryStorage({ [RIGHT_SIDEBAR_WIDTH_KEY]: 'wide' }))).toBe(DEFAULT_RIGHT_WIDTH);
     expect(loadRightWidth(memoryStorage({ [RIGHT_SIDEBAR_WIDTH_KEY]: '' }))).toBe(DEFAULT_RIGHT_WIDTH);
+  });
+
+  it('grows the unsaved default with the viewport, and a stored width still wins', () => {
+    expect(defaultRightWidth(undefined)).toBe(DEFAULT_RIGHT_WIDTH);
+    expect(defaultRightWidth(1024)).toBe(DEFAULT_RIGHT_WIDTH);
+    expect(defaultRightWidth(1440)).toBe(461);
+    expect(defaultRightWidth(2560)).toBe(MAX_DEFAULT_RIGHT_WIDTH);
+    expect(loadStoredRightWidth(memoryStorage())).toBeNull();
+    expect(loadStoredRightWidth(memoryStorage({ [RIGHT_SIDEBAR_WIDTH_KEY]: '400' }))).toBe(400);
+    const storage = memoryStorage({ [RIGHT_SIDEBAR_WIDTH_KEY]: '400' });
+    clearRightWidth(storage);
+    expect(loadStoredRightWidth(storage)).toBeNull();
   });
 
   it('saves a clamped width', () => {
