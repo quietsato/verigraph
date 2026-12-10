@@ -106,6 +106,7 @@ import { WorkspaceRegistry, type InvestigationRuntime } from './workspaceRegistr
 import { errorMessage } from './errorMessage.ts';
 import { fileDraftStore, type Line } from './answerDrafter.ts';
 import { computeKpis } from './kpis.ts';
+import { computeWriterUsage, createSessionCallsReader } from './writerUsage.ts';
 
 /**
  * Localhost runtime behind one endpoint: owns a `WorkspaceRegistry` (every
@@ -638,6 +639,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   const autoPoke = poker !== undefined;
   const readAgentUsage = options.usageDir && options.claudeProjectsDir ? createAgentUsageReader(options.usageDir, options.claudeProjectsDir) : undefined;
   const readTokenHealth = options.usageDir && options.claudeProjectsDir ? createTokenHealthReader(options.claudeProjectsDir) : undefined;
+  const readSessionCalls = options.usageDir && options.claudeProjectsDir ? createSessionCallsReader(options.claudeProjectsDir) : undefined;
   // Only agents on this machine: the files of one on an SSH machine are there.
   const withUsage = (agents: ReadonlyMap<string, HerdrAgent>): ReadonlyMap<string, HerdrAgent> => {
     if (!readAgentUsage || !usageEnabled(options.usageDir!)) return agents;
@@ -1195,6 +1197,12 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     const report = computeKpis(registry, options.draftsFile ? fileDraftStore(options.draftsFile).read() : [], projectId, now, days);
     // The session records are read only while the user has the usage display on, as the status line's numbers are.
     if (readTokenHealth && usageEnabled(options.usageDir!)) report.tokenHealth = readTokenHealth(now.getTime(), readUsageLimits(options.usageDir!).sevenDay);
+    if (readSessionCalls && usageEnabled(options.usageDir!) && report.daily[0]) {
+      const histories = registry.listProjects().projects.flatMap((p) => p.investigations.map((inv) => ({ projectId: p.id, events: registry.readHistory(p.id, inv.id) })));
+      const { usage, daily } = computeWriterUsage(histories, projectId, `${report.daily[0].day}T00:00:00.000Z`, readSessionCalls);
+      report.writers = usage;
+      for (const d of report.daily) d.writerCostUsd = daily.get(d.day) ?? 0;
+    }
     return sendJson(res, 200, report);
   };
 

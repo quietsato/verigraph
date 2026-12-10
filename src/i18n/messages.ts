@@ -168,6 +168,9 @@ export interface Messages {
     inspectReasons: Record<InspectTrigger['reason'], string>;
     tokens: string;
     tokensNote: (usd: string, draftPercent: number, modelPercent: number, auditPercent: number) => string;
+    writerCost: string;
+    writerCostNote: (tokens: string, sessions: number, foundPercent: number, unpriced: string) => string;
+    noWriterCost: string;
     byKind: string;
     byKindLegend: string;
     noKinds: string;
@@ -1551,6 +1554,10 @@ const en: Messages = {
     tokens: 'Tokens used',
     tokensNote: (usd, draftPercent, modelPercent, auditPercent) =>
       `$${usd} · ${draftPercent}% drafting · ${modelPercent}% model selection · ${auditPercent}% audit`,
+    writerCost: 'Cost of agents writing investigations',
+    writerCostNote: (tokens, sessions, foundPercent, unpriced) =>
+      `Estimate at list prices · ${tokens} tokens · ${sessions} sessions · session records found for ${foundPercent}% of agent writes${unpriced ? ` · ${unpriced} tokens without a price` : ''}`,
+    noWriterCost: 'Estimated while "Show in the header" under Claude Code usage is on.',
     byKind: 'Matches by question type',
     byKindLegend: 'Counts matching human answers. A green check marks types where the draft beat always picking the first option.',
     noKinds: 'No drafts have been compared with the first option yet.',
@@ -2884,6 +2891,10 @@ const ja: Messages = {
     tokens: 'トークン消費量',
     tokensNote: (usd, draftPercent, modelPercent, auditPercent) =>
       `$${usd}・うち案の作成 ${draftPercent}%、モデル選択 ${modelPercent}%、判断監査 ${auditPercent}%`,
+    writerCost: '調査を書くエージェントの費用',
+    writerCostNote: (tokens, sessions, foundPercent, unpriced) =>
+      `定価での見積もり・${tokens} トークン・${sessions} セッション・書き込みの ${foundPercent}% でセッション記録を確認${unpriced ? `・料金不明 ${unpriced} トークン` : ''}`,
+    noWriterCost: '「Claude Code 利用枠」をヘッダーに表示している間に見積もります。',
     byKind: '質問の種類別の一致数',
     byKindLegend: '人の回答と一致した件数です。緑のチェックは、常に先頭の選択肢を選んだ場合を上回った種類です。',
     noKinds: '先頭の選択肢と比較できる案はまだありません。',

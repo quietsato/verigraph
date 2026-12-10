@@ -828,6 +828,23 @@ export interface KpiDay {
   uiUse: Record<UiVariant, number>;
   /** Share of the investigations the new investigation form created that day that it also started an agent for, or null on a day without any. */
   oneClickRate: number | null;
+  /** List-price cost in USD of the agents writing this project's investigations that day; present with `KpiReport.writers`. */
+  writerCostUsd?: number;
+}
+
+/** What the Claude Code sessions that wrote this project's investigations spent, read from their records on this machine. */
+export interface WriterUsage {
+  /** Tokens of every kind, subagents included. */
+  tokens: number;
+  /** Estimate at list prices; excludes `unpricedTokens`. */
+  costUsd: number;
+  /** Tokens of models missing from the price table, and of fast mode calls. */
+  unpricedTokens: number;
+  sessions: number;
+  /** Writes by any agent. */
+  agentWrites: number;
+  /** Of `agentWrites`, those by a session whose record was found, so its tokens are counted. */
+  measuredWrites: number;
 }
 
 export interface KpiReport {
@@ -835,6 +852,8 @@ export interface KpiReport {
   days: number;
   /** Not of this project but of the whole machine; present while the usage display is on. */
   tokenHealth?: TokenHealth;
+  /** Present while the usage display is on. */
+  writers?: WriterUsage;
   answered: number;
   /** Minutes from the question to the user's answer, or null before the first answer. */
   answerMinutes: { median: number; p90: number } | null;
