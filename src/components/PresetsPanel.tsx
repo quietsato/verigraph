@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { Locale } from '../i18n/locale.ts';
-import { AlertCircle, Archive, ArchiveRestore, Bot, Check, ChevronRight, Clock, ListChecks, Pencil, Plus, ScrollText, Search, Settings, ShieldAlert, ShieldCheck, Sparkles, Trash2, X, type LucideIcon } from 'lucide-react';
+import { AlertCircle, Archive, ArchiveRestore, Bot, Check, ChevronRight, Clock, ListChecks, Pause, Pencil, Plus, ScrollText, Search, Settings, ShieldAlert, ShieldCheck, Sparkles, Trash2, X, type LucideIcon } from 'lucide-react';
 import type { AuditFinding } from '../domain/audit.ts';
 import { isActivePreset, type Preset, type PresetExtraction, type PresetInput, type PresetReview, type PresetReviewRun, type PresetSuggestion } from '../domain/presets.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
@@ -485,7 +485,7 @@ function PresetRow({
 
   const names = preset.projects.map(projectName);
   const scope = names.length === 0 ? p.allProjects : names.join(', ');
-  const tooltip = [preset.text, preset.when && `${p.whenLabel}: ${preset.when}`, scope].filter(Boolean).join('\n');
+  const tooltip = [preset.text, preset.when && `${p.whenLabel}: ${preset.when}`, scope, !preset.enabled && p.paused].filter(Boolean).join('\n');
   const detailId = `preset-detail-${preset.id}`;
   const classes = [
     'preset-row',
@@ -521,7 +521,11 @@ function PresetRow({
                 ))
               )}
               {!preset.when && <span className="preset-pill">{p.always}</span>}
-              {!preset.enabled && <span className="preset-pill is-muted">{p.paused}</span>}
+              {!preset.enabled && (
+                <span className="preset-pill is-muted is-icon" role="img" aria-label={p.paused} title={p.paused}>
+                  <Pause className="icon-xs" strokeWidth={1.75} aria-hidden />
+                </span>
+              )}
             </span>
           ) : (
             <>
@@ -534,6 +538,11 @@ function PresetRow({
                     </span>
                   )}
                   {preset.when && <Clock className="icon-xs" strokeWidth={1.75} aria-hidden />}
+                </span>
+              )}
+              {!preset.enabled && (
+                <span className="preset-row-paused" role="img" aria-label={p.paused} title={p.paused}>
+                  <Pause className="icon-xs" strokeWidth={1.75} aria-hidden />
                 </span>
               )}
             </>
