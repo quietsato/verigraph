@@ -90,6 +90,7 @@ export interface Messages {
     uiNotShown: string;
     newInvestigationNote: (opened: number) => string;
     eventCauseNote: string;
+    answerFocusNote: (picked: number) => string;
     asksEndedUnseen: string;
     asksEndedUnseenNote: (unseen: number, ended: number, marks: number) => string;
     noAskMarks: string;
@@ -1508,11 +1509,12 @@ const en: Messages = {
     sinceCheckedNote: (viewed, updated, lists, reviews) => `Opened ${viewed} of ${updated} changed ${updated === 1 ? 'node' : 'nodes'} before marking as seen · list of changes opened in ${lists} of ${reviews} ${reviews === 1 ? 'review' : 'reviews'}`,
     noSinceReviews: 'No changes marked as seen yet',
     uiCompare: 'Node history layout comparison',
-    uiVariants: { 'node-history': 'History inside node details', 'events-split': 'Event list below node details', 'new-investigation': 'New investigations from overview', 'event-cause': 'Nodes opened from request rows', 'event-diff': 'Nodes opened from diff rows', 'event-milestones': 'Nodes opened in milestones view', 'event-oldest': 'Nodes opened in oldest-first order', 'row-moved': 'Current investigation row moves', 'markdown-export': 'Markdown exports', 'writer-cost': 'Investigations opened from agent cost' },
+    uiVariants: { 'node-history': 'History inside node details', 'events-split': 'Event list below node details', 'new-investigation': 'New investigations from overview', 'event-cause': 'Nodes opened from request rows', 'event-diff': 'Nodes opened from diff rows', 'event-milestones': 'Nodes opened in milestones view', 'event-oldest': 'Nodes opened in oldest-first order', 'row-moved': 'Current investigation row moves', 'markdown-export': 'Markdown exports', 'writer-cost': 'Investigations opened from agent cost', 'answer-focus': 'Evidence opened from answers' },
     uiUseNote: (uses, opens) => `${uses === 1 ? 'Row click' : 'Row clicks'} · shown ${opens.toLocaleString()} ${opens === 1 ? 'time' : 'times'}`,
     uiNotShown: 'Not shown yet',
     newInvestigationNote: (opened) => `Created · form opened ${opened.toLocaleString()} ${opened === 1 ? 'time' : 'times'}`,
     eventCauseNote: 'Clicks on request, answer and wait rows in the event lists',
+    answerFocusNote: (picked) => `Evidence opened from answers; answers picked in Answers to settle: ${picked}`,
     asksEndedUnseen: 'Closed before marked seen',
     asksEndedUnseenNote: (unseen, ended, marks) => `${unseen.toLocaleString()} of ${ended.toLocaleString()} closed ${ended === 1 ? 'question' : 'questions'}; marked as seen ${marks.toLocaleString()} ${marks === 1 ? 'time' : 'times'}`,
     noAskMarks: 'Available after the first Mark as seen',
@@ -2891,11 +2893,12 @@ const ja: Messages = {
     sinceCheckedNote: (viewed, updated, lists, reviews) => `確認済みにする前に、変更された ${updated} 件のうち ${viewed} 件を開きました。確認 ${reviews} 回のうち ${lists} 回は変更の一覧を開きました。`,
     noSinceReviews: '確認済みにした変更はまだありません',
     uiCompare: 'ノード履歴レイアウトの比較',
-    uiVariants: { 'node-history': 'ノード詳細内の履歴', 'events-split': 'ノード詳細下のイベント一覧', 'new-investigation': '概要からの新規調査', 'event-cause': '依頼の行から開いたノード', 'event-diff': '差分の行から開いたノード', 'event-milestones': '節目表示で開いたノード', 'event-oldest': '古い順で開いたノード', 'row-moved': '開いている調査の行の移動', 'markdown-export': 'Markdown 出力', 'writer-cost': 'エージェントの費用から開いた調査' },
+    uiVariants: { 'node-history': 'ノード詳細内の履歴', 'events-split': 'ノード詳細下のイベント一覧', 'new-investigation': '概要からの新規調査', 'event-cause': '依頼の行から開いたノード', 'event-diff': '差分の行から開いたノード', 'event-milestones': '節目表示で開いたノード', 'event-oldest': '古い順で開いたノード', 'row-moved': '開いている調査の行の移動', 'markdown-export': 'Markdown 出力', 'writer-cost': 'エージェントの費用から開いた調査', 'answer-focus': '回答から開いた根拠' },
     uiUseNote: (_uses, opens) => `行クリック · 表示 ${opens.toLocaleString()} 回`,
     uiNotShown: 'まだ表示されていません',
     newInvestigationNote: (opened) => `作成 · フォーム表示 ${opened.toLocaleString()} 回`,
     eventCauseNote: 'イベント一覧で依頼・回答・待機の行をクリックした回数',
+    answerFocusNote: (picked) => `回答から根拠を開いた回数。決着待ちの一覧で回答を選んだ回数は ${picked}`,
     asksEndedUnseen: '確認前に終了した質問',
     asksEndedUnseenNote: (unseen, ended, marks) => `終了した ${ended.toLocaleString()} 件中 ${unseen.toLocaleString()} 件、確認済みにしたのは ${marks.toLocaleString()} 回`,
     noAskMarks: 'まだ確認済みにしていません',

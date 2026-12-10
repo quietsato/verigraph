@@ -16,7 +16,7 @@ import {
   type OnNodesChange,
 } from '@xyflow/react';
 import { ArrowDown, ArrowRight, Check, CircleHelp, Ellipsis, Layers, LocateFixed, Map as MapIcon, Turtle, type LucideIcon } from 'lucide-react';
-import { isFinishedNextAction, type GraphEdge, type GraphNode } from '../domain/types.ts';
+import { answeredRequest, isFinishedNextAction, type GraphEdge, type GraphNode } from '../domain/types.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { useTheme } from '../theme/ThemeContext.tsx';
 import { HANDLE_IDS, flowEndpoints, isEvidential, type LayoutDirection } from '../graph/direction.ts';
@@ -399,17 +399,7 @@ export function DagCanvas({
     return () => window.clearTimeout(timer);
   }, [pulse]);
 
-  // Selected attached evidence lights up every card that hosts it.
-  const neighbourIds = useMemo(() => {
-    const ids = new Set<string>();
-    if (!layout || !selectedId) return ids;
-    for (const hostId of layout.hostsByEvidence[selectedId] ?? []) ids.add(hostId);
-    for (const e of layout.edges) {
-      if (e.source === selectedId) ids.add(e.target);
-      if (e.target === selectedId) ids.add(e.source);
-    }
-    return ids;
-  }, [layout, selectedId]);
+  const neighbourIds = useMemo(() => neighbourIdsOf(layout, selectedId), [layout, selectedId]);
 
   const interaction = useMemo<EvidenceInteraction>(
     () => ({
@@ -949,4 +939,26 @@ function filterBarInset(wrap: HTMLElement): number {
   const bar = wrap.parentElement?.querySelector('.filter-bar');
   if (!bar) return FIT_INSETS.top;
   return Math.max(FIT_INSETS.top, bar.getBoundingClientRect().bottom - wrap.getBoundingClientRect().top + 16);
+}
+
+/** The nodes that stay lit around the selection. Selected attached evidence lights up every card that hosts it, and an answered question lights the answer's evidence wherever it sits. */
+export function neighbourIdsOf(layout: Pick<LayoutSnapshot, 'nodes' | 'edges' | 'attachments' | 'hostsByEvidence'> | null, selectedId: string | null): Set<string> {
+  const ids = new Set<string>();
+  if (!layout || !selectedId) return ids;
+  for (const hostId of layout.hostsByEvidence[selectedId] ?? []) ids.add(hostId);
+  for (const e of layout.edges) {
+    if (e.source === selectedId) ids.add(e.target);
+    if (e.target === selectedId) ids.add(e.source);
+  }
+  // Evidence folded into a card is not in the layout's nodes, only in its attachments.
+  const selected =
+    layout.nodes.find((n) => n.id === selectedId) ??
+    Object.values(layout.attachments)
+      .flat()
+      .find((a) => a.evidence.id === selectedId)?.evidence;
+  for (const id of (selected && answeredRequest(selected)?.answer.nodeIds) ?? []) {
+    ids.add(id);
+    for (const hostId of layout.hostsByEvidence[id] ?? []) ids.add(hostId);
+  }
+  return ids;
 }
