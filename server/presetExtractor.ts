@@ -5,6 +5,7 @@ import { isActivePreset, PRESET_REVIEW_KINDS, type Preset, type PresetExtraction
 import { pickedOptions, type GraphNode } from '../src/domain/types.ts';
 import type { AuditFinding, DecisionAudit } from '../src/domain/audit.ts';
 import type { AnswerDrafter, DraftStore } from './answerDrafter.ts';
+import type { KpiWatch } from './kpiWatch.ts';
 import type { LoopInspector } from './loopInspector.ts';
 import { claudeJudge, collectAgentDecisions, type DecisionJudge } from './decisionAuditor.ts';
 import { WorkspaceError, type WorkspaceRegistry } from './workspaceRegistry.ts';
@@ -267,6 +268,7 @@ export interface PresetExtractorOptions {
   drafter?: AnswerDrafter;
   /** Counts every hour what is due for an inspection, and has claude inspect only that. */
   inspector?: LoopInspector;
+  kpiWatch?: KpiWatch;
   /** Optional KPI record store for decision-audit usage and finding counts. */
   store?: DraftStore;
   log?: (message: string) => void;
@@ -289,6 +291,7 @@ export function createPresetExtractor({
   intervalHours = 24,
   drafter,
   inspector,
+  kpiWatch,
   store,
   log = () => {},
   now = () => new Date().toISOString(),
@@ -460,6 +463,11 @@ export function createPresetExtractor({
     const due = (last: { ranAt: string } | undefined) => !last || Date.parse(last.ranAt) <= dueBefore;
     for (const { id } of registry.listProjects().projects) {
       await inspector?.inspect(id).catch((error: unknown) => log(`loop inspection for ${id} failed: ${errorMessage(error)}`));
+      try {
+        kpiWatch?.watch(id);
+      } catch (error) {
+        log(`KPI watch for ${id} failed: ${errorMessage(error)}`);
+      }
       if (unavailable) continue;
       await drafter?.draft(id).catch(() => {});
       if (due(registry.getExtraction(id))) await extract(id).catch(() => {});

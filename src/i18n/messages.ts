@@ -95,6 +95,9 @@ export interface Messages {
     noAskMarks: string;
     /** Answers agents gave in the user's place. */
     proxyAnswers: string;
+    kpiWatch: string;
+    kpiWatchNote: (latest: string) => string;
+    noKpiWatch: string;
     proxyAnswersNote: (overturned: number, unreviewed: number) => string;
     noProxyAnswers: string;
     /** Requests to an agent that it cleared with a result left on them. */
@@ -1506,6 +1509,9 @@ const en: Messages = {
     asksEndedUnseenNote: (unseen, ended, marks) => `${unseen.toLocaleString()} of ${ended.toLocaleString()} closed ${ended === 1 ? 'question' : 'questions'}; marked as seen ${marks.toLocaleString()} ${marks === 1 ? 'time' : 'times'}`,
     noAskMarks: 'Available after the first Mark as seen',
     proxyAnswers: 'Proxy answers',
+    kpiWatch: 'KPI watch',
+    kpiWatchNote: (latest) => (latest ? `Runs that saw a KPI move, out of all runs · latest: ${latest}` : 'Runs that saw a KPI move, out of all runs · nothing moved yet'),
+    noKpiWatch: 'Not run yet. Every 12 hours it compares yesterday with the week before',
     proxyAnswersNote: (overturned, unreviewed) => `${overturned.toLocaleString()} overturned; ${unreviewed.toLocaleString()} unreviewed`,
     noProxyAnswers: 'No proxy answers yet',
     requestResults: 'Requests closed with a result',
@@ -2873,6 +2879,9 @@ const ja: Messages = {
     asksEndedUnseenNote: (unseen, ended, marks) => `終了した ${ended.toLocaleString()} 件中 ${unseen.toLocaleString()} 件、確認済みにしたのは ${marks.toLocaleString()} 回`,
     noAskMarks: 'まだ確認済みにしていません',
     proxyAnswers: '代行の回答',
+    kpiWatch: 'KPI の監視',
+    kpiWatchNote: (latest) => (latest ? `変化を見つけた回と全実行の回数。直近は ${latest}` : '変化を見つけた回と全実行の回数。まだ変化はない'),
+    noKpiWatch: 'まだ実行していない。12 時間ごとに、前日をその前の 1 週間と比べる',
     proxyAnswersNote: (overturned, unreviewed) => `覆したのは ${overturned.toLocaleString()} 件、未確認は ${unreviewed.toLocaleString()} 件`,
     noProxyAnswers: '代行の回答はまだありません',
     requestResults: '結果つきで完了した依頼',

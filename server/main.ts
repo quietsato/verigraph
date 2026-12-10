@@ -19,6 +19,7 @@ import { createAnswerDrafter, fileDraftStore } from './answerDrafter.ts';
 import { createPresetExtractor, createRunClaude } from './presetExtractor.ts';
 import { INSPECT_SYSTEM_PROMPT } from './loopInspection.ts';
 import { createLoopInspector } from './loopInspector.ts';
+import { createKpiWatch } from './kpiWatch.ts';
 import { parseEnforceCodes } from './graphInvariants.ts';
 import { behaviorFromEnv } from './behaviorSettings.ts';
 import { createScenarioServer } from './scenarioServer.ts';
@@ -61,7 +62,8 @@ import { createTrustedNetworks } from './trustedNetworks.ts';
  *                       answers to the user's new questions into drafts.jsonl, hidden from the UI and agents;
  *                       `npm run drafts:stats` shows how often they matched
  *                       and counts, without claude, which features became due for an inspection; claude
- *                       then inspects only those, and may open an investigation asking what to do with one
+ *                       then inspects only those, and may open an investigation asking what to do with one;
+ *                       every 12 hours it also records which other KPIs moved, without claude
  *   VERIGRAPH_HERDR_AUTO_POKE_MINUTES
  *                       tell an idle herdr agent on its own once its turn has waited this many minutes,
  *                       on the herdr servers sending is turned on for in the settings
@@ -191,6 +193,7 @@ const runtime = createScenarioServer({
       intervalHours: () => behavior().presetExtractHours,
       store: draftsStore,
       drafter: createAnswerDrafter({ registry, log, store: draftsStore }),
+      kpiWatch: createKpiWatch({ registry, store: draftsStore }),
       inspector: createLoopInspector({ registry, log, store: draftsStore, run: createRunClaude(INSPECT_SYSTEM_PROMPT), invariantsMode: () => behavior().invariantsMode }),
     });
   },

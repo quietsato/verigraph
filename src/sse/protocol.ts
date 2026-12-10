@@ -838,6 +838,15 @@ export type InspectVerdict = (typeof INSPECT_VERDICTS)[number];
 export const SCENE_LABELS = ['kept', 'reverted', 'redone', 'unused'] as const;
 export type SceneLabel = (typeof SCENE_LABELS)[number];
 
+/** A KPI the watch saw move: a share by 20 points, tokens to twice their daily level, a daily count to none, or one large call. */
+export interface KpiChange {
+  key: string;
+  metric: string;
+  rule: 'rate' | 'tokens' | 'stopped' | 'call';
+  before: number;
+  after: number;
+}
+
 export interface KpiDay {
   /** `YYYY-MM-DD` in UTC. */
   day: string;
@@ -853,6 +862,9 @@ export interface KpiDay {
   uiUse: Record<UiVariant, number>;
   /** Share of the investigations the new investigation form created that day that it also started an agent for, or null on a day without any. */
   oneClickRate: number | null;
+  /** The cases behind `sinceViewedRate` and `oneClickRate`: changed nodes marked as seen, and investigations the form created. */
+  sinceUpdated: number;
+  created: number;
   /** List-price cost in USD of the agents writing this project's investigations that day; present with `KpiReport.writers`. */
   writerCostUsd?: number;
 }
@@ -953,6 +965,8 @@ export interface KpiReport {
     tokens: number;
     costUsd: number;
   };
+  /** The KPI watch's runs in the period, those that found something move, and what moved, newest first. */
+  kpiWatch: { runs: number; flagged: number; changes: (KpiChange & { at: string })[] };
   /** The inspector's runs in the period, and what became due for an inspection, newest first. */
   inspections: {
     runs: number;

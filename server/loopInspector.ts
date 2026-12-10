@@ -120,6 +120,14 @@ export function evaluate(lines: readonly Line[], declarations: readonly Declarat
   return out;
 }
 
+/** Whether the user answered, wrote a memo or marked changes as seen in the project after `last`, or ever when it is absent. */
+export function userActive(registry: WorkspaceRegistry, lines: readonly Line[], projectId: string, last: string | undefined): boolean {
+  return (
+    lines.some((l) => l.type === 'since' && l.projectId === projectId && (last === undefined || l.at > last)) ||
+    registry.listInvestigations(projectId).some((inv) => collectHumanInput(inv.id, registry.readHistory(projectId, inv.id), last).length > 0)
+  );
+}
+
 export interface LoopInspector {
   /** Counts the project's metrics, records what became due and inspects it, unless the user did nothing since the last run. */
   inspect: (projectId: string) => Promise<void>;
@@ -178,11 +186,7 @@ export function createLoopInspector({ registry, store, run, log = () => {}, now 
       const runs = lines.filter((l) => l.type === 'inspect' && l.projectId === projectId);
       const last = runs.at(-1)?.at;
       const investigations = registry.listInvestigations(projectId);
-      // The user answering, writing a memo or marking changes as seen is what says they were around.
-      const active =
-        lines.some((l) => l.type === 'since' && l.projectId === projectId && (last === undefined || l.at > last)) ||
-        investigations.some((inv) => collectHumanInput(inv.id, registry.readHistory(projectId, inv.id), last).length > 0);
-      if (!active) return;
+      if (!userActive(registry, lines, projectId, last)) return;
       const declarations = investigations
         .filter((inv) => inv.status === 'active')
         .flatMap((inv) => Object.values(registry.getInvestigation(projectId, inv.id)?.store.getGraph().nodes ?? {}).flatMap((node) => parseDeclaration(inv.id, node) ?? []));
