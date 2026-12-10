@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   DEFAULT_LEFT_WIDTH,
+  clearRightWidth,
   defaultRightWidth,
   LEFT_SIDEBAR_OPEN_KEY,
   RIGHT_SIDEBAR_OPEN_KEY,
@@ -37,7 +38,7 @@ import {
   loadInitialLeftOpen,
   loadLeftPinned,
   loadLeftWidth,
-  loadRightWidth,
+  loadStoredRightWidth,
   saveBoolean,
   saveLeftPinned,
   saveLeftWidth,
@@ -105,7 +106,8 @@ export function usePanelLayout(): PanelLayout {
   // Canvas first: without a stored choice the right panel starts closed and opens on selection.
   const [rightOpen, setRightOpen] = useState(() => loadBoolean(RIGHT_SIDEBAR_OPEN_KEY, false));
   const [preferredLeftWidth, setPreferredLeftWidth] = useState(loadLeftWidth);
-  const [preferredRightWidth, setPreferredRightWidth] = useState(() => loadRightWidth(undefined, defaultRightWidth(viewportWidth())));
+  // null until the user resizes: the panel then follows the viewport through defaultRightWidth.
+  const [preferredRightWidth, setPreferredRightWidth] = useState<number | null>(() => loadStoredRightWidth());
   const [viewport, setViewport] = useState(viewportWidth);
   const [viewportH, setViewportH] = useState(viewportHeight);
   const [dock, setDockState] = useState(loadPanelDock);
@@ -162,9 +164,8 @@ export function usePanelLayout(): PanelLayout {
   }, []);
 
   const resetRightWidth = useCallback(() => {
-    const width = defaultRightWidth(viewportWidth());
-    setPreferredRightWidth(width);
-    saveRightWidth(width);
+    setPreferredRightWidth(null);
+    clearRightWidth();
   }, []);
 
   const setDock = useCallback((next: PanelDock) => {
@@ -226,7 +227,7 @@ export function usePanelLayout(): PanelLayout {
     saveOverviewSplit(DEFAULT_OVERVIEW_SPLIT);
   }, []);
 
-  const rightWidth = clampRightWidth(preferredRightWidth, viewport);
+  const rightWidth = clampRightWidth(preferredRightWidth ?? defaultRightWidth(viewport), viewport);
   // Until the user places it, the floating panel appears near the top-right corner at the docked width.
   const floatRect = clampFloatRect(
     storedFloatRect ?? {

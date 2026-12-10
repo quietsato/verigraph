@@ -144,15 +144,22 @@ export function defaultRightWidth(viewportWidth?: number): number {
   return Math.min(MAX_DEFAULT_RIGHT_WIDTH, Math.max(DEFAULT_RIGHT_WIDTH, Math.round(viewportWidth * DEFAULT_RIGHT_VIEWPORT_RATIO)));
 }
 
-/** The stored width, clamped only to the absolute bounds; the viewport bound is applied at render time. */
-export function loadRightWidth(
-  storage: PrefsStorage | undefined = getDefaultStorage(),
-  fallback: number = DEFAULT_RIGHT_WIDTH,
-): number {
+/** The width the user chose, clamped only to the absolute bounds, or null when they never resized the panel. */
+export function loadStoredRightWidth(storage: PrefsStorage | undefined = getDefaultStorage()): number | null {
   const stored = read(RIGHT_SIDEBAR_WIDTH_KEY, storage);
-  if (stored === null || stored.trim() === '') return fallback;
+  if (stored === null || stored.trim() === '') return null;
   const parsed = Number(stored);
-  return Number.isFinite(parsed) ? clampRightWidth(parsed) : fallback;
+  return Number.isFinite(parsed) ? clampRightWidth(parsed) : null;
+}
+
+/** The stored width, or DEFAULT_RIGHT_WIDTH; the viewport bound is applied at render time. */
+export function loadRightWidth(storage: PrefsStorage | undefined = getDefaultStorage()): number {
+  return loadStoredRightWidth(storage) ?? DEFAULT_RIGHT_WIDTH;
+}
+
+/** Forgets the chosen width so the panel follows defaultRightWidth again. */
+export function clearRightWidth(storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
+  return write(RIGHT_SIDEBAR_WIDTH_KEY, '', storage);
 }
 
 export function saveRightWidth(width: number, storage: PrefsStorage | undefined = getDefaultStorage()): boolean {
