@@ -35,6 +35,7 @@ import {
   FlaskConical,
   Hand,
   History,
+  MessageSquareCheck,
   MessageSquareReply,
   Pencil,
   RefreshCw,
@@ -76,6 +77,7 @@ import {
   listConclusions,
   listNextActions,
   listStaleNodes,
+  listAnsweredQuestions,
   listAwaitingHumanNodes,
   listAnsweredNodes,
   pastRequests,
@@ -674,6 +676,13 @@ export function InspectorPanel({
                 {...(onRespondHuman ? { onRespond: onRespondHuman } : {})}
                 {...(onResolveHuman ? { onDismiss: onResolveHuman } : {})}
               />
+              <AnswersToSettle
+                graph={graph}
+                visibleIds={visibleIds}
+                selectedId={selectedId}
+                {...(onSettleRequest ? { onSettle: onSettleRequest } : {})}
+                {...(onSendBackRequest ? { onSendBack: onSendBackRequest } : {})}
+              />
               <AwaitingHumanList nodes={listAnsweredNodes(graph)} memos={pendingMemos} visibleIds={visibleIds} selectedId={selectedId} answered />
               <NeedsReview nodes={listStaleNodes(graph)} visibleIds={visibleIds} selectedId={selectedId} />
               <KeyTakeaways kind="conclusion" nodes={listConclusions(graph)} visibleIds={visibleIds} selectedId={selectedId} />
@@ -1251,6 +1260,57 @@ function AwaitingHumanList({
                   compact
                 />
               )}
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
+/** Answers to the user's questions, each with its question, evidence and the buttons to settle it or send it back. */
+export function AnswersToSettle({
+  graph,
+  visibleIds,
+  selectedId,
+  onSettle,
+  onSendBack,
+}: {
+  graph: HypothesisGraph;
+  visibleIds: ReadonlySet<string>;
+  selectedId?: string | null;
+  onSettle?: (nodeId: string, answeredAt: string) => Promise<boolean>;
+  onSendBack?: (nodeId: string, answeredAt: string, reason: string) => Promise<boolean>;
+}) {
+  const { t } = useI18n();
+  const { jumpTo } = useNodeRefs();
+  const nodes = listAnsweredQuestions(graph);
+  if (nodes.length === 0) return null;
+  return (
+    <section className="needs-review awaiting-human answers-to-settle" aria-label={t.agentRequest.settleSectionTitle}>
+      <h3 className="panel-eyebrow">
+        <MessageSquareCheck className="icon-xs" />
+        {t.agentRequest.settleSectionTitle}
+        <span className="needs-review-count">{nodes.length}</span>
+      </h3>
+      <ol className="needs-review-list">
+        {nodes.map((node) => {
+          const selected = selectedId === node.id;
+          return (
+            <li key={node.id} className={`needs-review-row has-form${visibleIds.has(node.id) ? '' : ' is-hidden'}${selected ? ' is-selected' : ''}`}>
+              <NodeRefTag id={node.id} placement="left" />
+              <button type="button" className="needs-review-title" title={node.title} aria-current={selected ? 'true' : undefined} onClick={() => jumpTo(node.id)}>
+                {node.title}
+              </button>
+              <AgentRequestBanner
+                key={node.awaitingAgent!.answer!.answeredAt}
+                nodeId={node.id}
+                nodes={graph.nodes}
+                awaiting={node.awaitingAgent!}
+                formatTime={formatTime}
+                {...(onSettle ? { onSettle: (answeredAt: string) => onSettle(node.id, answeredAt) } : {})}
+                {...(onSendBack ? { onSendBack: (answeredAt: string, reason: string) => onSendBack(node.id, answeredAt, reason) } : {})}
+              />
             </li>
           );
         })}
@@ -1892,6 +1952,7 @@ function NodeDetails({
           <AgentRequestBanner
             key={node.awaitingAgent.requestedAt}
             nodeId={node.id}
+            nodes={graph.nodes}
             awaiting={node.awaitingAgent}
             formatTime={formatTime}
             {...(onResolveAgent ? { onWithdraw: () => onResolveAgent(node.id) } : {})}

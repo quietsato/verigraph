@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Check, FilePen, Hourglass, MessageSquareCheck, MessageSquareReply, Send, TriangleAlert, Undo2 } from 'lucide-react';
-import { formatWaitTarget, type AwaitingAgentInfo, type AwaitingNodeInfo } from '../domain/types.ts';
+import { answerEvidenceWarning, formatWaitTarget, type AwaitingAgentInfo, type AwaitingNodeInfo, type GraphNode } from '../domain/types.ts';
 import { isHumanActor, type ActorMeta } from '../domain/workspace.ts';
 import { actorLabel } from '../graph/filter.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
@@ -73,6 +73,7 @@ export function AwaitingNodePill({ awaiting, compact = false }: { awaiting: Awai
  */
 export function AgentRequestBanner({
   nodeId,
+  nodes,
   awaiting,
   onWithdraw,
   onSettle,
@@ -80,6 +81,8 @@ export function AgentRequestBanner({
   formatTime,
 }: {
   nodeId: string;
+  /** The graph's nodes, to judge the answer's evidence. */
+  nodes: Readonly<Record<string, GraphNode>>;
   awaiting: AwaitingAgentInfo;
   onWithdraw?: () => Promise<boolean>;
   onSettle?: (answeredAt: string) => Promise<boolean>;
@@ -95,7 +98,8 @@ export function AgentRequestBanner({
     setBusy(true);
     void action().finally(() => setBusy(false));
   };
-  const evidenceWarning = answer && (answer.nodeIds.length === 0 ? t.agentRequest.noEvidence : answer.nodeIds.every((id) => id === nodeId) ? t.agentRequest.selfEvidence : null);
+  const warning = answer && answerEvidenceWarning(nodes, nodeId, { ...awaiting, answer });
+  const evidenceWarning = warning && t.agentRequest.evidenceWarnings[warning];
   const hint = awaiting.draft ? t.agentRequest.draftHint : answer ? t.agentRequest.answeredHint : awaiting.origin === 'human' ? t.agentRequest.questionHint : t.agentRequest.handledHint;
   return (
     <div className={`awaiting-banner ${awaiting.draft ? 'is-draft' : 'is-answered'}`} role="status">

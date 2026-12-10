@@ -326,6 +326,29 @@ export function answeredRequest(node: GraphNode): (AwaitingAgentInfo & { answer:
   return request?.answer && !request.draft ? (request as AwaitingAgentInfo & { answer: RequestAnswer }) : undefined;
 }
 
+export type AnswerEvidenceWarning = 'none' | 'self' | 'old' | 'stale';
+
+/**
+ * Why an answer's evidence deserves a second look before the user settles it,
+ * worst first: no evidence, only the asked node itself, evidence gone stale or
+ * retracted, or nothing added or updated since the question.
+ */
+export function answerEvidenceWarning(
+  nodes: Readonly<Record<string, GraphNode>>,
+  nodeId: string,
+  request: AwaitingAgentInfo & { answer: RequestAnswer },
+): AnswerEvidenceWarning | null {
+  const ids = request.answer.nodeIds;
+  if (ids.length === 0) return 'none';
+  if (ids.every((id) => id === nodeId)) return 'self';
+  // The asked node is not independent evidence, so only the other cited nodes are checked.
+  const cited = ids.filter((id) => id !== nodeId).map((id) => nodes[id]).filter((n): n is GraphNode => n !== undefined);
+  if (cited.length === 0) return 'none';
+  if (cited.some((n) => n.stale || (n.kind === 'evidence' && n.retracted))) return 'stale';
+  if (cited.every((n) => n.updatedAt < request.requestedAt)) return 'old';
+  return null;
+}
+
 /** The answer an agent should act on: a draft one is still the user's. */
 export function sentResponse(node: GraphNode): HumanResponse | undefined {
   return node.awaitingHuman?.response?.draft ? undefined : node.awaitingHuman?.response;

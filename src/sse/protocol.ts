@@ -927,7 +927,7 @@ export interface KpiReport {
    * a node made after the question, those the user settled and sent back in the period, and those answered now
    * and waiting on the user.
    */
-  questions: { answered: number; freshEvidence: number; settled: number; sentBack: number; waiting: number };
+  questions: { answered: number; freshEvidence: number; settled: number; sentBack: number; waiting: number; settleMinutes: number | null };
   /** The user's own answers in the period that picked from two or more options, and those of them that picked several. */
   multiPick: { answered: number; several: number };
   /**
