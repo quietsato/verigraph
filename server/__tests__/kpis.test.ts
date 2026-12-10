@@ -178,7 +178,7 @@ it('counts the PR gate decisions: passed, blocked, and passed ones the user flag
   const eventLog = new MemoryEventLog();
   const registry = new WorkspaceRegistry({ eventLog });
   registry.openInvestigation({ projectId: 'vg', investigationId: 'inv', title: 'UI' });
-  const gate = (at: string, decision: 'pass' | 'stop', misses = 0) => ({ commit: 'abc1234', decision, claims: [], at, ...(misses ? { misses: [{ text: 'Missed', at }] } : {}) });
+  const gate = (at: string, decision: 'pass' | 'stop', misses = 0, claims: object[] = [{ check: 'tests', result: 'pass', evidence: 'E1' }]) => ({ commit: 'abc1234', decision, claims, at, ...(misses ? { misses: [{ text: 'Missed', at }] } : {}) });
   const log = (id: string, at: string, prGate: object) =>
     eventLog.append('vg', 'inv', { id: `${id}-${at}`, seq: 0, type: 'node_updated', timestamp: at, version: 0, payload: { nodeId: id, patch: { prGate }, node: { id, kind: 'next_action', title: id, prGate } } } as unknown as GraphEvent);
   // A1: blocked, then passed on a later report, then flagged. A2: passed. A3: passed before the period.
@@ -187,6 +187,8 @@ it('counts the PR gate decisions: passed, blocked, and passed ones the user flag
   log('A1', '2026-12-07T10:30:00Z', gate('2026-12-07T10:10:00Z', 'pass', 1));
   log('A2', '2026-12-07T11:00:00Z', gate('2026-12-07T11:00:00Z', 'pass'));
   log('A3', '2026-12-01T11:00:00Z', gate('2026-12-01T11:00:00Z', 'pass'));
+  // A4: asked without claims, which is not a PR held back.
+  log('A4', '2026-12-07T11:30:00Z', gate('2026-12-07T11:30:00Z', 'stop', 0, []));
   expect(computeKpis(registry, [], 'vg', new Date('2026-12-07T12:00:00Z'), 2).prGate).toEqual({ passed: 2, blocked: 1, missed: 1 });
   expect(computeKpis(registry, [], 'vg', new Date('2026-12-07T12:00:00Z'), 30).prGate).toEqual({ passed: 3, blocked: 1, missed: 1 });
 });
@@ -447,7 +449,8 @@ it('aggregates invariant byCode counts, self-correction episodes, and decision a
 
   const report = computeKpis(registry, lines, 'vg', new Date('2026-12-07T12:00:00Z'), 2);
   expect(report.invariants.checked).toBe(11);
-  expect(report.invariants.warned).toBe(3);
+  // inv-1's second warning repeats the first, so it is not counted again.
+  expect(report.invariants.warned).toBe(2);
   expect(report.invariants.blocked).toBe(2);
   expect(report.invariants.overridden).toBe(1);
   expect(report.invariants.byCode).toEqual({

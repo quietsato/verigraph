@@ -49,6 +49,7 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
   }
   const invariantDurations: number[] = [];
   const invariantLines: InvariantCheckLine[] = [];
+  const lastWarning = new Map<string, string | undefined>();
   // Each investigation the new investigation form created, once however often its agent was retried.
   const created = new Map<string, { day: string; started: boolean; custom: boolean; reason?: LaunchFailureReason; recovered: boolean }>();
   const isStart = (outcome: LaunchOutcome) => outcome === 'ok' || outcome === 'blocked';
@@ -104,8 +105,12 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
       report.journeys[line.action === 'read' ? 'reads' : line.by === 'agent' ? 'agentWrites' : 'humanWrites'] += 1;
     } else if (line.type === 'invariant') {
       report.invariants.checked += 1;
-      if (line.outcome === 'warned') report.invariants.warned += 1;
-      else if (line.outcome === 'blocked') report.invariants.blocked += 1;
+      // Writes that keep meeting the same warnings in one investigation count once, until the set of warnings changes.
+      const where = `${line.projectId}/${line.investigationId}`;
+      const warning = line.outcome === 'warned' ? [...new Set(line.codes)].sort().join(' ') : undefined;
+      if (warning !== undefined && lastWarning.get(where) !== warning) report.invariants.warned += 1;
+      lastWarning.set(where, warning);
+      if (line.outcome === 'blocked') report.invariants.blocked += 1;
       else if (line.outcome === 'overridden') report.invariants.overridden += 1;
       // Count write checks where each rule fired as an error or warning, excluding human-override passes
       // so a blocked -> overridden sequence is not double-counted.
@@ -159,7 +164,8 @@ export function computeKpis(registry: WorkspaceRegistry, lines: readonly Line[],
       if (node?.prGate && node.prGate.at >= from) gates.set(`${node.id} ${node.prGate.at}`, node.prGate);
     }
     for (const gate of gates.values()) {
-      if (gate.decision === 'stop') report.prGate.blocked += 1;
+      // A stop with no claims is a question about the checks, not a PR the gate held back.
+      if (gate.decision === 'stop') report.prGate.blocked += gate.claims.length ? 1 : 0;
       else {
         report.prGate.passed += 1;
         if (gate.misses?.length) report.prGate.missed += 1;
