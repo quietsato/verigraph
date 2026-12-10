@@ -7,6 +7,7 @@ import { useI18n } from '../i18n/I18nContext.tsx';
 import { countHypothesisEvidence } from '../graph/filter.ts';
 import { ActionStatusBadge, EvidenceCountPills, SeverityBadge, StatusBadge } from './DagNode.tsx';
 import { MarkdownSummary } from './MarkdownSummary.tsx';
+import { RetractedPill } from './RetractedMark.tsx';
 import { useNodeRefs } from './NodeRefContext.tsx';
 import { nodeIcon, nodeKindLabel, nodeSource } from './presentation.ts';
 import { computePopoverPosition, type PopoverPosition, type PreviewPlacement } from './popoverPosition.ts';
@@ -170,13 +171,14 @@ export function NodePreviewPopover({
           {foreign && <span className="cross-ref-prefix">{foreign.investigationId}</span>}
           {node.id}
         </code>
+        {node.kind === 'evidence' && <RetractedPill evidence={node} />}
         <span className="dag-node-spacer" />
         {node.kind === 'symptom' && node.severity && <SeverityBadge severity={node.severity} />}
         {node.kind === 'hypothesis' && <StatusBadge status={node.status} risk={risk} />}
         {node.kind === 'next_action' && <ActionStatusBadge status={nextActionStatus(node)} />}
       </div>
 
-      <p className="node-preview-title">{node.title}</p>
+      <p className={`node-preview-title${node.kind === 'evidence' && node.retracted ? ' is-retracted' : ''}`}>{node.title}</p>
 
       {node.kind === 'hypothesis' ? (
         <EvidenceCountPills counts={countHypothesisEvidence(graph, node.id)} />

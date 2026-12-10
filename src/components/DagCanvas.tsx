@@ -226,6 +226,7 @@ export function DagCanvas({
   } = usePreviewController(CANVAS_HOVER_DELAY_MS);
   const canvasHover = useMemo<CanvasHover>(
     () => ({
+      previews: canvasHoverPreview,
       enter: (nodeId, anchor) => {
         if (canvasHoverPreview) openPreviewSoon({ nodeId, anchor });
       },

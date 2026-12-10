@@ -113,7 +113,8 @@
 
 .attached-evidence-row.is-retracted .attached-evidence-title,
 .dag-node.is-retracted .dag-node-title,
-.inspector-evidence-card.is-retracted .inspector-evidence-title {
+.inspector-evidence-card.is-retracted .inspector-evidence-title,
+.node-preview-title.is-retracted {
   color: var(--text-3);
   text-decoration: line-through;
 }

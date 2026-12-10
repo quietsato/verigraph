@@ -40,6 +40,8 @@ export const EvidenceInteractionContext = createContext<EvidenceInteraction | un
 
 /** Opens and closes the canvas node preview. The value is stable, so hovering never re-renders cards. */
 export interface CanvasHover {
+  /** Whether hovering opens the preview; when it does not, rows fall back to a native tooltip. */
+  previews: boolean;
   enter: (nodeId: string, anchor: HTMLElement) => void;
   leave: () => void;
   close: () => void;
@@ -174,7 +176,7 @@ function AttachedEvidenceList({
               onFocus={() => interaction?.onHover(evidence.id)}
               onBlur={() => interaction?.onHover(null)}
               aria-label={`${t.evidence[relation]} ${evidence.id} ${evidence.title}${evidence.retracted ? ` · ${t.evidence.retractedTitle(evidence.retractedReason)}` : ''}`}
-              {...(evidence.retracted ? { title: t.evidence.retractedTitle(evidence.retractedReason) } : {})}
+              title={evidence.retracted && !hover?.previews ? t.evidence.retractedTitle(evidence.retractedReason) : undefined}
               aria-pressed={selected}
             >
               <span className="attached-evidence-mark" aria-hidden>
