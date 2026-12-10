@@ -92,7 +92,8 @@ export function changesSince(events: readonly GraphEvent[], baseline: number, gr
   for (const node of Object.values(graph.nodes)) {
     const prev = before.get(node.id);
     if (!prev) {
-      changes.set(node.id, { kind: 'added' });
+      // A log begun after the investigation leaves out the nodes nobody touched since, so only a later creation time means added.
+      if (!(Date.parse(node.createdAt) <= baseline)) changes.set(node.id, { kind: 'added' });
       continue;
     }
     const read = (n: GraphNode, f: ChangedField): unknown => (n as unknown as Record<string, unknown>)[f];
