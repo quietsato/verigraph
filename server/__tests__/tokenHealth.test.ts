@@ -53,6 +53,11 @@ describe('createTokenHealthReader', () => {
         { model: 'claude-fable-5-2', calls: 2, context: 300_000, large: 1, tokens: 600_200 },
         { model: 'claude-opus-5-5', calls: 2, context: 125_000, large: 0, tokens: 250_200 },
       ],
+      sessions: [
+        { sessionId: 's2', place: 'p2', model: 'claude-fable-5-2', calls: 2, context: 300_000, tokens: 600_200, lastAt: NOW - HOUR },
+        { sessionId: 's1', place: 'p1', model: 'claude-opus-5-5', calls: 1, context: 100_000, tokens: 100_100, lastAt: NOW - HOUR },
+      ],
+      heavy: { tokens: 600_200, total: 700_300 },
     });
   });
 
@@ -66,8 +71,24 @@ describe('createTokenHealthReader', () => {
     expect(read(NOW).day).toEqual([{ model: 'claude-opus-5-5', calls: 2, context: 200_000, large: 1, tokens: 400_200 }]);
   });
 
+  it('names the three largest sessions of the day by the directory they ran in', () => {
+    const cwd = (line: string, dir: string) => line.replace('{"type"', `{"cwd":"${dir}","type"`);
+    const root = projects({
+      'p1/a.jsonl': cwd(answer('a1', 'claude-opus-5-5', NOW - HOUR, 49_990), '/home/dev/alpha'),
+      'p1/b.jsonl': answer('b1', 'claude-opus-5-5', NOW - HOUR, 39_990) + answer('b2', 'claude-opus-5-5', NOW - 2 * DAY, 900_000),
+      'p1/c.jsonl': answer('c1', 'claude-opus-5-5', NOW - HOUR, 29_990),
+      'p1/d.jsonl': answer('d1', 'claude-opus-5-5', NOW - HOUR, 19_990),
+    });
+    const { sessions } = createTokenHealthReader(root)(NOW);
+    expect(sessions.map((s) => [s.sessionId, s.place, s.tokens])).toEqual([
+      ['a', 'alpha', 50_100],
+      ['b', 'p1', 40_100],
+      ['c', 'p1', 30_100],
+    ]);
+  });
+
   it('answers with nothing when the directory is missing', () => {
-    expect(createTokenHealthReader('/nonexistent/verigraph-token-health')(NOW)).toEqual({ day: [], week: [] });
+    expect(createTokenHealthReader('/nonexistent/verigraph-token-health')(NOW)).toEqual({ day: [], week: [], sessions: [], heavy: { tokens: 0, total: 0 } });
   });
 });
 

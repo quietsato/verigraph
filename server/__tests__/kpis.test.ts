@@ -162,6 +162,8 @@ it('adds the request sizes of the machine to the KPIs only while the usage displ
     expect((await report()).tokenHealth).toEqual({
       day: [{ model: 'claude-opus-5-5', calls: 1, context: 250_000, large: 1, tokens: 250_100 }],
       week: [{ model: 'claude-opus-5-5', calls: 1, context: 250_000, large: 1, tokens: 250_100 }],
+      sessions: [{ sessionId: 's1', place: 'p1', model: 'claude-opus-5-5', calls: 1, context: 250_000, tokens: 250_100, lastAt: expect.any(Number) }],
+      heavy: { tokens: 250_100, total: 250_100 },
     });
   } finally {
     await http.close();

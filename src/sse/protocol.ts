@@ -204,11 +204,30 @@ export interface TokenHealthRow {
   tokens: number;
 }
 
+/** One Claude Code session's requests in the last 24 hours. */
+export interface TokenHealthSession {
+  sessionId: string;
+  /** The investigation the session last wrote to, or else the name of the directory it ran in. */
+  place: string;
+  /** The model that used the most tokens in it. */
+  model: string;
+  calls: number;
+  /** Average tokens a request read. */
+  context: number;
+  tokens: number;
+  /** Epoch milliseconds of its last request. */
+  lastAt: number;
+}
+
 /** How large Claude Code's requests were on the server's machine, and where the weekly limit is heading. */
 export interface TokenHealth {
   /** The last 24 hours and the last 7 days, largest model first. */
   day: TokenHealthRow[];
   week: TokenHealthRow[];
+  /** The three sessions that used the most tokens in the last 24 hours, largest first. */
+  sessions: TokenHealthSession[];
+  /** Tokens of the last 24 hours used by sessions whose average context was over 200K, and all of them. */
+  heavy: { tokens: number; total: number };
   /** Percentages of the weekly limit: used, of the week gone by, and used at the reset if the rest goes the same way. Absent without limits or right after a reset. */
   pace?: { used: number; elapsed: number; projected: number; resetsAt: number };
 }

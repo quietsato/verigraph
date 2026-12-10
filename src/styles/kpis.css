@@ -171,6 +171,15 @@
   white-space: nowrap;
 }
 
+.kpi-token-large {
+  color: var(--sig-amber-text);
+}
+
+.kpi-token-large svg {
+  margin-right: 3px;
+  vertical-align: -1px;
+}
+
 .kpi-tokens thead th {
   vertical-align: bottom;
 }

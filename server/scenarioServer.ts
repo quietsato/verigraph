@@ -106,7 +106,7 @@ import { WorkspaceRegistry, type InvestigationRuntime } from './workspaceRegistr
 import { errorMessage } from './errorMessage.ts';
 import { fileDraftStore, type Line } from './answerDrafter.ts';
 import { computeKpis } from './kpis.ts';
-import { computeWriterUsage, createSessionCallsReader } from './writerUsage.ts';
+import { computeWriterUsage, createSessionCallsReader, type ProjectHistory } from './writerUsage.ts';
 
 /**
  * Localhost runtime behind one endpoint: owns a `WorkspaceRegistry` (every
@@ -1196,10 +1196,25 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     const now = new Date();
     const report = computeKpis(registry, options.draftsFile ? fileDraftStore(options.draftsFile).read() : [], projectId, now, days);
     // The session records are read only while the user has the usage display on, as the status line's numbers are.
-    if (readTokenHealth && usageEnabled(options.usageDir!)) report.tokenHealth = readTokenHealth(now.getTime(), readUsageLimits(options.usageDir!).sevenDay);
+    let read: (ProjectHistory & { title: string })[] | undefined;
+    const histories = () => (read ??= registry.listProjects().projects.flatMap((p) => p.investigations.map((inv) => ({ projectId: p.id, title: inv.title, events: registry.readHistory(p.id, inv.id) }))));
+    if (readTokenHealth && usageEnabled(options.usageDir!)) {
+      report.tokenHealth = readTokenHealth(now.getTime(), readUsageLimits(options.usageDir!).sevenDay);
+      const ids = new Set(report.tokenHealth.sessions.map((s) => s.sessionId));
+      if (ids.size) {
+        // A session that writes investigations is named by the one it wrote to last.
+        const last = new Map<string, { at: string; title: string }>();
+        for (const h of histories()) {
+          for (const event of h.events) {
+            const id = event.actor?.resume?.client === 'claude-code' ? event.actor.resume.sessionId : undefined;
+            if (id && ids.has(id) && event.timestamp >= (last.get(id)?.at ?? '')) last.set(id, { at: event.timestamp, title: h.title });
+          }
+        }
+        for (const s of report.tokenHealth.sessions) s.place = last.get(s.sessionId)?.title ?? s.place;
+      }
+    }
     if (readSessionCalls && usageEnabled(options.usageDir!) && report.daily[0]) {
-      const histories = registry.listProjects().projects.flatMap((p) => p.investigations.map((inv) => ({ projectId: p.id, events: registry.readHistory(p.id, inv.id) })));
-      const { usage, daily } = computeWriterUsage(histories, projectId, `${report.daily[0].day}T00:00:00.000Z`, readSessionCalls);
+      const { usage, daily } = computeWriterUsage(histories(), projectId, `${report.daily[0].day}T00:00:00.000Z`, readSessionCalls);
       report.writers = usage;
       for (const d of report.daily) d.writerCostUsd = daily.get(d.day) ?? 0;
     }

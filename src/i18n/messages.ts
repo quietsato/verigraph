@@ -161,6 +161,15 @@ export interface Messages {
     tokenCalls: string;
     tokenContext: string;
     tokenLarge: string;
+    /** Table: the sessions that used the most tokens in the last 24 hours. */
+    tokenSessions: string;
+    tokenPlace: string;
+    tokenShare: string;
+    tokenLast: string;
+    /** Spoken name of the mark on a session whose average context is over 200K. */
+    tokenLargeSession: string;
+    /** Percent of the last 24 hours' tokens used by sessions averaging over 200K context. */
+    tokenHeavyShare: (percent: number) => string;
     tokenTotal: string;
     noInspections: string;
     inspectionsSummary: (inspected: number, opened: number, acted: number, tokens: string) => string;
@@ -1542,6 +1551,12 @@ const en: Messages = {
     tokenCalls: 'Requests',
     tokenContext: 'Avg. context',
     tokenLarge: 'Over 200K',
+    tokenSessions: 'Largest sessions, last 24 hours',
+    tokenPlace: 'Session',
+    tokenShare: 'Share',
+    tokenLast: 'Last request',
+    tokenLargeSession: 'Average context over 200K',
+    tokenHeavyShare: (percent) => `Sessions averaging over 200K context used ${percent}% of the last 24 hours' tokens. Compacting or starting fresh brings it down.`,
     tokenTotal: 'Total tokens',
     inspectionsNote: (runs) => `Checked ${runs} ${runs === 1 ? 'time' : 'times'} in this period (only while you were active). Items are inspected as they come due, and you're asked when one may need fixing or removing.`,
     noInspections: 'Nothing due for inspection in this period.',
@@ -2881,6 +2896,12 @@ const ja: Messages = {
     tokenCalls: 'リクエスト数',
     tokenContext: '平均コンテキスト',
     tokenLarge: '200K 超',
+    tokenSessions: '直近 24 時間に消費の多いセッション',
+    tokenPlace: 'セッション',
+    tokenShare: '割合',
+    tokenLast: '最後のリクエスト',
+    tokenLargeSession: '平均コンテキストが 200K 超',
+    tokenHeavyShare: (percent) => `平均コンテキストが 200K を超えるセッションが、直近 24 時間のトークンの ${percent}% を使いました。圧縮するか新しく始め直すと減らせます。`,
     tokenTotal: '総トークン',
     inspectionsNote: (runs) => `この期間に ${runs} 回集計しました。集計するのは操作があった時間だけです。時期が来た項目を検査し、修正か削除が必要そうなときに判断を尋ねます。`,
     noInspections: 'この期間に検査時期に達した項目はありません。',
