@@ -239,7 +239,20 @@ export interface RequestResultLine {
   used: boolean;
 }
 
-export type Line = DraftLine | MatchLine | UsageLine | SinceLine | UiLine | AsksSeenLine | LaunchLine | InspectLine | InspectionLine | InspectionOutcomeLine | JourneyLine | InvariantCheckLine | AuditLine | AnswerDayLine | FeedbackLine | RequestResultLine | KpiWatchLine;
+/**
+ * The server asked the assignee of an investigation that needs a next step what the user must decide,
+ * or, with `conversationId: null`, a turn of the user or an agent came and the next stop may be asked about again.
+ * Read back on start, so a restart does not ask the same agent again.
+ */
+export interface NextStepAskLine {
+  type: 'next-step-ask';
+  projectId: string;
+  investigationId: string;
+  at: string;
+  conversationId: string | null;
+}
+
+export type Line = DraftLine | MatchLine | UsageLine | SinceLine | UiLine | AsksSeenLine | LaunchLine | InspectLine | InspectionLine | InspectionOutcomeLine | JourneyLine | InvariantCheckLine | AuditLine | AnswerDayLine | FeedbackLine | RequestResultLine | KpiWatchLine | NextStepAskLine;
 
 export interface DraftStore {
   read: () => Line[];
@@ -331,7 +344,7 @@ export function summarizeDrafts(lines: readonly Line[]) {
   const out: Record<string, Tally> = {};
   const asks = new Map<string, string>();
   for (const line of lines) {
-    if (line.type === 'answer-day' || line.type === 'feedback' || line.type === 'request-result' || line.type === 'since' || line.type === 'ui' || line.type === 'asks-seen' || line.type === 'launch' || line.type === 'inspect' || line.type === 'inspection' || line.type === 'inspection-outcome' || line.type === 'journey' || line.type === 'invariant' || line.type === 'audit' || line.type === 'kpi-watch') continue;
+    if (line.type === 'answer-day' || line.type === 'feedback' || line.type === 'request-result' || line.type === 'since' || line.type === 'ui' || line.type === 'asks-seen' || line.type === 'launch' || line.type === 'inspect' || line.type === 'inspection' || line.type === 'inspection-outcome' || line.type === 'journey' || line.type === 'invariant' || line.type === 'audit' || line.type === 'kpi-watch' || line.type === 'next-step-ask') continue;
     if (line.type === 'usage' && line.by === 'audit') continue;
     const p = (out[line.projectId] ??= { drafted: 0, compared: 0, matched: 0, byOption: [0, 0], byJudge: [0, 0], byKind: {}, tokens: 0, costUsd: 0 });
     if (line.type === 'draft') {

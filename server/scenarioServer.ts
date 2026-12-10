@@ -581,6 +581,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     ? createHerdrPoker({
         autoAfterMs: () => minutesMs(behavior().autoPokeMinutes),
         nextStepAfterMs: () => minutesMs(behavior().nextStepAskMinutes),
+        ...(options.draftsFile ? { store: fileDraftStore(options.draftsFile) } : {}),
         ...options.herdrPoke,
         registry,
         log,

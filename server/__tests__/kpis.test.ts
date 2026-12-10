@@ -637,3 +637,17 @@ it('counts feedback of the period and project only, keeps the newest notes, and 
   expect(report.feedback.votes).toEqual({ 'since-list': { good: 1, bad: 0 } });
   expect(report.feedback.notes.map((n) => n.text)).toEqual(['n11', 'n10', 'n9', 'n8', 'n7', 'n6', 'n5', 'n4', 'n3', 'n2']);
 });
+
+it('counts the next-step asks in the period, and the ones repeated to the same agent with no turn between', () => {
+  const registry = new WorkspaceRegistry({ eventLog: new MemoryEventLog() });
+  registry.openInvestigation({ projectId: 'vg', investigationId: 'inv', title: 'UI' });
+  const ask = (at: string, conversationId: string | null, investigationId = 'i1'): Line => ({ type: 'next-step-ask', projectId: 'vg', investigationId, at, conversationId });
+  const lines = [
+    ask('2026-12-01T10:00:00Z', 'a'),
+    ask('2026-12-07T09:00:00Z', 'a'),
+    ask('2026-12-07T09:30:00Z', null),
+    ask('2026-12-07T10:00:00Z', 'a'),
+    ask('2026-12-07T10:00:00Z', 'b', 'i2'),
+  ];
+  expect(computeKpis(registry, lines, 'vg', new Date('2026-12-07T12:00:00Z'), 1).nextStepAsks).toEqual({ asked: 3, repeated: 1 });
+});
