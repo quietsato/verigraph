@@ -166,7 +166,7 @@ describe('WorkspaceSidebar archived investigations', () => {
     expect(inbox).toContain('エージェントに通知する');
     expect(inbox).toContain('エージェントに質問する');
     // Only the row whose agent can be told gets the notify button outside the menu.
-    expect(inbox.match(/aria-label="エージェントに通知する"[^>]*class="icon-button size-sm ws-icon-btn ws-inbox-poke"/g)).toHaveLength(1);
+    expect(inbox.match(/aria-label="エージェントに通知する"[^>]*class="icon-button size-xs ws-icon-btn ws-inbox-poke"/g)).toHaveLength(1);
     expect(tree.match(/aria-label="エージェントに通知する"[^>]*class="icon-button size-sm ws-icon-btn ws-tree-inv-more"/g)).toHaveLength(1);
   });
 
