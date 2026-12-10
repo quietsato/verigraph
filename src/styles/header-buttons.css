@@ -367,6 +367,11 @@
 }
 
 /* Investigation status uses shape and gray; only the finished ones turn green so they stand apart from those still in progress. */
+.inv-status-icon-wrap {
+  display: inline-flex;
+  flex: none;
+}
+
 .inv-status-icon {
   flex: none;
   color: var(--text-3);
@@ -841,6 +846,9 @@
 
 .draft-badge {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   padding: 0 6px;
   white-space: nowrap;
   font-size: 0.6875rem;

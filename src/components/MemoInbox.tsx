@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Archive, FilePlus, NotebookPen, Send } from 'lucide-react';
+import { Archive, FilePen, FilePlus, NotebookPen, Send } from 'lucide-react';
 import { isPendingMemo, unansweredAsks, type HypothesisGraph, type Memo } from '../domain/types.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { MarkdownSummary } from './MarkdownSummary.tsx';
@@ -137,7 +137,10 @@ function MemoRow({
     <li className="memo-row">
       <div className="memo-row-head">
         <span className="node-ref-tag variant-inline">{memo.id}</span>
-        {memo.draft && <span className="draft-badge">{t.memo.draftBadge}</span>}
+        {memo.draft && <span className="draft-badge">
+            <FilePen className="icon-xs" strokeWidth={2.5} aria-hidden />
+            {t.memo.draftBadge}
+          </span>}
         <time className="inspector-time" dateTime={memo.createdAt}>
           {formatTime(memo.createdAt)}
         </time>

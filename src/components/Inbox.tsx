@@ -269,7 +269,12 @@ export function Inbox({
       )}
       {section('stopped', t.herdr.stoppedPill, <StopStateIcon terminated={false} />, stoppedEntries, (inv) => (
         // The section holds terminated ones too, so each row says which.
-        <span className="ws-stop-state" aria-label={inv.stopped?.terminated ? t.herdr.terminatedPill : t.herdr.stoppedPill}>
+        <span
+          className="ws-stop-state"
+          role="img"
+          aria-label={inv.stopped?.terminated ? t.herdr.terminatedPill : t.herdr.stoppedPill}
+          title={inv.stopped?.terminated ? t.herdr.terminatedPill : t.herdr.stoppedPill}
+        >
           <StopStateIcon terminated={inv.stopped?.terminated !== undefined} />
         </span>
       ))}
