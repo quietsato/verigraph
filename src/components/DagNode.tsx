@@ -15,6 +15,7 @@ import {
   type NextActionStatus,
   type NodeStaleInfo,
   type Severity,
+  pickedOptions,
 } from '../domain/types.ts';
 import { HANDLE_IDS, type LayoutDirection } from '../graph/direction.ts';
 import type { AttachedEvidence } from '../graph/evidence.ts';
@@ -218,7 +219,7 @@ export function AwaitingHumanPill({ awaiting }: { awaiting: AwaitingHumanInfo })
   const { t } = useI18n();
   if (awaiting.response?.draft) {
     return (
-      <span className="draft-badge" title={awaiting.response.text ?? awaiting.response.option ?? awaiting.ask}>
+      <span className="draft-badge" title={awaiting.response.text ?? (pickedOptions(awaiting.response).join(', ') || awaiting.ask)}>
         <FilePen className="icon-xs" strokeWidth={2.5} aria-hidden />
         {t.awaitingHuman.draftBadge}
       </span>
@@ -226,7 +227,7 @@ export function AwaitingHumanPill({ awaiting }: { awaiting: AwaitingHumanInfo })
   }
   if (awaiting.response) {
     return (
-      <span className="answered-pill" title={awaiting.response.text ?? awaiting.response.option ?? awaiting.ask}>
+      <span className="answered-pill" title={awaiting.response.text ?? (pickedOptions(awaiting.response).join(', ') || awaiting.ask)}>
         <MessageSquareReply className="icon-xs" strokeWidth={2.5} aria-hidden />
         {t.awaitingHuman.answeredBadge}
       </span>

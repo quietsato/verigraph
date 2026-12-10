@@ -124,12 +124,6 @@
   border-radius: 999px;
 }
 
-.awaiting-option-row.is-none {
-  color: var(--text-2);
-  background: transparent;
-  border-style: dashed;
-}
-
 /* The picked choice shown in an answered banner. */
 .awaiting-option {
   padding: 1px 8px;

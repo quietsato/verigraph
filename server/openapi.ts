@@ -47,6 +47,7 @@ const answerFields = {
   outcome: z.enum(HUMAN_RESPONSE_OUTCOMES),
   text: z.string().optional(),
   option: z.string().optional(),
+  options: z.array(z.string()).readonly().optional(),
   respondedAt: timestamp,
   respondedBy: ActorMeta.optional(),
   proxy: z

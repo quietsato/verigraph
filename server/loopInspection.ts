@@ -1,4 +1,4 @@
-import { sentResponse } from '../src/domain/types.ts';
+import { pickedOptions, sentResponse } from '../src/domain/types.ts';
 import { isHumanActor, type ActorMeta } from '../src/domain/workspace.ts';
 import { INSPECT_VERDICTS, SCENE_LABELS, type InspectMetric, type InspectTrigger, type InspectVerdict, type SceneLabel } from '../src/sse/protocol.ts';
 import { collectAsks, type DraftLine, type Line } from './answerDrafter.ts';
@@ -75,7 +75,7 @@ const SCENES: Record<InspectMetric, SceneSource> = {
       registry
         .listInvestigations(projectId)
         .flatMap((inv) => collectAsks(inv.id, registry.readHistory(projectId, inv.id)))
-        .flatMap((a) => (a.answer ? [[a.key, [a.answer.option, a.answer.text].filter(Boolean).join(' / ')] as const] : [])),
+        .flatMap((a) => (a.answer ? [[a.key, [...pickedOptions(a.answer), a.answer.text].filter(Boolean).join(' / ')] as const] : [])),
     );
     return lines.flatMap((line) => {
       if (line.type !== 'match' || line.projectId !== projectId || line.at < from || line.at >= to) return [];

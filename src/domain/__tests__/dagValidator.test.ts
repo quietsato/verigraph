@@ -10,6 +10,7 @@ import {
   getDownstreamNodeIds,
   isHttpUrl,
   validateEdgeAddition,
+  validateAwaitingHuman,
   validateGraph,
   validateNode,
   validateReferences,
@@ -558,5 +559,22 @@ describe('stale validation', () => {
   ])('rejects %s', (_label, value) => {
     expect(validateStale(value, 'H2')?.code).toBe('INVALID_STALE');
     expect(validateNode({ ...node('H2', 'hypothesis'), stale: value } as unknown as GraphNode)[0]?.code).toBe('INVALID_STALE');
+  });
+});
+
+describe('validateAwaitingHuman', () => {
+  const awaiting = (response: object) => ({
+    ask: 'Which apply?',
+    options: ['A', 'B', 'C'],
+    requestedAt: T,
+    response: { outcome: 'respond', respondedAt: T, ...response },
+  });
+
+  it('accepts one pick as option and several as options, and nothing else', () => {
+    expect(validateAwaitingHuman(awaiting({ option: 'A' }))).toBeNull();
+    expect(validateAwaitingHuman(awaiting({ options: ['A', 'C'] }))).toBeNull();
+    for (const bad of [{ options: ['A'] }, { options: ['A', 'A'] }, { options: ['A', 'Z'] }, { option: 'B', options: ['A', 'C'] }, { options: 'A' }]) {
+      expect(validateAwaitingHuman(awaiting(bad)), JSON.stringify(bad)).not.toBeNull();
+    }
   });
 });

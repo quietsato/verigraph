@@ -63,8 +63,8 @@ When a node cannot progress without the user (an on-device check, a decision, an
 
 - Keep the status as it is: a hypothesis stays `investigating`, a next action stays `pending` or `in_progress`. The flag says whose turn it is; the status says how far the work got.
 - Write `ask` as a concrete request the user can act on without reading the whole graph. Markdown is rendered.
-- Pass `options` (`["7070", "8374"]`, CLI `--option` repeated) when the answer is a choice. The UI shows them as buttons; the user can still answer in free text.
-- The UI shows the node with a solid orange "Your turn" pill, lists it under "Waiting on you" and counts it in the sidebar and the tab title. The user answers ("Send answer", optionally with a picked option and text) or declines with a reason. The answer stays on the node as `awaitingHuman.response` (`outcome`: `respond` | `decline`, `text`, `option`), so any later session can read it.
+- Pass `options` (`["7070", "8374"]`, CLI `--option` repeated) when the answer is a choice. The UI shows them as checkboxes: the user may pick any number, or none and answer in free text.
+- The UI shows the node with a solid orange "Your turn" pill, lists it under "Waiting on you" and counts it in the sidebar and the tab title. The user answers ("Send answer", optionally with picked options and text) or declines with a reason. The answer stays on the node as `awaitingHuman.response` (`outcome`: `respond` | `decline`, `text`, `option` for one pick, `options` for several), so any later session can read it.
 - `verigraph_get_graph` lists every flagged node in `awaitingHumanNodes`; the outline marks it `awaitingHuman: "asked"` (the user's turn) or `"answered"` (yours). Check it when you resume work.
 - When a node carries a `response`, it is your turn: act on the answer (record it as evidence, update the node, change course on a decline), then clear the flag with `verigraph_resolve_human`. Do not leave answered requests behind.
 - Asking again with `verigraph_request_human` replaces the request and drops the earlier answer.

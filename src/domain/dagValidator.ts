@@ -360,7 +360,7 @@ export function validateAwaitingHuman(awaiting: unknown, nodeId?: string): DagVa
   if (typeof response !== 'object' || response === null || Array.isArray(response)) {
     return fail('awaitingHuman.response must be an object with outcome and respondedAt', response);
   }
-  const { outcome, text, option, respondedAt, respondedBy, proxy, overturns } = response as Record<string, unknown>;
+  const { outcome, text, option, options: picked, respondedAt, respondedBy, proxy, overturns } = response as Record<string, unknown>;
   if (overturns !== undefined && (typeof overturns !== 'object' || overturns === null || !('proxy' in overturns))) {
     return fail('awaitingHuman.response.overturns must be a proxy answer', overturns);
   }
@@ -385,6 +385,16 @@ export function validateAwaitingHuman(awaiting: unknown, nodeId?: string): DagVa
   if (text !== undefined && typeof text !== 'string') return fail('awaitingHuman.response.text must be a string', text);
   if (option !== undefined && !(Array.isArray(options) && options.includes(option))) {
     return fail('awaitingHuman.response.option must be one of awaitingHuman.options', option);
+  }
+  if (
+    picked !== undefined &&
+    (option !== undefined ||
+      !Array.isArray(picked) ||
+      picked.length < 2 ||
+      new Set(picked).size !== picked.length ||
+      !picked.every((p) => Array.isArray(options) && options.includes(p)))
+  ) {
+    return fail('awaitingHuman.response.options must be two or more distinct awaitingHuman.options, without option', picked);
   }
   if (typeof respondedAt !== 'string') return fail('awaitingHuman.response.respondedAt must be a timestamp string', respondedAt);
   return validateActor(respondedBy, 'awaitingHuman.response.respondedBy', actorDetails);

@@ -108,6 +108,8 @@ describe('answer form', () => {
     expect(html).toContain('after the release</textarea>');
     expect(html.match(/checked=""/g)).toHaveLength(1);
     expect(html).toContain('checked=""/><span>Close it');
+    const both = inEnglish(createElement(AwaitingHumanForm, { ask: ask.ask, options: ask.options, onRespond: async () => true, initial: { options: ['Keep it', 'Close it'] } }));
+    expect(both.match(/type="checkbox" checked=""/g)).toHaveLength(2);
   });
 
   it('offers Cancel in place of Close silently while a draft is edited', () => {

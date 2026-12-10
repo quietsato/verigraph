@@ -1,5 +1,5 @@
 import type { GraphEvent, GraphEventType, NodeUpdatedEvent } from '../domain/events.ts';
-import type { GraphEdge, GraphNode, HumanResponse } from '../domain/types.ts';
+import { pickedOptions, type GraphEdge, type GraphNode, type HumanResponse } from '../domain/types.ts';
 import type { Messages } from '../i18n/messages.ts';
 
 export interface EventSummary {
@@ -16,7 +16,7 @@ export type RequestKind = Exclude<UpdateKind, 'outdated_set' | 'outdated_cleared
 
 /** One-line gist of an answer for lists: outcome, picked option, then the text. */
 export function answerGist(response: HumanResponse, t: Messages): string {
-  return [t.awaitingHuman.outcome[response.outcome], response.option, response.text].filter(Boolean).join(' · ');
+  return [t.awaitingHuman.outcome[response.outcome], ...pickedOptions(response), response.text].filter(Boolean).join(' · ');
 }
 
 /** What a request row reads: the ask or answer it wrote, or for a clear the ask it closed; the kind's name when the log does not hold it. */

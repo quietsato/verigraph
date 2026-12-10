@@ -1,6 +1,6 @@
 import { appendFileSync, readFileSync } from 'node:fs';
 import type { GraphEvent } from '../src/domain/events.ts';
-import type { GraphNode } from '../src/domain/types.ts';
+import { pickFields, pickedOptions, type GraphNode } from '../src/domain/types.ts';
 import { isHumanActor } from '../src/domain/workspace.ts';
 import { errorMessage } from './errorMessage.ts';
 import { type ClaudeUsage, createRunClaude, type RunClaude } from './presetExtractor.ts';
@@ -29,7 +29,7 @@ export interface Ask {
   requestedAt: string;
   /** The asking node's detail and the nodes the question names, as they stood when it was asked. */
   context?: readonly ContextNode[];
-  answer?: { option?: string; text?: string; at: string };
+  answer?: { option?: string; options?: readonly string[]; text?: string; at: string };
 }
 
 export interface ContextNode {
@@ -273,7 +273,7 @@ export function collectAsks(investigationId: string, events: readonly GraphEvent
     const context = contexts.get(key) ?? contextOf(node, request.ask, nodes);
     contexts.set(key, context);
     const response = request.response;
-    const answered = response?.outcome === 'respond' && isHumanActor(response.respondedBy) && (response.option || response.text);
+    const answered = response?.outcome === 'respond' && isHumanActor(response.respondedBy) && (pickedOptions(response).length > 0 || response.text);
     asks.set(key, {
       key,
       investigationId,
@@ -285,7 +285,7 @@ export function collectAsks(investigationId: string, events: readonly GraphEvent
       requestedAt: request.requestedAt,
       ...(context.length > 0 ? { context } : {}),
       // A later event without the answer, such as the agent clearing the flag, keeps the one seen before.
-      ...(answered ? { answer: { option: response.option, text: response.text, at: response.respondedAt } } : asks.get(key)?.answer ? { answer: asks.get(key)!.answer } : {}),
+      ...(answered ? { answer: { ...pickFields(pickedOptions(response)), text: response.text, at: response.respondedAt } } : asks.get(key)?.answer ? { answer: asks.get(key)!.answer } : {}),
     });
   }
   return [...asks.values()];
@@ -503,7 +503,7 @@ export function createAnswerDrafter({
       .slice(-MAX_ASKS)
       .map((a, i) => {
         const d = drafts.get(a.key)!;
-        return { key: a.key, id: `P${i + 1}`, question: a.ask, predicted: [d.option, d.text].filter(Boolean).join(' / '), actual: [a.answer!.option, a.answer!.text].filter(Boolean).join(' / ') };
+        return { key: a.key, id: `P${i + 1}`, question: a.ask, predicted: [d.option, d.text].filter(Boolean).join(' / '), actual: [...pickedOptions(a.answer!), a.answer!.text].filter(Boolean).join(' / ') };
       });
     if (pending.length === 0) return;
     try {

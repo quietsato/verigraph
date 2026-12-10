@@ -157,6 +157,21 @@ describe('listRequestHistory', () => {
     expect(record!.replaced).toBeUndefined();
   });
 
+  it('stores one pick as option and several as options, without duplicates', () => {
+    const { store, agent, human } = recordedStore();
+    agent.addSymptom({ title: 'Slow' });
+    const answer = () => store.getNode('S1')!.awaitingHuman!.response!;
+    agent.requestHuman('S1', 'Which apply?', ['A', 'B', 'C']);
+    human.respondHuman('S1', { outcome: 'respond', options: ['B'] });
+    expect(answer()).toMatchObject({ option: 'B' });
+    expect(answer()).not.toHaveProperty('options');
+    agent.resolveHuman('S1');
+    agent.requestHuman('S1', 'Which apply?', ['A', 'B', 'C']);
+    human.respondHuman('S1', { outcome: 'respond', option: 'A', options: ['C', 'A'] });
+    expect(answer()).toMatchObject({ options: ['A', 'C'] });
+    expect(answer()).not.toHaveProperty('option');
+  });
+
   it('marks a question the human closed without an answer as dismissed, not one an agent cleared', () => {
     const { events, agent, human } = recordedStore();
     agent.addSymptom({ title: 'Slow' });

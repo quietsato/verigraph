@@ -880,6 +880,8 @@ export interface KpiReport {
   proxyAnswers: { answered: number; overturned: number; unreviewed: number };
   /** Requests to an agent that an agent cleared in the period, and those of them it left a result on (nodes or a note). */
   requestResults: { closed: number; recorded: number };
+  /** The user's own answers in the period that picked from two or more options, and those of them that picked several. */
+  multiPick: { answered: number; several: number };
   /**
    * PR gate decisions in the period: those that let a PR through without asking, those that sent
    * the agent to ask, and the passed ones the user later flagged a miss on.

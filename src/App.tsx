@@ -6,7 +6,7 @@ import { FolderTree, GitFork, LayoutList, Network, PanelLeftClose, PictureInPict
 import { SCENARIO_INCIDENT } from './agent/scenarioRunner.ts';
 import type { GraphEvent } from './domain/events.ts';
 import type { HumanAnswer } from './domain/graphStore.ts';
-import { countDrafts, isAwaitingHuman, unansweredAsks, type GraphNode, type WaitTarget } from './domain/types.ts';
+import { countDrafts, isAwaitingHuman, pickFields, pickedOptions, unansweredAsks, type GraphNode, type WaitTarget } from './domain/types.ts';
 import type { LayoutDirection } from './graph/direction.ts';
 import {
   applyFilter,
@@ -228,11 +228,12 @@ function Workbench() {
       const response = graph.nodes[nodeId]?.awaitingHuman?.response;
       const ok = await discardResponse(nodeId);
       if (ok && response?.draft) {
-        const { outcome, text, option } = response;
+        const { outcome, text } = response;
+        const picks = pickFields(pickedOptions(response));
         offerUndo(
           t.drafts.discardedAnswer(nodeId),
           () => !latestGraph.current.nodes[nodeId]?.awaitingHuman || !!latestGraph.current.nodes[nodeId]?.awaitingHuman?.response,
-          () => respondHuman(nodeId, { outcome, ...(text ? { text } : {}), ...(option ? { option } : {}) }, true),
+          () => respondHuman(nodeId, { outcome, ...(text ? { text } : {}), ...picks }, true),
         );
       }
       return ok;
