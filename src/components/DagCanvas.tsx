@@ -15,7 +15,7 @@ import {
   type NodeTypes,
   type OnNodesChange,
 } from '@xyflow/react';
-import { ArrowDown, ArrowRight, Check, CircleHelp, Ellipsis, Layers, LocateFixed, Map as MapIcon, Turtle, type LucideIcon } from 'lucide-react';
+import { ArrowDown, ArrowRight, Check, CircleHelp, Ellipsis, Layers, LocateFixed, Map as MapIcon, NotebookPen, Turtle, type LucideIcon } from 'lucide-react';
 import { answeredRequest, isFinishedNextAction, type GraphEdge, type GraphNode } from '../domain/types.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { useTheme } from '../theme/ThemeContext.tsx';
@@ -43,6 +43,9 @@ import {
 } from './DagNode.tsx';
 import { CopyIdsMenuItems, openMenuAt } from './CopyIdsMenu.tsx';
 import { useInputMode } from './InputModeContext.tsx';
+import { isImeKey } from './keys.ts';
+import { OVERLAY_SELECTOR, QuickMemoPopover, withNodeId } from './MemoInbox.tsx';
+import { recordUiUse } from '../sse/http.ts';
 import { FitModeControl } from './FitModeControl.tsx';
 import { CANVAS_HOVER_DELAY_MS, NodePreviewPopover, usePreviewController } from './NodePreviewPopover.tsx';
 import {
@@ -132,6 +135,8 @@ interface DagCanvasProps {
   sinceChanges?: NonNullable<DagNodeData['since']>;
   /** The open investigation; right-clicking a card then offers to copy its ids. */
   copyScope?: { projectId: string; investigationId: string } | null;
+  /** Writes a memo to the open investigation; the canvas then offers its memo form, also from a card's menu. */
+  onAddMemo?: (text: string, draft: boolean) => Promise<boolean>;
 }
 
 /** A layout result paired with the exact inputs it was computed for. */
@@ -171,6 +176,7 @@ export function DagCanvas({
   changeMarks,
   sinceChanges,
   copyScope = null,
+  onAddMemo,
 }: DagCanvasProps) {
   const { fitView, setCenter, getZoom, setViewport } = useReactFlow();
   // A tap fires mouseenter too, so in touch mode a preview would pop over the card being opened.
@@ -593,6 +599,7 @@ export function DagCanvas({
   const handleNodeMouseLeave = useCallback<NodeMouseHandler>(() => schedulePreviewClose(), [schedulePreviewClose]);
   const nodeMenuRef = useRef<HTMLDivElement>(null);
   const [menuNodeId, setMenuNodeId] = useState<string | null>(null);
+  const menuAt = useRef({ x: 0, y: 0 });
   const handleNodeContextMenu = useCallback<NodeMouseHandler>(
     (event, node) => {
       if (!copyScope) return;
@@ -600,6 +607,7 @@ export function DagCanvas({
       closePreview();
       setMenuNodeId(node.id);
       const { clientX, clientY } = event;
+      menuAt.current = { x: clientX, y: clientY };
       // Open after React renders the menu's items for this node, so its size is known.
       requestAnimationFrame(() => {
         if (nodeMenuRef.current) openMenuAt(nodeMenuRef.current, clientX, clientY);
@@ -607,6 +615,79 @@ export function DagCanvas({
     },
     [copyScope, closePreview],
   );
+
+  // The memo form's unsent text, per investigation, so an id written for one never lands in another.
+  const memoRef = useRef<HTMLDivElement>(null);
+  const [memoOrigin, setMemoOrigin] = useState<'canvas-memo' | 'node-memo' | null>(null);
+  const memoOriginRef = useRef(memoOrigin);
+  memoOriginRef.current = memoOrigin;
+  const memoReturnFocus = useRef<HTMLElement | null>(null);
+  const [memoOpenCount, setMemoOpenCount] = useState(0);
+  const [memoTexts, setMemoTexts] = useState<Record<string, string>>({});
+  const memoScope = copyScope ? `${copyScope.projectId}/${copyScope.investigationId}` : '';
+  const memoScopeRef = useRef(memoScope);
+  memoScopeRef.current = memoScope;
+  const setMemoText = useCallback((text: string) => setMemoTexts((all) => ({ ...all, [memoScope]: text })), [memoScope]);
+  const closeMemo = useCallback(() => {
+    const memo = memoRef.current;
+    if (!memo?.matches(':popover-open')) return;
+    memo.hidePopover();
+    setMemoOrigin(null);
+    if (memoReturnFocus.current?.isConnected) memoReturnFocus.current.focus();
+    memoReturnFocus.current = null;
+  }, []);
+  // Counts `open` only from closed, or when a node's menu takes over a form opened elsewhere.
+  const openMemo = useCallback(
+    (origin: 'canvas-memo' | 'node-memo', x: number, y: number, nodeId?: string) => {
+      const memo = memoRef.current;
+      if (!memo || !copyScope) return;
+      if (nodeId) setMemoTexts((all) => ({ ...all, [memoScope]: withNodeId(all[memoScope] ?? '', nodeId) }));
+      const focusForm = () => setMemoOpenCount((n) => n + 1);
+      if (memo.matches(':popover-open')) {
+        focusForm();
+        if (origin === 'node-memo' && memoOriginRef.current !== origin) {
+          setMemoOrigin(origin);
+          recordUiUse(copyScope, origin, 'open');
+        }
+        return;
+      }
+      memoReturnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      setMemoOrigin(origin);
+      recordUiUse(copyScope, origin, 'open');
+      // Place it once the form is rendered, so its full height is kept inside the viewport.
+      requestAnimationFrame(() => {
+        openMenuAt(memo, x, y);
+        focusForm();
+      });
+    },
+    [copyScope, memoScope],
+  );
+  // From the button, the `M` key or the touch menu: beside the canvas controls.
+  const openMemoFromControls = useCallback(() => {
+    const r = wrapRef.current?.querySelector('.react-flow__controls')?.getBoundingClientRect();
+    openMemo('canvas-memo', r ? r.right + 6 : 8, r ? r.bottom : 8);
+  }, [openMemo]);
+  const toggleMemo = useCallback(() => {
+    if (memoRef.current?.matches(':popover-open')) closeMemo();
+    else openMemoFromControls();
+  }, [closeMemo, openMemoFromControls]);
+  useEffect(closeMemo, [memoScope, closeMemo]);
+  useEffect(() => {
+    if (!onAddMemo || !copyScope) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== 'm' || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || isImeKey(e)) return;
+      if ((e.target as Element | null)?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return;
+      if (document.querySelector(OVERLAY_SELECTOR)) return;
+      // Only while the canvas shows, not under another tab or panel of a narrow layout.
+      const wrap = wrapRef.current;
+      const r = wrap?.getBoundingClientRect();
+      if (!wrap || !r || !wrap.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))) return;
+      e.preventDefault();
+      openMemoFromControls();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onAddMemo, copyScope, openMemoFromControls]);
 
   const handlePaneClick = useCallback(() => {
     closePreview();
@@ -695,6 +776,7 @@ export function DagCanvas({
                 })),
                 { key: 'expand', group: 2, Icon: Layers, label: t.canvas.moreMenu.expandEvidence, checked: expandEvidence, onSelect: () => onExpandEvidenceChange(!expandEvidence) },
                 { key: 'minimap', group: 2, Icon: MapIcon, label: t.canvas.showMiniMap, checked: showMiniMap, onSelect: () => setShowMiniMap((on) => !on) },
+                ...(onAddMemo && copyScope ? [{ key: 'memo', group: 3, Icon: NotebookPen, label: t.memo.quickOpen, onSelect: openMemoFromControls }] : []),
                 { key: 'help', group: 3, Icon: CircleHelp, label: t.canvas.help, className: HELP_TOGGLE_CLASS, onSelect: () => setHelpOpen((on) => !on) },
               ]}
             />
@@ -736,6 +818,11 @@ export function DagCanvas({
               >
                 <MapIcon />
               </ControlButton>
+              {onAddMemo && copyScope && (
+                <ControlButton onClick={toggleMemo} title={t.memo.quickOpenKey} aria-label={t.memo.quickOpen} aria-haspopup="dialog" aria-expanded={memoOrigin !== null}>
+                  <NotebookPen />
+                </ControlButton>
+              )}
               <ControlButton
                 onClick={() => setHelpOpen((on) => !on)}
                 className={`${HELP_TOGGLE_CLASS} ${helpOpen ? 'is-active' : ''}`}
@@ -774,6 +861,23 @@ export function DagCanvas({
           aria-label={menuNodeId ? t.workspace.nodeMenu(menuNodeId) : undefined}
           popover="auto"
         >
+          {menuNodeId && onAddMemo && (
+            <>
+              <button
+                type="button"
+                role="menuitem"
+                className="ws-inv-menu-item"
+                onClick={() => {
+                  nodeMenuRef.current?.hidePopover();
+                  openMemo('node-memo', menuAt.current.x, menuAt.current.y, menuNodeId);
+                }}
+              >
+                <NotebookPen className="icon-xs" aria-hidden />
+                <span className="ws-inv-menu-text">{t.memo.aboutNode(menuNodeId)}</span>
+              </button>
+              <hr className="ws-inv-menu-sep" />
+            </>
+          )}
           {menuNodeId && (
             <CopyIdsMenuItems
               target={{ ...copyScope, nodeId: menuNodeId }}
@@ -784,6 +888,24 @@ export function DagCanvas({
       )}
       </EvidenceInteractionContext.Provider>
       </CanvasHoverContext.Provider>
+
+      {onAddMemo && copyScope && (
+        <QuickMemoPopover
+          popoverRef={memoRef}
+          open={memoOrigin !== null}
+          openCount={memoOpenCount}
+          onClose={closeMemo}
+          onAdd={onAddMemo}
+          text={memoTexts[memoScope] ?? ''}
+          onTextChange={setMemoText}
+          onSent={() => {
+            // A send that finishes after switching investigations leaves the new one's form alone.
+            if (memoScopeRef.current !== memoScope) return;
+            if (memoOrigin) recordUiUse(copyScope, memoOrigin, 'use');
+            closeMemo();
+          }}
+        />
+      )}
 
       {helpOpen && <CanvasHelpPopover id={helpId} onClose={closeHelp} />}
       {preview && (

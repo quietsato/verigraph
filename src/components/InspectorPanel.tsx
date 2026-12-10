@@ -94,8 +94,8 @@ import type { HumanAnswer, ObjectiveDraft } from '../domain/graphStore.ts';
 import { idsForChat, showToast, type IdTarget } from './CopyIdsMenu.tsx';
 import { EventLog } from './EventLog.tsx';
 import { addedEdges, answerGist, filterEvents } from './eventSummary.ts';
-import { postJson } from '../sse/http.ts';
-import { UI_USE_API_PATH, type UiUseRequest, type UiVariant } from '../sse/protocol.ts';
+import { recordUiUse } from '../sse/http.ts';
+import { type UiUseRequest } from '../sse/protocol.ts';
 import { InlineRenameForm } from './InlineRenameForm.tsx';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { useNodeRefs } from './NodeRefContext.tsx';
@@ -2090,17 +2090,6 @@ function NodeDetails({
       </div>
     </div>
   );
-}
-
-/**
- * The node's own events, folded by default. Opening it and clicking a row are
- * counted, to compare with reading the events tab beside the details.
- */
-/** Counts how often a way of showing events is opened and used, to compare the ways. */
-function recordUiUse(scope: { projectId: string; investigationId: string } | null, variant: UiVariant, action: UiUseRequest['action']) {
-  if (!scope) return;
-  const body: UiUseRequest = { projectId: scope.projectId, investigationId: scope.investigationId, variant, action };
-  postJson(UI_USE_API_PATH, body).catch(() => {});
 }
 
 /** A click that selects a node from the event log: a row or a node chip in one, not a filter. Capture it, since chips stop the click before the row. */
