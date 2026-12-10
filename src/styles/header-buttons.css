@@ -447,9 +447,17 @@
   padding: 0 6px 8px;
 }
 
+/* The text, not the icon, gives the baseline the scope note beside it lines up with. */
 .header-inbox-heading {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
   font-weight: 650;
   color: var(--text-0);
+}
+
+.header-inbox-heading > svg {
+  align-self: center;
 }
 
 .header-inbox-scope {

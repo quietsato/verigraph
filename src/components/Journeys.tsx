@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react';
-import { Archive, ArchiveRestore, ArchiveX, ArrowDown, ArrowUp, ChevronDown, ChevronRight, CircleDashed, Pencil, Plus, TriangleAlert } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowDown, ArrowUp, ChevronDown, ChevronRight, CircleDashed, Pencil, Plus, TriangleAlert } from 'lucide-react';
 import { JOURNEY_BODY_MAX, JOURNEY_LIMIT, JOURNEY_TITLE_MAX, type Journey, type JourneyInput } from '../domain/journeys.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { requestJson, sendJson } from '../sse/http.ts';
@@ -156,7 +156,7 @@ export function JourneysView({ items, use, metrics, open, editing, busy, failed,
                       <span className="journey-id">{item.id}</span>
                       {item.archived && (
                         <span className="journey-mark" role="img" title={j.archived} aria-label={j.archived}>
-                          <ArchiveX aria-hidden />
+                          <Archive aria-hidden />
                         </span>
                       )}
                       <span>{item.title}</span>

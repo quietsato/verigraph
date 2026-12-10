@@ -170,7 +170,10 @@ export function DraftTray({ graph, ...handlers }: { graph: HypothesisGraph } & D
       {open && (
         <div id={popoverId} className="header-inbox-popover" role="dialog" aria-modal="false" aria-label={t.drafts.title}>
           <div className="header-inbox-head">
-            <span className="header-inbox-heading">{t.drafts.title}</span>
+            <span className="header-inbox-heading">
+              <Send className="icon-xs" aria-hidden />
+              {t.drafts.title}
+            </span>
           </div>
           <p className="draft-tray-hint">{t.drafts.hint}</p>
           <DraftBody items={items} {...handlers} afterSelect={close} />
