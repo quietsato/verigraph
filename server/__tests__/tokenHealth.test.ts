@@ -87,6 +87,14 @@ describe('createTokenHealthReader', () => {
     ]);
   });
 
+  it('counts fast mode as its model and skips answers without context, their directory included', () => {
+    const fast = answer('f1', 'claude-opus-5-5', NOW - HOUR, 99_990).replace('"output_tokens"', '"speed":"fast","output_tokens"');
+    const empty = `${JSON.stringify({ type: 'assistant', timestamp: new Date(NOW - HOUR).toISOString(), message: { id: 'e1', model: 'claude-opus-5-5', usage: { input_tokens: 0, output_tokens: 5 } } })}\n`;
+    const root = projects({ 'p1/s1.jsonl': answer('m1', 'claude-opus-5-5', NOW - HOUR, 99_990).replace('{"type"', '{"cwd":"/home/dev/alpha","type"') + fast + empty.replace('{"type"', '{"cwd":"/home/dev/beta","type"') });
+    expect(createTokenHealthReader(root)(NOW).sessions[0]?.place).toBe('alpha');
+    expect(createTokenHealthReader(root)(NOW).day).toEqual([{ model: 'claude-opus-5-5', calls: 2, context: 100_000, large: 0, tokens: 200_200 }]);
+  });
+
   it('answers with nothing when the directory is missing', () => {
     expect(createTokenHealthReader('/nonexistent/verigraph-token-health')(NOW)).toEqual({ day: [], week: [], sessions: [], heavy: { tokens: 0, total: 0 } });
   });

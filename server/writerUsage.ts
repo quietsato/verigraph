@@ -55,12 +55,12 @@ export function callCost(c: Call): number | undefined {
   return (c.input * input + c.output * output + c.cacheWrite5m * input * 1.25 + c.cacheWrite1h * input * 2 + c.cacheRead * read) / 1e6;
 }
 
-/** The call an answer line records, or undefined for any other line; `seen` keeps the message ids already counted. */
-export function parseCall(line: string, seen: Set<string>): Call | undefined {
+/** The call an answer line records, or undefined for any other line; `seen` keeps the message ids already counted, and `onCwd` hears the directory the answer was written in. */
+export function parseCall(line: string, seen: Set<string>, onCwd?: (cwd: string) => void): Call | undefined {
   // Most lines are tool output or text: skip them without parsing.
   if (!line.includes('"usage"')) return undefined;
   try {
-    const entry = JSON.parse(line) as { type?: unknown; timestamp?: unknown; message?: { id?: unknown; model?: unknown; usage?: Record<string, unknown> } };
+    const entry = JSON.parse(line) as { type?: unknown; timestamp?: unknown; cwd?: unknown; message?: { id?: unknown; model?: unknown; usage?: Record<string, unknown> } };
     const usage = entry.message?.usage;
     const model = entry.message?.model;
     // Claude Code writes its own notices, such as an API error, as answers of the model "<synthetic>".
@@ -73,6 +73,7 @@ export function parseCall(line: string, seen: Set<string>): Call | undefined {
       if (seen.has(id)) return undefined;
       seen.add(id);
     }
+    if (onCwd && typeof entry.cwd === 'string') onCwd(entry.cwd);
     const n = (value: unknown) => (typeof value === 'number' ? value : 0);
     const written = n(usage.cache_creation_input_tokens);
     const hour = Math.min(written, n((usage.cache_creation as Record<string, unknown> | undefined)?.ephemeral_1h_input_tokens));
@@ -83,8 +84,9 @@ export function parseCall(line: string, seen: Set<string>): Call | undefined {
   }
 }
 
-interface FileTally {
+export interface FileTally {
   offset: number;
+  /** A last line the session is still writing. */
   rest: string;
 }
 
@@ -144,15 +146,17 @@ export function createSessionCallsReader(projectsDir: string): ReadSessionCalls 
   };
 }
 
-function readNew(file: string, tally: FileTally, onLine: (line: string) => void): void {
+/** Hands each line appended to `file` since the last read to `onLine`; false when the file cannot be opened. */
+export function readNew(file: string, tally: FileTally, onLine: (line: string) => void): boolean {
   let fd: number;
   try {
     fd = openSync(file, 'r');
   } catch {
-    return;
+    return false;
   }
   try {
     const size = fstatSync(fd).size;
+    // A record can be hundreds of megabytes, so it is read a piece at a time; a character cut at a piece's end waits in the decoder.
     const buffer = Buffer.alloc(Math.min(CHUNK_BYTES, Math.max(size - tally.offset, 0)));
     const decoder = new StringDecoder('utf8');
     while (tally.offset < size) {
@@ -166,6 +170,7 @@ function readNew(file: string, tally: FileTally, onLine: (line: string) => void)
   } finally {
     closeSync(fd);
   }
+  return true;
 }
 
 export interface ProjectHistory {
