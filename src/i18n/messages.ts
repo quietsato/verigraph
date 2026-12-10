@@ -1362,6 +1362,7 @@ export interface Messages {
     /** Tooltip and accessible name of the mark on the option the user usually picks. */
     recommended: string;
     answerPlaceholder: string;
+    pickAny: string;
     respond: string;
     decline: string;
     outcome: Record<HumanResponseOutcome, string>;
@@ -1531,9 +1532,9 @@ const en: Messages = {
     questionsFreshEvidenceNote: (fresh, answered) =>
       `${fresh.toLocaleString()} of ${answered.toLocaleString()} ${answered === 1 ? 'answer cites' : 'answers cite'} a node made after the question`,
     noQuestions: 'No questions answered by an agent yet',
-    multiPick: 'Answers with several choices',
-    multiPickNote: (several, answered) => `You picked several choices in ${several.toLocaleString()} of ${answered.toLocaleString()} ${answered === 1 ? 'answer' : 'answers'} to questions with choices`,
-    noMultiPick: 'No answers to questions with choices yet',
+    multiPick: 'Answers that picked several choices',
+    multiPickNote: (several, answered) => `You picked more than one choice in ${several.toLocaleString()} of ${answered.toLocaleString()} ${answered === 1 ? 'answer' : 'answers'} that picked a choice`,
+    noMultiPick: 'No answers that picked a choice yet',
     prGate: 'PR gate passes',
     prGateNote: (blocked, missed) => `${blocked.toLocaleString()} blocked; ${missed.toLocaleString()} ${missed === 1 ? 'miss' : 'misses'} flagged`,
     noPrGate: 'No PR gate runs yet',
@@ -2760,7 +2761,8 @@ const en: Messages = {
     reviewSectionTitle: 'Ready for review',
     answerLabel: 'Your answer',
     recommended: 'Recommended',
-    answerPlaceholder: 'Answer or note (Markdown, optional)',
+    answerPlaceholder: 'Answer or note in Markdown',
+    pickAny: 'Pick any that apply',
     respond: 'Answer',
     decline: 'Decline',
     outcome: { respond: 'Answered', decline: 'Declined' },
@@ -2914,8 +2916,8 @@ const ja: Messages = {
       `回答 ${answered.toLocaleString()} 件のうち、質問の後に作られたノードを根拠に挙げたのは ${fresh.toLocaleString()} 件`,
     noQuestions: 'エージェントが答えた質問はまだありません',
     multiPick: '複数を選んだ回答',
-    multiPickNote: (several, answered) => `選択肢のある質問への回答 ${answered.toLocaleString()} 件のうち、複数を選んだのは ${several.toLocaleString()} 件`,
-    noMultiPick: '選択肢のある質問への回答はまだありません',
+    multiPickNote: (several, answered) => `選択肢を選んだ回答 ${answered.toLocaleString()} 件のうち、複数を選んだのは ${several.toLocaleString()} 件`,
+    noMultiPick: '選択肢を選んだ回答はまだありません',
     prGate: 'PR の関門の通過',
     prGateNote: (blocked, missed) => `止まったのは ${blocked.toLocaleString()} 件、見落としが付いたのは ${missed.toLocaleString()} 件`,
     noPrGate: 'PR の関門はまだ動いていません',
@@ -4125,7 +4127,8 @@ const ja: Messages = {
     reviewSectionTitle: 'レビュー待ち',
     answerLabel: 'あなたの回答',
     recommended: '推奨',
-    answerPlaceholder: '回答や理由 (Markdown、省略可)',
+    answerPlaceholder: '回答や理由を Markdown で入力',
+    pickAny: '当てはまるものをすべて選べます',
     respond: '回答する',
     decline: '見送る',
     outcome: { respond: '回答', decline: '見送り' },

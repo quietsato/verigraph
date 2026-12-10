@@ -66,8 +66,9 @@ or the default investigation when neither is set):
   request-human  --id <nodeId> --ask <markdown> [--option <choice>]... [--expected-version N]
                  Flag a node as waiting for a human (on-device check, decision, approval).
                  The status stays as is; the UI lists it under "Waiting on you". --option
-                 offers choices as checkboxes; the user may pick any number. The answer
-                 has option for one pick, options for several. It shows up in "get" under
+                 offers choices as checkboxes; the user may pick none, one or several.
+                 Read both fields of the answer: option holds a single pick, options holds
+                 two or more, never both. It shows up in "get" under
                  awaitingHumanNodes[].response; act on it, then run resolve-human.
                  Keep --ask within 600 characters (just the question; put details in
                  a node and reference its ID).
