@@ -971,7 +971,7 @@ export const GRAPH_OPERATIONS = [
           `Question or request for the human (Markdown, max ${ASK_MAX_LENGTH} characters). Keep it brief; put supporting details in a node and reference it by ID (IDs auto-link with titles in the UI).`,
           1,
         ).max(ASK_MAX_LENGTH, ASK_TOO_LONG),
-        options: z.array(str('Choice.', 1)).min(1).describe('Choices shown as checkboxes; the user may pick any number. The answer has response.option for one pick, response.options for several.'),
+        options: z.array(str('Choice.', 1)).min(1).describe('Choices shown as checkboxes; the user may pick none, one or several. Read both fields: response.option holds a single pick, response.options holds two or more. Only one of them is set, and neither when the user answers in text alone.'),
         expectedVersion: FIELDS.expectedVersion,
       },
       ['id', 'ask'],

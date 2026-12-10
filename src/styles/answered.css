@@ -45,6 +45,7 @@
 
 .awaiting-answer-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   min-width: 0;
@@ -76,6 +77,13 @@
   margin: 0;
   padding: 0;
   border: 0;
+}
+
+.awaiting-options-legend {
+  padding: 0;
+  margin-bottom: 2px;
+  font-size: 0.78125rem;
+  color: var(--text-2);
 }
 
 .awaiting-option-row {
@@ -126,7 +134,9 @@
 
 /* The picked choice shown in an answered banner. */
 .awaiting-option {
+  max-width: 100%;
   padding: 1px 8px;
+  overflow-wrap: anywhere;
   font-size: 0.8125rem;
   color: var(--sig-human-ink);
   background: var(--sig-human);

@@ -2554,7 +2554,7 @@ export function AwaitingHumanForm({
       {hasOptions && (
         // Native checkboxes: choices are not always exclusive, and picking none leaves the text alone as the answer.
         <fieldset className="awaiting-options" disabled={busy !== null}>
-          <legend className="visually-hidden">{t.awaitingHuman.answerLabel}</legend>
+          <legend className="awaiting-options-legend">{t.awaitingHuman.pickAny}</legend>
           {options.map((choice) => (
             <label key={choice} className="awaiting-option-row">
               <input
