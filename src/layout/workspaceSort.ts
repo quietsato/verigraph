@@ -129,3 +129,19 @@ export function movedOnItsOwn(before: readonly RowPlace[], after: readonly RowPl
   const to = above(kept);
   return from !== null && to !== null && from !== to;
 }
+
+export interface RowMoveSeen {
+  rows: readonly RowPlace[];
+  key: string;
+  view: string;
+}
+
+/**
+ * What one sidebar render records for the open investigation: `open` whenever another investigation
+ * is opened, shown or not, and `use` when the row of the one shown then moved on its own.
+ */
+export function rowMoveStep(before: RowMoveSeen | null, now: RowMoveSeen, visible: boolean): 'open' | 'use' | null {
+  if (!now.key) return null;
+  if (before?.key !== now.key) return 'open';
+  return visible && before.view === now.view && movedOnItsOwn(before.rows, now.rows, now.key) ? 'use' : null;
+}

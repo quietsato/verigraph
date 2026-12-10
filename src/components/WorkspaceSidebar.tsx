@@ -35,7 +35,7 @@ import {
 import {
   WORKSPACE_SORT_ORDERS,
   flattenInvestigations,
-  movedOnItsOwn,
+  rowMoveStep,
   projectDagUpdatedAt,
   sortProjects,
   type RowPlace,
@@ -202,15 +202,11 @@ function useRowMoves(rows: readonly RowPlace[], open: { projectId: string; inves
   const last = useRef<{ rows: readonly RowPlace[]; key: string; view: string } | null>(null);
   const key = open ? `${open.projectId}/${open.investigationId}` : '';
   useEffect(() => {
-    const before = last.current;
+    const action = rowMoveStep(last.current, { rows, key, view }, visible);
     last.current = { rows, key, view };
-    if (!open || !visible) return;
-    const record = (action: UiUseRequest['action']) => {
-      const body: UiUseRequest = { ...open, variant: 'row-moved', action };
-      postJson(UI_USE_API_PATH, body).catch(() => {});
-    };
-    if (before?.key !== key) record('open');
-    else if (before.view === view && movedOnItsOwn(before.rows, rows, key)) record('use');
+    if (!open || !action) return;
+    const body: UiUseRequest = { ...open, variant: 'row-moved', action };
+    postJson(UI_USE_API_PATH, body).catch(() => {});
   }, [rows, key, view, visible]);
 }
 
