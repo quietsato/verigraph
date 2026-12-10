@@ -330,6 +330,22 @@ export function HeaderKpis({ projectId }: { projectId: string }) {
                   days={r.daily}
                 />
                 <Tile
+                  title={k.writerCost}
+                  value={r.writers ? `$${r.writers.costUsd.toFixed(2)}` : '—'}
+                  note={
+                    r.writers
+                      ? k.writerCostNote(
+                          r.writers.tokens.toLocaleString(),
+                          r.writers.sessions,
+                          percent(r.writers.measuredWrites, r.writers.agentWrites),
+                          r.writers.unpricedTokens ? r.writers.unpricedTokens.toLocaleString() : '',
+                        )
+                      : k.noWriterCost
+                  }
+                  {...(r.writers ? { series: r.daily.map((d) => d.writerCostUsd ?? 0) } : {})}
+                  days={r.daily}
+                />
+                <Tile
                   title={k.decisionAudit}
                   value={r.audit.runs || r.audit.tokens ? r.audit.tokens.toLocaleString() : '—'}
                   note={
