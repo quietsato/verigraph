@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import type { GraphNode } from '../../src/domain/types.ts';
 import { HUMAN_ACTOR } from '../../src/domain/workspace.ts';
 import type { DraftStore, Line } from '../answerDrafter.ts';
@@ -6,7 +6,8 @@ import { MemoryEventLog } from '../eventLog.ts';
 import { countMetric, createLoopInspector, evaluate, parseDeclaration, type Declaration } from '../loopInspector.ts';
 import type { RunClaude } from '../presetExtractor.ts';
 import { localeOf } from '../inspectionText.ts';
-import { collectScenes, openInspectionInvestigation, revealInspection } from '../loopInspection.ts';
+import { collectScenes, contextOf, openInspectionInvestigation, revealInspection } from '../loopInspection.ts';
+import { BETA_ENFORCE_CODES } from '../graphInvariants.ts';
 import { WorkspaceRegistry } from '../workspaceRegistry.ts';
 
 const NOW = '2026-03-20T12:00:00.000Z';
@@ -296,4 +297,17 @@ it('writes the investigation in Japanese for a user who writes Japanese, names t
   expect(en.options).toEqual(['Keep', 'Fix', 'Remove']);
   expect(en.ask).toContain('- Fix: an agent proposes how to fix it and asks for your approval before changing anything.');
   expect(en.ask.length).toBeLessThanOrEqual(600);
+});
+
+it('checks its own writes against the rules the Beta switch turns on, unless the environment names them', () => {
+  vi.stubEnv('VERIGRAPH_INVARIANTS_ENFORCE_CODES', undefined);
+  const registry = new WorkspaceRegistry({ eventLog: new MemoryEventLog() });
+  const runtime = registry.createInvestigation(registry.createProject({ name: 'P' }).id, { title: 'inspection' });
+  expect(contextOf(registry, runtime).invariantEnforceCodes).toBe(BETA_ENFORCE_CODES);
+  registry.setInvariantsBeta(false);
+  expect(contextOf(registry, runtime).invariantEnforceCodes).toBeUndefined();
+  registry.setInvariantsBeta(true);
+  vi.stubEnv('VERIGRAPH_INVARIANTS_ENFORCE_CODES', 'DAG_CYCLE_DETECTED');
+  expect(contextOf(registry, runtime).invariantEnforceCodes).toBeUndefined();
+  vi.unstubAllEnvs();
 });
