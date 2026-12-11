@@ -70,8 +70,6 @@ export interface Messages {
     days: (n: number) => string;
     all: string;
     error: string;
-    adoption: string;
-    adoptionPending: string;
     answerTime: string;
     answerTimeNote: (p90: string) => string;
     noAnswers: string;
@@ -84,9 +82,7 @@ export interface Messages {
     /** `lists` of the `reviews` times changes were marked as seen were made with the list of changes opened. */
     sinceCheckedNote: (viewed: number, updated: number, lists: number, reviews: number) => string;
     noSinceReviews: string;
-    uiCompare: string;
     uiVariants: Record<UiVariant, string>;
-    uiUseNote: (uses: number, opens: number) => string;
     uiNotShown: string;
     newInvestigationNote: (opened: number) => string;
     eventCauseNote: string;
@@ -1658,8 +1654,6 @@ const en: Messages = {
     days: (n) => (n === 1 ? '1 day' : `${n} days`),
     all: 'All time',
     error: 'Could not load the KPIs.',
-    adoption: 'Draft adoption rate',
-    adoptionPending: 'Measured once drafts are shown in the UI',
     answerTime: 'Human response time',
     answerTimeNote: (p90) => `Median · 90% within ${p90}`,
     noAnswers: 'No answers yet',
@@ -1671,9 +1665,7 @@ const en: Messages = {
     sinceChecked: 'Changes reviewed',
     sinceCheckedNote: (viewed, updated, lists, reviews) => `Opened ${viewed} of ${updated} changed ${updated === 1 ? 'node' : 'nodes'} before marking as seen · list of changes opened in ${lists} of ${reviews} ${reviews === 1 ? 'review' : 'reviews'}`,
     noSinceReviews: 'No changes marked as seen yet',
-    uiCompare: 'Node history layout comparison',
     uiVariants: { 'node-history': 'History inside node details', 'events-split': 'Event list below node details', 'new-investigation': 'New investigations from overview', 'event-cause': 'Nodes opened from request rows', 'event-diff': 'Nodes opened from diff rows', 'event-milestones': 'Nodes opened in milestones view', 'event-oldest': 'Nodes opened in oldest-first order', 'row-moved': 'Current investigation row moves', 'markdown-export': 'Markdown exports', 'writer-cost': 'Investigations opened from agent cost', 'answer-focus': 'Evidence opened from answers', 'canvas-memo': 'Memos from the canvas', 'node-memo': 'Memos from a node menu', 'memo-mention': 'Nodes picked with @ in memos', 'markdown-reply': 'Replies pasted from Markdown', 'markdown-diff': 'Markdown diffs copied', 'inbox-row': 'Investigations opened from waiting lists', 'draft-bar': 'Drafts sent from the side panel', 'row-pin': 'Pins from the row button', 'sidebar-filter': 'Investigations opened from the filter', 'label-filter': 'Investigations found by label', 'status-filter': 'Investigations found by status', 'header-new-investigation': 'New investigations from the sidebar header', 'kpi-section': 'KPI sections expanded', 'kpi-delta': 'Changes since the previous period read', 'kpi-note': 'Full tile notes read' },
-    uiUseNote: (uses, opens) => `${uses === 1 ? 'Row click' : 'Row clicks'} · shown ${opens.toLocaleString()} ${opens === 1 ? 'time' : 'times'}`,
     uiNotShown: 'Not shown yet',
     newInvestigationNote: (opened) => `Created · form opened ${opened.toLocaleString()} ${opened === 1 ? 'time' : 'times'}`,
     eventCauseNote: 'Clicks on request, answer and wait rows in the event lists',
@@ -3202,8 +3194,6 @@ const ja: Messages = {
     days: (n) => `${n} 日`,
     all: '全期間',
     error: '指標を読み込めませんでした。',
-    adoption: '案の採用率',
-    adoptionPending: '案の提示を始めると計測されます',
     answerTime: '人の回答時間',
     answerTimeNote: (p90) => `中央値・90% は ${p90}以内`,
     noAnswers: 'まだ回答がありません',
@@ -3215,9 +3205,7 @@ const ja: Messages = {
     sinceChecked: '変更の確認率',
     sinceCheckedNote: (viewed, updated, lists, reviews) => `確認済みにする前に、変更された ${updated} 件のうち ${viewed} 件を開きました。確認 ${reviews} 回のうち ${lists} 回は変更の一覧を開きました。`,
     noSinceReviews: '確認済みにした変更はまだありません',
-    uiCompare: 'ノード履歴レイアウトの比較',
     uiVariants: { 'node-history': 'ノード詳細内の履歴', 'events-split': 'ノード詳細下のイベント一覧', 'new-investigation': '概要からの新規調査', 'event-cause': '依頼の行から開いたノード', 'event-diff': '差分の行から開いたノード', 'event-milestones': '節目表示で開いたノード', 'event-oldest': '古い順で開いたノード', 'row-moved': '開いている調査の行の移動', 'markdown-export': 'Markdown 出力', 'writer-cost': 'エージェントの費用から開いた調査', 'answer-focus': '回答から開いた根拠', 'canvas-memo': 'キャンバスから書いたメモ', 'node-memo': 'ノードのメニューから書いたメモ', 'memo-mention': 'メモで @ から選んだノード', 'markdown-reply': 'Markdown から貼り付けた返答', 'markdown-diff': 'Markdown の差分コピー', 'inbox-row': '待ちの一覧から開いた調査', 'draft-bar': 'サイドパネルから送った下書き', 'row-pin': '行のボタンからのピン留め', 'sidebar-filter': '絞り込みから開いた調査', 'label-filter': 'ラベルで探して開いた調査', 'status-filter': '状態で絞り込んで開いた調査', 'header-new-investigation': 'サイドバー上部からの新規調査', 'kpi-section': '開いた KPI の節', 'kpi-delta': '前の期間との差を読んだ割合', 'kpi-note': 'タイルの補足の全文を読んだ割合' },
-    uiUseNote: (_uses, opens) => `行クリック · 表示 ${opens.toLocaleString()} 回`,
     uiNotShown: 'まだ表示されていません',
     newInvestigationNote: (opened) => `作成 · フォーム表示 ${opened.toLocaleString()} 回`,
     eventCauseNote: 'イベント一覧で依頼・回答・待機の行をクリックした回数',
