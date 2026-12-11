@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { statSync } from 'node:fs';
-import { basename, sep } from 'node:path';
+import { basename, resolve, sep } from 'node:path';
 import { kindOf, parsePs, summarize, type PsRow } from '../scripts/processUsage.mjs';
 import { runCommand } from './runCommand.ts';
 import type { LeftoverTree } from '../src/domain/workspace.ts';
@@ -108,6 +108,42 @@ export function treePids(rows: PsRow[], root: number): number[] | null {
   return kept ? null : out;
 }
 
+const sigterm = (pid: number): void => void process.kill(pid, 'SIGTERM');
+
+/** Sends SIGTERM to each tree under `roots`, skipping one that holds an agent, herdr or this server. Returns how many it signalled. */
+function signalTrees(rows: PsRow[], roots: number[], selfPid: number, signal: (pid: number) => void, log: (message: string) => void): number {
+  let stopped = 0;
+  for (const root of roots) {
+    const pids = treePids(rows, root);
+    if (!pids || pids.includes(selfPid)) continue;
+    for (const pid of pids) {
+      try {
+        signal(pid);
+      } catch (error) {
+        log(`kill ${pid} failed: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    stopped++;
+  }
+  return stopped;
+}
+
+/** Stops the leftover trees whose working directory is `dir` or lies inside it, as `kill` would. Returns how many. */
+export async function stopLeftoversIn(
+  dir: string,
+  { read = readPs, describe = describeProcesses, signal = sigterm, selfPid = process.pid, log = () => {} }: { read?: () => Promise<string>; describe?: Describe; signal?: (pid: number) => void; selfPid?: number; log?: (message: string) => void } = {},
+): Promise<number> {
+  const root = resolve(dir);
+  const rows = parsePs(await read());
+  const roots = leftoversOf(rows, selfPid).map((t) => t.pid);
+  const info = await describe(roots);
+  const inside = roots.filter((pid) => {
+    const cwd = info.get(pid)?.cwd;
+    return cwd !== undefined && (cwd === root || cwd.startsWith(root + sep));
+  });
+  return signalTrees(rows, inside, selfPid, signal, log);
+}
+
 export interface LeftoverWatcher {
   start: () => void;
   stop: () => void;
@@ -125,7 +161,7 @@ export function createLeftoverWatcher({
   intervalMs = INTERVAL_MS,
   read = readPs,
   describe = describeProcesses,
-  signal = (pid) => process.kill(pid, 'SIGTERM'),
+  signal = sigterm,
   selfPid = process.pid,
   log = () => {},
 }: {
@@ -172,20 +208,8 @@ export function createLeftoverWatcher({
     },
     kill: async (targets) => {
       const { rows, trees } = await readTrees();
-      let stopped = 0;
-      for (const tree of trees) {
-        if (!tree.startedAt || !targets.some((t) => t.pid === tree.pid && t.startedAt === tree.startedAt)) continue;
-        const pids = treePids(rows, tree.pid);
-        if (!pids || pids.includes(selfPid)) continue;
-        for (const pid of pids) {
-          try {
-            signal(pid);
-          } catch (error) {
-            log(`kill ${pid} failed: ${error instanceof Error ? error.message : String(error)}`);
-          }
-        }
-        stopped++;
-      }
+      const roots = trees.filter((tree) => tree.startedAt && targets.some((t) => t.pid === tree.pid && t.startedAt === tree.startedAt)).map((t) => t.pid);
+      const stopped = signalTrees(rows, roots, selfPid, signal, log);
       if (running) {
         // Shows the result soon instead of at the next minute; a new generation drops a read still in flight.
         const from = ++generation;

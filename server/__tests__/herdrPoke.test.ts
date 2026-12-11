@@ -346,20 +346,24 @@ describe('createHerdrPoker', () => {
 
   it('removes a worktree, closes any other workspace, and leaves the main checkout and its own', async () => {
     const workspaces: Record<string, unknown> = {
-      wt: { worktree: { is_linked_worktree: true } },
+      wt: { worktree: { is_linked_worktree: true, checkout_path: '/work/repo-wt' } },
       plain: {},
       main: { worktree: { is_linked_worktree: false } },
     };
     const run = vi.fn(async (args: string[]) => (args.includes('get') ? JSON.stringify({ result: { workspace: workspaces[args.at(-1)!] } }) : ''));
-    const remove = createRemoveHerdrWorkspace({ run, ownWorkspace: 'own' });
+    const afterRemove = vi.fn();
+    const remove = createRemoveHerdrWorkspace({ run, ownWorkspace: 'own', afterRemove });
     await remove('session:default', 'wt', true);
     expect(run).toHaveBeenLastCalledWith([...targetArgs('session:default'), 'worktree', 'remove', '--workspace', 'wt', '--force']);
+    expect(afterRemove).toHaveBeenCalledWith('/work/repo-wt');
+    await remove('machine:example', 'wt');
     await remove('session:default', 'plain');
     expect(run).toHaveBeenLastCalledWith([...targetArgs('session:default'), 'workspace', 'close', 'plain']);
     run.mockClear();
     await expect(remove('session:default', 'main')).rejects.toThrow(PROTECTED_WORKSPACE);
     await expect(remove('session:default', 'own')).rejects.toThrow(PROTECTED_WORKSPACE);
     expect(run.mock.calls.some(([args]) => args.includes('close') || args.includes('remove'))).toBe(false);
+    expect(afterRemove).toHaveBeenCalledTimes(1);
 
     // The user's clean up says why it stays.
     const { registry } = await setup();

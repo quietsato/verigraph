@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs';
 import { sentResponse, type NextActionNode } from '../src/domain/types.ts';
 import { waitingOn } from '../src/domain/waiting.ts';
 import { canPoke, canSend, isArchived, type CleanUpOutcome, type HerdrAgent, type InvestigationSummary, type PokeResult } from '../src/domain/workspace.ts';
@@ -46,13 +47,30 @@ export type RemoveWorktree = (target: string, workspaceId: string, force?: boole
 
 export const PROTECTED_WORKSPACE = 'protected_workspace';
 
+const realPath = (path: string): string => {
+  try {
+    return realpathSync(path);
+  } catch {
+    return path;
+  }
+};
+
 export const createRemoveHerdrWorkspace =
-  ({ run = runHerdr, ownWorkspace }: { run?: RunHerdr; ownWorkspace?: string } = {}): RemoveWorktree =>
+  ({
+    run = runHerdr,
+    ownWorkspace,
+    afterRemove,
+  }: {
+    run?: RunHerdr;
+    ownWorkspace?: string;
+    /** Called with the checkout's real path once herdr removed a worktree on this machine, not over SSH. */
+    afterRemove?: (checkoutPath: string) => void;
+  } = {}): RemoveWorktree =>
   async (target, workspaceId, force = false) => {
     const on = targetArgs(target);
     if (workspaceId === ownWorkspace) throw new Error(`${PROTECTED_WORKSPACE}: workspace ${workspaceId} runs the Verigraph server`);
     const got = JSON.parse(await run([...on, 'workspace', 'get', workspaceId])) as {
-      result?: { workspace?: { worktree?: { is_linked_worktree?: unknown } } };
+      result?: { workspace?: { worktree?: { is_linked_worktree?: unknown; checkout_path?: unknown } } };
     };
     const tree = got.result?.workspace?.worktree;
     if (!tree) {
@@ -60,7 +78,10 @@ export const createRemoveHerdrWorkspace =
       return;
     }
     if (tree.is_linked_worktree !== true) throw new Error(`${PROTECTED_WORKSPACE}: workspace ${workspaceId} is the main checkout of a repository`);
+    // Resolved before the removal: lsof reports a deleted directory by its real path, e.g. /private/tmp for /tmp.
+    const local = target.startsWith('session:') && typeof tree.checkout_path === 'string' && tree.checkout_path ? realPath(tree.checkout_path) : undefined;
     await run([...on, 'worktree', 'remove', '--workspace', workspaceId, ...(force ? ['--force'] : [])]);
+    if (local) afterRemove?.(local);
   };
 
 export const KEEP_WORKSPACE = 'Keep the workspace';

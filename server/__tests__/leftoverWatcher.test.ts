@@ -6,7 +6,7 @@ import { LEFTOVERS_SEEN_API_PATH, LEFTOVERS_STOP_API_PATH, WORKSPACE_API_PATHS }
 import { createScenarioServer } from '../scenarioServer.ts';
 import { listen } from './sseTestClient.ts';
 import { expect, it, vi } from 'vitest';
-import { commandOf, createLeftoverWatcher, describeTrees, leftoversOf } from '../leftoverWatcher.ts';
+import { commandOf, createLeftoverWatcher, describeTrees, leftoversOf, stopLeftoversIn } from '../leftoverWatcher.ts';
 import { computeKpis } from '../kpis.ts';
 import type { Line } from '../answerDrafter.ts';
 import { MemoryEventLog } from '../eventLog.ts';
@@ -137,4 +137,12 @@ it('records leftovers showing up, going away and the list being opened only when
     }
   }
   rmSync(dir, { recursive: true });
+});
+
+it('stops only the leftover trees whose working directory lies in the removed worktree', async () => {
+  const ps = ' 10 1 1024 0.0 node /work/repo-wt/node_modules/.bin/vite\n 11 10 1024 0.0 esbuild\n 20 1 1024 0.0 node /work/repo-wt-2/node_modules/.bin/vite\n 30 1 1024 0.0 node server/main.ts\n 31 30 1024 0.0 claude\n';
+  const cwd = new Map([[10, { cwd: '/work/repo-wt/web' }], [20, { cwd: '/work/repo-wt-2' }], [30, { cwd: '/work/repo-wt' }]]);
+  const signal = vi.fn();
+  expect(await stopLeftoversIn('/work/repo-wt/', { read: async () => ps, describe: async () => cwd, signal, selfPid: 99 })).toBe(1);
+  expect(signal.mock.calls.map(([pid]) => pid)).toEqual([11, 10]);
 });

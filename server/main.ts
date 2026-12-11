@@ -10,7 +10,8 @@ import { FileAssetStore } from './assetStore.ts';
 import { FileEventLog } from './eventLog.ts';
 import { FileWorkspacePersistence, resolveDataDir } from './persistence.ts';
 import { createHerdrWatcher, listHerdrTargets } from './herdrAgents.ts';
-import { createLeftoverWatcher } from './leftoverWatcher.ts';
+import { createLeftoverWatcher, stopLeftoversIn } from './leftoverWatcher.ts';
+import { errorMessage } from './errorMessage.ts';
 import { raiseHerdrApp } from './herdrRaise.ts';
 import { createLaunchAgent } from './herdrLaunch.ts';
 import { createRemoveHerdrWorkspace } from './herdrPoke.ts';
@@ -256,7 +257,20 @@ const runtime = createScenarioServer({
   // Only a page on this machine may type into an agent's terminal, whatever address the server listens on.
   herdrPoke: {
     // Archiving says the work is over; a clean worktree loses nothing, as its branch stays.
-    removeWorktree: createRemoveHerdrWorkspace({ ownWorkspace: process.env.HERDR_WORKSPACE_ID }),
+    // Servers started in the worktree outlive it. herdr closes the panes that started them first, and a shell or agent may
+    // take a while to exit, so this looks twice; anything still missed stays in the header's list to stop by hand.
+    removeWorktree: createRemoveHerdrWorkspace({
+      ownWorkspace: process.env.HERDR_WORKSPACE_ID,
+      afterRemove: (dir) => {
+        for (const ms of [3_000, 15_000]) {
+          setTimeout(() => {
+            stopLeftoversIn(dir, { log })
+              .then((n) => n > 0 && log(`Stopped ${n} leftover process tree(s) in ${dir}`))
+              .catch((error: unknown) => log(`Stopping leftovers in ${dir} failed: ${errorMessage(error)}`));
+          }, ms).unref();
+        }
+      },
+    }),
   },
   // Likewise only a page on this machine may start one.
   launchAgent,
