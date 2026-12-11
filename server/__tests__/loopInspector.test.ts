@@ -83,6 +83,17 @@ it('counts only after the user did something, and records the same trigger once 
   expect(runs()[1]).toMatchObject({ triggers: [] });
 });
 
+it('asks claude nothing while the drafts file cannot be written, since the run that guards against repeats is not recorded', async () => {
+  const registry = new WorkspaceRegistry({ eventLog: new MemoryEventLog() });
+  const { id: projectId } = registry.createProject({ name: 'P' });
+  const read = registry.createInvestigation(projectId, { title: 'Checkout latency' });
+  const lines: Line[] = days(5, 0).map((l) => ({ ...l, projectId, investigationId: read.meta.id }));
+  const store: DraftStore = { read: () => lines, append: () => false };
+  const run = vi.fn<RunClaude>();
+  await createLoopInspector({ registry, store, run, now: () => NOW }).inspect(projectId);
+  expect(run).not.toHaveBeenCalled();
+});
+
 it('has claude inspect what became due, and asks the user in a new investigation without saying what claude concluded', async () => {
   const registry = new WorkspaceRegistry({ eventLog: new MemoryEventLog() });
   const { id: projectId } = registry.createProject({ name: 'P' });

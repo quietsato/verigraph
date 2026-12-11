@@ -195,8 +195,8 @@ export function createLoopInspector({ registry, store, run, log = () => {}, now 
       // What the event logs say is counted beside what the file records.
       const counted = [...lines, ...eventLogLines(registry, projectId, at)];
       const due = evaluate(counted, declarations, projectId, at);
-      store.append({ type: 'inspect', projectId, at, triggers: due.filter((t) => !recent.has(t.key)) });
-      if (!run) return;
+      // Unrecorded, the next run would not know this one happened and would ask claude again.
+      if (store.append({ type: 'inspect', projectId, at, triggers: due.filter((t) => !recent.has(t.key)) }) === false || !run) return;
       const retryAfter = new Date(Date.parse(at) - RETRY_DAYS * DAY_MS).toISOString();
       // What the inspector writes for the user is in the language they write in themselves.
       let locale: ReturnType<typeof localeOf> | undefined;

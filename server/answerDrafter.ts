@@ -297,10 +297,13 @@ export type Line = DraftLine | MatchLine | UsageLine | SinceLine | UiLine | Asks
 
 export interface DraftStore {
   read: () => Line[];
-  append: (line: Line) => void;
+  /** False when the line could not be written, e.g. on a full disk; it is lost. */
+  append: (line: Line) => boolean | void;
 }
 
-export const fileDraftStore = (file: string): DraftStore => ({
+const logToStderr = (message: string) => process.stderr.write(`[verigraph] ${message}\n`);
+
+export const fileDraftStore = (file: string, log: (message: string) => void = logToStderr): DraftStore => ({
   read: () => {
     let text: string;
     try {
@@ -316,7 +319,17 @@ export const fileDraftStore = (file: string): DraftStore => ({
       }
     });
   },
-  append: (line) => appendFileSync(file, `${JSON.stringify(line)}\n`),
+  // Callers run from timers and herdr polls, where a throw (e.g. ENOSPC) would end the process.
+  // The line is lost, so the log names its type.
+  append: (line) => {
+    try {
+      appendFileSync(file, `${JSON.stringify(line)}\n`);
+      return true;
+    } catch (error) {
+      log(`could not record ${line.type} in ${file}: ${errorMessage(error)}`);
+      return false;
+    }
+  },
 });
 
 /** Every question asked in an investigation, in its latest state; only the user's own answers count. */
