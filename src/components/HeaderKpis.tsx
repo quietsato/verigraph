@@ -533,6 +533,16 @@ export function HeaderKpis({
                   days={r.daily}
                 />
                 <Tile
+                  title={k.graphChangeReads}
+                  value={r.toolCalls.changeReads.toLocaleString()}
+                  note={k.graphChangeReadsNote(
+                    r.toolCalls.changeMedianBytes !== null ? kilobytes(r.toolCalls.changeMedianBytes) : '—',
+                    r.toolCalls.fullMedianBytes !== null ? kilobytes(r.toolCalls.fullMedianBytes) : '—',
+                    r.toolCalls.fullAfterSince,
+                  )}
+                  days={r.daily}
+                />
+                <Tile
                   title={k.callsPerRequest}
                   value={r.toolCalls.callsPerRequest !== null ? r.toolCalls.callsPerRequest.toLocaleString() : '—'}
                   note={r.toolCalls.requests ? k.callsPerRequestNote(r.toolCalls.requests) : k.noRequestCalls}

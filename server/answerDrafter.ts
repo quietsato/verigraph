@@ -276,6 +276,8 @@ export interface ToolLine {
   error?: true;
   /** A get_graph that carried the presets, or left them out because the SessionStart hook had given them. */
   presets?: PresetsHandover;
+  /** A get_graph that passed sinceSeq: answered with only the changes, or with the full outline. */
+  outline?: 'changes' | 'full';
 }
 
 export type PresetsHandover = 'sent' | 'hook';

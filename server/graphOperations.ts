@@ -407,6 +407,52 @@ function instructionsFor(graph: HypothesisGraph, mark: unknown): Record<string, 
   return { ...report, instructionsMark };
 }
 
+/** Outlines returned per store, by seq, so a later read can send only what changed. */
+const outlinesSent = new WeakMap<GraphStore, Map<number, { nodes: Map<string, string>; edges: Map<string, string> }>>();
+const OUTLINES_KEPT = 8;
+
+export const SINCE_SEQ_GUIDANCE =
+  'nodes and edges list only those added or changed since your read at sinceSeq; each replaces the one with the same id entirely (a field now absent, e.g. stale, was cleared). ' +
+  'Keep everything else from that read and drop removedNodeIds and removedEdgeIds. ' +
+  'You should now hold nodeCount nodes and edgeCount edges; if not, or if you no longer have that read (e.g. your context was summarized), call verigraph_get_graph again without sinceSeq.';
+export const FULL_OUTLINE_GUIDANCE = 'nodes and edges are the full outline, not changes: discard what you had and use these.';
+
+/**
+ * The outline's nodes and edges, or only those changed since `sinceSeq` when
+ * the server still has what it returned then: the outline is the bulk of a
+ * reply and mostly unchanged between an agent's reads. The full outline when
+ * that is no larger.
+ */
+function outlineSince(store: GraphStore, nodes: OutlineNode[], edges: EdgeView[], sinceSeq: number | undefined): Record<string, unknown> {
+  const now = { nodes: new Map(nodes.map((n) => [n.id, JSON.stringify(n)])), edges: new Map(edges.map((e) => [e.id, JSON.stringify(e)])) };
+  let kept = outlinesSent.get(store);
+  if (!kept) outlinesSent.set(store, (kept = new Map()));
+  const before = sinceSeq === undefined ? undefined : kept.get(sinceSeq);
+  kept.delete(store.seq);
+  kept.set(store.seq, now);
+  if (kept.size > OUTLINES_KEPT) kept.delete(kept.keys().next().value!);
+  const full = { nodes, edges };
+  if (sinceSeq === undefined) return full;
+  // A seq from before a restart, or too old to be kept.
+  if (!before) return { ...full, sinceSeqGuidance: FULL_OUTLINE_GUIDANCE };
+  const changed = <T extends { id: string }>(list: T[], was: Map<string, string>, is: Map<string, string>) => list.filter((x) => was.get(x.id) !== is.get(x.id));
+  const removed = (was: Map<string, string>, is: Map<string, string>) => [...was.keys()].filter((id) => !is.has(id));
+  const removedNodeIds = removed(before.nodes, now.nodes);
+  const removedEdgeIds = removed(before.edges, now.edges);
+  const delta = {
+    sinceSeq,
+    nodeCount: nodes.length,
+    edgeCount: edges.length,
+    nodes: changed(nodes, before.nodes, now.nodes),
+    edges: changed(edges, before.edges, now.edges),
+    ...(removedNodeIds.length > 0 ? { removedNodeIds } : {}),
+    ...(removedEdgeIds.length > 0 ? { removedEdgeIds } : {}),
+    sinceSeqGuidance: SINCE_SEQ_GUIDANCE,
+  };
+  const fullReply = { ...full, sinceSeqGuidance: FULL_OUTLINE_GUIDANCE };
+  return JSON.stringify(delta).length < JSON.stringify(fullReply).length ? delta : fullReply;
+}
+
 // ── Drafts ───────────────────────────────────────────────────────────────
 
 /**
@@ -660,10 +706,11 @@ export const GRAPH_OPERATIONS = [
     name: 'verigraph_get_graph',
     description:
       'Get the investigation title and its DAG outline by default ({ title, view, version, seq, humanInstructions, instructionsMark, nodes, edges } + staleNodes, awaitingHumanNodes, awaitingAgentNodes, memos) or full graph (view: "full"). Call first, and read humanInstructions before anything else; use verigraph_get_nodes for details or before updating. ' +
-      'On later reads, pass the instructionsMark you got to leave out humanInstructions while it is unchanged.',
+      'On later reads, pass the instructionsMark you got to leave out humanInstructions while it is unchanged, and the seq you got as sinceSeq to get only the nodes and edges changed since that read (the reply then carries sinceSeq, nodeCount, edgeCount, removedNodeIds, removedEdgeIds; without sinceSeq in the reply, nodes and edges are the full outline).',
     inputSchema: objectSchema({
       view: z.enum(GRAPH_VIEWS).describe('"outline" (default: ids, titles, status, clues, edges) or "full".'),
       instructionsMark: str('instructionsMark from your last read whose humanInstructions you still have; omit it to get them in full.', 1),
+      sinceSeq: z.int().min(0).describe('seq from your last outline read of this same investigation, only if you still have its nodes and edges in context; omit it to get them all.'),
     }),
     write: false,
     run: ({ store }, input) => {
@@ -686,13 +733,14 @@ export const GRAPH_OPERATIONS = [
           ...memos,
         };
       }
+      const nodes = Object.values(graph.nodes).sort(compareById).map(toOutlineNode);
+      const edges = Object.values(graph.edges).sort(compareById).map(toEdgeView);
       return {
         view: 'outline',
         version: store.version,
         seq: store.seq,
         ...instructions,
-        nodes: Object.values(graph.nodes).sort(compareById).map(toOutlineNode),
-        edges: Object.values(graph.edges).sort(compareById).map(toEdgeView),
+        ...outlineSince(store, nodes, edges, input.sinceSeq as number | undefined),
         ...stale,
         ...awaiting,
         ...awaitingAgent,
