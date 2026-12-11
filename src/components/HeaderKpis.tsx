@@ -8,8 +8,6 @@ import { IconButton } from './IconButton.tsx';
 import { Journeys } from './Journeys.tsx';
 
 const PERIODS = [7, 30, 0] as const;
-// The two node history layouts compared side by side; other UI uses get their own tile.
-const LAYOUT_VARIANTS: UiVariant[] = ['node-history', 'events-split'];
 type Period = (typeof PERIODS)[number];
 
 /** A single-series trend; days without a value leave a gap. The tile's value and note say it in words, so it stays out of the reading order. */
@@ -73,7 +71,7 @@ const NoteReads = createContext<(ReadOnce & { open: boolean }) | undefined>(unde
 /** Below this many cases in either period, a rate moves by chance more than by any change. */
 const DELTA_MIN_CASES = 5;
 
-/** `top` sets the sparkline's scale, so tiles compared side by side share it. */
+/** `top` fixes the sparkline's scale, e.g. at 1 for a rate. */
 export function Tile({ title, value, note, hint, series, top, days, delta }: { title: string; value: string; note: string; hint?: string; series?: (number | null)[]; top?: number; days: KpiDay[]; delta?: Delta }) {
   const Arrow = delta && delta.points > 0 ? TrendingUp : TrendingDown;
   const reads = useContext(NoteReads);
@@ -537,7 +535,6 @@ export function HeaderKpis({
                     series={r.daily.map((d) => d.sinceViewedRate)}
                     days={r.daily}
                   />
-                  <Tile title={k.adoption} value="—" note={k.adoptionPending} days={r.daily} />
                 </div>
               </KpiSection>
               <KpiSection id="agents" title={k.sections.agents} icon={Bot} defaultOpen={true} onExpand={recordSection}>
@@ -873,23 +870,6 @@ export function HeaderKpis({
                     series={r.daily.map((d) => d.uiUse['header-new-investigation'])}
                     days={r.daily}
                   />
-                </div>
-                <h4 className="kpi-sub">{k.uiCompare}</h4>
-                <div className="kpi-tiles">
-                  {LAYOUT_VARIANTS.map((variant) => {
-                    const { open: shown, use } = r.uiUse[variant];
-                    return (
-                      <Tile
-                        key={variant}
-                        title={k.uiVariants[variant]}
-                        value={shown ? use.toLocaleString() : '—'}
-                        note={shown ? k.uiUseNote(use, shown) : k.uiNotShown}
-                        series={shown ? r.daily.map((d) => d.uiUse[variant]) : undefined}
-                        top={Math.max(1, ...r.daily.flatMap((d) => LAYOUT_VARIANTS.map((v) => d.uiUse[v])))}
-                        days={r.daily}
-                      />
-                    );
-                  })}
                 </div>
                 <h4 className="kpi-sub" id={feedbackId}>
                   {k.featureFeedback}
