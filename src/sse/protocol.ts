@@ -767,14 +767,20 @@ export const UI_USE_API_PATH = '/api/kpis/ui-use';
  * `sidebar-filter`: `open` when the sidebar filter starts narrowing the list; `use` when a row opens an investigation while it narrows.
  * `label-filter`: `open` when a row's label is clicked to narrow the list by it; `use` when a row opens an investigation whose label the filter matches.
  * `draft-bar`: `open` when drafts are sent with Send all from anywhere; `use` when they are sent from the bar at the top of the side panel.
+ * `kpi-section`: `open` when the KPI panel opens; `use` when the reader expands one of its sections.
  * `answer-focus`: `open` when the reader picks an answered question in the settle list, which lights its evidence on the graph; `use` when they open a node cited in an answer, from that list or from the node details.
  */
-export type UiVariant = 'node-history' | 'events-split' | 'new-investigation' | 'event-cause' | 'event-diff' | 'event-milestones' | 'event-oldest' | 'row-moved' | 'markdown-export' | 'writer-cost' | 'answer-focus' | 'canvas-memo' | 'node-memo' | 'memo-mention' | 'markdown-reply' | 'markdown-diff' | 'inbox-row' | 'draft-bar' | 'row-pin' | 'sidebar-filter' | 'label-filter';
+export type UiVariant = 'node-history' | 'events-split' | 'new-investigation' | 'event-cause' | 'event-diff' | 'event-milestones' | 'event-oldest' | 'row-moved' | 'markdown-export' | 'writer-cost' | 'answer-focus' | 'canvas-memo' | 'node-memo' | 'memo-mention' | 'markdown-reply' | 'markdown-diff' | 'inbox-row' | 'draft-bar' | 'row-pin' | 'sidebar-filter' | 'label-filter' | 'kpi-section';
+
+export type KpiSectionId = 'people' | 'agents' | 'features' | 'cost' | 'watch';
 
 export interface UiUseRequest {
   projectId: string;
-  investigationId: string;
+  /** Leave out for a view that belongs to the project, such as the KPI panel. */
+  investigationId?: string;
   variant: UiVariant;
+  /** The KPI panel section a `kpi-section` use expanded. */
+  section?: KpiSectionId;
   /** `open` when the reader opens it, `use` when they click a row inside. */
   action: 'open' | 'use';
   /** For a `markdown-diff` use: characters copied, and those the full export would have had. */
@@ -964,6 +970,8 @@ export interface KpiReport {
   sinceReview: { updated: number; viewed: number; reviews: number; lists: number };
   /** How often each way to read a node beside its history came into view and was clicked inside. */
   uiUse: Record<UiVariant, { open: number; use: number }>;
+  /** How often each section of the KPI panel was expanded. */
+  kpiSections: Partial<Record<KpiSectionId, number>>;
   /** Characters of the Markdown diffs copied, and of the full exports they replaced. */
   markdownDiff: { chars: number; fullChars: number };
   /**

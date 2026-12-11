@@ -1,7 +1,7 @@
-import { useEffect, useId, useRef, useState } from 'react';
-import { ChartLine, CircleCheck, CircleHelp, CircleMinus, TriangleAlert, X } from 'lucide-react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { Activity, Bot, ChartLine, ChevronRight, CircleCheck, CircleHelp, CircleMinus, Coins, MousePointerClick, TriangleAlert, UserCheck, X, type LucideIcon } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext.tsx';
-import { FEEDBACK_FEATURES, KPI_API_PATH, UI_USE_API_PATH, type KpiDay, type KpiReport, type LaunchFailureReason, type TokenHealth, type UiUseRequest, type UiVariant, type WriterUsage } from '../sse/protocol.ts';
+import { FEEDBACK_FEATURES, KPI_API_PATH, UI_USE_API_PATH, type KpiDay, type KpiReport, type KpiSectionId, type LaunchFailureReason, type TokenHealth, type UiUseRequest, type UiVariant, type WriterUsage } from '../sse/protocol.ts';
 import { postJson, requestJson } from '../sse/http.ts';
 import { useCostFormat } from './CurrencyContext.tsx';
 import { IconButton } from './IconButton.tsx';
@@ -34,11 +34,39 @@ function Sparkline({ values, top }: { values: readonly (number | null)[]; top?: 
 function Tile({ title, value, note, hint, series, top, days }: { title: string; value: string; note: string; hint?: string; series?: (number | null)[]; top?: number; days: KpiDay[] }) {
   return (
     <section className="kpi-tile">
-      <h3>{title}</h3>
+      <h4>{title}</h4>
       <p className="kpi-value" title={hint || undefined}>{value}</p>
       <p className="kpi-note" title={hint || undefined}>{note}</p>
       {series && days.length > 1 && <Sparkline values={series} top={top} />}
     </section>
+  );
+}
+
+/**
+ * A collapsible group of tiles under one heading; `onExpand` runs only when the reader opens it.
+ * Each opening of the panel starts from the defaults, so the expansions show which sections people reach for.
+ */
+export function KpiSection({ id, title, icon: Icon, defaultOpen, onExpand, children }: { id: KpiSectionId; title: string; icon: LucideIcon; defaultOpen: boolean; onExpand: (id: KpiSectionId) => void; children: ReactNode }) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <details
+      className="kpi-section"
+      open={open}
+      onToggle={(e) => {
+        const next = e.currentTarget.open;
+        // The browser also fires toggle when a section first renders open; only a change counts.
+        if (next === open) return;
+        setOpen(next);
+        if (next) onExpand(id);
+      }}
+    >
+      <summary>
+        <Icon aria-hidden />
+        <h3>{title}</h3>
+        <ChevronRight className="kpi-section-chevron" aria-hidden />
+      </summary>
+      {children}
+    </details>
   );
 }
 
@@ -57,9 +85,9 @@ function TokenHealthSection({ health }: { health: TokenHealth }) {
   const full = (n: number) => n.toLocaleString(locale);
   return (
     <section className="kpi-tokens-section" aria-labelledby={id}>
-      <h3 className="kpi-sub" id={id}>
+      <h4 className="kpi-sub" id={id}>
         {k.tokenHealth}
-      </h3>
+      </h4>
       <p className="kpi-note">{k.tokenHealthNote}</p>
       {health.pace && <p className="kpi-note">{k.weekPace(health.pace.used, health.pace.elapsed, health.pace.projected)}</p>}
       {health.week.length === 0 ? (
@@ -196,7 +224,7 @@ function LaunchTiles({ report: r }: { report: KpiReport }) {
   const reasons = (Object.entries(l.reasons) as [LaunchFailureReason, number][]).map(([reason, n]) => `${k.launchReasons[reason]} ${n}`).join(', ');
   return (
     <>
-      <h3 className="kpi-sub">{k.launches}</h3>
+      <h4 className="kpi-sub">{k.launches}</h4>
       <div className="kpi-tiles">
         <Tile
           title={k.oneClick}
@@ -277,7 +305,14 @@ export function HeaderKpis({
   }, [open, writerTop]);
   const titles = new Map(investigations.map((inv) => [inv.id, inv.title]));
 
+  const recordSections = (action: UiUseRequest['action'], section?: KpiSectionId) => {
+    const body: UiUseRequest = { projectId, variant: 'kpi-section', action, section };
+    postJson(UI_USE_API_PATH, body).catch(() => {});
+  };
+  const recordSection = (section: KpiSectionId) => recordSections('use', section);
+
   const show = () => {
+    recordSections('open');
     setOpen(true);
     dialog.current?.showModal();
   };
@@ -315,545 +350,573 @@ export function HeaderKpis({
           )}
           {r && (
             <>
-              <div className="kpi-tiles">
-                <Tile title={k.adoption} value="—" note={k.adoptionPending} days={r.daily} />
-                <Tile
-                  title={k.answerTime}
-                  value={r.answerMinutes ? minutes(r.answerMinutes.median) : '—'}
-                  note={r.answerMinutes ? k.answerTimeNote(minutes(r.answerMinutes.p90)) : k.noAnswers}
-                  series={r.daily.map((d) => d.medianMinutes)}
-                  days={r.daily}
-                />
-                <Tile
-                  title={k.answered}
-                  value={k.perDay(Math.round((r.answered / r.days) * 10) / 10)}
-                  note={k.answeredNote(r.answered, r.days)}
-                  series={r.daily.map((d) => d.answered)}
-                  days={r.daily}
-                />
-                <Tile
-                  title={k.uiVariants['new-investigation']}
-                  value={r.uiUse['new-investigation'].open ? r.uiUse['new-investigation'].use.toLocaleString() : '—'}
-                  note={r.uiUse['new-investigation'].open ? k.newInvestigationNote(r.uiUse['new-investigation'].open) : k.uiNotShown}
-                  series={r.daily.map((d) => d.uiUse['new-investigation'])}
-                  days={r.daily}
-                />
-                <Tile
-                  title={k.uiVariants['answer-focus']}
-                  value={r.uiUse['answer-focus'].use.toLocaleString()}
-                  note={k.answerFocusNote(r.uiUse['answer-focus'].open)}
-                  series={r.daily.map((d) => d.uiUse['answer-focus'])}
-                  days={r.daily}
-                />
-                {(['canvas-memo', 'node-memo'] as const).map((v) => (
+              <KpiSection id="people" title={k.sections.people} icon={UserCheck} defaultOpen={true} onExpand={recordSection}>
+                <div className="kpi-tiles">
                   <Tile
-                    key={v}
-                    title={k.uiVariants[v]}
-                    value={r.uiUse[v].open ? r.uiUse[v].use.toLocaleString() : '—'}
-                    note={r.uiUse[v].open ? k.memoFormNote(r.uiUse[v].open) : k.uiNotShown}
-                    series={r.daily.map((d) => d.uiUse[v])}
+                    title={k.answerTime}
+                    value={r.answerMinutes ? minutes(r.answerMinutes.median) : '—'}
+                    note={r.answerMinutes ? k.answerTimeNote(minutes(r.answerMinutes.p90)) : k.noAnswers}
+                    series={r.daily.map((d) => d.medianMinutes)}
                     days={r.daily}
                   />
-                ))}
-                <Tile
-                  title={k.uiVariants['draft-bar']}
-                  value={r.uiUse['draft-bar'].open ? r.uiUse['draft-bar'].use.toLocaleString() : '—'}
-                  note={r.uiUse['draft-bar'].open ? k.draftBarNote(r.uiUse['draft-bar'].open) : k.uiNotShown}
-                  series={r.daily.map((d) => d.uiUse['draft-bar'])}
-                  days={r.daily}
-                />
-                <Tile
-                  title={k.uiVariants['memo-mention']}
-                  value={r.uiUse['memo-mention'].open ? r.uiUse['memo-mention'].use.toLocaleString() : '—'}
-                  note={r.uiUse['memo-mention'].open ? k.mentionNote(r.uiUse['memo-mention'].open) : k.uiNotShown}
-                  series={r.daily.map((d) => d.uiUse['memo-mention'])}
-                  days={r.daily}
-                />
-                <Tile
-                  title={k.uiVariants['event-cause']}
-                  value={r.uiUse['event-cause'].use.toLocaleString()}
-                  note={k.eventCauseNote}
-                  series={r.daily.map((d) => d.uiUse['event-cause'])}
-                  days={r.daily}
-                />
-                <Tile
-                  title={k.uiVariants['event-diff']}
-                  value={r.uiUse['event-diff'].use.toLocaleString()}
-                  note={k.eventDiffNote}
-                  series={r.daily.map((d) => d.uiUse['event-diff'])}
-                  days={r.daily}
-                />
-                <Tile
-                  title={k.uiVariants['event-milestones']}
-                  value={r.uiUse['event-milestones'].open || r.uiUse['event-milestones'].use ? r.uiUse['event-milestones'].use.toLocaleString() : '—'}
-                  note={r.uiUse['event-milestones'].open || r.uiUse['event-milestones'].use ? k.eventViewNote(r.uiUse['event-milestones'].open) : k.uiNotShown}
-                  series={r.daily.map((d) => d.uiUse['event-milestones'])}
-                  days={r.daily}
-                />
-                <Tile
-                  title={k.uiVariants['event-oldest']}
-                  value={r.uiUse['event-oldest'].open || r.uiUse['event-oldest'].use ? r.uiUse['event-oldest'].use.toLocaleString() : '—'}
-                  note={r.uiUse['event-oldest'].open || r.uiUse['event-oldest'].use ? k.eventViewNote(r.uiUse['event-oldest'].open) : k.uiNotShown}
-                  series={r.daily.map((d) => d.uiUse['event-oldest'])}
-                  days={r.daily}
-                />
-                <Tile
-                  title={k.uiVariants['row-moved']}
-                  value={r.uiUse['row-moved'].open || r.uiUse['row-moved'].use ? r.uiUse['row-moved'].use.toLocaleString() : '—'}
-                  note={r.uiUse['row-moved'].open || r.uiUse['row-moved'].use ? k.rowMovedNote(r.uiUse['row-moved'].open) : k.uiNotShown}
-                  series={r.daily.map((d) => d.uiUse['row-moved'])}
-                  days={r.daily}
-                />
-                <Tile
-                  title={k.uiVariants['markdown-export']}
-                  value={r.uiUse['markdown-export'].open || r.uiUse['markdown-export'].use ? r.uiUse['markdown-export'].use.toLocaleString() : '—'}
-                  note={r.uiUse['markdown-export'].open || r.uiUse['markdown-export'].use ? k.markdownExportNote(r.uiUse['markdown-export'].open) : k.uiNotShown}
-                  series={r.daily.map((d) => d.uiUse['markdown-export'])}
-                  days={r.daily}
-                />
-                <Tile
-                  title={k.uiVariants['markdown-reply']}
-                  value={r.uiUse['markdown-reply'].open ? r.uiUse['markdown-reply'].use.toLocaleString() : '—'}
-                  note={r.uiUse['markdown-reply'].open ? k.markdownReplyNote(r.uiUse['markdown-reply'].open) : k.uiNotShown}
-                  series={r.daily.map((d) => d.uiUse['markdown-reply'])}
-                  days={r.daily}
-                />
-                <Tile
-                  title={k.uiVariants['markdown-diff']}
-                  value={r.uiUse['markdown-diff'].open ? r.uiUse['markdown-diff'].use.toLocaleString() : '—'}
-                  note={
-                    r.uiUse['markdown-diff'].open
-                      ? k.markdownDiffNote(r.uiUse['markdown-diff'].open, r.markdownDiff.fullChars ? Math.round((r.markdownDiff.chars / r.markdownDiff.fullChars) * 100) : null)
-                      : k.uiNotShown
-                  }
-                  series={r.daily.map((d) => d.uiUse['markdown-diff'])}
-                  days={r.daily}
-                />
-                <Tile
-                  title={k.uiVariants['inbox-row']}
-                  value={r.uiUse['inbox-row'].open ? `${Math.round((r.uiUse['inbox-row'].use / r.uiUse['inbox-row'].open) * 100)}%` : '—'}
-                  note={r.uiUse['inbox-row'].open ? k.inboxRowNote(r.uiUse['inbox-row'].open) : k.uiNotShown}
-                  series={r.daily.map((d) => d.uiUse['inbox-row'])}
-                  days={r.daily}
-                />
-                <Tile
-                  title={k.uiVariants['row-pin']}
-                  value={r.uiUse['row-pin'].open ? `${Math.round((r.uiUse['row-pin'].use / r.uiUse['row-pin'].open) * 100)}%` : '—'}
-                  note={r.uiUse['row-pin'].open ? k.rowPinNote(r.uiUse['row-pin'].open) : k.uiNotShown}
-                  series={r.daily.map((d) => d.uiUse['row-pin'])}
-                  days={r.daily}
-                />
-                <Tile
-                  title={k.uiVariants['sidebar-filter']}
-                  // Counted per project, so a filter started in one project can open an investigation in another.
-                  value={r.uiUse['sidebar-filter'].open || r.uiUse['sidebar-filter'].use ? r.uiUse['sidebar-filter'].use.toLocaleString() : '—'}
-                  note={r.uiUse['sidebar-filter'].open || r.uiUse['sidebar-filter'].use ? k.sidebarFilterNote(r.uiUse['sidebar-filter'].open) : k.uiNotShown}
-                  series={r.daily.map((d) => d.uiUse['sidebar-filter'])}
-                  days={r.daily}
-                />
-                <Tile
-                  title={k.uiVariants['label-filter']}
-                  value={r.uiUse['label-filter'].open || r.uiUse['label-filter'].use ? r.uiUse['label-filter'].use.toLocaleString() : '—'}
-                  note={r.uiUse['label-filter'].open || r.uiUse['label-filter'].use ? k.labelFilterNote(r.uiUse['label-filter'].open) : k.uiNotShown}
-                  series={r.daily.map((d) => d.uiUse['label-filter'])}
-                  days={r.daily}
-                />
-                <Tile
-                  title={k.asksEndedUnseen}
-                  value={r.askMarks.marks ? r.askMarks.endedUnseen.toLocaleString() : '—'}
-                  note={r.askMarks.marks ? k.asksEndedUnseenNote(r.askMarks.endedUnseen, r.askMarks.ended, r.askMarks.marks) : k.noAskMarks}
-                  days={r.daily}
-                />
-                <Tile
-                  title={k.proxyAnswers}
-                  value={r.proxyAnswers.answered ? r.proxyAnswers.answered.toLocaleString() : '—'}
-                  note={r.proxyAnswers.answered ? k.proxyAnswersNote(r.proxyAnswers.overturned, r.proxyAnswers.unreviewed) : k.noProxyAnswers}
-                  days={r.daily}
-                />
-                <Tile
-                  title={k.requestResults}
-                  value={r.requestResults.closed ? `${Math.round((r.requestResults.recorded / r.requestResults.closed) * 100)}%` : '—'}
-                  note={r.requestResults.closed ? k.requestResultsNote(r.requestResults.recorded, r.requestResults.closed) : k.noRequestResults}
-                  days={r.daily}
-                />
-                <Tile
-                  title={k.releasedEmpty}
-                  value={r.requestResults.released ? `${Math.round((r.requestResults.releasedEmpty / r.requestResults.released) * 100)}%` : '—'}
-                  note={r.requestResults.released ? k.releasedEmptyNote(r.requestResults.releasedEmpty, r.requestResults.released) : k.noReleased}
-                  days={r.daily}
-                />
-                <Tile
-                  title={k.questionsSettled}
-                  value={r.questions.settled + r.questions.sentBack ? `${Math.round((r.questions.settled / (r.questions.settled + r.questions.sentBack)) * 100)}%` : '—'}
-                  note={r.questions.settled + r.questions.sentBack || r.questions.waiting ? k.questionsSettledNote(r.questions.settled, r.questions.sentBack, r.questions.waiting, r.questions.settleMinutes !== null ? minutes(r.questions.settleMinutes) : null) : k.noQuestions}
-                  days={r.daily}
-                />
-                <Tile
-                  title={k.questionsFreshEvidence}
-                  value={r.questions.answered ? `${Math.round((r.questions.freshEvidence / r.questions.answered) * 100)}%` : '—'}
-                  note={r.questions.answered ? k.questionsFreshEvidenceNote(r.questions.freshEvidence, r.questions.answered) : k.noQuestions}
-                  days={r.daily}
-                />
-                <Tile
-                  title={k.questionsWithWrite}
-                  value={r.questions.answered ? `${Math.round((r.questions.withWrite / r.questions.answered) * 100)}%` : '—'}
-                  note={r.questions.answered ? k.questionsWithWriteNote(r.questions.withWrite, r.questions.answered) : k.noQuestions}
-                  days={r.daily}
-                />
-                <Tile title={k.questionsOverwritten} value={r.questions.overwritten.toLocaleString()} note={k.questionsOverwrittenNote} days={r.daily} />
-                <Tile
-                  title={k.questionsReasked}
-                  value={r.questions.settled ? `${Math.round((r.questions.reasked / r.questions.settled) * 100)}%` : '—'}
-                  note={r.questions.settled ? k.questionsReaskedNote(r.questions.reasked, r.questions.settled) : k.noQuestionsSettled}
-                  days={r.daily}
-                />
-                <Tile
-                  title={k.questionsOldestWaiting}
-                  value={r.questions.oldestWaitingMinutes !== null ? minutes(r.questions.oldestWaitingMinutes) : '—'}
-                  note={r.questions.waiting ? k.questionsOldestWaitingNote(r.questions.waiting) : k.noQuestionsWaiting}
-                  days={r.daily}
-                />
-                <Tile
-                  title={k.graphReplySize}
-                  value={r.toolCalls.graphMedianBytes !== null ? kilobytes(r.toolCalls.graphMedianBytes) : '—'}
-                  note={r.toolCalls.graphMaxBytes !== null ? k.graphReplySizeNote(r.toolCalls.graphReads, kilobytes(r.toolCalls.graphMaxBytes)) : k.noGraphReads}
-                  days={r.daily}
-                />
-                <Tile
-                  title={k.presetsInGraphReads}
-                  value={r.toolCalls.presetsSent.toLocaleString()}
-                  note={k.presetsInGraphReadsNote(r.toolCalls.presetsFromHook)}
-                  days={r.daily}
-                />
-                <Tile
-                  title={k.workspaceTraffic}
-                  // Under an hour the first whole snapshot dominates, so the rate would mislead.
-                  value={r.workspaceStream.hours >= 1 ? `${size(r.workspaceStream.bytes / r.workspaceStream.hours)}/h` : '—'}
-                  note={r.workspaceStream.hours > 0 ? k.workspaceTrafficNote(minutes(r.workspaceStream.hours * 60), size(r.workspaceStream.bytes), Math.round((r.workspaceStream.patchHours / r.workspaceStream.hours) * 100)) : k.noWorkspaceTraffic}
-                  days={r.daily}
-                />
-                <Tile
-                  title={k.graphChangeReads}
-                  value={r.toolCalls.changeReads.toLocaleString()}
-                  note={k.graphChangeReadsNote(
-                    r.toolCalls.changeMedianBytes !== null ? kilobytes(r.toolCalls.changeMedianBytes) : '—',
-                    r.toolCalls.fullMedianBytes !== null ? kilobytes(r.toolCalls.fullMedianBytes) : '—',
-                    r.toolCalls.fullAfterSince,
-                  )}
-                  days={r.daily}
-                />
-                <Tile
-                  title={k.graphTraffic}
-                  value={r.graphStream.hours >= 1 ? `${size(r.graphStream.bytes / r.graphStream.hours)}/h` : '—'}
-                  note={r.graphStream.hours > 0 ? k.graphTrafficNote(minutes(r.graphStream.hours * 60), size(r.graphStream.bytes)) : k.noGraphTraffic}
-                  // Per connected hour each day, the figure the KPI watch compares with the week before.
-                  series={r.daily.map((d) => (d.streamHours >= 1 ? d.streamBytes / d.streamHours : null))}
-                  days={r.daily}
-                />
-                <Tile
-                  title={k.callsPerRequest}
-                  value={r.toolCalls.callsPerRequest !== null ? r.toolCalls.callsPerRequest.toLocaleString() : '—'}
-                  note={r.toolCalls.requests ? k.callsPerRequestNote(r.toolCalls.requests) : k.noRequestCalls}
-                  days={r.daily}
-                />
-                <Tile
-                  title={k.multiPick}
-                  value={r.multiPick.answered ? `${Math.round((r.multiPick.several / r.multiPick.answered) * 100)}%` : '—'}
-                  note={r.multiPick.answered ? k.multiPickNote(r.multiPick.several, r.multiPick.answered) : k.noMultiPick}
-                  days={r.daily}
-                />
-                <Tile
-                  title={k.singlePickTextOnly}
-                  value={r.singlePick.answered ? `${Math.round((r.singlePick.textOnly / r.singlePick.answered) * 100)}%` : '—'}
-                  note={r.singlePick.answered ? k.singlePickTextOnlyNote(r.singlePick.textOnly, r.singlePick.answered) : k.noSinglePick}
-                  days={r.daily}
-                />
-                <Tile
-                  title={k.prGate}
-                  value={r.prGate.passed + r.prGate.blocked ? r.prGate.passed.toLocaleString() : '—'}
-                  note={r.prGate.passed + r.prGate.blocked ? k.prGateNote(r.prGate.blocked, r.prGate.missed) : k.noPrGate}
-                  days={r.daily}
-                />
-                <Tile
-                  title={k.structureDiff}
-                  value={r.structureDiff.runs ? r.structureDiff.runs.toLocaleString() : '—'}
-                  note={
-                    r.structureDiff.runs
-                      ? k.structureDiffNote(r.structureDiff.outcomes.drawn ?? 0, r.structureDiff.pasted, r.structureDiff.outcomes.off ?? 0, r.structureDiff.medianMs)
-                      : k.noStructureDiff
-                  }
-                  days={r.daily}
-                />
-                <Tile
-                  title={k.sinceChecked}
-                  value={r.sinceReview.updated ? `${Math.round((r.sinceReview.viewed / r.sinceReview.updated) * 100)}%` : '—'}
-                  note={r.sinceReview.updated ? k.sinceCheckedNote(r.sinceReview.viewed, r.sinceReview.updated, r.sinceReview.lists, r.sinceReview.reviews) : k.noSinceReviews}
-                  series={r.daily.map((d) => d.sinceViewedRate)}
-                  days={r.daily}
-                />
-                <Tile
-                  title={k.invariants}
-                  value={r.invariants.checked ? r.invariants.checked.toLocaleString() : '—'}
-                  note={
-                    r.invariants.checked
-                      ? `${k.invariantsNote(r.invariants.warned, r.invariants.blocked, r.invariants.overridden, r.invariants.medianMs)}${r.invariants.retracted ? ` · ${k.invariantsRetracted(r.invariants.retracted)}` : ''}`
-                      : k.noInvariants
-                  }
-                  days={r.daily}
-                />
-                <Tile
-                  title={k.invariantSelfCorrection}
-                  value={
-                    r.invariants.selfCorrection.triggered
-                      ? `${Math.round((r.invariants.selfCorrection.resolved / r.invariants.selfCorrection.triggered) * 100)}%`
-                      : '—'
-                  }
-                  note={
-                    r.invariants.selfCorrection.triggered
-                      ? k.invariantSelfCorrectionNote(
-                          r.invariants.selfCorrection.resolved,
-                          r.invariants.selfCorrection.triggered,
-                          r.invariants.selfCorrection.oneTurn,
-                          r.invariants.selfCorrection.medianWrites,
-                        )
-                      : k.noInvariantSelfCorrection
-                  }
-                  days={r.daily}
-                />
-                <Tile
-                  title={k.tokens}
-                  value={r.tokens.toLocaleString()}
-                  hint={rateNote}
-                  note={k.tokensNote(
-                    cost(r.costUsd),
-                    percent(r.draftTokens, r.tokens),
-                    percent(r.modelTokens, r.tokens),
-                    percent(r.audit.tokens, r.tokens),
-                    r.draftMaxTokens.toLocaleString(),
-                  )}
-                  series={r.daily.map((d) => d.tokens)}
-                  days={r.daily}
-                />
-                <Tile
-                  title={k.writerCost}
-                  value={r.writers ? cost(r.writers.costUsd) : '—'}
-                  hint={rateNote}
-                  note={
-                    r.writers
-                      ? k.writerCostNote(
-                          r.writers.tokens.toLocaleString(),
-                          r.writers.sessions,
-                          percent(r.writers.measuredWrites, r.writers.agentWrites),
-                          r.writers.unpricedTokens ? r.writers.unpricedTokens.toLocaleString() : '',
-                        )
-                      : k.noWriterCost
-                  }
-                  {...(r.writers ? { series: r.daily.map((d) => d.writerCostUsd ?? 0) } : {})}
-                  days={r.daily}
-                />
-                <Tile
-                  title={k.kpiWatch}
-                  value={r.kpiWatch.runs ? `${r.kpiWatch.flagged}/${r.kpiWatch.runs}` : '—'}
-                  note={r.kpiWatch.runs ? k.kpiWatchNote(r.kpiWatch.changes.slice(0, 3).map((c) => c.metric).join(', ')) + (r.kpiWatch.memos ? k.kpiWatchMemos(r.kpiWatch.acted, r.kpiWatch.memos) : '') + (r.kpiWatch.opened.length ? k.kpiWatchOpened(r.kpiWatch.opened.length, r.kpiWatch.launched, r.kpiWatch.settled, r.kpiWatch.tokens === null ? null : SHORT.format(r.kpiWatch.tokens)) : '') : k.noKpiWatch}
-                  days={r.daily}
-                />
-                <Tile
-                  title={k.nextStepAsks}
-                  value={r.nextStepAsks.asked ? r.nextStepAsks.asked.toLocaleString() : '—'}
-                  note={r.nextStepAsks.asked ? k.nextStepAsksNote(r.nextStepAsks.repeated) : k.noNextStepAsks}
-                  days={r.daily}
-                />
-                <Tile
-                  title={k.decisionAudit}
-                  value={r.audit.runs || r.audit.tokens ? r.audit.tokens.toLocaleString() : '—'}
-                  hint={rateNote}
-                  note={
-                    r.audit.runs || r.audit.tokens
-                      ? k.decisionAuditNote(cost(r.audit.costUsd), r.audit.judged, r.audit.doubtful, r.audit.violation)
-                      : k.noDecisionAudit
-                  }
-                  days={r.daily}
-                />
-              </div>
-              {r.writers && (
-                <WriterCostList
-                  writers={r.writers}
-                  uiUse={r.uiUse['writer-cost']}
-                  titles={titles}
-                  onOpen={(investigationId) => {
-                    recordWriterCost(investigationId, 'use');
-                    dialog.current?.close();
-                    onOpenInvestigation?.(investigationId);
-                  }}
-                />
-              )}
-              <h3 className="kpi-sub">{k.uiCompare}</h3>
-              <div className="kpi-tiles">
-                {LAYOUT_VARIANTS.map((variant) => {
-                  const { open: shown, use } = r.uiUse[variant];
-                  return (
+                  <Tile
+                    title={k.answered}
+                    value={k.perDay(Math.round((r.answered / r.days) * 10) / 10)}
+                    note={k.answeredNote(r.answered, r.days)}
+                    series={r.daily.map((d) => d.answered)}
+                    days={r.daily}
+                  />
+                  <Tile
+                    title={k.asksEndedUnseen}
+                    value={r.askMarks.marks ? r.askMarks.endedUnseen.toLocaleString() : '—'}
+                    note={r.askMarks.marks ? k.asksEndedUnseenNote(r.askMarks.endedUnseen, r.askMarks.ended, r.askMarks.marks) : k.noAskMarks}
+                    days={r.daily}
+                  />
+                  <Tile
+                    title={k.questionsOldestWaiting}
+                    value={r.questions.oldestWaitingMinutes !== null ? minutes(r.questions.oldestWaitingMinutes) : '—'}
+                    note={r.questions.waiting ? k.questionsOldestWaitingNote(r.questions.waiting) : k.noQuestionsWaiting}
+                    days={r.daily}
+                  />
+                  <Tile
+                    title={k.questionsSettled}
+                    value={r.questions.settled + r.questions.sentBack ? `${Math.round((r.questions.settled / (r.questions.settled + r.questions.sentBack)) * 100)}%` : '—'}
+                    note={r.questions.settled + r.questions.sentBack || r.questions.waiting ? k.questionsSettledNote(r.questions.settled, r.questions.sentBack, r.questions.waiting, r.questions.settleMinutes !== null ? minutes(r.questions.settleMinutes) : null) : k.noQuestions}
+                    days={r.daily}
+                  />
+                  <Tile
+                    title={k.questionsReasked}
+                    value={r.questions.settled ? `${Math.round((r.questions.reasked / r.questions.settled) * 100)}%` : '—'}
+                    note={r.questions.settled ? k.questionsReaskedNote(r.questions.reasked, r.questions.settled) : k.noQuestionsSettled}
+                    days={r.daily}
+                  />
+                  <Tile
+                    title={k.multiPick}
+                    value={r.multiPick.answered ? `${Math.round((r.multiPick.several / r.multiPick.answered) * 100)}%` : '—'}
+                    note={r.multiPick.answered ? k.multiPickNote(r.multiPick.several, r.multiPick.answered) : k.noMultiPick}
+                    days={r.daily}
+                  />
+                  <Tile
+                    title={k.singlePickTextOnly}
+                    value={r.singlePick.answered ? `${Math.round((r.singlePick.textOnly / r.singlePick.answered) * 100)}%` : '—'}
+                    note={r.singlePick.answered ? k.singlePickTextOnlyNote(r.singlePick.textOnly, r.singlePick.answered) : k.noSinglePick}
+                    days={r.daily}
+                  />
+                  <Tile
+                    title={k.sinceChecked}
+                    value={r.sinceReview.updated ? `${Math.round((r.sinceReview.viewed / r.sinceReview.updated) * 100)}%` : '—'}
+                    note={r.sinceReview.updated ? k.sinceCheckedNote(r.sinceReview.viewed, r.sinceReview.updated, r.sinceReview.lists, r.sinceReview.reviews) : k.noSinceReviews}
+                    series={r.daily.map((d) => d.sinceViewedRate)}
+                    days={r.daily}
+                  />
+                  <Tile title={k.adoption} value="—" note={k.adoptionPending} days={r.daily} />
+                </div>
+              </KpiSection>
+              <KpiSection id="agents" title={k.sections.agents} icon={Bot} defaultOpen={true} onExpand={recordSection}>
+                <div className="kpi-tiles">
+                  <Tile
+                    title={k.requestResults}
+                    value={r.requestResults.closed ? `${Math.round((r.requestResults.recorded / r.requestResults.closed) * 100)}%` : '—'}
+                    note={r.requestResults.closed ? k.requestResultsNote(r.requestResults.recorded, r.requestResults.closed) : k.noRequestResults}
+                    days={r.daily}
+                  />
+                  <Tile
+                    title={k.releasedEmpty}
+                    value={r.requestResults.released ? `${Math.round((r.requestResults.releasedEmpty / r.requestResults.released) * 100)}%` : '—'}
+                    note={r.requestResults.released ? k.releasedEmptyNote(r.requestResults.releasedEmpty, r.requestResults.released) : k.noReleased}
+                    days={r.daily}
+                  />
+                  <Tile
+                    title={k.questionsFreshEvidence}
+                    value={r.questions.answered ? `${Math.round((r.questions.freshEvidence / r.questions.answered) * 100)}%` : '—'}
+                    note={r.questions.answered ? k.questionsFreshEvidenceNote(r.questions.freshEvidence, r.questions.answered) : k.noQuestions}
+                    days={r.daily}
+                  />
+                  <Tile
+                    title={k.questionsWithWrite}
+                    value={r.questions.answered ? `${Math.round((r.questions.withWrite / r.questions.answered) * 100)}%` : '—'}
+                    note={r.questions.answered ? k.questionsWithWriteNote(r.questions.withWrite, r.questions.answered) : k.noQuestions}
+                    days={r.daily}
+                  />
+                  <Tile title={k.questionsOverwritten} value={r.questions.overwritten.toLocaleString()} note={k.questionsOverwrittenNote} days={r.daily} />
+                  <Tile
+                    title={k.nextStepAsks}
+                    value={r.nextStepAsks.asked ? r.nextStepAsks.asked.toLocaleString() : '—'}
+                    note={r.nextStepAsks.asked ? k.nextStepAsksNote(r.nextStepAsks.repeated) : k.noNextStepAsks}
+                    days={r.daily}
+                  />
+                  <Tile
+                    title={k.prGate}
+                    value={r.prGate.passed + r.prGate.blocked ? r.prGate.passed.toLocaleString() : '—'}
+                    note={r.prGate.passed + r.prGate.blocked ? k.prGateNote(r.prGate.blocked, r.prGate.missed) : k.noPrGate}
+                    days={r.daily}
+                  />
+                  <Tile
+                    title={k.invariants}
+                    value={r.invariants.checked ? r.invariants.checked.toLocaleString() : '—'}
+                    note={
+                      r.invariants.checked
+                        ? `${k.invariantsNote(r.invariants.warned, r.invariants.blocked, r.invariants.overridden, r.invariants.medianMs)}${r.invariants.retracted ? ` · ${k.invariantsRetracted(r.invariants.retracted)}` : ''}`
+                        : k.noInvariants
+                    }
+                    days={r.daily}
+                  />
+                  <Tile
+                    title={k.invariantSelfCorrection}
+                    value={
+                      r.invariants.selfCorrection.triggered
+                        ? `${Math.round((r.invariants.selfCorrection.resolved / r.invariants.selfCorrection.triggered) * 100)}%`
+                        : '—'
+                    }
+                    note={
+                      r.invariants.selfCorrection.triggered
+                        ? k.invariantSelfCorrectionNote(
+                            r.invariants.selfCorrection.resolved,
+                            r.invariants.selfCorrection.triggered,
+                            r.invariants.selfCorrection.oneTurn,
+                            r.invariants.selfCorrection.medianWrites,
+                          )
+                        : k.noInvariantSelfCorrection
+                    }
+                    days={r.daily}
+                  />
+                  <Tile
+                    title={k.proxyAnswers}
+                    value={r.proxyAnswers.answered ? r.proxyAnswers.answered.toLocaleString() : '—'}
+                    note={r.proxyAnswers.answered ? k.proxyAnswersNote(r.proxyAnswers.overturned, r.proxyAnswers.unreviewed) : k.noProxyAnswers}
+                    days={r.daily}
+                  />
+                  <Tile
+                    title={k.decisionAudit}
+                    value={r.audit.runs || r.audit.tokens ? r.audit.tokens.toLocaleString() : '—'}
+                    hint={rateNote}
+                    note={
+                      r.audit.runs || r.audit.tokens
+                        ? k.decisionAuditNote(cost(r.audit.costUsd), r.audit.judged, r.audit.doubtful, r.audit.violation)
+                        : k.noDecisionAudit
+                    }
+                    days={r.daily}
+                  />
+                </div>
+                <LaunchTiles report={r} />
+                {Object.keys(r.invariants.byCode).length > 0 && (
+                  <>
+                    <h4 className="kpi-sub" id={rulesId}>
+                      {k.invariantByCode}
+                    </h4>
+                    <table className="kpi-kinds" aria-labelledby={rulesId}>
+                      <thead>
+                        <tr>
+                          <th scope="col">{k.invariantRule}</th>
+                          <th scope="col">{k.invariantTriggers}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {Object.entries(r.invariants.byCode)
+                          .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+                          .map(([code, count]) => (
+                            <tr key={code}>
+                              <th scope="row">
+                                <code>{code}</code>
+                              </th>
+                              <td>{count.toLocaleString()}</td>
+                            </tr>
+                          ))}
+                      </tbody>
+                    </table>
+                  </>
+                )}
+                <h4 className="kpi-sub" id={kindsId}>
+                  {k.byKind}
+                </h4>
+                {Object.keys(r.byKind).length === 0 ? (
+                  <p className="kpi-empty">{k.noKinds}</p>
+                ) : (
+                  <>
+                    <p className="kpi-note">{k.byKindLegend}</p>
+                    <table className="kpi-kinds" aria-labelledby={kindsId}>
+                      <thead>
+                        <tr>
+                          <th scope="col">{k.kind}</th>
+                          <th scope="col">{k.compared}</th>
+                          <th scope="col">{k.draftMatched}</th>
+                          <th scope="col">{k.firstMatched}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {Object.entries(r.byKind).map(([kind, c]) => {
+                          const ahead = c.draft > c.first;
+                          return (
+                            <tr key={kind}>
+                              <th scope="row">{k.kinds[kind as keyof typeof k.kinds] ?? kind}</th>
+                              <td>{c.compared}</td>
+                              <td>
+                                <span className={`kpi-mark ${ahead ? 'is-ahead' : ''}`} role="img" title={ahead ? k.ahead : k.notAhead} aria-label={ahead ? k.ahead : k.notAhead}>
+                                  {ahead ? <CircleCheck aria-hidden /> : <CircleMinus aria-hidden />}
+                                </span>
+                                {c.draft}
+                              </td>
+                              <td>{c.first}</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </>
+                )}
+              </KpiSection>
+              <KpiSection id="features" title={k.sections.features} icon={MousePointerClick} defaultOpen={false} onExpand={recordSection}>
+                <div className="kpi-tiles">
+                  <Tile
+                    title={k.uiVariants['new-investigation']}
+                    value={r.uiUse['new-investigation'].open ? r.uiUse['new-investigation'].use.toLocaleString() : '—'}
+                    note={r.uiUse['new-investigation'].open ? k.newInvestigationNote(r.uiUse['new-investigation'].open) : k.uiNotShown}
+                    series={r.daily.map((d) => d.uiUse['new-investigation'])}
+                    days={r.daily}
+                  />
+                  <Tile
+                    title={k.uiVariants['answer-focus']}
+                    value={r.uiUse['answer-focus'].use.toLocaleString()}
+                    note={k.answerFocusNote(r.uiUse['answer-focus'].open)}
+                    series={r.daily.map((d) => d.uiUse['answer-focus'])}
+                    days={r.daily}
+                  />
+                  {(['canvas-memo', 'node-memo'] as const).map((v) => (
                     <Tile
-                      key={variant}
-                      title={k.uiVariants[variant]}
-                      value={shown ? use.toLocaleString() : '—'}
-                      note={shown ? k.uiUseNote(use, shown) : k.uiNotShown}
-                      series={shown ? r.daily.map((d) => d.uiUse[variant]) : undefined}
-                      top={Math.max(1, ...r.daily.flatMap((d) => LAYOUT_VARIANTS.map((v) => d.uiUse[v])))}
+                      key={v}
+                      title={k.uiVariants[v]}
+                      value={r.uiUse[v].open ? r.uiUse[v].use.toLocaleString() : '—'}
+                      note={r.uiUse[v].open ? k.memoFormNote(r.uiUse[v].open) : k.uiNotShown}
+                      series={r.daily.map((d) => d.uiUse[v])}
                       days={r.daily}
                     />
-                  );
-                })}
-              </div>
-              <LaunchTiles report={r} />
-              {Object.keys(r.invariants.byCode).length > 0 && (
-                <>
-                  <h3 className="kpi-sub" id={rulesId}>
-                    {k.invariantByCode}
-                  </h3>
-                  <table className="kpi-kinds" aria-labelledby={rulesId}>
-                    <thead>
-                      <tr>
-                        <th scope="col">{k.invariantRule}</th>
-                        <th scope="col">{k.invariantTriggers}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {Object.entries(r.invariants.byCode)
-                        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-                        .map(([code, count]) => (
-                          <tr key={code}>
-                            <th scope="row">
-                              <code>{code}</code>
-                            </th>
-                            <td>{count.toLocaleString()}</td>
+                  ))}
+                  <Tile
+                    title={k.uiVariants['draft-bar']}
+                    value={r.uiUse['draft-bar'].open ? r.uiUse['draft-bar'].use.toLocaleString() : '—'}
+                    note={r.uiUse['draft-bar'].open ? k.draftBarNote(r.uiUse['draft-bar'].open) : k.uiNotShown}
+                    series={r.daily.map((d) => d.uiUse['draft-bar'])}
+                    days={r.daily}
+                  />
+                  <Tile
+                    title={k.uiVariants['memo-mention']}
+                    value={r.uiUse['memo-mention'].open ? r.uiUse['memo-mention'].use.toLocaleString() : '—'}
+                    note={r.uiUse['memo-mention'].open ? k.mentionNote(r.uiUse['memo-mention'].open) : k.uiNotShown}
+                    series={r.daily.map((d) => d.uiUse['memo-mention'])}
+                    days={r.daily}
+                  />
+                  <Tile
+                    title={k.uiVariants['event-cause']}
+                    value={r.uiUse['event-cause'].use.toLocaleString()}
+                    note={k.eventCauseNote}
+                    series={r.daily.map((d) => d.uiUse['event-cause'])}
+                    days={r.daily}
+                  />
+                  <Tile
+                    title={k.uiVariants['event-diff']}
+                    value={r.uiUse['event-diff'].use.toLocaleString()}
+                    note={k.eventDiffNote}
+                    series={r.daily.map((d) => d.uiUse['event-diff'])}
+                    days={r.daily}
+                  />
+                  <Tile
+                    title={k.uiVariants['event-milestones']}
+                    value={r.uiUse['event-milestones'].open || r.uiUse['event-milestones'].use ? r.uiUse['event-milestones'].use.toLocaleString() : '—'}
+                    note={r.uiUse['event-milestones'].open || r.uiUse['event-milestones'].use ? k.eventViewNote(r.uiUse['event-milestones'].open) : k.uiNotShown}
+                    series={r.daily.map((d) => d.uiUse['event-milestones'])}
+                    days={r.daily}
+                  />
+                  <Tile
+                    title={k.uiVariants['event-oldest']}
+                    value={r.uiUse['event-oldest'].open || r.uiUse['event-oldest'].use ? r.uiUse['event-oldest'].use.toLocaleString() : '—'}
+                    note={r.uiUse['event-oldest'].open || r.uiUse['event-oldest'].use ? k.eventViewNote(r.uiUse['event-oldest'].open) : k.uiNotShown}
+                    series={r.daily.map((d) => d.uiUse['event-oldest'])}
+                    days={r.daily}
+                  />
+                  <Tile
+                    title={k.uiVariants['row-moved']}
+                    value={r.uiUse['row-moved'].open || r.uiUse['row-moved'].use ? r.uiUse['row-moved'].use.toLocaleString() : '—'}
+                    note={r.uiUse['row-moved'].open || r.uiUse['row-moved'].use ? k.rowMovedNote(r.uiUse['row-moved'].open) : k.uiNotShown}
+                    series={r.daily.map((d) => d.uiUse['row-moved'])}
+                    days={r.daily}
+                  />
+                  <Tile
+                    title={k.uiVariants['markdown-export']}
+                    value={r.uiUse['markdown-export'].open || r.uiUse['markdown-export'].use ? r.uiUse['markdown-export'].use.toLocaleString() : '—'}
+                    note={r.uiUse['markdown-export'].open || r.uiUse['markdown-export'].use ? k.markdownExportNote(r.uiUse['markdown-export'].open) : k.uiNotShown}
+                    series={r.daily.map((d) => d.uiUse['markdown-export'])}
+                    days={r.daily}
+                  />
+                  <Tile
+                    title={k.uiVariants['markdown-reply']}
+                    value={r.uiUse['markdown-reply'].open ? r.uiUse['markdown-reply'].use.toLocaleString() : '—'}
+                    note={r.uiUse['markdown-reply'].open ? k.markdownReplyNote(r.uiUse['markdown-reply'].open) : k.uiNotShown}
+                    series={r.daily.map((d) => d.uiUse['markdown-reply'])}
+                    days={r.daily}
+                  />
+                  <Tile
+                    title={k.uiVariants['markdown-diff']}
+                    value={r.uiUse['markdown-diff'].open ? r.uiUse['markdown-diff'].use.toLocaleString() : '—'}
+                    note={
+                      r.uiUse['markdown-diff'].open
+                        ? k.markdownDiffNote(r.uiUse['markdown-diff'].open, r.markdownDiff.fullChars ? Math.round((r.markdownDiff.chars / r.markdownDiff.fullChars) * 100) : null)
+                        : k.uiNotShown
+                    }
+                    series={r.daily.map((d) => d.uiUse['markdown-diff'])}
+                    days={r.daily}
+                  />
+                  <Tile
+                    title={k.uiVariants['inbox-row']}
+                    value={r.uiUse['inbox-row'].open ? `${Math.round((r.uiUse['inbox-row'].use / r.uiUse['inbox-row'].open) * 100)}%` : '—'}
+                    note={r.uiUse['inbox-row'].open ? k.inboxRowNote(r.uiUse['inbox-row'].open) : k.uiNotShown}
+                    series={r.daily.map((d) => d.uiUse['inbox-row'])}
+                    days={r.daily}
+                  />
+                  <Tile
+                    title={k.structureDiff}
+                    value={r.structureDiff.runs ? r.structureDiff.runs.toLocaleString() : '—'}
+                    note={
+                      r.structureDiff.runs
+                        ? k.structureDiffNote(r.structureDiff.outcomes.drawn ?? 0, r.structureDiff.pasted, r.structureDiff.outcomes.off ?? 0, r.structureDiff.medianMs)
+                        : k.noStructureDiff
+                    }
+                    days={r.daily}
+                  />
+                  <Tile
+                    title={k.uiVariants['kpi-section']}
+                    value={r.uiUse['kpi-section'].open ? r.uiUse['kpi-section'].use.toLocaleString() : '—'}
+                    note={r.uiUse['kpi-section'].open ? k.kpiSectionNote(
+                            r.uiUse['kpi-section'].open,
+                            (Object.entries(r.kpiSections) as [KpiSectionId, number][]).map(([id, n]) => `${k.sections[id]} ${n.toLocaleString()}`).join(', '),
+                          ) : k.uiNotShown}
+                    series={r.daily.map((d) => d.uiUse['kpi-section'])}
+                    days={r.daily}
+                  />
+                  <Tile
+                    title={k.uiVariants['row-pin']}
+                    value={r.uiUse['row-pin'].open ? `${Math.round((r.uiUse['row-pin'].use / r.uiUse['row-pin'].open) * 100)}%` : '—'}
+                    note={r.uiUse['row-pin'].open ? k.rowPinNote(r.uiUse['row-pin'].open) : k.uiNotShown}
+                    series={r.daily.map((d) => d.uiUse['row-pin'])}
+                    days={r.daily}
+                  />
+                  <Tile
+                    title={k.uiVariants['sidebar-filter']}
+                    // Counted per project, so a filter started in one project can open an investigation in another.
+                    value={r.uiUse['sidebar-filter'].open || r.uiUse['sidebar-filter'].use ? r.uiUse['sidebar-filter'].use.toLocaleString() : '—'}
+                    note={r.uiUse['sidebar-filter'].open || r.uiUse['sidebar-filter'].use ? k.sidebarFilterNote(r.uiUse['sidebar-filter'].open) : k.uiNotShown}
+                    series={r.daily.map((d) => d.uiUse['sidebar-filter'])}
+                    days={r.daily}
+                  />
+                  <Tile
+                    title={k.uiVariants['label-filter']}
+                    value={r.uiUse['label-filter'].open || r.uiUse['label-filter'].use ? r.uiUse['label-filter'].use.toLocaleString() : '—'}
+                    note={r.uiUse['label-filter'].open || r.uiUse['label-filter'].use ? k.labelFilterNote(r.uiUse['label-filter'].open) : k.uiNotShown}
+                    series={r.daily.map((d) => d.uiUse['label-filter'])}
+                    days={r.daily}
+                  />
+                </div>
+                <h4 className="kpi-sub">{k.uiCompare}</h4>
+                <div className="kpi-tiles">
+                  {LAYOUT_VARIANTS.map((variant) => {
+                    const { open: shown, use } = r.uiUse[variant];
+                    return (
+                      <Tile
+                        key={variant}
+                        title={k.uiVariants[variant]}
+                        value={shown ? use.toLocaleString() : '—'}
+                        note={shown ? k.uiUseNote(use, shown) : k.uiNotShown}
+                        series={shown ? r.daily.map((d) => d.uiUse[variant]) : undefined}
+                        top={Math.max(1, ...r.daily.flatMap((d) => LAYOUT_VARIANTS.map((v) => d.uiUse[v])))}
+                        days={r.daily}
+                      />
+                    );
+                  })}
+                </div>
+                <h4 className="kpi-sub" id={feedbackId}>
+                  {k.featureFeedback}
+                </h4>
+                <p className="kpi-note">{k.featureFeedbackNote}</p>
+                {FEEDBACK_FEATURES.every((f) => r.feedback.votes[f].good + r.feedback.votes[f].bad === 0) && r.feedback.notes.length === 0 ? (
+                  <p className="kpi-empty">{k.noFeatureFeedback}</p>
+                ) : (
+                  <>
+                    <table className="kpi-kinds" aria-labelledby={feedbackId}>
+                      <thead>
+                        <tr>
+                          <th scope="col">{k.feedbackFeature}</th>
+                          <th scope="col">{k.feedbackGood}</th>
+                          <th scope="col">{k.feedbackBad}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {FEEDBACK_FEATURES.map((f) => (
+                          <tr key={f}>
+                            <th scope="row">{t.feedback.feature[f]}</th>
+                            <td>{r.feedback.votes[f].good.toLocaleString(locale)}</td>
+                            <td>{r.feedback.votes[f].bad.toLocaleString(locale)}</td>
                           </tr>
                         ))}
-                    </tbody>
-                  </table>
-                </>
-              )}
-              <h3 className="kpi-sub" id={kindsId}>
-                {k.byKind}
-              </h3>
-              {Object.keys(r.byKind).length === 0 ? (
-                <p className="kpi-empty">{k.noKinds}</p>
-              ) : (
-                <>
-                  <p className="kpi-note">{k.byKindLegend}</p>
-                  <table className="kpi-kinds" aria-labelledby={kindsId}>
+                      </tbody>
+                    </table>
+                    {r.sinceReview.lists > 0 && <p className="kpi-note">{k.feedbackSinceRate(r.feedback.votes['since-list'].good + r.feedback.votes['since-list'].bad, r.sinceReview.lists)}</p>}
+                    {r.feedback.notes.length > 0 && (
+                      <>
+                        <p className="kpi-note">{k.feedbackNotes}</p>
+                        <ul className="kpi-feedback-notes">
+                          {r.feedback.notes.map((note) => (
+                            <li key={`${note.at}:${note.text}`}>
+                              <time dateTime={note.at}>
+                                {t.feedback.feature[note.feature]} · {new Date(note.at).toLocaleString(locale, { dateStyle: 'short', timeStyle: 'short' })}
+                              </time>
+                              {note.text}
+                            </li>
+                          ))}
+                        </ul>
+                      </>
+                    )}
+                  </>
+                )}
+              </KpiSection>
+              <KpiSection id="cost" title={k.sections.cost} icon={Coins} defaultOpen={false} onExpand={recordSection}>
+                <div className="kpi-tiles">
+                  <Tile
+                    title={k.tokens}
+                    value={r.tokens.toLocaleString()}
+                    hint={rateNote}
+                    note={k.tokensNote(
+                      cost(r.costUsd),
+                      percent(r.draftTokens, r.tokens),
+                      percent(r.modelTokens, r.tokens),
+                      percent(r.audit.tokens, r.tokens),
+                      r.draftMaxTokens.toLocaleString(),
+                    )}
+                    series={r.daily.map((d) => d.tokens)}
+                    days={r.daily}
+                  />
+                  <Tile
+                    title={k.writerCost}
+                    value={r.writers ? cost(r.writers.costUsd) : '—'}
+                    hint={rateNote}
+                    note={
+                      r.writers
+                        ? k.writerCostNote(
+                            r.writers.tokens.toLocaleString(),
+                            r.writers.sessions,
+                            percent(r.writers.measuredWrites, r.writers.agentWrites),
+                            r.writers.unpricedTokens ? r.writers.unpricedTokens.toLocaleString() : '',
+                          )
+                        : k.noWriterCost
+                    }
+                    {...(r.writers ? { series: r.daily.map((d) => d.writerCostUsd ?? 0) } : {})}
+                    days={r.daily}
+                  />
+                  <Tile
+                    title={k.graphReplySize}
+                    value={r.toolCalls.graphMedianBytes !== null ? kilobytes(r.toolCalls.graphMedianBytes) : '—'}
+                    note={r.toolCalls.graphMaxBytes !== null ? k.graphReplySizeNote(r.toolCalls.graphReads, kilobytes(r.toolCalls.graphMaxBytes)) : k.noGraphReads}
+                    days={r.daily}
+                  />
+                  <Tile
+                    title={k.presetsInGraphReads}
+                    value={r.toolCalls.presetsSent.toLocaleString()}
+                    note={k.presetsInGraphReadsNote(r.toolCalls.presetsFromHook)}
+                    days={r.daily}
+                  />
+                  <Tile
+                    title={k.workspaceTraffic}
+                    // Under an hour the first whole snapshot dominates, so the rate would mislead.
+                    value={r.workspaceStream.hours >= 1 ? `${size(r.workspaceStream.bytes / r.workspaceStream.hours)}/h` : '—'}
+                    note={r.workspaceStream.hours > 0 ? k.workspaceTrafficNote(minutes(r.workspaceStream.hours * 60), size(r.workspaceStream.bytes), Math.round((r.workspaceStream.patchHours / r.workspaceStream.hours) * 100)) : k.noWorkspaceTraffic}
+                    days={r.daily}
+                  />
+                  <Tile
+                    title={k.graphChangeReads}
+                    value={r.toolCalls.changeReads.toLocaleString()}
+                    note={k.graphChangeReadsNote(
+                      r.toolCalls.changeMedianBytes !== null ? kilobytes(r.toolCalls.changeMedianBytes) : '—',
+                      r.toolCalls.fullMedianBytes !== null ? kilobytes(r.toolCalls.fullMedianBytes) : '—',
+                      r.toolCalls.fullAfterSince,
+                    )}
+                    days={r.daily}
+                  />
+                  <Tile
+                    title={k.graphTraffic}
+                    value={r.graphStream.hours >= 1 ? `${size(r.graphStream.bytes / r.graphStream.hours)}/h` : '—'}
+                    note={r.graphStream.hours > 0 ? k.graphTrafficNote(minutes(r.graphStream.hours * 60), size(r.graphStream.bytes)) : k.noGraphTraffic}
+                    // Per connected hour each day, the figure the KPI watch compares with the week before.
+                    series={r.daily.map((d) => (d.streamHours >= 1 ? d.streamBytes / d.streamHours : null))}
+                    days={r.daily}
+                  />
+                  <Tile
+                    title={k.callsPerRequest}
+                    value={r.toolCalls.callsPerRequest !== null ? r.toolCalls.callsPerRequest.toLocaleString() : '—'}
+                    note={r.toolCalls.requests ? k.callsPerRequestNote(r.toolCalls.requests) : k.noRequestCalls}
+                    days={r.daily}
+                  />
+                </div>
+                {r.writers && (
+                  <WriterCostList
+                    writers={r.writers}
+                    uiUse={r.uiUse['writer-cost']}
+                    titles={titles}
+                    onOpen={(investigationId) => {
+                      recordWriterCost(investigationId, 'use');
+                      dialog.current?.close();
+                      onOpenInvestigation?.(investigationId);
+                    }}
+                  />
+                )}
+                {r.tokenHealth && <TokenHealthSection health={r.tokenHealth} />}
+              </KpiSection>
+              <KpiSection id="watch" title={k.sections.watch} icon={Activity} defaultOpen={false} onExpand={recordSection}>
+                <div className="kpi-tiles">
+                  <Tile
+                    title={k.kpiWatch}
+                    value={r.kpiWatch.runs ? `${r.kpiWatch.flagged}/${r.kpiWatch.runs}` : '—'}
+                    note={r.kpiWatch.runs ? k.kpiWatchNote(r.kpiWatch.changes.slice(0, 3).map((c) => c.metric).join(', ')) + (r.kpiWatch.memos ? k.kpiWatchMemos(r.kpiWatch.acted, r.kpiWatch.memos) : '') + (r.kpiWatch.opened.length ? k.kpiWatchOpened(r.kpiWatch.opened.length, r.kpiWatch.launched, r.kpiWatch.settled, r.kpiWatch.tokens === null ? null : SHORT.format(r.kpiWatch.tokens)) : '') : k.noKpiWatch}
+                    days={r.daily}
+                  />
+                </div>
+                <h4 className="kpi-sub" id={inspectionsId}>
+                  {k.inspections}
+                </h4>
+                <p className="kpi-note">{k.inspectionsNote(r.inspections.runs)}</p>
+                {r.inspections.inspected > 0 && (
+                  <p className="kpi-note">{k.inspectionsSummary(r.inspections.inspected, r.inspections.opened, r.inspections.acted, r.inspections.tokens.toLocaleString())}</p>
+                )}
+                {r.inspections.triggers.length === 0 ? (
+                  <p className="kpi-empty">{k.noInspections}</p>
+                ) : (
+                  <table className="kpi-kinds kpi-due" aria-labelledby={inspectionsId}>
                     <thead>
                       <tr>
-                        <th scope="col">{k.kind}</th>
-                        <th scope="col">{k.compared}</th>
-                        <th scope="col">{k.draftMatched}</th>
-                        <th scope="col">{k.firstMatched}</th>
+                        <th scope="col">{k.inspectionMetric}</th>
+                        <th scope="col">{k.inspectionReason}</th>
+                        <th scope="col">{k.inspectionCounts}</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {Object.entries(r.byKind).map(([kind, c]) => {
-                        const ahead = c.draft > c.first;
-                        return (
-                          <tr key={kind}>
-                            <th scope="row">{k.kinds[kind as keyof typeof k.kinds] ?? kind}</th>
-                            <td>{c.compared}</td>
-                            <td>
-                              <span className={`kpi-mark ${ahead ? 'is-ahead' : ''}`} role="img" title={ahead ? k.ahead : k.notAhead} aria-label={ahead ? k.ahead : k.notAhead}>
-                                {ahead ? <CircleCheck aria-hidden /> : <CircleMinus aria-hidden />}
-                              </span>
-                              {c.draft}
-                            </td>
-                            <td>{c.first}</td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </>
-              )}
-              <h3 className="kpi-sub" id={feedbackId}>
-                {k.featureFeedback}
-              </h3>
-              <p className="kpi-note">{k.featureFeedbackNote}</p>
-              {FEEDBACK_FEATURES.every((f) => r.feedback.votes[f].good + r.feedback.votes[f].bad === 0) && r.feedback.notes.length === 0 ? (
-                <p className="kpi-empty">{k.noFeatureFeedback}</p>
-              ) : (
-                <>
-                  <table className="kpi-kinds" aria-labelledby={feedbackId}>
-                    <thead>
-                      <tr>
-                        <th scope="col">{k.feedbackFeature}</th>
-                        <th scope="col">{k.feedbackGood}</th>
-                        <th scope="col">{k.feedbackBad}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {FEEDBACK_FEATURES.map((f) => (
-                        <tr key={f}>
-                          <th scope="row">{t.feedback.feature[f]}</th>
-                          <td>{r.feedback.votes[f].good.toLocaleString(locale)}</td>
-                          <td>{r.feedback.votes[f].bad.toLocaleString(locale)}</td>
+                      {r.inspections.triggers.map((trigger) => (
+                        <tr key={`${trigger.at}:${trigger.key}`}>
+                          <th scope="row">
+                            {k.inspectMetrics[trigger.metric]}
+                            <time className="kpi-due-sub" dateTime={trigger.at}>
+                              {new Date(trigger.at).toLocaleString(locale, { dateStyle: 'short', timeStyle: 'short' })}
+                            </time>
+                          </th>
+                          <td>
+                            {k.inspectReasons[trigger.reason]}
+                            {trigger.target && <span className="kpi-due-sub kpi-due-target">{trigger.target.split('/').slice(1).join('/')}</span>}
+                          </td>
+                          <td>
+                            {trigger.uses} / {trigger.opportunities}
+                          </td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
-                  {r.sinceReview.lists > 0 && <p className="kpi-note">{k.feedbackSinceRate(r.feedback.votes['since-list'].good + r.feedback.votes['since-list'].bad, r.sinceReview.lists)}</p>}
-                  {r.feedback.notes.length > 0 && (
-                    <>
-                      <p className="kpi-note">{k.feedbackNotes}</p>
-                      <ul className="kpi-feedback-notes">
-                        {r.feedback.notes.map((note) => (
-                          <li key={`${note.at}:${note.text}`}>
-                            <time dateTime={note.at}>
-                              {t.feedback.feature[note.feature]} · {new Date(note.at).toLocaleString(locale, { dateStyle: 'short', timeStyle: 'short' })}
-                            </time>
-                            {note.text}
-                          </li>
-                        ))}
-                      </ul>
-                    </>
-                  )}
-                </>
-              )}
-              <h3 className="kpi-sub" id={inspectionsId}>
-                {k.inspections}
-              </h3>
-              <p className="kpi-note">{k.inspectionsNote(r.inspections.runs)}</p>
-              {r.inspections.inspected > 0 && (
-                <p className="kpi-note">{k.inspectionsSummary(r.inspections.inspected, r.inspections.opened, r.inspections.acted, r.inspections.tokens.toLocaleString())}</p>
-              )}
-              {r.inspections.triggers.length === 0 ? (
-                <p className="kpi-empty">{k.noInspections}</p>
-              ) : (
-                <table className="kpi-kinds kpi-due" aria-labelledby={inspectionsId}>
-                  <thead>
-                    <tr>
-                      <th scope="col">{k.inspectionMetric}</th>
-                      <th scope="col">{k.inspectionReason}</th>
-                      <th scope="col">{k.inspectionCounts}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {r.inspections.triggers.map((trigger) => (
-                      <tr key={`${trigger.at}:${trigger.key}`}>
-                        <th scope="row">
-                          {k.inspectMetrics[trigger.metric]}
-                          <time className="kpi-due-sub" dateTime={trigger.at}>
-                            {new Date(trigger.at).toLocaleString(locale, { dateStyle: 'short', timeStyle: 'short' })}
-                          </time>
-                        </th>
-                        <td>
-                          {k.inspectReasons[trigger.reason]}
-                          {trigger.target && <span className="kpi-due-sub kpi-due-target">{trigger.target.split('/').slice(1).join('/')}</span>}
-                        </td>
-                        <td>
-                          {trigger.uses} / {trigger.opportunities}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-              {r.tokenHealth && <TokenHealthSection health={r.tokenHealth} />}
+                )}
+              </KpiSection>
             </>
           )}
         </div>

@@ -94,7 +94,7 @@ const SCENES: Record<InspectMetric, SceneSource> = {
       // A form counts as used when a creation is recorded before the next form is opened.
       const next = ui.slice(i + 1).find((l) => l.type === 'ui' && l.action === 'open');
       const used = ui.slice(i + 1).some((l) => l.type === 'ui' && l.action === 'use' && (!next || l.at < next.at));
-      const text = t.form(titles.get(line.investigationId) ?? line.investigationId, used);
+      const text = t.form(titles.get(line.investigationId ?? '') ?? line.investigationId ?? '', used);
       return [{ at: line.at, used, text }];
     });
   },
@@ -106,7 +106,7 @@ const SCENES: Record<InspectMetric, SceneSource> = {
       if (line.type !== 'ui' || line.action !== 'open' || line.at < from || line.at >= to) return [];
       const next = ui.slice(i + 1).find((l) => l.type === 'ui' && l.action === 'open');
       const used = ui.slice(i + 1).some((l) => l.type === 'ui' && l.action === 'use' && (!next || l.at < next.at));
-      const text = t.exported(titles.get(line.investigationId) ?? line.investigationId, used);
+      const text = t.exported(titles.get(line.investigationId ?? '') ?? line.investigationId ?? '', used);
       return [{ at: line.at, used, text }];
     });
   },
