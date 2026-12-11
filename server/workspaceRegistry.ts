@@ -42,6 +42,7 @@ import {
   slugifyId,
   type ActorMeta,
   type Assignee,
+  type DiskStatus,
   type StoppedMark,
   type HerdrAgent,
   type HerdrSettings,
@@ -237,6 +238,7 @@ export class WorkspaceRegistry {
   readonly #launchDirs = new Map<string, string>();
   #modelJudge: 'haiku' | 'jev' = 'haiku';
   #alerts = { notifications: true, speech: true };
+  #disk: DiskStatus | undefined;
   #invariantsBeta = true;
   #behavior: Partial<BehaviorSettings> = {};
   #quickTasks: QuickTask[] = [];
@@ -324,6 +326,7 @@ export class WorkspaceRegistry {
         ? { projectId: fallback.meta.projectId, investigationId: fallback.meta.id }
         : { projectId: DEFAULT_PROJECT_ID, investigationId: DEFAULT_INVESTIGATION_ID },
       presetsRevision: this.#presetsRevision,
+      ...(this.#disk ? { disk: this.#disk } : {}),
     };
   }
 
@@ -738,6 +741,13 @@ export class WorkspaceRegistry {
       [...agents].every(([id, agent]) => JSON.stringify(agent) === JSON.stringify(this.#herdrAgents.get(id)));
     if (same) return;
     this.#herdrAgents = agents;
+    this.#queueNotify();
+  }
+
+  /** Called with each reading of the disk; tells the pages only when the status changes. */
+  setDisk(disk: DiskStatus | undefined): void {
+    if (JSON.stringify(disk) === JSON.stringify(this.#disk)) return;
+    this.#disk = disk;
     this.#queueNotify();
   }
 

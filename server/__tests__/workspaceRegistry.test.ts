@@ -527,6 +527,24 @@ describe('WorkspaceRegistry', () => {
     expect(snapshots).toHaveLength(2);
   });
 
+  it('tells the pages about the disk only when its status changes', async () => {
+    const registry = createRegistry();
+    const snapshots: WorkspaceSnapshot[] = [];
+    registry.subscribeWorkspaceChanges((s) => snapshots.push(s));
+    const low = { level: 'warning', freeBytes: 5, lostWrites: 0 } as const;
+
+    registry.setDisk(low);
+    await Promise.resolve();
+    registry.setDisk({ ...low });
+    await Promise.resolve();
+    expect(snapshots.map((s) => s.disk)).toEqual([low]);
+
+    registry.setDisk(undefined);
+    await Promise.resolve();
+    expect(snapshots).toHaveLength(2);
+    expect(snapshots[1]).not.toHaveProperty('disk');
+  });
+
   it('renames projects, guarding blank names and unknown projects, and notifies listeners', async () => {
     const clock = manualClock();
     const registry = createRegistry({ now: clock.now });

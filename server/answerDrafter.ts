@@ -2,6 +2,7 @@ import { appendFileSync, readFileSync } from 'node:fs';
 import type { GraphEvent } from '../src/domain/events.ts';
 import { pickFields, pickedOptions, type GraphNode } from '../src/domain/types.ts';
 import { isHumanActor } from '../src/domain/workspace.ts';
+import { noteLostWrite } from './diskSpace.ts';
 import { errorMessage } from './errorMessage.ts';
 import { type ClaudeUsage, createRunClaude, type RunClaude } from './presetExtractor.ts';
 import type { WorkspaceRegistry } from './workspaceRegistry.ts';
@@ -328,6 +329,7 @@ export const fileDraftStore = (file: string, log: (message: string) => void = lo
       appendFileSync(file, `${JSON.stringify(line)}\n`);
       return true;
     } catch (error) {
+      noteLostWrite();
       log(`could not record ${line.type} in ${file}: ${errorMessage(error)}`);
       return false;
     }
