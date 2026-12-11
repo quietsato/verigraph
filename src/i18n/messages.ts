@@ -143,6 +143,9 @@ export interface Messages {
     noWorkspaceTraffic: string;
     graphChangeReads: string;
     graphChangeReadsNote: (changes: string, full: string, fullAfterSince: number) => string;
+    graphTraffic: string;
+    graphTrafficNote: (connected: string, total: string) => string;
+    noGraphTraffic: string;
     callsPerRequest: string;
     callsPerRequestNote: (requests: number) => string;
     noRequestCalls: string;
@@ -1686,6 +1689,9 @@ const en: Messages = {
     workspaceTraffic: 'Project list stream traffic',
     workspaceTrafficNote: (connected, total, patched) => `Sent per hour of open connection · ${total} over ${connected} connected, all projects · ${patched}% of that time on patch streams`,
     noWorkspaceTraffic: 'No project list traffic recorded yet · recorded when a connection closes and hourly',
+    graphTraffic: 'Graph stream traffic',
+    graphTrafficNote: (connected, total) => `Sent per hour of open connection · ${total} over ${connected} connected · the KPI watch records a day over twice the average of the 7 days before`,
+    noGraphTraffic: 'No graph traffic recorded yet · recorded when a connection closes and hourly',
     callsPerRequest: 'Tool calls per request',
     callsPerRequestNote: (requests) =>
       `Median graph tool calls from sending a request until the agent answered or cleared it · ${requests.toLocaleString()} ${requests === 1 ? 'request' : 'requests'}`,
@@ -3182,6 +3188,9 @@ const ja: Messages = {
     workspaceTraffic: 'プロジェクトと調査の一覧の送信量',
     workspaceTrafficNote: (connected, total, patched) => `接続 1 時間あたりの送信量 · 全プロジェクト合計 ${connected}の接続で ${total} · 接続時間の ${patched}% は差分で受信`,
     noWorkspaceTraffic: '一覧の送信はまだ記録されていません · 接続を閉じたときと 1 時間ごとに記録します',
+    graphTraffic: 'グラフの送信量',
+    graphTrafficNote: (connected, total) => `接続 1 時間あたりの送信量 · ${connected}の接続で ${total} · 直前 7 日間の平均の 2 倍を超えた日は KPI の監視が記録します`,
+    noGraphTraffic: 'グラフの送信はまだ記録されていません · 接続を閉じたときと 1 時間ごとに記録します',
     callsPerRequest: '依頼 1 件あたりのツール呼び出し',
     callsPerRequestNote: (requests) => `依頼を送ってからエージェントが答えるか片付けるまでのグラフのツール呼び出し回数の中央値 · 依頼 ${requests.toLocaleString()} 件`,
     noRequestCalls: 'エージェントが答えたか片付けた依頼はまだありません',

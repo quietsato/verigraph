@@ -282,12 +282,12 @@ export interface ToolLine {
 
 export type PresetsHandover = 'sent' | 'hook';
 
-/** Bytes a workspace stream was sent over `ms`, recorded when it closes and hourly while it stays open. */
+/** Bytes a workspace or graph stream was sent over `ms`, recorded when it closes and hourly while it stays open. */
 export interface StreamLine {
   type: 'stream';
-  /** Empty: the stream carries every project. */
+  /** Empty for the workspace stream, which carries every project. */
   projectId: string;
-  stream: 'workspaces';
+  stream: 'workspaces' | 'graph';
   at: string;
   bytes: number;
   ms: number;

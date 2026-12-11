@@ -1,4 +1,7 @@
 import { spawn } from 'node:child_process';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { GraphEvent } from '../../src/domain/events.ts';
@@ -6,6 +9,7 @@ import type { GraphNode, HypothesisGraph } from '../../src/domain/types.ts';
 import type { WorkspaceSnapshot } from '../../src/domain/workspace.ts';
 import { applyWorkspacePatch } from '../../src/domain/workspacePatch.ts';
 import { WORKSPACE_API_PATHS, WORKSPACE_PATCH_SSE_EVENT, WORKSPACE_SSE_EVENT, workspacePaths } from '../../src/sse/protocol.ts';
+import { fileDraftStore } from '../answerDrafter.ts';
 import { createScenarioServer } from '../scenarioServer.ts';
 import { connectSse, listen, waitUntil, type SseConnection } from './sseTestClient.ts';
 
@@ -18,8 +22,8 @@ afterEach(async () => {
 
 type Json = Record<string, any>;
 
-async function setup() {
-  const server = createScenarioServer({ intervalMs: 100 });
+async function setup(draftsFile?: string) {
+  const server = createScenarioServer({ intervalMs: 100, ...(draftsFile ? { draftsFile } : {}) });
   const http = await listen((req, res) =>
     server.middleware(req, res, () => {
       res.writeHead(404).end();
@@ -335,6 +339,20 @@ describe('/api/workspaces/events', () => {
     expect(frames.filter((f) => f.event === WORKSPACE_SSE_EVENT)).toHaveLength(1);
     const rebuilt = frames.slice(1).reduce((snap, f) => applyWorkspacePatch(snap, JSON.parse(f.data!)), snapshots(patched)[0]!);
     expect(rebuilt).toEqual(snapshots(whole).at(-1));
+  });
+
+  it('records what a graph stream sent under its project when it closes', async () => {
+    const draftsFile = path.join(mkdtempSync(path.join(tmpdir(), 'vg-stream-')), 'drafts.jsonl');
+    const { baseUrl, request } = await setup(draftsFile);
+    await request('POST', '/api/projects', { name: 'Payments', id: 'payments' });
+    await request('POST', workspacePaths.investigations('payments'), { title: 'Refunds', id: 'inc-1' });
+    const conn = await connectSse(baseUrl, workspacePaths.events('payments', 'inc-1'));
+    await conn.waitForEvents(1);
+    conn.close();
+    const streams = () => fileDraftStore(draftsFile).read().filter((l) => l.type === 'stream');
+    await waitUntil(() => streams().length === 1);
+    expect(streams()[0]).toMatchObject({ projectId: 'payments', stream: 'graph', bytes: expect.any(Number) });
+    expect((streams()[0] as { bytes: number }).bytes).toBeGreaterThan(0);
   });
 
   it('renames a project through PATCH /api/projects/:pid and broadcasts the new name', async () => {
