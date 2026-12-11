@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { objectiveFromText, type InvestigationSummary, type ProjectSummary, type WorkspaceSnapshot } from '../domain/workspace.ts';
 import { requestJson, sendJson } from './http.ts';
+import { applyWorkspacePatch, type WorkspacePatch } from '../domain/workspacePatch.ts';
 import { reconnectDelay } from './useGraphStream.ts';
 import {
   WORKSPACE_API_PATHS,
   WORKSPACE_SSE_EVENT,
+  WORKSPACE_PATCH_SSE_EVENT,
   workspacePaths,
   type CreateInvestigationRequest,
   type CreateProjectRequest,
@@ -93,10 +95,12 @@ export function useWorkspaces(): WorkspacesResult {
   // Initial fetch plus the live meta stream. Every connect starts with a snapshot, so reopening catches up.
   useEffect(() => {
     let disposed = false;
+    // The stream's own snapshot that patches apply to; REST replies never replace it.
+    let base: WorkspaceSnapshot | null = null;
     setState((prev) => (prev === 'ready' ? prev : 'loading'));
     requestJson<WorkspaceSnapshot>(WORKSPACE_API_PATHS.projects)
       .then((next) => {
-        if (disposed) return;
+        if (disposed || base) return;
         setSnapshot(next);
         setState('ready');
       })
@@ -110,15 +114,22 @@ export function useWorkspaces(): WorkspacesResult {
     const onFrame = (message: MessageEvent<unknown>) => {
       const next = parseSnapshot(message.data);
       if (!next || disposed) return;
+      base = next;
       attempt = 0;
       setSnapshot(next);
       setState('ready');
     };
+    const onPatch = (message: MessageEvent<unknown>) => {
+      if (disposed || !base || typeof message.data !== 'string') return;
+      base = applyWorkspacePatch(base, JSON.parse(message.data) as WorkspacePatch);
+      setSnapshot(base);
+    };
     const open = () => {
       if (disposed) return;
-      const es = new EventSource(WORKSPACE_API_PATHS.events);
+      const es = new EventSource(`${WORKSPACE_API_PATHS.events}?patch=1`);
       source = es;
       es.addEventListener(WORKSPACE_SSE_EVENT, onFrame as EventListener);
+      es.addEventListener(WORKSPACE_PATCH_SSE_EVENT, onPatch as EventListener);
       es.onerror = () => {
         // The browser retries a dropped connection itself, but gives up for good on an error response such as a proxy's 502.
         if (disposed || source !== es || es.readyState !== EventSource.CLOSED) return;

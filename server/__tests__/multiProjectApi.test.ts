@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { GraphEvent } from '../../src/domain/events.ts';
 import type { GraphNode, HypothesisGraph } from '../../src/domain/types.ts';
 import type { WorkspaceSnapshot } from '../../src/domain/workspace.ts';
-import { WORKSPACE_API_PATHS, WORKSPACE_SSE_EVENT, workspacePaths } from '../../src/sse/protocol.ts';
+import { applyWorkspacePatch } from '../../src/domain/workspacePatch.ts';
+import { WORKSPACE_API_PATHS, WORKSPACE_PATCH_SSE_EVENT, WORKSPACE_SSE_EVENT, workspacePaths } from '../../src/sse/protocol.ts';
 import { createScenarioServer } from '../scenarioServer.ts';
 import { connectSse, listen, waitUntil, type SseConnection } from './sseTestClient.ts';
 
@@ -314,6 +315,26 @@ describe('/api/workspaces/events', () => {
 
     await request('PATCH', workspacePaths.project('payments'), { archived: true });
     await waitUntil(() => snapshots(conn).at(-1)!.projects.find((p) => p.id === 'payments')?.archived === true);
+  });
+
+  it('sends changes as patches to a stream that asks for them, ending at the same snapshot', async () => {
+    const { baseUrl, request } = await setup();
+    const whole = await connectSse(baseUrl, WORKSPACE_API_PATHS.events);
+    const patched = await connectSse(baseUrl, `${WORKSPACE_API_PATHS.events}?patch=1`);
+    cleanups.push(() => whole.close(), () => patched.close());
+    await waitUntil(() => snapshots(patched).length === 1);
+
+    await request('POST', '/api/projects', { name: 'Payments', id: 'payments' });
+    await request('POST', workspacePaths.investigations('payments'), { title: 'Refunds', id: 'inc-1' });
+    await request('POST', workspacePaths.graph('payments', 'inc-1', '/symptoms'), { title: 'x' }, { 'X-Verigraph-Session': 'agent-1' });
+    await request('PATCH', workspacePaths.project('payments'), { archived: true });
+    await waitUntil(() => snapshots(whole).at(-1)!.projects.find((p) => p.id === 'payments')?.archived === true);
+    await waitUntil(() => patched.frames().some((f) => f.event === WORKSPACE_PATCH_SSE_EVENT && f.data?.includes('"archived":true')));
+
+    const frames = patched.frames().filter((f) => f.data !== undefined);
+    expect(frames.filter((f) => f.event === WORKSPACE_SSE_EVENT)).toHaveLength(1);
+    const rebuilt = frames.slice(1).reduce((snap, f) => applyWorkspacePatch(snap, JSON.parse(f.data!)), snapshots(patched)[0]!);
+    expect(rebuilt).toEqual(snapshots(whole).at(-1));
   });
 
   it('renames a project through PATCH /api/projects/:pid and broadcasts the new name', async () => {
