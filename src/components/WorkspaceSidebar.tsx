@@ -18,6 +18,8 @@ import {
   Plus,
   RefreshCw,
   Play,
+  Search,
+  X,
 } from 'lucide-react';
 import { isArchived, type InvestigationSummary, type ProjectSummary } from '../domain/workspace.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
@@ -52,7 +54,8 @@ import { InlineForm } from './InlineForm.tsx';
 import { LaunchSettings, LaunchSummary, launchOutcome, launchWithDefaults, recordLaunch, startedOutcome, useLaunchDefaults, type LaunchSettingsValue } from './AgentPicker.tsx';
 import { showToast } from './CopyIdsMenu.tsx';
 import { UI_USE_API_PATH, workspacePaths, type UiUseRequest } from '../sse/protocol.ts';
-import { postJson } from '../sse/http.ts';
+import { postJson, recordUiUse } from '../sse/http.ts';
+import { isImeKey } from './keys.ts';
 import { closeMenuThen, InvestigationRow, type InvestigationHandlers } from './InvestigationRow.tsx';
 
 export const WORKSPACE_SIDEBAR_ID = 'workspace-sidebar';
@@ -206,6 +209,20 @@ function useRowMoves(rows: readonly RowPlace[], open: { projectId: string; inves
   }, [rows, key, view, visible]);
 }
 
+/**
+ * The projects narrowed to the investigations whose title or project name
+ * contains `query`, already lowered; a project whose name matches keeps them
+ * all. Titles only, not node content: ⌘K searches that.
+ */
+export function filterProjects(projects: readonly ProjectSummary[], query: string, lower: (text: string) => string): readonly ProjectSummary[] {
+  if (!query) return projects;
+  return projects.flatMap((p) => {
+    if (lower(p.name).includes(query)) return [p];
+    const investigations = p.investigations.filter((inv) => lower(inv.title).includes(query));
+    return investigations.length > 0 ? [{ ...p, investigations }] : [];
+  });
+}
+
 /** Left sidebar: every project with its investigations, sort order, status bar, and resize handle. */
 export function WorkspaceSidebar({
   workspaces,
@@ -224,11 +241,25 @@ export function WorkspaceSidebar({
   const rawProjects = snapshot?.projects ?? [];
   const [sortOrder, setSortOrder] = useState<WorkspaceSortOrder>(loadWorkspaceSort);
   const [groupByProject, setGroupByProject] = useState<boolean>(loadWorkspaceGroupByProject);
-  const { pinnedKeys, handlersFor } = useInvestigationHandlers(workspaces, () => afterNavigate());
-  const projects = useMemo(() => sortProjects(rawProjects, sortOrder, locale), [rawProjects, sortOrder, locale]);
+  const { pinnedKeys, handlersFor: rowHandlersFor } = useInvestigationHandlers(workspaces, () => afterNavigate());
+  const [filter, setFilter] = useState('');
+  const query = filter.trim().toLocaleLowerCase(locale);
+  const shownProjects = useMemo(() => filterProjects(rawProjects, query, (s) => content(s).toLocaleLowerCase(locale)), [rawProjects, query, content, locale]);
+  const handlersFor = (p: ProjectSummary, inv: InvestigationSummary): InvestigationHandlers => {
+    const handlers = rowHandlersFor(p, inv);
+    if (!query) return handlers;
+    return {
+      ...handlers,
+      onSelect: () => {
+        recordUiUse({ projectId: p.id, investigationId: inv.id }, 'sidebar-filter', 'use');
+        handlers.onSelect();
+      },
+    };
+  };
+  const projects = useMemo(() => sortProjects(shownProjects, sortOrder, locale), [shownProjects, sortOrder, locale]);
   const flatInvestigations = useMemo(
-    () => (groupByProject ? [] : flattenInvestigations(rawProjects, sortOrder, locale)),
-    [groupByProject, rawProjects, sortOrder, locale],
+    () => (groupByProject ? [] : flattenInvestigations(shownProjects, sortOrder, locale)),
+    [groupByProject, shownProjects, sortOrder, locale],
   );
   const [flatLive, flatArchived] = splitArchived(flatInvestigations, (e) => isArchived(e.project, e.investigation));
   const [liveProjects, archivedProjects] = splitArchived(projects, (p) => p.archived === true);
@@ -246,21 +277,25 @@ export function WorkspaceSidebar({
   useRowMoves(
     rowPlaces,
     project && investigation ? { projectId: project.id, investigationId: investigation.id } : null,
-    `${sortOrder}:${groupByProject}:${locale}`,
+    `${sortOrder}:${groupByProject}:${locale}:${query}`,
     open,
   );
   const renderProject = (p: ProjectSummary) => (
     <ProjectNode
       key={p.id}
       project={p}
-      expanded={!collapsed.has(p.id)}
+      expanded={query !== '' || !collapsed.has(p.id)}
+      filtering={query !== ''}
       isCurrentProject={p.id === project?.id}
       currentInvestigationId={p.id === project?.id ? (investigation?.id ?? null) : null}
       adding={addingTo === p.id}
       canLaunch={snapshot?.linkableAgents !== undefined}
       actions={actions}
       handlersFor={handlersFor}
-      onToggle={() => toggleProject(p.id)}
+      // Filtering shows every match open; a click then would only change how the list looks once it ends.
+      onToggle={() => {
+        if (!query) toggleProject(p.id);
+      }}
       onStartAdding={() => startInvestigation(p.id)}
       onStopAdding={() => {
         requestRef.current = null;
@@ -426,12 +461,51 @@ export function WorkspaceSidebar({
 
         <QuickTaskInput workspaces={workspaces} />
 
+        {snapshot && (
+          <label className="ws-filter">
+            <Search className="icon-xs" aria-hidden />
+            <input
+              type="search"
+              value={filter}
+              placeholder={t.workspace.filterInvestigations}
+              aria-label={t.workspace.filterInvestigations}
+              onChange={(e) => {
+                const next = e.currentTarget.value;
+                // One record per narrowing, not per key.
+                if (!query && next.trim()) recordUiUse(project && investigation ? { projectId: project.id, investigationId: investigation.id } : null, 'sidebar-filter', 'open');
+                setFilter(next);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && filter && !isImeKey(e)) {
+                  e.stopPropagation();
+                  setFilter('');
+                }
+              }}
+            />
+            {filter && (
+              <button
+                type="button"
+                className="search-clear"
+                aria-label={t.filter.clearSearch}
+                onClick={(e) => {
+                  setFilter('');
+                  (e.currentTarget.previousElementSibling as HTMLInputElement | null)?.focus();
+                }}
+              >
+                <X className="icon-xs" />
+              </button>
+            )}
+          </label>
+        )}
+
         <div className="ws-tree" ref={treeRef}>
-          {snapshot && (
+          {/* The pins are a shortcut past the filter; while it narrows they would repeat the tree's rows. */}
+          {snapshot && !query && (
             <WithoutInvestigationSelection>
               <Inbox
-                projects={rawProjects}
+                projects={shownProjects}
                 pinnedKeys={pinnedKeys}
+                waiting={false}
                 currentProjectId={project?.id ?? null}
                 currentInvestigationId={investigation?.id ?? null}
                 handlersFor={handlersFor}
@@ -440,13 +514,15 @@ export function WorkspaceSidebar({
           )}
           {!snapshot ? (
             <p className="ws-empty">{state === 'error' ? t.workspace.unavailable : t.workspace.loading}</p>
+          ) : query && shownProjects.length === 0 ? (
+            <p className="ws-empty">{t.workspace.noFilterMatch}</p>
           ) : groupByProject ? (
             <>
               <ul className="ws-tree-projects">{liveProjects.map(renderProject)}</ul>
               <ArchivedSection
                 count={archivedProjects.length}
                 updated={0}
-                open={archivedProjects.some((p) => p.id === project?.id)}
+                open={query !== '' || archivedProjects.some((p) => p.id === project?.id)}
                 projects
               >
                 {archivedProjects.map(renderProject)}
@@ -460,7 +536,7 @@ export function WorkspaceSidebar({
               <ArchivedSection
                 count={flatArchived.length}
                 updated={flatArchived.filter((e) => e.investigation.updatedWhileArchivedAt).length}
-                open={flatArchived.some(
+                open={query !== '' || flatArchived.some(
                   (e) => e.project.id === project?.id && e.investigation.id === investigation?.id,
                 )}
                 flat
@@ -481,6 +557,8 @@ export function WorkspaceSidebar({
 interface ProjectNodeProps {
   project: ProjectSummary;
   expanded: boolean;
+  /** Opens the archived investigations too, so a match among them shows. */
+  filtering: boolean;
   isCurrentProject: boolean;
   currentInvestigationId: string | null;
   adding: boolean;
@@ -564,6 +642,7 @@ function projectAwaitingHumanCount(project: ProjectSummary): number {
 function ProjectNode({
   project,
   expanded,
+  filtering,
   isCurrentProject,
   currentInvestigationId,
   adding,
@@ -769,7 +848,7 @@ function ProjectNode({
               <ArchivedSection
                 count={archived.length}
                 updated={archived.filter((inv) => inv.updatedWhileArchivedAt).length}
-                open={archived.some((inv) => inv.id === currentInvestigationId)}>
+                open={filtering || archived.some((inv) => inv.id === currentInvestigationId)}>
                 {archived.map(renderInvestigation)}
               </ArchivedSection>
             </>

@@ -1252,7 +1252,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   const UiUseSchema = z.object({
     projectId: z.string(),
     investigationId: z.string(),
-    variant: z.enum(['node-history', 'events-split', 'new-investigation', 'event-cause', 'event-diff', 'event-milestones', 'event-oldest', 'row-moved', 'markdown-export', 'writer-cost', 'answer-focus', 'canvas-memo', 'node-memo', 'memo-mention', 'markdown-reply', 'markdown-diff', 'inbox-row', 'draft-bar']),
+    variant: z.enum(['node-history', 'events-split', 'new-investigation', 'event-cause', 'event-diff', 'event-milestones', 'event-oldest', 'row-moved', 'markdown-export', 'writer-cost', 'answer-focus', 'canvas-memo', 'node-memo', 'memo-mention', 'markdown-reply', 'markdown-diff', 'inbox-row', 'draft-bar', 'row-pin', 'sidebar-filter']),
     action: z.enum(['open', 'use']),
     chars: z.number().int().min(0).optional(),
     fullChars: z.number().int().min(0).optional(),

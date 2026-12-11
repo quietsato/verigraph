@@ -436,6 +436,21 @@ export function HeaderKpis({
                   days={r.daily}
                 />
                 <Tile
+                  title={k.uiVariants['row-pin']}
+                  value={r.uiUse['row-pin'].open ? `${Math.round((r.uiUse['row-pin'].use / r.uiUse['row-pin'].open) * 100)}%` : '—'}
+                  note={r.uiUse['row-pin'].open ? k.rowPinNote(r.uiUse['row-pin'].open) : k.uiNotShown}
+                  series={r.daily.map((d) => d.uiUse['row-pin'])}
+                  days={r.daily}
+                />
+                <Tile
+                  title={k.uiVariants['sidebar-filter']}
+                  // Counted per project, so a filter started in one project can open an investigation in another.
+                  value={r.uiUse['sidebar-filter'].open || r.uiUse['sidebar-filter'].use ? r.uiUse['sidebar-filter'].use.toLocaleString() : '—'}
+                  note={r.uiUse['sidebar-filter'].open || r.uiUse['sidebar-filter'].use ? k.sidebarFilterNote(r.uiUse['sidebar-filter'].open) : k.uiNotShown}
+                  series={r.daily.map((d) => d.uiUse['sidebar-filter'])}
+                  days={r.daily}
+                />
+                <Tile
                   title={k.asksEndedUnseen}
                   value={r.askMarks.marks ? r.askMarks.endedUnseen.toLocaleString() : '—'}
                   note={r.askMarks.marks ? k.asksEndedUnseenNote(r.askMarks.endedUnseen, r.askMarks.ended, r.askMarks.marks) : k.noAskMarks}

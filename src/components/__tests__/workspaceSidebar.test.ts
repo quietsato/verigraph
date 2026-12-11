@@ -4,7 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { I18nProvider } from '../../i18n/I18nContext.tsx';
 import type { WorkspacesResult } from '../../sse/useWorkspaces.ts';
 import { PokeButton } from '../InvestigationRow.tsx';
-import { WorkspaceSidebar } from '../WorkspaceSidebar.tsx';
+import { HeaderInbox } from '../HeaderInbox.tsx';
+import { Inbox } from '../Inbox.tsx';
+import { filterProjects, WorkspaceSidebar } from '../WorkspaceSidebar.tsx';
 import { modelLabel } from '../InvestigationRow.tsx';
 
 const workspaces = {
@@ -119,16 +121,19 @@ describe('WorkspaceSidebar archived investigations', () => {
     expect(tree.match(/aria-label="アーカイブ"/g)).toHaveLength(2);
   });
 
-  it('lists what waits on the user, then on the agent oldest first, above the tree and without archived ones', () => {
-    const html = render({
-      workspaces: withInvestigations(
-        { ...inv('mine', 'active'), awaitingHumanCount: 2 },
-        { ...inv('late', 'active'), agentTurnSince: '2026-12-01T02:00:00.000Z' },
-        { ...inv('early', 'active'), agentTurnSince: '2026-12-01T01:00:00.000Z' },
-        { ...inv('shelved', 'archived'), awaitingHumanCount: 1 },
-      ),
-    });
-    const inbox = html.slice(html.indexOf('class="ws-inbox"'), html.indexOf('class="ws-tree-projects"'));
+  const headerInbox = (ws: WorkspacesResult) =>
+    renderToStaticMarkup(createElement(I18nProvider, { initialLocale: 'ja', children: createElement(HeaderInbox, { workspaces: ws, defaultOpen: true }) }));
+
+  it('leaves what waits to the header inbox, which lists the user first, then the agent oldest first, without archived ones', () => {
+    const ws = withInvestigations(
+      { ...inv('mine', 'active'), awaitingHumanCount: 2 },
+      { ...inv('late', 'active'), agentTurnSince: '2026-12-01T02:00:00.000Z' },
+      { ...inv('early', 'active'), agentTurnSince: '2026-12-01T01:00:00.000Z' },
+      { ...inv('shelved', 'archived'), awaitingHumanCount: 1 },
+    );
+    const html = render({ workspaces: ws });
+    expect(html).not.toContain('class="ws-inbox"');
+    const inbox = headerInbox(ws);
     const yourTurn = inbox.indexOf('aria-label="要対応"');
     const agentTurn = inbox.indexOf('aria-label="エージェント待ち"');
     expect(yourTurn).toBeGreaterThan(-1);
@@ -148,18 +153,17 @@ describe('WorkspaceSidebar archived investigations', () => {
   });
 
   it('draws each waiting row with the tree row, so both show the same status, agent and menu', () => {
-    const html = render({
-      workspaces: withInvestigations(
-        { ...inv('mine', 'active'), awaitingHumanCount: 1 },
-        {
-          ...inv('theirs', 'resolved'),
-          agentTurnSince: '2026-12-01T01:00:00.000Z',
-          agents: [{ target: 'session:default', paneId: 'p1', status: 'idle', send: true }],
-          turnAgents: [{ target: 'session:default', paneId: 'p1', status: 'idle', send: true }],
-        },
-      ),
-    });
-    const inbox = html.slice(html.indexOf('class="ws-inbox"'), html.indexOf('class="ws-tree-projects"'));
+    const ws = withInvestigations(
+      { ...inv('mine', 'active'), awaitingHumanCount: 1 },
+      {
+        ...inv('theirs', 'resolved'),
+        agentTurnSince: '2026-12-01T01:00:00.000Z',
+        agents: [{ target: 'session:default', paneId: 'p1', status: 'idle', send: true }],
+        turnAgents: [{ target: 'session:default', paneId: 'p1', status: 'idle', send: true }],
+      },
+    );
+    const html = render({ workspaces: ws });
+    const inbox = headerInbox(ws);
     const tree = html.slice(html.indexOf('class="ws-tree-projects"'));
     const menus = (part: string) => part.match(/<div[^>]*class="ws-inv-menu" role="menu".*?<\/div>/g)?.map((m) => m.replace(/ id="[^"]*"/, ''));
     expect(menus(inbox)).toHaveLength(2);
@@ -177,6 +181,48 @@ describe('WorkspaceSidebar archived investigations', () => {
     expect(agentLines(inbox)).toHaveLength(1);
     expect(agentLines(inbox)).toEqual(agentLines(tree));
     expect(tree.match(/aria-label="エージェントに通知する"[^>]*class="icon-button size-sm ws-icon-btn ws-tree-inv-more"/g)).toHaveLength(1);
+  });
+
+  it('gives each row a pin button named for what it does', () => {
+    const html = render({ workspaces: withInvestigations(inv('mine', 'active')) });
+    expect(html).toMatch(/aria-label="ピン留め"[^>]*class="[^"]*ws-tree-inv-pin"/);
+  });
+
+  // The sidebar's inbox with pins and with none, each with and without something waiting.
+  it.each([
+    { pins: ['p/mine'], waiting: true, shows: true },
+    { pins: ['p/mine'], waiting: false, shows: true },
+    { pins: [], waiting: true, shows: false },
+    { pins: [], waiting: false, shows: false },
+  ])('lists only the pins in the sidebar: pins $pins, waiting $waiting', ({ pins, waiting }) => {
+    const ws = withInvestigations({ ...inv('mine', 'active'), ...(waiting ? { awaitingHumanCount: 1 } : {}) }, inv('other', 'active'));
+    const props = {
+      projects: ws.snapshot!.projects,
+      pinnedKeys: pins,
+      currentProjectId: null,
+      currentInvestigationId: null,
+      handlersFor: () => ({ pinned: true, onTogglePin: () => {}, onSelect: () => {}, onOpenWaitTarget: () => {}, onStatus: () => {}, onRename: () => {}, onAssign: () => {}, onStewardOptOut: () => {} }) as never,
+      waiting: false,
+    };
+    const html = renderToStaticMarkup(createElement(I18nProvider, { initialLocale: 'ja', children: createElement(Inbox, props) }));
+    expect(html).not.toContain('aria-label="要対応"');
+    expect(html.includes('aria-label="ピン留め"')).toBe(pins.length > 0);
+    expect(html.includes('p / mine')).toBe(pins.length > 0);
+    expect(html).not.toContain('p / other');
+  });
+
+  it('narrows to the titles or project names that contain the filter, without reading content', () => {
+    const projects = [
+      { id: 'a', name: 'Billing', investigations: [inv('Slow login', 'active'), inv('Disk full', 'active')] },
+      { id: 'b', name: 'Search', investigations: [inv('Login loop', 'active')] },
+      { id: 'c', name: 'Mail', investigations: [inv('Bounce', 'active')] },
+    ] as never[];
+    const lower = (s: string) => s.toLowerCase();
+    const names = (q: string) => filterProjects(projects, q, lower).map((p) => `${p.name}:${p.investigations.map((i) => i.title).join(',')}`);
+    expect(names('login')).toEqual(['Billing:Slow login', 'Search:Login loop']);
+    expect(names('billing')).toEqual(['Billing:Slow login,Disk full']);
+    expect(names('nothing')).toEqual([]);
+    expect(filterProjects(projects, '', lower)).toBe(projects);
   });
 
   it('offers no poke or ask for an agent on a herdr session that is only watched', () => {
