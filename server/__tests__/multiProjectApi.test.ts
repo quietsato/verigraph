@@ -3,7 +3,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GraphEvent } from '../../src/domain/events.ts';
 import type { GraphNode, HypothesisGraph } from '../../src/domain/types.ts';
 import type { WorkspaceSnapshot } from '../../src/domain/workspace.ts';
@@ -806,6 +806,10 @@ describe('mentions across investigations', () => {
 describe('search across investigations', () => {
   it('searches over /api/search, MCP list_investigations and verigraph-cli search, leaving the demo out', { timeout: SCRIPT_TIMEOUT_MS }, async () => {
     const { baseUrl, request, mcpClient } = await setup();
+    // 一致の近さが同じ調査は更新の新しい順に並ぶ。時計を止めて、メモの前だけ進める。
+    let now = Date.parse('2026-01-01T00:00:00Z');
+    vi.useFakeTimers({ toFake: ['Date'], now });
+    cleanups.push(() => vi.useRealTimers());
     await request('POST', workspacePaths.investigations('payments'), { title: 'Refund failures', id: 'inc-1', createProjectIfMissing: true, projectName: 'Payments' });
     await request('POST', workspacePaths.investigations('payments'), { title: 'Old refund batch', id: 'inc-0' });
     await request('POST', workspacePaths.investigations('ops'), { title: 'Disk full', id: 'disk', createProjectIfMissing: true, projectName: 'Ops' });
@@ -813,6 +817,7 @@ describe('search across investigations', () => {
     await request('POST', workspacePaths.graph('payments', 'inc-1', '/hypotheses'), { id: 'H1', title: 'PSP rejects the refund', detail: longDetail });
     await request('POST', workspacePaths.graph('payments', 'inc-0', '/symptoms'), { id: 'S1', title: 'Refund batch stuck' });
     await request('PATCH', workspacePaths.investigation('payments', 'inc-0'), { status: 'archived' });
+    vi.setSystemTime((now += 1000));
     await request('POST', workspacePaths.graph('ops', 'disk', '/memos'), { text: 'ＲＥＦＵＮＤ logs fill the disk' }, { 'X-Verigraph-Human': '1' });
 
     const found = await request('GET', `/api/search?q=${encodeURIComponent('refund')}`);
