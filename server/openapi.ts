@@ -236,6 +236,7 @@ export const InvestigationSummary = z
     edgeCount: z.number().int(),
     graphVersion: z.number().int(),
     awaitingHumanCount: z.number().int().optional(),
+    labels: z.array(z.string()).readonly().optional(),
   })
   .meta({ id: 'InvestigationSummary' });
 

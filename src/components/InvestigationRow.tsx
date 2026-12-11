@@ -1,6 +1,6 @@
-import { useId, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react';
-import { Archive, ArchiveRestore, BellRing, Bot, FileText, Hand, HandHelping, Hourglass, RefreshCw, CircleCheck, Ellipsis, FolderX, MessageCircleQuestion, OctagonX, Pencil, Pin, PinOff, Play, Plus, Power, RotateCcw } from 'lucide-react';
-import { canSend, displayStatus, type AgentUsage, type HerdrAgentStatus, type InvestigationStatus, type CleanUpOutcome, type InvestigationSummary, type LinkableAgent, type PokeResult } from '../domain/workspace.ts';
+import { useId, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from 'react';
+import { Archive, ArchiveRestore, BellRing, Bot, FileText, Hand, HandHelping, Hourglass, RefreshCw, CircleCheck, Ellipsis, FolderX, MessageCircleQuestion, OctagonX, Pencil, Pin, PinOff, Play, Plus, Power, RotateCcw, Tag } from 'lucide-react';
+import { LABEL_MAX_LENGTH, LABELS_MAX, canSend, displayStatus, parseLabels, type AgentUsage, type HerdrAgentStatus, type InvestigationStatus, type CleanUpOutcome, type InvestigationSummary, type LinkableAgent, type PokeResult } from '../domain/workspace.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import type { Messages } from '../i18n/messages.ts';
 import { postJson, recordUiUse, requestJson } from '../sse/http.ts';
@@ -40,6 +40,9 @@ export interface InvestigationHandlers {
   linkableAgents: readonly LinkableAgent[] | undefined;
   onAssign: (conversationId: string | null) => Promise<void>;
   onStewardOptOut: (optOut: boolean) => Promise<void>;
+  onLabels: (labels: string[]) => Promise<void>;
+  /** Narrows the list to a label; absent where the row's list cannot narrow. */
+  onPickLabel?: (label: string) => void;
 }
 
 /**
@@ -49,6 +52,7 @@ export interface InvestigationHandlers {
 export function useInvestigationRow(investigation: InvestigationSummary, title: string, handlers: InvestigationHandlers) {
   const { t } = useI18n();
   const [renaming, setRenaming] = useState(false);
+  const [labeling, setLabeling] = useState(false);
   const agentSend = useAgentSend(investigation);
   // A menu change in flight, such as Resolve or Archive; the menu has closed, so the row's ⋯ spins for it.
   const [updating, setUpdating] = useState(false);
@@ -76,6 +80,22 @@ export function useInvestigationRow(investigation: InvestigationSummary, title: 
         // Failures surface in the sidebar error banner.
         await handlers.onRename(nextTitle);
         setRenaming(false);
+        return true;
+      }}
+    />
+  ) : labeling ? (
+    <InlineRenameForm
+      initialValue={(investigation.labels ?? []).join(', ')}
+      label={t.workspace.labelsInput}
+      placeholder={t.workspace.labelsPlaceholder}
+      maxLength={LABELS_MAX * (LABEL_MAX_LENGTH + 2)}
+      allowEmpty
+      onCancel={() => setLabeling(false)}
+      onSubmit={async (text) => {
+        const labels = parseLabels(text);
+        if (!labels) return false;
+        await handlers.onLabels(labels);
+        setLabeling(false);
         return true;
       }}
     />
@@ -116,6 +136,7 @@ export function useInvestigationRow(investigation: InvestigationSummary, title: 
         pinned={handlers.pinned}
         onTogglePin={handlers.onTogglePin}
         onStartRename={() => setRenaming(true)}
+        onStartLabels={() => setLabeling(true)}
         onStartAsk={agentSend.startAsk}
         onPoke={agentSend.poke}
         agentSend={agentSend}
@@ -356,6 +377,7 @@ function InvestigationMenu({
   pinned,
   onTogglePin,
   onStartRename,
+  onStartLabels,
   onStartAsk,
   onPoke,
   agentSend,
@@ -371,6 +393,7 @@ function InvestigationMenu({
   pinned: boolean;
   onTogglePin: () => void;
   onStartRename: () => void;
+  onStartLabels: () => void;
   onStartAsk: () => void;
   onPoke: () => void;
   agentSend: Pick<ReturnType<typeof useAgentSend>, 'stop' | 'startTerminate' | 'resume'>;
@@ -445,6 +468,10 @@ function InvestigationMenu({
         <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(onStartRename)}>
           <Pencil className="icon-xs" aria-hidden />
           {t.rename.investigation}
+        </button>
+        <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={runAndClose(onStartLabels)}>
+          <Tag className="icon-xs" aria-hidden />
+          {t.workspace.editLabels}
         </button>
         {!archived && (
           <button
@@ -613,6 +640,31 @@ export function InvestigationRow({
         <span className="ws-tree-inv-body">
           {projectName && <span className="ws-inv-project">{projectName}</span>}
           <span className="ws-tree-inv-title">{title}</span>
+          {investigation.labels && investigation.labels.length > 0 && (
+            <span className="ws-inv-labels">
+              {investigation.labels.map((label) => (
+                // The row is a button, so a label cannot be one; the mouse narrows by it, the keyboard types it into the filter.
+                <span
+                  key={label}
+                  className={`ws-inv-label${handlers.onPickLabel ? ' is-link' : ''}`}
+                  style={{ '--label-hue': labelHue(label) } as CSSProperties}
+                  title={handlers.onPickLabel ? t.workspace.filterByLabel(label) : undefined}
+                  onClick={
+                    handlers.onPickLabel
+                      ? (e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          handlers.onPickLabel!(label);
+                        }
+                      : undefined
+                  }
+                  onDoubleClick={(e) => e.stopPropagation()}
+                >
+                  {label}
+                </span>
+              ))}
+            </span>
+          )}
           {(agent || investigation.stopped) && (
             // The badge moves here from the row's end, so the title gets the full width.
             // Stopped replaces the agent's own status, which no longer says whether anything will run.
@@ -728,4 +780,11 @@ function AgentUsageText({ usage }: { usage: AgentUsage }) {
       {tokens && <span>{tokens}</span>}
     </span>
   );
+}
+
+/** A hue from the label's name, so the same label has the same color on every row without a setting. */
+export function labelHue(label: string): number {
+  let h = 0;
+  for (const c of label) h = (h * 31 + c.codePointAt(0)!) % 360;
+  return h;
 }

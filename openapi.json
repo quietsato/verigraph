@@ -6697,6 +6697,13 @@
           },
           "awaitingHumanCount": {
             "type": "integer"
+          },
+          "labels": {
+            "readOnly": true,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [

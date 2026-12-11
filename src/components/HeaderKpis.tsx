@@ -451,6 +451,13 @@ export function HeaderKpis({
                   days={r.daily}
                 />
                 <Tile
+                  title={k.uiVariants['label-filter']}
+                  value={r.uiUse['label-filter'].open || r.uiUse['label-filter'].use ? r.uiUse['label-filter'].use.toLocaleString() : '—'}
+                  note={r.uiUse['label-filter'].open || r.uiUse['label-filter'].use ? k.labelFilterNote(r.uiUse['label-filter'].open) : k.uiNotShown}
+                  series={r.daily.map((d) => d.uiUse['label-filter'])}
+                  days={r.daily}
+                />
+                <Tile
                   title={k.asksEndedUnseen}
                   value={r.askMarks.marks ? r.askMarks.endedUnseen.toLocaleString() : '—'}
                   note={r.askMarks.marks ? k.asksEndedUnseenNote(r.askMarks.endedUnseen, r.askMarks.ended, r.askMarks.marks) : k.noAskMarks}

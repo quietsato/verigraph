@@ -192,6 +192,7 @@ export interface Messages {
     inboxRowNote: (opened: number) => string;
     rowPinNote: (pinned: number) => string;
     sidebarFilterNote: (filtered: number) => string;
+    labelFilterNote: (clicked: number) => string;
     featureFeedback: string;
     featureFeedbackNote: string;
     noFeatureFeedback: string;
@@ -401,6 +402,10 @@ export interface Messages {
       launches: (count: number) => string;
     };
     pinInvestigation: string;
+    editLabels: string;
+    labelsInput: string;
+    labelsPlaceholder: string;
+    filterByLabel: (label: string) => string;
     unpinInvestigation: string;
     investigationCount: (n: number) => string;
     nodeCount: (n: number) => string;
@@ -1616,7 +1621,7 @@ const en: Messages = {
     sinceCheckedNote: (viewed, updated, lists, reviews) => `Opened ${viewed} of ${updated} changed ${updated === 1 ? 'node' : 'nodes'} before marking as seen · list of changes opened in ${lists} of ${reviews} ${reviews === 1 ? 'review' : 'reviews'}`,
     noSinceReviews: 'No changes marked as seen yet',
     uiCompare: 'Node history layout comparison',
-    uiVariants: { 'node-history': 'History inside node details', 'events-split': 'Event list below node details', 'new-investigation': 'New investigations from overview', 'event-cause': 'Nodes opened from request rows', 'event-diff': 'Nodes opened from diff rows', 'event-milestones': 'Nodes opened in milestones view', 'event-oldest': 'Nodes opened in oldest-first order', 'row-moved': 'Current investigation row moves', 'markdown-export': 'Markdown exports', 'writer-cost': 'Investigations opened from agent cost', 'answer-focus': 'Evidence opened from answers', 'canvas-memo': 'Memos from the canvas', 'node-memo': 'Memos from a node menu', 'memo-mention': 'Nodes picked with @ in memos', 'markdown-reply': 'Replies pasted from Markdown', 'markdown-diff': 'Markdown diffs copied', 'inbox-row': 'Investigations opened from waiting lists', 'draft-bar': 'Drafts sent from the side panel', 'row-pin': 'Pins from the row button', 'sidebar-filter': 'Investigations opened from the filter' },
+    uiVariants: { 'node-history': 'History inside node details', 'events-split': 'Event list below node details', 'new-investigation': 'New investigations from overview', 'event-cause': 'Nodes opened from request rows', 'event-diff': 'Nodes opened from diff rows', 'event-milestones': 'Nodes opened in milestones view', 'event-oldest': 'Nodes opened in oldest-first order', 'row-moved': 'Current investigation row moves', 'markdown-export': 'Markdown exports', 'writer-cost': 'Investigations opened from agent cost', 'answer-focus': 'Evidence opened from answers', 'canvas-memo': 'Memos from the canvas', 'node-memo': 'Memos from a node menu', 'memo-mention': 'Nodes picked with @ in memos', 'markdown-reply': 'Replies pasted from Markdown', 'markdown-diff': 'Markdown diffs copied', 'inbox-row': 'Investigations opened from waiting lists', 'draft-bar': 'Drafts sent from the side panel', 'row-pin': 'Pins from the row button', 'sidebar-filter': 'Investigations opened from the filter', 'label-filter': 'Investigations found by label' },
     uiUseNote: (uses, opens) => `${uses === 1 ? 'Row click' : 'Row clicks'} · shown ${opens.toLocaleString()} ${opens === 1 ? 'time' : 'times'}`,
     uiNotShown: 'Not shown yet',
     newInvestigationNote: (opened) => `Created · form opened ${opened.toLocaleString()} ${opened === 1 ? 'time' : 'times'}`,
@@ -1725,6 +1730,7 @@ const en: Messages = {
     inboxRowNote: (opened) => `Of ${opened.toLocaleString()} ${opened === 1 ? 'investigation' : 'investigations'} opened from the sidebar or the inbox`,
     rowPinNote: (pinned) => `Of ${pinned.toLocaleString()} ${pinned === 1 ? 'pin' : 'pins'}`,
     sidebarFilterNote: (filtered) => `Opened after ${filtered.toLocaleString()} ${filtered === 1 ? 'filter' : 'filters'}`,
+    labelFilterNote: (clicked) => `Labels clicked ${clicked.toLocaleString()} ${clicked === 1 ? 'time' : 'times'}`,
     featureFeedback: 'Feature feedback',
     featureFeedbackNote: 'Presses of "Useful" and "Not useful", by feature',
     noFeatureFeedback: 'No feedback yet',
@@ -1923,7 +1929,7 @@ const en: Messages = {
     cancel: 'Cancel',
     moreActions: (title) => `Actions for “${title}”`,
     pinnedSection: 'Pinned',
-    filterInvestigations: 'Filter by title or project',
+    filterInvestigations: 'Filter by title or label',
     noFilterMatch: 'No investigation matches',
     quickTask: {
       placeholder: 'Paste a PR link to start',
@@ -1937,6 +1943,10 @@ const en: Messages = {
       launches: (count) => `Started ${count} time${count === 1 ? '' : 's'}`,
     },
     pinInvestigation: 'Pin',
+    editLabels: 'Labels',
+    labelsInput: 'Labels, separated by commas',
+    labelsPlaceholder: 'e.g. auth, flaky',
+    filterByLabel: (label) => `Show investigations labeled ${label}`,
     unpinInvestigation: 'Unpin',
     investigationCount: (n) => `${n}`,
     nodeCount: (n) => `${n} nodes`,
@@ -3104,7 +3114,7 @@ const ja: Messages = {
     sinceCheckedNote: (viewed, updated, lists, reviews) => `確認済みにする前に、変更された ${updated} 件のうち ${viewed} 件を開きました。確認 ${reviews} 回のうち ${lists} 回は変更の一覧を開きました。`,
     noSinceReviews: '確認済みにした変更はまだありません',
     uiCompare: 'ノード履歴レイアウトの比較',
-    uiVariants: { 'node-history': 'ノード詳細内の履歴', 'events-split': 'ノード詳細下のイベント一覧', 'new-investigation': '概要からの新規調査', 'event-cause': '依頼の行から開いたノード', 'event-diff': '差分の行から開いたノード', 'event-milestones': '節目表示で開いたノード', 'event-oldest': '古い順で開いたノード', 'row-moved': '開いている調査の行の移動', 'markdown-export': 'Markdown 出力', 'writer-cost': 'エージェントの費用から開いた調査', 'answer-focus': '回答から開いた根拠', 'canvas-memo': 'キャンバスから書いたメモ', 'node-memo': 'ノードのメニューから書いたメモ', 'memo-mention': 'メモで @ から選んだノード', 'markdown-reply': 'Markdown から貼り付けた返答', 'markdown-diff': 'Markdown の差分コピー', 'inbox-row': '待ちの一覧から開いた調査', 'draft-bar': 'サイドパネルから送った下書き', 'row-pin': '行のボタンからのピン留め', 'sidebar-filter': '絞り込みから開いた調査' },
+    uiVariants: { 'node-history': 'ノード詳細内の履歴', 'events-split': 'ノード詳細下のイベント一覧', 'new-investigation': '概要からの新規調査', 'event-cause': '依頼の行から開いたノード', 'event-diff': '差分の行から開いたノード', 'event-milestones': '節目表示で開いたノード', 'event-oldest': '古い順で開いたノード', 'row-moved': '開いている調査の行の移動', 'markdown-export': 'Markdown 出力', 'writer-cost': 'エージェントの費用から開いた調査', 'answer-focus': '回答から開いた根拠', 'canvas-memo': 'キャンバスから書いたメモ', 'node-memo': 'ノードのメニューから書いたメモ', 'memo-mention': 'メモで @ から選んだノード', 'markdown-reply': 'Markdown から貼り付けた返答', 'markdown-diff': 'Markdown の差分コピー', 'inbox-row': '待ちの一覧から開いた調査', 'draft-bar': 'サイドパネルから送った下書き', 'row-pin': '行のボタンからのピン留め', 'sidebar-filter': '絞り込みから開いた調査', 'label-filter': 'ラベルで探して開いた調査' },
     uiUseNote: (_uses, opens) => `行クリック · 表示 ${opens.toLocaleString()} 回`,
     uiNotShown: 'まだ表示されていません',
     newInvestigationNote: (opened) => `作成 · フォーム表示 ${opened.toLocaleString()} 回`,
@@ -3209,6 +3219,7 @@ const ja: Messages = {
     inboxRowNote: (opened) => `サイドバーとインボックスから開いた ${opened.toLocaleString()} 回のうち`,
     rowPinNote: (pinned) => `ピン留めした ${pinned.toLocaleString()} 回のうち`,
     sidebarFilterNote: (filtered) => `${filtered.toLocaleString()} 回の絞り込みに対して`,
+    labelFilterNote: (clicked) => `ラベルを押した回数 ${clicked.toLocaleString()}`,
     featureFeedback: '機能への評価',
     featureFeedbackNote: '「役に立った」「役に立たなかった」を押した回数を機能ごとに集計',
     noFeatureFeedback: '評価はまだありません',
@@ -3393,7 +3404,7 @@ const ja: Messages = {
     cancel: 'キャンセル',
     moreActions: (title) => `「${title}」の操作`,
     pinnedSection: 'ピン留め',
-    filterInvestigations: '題やプロジェクト名で絞り込む',
+    filterInvestigations: '題やラベルで絞り込む',
     noFilterMatch: '一致する調査はありません',
     quickTask: {
       placeholder: 'PR リンクを貼って開始',
@@ -3407,6 +3418,10 @@ const ja: Messages = {
       launches: (count) => `起動 ${count} 回`,
     },
     pinInvestigation: 'ピン留め',
+    editLabels: 'ラベル',
+    labelsInput: 'カンマで区切ったラベル',
+    labelsPlaceholder: '例: 認証, 再現待ち',
+    filterByLabel: (label) => `ラベル「${label}」の調査を表示`,
     unpinInvestigation: 'ピン留めを外す',
     investigationCount: (n) => `${n}`,
     nodeCount: (n) => `${n} ノード`,

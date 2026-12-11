@@ -7,6 +7,7 @@ import { PokeButton } from '../InvestigationRow.tsx';
 import { HeaderInbox } from '../HeaderInbox.tsx';
 import { Inbox } from '../Inbox.tsx';
 import { filterProjects, WorkspaceSidebar } from '../WorkspaceSidebar.tsx';
+import { parseLabels } from '../../domain/workspace.ts';
 import { modelLabel } from '../InvestigationRow.tsx';
 
 const workspaces = {
@@ -223,6 +224,27 @@ describe('WorkspaceSidebar archived investigations', () => {
     expect(names('billing')).toEqual(['Billing:Slow login,Disk full']);
     expect(names('nothing')).toEqual([]);
     expect(filterProjects(projects, '', lower)).toBe(projects);
+  });
+
+  it('narrows by a label as well as by the title', () => {
+    const projects = [{ id: 'a', name: 'Billing', investigations: [{ ...inv('Slow login', 'active'), labels: ['Flaky'] }, inv('Disk full', 'active')] }] as never[];
+    const lower = (s: string) => s.toLowerCase();
+    expect(filterProjects(projects, 'flak', lower).flatMap((p) => p.investigations.map((i) => i.title))).toEqual(['Slow login']);
+  });
+
+  it('shows the labels under the title, and offers them as a filter in the sidebar', () => {
+    const html = render({ workspaces: withInvestigations({ ...inv('mine', 'active'), labels: ['auth', 'flaky'] }) });
+    expect(html).toContain('<span class="ws-inv-labels">');
+    expect(html).toMatch(/class="ws-inv-label is-link"[^>]*title="ラベル「auth」の調査を表示">auth</);
+    expect(html).toContain('>flaky</span>');
+  });
+
+  it('splits typed labels at commas, keeping each once', () => {
+    expect(parseLabels('auth, flaky、Auth,, ')).toEqual(['auth', 'flaky']);
+    expect(parseLabels('')).toEqual([]);
+    expect(parseLabels('😀'.repeat(40))).toEqual(['😀'.repeat(40)]);
+    expect(parseLabels('x'.repeat(41))).toBeNull();
+    expect(parseLabels(Array.from({ length: 11 }, (_, i) => `l${i}`).join(','))).toBeNull();
   });
 
   it('offers no poke or ask for an agent on a herdr session that is only watched', () => {

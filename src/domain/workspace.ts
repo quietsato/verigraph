@@ -103,6 +103,34 @@ export interface InvestigationMeta {
   stopped?: StoppedMark;
   /** Set by a human: the steward drafts no answers, asks no next step and closes no workspace here. Pokes still go. */
   stewardOptOut?: true;
+  /** Free-form names a human gives to find the investigation later; absent when there are none. */
+  labels?: readonly string[];
+}
+
+/** Longest label and most labels on one investigation. */
+export const LABEL_MAX_LENGTH = 40;
+export const LABELS_MAX = 10;
+
+/** What the label editor splits at, so a label cannot hold one. */
+export const LABEL_SEPARATORS = /[,、，\n]/;
+
+/** Trimmed labels with the empty ones dropped, each kept once ignoring case as the filter does, in the order given. */
+export function normalizeLabels(labels: readonly string[]): string[] {
+  const seen = new Set<string>();
+  return labels
+    .map((l) => l.trim())
+    .filter((l) => {
+      const key = l.toLowerCase();
+      if (!l || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+}
+
+/** Labels typed as one line and split at commas, or null when one is too long or there are too many. */
+export function parseLabels(text: string): string[] | null {
+  const labels = normalizeLabels(text.split(LABEL_SEPARATORS));
+  return labels.length > LABELS_MAX || labels.some((l) => [...l].length > LABEL_MAX_LENGTH) ? null : labels;
 }
 
 export interface StoppedMark {

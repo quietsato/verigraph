@@ -17,6 +17,9 @@ interface InlineRenameFormProps {
   /** `title` for the inspector heading, `compact` for sidebar rows. */
   size?: 'title' | 'compact';
   maxLength?: number;
+  /** Lets an empty value be saved, for a field where nothing is a valid answer. */
+  allowEmpty?: boolean;
+  placeholder?: string;
 }
 
 const stop = (e: SyntheticEvent) => e.stopPropagation();
@@ -27,7 +30,7 @@ const stop = (e: SyntheticEvent) => e.stopPropagation();
  * without a request. Pointer and key events stay inside the form so clicking
  * the input never toggles or navigates the row behind it.
  */
-export function InlineRenameForm({ initialValue, label, onSubmit, onCancel, size = 'compact', maxLength = 200 }: InlineRenameFormProps) {
+export function InlineRenameForm({ initialValue, label, onSubmit, onCancel, size = 'compact', maxLength = 200, allowEmpty = false, placeholder }: InlineRenameFormProps) {
   const { t } = useI18n();
   const [value, setValue] = useState(initialValue);
   const [saving, setSaving] = useState(false);
@@ -50,7 +53,7 @@ export function InlineRenameForm({ initialValue, label, onSubmit, onCancel, size
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    if (!trimmed || saving) return;
+    if ((!trimmed && !allowEmpty) || saving) return;
     if (trimmed === initialValue.trim()) {
       onCancel();
       return;
@@ -95,6 +98,7 @@ export function InlineRenameForm({ initialValue, label, onSubmit, onCancel, size
           className="inline-rename-input"
           value={value}
           aria-label={label}
+          placeholder={placeholder}
           aria-invalid={failed || undefined}
           maxLength={maxLength}
           spellCheck={false}
@@ -111,7 +115,7 @@ export function InlineRenameForm({ initialValue, label, onSubmit, onCancel, size
           className="inline-rename-btn is-save"
           aria-label={t.rename.save}
           title={t.rename.save}
-          disabled={!trimmed || saving}
+          disabled={(!trimmed && !allowEmpty) || saving}
           aria-busy={saving}
         >
           <Check className={size === 'title' ? undefined : 'icon-xs'} strokeWidth={2.4} />
