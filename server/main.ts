@@ -188,7 +188,7 @@ const runtime = createScenarioServer({
   // Without claude installed extraction stops after its first try.
   // Drafts stay in their own file, out of state.json, so no agent or page ever reads them.
   extractPresets: (registry, behavior) => {
-    const draftsStore = fileDraftStore(path.join(dataDir, 'drafts.jsonl'));
+    const draftsStore = fileDraftStore(path.join(dataDir, 'drafts.jsonl'), log);
     return createPresetExtractor({
       registry,
       log,

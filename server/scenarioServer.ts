@@ -582,12 +582,8 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   const mcp: McpHandler = createMcpHandler({ registry, contextFor, assets, log, claudeToolUses, hookPresets, onJourney: (projectId, action) => noteJourney(projectId, action, 'agent'),
     onToolCall: (call) => {
       if (!options.draftsFile) return;
-      // The call has already happened; failing it over a lost KPI line would make the agent repeat a write.
-      try {
-        fileDraftStore(options.draftsFile).append({ type: 'tool', ...call });
-      } catch (error) {
-        log(`Could not record the ${call.tool} call for the KPIs: ${errorMessage(error)}`);
-      }
+      // The call has already happened; a lost KPI line is only logged, so the agent does not repeat a write.
+      fileDraftStore(options.draftsFile, log).append({ type: 'tool', ...call });
     },
   });
 

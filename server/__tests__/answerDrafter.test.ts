@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { GraphEvent } from '../../src/domain/events.ts';
-import { createAnswerDrafter, MAX_PROMPT_CHARS, summarizeDrafts, type Line } from '../answerDrafter.ts';
+import { createAnswerDrafter, fileDraftStore, MAX_PROMPT_CHARS, summarizeDrafts, type Line } from '../answerDrafter.ts';
 import { MemoryEventLog } from '../eventLog.ts';
 import { WorkspaceRegistry } from '../workspaceRegistry.ts';
 
@@ -43,6 +43,15 @@ const setup = () => {
   const store = { read: () => [...lines], append: (line: Line) => void lines.push(line) };
   return { eventLog, registry, lines, store };
 };
+
+describe('fileDraftStore', () => {
+  it('logs a failed append instead of throwing, so a full disk does not end the server', () => {
+    const log = vi.fn();
+    const store = fileDraftStore('/nonexistent-dir/drafts.jsonl', log);
+    expect(() => store.append({ type: 'next-step-ask', projectId: 'p', investigationId: 'i', at: '2026-01-01T00:00:00.000Z', conversationId: null })).not.toThrow();
+    expect(log).toHaveBeenCalledWith(expect.stringMatching(/could not record next-step-ask in \/nonexistent-dir\/drafts\.jsonl: ENOENT/));
+  });
+});
 
 describe('createAnswerDrafter', () => {
   it('drafts new questions without the answer, compares options in code and free text with the judge', async () => {
