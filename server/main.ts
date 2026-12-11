@@ -16,6 +16,7 @@ import { createRemoveHerdrWorkspace } from './herdrPoke.ts';
 import { createJevSuggestModel, createSuggestModel } from './modelRouter.ts';
 import { allowedHostNames, isAllowedHost, isLocalHostname } from './http.ts';
 import { createAnswerDrafter, fileDraftStore } from './answerDrafter.ts';
+import { readDiskStatus } from './diskSpace.ts';
 import { createPresetExtractor, createRunClaude } from './presetExtractor.ts';
 import { INSPECT_SYSTEM_PROMPT } from './loopInspection.ts';
 import { createLoopInspector } from './loopInspector.ts';
@@ -237,6 +238,11 @@ const server = http.createServer((req, res) => {
 // Reusing the previous port keeps open browser tabs and pinned URLs working across restarts.
 const previousPort = Number(URL.parse(readServerFile().url ?? '')?.port) || 0;
 const requestedPort = Number(process.env.VERIGRAPH_PORT) || 0;
+
+// The header warns before the disk fills, while writing still works.
+const checkDisk = () => runtime.registry.setDisk(readDiskStatus(dataDir));
+checkDisk();
+setInterval(checkDisk, 60_000).unref();
 
 function listen(port: number): void {
   server.once('error', (error: NodeJS.ErrnoException) => {

@@ -265,6 +265,11 @@ export interface Messages {
     kinds: { merge: string; pr: string; choice: string; other: string };
   };
   /** The header's gauge of Claude Code's usage limits and its popover. */
+  /** The header warning about the server's disk. `free` is a size such as "7.4 GiB", undefined when it could not be read. */
+  disk: {
+    level: Record<'ok' | 'warning' | 'critical', (free: string | undefined) => string>;
+    lostWrites: (count: number) => string;
+  };
   usage: {
     title: string;
     fiveHour: string;
@@ -1813,6 +1818,14 @@ const en: Messages = {
     notAhead: 'Draft did not beat the first option',
     kinds: { merge: 'Merge decision', pr: 'Pull request', choice: 'Choice of approach', other: 'Other' },
   },
+  disk: {
+    level: {
+      ok: (free) => (free === undefined ? 'Could not read the free disk space' : `${free} free on the disk`),
+      warning: (free) => `The disk is getting full: ${free} free`,
+      critical: (free) => `The disk is almost full: ${free} free. Writes may fail soon`,
+    },
+    lostWrites: (count) => `${count} log ${count === 1 ? 'line' : 'lines'} could not be written since the server started`,
+  },
   usage: {
     title: 'Claude Code usage',
     fiveHour: '5h',
@@ -3310,6 +3323,14 @@ const ja: Messages = {
     ahead: '先頭の選択肢より多く一致しています',
     notAhead: '先頭の選択肢を上回っていません',
     kinds: { merge: 'マージ判断', pr: 'PR 作成', choice: '方針・案の選択', other: 'その他' },
+  },
+  disk: {
+    level: {
+      ok: (free) => (free === undefined ? 'ディスクの空き容量を読めませんでした' : `ディスクの空きは ${free} です`),
+      warning: (free) => `ディスクの空きが少なくなっています。残りは ${free} です`,
+      critical: (free) => `ディスクがほぼ満杯です。残りは ${free} で、まもなく書き込みに失敗します`,
+    },
+    lostWrites: (count) => `サーバーの起動後、ログを ${count} 行書き込めませんでした`,
   },
   usage: {
     title: 'Claude Code 利用枠',

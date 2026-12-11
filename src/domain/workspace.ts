@@ -315,6 +315,17 @@ export interface WorkspaceSnapshot {
   presetsRevision?: number;
   /** herdr agents no investigation is assigned to; absent without herdr. */
   linkableAgents?: readonly LinkableAgent[];
+  /** Absent while the server's disk has room and no write was lost. */
+  disk?: DiskStatus;
+}
+
+export interface DiskStatus {
+  /** `warning` under 10 GiB free, `critical` under 2 GiB. */
+  level: 'ok' | 'warning' | 'critical';
+  /** Free bytes on the volume of the data directory; absent when it could not be read. */
+  freeBytes?: number;
+  /** Lines of the event logs and drafts.jsonl that could not be written since the server started, and are lost. */
+  lostWrites: number;
 }
 
 export const WORKSPACE_ID_MAX_LENGTH = 64;

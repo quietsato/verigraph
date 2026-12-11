@@ -4,6 +4,7 @@ import type { GraphEvent } from '../src/domain/events.ts';
 import type { PrGateConfig } from '../src/domain/prGate.ts';
 import type { Timestamp } from '../src/domain/types.ts';
 import type { ActorMeta, Assignee, InvestigationStatus } from '../src/domain/workspace.ts';
+import { noteLostWrite } from './diskSpace.ts';
 import { errorMessage } from './errorMessage.ts';
 
 /**
@@ -87,6 +88,7 @@ export class FileEventLog implements EventLog {
       mkdirSync(path.dirname(file), { recursive: true });
       appendFileSync(file, `${JSON.stringify(value)}\n`, 'utf8');
     } catch (error) {
+      noteLostWrite();
       this.#log(`could not log ${what} to ${file}: ${errorMessage(error)}`);
     }
   }
