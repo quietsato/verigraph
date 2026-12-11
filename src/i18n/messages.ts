@@ -850,8 +850,16 @@ export interface Messages {
     stopAll: string;
     /** Header button and heading for process trees whose parent exited; the button's name counts them. */
     leftovers: (count: number) => string;
+    /** The button's name while some trees run in deleted worktrees: those are what it counts. */
+    leftoversDeleted: (count: number) => string;
     leftoversHint: string;
     leftoversMeta: (mb: number, processes: number, pid: number) => string;
+    /** How long ago the tree's root process started. */
+    leftoversAge: (ms: number) => string;
+    /** Tooltip of the mark on a tree whose working directory was moved to the Trash or removed. */
+    leftoversDeletedMark: string;
+    leftoversStop: (n: number) => string;
+    leftoversStopped: (n: number) => string;
     stopAllHint: string;
     stopAllLoading: string;
     stopAllEmpty: string;
@@ -2408,8 +2416,13 @@ const en: Messages = {
       [sent > 0 ? `Stopped ${sent} agent${sent > 1 ? 's' : ''}` : 'Stopped; no agent was running', ...skipped].join(' · '),
     stopAll: 'Bulk emergency stop',
     leftovers: (count) => `${count.toLocaleString()} ${count === 1 ? 'process tree' : 'process trees'} left running`,
-    leftoversHint: 'Their parent exited, but these Verigraph, vite or vitest processes still run. Some may be servers you started on purpose. Display only; stop one with kill <PID>.',
+    leftoversDeleted: (count) => `${count.toLocaleString()} ${count === 1 ? 'process tree' : 'process trees'} left running in deleted worktrees`,
+    leftoversHint: 'Their parent exited, but these Verigraph, vite or vitest processes still run. Those in deleted worktrees are selected; the others may be servers started on purpose.',
     leftoversMeta: (mb, processes, pid) => `${mb.toLocaleString()} MB · ${processes.toLocaleString()} ${processes === 1 ? 'process' : 'processes'} · PID ${pid}`,
+    leftoversAge: (ms) => (ms >= 86_400_000 ? `${Math.floor(ms / 86_400_000)} d ago` : ms >= 3_600_000 ? `${Math.floor(ms / 3_600_000)} h ago` : `${Math.max(1, Math.floor(ms / 60_000))} min ago`),
+    leftoversDeletedMark: 'Its worktree was deleted',
+    leftoversStop: (n) => (n === 1 ? 'Stop 1 process tree' : `Stop ${n} process trees`),
+    leftoversStopped: (n) => (n === 1 ? 'Asked 1 process tree to stop' : `Asked ${n} process trees to stop`),
     stopAllHint: 'Sends Esc to agents in the selected investigations and marks them stopped. Resume each investigation individually.',
     stopAllLoading: 'Loading…',
     stopAllEmpty: 'No investigations to stop',
@@ -3915,8 +3928,13 @@ const ja: Messages = {
     stopped: (sent, skipped) => [sent > 0 ? `${sent} つのエージェントを停止しました` : '停止状態にしました。実行中のエージェントはありませんでした', ...skipped].join(' · '),
     stopAll: '一括緊急停止',
     leftovers: (count) => `残ったプロセス ${count.toLocaleString()} 件`,
-    leftoversHint: '親が終わったあとも動き続けている Verigraph、vite、vitest のプロセスです。意図して起動したサーバーが含まれることもあります。この画面からは停止できません。止めるときは kill <PID> を使います。',
+    leftoversDeleted: (count) => `削除した worktree に残ったプロセス ${count.toLocaleString()} 件`,
+    leftoversHint: '親が終わったあとも動き続けている Verigraph、vite、vitest のプロセスです。削除した worktree のものを選んであります。それ以外は、意図して起動したサーバーかもしれません。',
     leftoversMeta: (mb, processes, pid) => `${mb.toLocaleString()} MB · ${processes.toLocaleString()} プロセス · PID ${pid}`,
+    leftoversAge: (ms) => (ms >= 86_400_000 ? `${Math.floor(ms / 86_400_000)} 日前から` : ms >= 3_600_000 ? `${Math.floor(ms / 3_600_000)} 時間前から` : `${Math.max(1, Math.floor(ms / 60_000))} 分前から`),
+    leftoversDeletedMark: 'worktree は削除済みです',
+    leftoversStop: (n) => `${n} 件を停止`,
+    leftoversStopped: (n) => `${n} 件に停止を送りました`,
     stopAllHint: '選択した調査のエージェントに Esc を送信し、停止状態にします。再開は各調査から個別に行います。',
     stopAllLoading: '読み込み中…',
     stopAllEmpty: '停止できる調査はありません',

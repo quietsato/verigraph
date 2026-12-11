@@ -337,6 +337,12 @@ export interface LeftoverTree {
   args: string;
   count: number;
   rssKb: number;
+  /** When the root process started, in epoch milliseconds; also tells it apart from a later process given the same PID. */
+  startedAt?: number;
+  /** The last part of the root's working directory, such as the worktree's name. */
+  dir?: string;
+  /** The working directory was moved to the Trash or removed, as when its worktree was deleted. */
+  deleted?: boolean;
 }
 
 export const WORKSPACE_ID_MAX_LENGTH = 64;

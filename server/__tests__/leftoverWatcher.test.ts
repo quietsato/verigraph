@@ -2,11 +2,11 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { LeftoverTree, WorkspaceSnapshot } from '../../src/domain/workspace.ts';
-import { LEFTOVERS_SEEN_API_PATH, WORKSPACE_API_PATHS } from '../../src/sse/protocol.ts';
+import { LEFTOVERS_SEEN_API_PATH, LEFTOVERS_STOP_API_PATH, WORKSPACE_API_PATHS } from '../../src/sse/protocol.ts';
 import { createScenarioServer } from '../scenarioServer.ts';
 import { listen } from './sseTestClient.ts';
 import { expect, it, vi } from 'vitest';
-import { commandOf, createLeftoverWatcher, leftoversOf } from '../leftoverWatcher.ts';
+import { commandOf, createLeftoverWatcher, describeTrees, leftoversOf } from '../leftoverWatcher.ts';
 import { computeKpis } from '../kpis.ts';
 import type { Line } from '../answerDrafter.ts';
 import { MemoryEventLog } from '../eventLog.ts';
@@ -37,7 +37,7 @@ it('reads once a minute only between start and stop, and drops a read that finis
   vi.useFakeTimers();
   const read = vi.fn(async () => ' 20 1 1024 0.0 node /app/node_modules/.bin/vite\n');
   const onTrees = vi.fn();
-  const watcher = createLeftoverWatcher({ onTrees, read, selfPid: 99, intervalMs: 60_000 });
+  const watcher = createLeftoverWatcher({ onTrees, read, describe: async () => new Map(), selfPid: 99, intervalMs: 60_000 });
   watcher.start();
   watcher.start();
   await vi.advanceTimersByTimeAsync(0);
@@ -53,6 +53,44 @@ it('reads once a minute only between start and stop, and drops a read that finis
   await vi.advanceTimersByTimeAsync(120_000);
   expect(read).toHaveBeenCalledTimes(2);
   vi.useRealTimers();
+});
+
+it('names the working directory and marks it deleted when it is in the Trash or gone', async () => {
+  const trees = [20, 30, 40].map((pid) => ({ pid, args: 'vite', count: 1, rssKb: 1024 }));
+  const info = new Map([
+    [20, { startedAt: 1000, cwd: '/home/a/.Trash/wt-old' }],
+    [30, { startedAt: 2000, cwd: '/home/a/wt-gone' }],
+    [40, { startedAt: 3000, cwd: '/home/a/wt-live' }],
+  ]);
+  const described = await describeTrees(trees, async () => info, (p) => p === '/home/a/wt-live');
+  expect(described.map(({ pid, dir, deleted, startedAt }) => ({ pid, dir, deleted, startedAt }))).toEqual([
+    { pid: 20, dir: 'wt-old', deleted: true, startedAt: 1000 },
+    { pid: 30, dir: 'wt-gone', deleted: true, startedAt: 2000 },
+    { pid: 40, dir: 'wt-live', deleted: false, startedAt: 3000 },
+  ]);
+});
+
+it('stops a whole tree, children first, only while its root still has the start time the user saw', async () => {
+  const ps = ' 20 1 1024 0.0 node /app/node_modules/.bin/vite\n 21 20 1024 0.0 esbuild --service\n 30 1 1024 0.0 node server/main.ts\n';
+  const signal = vi.fn();
+  const watcher = createLeftoverWatcher({
+    onTrees: () => {},
+    read: async () => ps,
+    describe: async () => new Map([[20, { startedAt: 1000 }], [30, { startedAt: 5000 }]]),
+    signal,
+    selfPid: 99,
+  });
+  // PID 30 now belongs to a process started later than the one the list showed.
+  expect(await watcher.kill([{ pid: 20, startedAt: 1000 }, { pid: 30, startedAt: 2000 }, { pid: 40, startedAt: 1000 }])).toBe(1);
+  expect(signal.mock.calls.map(([pid]) => pid)).toEqual([21, 20]);
+});
+
+it('does not stop a tree that holds an agent or this server', async () => {
+  const ps = ' 10 1 1024 0.0 tmux\n 11 10 1024 0.0 zsh\n 12 11 1024 0.0 node /app/node_modules/.bin/vite\n 13 10 1024 0.0 claude\n 14 13 1024 0.0 node verigraph-mcp.mjs\n 20 1 1024 0.0 node server/main.ts\n';
+  const signal = vi.fn();
+  const watcher = createLeftoverWatcher({ onTrees: () => {}, read: async () => ps, describe: async () => new Map([[10, { startedAt: 1000 }], [20, { startedAt: 1000 }]]), signal, selfPid: 99 });
+  expect(await watcher.kill([{ pid: 10, startedAt: 1000 }])).toBe(0);
+  expect(signal).not.toHaveBeenCalled();
 });
 
 it('times leftovers from showing up to going away and counts list opens, in the picked project only', () => {
@@ -73,7 +111,8 @@ it('records leftovers showing up, going away and the list being opened only when
   const dir = mkdtempSync(path.join(tmpdir(), 'vg-leftovers-'));
   const draftsFile = path.join(dir, 'drafts.jsonl');
   let report: (trees: LeftoverTree[]) => void = () => {};
-  const watchLeftovers = (onTrees: typeof report) => ((report = onTrees), { start: () => {}, stop: () => {} });
+  const kill = vi.fn(async (targets: readonly unknown[]) => targets.length);
+  const watchLeftovers = (onTrees: typeof report) => ((report = onTrees), { start: () => {}, stop: () => {}, kill });
   const tree = { pid: 20, args: 'vite', count: 1, rssKb: 1024 };
   for (const resourceKpiProject of ['', 'vg']) {
     rmSync(draftsFile, { force: true });
@@ -85,6 +124,10 @@ it('records leftovers showing up, going away and the list being opened only when
       expect(await listed({})).toEqual([tree]);
       expect(await listed({ 'X-Forwarded-For': '192.0.2.10' })).toBeUndefined();
       expect((await fetch(`${http.baseUrl}${LEFTOVERS_SEEN_API_PATH}`, { method: 'POST' })).status).toBe(200);
+      const stop = (headers: Record<string, string>) =>
+        fetch(`${http.baseUrl}${LEFTOVERS_STOP_API_PATH}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ trees: [{ pid: 20, startedAt: 1000 }] }) });
+      expect((await stop({ 'X-Forwarded-For': '192.0.2.10' })).status).toBe(403);
+      expect(await (await stop({})).json()).toEqual({ stopped: 1 });
       report([]);
       const lines = existsSync(draftsFile) ? readFileSync(draftsFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as Line) : [];
       expect(lines.map((l) => (l.type === 'leftover' ? `${l.projectId}:${l.event}` : l.type))).toEqual(resourceKpiProject ? ['vg:appear', 'vg:seen', 'vg:gone'] : []);
