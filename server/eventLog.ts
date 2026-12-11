@@ -22,6 +22,7 @@ export type WorkspaceEvent = { at: Timestamp; projectId: string; actor?: ActorMe
       title?: string;
       status?: InvestigationStatus;
       assignee?: Assignee | null;
+      labels?: readonly string[];
     }
 );
 

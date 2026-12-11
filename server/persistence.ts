@@ -151,6 +151,7 @@ const PersistedInvestigationSchema = z.object({
       })
       .optional(),
     stewardOptOut: z.literal(true).optional(),
+    labels: z.array(z.string()).optional(),
   }),
   graph: z.object({
     nodes: z.record(z.string(), z.unknown()),

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { existsSync } from 'node:fs';
 import type { ScenarioController } from '../src/agent/scenarioRunner.ts';
-import { INVESTIGATION_STATUSES, RESUME_SESSION_ID_PATTERN, type ActorMeta, type HerdrAgent, type HerdrSettings, type HerdrTarget, type WorkspaceSnapshot } from '../src/domain/workspace.ts';
+import { INVESTIGATION_STATUSES, LABEL_MAX_LENGTH, LABELS_MAX, RESUME_SESSION_ID_PATTERN, type ActorMeta, type HerdrAgent, type HerdrSettings, type HerdrTarget, type WorkspaceSnapshot } from '../src/domain/workspace.ts';
 import { PRESETS_GUIDANCE } from '../src/domain/presets.ts';
 import {
   AGENT_LOGIN_API_PATH,
@@ -359,6 +359,7 @@ const UPDATE_INVESTIGATION_SCHEMA = objectSchema(
     status: z.enum(INVESTIGATION_STATUSES),
     assignee: z.string().min(1).max(200).nullable(),
     stewardOptOut: z.boolean(),
+    labels: z.array(z.string().trim().max(LABEL_MAX_LENGTH).regex(/^[^,、，\n]*$/, 'A label cannot contain a comma')).max(LABELS_MAX),
   },
   [],
   { minProperties: 1 },
@@ -1252,7 +1253,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   const UiUseSchema = z.object({
     projectId: z.string(),
     investigationId: z.string(),
-    variant: z.enum(['node-history', 'events-split', 'new-investigation', 'event-cause', 'event-diff', 'event-milestones', 'event-oldest', 'row-moved', 'markdown-export', 'writer-cost', 'answer-focus', 'canvas-memo', 'node-memo', 'memo-mention', 'markdown-reply', 'markdown-diff', 'inbox-row', 'draft-bar', 'row-pin', 'sidebar-filter']),
+    variant: z.enum(['node-history', 'events-split', 'new-investigation', 'event-cause', 'event-diff', 'event-milestones', 'event-oldest', 'row-moved', 'markdown-export', 'writer-cost', 'answer-focus', 'canvas-memo', 'node-memo', 'memo-mention', 'markdown-reply', 'markdown-diff', 'inbox-row', 'draft-bar', 'row-pin', 'sidebar-filter', 'label-filter']),
     action: z.enum(['open', 'use']),
     chars: z.number().int().min(0).optional(),
     fullChars: z.number().int().min(0).optional(),

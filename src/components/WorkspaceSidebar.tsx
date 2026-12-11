@@ -218,9 +218,14 @@ export function filterProjects(projects: readonly ProjectSummary[], query: strin
   if (!query) return projects;
   return projects.flatMap((p) => {
     if (lower(p.name).includes(query)) return [p];
-    const investigations = p.investigations.filter((inv) => lower(inv.title).includes(query));
+    const investigations = p.investigations.filter((inv) => lower(inv.title).includes(query) || matchesLabel(inv, query, lower));
     return investigations.length > 0 ? [{ ...p, investigations }] : [];
   });
+}
+
+/** Whether one of the investigation's labels holds the query. */
+export function matchesLabel(inv: Pick<InvestigationSummary, 'labels'>, query: string, lower: (text: string) => string): boolean {
+  return query !== '' && (inv.labels ?? []).some((l) => lower(l).includes(query));
 }
 
 /** Left sidebar: every project with its investigations, sort order, status bar, and resize handle. */
@@ -243,15 +248,29 @@ export function WorkspaceSidebar({
   const [groupByProject, setGroupByProject] = useState<boolean>(loadWorkspaceGroupByProject);
   const { pinnedKeys, handlersFor: rowHandlersFor } = useInvestigationHandlers(workspaces, () => afterNavigate());
   const [filter, setFilter] = useState('');
+  // The label a chip put in the filter; once the text is edited the filter no longer counts as a label search.
+  const [pickedLabel, setPickedLabel] = useState<string | null>(null);
   const query = filter.trim().toLocaleLowerCase(locale);
   const shownProjects = useMemo(() => filterProjects(rawProjects, query, (s) => content(s).toLocaleLowerCase(locale)), [rawProjects, query, content, locale]);
   const handlersFor = (p: ProjectSummary, inv: InvestigationSummary): InvestigationHandlers => {
     const handlers = rowHandlersFor(p, inv);
-    if (!query) return handlers;
+    const onPickLabel = (label: string) => {
+      if (filter === label) return;
+      const scope = project && investigation ? { projectId: project.id, investigationId: investigation.id } : null;
+      recordUiUse(scope, 'label-filter', 'open');
+      // It starts a filter as typing would, so the filter's own use stays counted against it.
+      if (!query) recordUiUse(scope, 'sidebar-filter', 'open');
+      setFilter(label);
+      setPickedLabel(label);
+    };
+    if (!query) return { ...handlers, onPickLabel };
     return {
       ...handlers,
+      onPickLabel,
       onSelect: () => {
-        recordUiUse({ projectId: p.id, investigationId: inv.id }, 'sidebar-filter', 'use');
+        const scope = { projectId: p.id, investigationId: inv.id };
+        recordUiUse(scope, 'sidebar-filter', 'use');
+        if (filter === pickedLabel) recordUiUse(scope, 'label-filter', 'use');
         handlers.onSelect();
       },
     };

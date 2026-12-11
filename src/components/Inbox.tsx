@@ -84,6 +84,7 @@ export function useInvestigationHandlers(workspaces: WorkspacesResult, afterNavi
     linkableAgents: snapshot?.linkableAgents,
     onAssign: (assignee) => actions.updateInvestigation(p.id, inv.id, { assignee }),
     onStewardOptOut: (stewardOptOut) => actions.updateInvestigation(p.id, inv.id, { stewardOptOut }),
+    onLabels: (labels) => actions.updateInvestigation(p.id, inv.id, { labels }),
   });
   return { pinnedKeys, handlersFor };
 }

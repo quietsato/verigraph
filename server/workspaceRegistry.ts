@@ -38,6 +38,7 @@ import {
   isArchived,
   isValidWorkspaceId,
   isHumanActor,
+  normalizeLabels,
   slugifyId,
   type ActorMeta,
   type Assignee,
@@ -566,8 +567,8 @@ export class WorkspaceRegistry {
 
   updateInvestigation(projectId: string, investigationId: string, input: UpdateInvestigationInput): InvestigationMeta {
     const entry = this.#requireEntry(projectId, investigationId);
-    if (input.title === undefined && input.status === undefined && input.assignee === undefined && input.stewardOptOut === undefined) {
-      throw new WorkspaceError('INVALID_INPUT', 'Nothing to update: pass title, status, assignee and/or stewardOptOut');
+    if (input.title === undefined && input.status === undefined && input.assignee === undefined && input.stewardOptOut === undefined && input.labels === undefined) {
+      throw new WorkspaceError('INVALID_INPUT', 'Nothing to update: pass title, status, assignee, stewardOptOut and/or labels');
     }
     if (typeof input.assignee === 'string' && !this.#herdrAgents.has(input.assignee)) {
       throw new WorkspaceError('INVALID_INPUT', `No herdr agent has conversation id ${input.assignee}`);
@@ -583,7 +584,8 @@ export class WorkspaceRegistry {
     const before = runtime.meta.assignee;
     // Any status change, archiving again included, counts as having seen the writes made while archived.
     const { updatedWhileArchivedAt: _seen, ...rest } = runtime.meta;
-    const { assignee: _old, stewardOptOut: _optOut, ...base } = input.status !== undefined ? rest : runtime.meta;
+    const { assignee: _old, stewardOptOut: _optOut, labels: _labels, ...base } = input.status !== undefined ? rest : runtime.meta;
+    const labels = input.labels !== undefined ? normalizeLabels(input.labels) : runtime.meta.labels;
     const stewardOptOut = input.stewardOptOut ?? runtime.meta.stewardOptOut === true;
     const assignee: Assignee | undefined =
       input.assignee === undefined
@@ -597,7 +599,8 @@ export class WorkspaceRegistry {
       ...(input.status !== undefined ? { status: input.status } : {}),
       ...(assignee ? { assignee } : {}),
       ...(stewardOptOut ? { stewardOptOut: true as const } : {}),
-      // Who is in charge is not progress: changing only that leaves the stall clock alone.
+      ...(labels?.length ? { labels } : {}),
+      // Who is in charge and the labels are not progress: changing only those leaves the stall clock alone.
       updatedAt: title !== undefined || input.status !== undefined ? this.#now() : runtime.meta.updatedAt,
     };
     this.#changed();
@@ -609,6 +612,7 @@ export class WorkspaceRegistry {
       ...(title !== undefined ? { title } : {}),
       ...(input.status !== undefined ? { status: input.status } : {}),
       ...(before?.conversationId !== runtime.meta.assignee?.conversationId ? { assignee: runtime.meta.assignee ?? null } : {}),
+      ...(input.labels !== undefined ? { labels: runtime.meta.labels ?? [] } : {}),
     });
     return runtime.meta;
   }

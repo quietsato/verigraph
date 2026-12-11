@@ -726,6 +726,40 @@ body.is-resizing-panel .ws-sidebar {
   min-width: 0;
 }
 
+/* Labels under the title, tinted by a hue taken from each name. */
+.ws-inv-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: 2px;
+}
+
+.ws-inv-label {
+  max-width: 100%;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  line-height: 1.5;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: hsl(var(--label-hue) 70% 78%);
+  background: hsl(var(--label-hue) 60% 50% / 0.18);
+}
+
+[data-theme='light'] .ws-inv-label {
+  color: hsl(var(--label-hue) 60% 32%);
+  background: hsl(var(--label-hue) 70% 50% / 0.14);
+}
+
+.ws-inv-label.is-link {
+  cursor: pointer;
+}
+
+.ws-inv-label.is-link:hover {
+  background: hsl(var(--label-hue) 60% 50% / 0.32);
+}
+
 /* Second line of a row: the agent in charge. Only its name is set in mono, like the project name. */
 .ws-inv-agent {
   display: flex;

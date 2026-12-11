@@ -559,6 +559,22 @@ describe('WorkspaceRegistry', () => {
     expect(registry.getProject('payments')?.name).toBe('Billing');
   });
 
+  it('keeps labels trimmed and deduplicated across a reload, without counting them as progress', async () => {
+    const persistence = new MemoryWorkspacePersistence();
+    const clock = manualClock();
+    const first = new WorkspaceRegistry({ persistence, log: () => {}, now: clock.now });
+    const inv = first.createInvestigation(first.createProject({ name: 'P' }).id, { title: 'T' });
+    const { projectId, id, updatedAt } = inv.meta;
+    clock.advance(5);
+    expect(first.updateInvestigation(projectId, id, { labels: [' auth ', 'auth', '', 'flaky'] })).toMatchObject({ labels: ['auth', 'flaky'], updatedAt });
+    await first.dispose();
+
+    const second = createRegistry({ persistence });
+    expect(second.requireInvestigation(projectId, id).meta.labels).toEqual(['auth', 'flaky']);
+    second.updateInvestigation(projectId, id, { labels: [] });
+    expect(second.requireInvestigation(projectId, id).meta).not.toHaveProperty('labels');
+  });
+
   it('keeps a renamed project across a reload', async () => {
     const persistence = new MemoryWorkspacePersistence();
     const first = new WorkspaceRegistry({ persistence, log: () => {} });
