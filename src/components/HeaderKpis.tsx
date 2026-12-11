@@ -543,6 +543,14 @@ export function HeaderKpis({
                   days={r.daily}
                 />
                 <Tile
+                  title={k.graphTraffic}
+                  value={r.graphStream.hours >= 1 ? `${size(r.graphStream.bytes / r.graphStream.hours)}/h` : '—'}
+                  note={r.graphStream.hours > 0 ? k.graphTrafficNote(minutes(r.graphStream.hours * 60), size(r.graphStream.bytes)) : k.noGraphTraffic}
+                  // Per connected hour each day, the figure the KPI watch compares with the week before.
+                  series={r.daily.map((d) => (d.streamHours >= 1 ? d.streamBytes / d.streamHours : null))}
+                  days={r.daily}
+                />
+                <Tile
                   title={k.callsPerRequest}
                   value={r.toolCalls.callsPerRequest !== null ? r.toolCalls.callsPerRequest.toLocaleString() : '—'}
                   note={r.toolCalls.requests ? k.callsPerRequestNote(r.toolCalls.requests) : k.noRequestCalls}

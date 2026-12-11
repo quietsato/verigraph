@@ -31,6 +31,8 @@ const RATE_MOVE = 0.2;
 const LARGE_CALL = 100_000;
 /** A count present on this many of the seven days is one the user usually has. */
 const USUAL_DAYS = 5;
+/** Hours the graph streams must have been connected, on the day and over the week before, before the first snapshot stops dominating their bytes per hour. */
+const MIN_STREAM_HOURS = 3;
 
 /** What moved: the last whole day of `report.daily`, against the seven days before it, and the calls since `since`. */
 export function findChanges(report: KpiReport, lines: readonly Line[], projectId: string, since: string): KpiChange[] {
@@ -52,6 +54,10 @@ export function findChanges(report: KpiReport, lines: readonly Line[], projectId
   }
   const tokens = before.reduce((s, d) => s + d.tokens, 0) / before.length;
   if (tokens > 0 && day.tokens > 2 * tokens) out.push({ key: `tokens:${day.day}`, metric: 'tokens', rule: 'tokens', before: tokens, after: day.tokens });
+  const hours = before.reduce((s, d) => s + d.streamHours, 0);
+  // Per connected hour, so a day with the app open longer is not a heavier stream. More agent writes still raise it, as more drafts raise the tokens.
+  const perHour = before.reduce((s, d) => s + d.streamBytes, 0) / hours;
+  if (hours >= MIN_STREAM_HOURS && before.filter((d) => d.streamHours > 0).length >= USUAL_DAYS && day.streamHours >= MIN_STREAM_HOURS && day.streamBytes / day.streamHours > 2 * perHour) out.push({ key: `stream-bytes-per-hour:${day.day}`, metric: 'stream-bytes-per-hour', rule: 'traffic', before: perHour, after: day.streamBytes / day.streamHours });
   const counts: [string, (d: KpiDay) => number][] = [['answered', (d) => d.answered], ...Object.keys(day.uiUse).map((v) => [`ui:${v}`, (d: KpiDay) => d.uiUse[v as keyof KpiDay['uiUse']]] as [string, (d: KpiDay) => number])];
   // A day the user did nothing at all is a day off, not a count that stopped.
   const around = (d: KpiDay) => d.answered + d.sinceUpdated + Object.values(d.uiUse).reduce((s, n) => s + n, 0) > 0;
@@ -73,7 +79,7 @@ const MEMO_TEXT = {
   ja: { head: 'KPI の監視が、次の指標の変化を見つけました。', table: '| 指標 | 規則 | 前 | 後 |', ask: '変化ごとに原因を調べて evidence に記録してください。直すべきことは next action にし、ユーザーが決めることは verigraph_request_human で尋ねてください。' },
 } satisfies Record<Locale, { head: string; table: string; ask: string }>;
 
-const shown = (c: KpiChange, n: number) => (c.rule === 'rate' ? `${Math.round(n * 100)}%` : Math.round(n).toLocaleString('en'));
+const shown = (c: KpiChange, n: number) => (c.rule === 'rate' ? `${Math.round(n * 100)}%` : c.rule === 'traffic' ? `${(n / 1024).toFixed(1)} KB/h` : Math.round(n).toLocaleString('en'));
 
 export function memoText(changes: readonly KpiChange[], locale: Locale): string {
   const t = MEMO_TEXT[locale];

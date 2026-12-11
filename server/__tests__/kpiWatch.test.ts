@@ -18,6 +18,10 @@ it('records what moved on the last whole day against the week before, once each,
     const at = `2026-12-0${day}T10:00:00Z`;
     lines.push({ type: 'since', projectId: 'vg', investigationId: 'inv', at, updated: 10, viewed: 8 }, { type: 'ui', projectId: 'vg', investigationId: 'inv', at, variant: 'node-history', action: 'use' }, { type: 'usage', projectId: 'vg', at, by: 'draft', tokens: 1000, costUsd: 0 });
   }
+  // The graph streams sent 100 kB an hour, and 300 kB an hour on 12-09; the project list stream and another project's graph stream do not count.
+  const stream = (projectId: string, stream: 'workspaces' | 'graph', at: string, bytes: number): Line => ({ type: 'stream', projectId, stream, at, bytes, ms: 3 * 3_600_000, patch: false });
+  for (let day = 2; day <= 9; day += 1) lines.push(stream('', 'workspaces', `2026-12-0${day}T11:00:00Z`, day === 9 ? 3_000 : 3_000_000), stream('vg', 'graph', `2026-12-0${day}T11:00:00Z`, day === 9 ? 900_000 : 300_000));
+  lines.push(stream('other', 'graph', '2026-12-08T11:00:00Z', 100_000_000));
   // 12-09: 1 of 10 opened, no history clicks, and one draft of 245,000 tokens.
   lines.push({ type: 'since', projectId: 'vg', investigationId: 'inv', at: '2026-12-09T10:00:00Z', updated: 10, viewed: 1 }, { type: 'usage', projectId: 'vg', at: '2026-12-09T23:00:00Z', by: 'draft', tokens: 245_000, costUsd: 0 });
   let now = '2026-12-10T01:00:00Z';
@@ -25,7 +29,7 @@ it('records what moved on the last whole day against the week before, once each,
 
   await watch.watch('vg');
   const keys = (i: number) => (lines.filter((l) => l.type === 'kpi-watch')[i] as Extract<Line, { type: 'kpi-watch' }>).changes.map((c) => c.key).sort();
-  expect(keys(0)).toEqual(['call:draft:2026-12-09T23:00:00Z', 'since-viewed:2026-12-09', 'tokens:2026-12-09', 'ui:node-history:2026-12-09']);
+  expect(keys(0)).toEqual(['call:draft:2026-12-09T23:00:00Z', 'since-viewed:2026-12-09', 'stream-bytes-per-hour:2026-12-09', 'tokens:2026-12-09', 'ui:node-history:2026-12-09']);
   // No investigation is chosen for it, so it only records.
   expect(lines.at(-1)).not.toHaveProperty('memo');
   expect(Object.keys(registry.getInvestigation('vg', 'inv')!.store.getGraph().memos ?? {})).toEqual([]);

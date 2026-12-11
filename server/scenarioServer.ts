@@ -108,7 +108,7 @@ import { QUICK_TASK_LIMIT } from '../src/domain/quickTasks.ts';
 import { SSE_HEADERS, type SseBroker, type SseBrokerOptions } from './sseBroker.ts';
 import { WorkspaceRegistry, type InvestigationRuntime } from './workspaceRegistry.ts';
 import { errorMessage } from './errorMessage.ts';
-import { fileDraftStore, type Line } from './answerDrafter.ts';
+import { fileDraftStore, type Line, type StreamLine } from './answerDrafter.ts';
 import { computeKpis } from './kpis.ts';
 import { computeWriterUsage, createSessionCallsReader, type ProjectHistory } from './writerUsage.ts';
 
@@ -599,16 +599,29 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     res.write(frame);
   };
   /** Records the bytes a stream was sent since the last record, so the KPIs can show the traffic per hour. */
-  const recordWorkspaceTraffic = (client: WorkspaceClient, now = Date.now()): void => {
+  const recordStreamTraffic = (stream: StreamLine['stream'], projectId: string, client: { bytes: number; since: number; patch?: boolean }, now = Date.now()): void => {
     if (options.draftsFile && client.bytes > 0) {
-      try {
-        fileDraftStore(options.draftsFile).append({ type: 'stream', projectId: '', stream: 'workspaces', at: new Date(now).toISOString(), bytes: client.bytes, ms: now - client.since, patch: client.patch });
-      } catch (error) {
-        log(`Could not record the workspace stream traffic for the KPIs: ${errorMessage(error)}`);
-      }
+      fileDraftStore(options.draftsFile, log).append({ type: 'stream', projectId, stream, at: new Date(now).toISOString(), bytes: client.bytes, ms: now - client.since, patch: client.patch ?? false });
     }
     client.bytes = 0;
     client.since = now;
+  };
+  const recordWorkspaceTraffic = (client: WorkspaceClient, now = Date.now()): void => recordStreamTraffic('workspaces', '', client, now);
+  /** Open graph streams, so the last of their traffic is recorded when the server stops. */
+  const graphClients = new Map<ServerResponse, { projectId: string; bytes: number; since: number }>();
+  /** Counts what the graph stream writes to `res` and records it hourly and when the stream closes. */
+  const measureGraphStream = (projectId: string, res: ServerResponse): void => {
+    const client = { projectId, bytes: 0, since: Date.now() };
+    graphClients.set(res, client);
+    const write = res.write.bind(res) as (...args: unknown[]) => boolean;
+    res.write = ((chunk: string | Uint8Array, ...rest: unknown[]) => {
+      client.bytes += Buffer.byteLength(chunk);
+      if (Date.now() - client.since >= 3_600_000) recordStreamTraffic('graph', projectId, client);
+      return write(chunk, ...rest);
+    }) as typeof res.write;
+    res.once('close', () => {
+      if (graphClients.delete(res)) recordStreamTraffic('graph', projectId, client);
+    });
   };
   const minutesMs = (minutes: number) => (minutes > 0 ? minutes * 60_000 : undefined);
   const poker = options.herdrPoke
@@ -863,7 +876,9 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
       }
       case 'events': {
         if (method !== 'GET') return methodNotAllowed(res, req, ['GET']);
-        registry.requireInvestigation(projectId, investigationId).broker.handleStreamRequest(req, res);
+        const { broker } = registry.requireInvestigation(projectId, investigationId);
+        measureGraphStream(projectId, res);
+        broker.handleStreamRequest(req, res);
         return;
       }
       case 'history': {
@@ -1564,6 +1579,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     const actor = readActor(req);
     const runtime = registry.getDefaultInvestigation();
     if (actor) registry.recordSessionActivity(runtime, actor);
+    measureGraphStream(runtime.meta.projectId, res);
     runtime.broker.handleStreamRequest(req, res);
   };
 
@@ -1738,6 +1754,8 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
         res.end();
       }
       workspaceClients.clear();
+      for (const client of graphClients.values()) recordStreamTraffic('graph', client.projectId, client);
+      graphClients.clear();
       await registry.dispose();
     },
   };

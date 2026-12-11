@@ -895,7 +895,7 @@ export type SceneLabel = (typeof SCENE_LABELS)[number];
 export interface KpiChange {
   key: string;
   metric: string;
-  rule: 'rate' | 'tokens' | 'stopped' | 'call';
+  rule: 'rate' | 'tokens' | 'stopped' | 'call' | 'traffic';
   before: number;
   after: number;
 }
@@ -918,6 +918,9 @@ export interface KpiDay {
   /** The cases behind `sinceViewedRate` and `oneClickRate`: changed nodes marked as seen, and investigations the form created. */
   sinceUpdated: number;
   created: number;
+  /** Bytes this project's graph streams sent that day, and the hours they were connected. */
+  streamBytes: number;
+  streamHours: number;
   /** List-price cost in USD of the agents writing this project's investigations that day; present with `KpiReport.writers`. */
   writerCostUsd?: number;
 }
@@ -991,6 +994,8 @@ export interface KpiReport {
    */
   /** What the workspace streams sent, over every project: bytes and hours connected, and the hours of streams that took patches. */
   workspaceStream: { bytes: number; hours: number; patchHours: number };
+  /** What this project's graph streams sent: bytes and hours connected. */
+  graphStream: { bytes: number; hours: number };
   toolCalls: {
     graphReads: number;
     graphMedianBytes: number | null;
