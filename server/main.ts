@@ -10,6 +10,7 @@ import { FileAssetStore } from './assetStore.ts';
 import { FileEventLog } from './eventLog.ts';
 import { FileWorkspacePersistence, resolveDataDir } from './persistence.ts';
 import { createHerdrWatcher, listHerdrTargets } from './herdrAgents.ts';
+import { createLeftoverWatcher } from './leftoverWatcher.ts';
 import { raiseHerdrApp } from './herdrRaise.ts';
 import { createLaunchAgent } from './herdrLaunch.ts';
 import { createRemoveHerdrWorkspace } from './herdrPoke.ts';
@@ -75,6 +76,9 @@ import { createTrustedNetworks } from './trustedNetworks.ts';
  *   VERIGRAPH_INVARIANTS_MODE
  *                       deterministic graph invariant validation mode on writes: off, warn (default),
  *                       or enforce
+ *   VERIGRAPH_RESOURCE_KPI_PROJECT
+ *                       the project whose KPIs count the processes left running on this machine (default
+ *                       none; the settings screen picks one)
  */
 
 const log = (message: string) => process.stderr.write(`[verigraph] ${message}\n`);
@@ -183,6 +187,7 @@ const runtime = createScenarioServer({
   // Runs herdr only for the herdr servers the user turned on in the settings.
   watchHerdr: (onAgents, watched) => createHerdrWatcher({ onAgents, watched, log }),
   herdrTargets: () => listHerdrTargets(),
+  watchLeftovers: (onTrees) => createLeftoverWatcher({ onTrees, log }),
   usageDir: process.env.VERIGRAPH_USAGE_DIR?.trim() || path.join(homedir(), '.claude', 'verigraph-usage'),
   draftsFile: path.join(dataDir, 'drafts.jsonl'),
   claudeProjectsDir: process.env.VERIGRAPH_CLAUDE_PROJECTS_DIR?.trim() || path.join(homedir(), '.claude', 'projects'),

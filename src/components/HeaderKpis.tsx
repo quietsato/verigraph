@@ -870,6 +870,15 @@ export function HeaderKpis({
               </KpiSection>
               <KpiSection id="watch" title={k.sections.watch} icon={Activity} defaultOpen={false} onExpand={recordSection}>
                 <div className="kpi-tiles">
+                  {/* Only the project the settings pick records these, so the others leave the tile out. */}
+                  {r.leftovers.appeared + r.leftovers.seen > 0 && (
+                    <Tile
+                      title={k.leftovers}
+                      value={r.leftovers.goneMinutes === null ? '—' : Math.round(r.leftovers.goneMinutes).toLocaleString()}
+                      note={k.leftoversNote(r.leftovers.appeared, r.leftovers.gone, r.leftovers.seen)}
+                      days={r.daily}
+                    />
+                  )}
                   <Tile
                     title={k.kpiWatch}
                     value={r.kpiWatch.runs ? `${r.kpiWatch.flagged}/${r.kpiWatch.runs}` : '—'}

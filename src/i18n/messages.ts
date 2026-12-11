@@ -154,6 +154,8 @@ export interface Messages {
     noQuestions: string;
     multiPick: string;
     multiPickNote: (several: number, answered: number) => string;
+    leftovers: string;
+    leftoversNote: (appeared: number, gone: number, seen: number) => string;
     noMultiPick: string;
     singlePickTextOnly: string;
     singlePickTextOnlyNote: (textOnly: number, answered: number) => string;
@@ -647,6 +649,7 @@ export interface Messages {
       nextStepAskMinutes: { label: string; help: string };
       presetExtractHours: { label: string; help: string };
       invariantsMode: { label: string; help: string; modes: Record<'off' | 'warn' | 'enforce', string> };
+      resourceKpiProject: { label: string; help: string; none: string };
       /** {env} is the environment variable that fixes the setting. */
       locked: string;
       wholeNumber: string;
@@ -836,6 +839,10 @@ export interface Messages {
     stopped: (sent: number, skipped: readonly string[]) => string;
     /** Header button and the heading of its list: stop the agents of every investigation the user leaves checked. */
     stopAll: string;
+    /** Header button and heading for process trees whose parent exited; the button's name counts them. */
+    leftovers: (count: number) => string;
+    leftoversHint: string;
+    leftoversMeta: (mb: number, processes: number, pid: number) => string;
     stopAllHint: string;
     stopAllLoading: string;
     stopAllEmpty: string;
@@ -1707,6 +1714,8 @@ const en: Messages = {
     noRequestCalls: 'No requests answered or cleared yet',
     noQuestions: 'No questions answered by an agent yet',
     multiPick: 'Answers that picked several choices',
+    leftovers: 'Minutes until processes left running ended',
+    leftoversNote: (appeared, gone, seen) => `${appeared.toLocaleString()} appeared, ${gone ? `${gone.toLocaleString()} ended` : 'none ended yet'}, list opened ${seen.toLocaleString()} ${seen === 1 ? 'time' : 'times'}`,
     multiPickNote: (several, answered) => `You picked more than one choice in ${several.toLocaleString()} of ${answered.toLocaleString()} ${answered === 1 ? 'answer' : 'answers'} that picked a choice on multi-select questions`,
     noMultiPick: 'No answers that picked a choice on multi-select questions yet',
     singlePickTextOnly: 'Text-only answers to single-select questions',
@@ -2211,6 +2220,11 @@ const en: Messages = {
         help: 'Checks every write to a graph, such as a hypothesis validated without supporting evidence. Warn records the problem, and Enforce rejects the write.',
         modes: { off: 'Off', warn: 'Warn', enforce: 'Enforce' },
       },
+      resourceKpiProject: {
+        label: 'Project for KPIs of processes left running',
+        help: 'Records in this project’s KPIs how long the processes left running on this machine stay, and how often you open their list.',
+        none: 'None',
+      },
       locked: 'Set by {env}. Unset it and restart the server to change this here.',
       wholeNumber: 'Enter a whole number, 0 or more',
       saved: 'Saved',
@@ -2376,6 +2390,9 @@ const en: Messages = {
     stopped: (sent, skipped) =>
       [sent > 0 ? `Stopped ${sent} agent${sent > 1 ? 's' : ''}` : 'Stopped; no agent was running', ...skipped].join(' · '),
     stopAll: 'Bulk emergency stop',
+    leftovers: (count) => `${count.toLocaleString()} ${count === 1 ? 'process tree' : 'process trees'} left running`,
+    leftoversHint: 'Their parent exited, but these Verigraph, vite or vitest processes still run. Some may be servers you started on purpose. Display only; stop one with kill <PID>.',
+    leftoversMeta: (mb, processes, pid) => `${mb.toLocaleString()} MB · ${processes.toLocaleString()} ${processes === 1 ? 'process' : 'processes'} · PID ${pid}`,
     stopAllHint: 'Sends Esc to agents in the selected investigations and marks them stopped. Resume each investigation individually.',
     stopAllLoading: 'Loading…',
     stopAllEmpty: 'No investigations to stop',
@@ -3215,6 +3232,8 @@ const ja: Messages = {
     noRequestCalls: 'エージェントが答えたか片付けた依頼はまだありません',
     noQuestions: 'エージェントが答えた質問はまだありません',
     multiPick: '複数を選んだ回答',
+    leftovers: '残ったプロセスが終わるまでの分数',
+    leftoversNote: (appeared, gone, seen) => `検出 ${appeared.toLocaleString()} 件、終了 ${gone ? `${gone.toLocaleString()} 件` : 'まだなし'}、一覧表示 ${seen.toLocaleString()} 回`,
     multiPickNote: (several, answered) => `複数選択の質問で選択肢を選んだ回答 ${answered.toLocaleString()} 件のうち、複数を選んだのは ${several.toLocaleString()} 件`,
     noMultiPick: '複数選択の質問で選択肢を選んだ回答はまだありません',
     singlePickTextOnly: '単一選択の質問へのテキストだけの回答',
@@ -3705,6 +3724,11 @@ const ja: Messages = {
         help: '裏付けのないまま検証済みにした仮説など、グラフへの書き込みを毎回検査します。警告では記録だけを行い、拒否では書き込みを受け付けません。',
         modes: { off: 'オフ', warn: '警告', enforce: '拒否' },
       },
+      resourceKpiProject: {
+        label: '残ったプロセスの KPI を出すプロジェクト',
+        help: 'このマシンで残ったプロセスが終わるまでの時間と、その一覧を開いた回数を、このプロジェクトの KPI に記録します。',
+        none: 'なし',
+      },
       locked: '{env} で設定されています。ここで変えるには、この変数を外してサーバーを再起動してください。',
       wholeNumber: '0 以上の整数を入れてください',
       saved: '保存しました',
@@ -3865,6 +3889,9 @@ const ja: Messages = {
     stop: '緊急停止',
     stopped: (sent, skipped) => [sent > 0 ? `${sent} つのエージェントを停止しました` : '停止状態にしました。実行中のエージェントはありませんでした', ...skipped].join(' · '),
     stopAll: '一括緊急停止',
+    leftovers: (count) => `残ったプロセス ${count.toLocaleString()} 件`,
+    leftoversHint: '親が終わったあとも動き続けている Verigraph、vite、vitest のプロセスです。意図して起動したサーバーが含まれることもあります。この画面からは停止できません。止めるときは kill <PID> を使います。',
+    leftoversMeta: (mb, processes, pid) => `${mb.toLocaleString()} MB · ${processes.toLocaleString()} プロセス · PID ${pid}`,
     stopAllHint: '選択した調査のエージェントに Esc を送信し、停止状態にします。再開は各調査から個別に行います。',
     stopAllLoading: '読み込み中…',
     stopAllEmpty: '停止できる調査はありません',

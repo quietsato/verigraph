@@ -266,6 +266,9 @@ export interface AlertsInfo extends AgentAlerts {
  */
 export const BEHAVIOR_API_PATH = '/api/behavior';
 
+/** `POST` with no body when the user opens the header's list of process trees left behind; recorded for the KPIs. */
+export const LEFTOVERS_SEEN_API_PATH = '/api/kpis/leftovers-seen';
+
 export interface BehaviorSettings {
   /** Minutes an idle herdr agent's turn waits before the server tells it; 0 is off. */
   autoPokeMinutes: number;
@@ -274,6 +277,8 @@ export interface BehaviorSettings {
   /** Hours between scheduled `claude -p` runs that propose presets and audit decisions; 0 stops the hourly schedule. */
   presetExtractHours: number;
   invariantsMode: 'off' | 'warn' | 'enforce';
+  /** The project whose KPIs count the process trees left behind on this machine; empty is none. */
+  resourceKpiProject: string;
 }
 
 export interface BehaviorInfo extends BehaviorSettings {
@@ -1025,6 +1030,11 @@ export interface KpiReport {
   /** The user's own answers in the period that picked from two or more options, and those of them that picked several. */
   /** Answers to multiSelect questions: those that picked a choice, and of them those that picked several. */
   multiPick: { answered: number; several: number };
+  /**
+   * Process trees left behind on this machine, counted only in the project the settings pick: those that showed up,
+   * those that went away and the median minutes until they did, and how often the header's list of them was opened.
+   */
+  leftovers: { appeared: number; gone: number; goneMinutes: number | null; seen: number };
   /** Answers to single-choice questions, and of them those that picked no choice. */
   singlePick: { answered: number; textOnly: number };
   /**

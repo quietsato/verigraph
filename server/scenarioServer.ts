@@ -25,6 +25,7 @@ import {
   FEEDBACK_FEATURES,
   FEEDBACK_NOTE_MAX,
   UI_USE_API_PATH,
+  LEFTOVERS_SEEN_API_PATH,
   LAUNCH_KPI_API_PATH,
   STRUCTURE_DIFF_KPI_API_PATH,
   STRUCTURE_DIFF_OUTCOMES,
@@ -93,7 +94,9 @@ import { isSearchMode, SEARCH_MAX_LIMIT, SEARCH_MODES } from '../src/graph/searc
 import { CLAUDE_PRESETS_PATH, CLAUDE_TOOL_USE_PATH, createClaudeToolUseHandler, createClaudeToolUses, createHookPresets, createHookPresetsHandler } from './clientResume.ts';
 import { MCP_PATH, createMcpHandler, sendMcpForbidden, type McpHandler } from './mcpHandler.ts';
 import type { EventLog } from './eventLog.ts';
+import type { LeftoverTree } from '../src/domain/workspace.ts';
 import { HERDR_TARGET, runHerdr, targetArgs, type AgentsListener, type HerdrWatcher, type RunHerdr } from './herdrAgents.ts';
+import type { LeftoverWatcher } from './leftoverWatcher.ts';
 import { BEHAVIOR_DEFAULTS, BEHAVIOR_ENV, BehaviorPatchSchema } from './behaviorSettings.ts';
 import { createHerdrPoker, type HerdrPokerOptions } from './herdrPoke.ts';
 import { createHerdrStopper, type HerdrStopperOptions } from './herdrStop.ts';
@@ -154,6 +157,8 @@ export interface ScenarioServerOptions {
    * workspace stream. Absent by default, so tests never run `herdr`.
    */
   watchHerdr?: (onAgents: AgentsListener, watched: () => readonly string[]) => HerdrWatcher;
+  /** Creates the watcher that reads `ps` for process trees left behind while a browser follows the workspace stream. Absent by default, so tests never run `ps`. */
+  watchLeftovers?: (onTrees: (trees: LeftoverTree[]) => void) => LeftoverWatcher;
   /** Lists the herdr servers the user may turn on in the settings. Absent: none, as without herdr. */
   herdrTargets?: () => Promise<HerdrTarget[]>;
   /** Where Claude Code's status line writes usage limits; see `usageLimits.ts`. Absent: no `/api/usage`, so tests never touch `~/.claude`. */
@@ -592,7 +597,9 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   // ── Workspace meta stream ─────────────────────────────────────────────
 
   /** Each open workspace stream: the last snapshot it got when it takes patches, and the bytes sent since `since` for the KPIs. */
-  interface WorkspaceClient { last?: WorkspaceSnapshot; patch: boolean; bytes: number; since: number }
+  interface WorkspaceClient { last?: WorkspaceSnapshot; patch: boolean; bytes: number; since: number; leftovers: boolean }
+  /** Command lines can carry secrets, so only this machine and logged-in screens get the leftover processes. */
+  const withoutLeftovers = ({ leftovers: _, ...rest }: WorkspaceSnapshot): WorkspaceSnapshot => rest;
   const workspaceClients = new Map<ServerResponse, WorkspaceClient>();
   const sendWorkspace = (res: ServerResponse, client: WorkspaceClient, frame: string): void => {
     client.bytes += Buffer.byteLength(frame);
@@ -705,6 +712,24 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     },
     () => registry.getHerdrSettings().watch,
   );
+  // Keyed by pid and command, so a pid the system reuses counts as a new tree.
+  let shownLeftovers = new Set<string>();
+  let shownFor = '';
+  const leftoverWatcher = options.watchLeftovers?.((trees) => {
+    registry.setLeftovers(trees);
+    const now = new Set(trees.map((t) => `${t.pid} ${t.args}`));
+    const projectId = behavior().resourceKpiProject;
+    // A newly picked project starts with what runs now, so it gets no "gone" without an "appear".
+    if (projectId !== shownFor) shownLeftovers = new Set();
+    shownFor = projectId;
+    if (options.draftsFile && projectId) {
+      const store = fileDraftStore(options.draftsFile);
+      const at = new Date().toISOString();
+      for (const key of now) if (!shownLeftovers.has(key)) store.append({ type: 'leftover', projectId, at, event: 'appear', key });
+      for (const key of shownLeftovers) if (!now.has(key)) store.append({ type: 'leftover', projectId, at, event: 'gone', key });
+    }
+    shownLeftovers = now;
+  });
   // Sending on its own needs herdr's agents even while no browser is open.
   if (autoPoke) herdr?.start();
   const extractor = options.extractPresets?.(registry, behavior);
@@ -720,6 +745,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
 
   const stopWorkspaceFeed = (): void => {
     if (!autoPoke) herdr?.stop();
+    leftoverWatcher?.stop();
     if (workspaceHeartbeat) clearInterval(workspaceHeartbeat);
     workspaceHeartbeat = null;
     unsubscribeWorkspace?.();
@@ -734,8 +760,9 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     if (workspaceClients.size === 0) stopWorkspaceFeed();
   };
 
-  const broadcastWorkspace = (snapshot: WorkspaceSnapshot): void => {
-    let full: string | undefined;
+  const broadcastWorkspace = (all: WorkspaceSnapshot): void => {
+    const shared = withoutLeftovers(all);
+    const fulls = new Map<WorkspaceSnapshot, string>();
     // Streams that last got the same snapshot share one patch frame.
     const patches = new Map<WorkspaceSnapshot, string>();
     for (const [client, state] of [...workspaceClients]) {
@@ -743,14 +770,16 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
         dropWorkspaceClient(client);
         continue;
       }
+      const snapshot = state.leftovers ? all : shared;
+      const full = (): string => fulls.get(snapshot) ?? fulls.set(snapshot, workspaceFrame(snapshot)).get(snapshot)!;
       if (!state.last) {
-        sendWorkspace(client, state, (full ??= workspaceFrame(snapshot)));
+        sendWorkspace(client, state, full());
         continue;
       }
       let frame = patches.get(state.last);
       if (frame === undefined) {
         const patch = diffWorkspace(state.last, snapshot);
-        frame = patch === null ? (full ??= workspaceFrame(snapshot)) : patch ? workspacePatchFrame(patch) : '';
+        frame = patch === null ? full() : patch ? workspacePatchFrame(patch) : '';
         patches.set(state.last, frame);
       }
       state.last = snapshot;
@@ -767,13 +796,15 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     res.flushHeaders();
     req.socket.setKeepAlive?.(true);
     req.socket.setNoDelay?.(true);
-    const snapshot = registry.listProjects();
+    const leftovers = canEditSettings(req);
+    const snapshot = leftovers ? registry.listProjects() : withoutLeftovers(registry.listProjects());
     const patch = new URL(req.url ?? '/', 'http://localhost').searchParams.get('patch') === '1';
     // Kept in the same synchronous step as the write: change notices arrive in a later microtask.
-    const client: WorkspaceClient = { ...(patch ? { last: snapshot } : {}), patch, bytes: 0, since: Date.now() };
+    const client: WorkspaceClient = { ...(patch ? { last: snapshot } : {}), patch, bytes: 0, since: Date.now(), leftovers };
     workspaceClients.set(res, client);
     sendWorkspace(res, client, `retry: 1500\n\n${workspaceFrame(snapshot)}`);
     herdr?.start();
+    leftoverWatcher?.start();
     if (!unsubscribeWorkspace) {
       unsubscribeWorkspace = registry.subscribeWorkspaceChanges((snapshot) => {
         broadcastWorkspace(snapshot);
@@ -822,7 +853,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     const investigationId = rawInvestigation !== undefined ? decodeURIComponent(rawInvestigation) : '';
     switch (hit.route.name) {
       case 'projects': {
-        if (method === 'GET') return sendJson(res, 200, registry.listProjects());
+        if (method === 'GET') return sendJson(res, 200, canEditSettings(req) ? registry.listProjects() : withoutLeftovers(registry.listProjects()));
         if (method !== 'POST') return methodNotAllowed(res, req, ['GET', 'POST']);
         const body = await readJsonBody(req);
         validateInput(CREATE_PROJECT_SCHEMA, body, 'body');
@@ -1361,6 +1392,12 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   const handleSinceReview = kpiRecord(SinceReviewSchema, (body, at) => ({ type: 'since', at, ...body }));
   const handleFeedback = kpiRecord(FeedbackSchema, (body, at) => ({ type: 'feedback', at, ...body }));
   const handleUiUse = kpiRecord(UiUseSchema, (body, at) => ({ type: 'ui', at, ...body }));
+  const handleLeftoversSeen = (req: IncomingMessage, res: ServerResponse): void => {
+    if (req.method !== 'POST') return methodNotAllowed(res, req, ['POST']);
+    const projectId = behavior().resourceKpiProject;
+    if (options.draftsFile && projectId) fileDraftStore(options.draftsFile).append({ type: 'leftover', projectId, at: new Date().toISOString(), event: 'seen' });
+    sendJson(res, 200, {});
+  };
   const count = z.number().int().min(0).max(10_000);
   const handleAsksSeen = kpiRecord(z.object({ projectId: z.string(), added: count, replaced: count }), (body, at) => ({ type: 'asks-seen', at, ...body }));
   const handleLaunchKpi = kpiRecord(LaunchKpiSchema, (body, at) => ({ type: 'launch', at, ...body }));
@@ -1661,6 +1698,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     if (pathname === SINCE_REVIEW_API_PATH) return handleSinceReview;
     if (pathname === FEEDBACK_API_PATH) return handleFeedback;
     if (pathname === UI_USE_API_PATH) return handleUiUse;
+    if (pathname === LEFTOVERS_SEEN_API_PATH) return handleLeftoversSeen;
     if (pathname === ASKS_SEEN_API_PATH) return handleAsksSeen;
     if (pathname === LAUNCH_KPI_API_PATH) return handleLaunchKpi;
     if (pathname === STRUCTURE_DIFF_KPI_API_PATH) return handleStructureDiffKpi;
@@ -1749,6 +1787,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
       extractor?.stop();
       stopWorkspaceFeed();
       herdr?.stop();
+      leftoverWatcher?.stop();
       options.trustedNetworks?.stop();
       for (const [res, client] of workspaceClients) {
         recordWorkspaceTraffic(client);

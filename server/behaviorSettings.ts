@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { BehaviorSettings } from '../src/sse/protocol.ts';
 import { INVARIANTS_MODES, parseInvariantsMode } from './graphInvariants.ts';
 
-export const BEHAVIOR_DEFAULTS: BehaviorSettings = { autoPokeMinutes: 0, nextStepAskMinutes: 15, presetExtractHours: 24, invariantsMode: 'warn' };
+export const BEHAVIOR_DEFAULTS: BehaviorSettings = { autoPokeMinutes: 0, nextStepAskMinutes: 15, presetExtractHours: 24, invariantsMode: 'warn', resourceKpiProject: '' };
 
 /** The variable that fixes each setting; while it is set the settings cannot change it. */
 export const BEHAVIOR_ENV: Record<keyof BehaviorSettings, string> = {
@@ -10,6 +10,7 @@ export const BEHAVIOR_ENV: Record<keyof BehaviorSettings, string> = {
   nextStepAskMinutes: 'VERIGRAPH_HERDR_NEXT_STEP_ASK_MINUTES',
   presetExtractHours: 'VERIGRAPH_PRESET_EXTRACT_HOURS',
   invariantsMode: 'VERIGRAPH_INVARIANTS_MODE',
+  resourceKpiProject: 'VERIGRAPH_RESOURCE_KPI_PROJECT',
 };
 
 const count = (raw: string, fallback: number): number => {
@@ -27,6 +28,8 @@ export function behaviorFromEnv(env: NodeJS.ProcessEnv): Partial<BehaviorSetting
   }
   const mode = raw('invariantsMode');
   if (mode !== undefined) out.invariantsMode = parseInvariantsMode(mode);
+  const project = raw('resourceKpiProject');
+  if (project !== undefined) out.resourceKpiProject = project;
   return out;
 }
 
@@ -37,6 +40,7 @@ export const BehaviorPatchSchema = z
     nextStepAskMinutes: z.number().int().min(0).max(10_080),
     presetExtractHours: z.number().int().min(0).max(720),
     invariantsMode: z.enum(INVARIANTS_MODES),
+    resourceKpiProject: z.string().regex(/^[a-z0-9_-]{0,64}$/),
   })
   .partial()
   .strict();
