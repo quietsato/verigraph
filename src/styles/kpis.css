@@ -81,6 +81,10 @@
 }
 
 .kpi-value {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
   margin: 6px 0 2px;
   font-size: 1.5rem;
   font-weight: 600;
@@ -600,6 +604,51 @@
 }
 
 .kpi-section > summary:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.kpi-delta {
+  display: inline-flex;
+  border-radius: 4px;
+}
+
+/* Shown on focus as well as hover, since keyboard and touch readers never see a title tooltip. */
+.kpi-delta-tip {
+  display: none;
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 1;
+  padding: 4px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--bg-raised);
+  color: var(--text-0);
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+
+.kpi-delta:hover .kpi-delta-tip,
+.kpi-delta:focus .kpi-delta-tip {
+  display: block;
+}
+
+.kpi-delta svg {
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+
+.kpi-delta.is-good {
+  color: var(--sig-emerald-text);
+}
+
+.kpi-delta.is-bad {
+  color: var(--sig-rose-text);
+}
+
+.kpi-delta:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }

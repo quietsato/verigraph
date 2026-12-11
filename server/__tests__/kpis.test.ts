@@ -8,7 +8,7 @@ import { listen } from './sseTestClient.ts';
 import type { GraphEvent } from '../../src/domain/events.ts';
 import { summarizeDrafts, type Line } from '../answerDrafter.ts';
 import { MemoryEventLog } from '../eventLog.ts';
-import { computeKpis } from '../kpis.ts';
+import { computeKpis, previousCounts } from '../kpis.ts';
 import { WorkspaceRegistry } from '../workspaceRegistry.ts';
 
 const agent = { sessionId: 'a1', label: 'claude-code' };
@@ -78,8 +78,8 @@ it('counts the user\'s own answers, their wait and the drafts\' tokens within th
   expect(report).toMatchObject({ days: 2, answered: 2, answerMinutes: { median: 10, p90: 10 }, tokens: 450, draftTokens: 300, draftMaxTokens: 300, sinceReview: { updated: 4, viewed: 3 }, uiUse: { 'node-history': { open: 1, use: 1 }, 'events-split': { open: 1, use: 0 }, 'new-investigation': { open: 0, use: 0 }, 'canvas-memo': { open: 1, use: 1 }, 'node-memo': { open: 0, use: 0 }, 'kpi-section': { open: 1, use: 1 } }, kpiSections: { features: 1 }, inspections: { runs: 2, triggers: [{ key: 'since-review:unused', at: '2026-12-07T12:00:00Z' }], inspected: 2, opened: 1, acted: 1, tokens: 50 }, byKind: { merge: { draft: 1, first: 0, compared: 1 } } });
   expect(report.costUsd).toBeCloseTo(0.03);
   expect(report.daily).toEqual([
-    { day: '2026-12-06', answered: 1, medianMinutes: 2, tokens: 0, sinceViewedRate: null, uiUse: { 'node-history': 0, 'events-split': 0, 'new-investigation': 0, 'event-cause': 0, 'event-diff': 0, 'event-milestones': 0, 'event-oldest': 0, 'row-moved': 0, 'markdown-export': 0, 'writer-cost': 0, 'answer-focus': 0, 'canvas-memo': 0, 'node-memo': 0, 'memo-mention': 0, 'markdown-reply': 0, 'markdown-diff': 0, 'inbox-row': 0, 'draft-bar': 0, 'row-pin': 0, 'sidebar-filter': 0, 'label-filter': 0, 'status-filter': 0, 'kpi-section': 0 }, oneClickRate: null, sinceUpdated: 0, created: 0, streamBytes: 0, streamHours: 0 },
-    { day: '2026-12-07', answered: 1, medianMinutes: 10, tokens: 450, sinceViewedRate: 0.75, uiUse: { 'node-history': 1, 'events-split': 0, 'new-investigation': 0, 'event-cause': 0, 'event-diff': 0, 'event-milestones': 0, 'event-oldest': 0, 'row-moved': 0, 'markdown-export': 0, 'writer-cost': 0, 'answer-focus': 0, 'canvas-memo': 1, 'node-memo': 0, 'memo-mention': 0, 'markdown-reply': 0, 'markdown-diff': 0, 'inbox-row': 0, 'draft-bar': 0, 'row-pin': 0, 'sidebar-filter': 0, 'label-filter': 0, 'status-filter': 0, 'kpi-section': 1 }, oneClickRate: null, sinceUpdated: 4, created: 0, streamBytes: 0, streamHours: 0 },
+    { day: '2026-12-06', answered: 1, medianMinutes: 2, tokens: 0, sinceViewedRate: null, uiUse: { 'node-history': 0, 'events-split': 0, 'new-investigation': 0, 'event-cause': 0, 'event-diff': 0, 'event-milestones': 0, 'event-oldest': 0, 'row-moved': 0, 'markdown-export': 0, 'writer-cost': 0, 'answer-focus': 0, 'canvas-memo': 0, 'node-memo': 0, 'memo-mention': 0, 'markdown-reply': 0, 'markdown-diff': 0, 'inbox-row': 0, 'draft-bar': 0, 'row-pin': 0, 'sidebar-filter': 0, 'label-filter': 0, 'status-filter': 0, 'kpi-section': 0, 'kpi-delta': 0 }, oneClickRate: null, sinceUpdated: 0, created: 0, streamBytes: 0, streamHours: 0 },
+    { day: '2026-12-07', answered: 1, medianMinutes: 10, tokens: 450, sinceViewedRate: 0.75, uiUse: { 'node-history': 1, 'events-split': 0, 'new-investigation': 0, 'event-cause': 0, 'event-diff': 0, 'event-milestones': 0, 'event-oldest': 0, 'row-moved': 0, 'markdown-export': 0, 'writer-cost': 0, 'answer-focus': 0, 'canvas-memo': 1, 'node-memo': 0, 'memo-mention': 0, 'markdown-reply': 0, 'markdown-diff': 0, 'inbox-row': 0, 'draft-bar': 0, 'row-pin': 0, 'sidebar-filter': 0, 'label-filter': 0, 'status-filter': 0, 'kpi-section': 1, 'kpi-delta': 0 }, oneClickRate: null, sinceUpdated: 4, created: 0, streamBytes: 0, streamHours: 0 },
   ]);
   expect(computeKpis(registry, lines, 'vg', new Date('2026-12-07T12:00:00Z')).days).toBe(7);
 });
@@ -119,6 +119,8 @@ it('records a "mark as seen" for the KPIs and refuses one that claims more opene
     expect((await post({ ...review, investigationId: 'missing' })).status).toBe(404);
     const report = (await (await fetch(`${http.baseUrl}${KPI_API_PATH}?project=demo&days=7`)).json()) as KpiReport;
     expect(report.sinceReview).toEqual({ updated: 8, viewed: 3, reviews: 2, lists: 1 });
+    // Every review was just recorded, so the seven days before these hold none.
+    expect(report.previous?.sinceReview).toEqual({ updated: 0, viewed: 0 });
     // The list opened counts as the change looked at, as every node opened does; one node of four opened does not.
     expect(report.metrics['since-review']).toEqual({ opportunities: 2, uses: 1 });
   } finally {
@@ -163,6 +165,8 @@ it('adds the request sizes of the machine to the KPIs only while the usage displ
   try {
     const report = async () => (await (await fetch(`${http.baseUrl}${KPI_API_PATH}?project=demo`)).json()) as KpiReport;
     expect(await report()).not.toHaveProperty('tokenHealth');
+    // All time has no period before it.
+    expect(await report()).not.toHaveProperty('previous');
     mkdirSync(usageDir);
     expect((await report()).tokenHealth).toEqual({
       day: [{ model: 'claude-opus-5-5', calls: 1, context: 250_000, large: 1, tokens: 250_100 }],
@@ -797,4 +801,20 @@ it('counts structure-diff runs by outcome, and the drawn ones whose images some 
   const run = (outcome: StructureDiffOutcome, ms: number, images: string[] = []): Line => ({ type: 'structure-diff', projectId: 'vg', at, outcome, candidates: images.length, images, ms });
   const lines = [run('off', 10), run('no-change', 300), run('drawn', 4000, ['/api/assets/a.png']), run('drawn', 5000, ['/api/assets/b.png'])];
   expect(computeKpis(registry, lines, 'vg', new Date('2026-12-07T12:00:00Z'), 1).structureDiff).toEqual({ runs: 4, outcomes: { off: 1, 'no-change': 1, drawn: 2 }, pasted: 1, medianMs: 5000 });
+});
+
+it('counts the previous period as a report twice as long minus the current one, so later records stay out of it', () => {
+  const registry = new WorkspaceRegistry({ eventLog: new MemoryEventLog() });
+  registry.openInvestigation({ projectId: 'vg', investigationId: 'inv', title: 'UI' });
+  const since = (at: string, updated: number, viewed: number): Line => ({ type: 'since', projectId: 'vg', investigationId: 'inv', at, updated, viewed });
+  // Two days end on 2026-12-07; the two before them start on 2026-12-04, and the line on 2026-12-03 is older than both.
+  const lines = [since('2026-12-07T10:00:00Z', 4, 4), since('2026-12-06T00:00:00Z', 6, 2), since('2026-12-05T23:59:59Z', 10, 5), since('2026-12-04T00:00:00Z', 2, 1), since('2026-12-03T23:59:59Z', 100, 0)];
+  const now = new Date('2026-12-07T12:00:00Z');
+  const current = computeKpis(registry, lines, 'vg', now, 2);
+
+  const previous = previousCounts(computeKpis(registry, lines, 'vg', now, 4), current);
+
+  expect(current.sinceReview).toMatchObject({ updated: 10, viewed: 6 });
+  expect(previous.sinceReview).toEqual({ updated: 12, viewed: 6 });
+  expect(previous.requestResults).toEqual({ closed: 0, recorded: 0, released: 0, releasedEmpty: 0 });
 });
