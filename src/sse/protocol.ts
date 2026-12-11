@@ -1020,6 +1020,8 @@ export interface KpiReport {
   workspaceStream: { bytes: number; hours: number; patchHours: number };
   /** What this project's graph streams sent: bytes and hours connected. */
   graphStream: { bytes: number; hours: number };
+  /** HTTP response bodies over every project, before compression and as sent, and UI requests answered 304. */
+  http: { raw: number; sent: number; notModified: number };
   toolCalls: {
     graphReads: number;
     graphMedianBytes: number | null;

@@ -1,6 +1,7 @@
-import type { IncomingMessage } from 'node:http';
+import http, { type IncomingMessage } from 'node:http';
+import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { allowedHostNames, isAllowedHost, isLocalOrigin, isLoopbackRequest } from '../http.ts';
+import { allowedHostNames, httpTraffic, isAllowedHost, isLocalOrigin, isLoopbackRequest, sendJson } from '../http.ts';
 
 const req = (headers: Record<string, string>) => ({ headers }) as unknown as IncomingMessage;
 
@@ -68,5 +69,29 @@ describe('isLoopbackRequest', () => {
     expect(isLoopbackRequest(from('127.0.0.1', { host: 'localhost', 'x-forwarded-for': '192.0.2.10' }))).toBe(false);
     expect(isLoopbackRequest(from('127.0.0.1', { host: 'localhost', forwarded: 'for=192.0.2.10' }))).toBe(false);
     expect(isLoopbackRequest(from('127.0.0.1', { host: 'localhost', via: '1.1 proxy' }))).toBe(false);
+  });
+});
+
+describe('sendJson', () => {
+  it('gzips a large body for a client that takes it and counts both sizes', async () => {
+    const server = http.createServer((q, res) => sendJson(res, 200, { text: q.url === '/large' ? 'x'.repeat(5000) : 'x' }));
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as { port: number };
+    const get = (pathname: string) =>
+      new Promise<{ encoding?: string; body: Buffer }>((resolve) =>
+        http.get({ port, path: pathname, headers: { 'accept-encoding': 'gzip, deflate, br' } }, (res) => {
+          const chunks: Buffer[] = [];
+          res.on('data', (c: Buffer) => chunks.push(c)).on('end', () => resolve({ encoding: res.headers['content-encoding'], body: Buffer.concat(chunks) }));
+        }),
+      );
+    httpTraffic.raw = httpTraffic.sent = 0;
+    const large = await get('/large');
+    const small = await get('/small');
+    server.close();
+    expect(large.encoding).toBe('gzip');
+    expect(JSON.parse(gunzipSync(large.body).toString()).text).toHaveLength(5000);
+    expect(small.encoding).toBeUndefined();
+    expect(httpTraffic.raw).toBe(5011 + 12);
+    expect(httpTraffic.sent).toBe(large.body.length + 12);
   });
 });

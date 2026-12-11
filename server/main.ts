@@ -15,7 +15,7 @@ import { raiseHerdrApp } from './herdrRaise.ts';
 import { createLaunchAgent } from './herdrLaunch.ts';
 import { createRemoveHerdrWorkspace } from './herdrPoke.ts';
 import { createJevSuggestModel, createSuggestModel } from './modelRouter.ts';
-import { allowedHostNames, isAllowedHost, isLocalHostname } from './http.ts';
+import { allowedHostNames, compress, httpTraffic, isAllowedHost, isLocalHostname, pickEncoding } from './http.ts';
 import { createAnswerDrafter, fileDraftStore } from './answerDrafter.ts';
 import { readDiskStatus } from './diskSpace.ts';
 import { createPresetExtractor, createRunClaude } from './presetExtractor.ts';
@@ -125,16 +125,54 @@ const CONTENT_TYPES: Record<string, string> = {
 
 const isFile = (file: string) => statSync(file, { throwIfNoEntry: false })?.isFile() ?? false;
 
-/** Files from dist/; any other path gets index.html, so the app's own routes load. */
+const COMPRESSIBLE = new Set(['.html', '.js', '.css', '.svg', '.json']);
+/** Compressed UI files by path and encoding, with the mtime they were made from, so a rebuild replaces them. */
+const compressed = new Map<string, { mtimeMs: number; body: Buffer }>();
+
+/**
+ * Files from dist/; any other path gets index.html, so the app's own routes load. Hashed files under assets/ never
+ * change, so browsers keep them; the rest is revalidated by ETag so a new build is picked up on the next load.
+ */
 function serveUi(req: http.IncomingMessage, res: http.ServerResponse): void {
-  const candidate = path.join(distDir, new URL(req.url ?? '/', 'http://localhost').pathname);
-  const file = candidate.startsWith(distDir) && isFile(candidate) ? candidate : path.join(distDir, 'index.html');
+  const pathname = new URL(req.url ?? '/', 'http://localhost').pathname;
+  const candidate = path.join(distDir, pathname);
+  const found = candidate.startsWith(distDir) && isFile(candidate);
+  // A chunk of an older build is gone after a rebuild: index.html in its place would fail as a script.
+  if (!found && pathname.startsWith('/assets/')) {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }).end('Not found\n');
+    return;
+  }
+  const file = found ? candidate : path.join(distDir, 'index.html');
   if (!isFile(file)) {
     res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8' }).end('The UI is not built yet: run `npm run build`.\n');
     return;
   }
-  res.writeHead(200, { 'Content-Type': CONTENT_TYPES[path.extname(file)] ?? 'application/octet-stream' });
-  res.end(readFileSync(file));
+  const { size, mtimeMs } = statSync(file);
+  const etag = `W/"${size}-${Math.floor(mtimeMs)}"`;
+  const headers: Record<string, string> = {
+    'Content-Type': CONTENT_TYPES[path.extname(file)] ?? 'application/octet-stream',
+    'Cache-Control': file === candidate && pathname.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
+    ETag: etag,
+    Vary: 'Accept-Encoding',
+  };
+  if (req.headers['if-none-match'] === etag) {
+    httpTraffic.notModified += 1;
+    res.writeHead(304, headers).end();
+    return;
+  }
+  const encoding = COMPRESSIBLE.has(path.extname(file)) ? pickEncoding(res, size, true) : undefined;
+  let body: Buffer;
+  if (encoding) {
+    const key = `${file}:${encoding}`;
+    let cached = compressed.get(key);
+    if (cached?.mtimeMs !== mtimeMs) compressed.set(key, (cached = { mtimeMs, body: compress(readFileSync(file), encoding) }));
+    body = cached.body;
+    headers['Content-Encoding'] = encoding;
+  } else body = readFileSync(file);
+  httpTraffic.raw += size;
+  httpTraffic.sent += body.length;
+  res.writeHead(200, headers);
+  res.end(body);
 }
 
 const host = process.env.VERIGRAPH_HOST?.trim() || '127.0.0.1';
@@ -268,12 +306,22 @@ function listen(port: number): void {
 }
 listen(requestedPort || previousPort);
 
+const draftsFile = path.join(dataDir, 'drafts.jsonl');
+/** Writes what the HTTP responses sent since the last record, for the KPIs. */
+function recordHttpTraffic(): void {
+  const { raw, sent, notModified } = httpTraffic;
+  if (raw > 0 || notModified > 0) fileDraftStore(draftsFile, log).append({ type: 'http', projectId: '', at: new Date().toISOString(), raw, sent, notModified });
+  Object.assign(httpTraffic, { raw: 0, sent: 0, notModified: 0 });
+}
+setInterval(recordHttpTraffic, 3_600_000).unref();
+
 let stopping = false;
 async function stop(): Promise<void> {
   if (stopping) return;
   stopping = true;
   server.close();
   server.closeAllConnections();
+  recordHttpTraffic();
   // Flushes the debounced save of state.json.
   await runtime.dispose();
   process.exit(0);

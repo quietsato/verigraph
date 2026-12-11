@@ -148,6 +148,9 @@ export interface Messages {
     graphChangeReads: string;
     graphChangeReadsNote: (changes: string, full: string, fullAfterSince: number) => string;
     graphTraffic: string;
+    httpCompression: string;
+    httpCompressionNote: (sent: string, raw: string, notModified: number) => string;
+    noHttpTraffic: string;
     graphTrafficNote: (connected: string, total: string) => string;
     noGraphTraffic: string;
     callsPerRequest: string;
@@ -1714,6 +1717,9 @@ const en: Messages = {
     workspaceTrafficNote: (connected, total, patched) => `Sent per hour of open connection · ${total} over ${connected} connected, all projects · ${patched}% of that time on patch streams`,
     noWorkspaceTraffic: 'No project list traffic recorded yet · recorded when a connection closes and hourly',
     graphTraffic: 'Graph stream traffic',
+    httpCompression: 'HTTP compression ratio',
+    httpCompressionNote: (sent, raw, notModified) => `Bytes sent as a share of the uncompressed size · all projects · ${sent} sent for ${raw} of UI files and JSON · ${notModified} UI requests answered from the browser cache`,
+    noHttpTraffic: 'No HTTP responses recorded yet · recorded hourly and when the server stops',
     graphTrafficNote: (connected, total) => `Sent per hour of open connection · ${total} over ${connected} connected · the KPI watch records a day over twice the average of the 7 days before`,
     noGraphTraffic: 'No graph traffic recorded yet · recorded when a connection closes and hourly',
     callsPerRequest: 'Tool calls per request',
@@ -3238,6 +3244,9 @@ const ja: Messages = {
     workspaceTrafficNote: (connected, total, patched) => `接続 1 時間あたりの送信量 · 全プロジェクト合計 ${connected}の接続で ${total} · 接続時間の ${patched}% は差分で受信`,
     noWorkspaceTraffic: '一覧の送信はまだ記録されていません · 接続を閉じたときと 1 時間ごとに記録します',
     graphTraffic: 'グラフの送信量',
+    httpCompression: 'HTTP 応答の圧縮率',
+    httpCompressionNote: (sent, raw, notModified) => `元のサイズに対する送信量の割合 · 全プロジェクト合計 · UI のファイルと JSON ${raw} を ${sent} に圧縮して送信 · UI の要求 ${notModified} 件はブラウザのキャッシュで済んだ`,
+    noHttpTraffic: 'HTTP 応答はまだ記録されていません · 1 時間ごととサーバーの停止時に記録します',
     graphTrafficNote: (connected, total) => `接続 1 時間あたりの送信量 · ${connected}の接続で ${total} · 直前 7 日間の平均の 2 倍を超えた日は KPI の監視が記録します`,
     noGraphTraffic: 'グラフの送信はまだ記録されていません · 接続を閉じたときと 1 時間ごとに記録します',
     callsPerRequest: '依頼 1 件あたりのツール呼び出し',
