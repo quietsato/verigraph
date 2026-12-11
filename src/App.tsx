@@ -30,6 +30,7 @@ import { nodesBeforeUpdates } from './graph/changesSince.ts';
 import { HeaderInbox } from './components/HeaderInbox.tsx';
 import { HeaderStopAll } from './components/HeaderStopAll.tsx';
 import { HeaderDisk } from './components/HeaderDisk.tsx';
+import { HeaderLeftovers } from './components/HeaderLeftovers.tsx';
 import { HeaderKpis } from './components/HeaderKpis.tsx';
 import { CanvasDrafts, DraftBar, DraftTray } from './components/DraftTray.tsx';
 import { SearchDialog } from './components/SearchDialog.tsx';
@@ -731,6 +732,7 @@ function Workbench() {
           <HeaderInbox workspaces={workspaces} />
           <HeaderStopAll workspaces={workspaces} />
           <HeaderDisk disk={workspaces.snapshot?.disk} />
+          <HeaderLeftovers trees={workspaces.snapshot?.leftovers} />
           {targetProjectId && (
             <HeaderKpis
               projectId={targetProjectId}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useI18n } from '../i18n/I18nContext.tsx';
-import { BEHAVIOR_API_PATH, type BehaviorInfo, type BehaviorSettings } from '../sse/protocol.ts';
+import type { ProjectSummary } from '../domain/workspace.ts';
+import { BEHAVIOR_API_PATH, WORKSPACE_API_PATHS, type BehaviorInfo, type BehaviorSettings } from '../sse/protocol.ts';
 import { requestJson, sendJson } from '../sse/http.ts';
 import { showToast } from './CopyIdsMenu.tsx';
 
@@ -16,11 +17,15 @@ export function BehaviorSettingsSection() {
   // Numbers being typed; saved when the field loses focus.
   const [drafts, setDrafts] = useState<Partial<Record<CountKey, string>>>({});
   const [saving, setSaving] = useState(false);
+  const [projects, setProjects] = useState<readonly ProjectSummary[]>([]);
 
   useEffect(() => {
     let live = true;
     requestJson<BehaviorInfo>(BEHAVIOR_API_PATH)
       .then((next) => live && setInfo(next))
+      .catch(() => {});
+    requestJson<{ projects: ProjectSummary[] }>(WORKSPACE_API_PATHS.projects)
+      .then((res) => live && setProjects(res.projects.filter((p) => !p.archived)))
       .catch(() => {});
     return () => {
       live = false;
@@ -106,6 +111,27 @@ export function BehaviorSettingsSection() {
           </label>
           <p className="settings-note">{s.invariantsMode.help}</p>
           {lockedNote('invariantsMode')}
+        </div>
+        <div>
+          <label className="settings-row">
+            <span className="settings-row-label">{s.resourceKpiProject.label}</span>
+            <select
+              className="settings-quick-input settings-behavior-number"
+              value={info.resourceKpiProject}
+              disabled={info.locked.resourceKpiProject !== undefined}
+              onChange={(e) => save({ resourceKpiProject: e.target.value })}
+            >
+              <option value="">{s.resourceKpiProject.none}</option>
+              {/* A project archived after it was picked stays listed, so the select shows what is saved. */}
+              {(projects.some((p) => p.id === info.resourceKpiProject) || !info.resourceKpiProject ? projects : [...projects, { id: info.resourceKpiProject, name: info.resourceKpiProject }]).map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="settings-note">{s.resourceKpiProject.help}</p>
+          {lockedNote('resourceKpiProject')}
         </div>
       </fieldset>
       {!info.canEdit && <p className="settings-note">{s.readOnly}</p>}

@@ -497,6 +497,26 @@
   color: var(--sig-rose-text);
 }
 
+/* Header leftovers: process trees left running, listed in the same popover. */
+.header-icon-btn.is-warning {
+  color: var(--sig-amber-text);
+}
+
+.header-stop-all-title.header-leftover-args {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  /* The end of the path tells vite from vitest, so it wraps instead of being cut. */
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+/* The count of a display-only list, quieter than the inbox's count of what waits on the user. */
+.header-inbox-badge.is-muted {
+  color: var(--text-1);
+  background: var(--bg-active);
+}
+
 .header-stop-all-hint {
   margin: 0 6px 8px;
   font-size: 0.75rem;

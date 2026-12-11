@@ -52,6 +52,7 @@ import {
   type ProjectSummary,
   type SessionPresence,
   type WorkspaceSnapshot,
+  type LeftoverTree,
 } from '../src/domain/workspace.ts';
 import {
   MemoryWorkspacePersistence,
@@ -231,6 +232,7 @@ export class WorkspaceRegistry {
   readonly #unrestorable: PersistedInvestigation[] = [];
   /** herdr agents keyed by their conversation id (`agent_session`). */
   #herdrAgents: ReadonlyMap<string, HerdrAgent> = new Map();
+  #leftovers: readonly LeftoverTree[] = [];
   /** Agents started without a conversation id, by `<target> <paneId>`, and the investigation each takes charge of. */
   readonly #pendingPanes = new Map<string, { projectId: string; investigationId: string }>();
   #herdrSettings: HerdrSettings = { watch: [], send: [] };
@@ -327,7 +329,15 @@ export class WorkspaceRegistry {
         : { projectId: DEFAULT_PROJECT_ID, investigationId: DEFAULT_INVESTIGATION_ID },
       presetsRevision: this.#presetsRevision,
       ...(this.#disk ? { disk: this.#disk } : {}),
+      ...(this.#leftovers.length > 0 ? { leftovers: this.#leftovers } : {}),
     };
+  }
+
+  /** Replaces the process trees left behind, as the last `ps` read listed them. */
+  setLeftovers(trees: readonly LeftoverTree[]): void {
+    if (JSON.stringify(trees) === JSON.stringify(this.#leftovers)) return;
+    this.#leftovers = trees;
+    this.#queueNotify();
   }
 
   getProject(projectId: string): ProjectMeta | undefined {

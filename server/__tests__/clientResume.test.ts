@@ -377,6 +377,7 @@ describe('herdr agents behind active sessions', () => {
       nextStepAskMinutes: 15,
       presetExtractHours: 24,
       invariantsMode: 'warn',
+      resourceKpiProject: '',
       locked: { autoPokeMinutes: 'VERIGRAPH_HERDR_AUTO_POKE_MINUTES' },
       canEdit: true,
     });
@@ -393,6 +394,7 @@ describe('herdr agents behind active sessions', () => {
     expect(await fixed.text()).toContain('VERIGRAPH_HERDR_AUTO_POKE_MINUTES');
     expect((await put({ nextStepAskMinutes: 1.5 })).status).toBe(400);
     expect((await put({ invariantsMode: 'strict' })).status).toBe(400);
+    expect((await put({ resourceKpiProject: '../x' })).status).toBe(400);
     expect((await put({ nextStepAskMinutes: 30 }, { 'X-Forwarded-For': '192.0.2.10' })).status).toBe(403);
   });
 

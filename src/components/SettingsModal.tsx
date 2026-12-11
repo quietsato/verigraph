@@ -396,7 +396,7 @@ export function SettingsModal({
     {
       id: 'behavior',
       category: 'integrations',
-      terms: [s.behavior.section, s.behavior.autoPokeMinutes.label, s.behavior.nextStepAskMinutes.label, s.behavior.presetExtractHours.label, s.behavior.invariantsMode.label],
+      terms: [s.behavior.section, s.behavior.autoPokeMinutes.label, s.behavior.nextStepAskMinutes.label, s.behavior.presetExtractHours.label, s.behavior.invariantsMode.label, s.behavior.resourceKpiProject.label],
       node: <BehaviorSettingsSection />,
     },
     { id: 'alerts', category: 'integrations', terms: [s.alerts.section, s.alerts.notifications, s.alerts.speech], node: <AlertsSettingsSection /> },

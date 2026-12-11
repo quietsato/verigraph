@@ -317,6 +317,8 @@ export interface WorkspaceSnapshot {
   linkableAgents?: readonly LinkableAgent[];
   /** Absent while the server's disk has room and no write was lost. */
   disk?: DiskStatus;
+  /** Process trees whose parent exited and that still hold Verigraph, vite or vitest; absent when there are none. */
+  leftovers?: readonly LeftoverTree[];
 }
 
 export interface DiskStatus {
@@ -326,6 +328,15 @@ export interface DiskStatus {
   freeBytes?: number;
   /** Lines of the event logs and drafts.jsonl that could not be written since the server started, and are lost. */
   lostWrites: number;
+}
+
+/** A process tree left running after its parent exited, as `ps` listed it; rssKb sums the whole tree. */
+export interface LeftoverTree {
+  pid: number;
+  /** The program, its paths and short plain words; options and the word after each are dropped. */
+  args: string;
+  count: number;
+  rssKb: number;
 }
 
 export const WORKSPACE_ID_MAX_LENGTH = 64;
