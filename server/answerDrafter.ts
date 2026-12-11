@@ -7,7 +7,7 @@ import { errorMessage } from './errorMessage.ts';
 import { type ClaudeUsage, createRunClaude, type RunClaude } from './presetExtractor.ts';
 import type { WorkspaceRegistry } from './workspaceRegistry.ts';
 import { askKind } from '../src/domain/askKind.ts';
-import type { FeedbackFeature, FeedbackVote, InspectMetric, InspectTrigger, InspectVerdict, KpiChange, LaunchKpiRequest, SceneLabel, StructureDiffKpiRequest, UiVariant } from '../src/sse/protocol.ts';
+import type { FeedbackFeature, FeedbackVote, InspectMetric, InspectTrigger, InspectVerdict, KpiChange, LaunchKpiRequest, SceneLabel, StructureDiffKpiRequest, KpiSectionId, UiVariant } from '../src/sse/protocol.ts';
 
 /**
  * Drafts the answer the user would give to each question an agent asks, and
@@ -89,9 +89,11 @@ export interface SinceLine {
 export interface UiLine {
   type: 'ui';
   projectId: string;
-  investigationId: string;
+  /** Absent for a view that belongs to the project, such as the KPI panel. */
+  investigationId?: string;
   at: string;
   variant: UiVariant;
+  section?: KpiSectionId;
   action: 'open' | 'use';
   chars?: number;
   fullChars?: number;
