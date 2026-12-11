@@ -6,8 +6,8 @@ import { loadBoolean, saveBoolean, type PrefsStorage } from '../layout/panelPref
  */
 export const CODE_WRAP_STORAGE_KEY = 'verigraph.codeWrap';
 
-/** Wrapping never hides content in the narrow inspector; no-wrap is one click away when alignment matters. */
-export const DEFAULT_CODE_WRAP = true;
+/** Long lines scroll sideways so identifiers and paths are never split mid-word; wrapping is one click away. */
+export const DEFAULT_CODE_WRAP = false;
 
 export function loadCodeWrap(storage?: PrefsStorage): boolean {
   return loadBoolean(CODE_WRAP_STORAGE_KEY, DEFAULT_CODE_WRAP, storage);

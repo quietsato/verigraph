@@ -185,6 +185,25 @@ function CodeBlock({ lang, text, messages }: { lang: string; text: string; messa
   const highlightable = canHighlight(lang);
   const highlighted = highlightable && (highlightOverride ?? highlightDefault);
   const tokens = useMemo(() => (highlighted ? tokenize(text, lang) : null), [highlighted, text, lang]);
+  // Unwrapped lines run past the right edge; the edge fades while more of the line is hidden there.
+  const preRef = useRef<HTMLPreElement>(null);
+  const [moreRight, setMoreRight] = useState(false);
+  useEffect(() => {
+    const pre = preRef.current;
+    if (!pre || wrap) {
+      setMoreRight(false);
+      return;
+    }
+    const update = () => setMoreRight(pre.scrollLeft + pre.clientWidth < pre.scrollWidth - 1);
+    update();
+    pre.addEventListener('scroll', update, { passive: true });
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update);
+    observer?.observe(pre);
+    return () => {
+      pre.removeEventListener('scroll', update);
+      observer?.disconnect();
+    };
+  }, [wrap, tokens, text]);
 
   useEffect(() => {
     if (!copied) return;
@@ -202,7 +221,7 @@ function CodeBlock({ lang, text, messages }: { lang: string; text: string; messa
   };
 
   return (
-    <div className={`md-code ${wrap ? 'is-wrap' : 'is-nowrap'}`} data-lang={lang || undefined}>
+    <div className={`md-code ${wrap ? 'is-wrap' : 'is-nowrap'}${moreRight ? ' has-more-right' : ''}`} data-lang={lang || undefined}>
       <div className="md-code-toolbar">
         {lang && <span className="md-code-lang">{lang}</span>}
         {highlightable && (
@@ -238,7 +257,7 @@ function CodeBlock({ lang, text, messages }: { lang: string; text: string; messa
           <span>{copied ? messages.copied : messages.copyCode}</span>
         </button>
       </div>
-      <pre className="md-code-block" data-lang={lang || undefined}>
+      <pre ref={preRef} className="md-code-block" data-lang={lang || undefined}>
         <code>
           {tokens
             ? tokens.map((tok, i) =>

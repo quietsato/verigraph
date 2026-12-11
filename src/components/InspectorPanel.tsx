@@ -42,7 +42,7 @@ import {
   Target,
   X,
   ExternalLink,
-  SquareArrowDownLeft,
+  SlidersHorizontal,
 } from 'lucide-react';
 import {
   HYPOTHESIS_STATUSES,
@@ -91,7 +91,7 @@ import {
 import { IconButton } from './IconButton.tsx';
 import { ActionStatusBadge, AwaitingHumanPill, EvidenceCountPills, SeverityBadge, StatusBadge } from './DagNode.tsx';
 import type { HumanAnswer, ObjectiveDraft } from '../domain/graphStore.ts';
-import { idsForChat, showToast, type IdTarget } from './CopyIdsMenu.tsx';
+import { idsForChat, openMenuAt, showToast, type IdTarget } from './CopyIdsMenu.tsx';
 import { EventLog } from './EventLog.tsx';
 import { addedEdges, answerGist, filterEvents } from './eventSummary.ts';
 import { recordUiUse } from '../sse/http.ts';
@@ -526,86 +526,79 @@ export function InspectorPanel({
         ) : (
           <div className="panel-tabs-spacer" title={floating ? t.layout.moveFloatingPanel : undefined} />
         )}
-        {activeTab === 'details' && !compact && onOverviewSplitOpenChange && (
-          <button
-            type="button"
-            className={`panel-dock-btn panel-overview-split-btn ${overviewSplitOpen ? 'is-active' : ''}`}
-            aria-label={overviewSplitLabel}
-            title={overviewSplitLabel}
-            aria-pressed={overviewSplitOpen}
-            disabled={!panelWideForOverview}
-            onClick={() => onOverviewSplitOpenChange(!overviewSplitOpen)}
-          >
-            <LayoutList strokeWidth={2} />
-          </button>
-        )}
-        {activeTab === 'details' && node && stream && !compact && (
-          <button
-            type="button"
-            className={`panel-dock-btn panel-overview-split-btn ${eventsSplitOpen ? 'is-active' : ''}`}
-            aria-label={eventsSplitLabel}
-            title={eventsSplitLabel}
-            aria-pressed={eventsSplitOpen}
-            disabled={!eventsSplitTall}
-            onClick={() => {
-              setEventsSplitOpen(!eventsSplitOpen);
-              saveEventsSplitOpen(!eventsSplitOpen);
-            }}
-          >
-            <Rows2 strokeWidth={2} />
-          </button>
-        )}
-        {activeTab === 'details' && node && (
-          <div className="panel-dock-group" role="group" aria-label={t.layout.detailsLayout}>
-            {/* A phone is never wide enough for split and shows it as single, so it offers only the layouts it can use. */}
-            {DETAILS_LAYOUTS.filter((which) => !(compact && which === 'split')).map((which) => {
-              const active = (compact && detailsLayout === 'split' ? 'single' : detailsLayout) === which;
-              const Icon = DETAILS_LAYOUT_ICON[which];
-              const label = which === 'split' && !detailsWide ? t.layout.detailsLayoutTooNarrow : t.layout.detailsLayouts[which];
-              return (
-                <button
-                  key={which}
-                  type="button"
-                  className={`panel-dock-btn ${active ? 'is-active' : ''}`}
-                  aria-label={label}
-                  title={label}
-                  aria-pressed={active}
-                  disabled={which === 'split' && !detailsWide}
-                  onClick={() => onDetailsLayoutChange(which)}
-                >
-                  <Icon strokeWidth={2} />
-                </button>
-              );
-            })}
-          </div>
-        )}
-        {popout && (
-          <button
-            type="button"
-            className="panel-dock-btn panel-popout-btn"
-            aria-label={poppedOut ? t.layout.popIn : t.layout.popOut}
-            title={poppedOut ? t.layout.popIn : t.layout.popOut}
-            onClick={popout.onToggle}
-          >
-            {poppedOut ? <SquareArrowDownLeft strokeWidth={2} /> : <ExternalLink strokeWidth={2} />}
-          </button>
-        )}
+        <ViewMenu>
+          {(close) => (
+            <>
+              {activeTab === 'details' && node && (
+                <div role="group" aria-label={t.layout.viewMenu.layout}>
+                  <div className="panel-dock-heading">{t.layout.viewMenu.layout}</div>
+                  {DETAILS_LAYOUTS.filter((which) => !(compact && which === 'split')).map((which) => {
+                    const active = ((compact || !detailsWide) && detailsLayout === 'split' ? 'single' : detailsLayout) === which;
+                    const Icon = DETAILS_LAYOUT_ICON[which];
+                    const tooNarrow = which === 'split' && !detailsWide;
+                    return (
+                      <button key={which} type="button" role="menuitemradio" aria-checked={active} className={`panel-dock-item ${active ? 'is-active' : ''}`} disabled={tooNarrow} title={tooNarrow ? t.layout.detailsLayoutTooNarrow : t.layout.detailsLayouts[which]} onClick={() => { close(); onDetailsLayoutChange(which); }}>
+                        <Icon strokeWidth={2} />
+                        {t.layout.viewMenu.layouts[which]}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              {activeTab === 'details' && !compact && (onOverviewSplitOpenChange || (node && stream)) && (
+                <div role="group" aria-label={t.layout.viewMenu.show}>
+                  <div className="panel-dock-heading">{t.layout.viewMenu.show}</div>
+                  {onOverviewSplitOpenChange && (
+                    <button type="button" role="menuitemcheckbox" aria-checked={overviewSplitOpen} className={`panel-dock-item ${overviewSplitOpen ? 'is-active' : ''}`} disabled={!panelWideForOverview} title={overviewSplitLabel} onClick={() => { close(); onOverviewSplitOpenChange(!overviewSplitOpen); }}>
+                      <LayoutList strokeWidth={2} />
+                      {t.layout.viewMenu.overview}
+                    </button>
+                  )}
+                  {node && stream && (
+                    <button type="button" role="menuitemcheckbox" aria-checked={eventsSplitOpen} className={`panel-dock-item ${eventsSplitOpen ? 'is-active' : ''}`} disabled={!eventsSplitTall} title={eventsSplitLabel} onClick={() => { close(); setEventsSplitOpen(!eventsSplitOpen); saveEventsSplitOpen(!eventsSplitOpen); }}>
+                      <Rows2 strokeWidth={2} />
+                      {t.layout.viewMenu.events}
+                    </button>
+                  )}
+                </div>
+              )}
+              {(!poppedOut || popout) && (
+                <div role="group" aria-label={t.layout.viewMenu.position}>
+                  <div className="panel-dock-heading">{t.layout.viewMenu.position}</div>
+                  {!poppedOut &&
+                    PANEL_DOCKS.map((which) => {
+                      const Icon = DOCK_ICON[which];
+                      return (
+                        <button key={which} type="button" role="menuitemradio" aria-checked={dock === which} className={`panel-dock-item ${dock === which ? 'is-active' : ''}`} title={t.layout.dock[which]} onClick={() => { close(); onDockChange(which); }}>
+                          <Icon strokeWidth={2} />
+                          {t.layout.viewMenu.dock[which]}
+                        </button>
+                      );
+                    })}
+                  {popout && (
+                    <button type="button" role="menuitemcheckbox" aria-checked={poppedOut} className={`panel-dock-item ${poppedOut ? 'is-active' : ''}`} title={poppedOut ? t.layout.popIn : t.layout.popOut} onClick={() => { close(); popout.onToggle(); }}>
+                      <ExternalLink strokeWidth={2} />
+                      {t.layout.viewMenu.window}
+                    </button>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+        </ViewMenu>
         {/* In its own window the window's close button closes the panel, and the toggle above brings it back. */}
         {!poppedOut && (
-          <>
-            <DockMenu dock={dock} onDockChange={onDockChange} />
-            <button
-              type="button"
-              className="panel-collapse-btn"
-              aria-label={t.layout.closeRightPanel}
-              title={t.layout.closeRightPanel}
-              aria-controls="side-panel"
-              aria-expanded={open}
-              onClick={onCollapse}
-            >
-              <CollapseIcon strokeWidth={2} />
-            </button>
-          </>
+          <button
+            type="button"
+            className="panel-collapse-btn"
+            aria-label={t.layout.closeRightPanel}
+            title={t.layout.closeRightPanel}
+            aria-controls="side-panel"
+            aria-expanded={open}
+            onClick={onCollapse}
+          >
+            <CollapseIcon strokeWidth={2} />
+          </button>
         )}
       </div>
 
@@ -796,77 +789,62 @@ function useMinWidth(el: HTMLElement | null, minWidth: number, fallback: boolean
 
 const DOCK_ICON = { right: PanelRight, bottom: PanelBottom, top: PanelTop, float: AppWindow } as const;
 
-/**
- * One button showing the current dock that opens the four positions, so the
- * tab strip keeps the room for its tabs. Closes on choice, outside click or Esc.
- */
-function DockMenu({ dock, onDockChange }: { dock: PanelDock; onDockChange: (dock: PanelDock) => void }) {
+/** One button that opens every display option of the panel, so the tab strip keeps its room for the tabs. */
+function ViewMenu({ children }: { children: (close: () => void) => ReactNode }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
   const menuId = useId();
-  useEffect(() => {
-    if (!open) return;
-    const onPointer = (e: globalThis.PointerEvent) => {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.stopPropagation();
-      setOpen(false);
-      triggerRef.current?.focus();
-    };
-    const doc = rootRef.current?.ownerDocument ?? document;
-    doc.addEventListener('pointerdown', onPointer);
-    doc.addEventListener('keydown', onKey, true);
-    return () => {
-      doc.removeEventListener('pointerdown', onPointer);
-      doc.removeEventListener('keydown', onKey, true);
-    };
-  }, [open]);
-  const Current = DOCK_ICON[dock];
+  const close = () => {
+    menuRef.current?.hidePopover();
+    triggerRef.current?.focus();
+  };
   return (
-    <div ref={rootRef} className="panel-dock-menu">
+    <div className="panel-dock-menu">
       <button
         ref={triggerRef}
         type="button"
         className={`panel-dock-btn ${open ? 'is-active' : ''}`}
-        aria-label={t.layout.panelDock}
-        title={t.layout.panelDock}
+        aria-label={t.layout.viewOptions}
+        title={t.layout.viewOptions}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={menuId}
-        onClick={() => setOpen((v) => !v)}
+        onPointerDown={() => {
+          wasOpen.current = menuRef.current?.matches(':popover-open') ?? false;
+        }}
+        onClick={(e) => {
+          const menu = menuRef.current;
+          if (!menu || wasOpen.current) {
+            wasOpen.current = false;
+            return;
+          }
+          const r = e.currentTarget.getBoundingClientRect();
+          openMenuAt(menu, r.left, r.bottom + 4);
+          // Right-aligned under the button, as the panel sits at the right.
+          menu.style.left = `${Math.max(8, r.right - menu.offsetWidth)}px`;
+        }}
       >
-        <Current strokeWidth={2} />
+        <SlidersHorizontal strokeWidth={2} />
       </button>
-      {open && (
-        <div id={menuId} className="panel-dock-popover" role="menu" aria-label={t.layout.panelDock}>
-          {PANEL_DOCKS.map((which) => {
-            const Icon = DOCK_ICON[which];
-            return (
-              <button
-                key={which}
-                type="button"
-                role="menuitemradio"
-                aria-checked={dock === which}
-                className={`panel-dock-item ${dock === which ? 'is-active' : ''}`}
-                onClick={() => {
-                  setOpen(false);
-                  onDockChange(which);
-                }}
-              >
-                <Icon strokeWidth={2} />
-                {t.layout.dock[which]}
-              </button>
-            );
-          })}
-        </div>
-      )}
+      {/* A top-layer popover, so the floating panel's clipping never cuts it and Escape or a click outside closes it. */}
+      <div
+        ref={menuRef}
+        id={menuId}
+        className="ws-inv-menu panel-dock-popover"
+        role="menu"
+        aria-label={t.layout.viewOptions}
+        popover="auto"
+        onToggle={(e) => setOpen(e.newState === 'open')}
+      >
+        {children(close)}
+      </div>
     </div>
   );
 }
+
 const DOCK_CLOSE_ICON = { right: PanelRightClose, bottom: PanelBottomClose, top: PanelTopClose, float: X } as const;
 
 /**
@@ -916,7 +894,7 @@ function useFloatingPanel(rect: FloatRect, onChange: (rect: FloatRect, commit: b
 
   const moveProps = {
     onPointerDown: (e: PointerEvent<HTMLElement>) => {
-      if (e.button !== 0 || (e.target as Element).closest('button')) return;
+      if (e.button !== 0 || (e.target as Element).closest('button, [popover]')) return;
       begin(e, null);
     },
     onPointerMove: move,
@@ -1992,16 +1970,16 @@ function NodeDetails({
           <div className={`conclusion-card action-status-${nextActionStatus(node)}`} data-field="status">
             <div className="conclusion-row">
               <ActionStatusBadge status={nextActionStatus(node)} />
-              <span className="conclusion-label">{t.inspector.evidenceCounts}</span>
             </div>
+            <span className="conclusion-label">{t.inspector.evidenceCounts}</span>
             <EvidenceCountPills counts={evidenceCountsOf(computeEvidenceCounts(graph), node.id)} size="hero" />
           </div>
         ) : node.kind === 'hypothesis' ? (
           <div className={`conclusion-card status-${node.status}${risk ? ' is-risk' : ''}`} data-field="status">
             <div className="conclusion-row">
               <StatusBadge status={node.status} risk={risk} />
-              <span className="conclusion-label">{t.inspector.evidenceCounts}</span>
             </div>
+            <span className="conclusion-label">{t.inspector.evidenceCounts}</span>
             <EvidenceCountPills counts={evidenceCountsOf(computeEvidenceCounts(graph), node.id)} size="hero" />
           </div>
         ) : (

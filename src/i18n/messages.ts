@@ -509,6 +509,9 @@ export interface Messages {
     resizeOverviewSplit: string;
     resizePanelHeight: string;
     panelDock: string;
+    viewOptions: string;
+    /** Short item labels in the view options menu; the longer descriptions stay in the tooltips. */
+    viewMenu: { layout: string; show: string; position: string; layouts: Record<'single' | 'split' | 'tabs', string>; overview: string; events: string; dock: Record<'right' | 'bottom' | 'top' | 'float', string>; window: string };
     popOut: string;
     popIn: string;
     dock: Record<'right' | 'bottom' | 'top' | 'float', string>;
@@ -2036,6 +2039,8 @@ const en: Messages = {
     resizeOverviewSplit: 'Drag to resize the overview pane (double-click to reset)',
     resizePanelHeight: 'Drag to resize the panel height (double-click to reset)',
     panelDock: 'Panel position',
+    viewOptions: 'View options',
+    viewMenu: { layout: 'Layout', show: 'Show', position: 'Position', layouts: { single: 'Single column', split: 'Two columns', tabs: 'Tabs' }, overview: 'Overview', events: 'Events', dock: { right: 'Right', bottom: 'Bottom', top: 'Top', float: 'Float' }, window: 'Separate window' },
     popOut: 'Open in a separate window',
     popIn: 'Return to the main window',
     dock: { right: 'Dock to right', bottom: 'Dock to bottom', top: 'Dock to top', float: 'Float panel' },
@@ -3500,6 +3505,8 @@ const ja: Messages = {
     resizeOverviewSplit: '概要ペインの幅をドラッグで調整 (ダブルクリックで初期幅)',
     resizePanelHeight: 'パネルの高さをドラッグで調整 (ダブルクリックで初期の高さ)',
     panelDock: 'パネルの位置',
+    viewOptions: '表示の設定',
+    viewMenu: { layout: 'レイアウト', show: '表示', position: '位置', layouts: { single: '1 列', split: '2 列', tabs: 'タブ' }, overview: '概要', events: 'イベント', dock: { right: '右', bottom: '下', top: '上', float: 'フローティング' }, window: '別ウィンドウ' },
     popOut: '別ウィンドウで開く',
     popIn: '元のウィンドウに戻す',
     dock: { right: '右にドッキング', bottom: '下にドッキング', top: '上にドッキング', float: 'フローティング表示' },

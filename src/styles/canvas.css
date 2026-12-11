@@ -168,6 +168,11 @@
   bottom: 52px;
 }
 
+/* The minimap steps out from under the overlaid detail panel. */
+.react-flow__panel.right {
+  margin-right: calc(15px + var(--canvas-covered-right, 0px));
+}
+
 /* lucide icons are stroked; React Flow fills control icons by default. */
 .react-flow__controls-button svg[class*='lucide'] {
   fill: none;

@@ -931,6 +931,8 @@
 }
 
 .conclusion-label {
+  display: block;
+  margin-bottom: 6px;
   font-size: 0.78125rem;
   font-weight: 600;
   letter-spacing: 0.08em;
@@ -1015,5 +1017,22 @@
 @media (prefers-reduced-motion: reduce) {
   .is-field-flash {
     animation-timing-function: step-end;
+  }
+}
+
+.inspector-time {
+  flex: none;
+  overflow: visible;
+}
+
+/* A narrow panel moves the time to its own line under the kind and ID, keeping the close button on the first line. */
+@container side-panel (max-width: 390px) {
+  .inspector-header-row {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  .inspector-header-row .inspector-time {
+    order: 1;
+    flex-basis: 100%;
   }
 }

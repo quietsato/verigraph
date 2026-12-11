@@ -385,6 +385,11 @@ describe('attached evidence details', () => {
   });
 });
 
+/** The view options menu item whose visible label is `label`, or undefined when the menu does not offer it. */
+function menuItem(html: string, label: string): string | undefined {
+  return html.match(/<button[^>]*role="menuitem[a-z]*"[^>]*>.*?<\/button>/g)?.find((item) => item.endsWith(`>${label}</button>`));
+}
+
 describe('overview + node details split mode', () => {
   it('shows overview and node details side by side with a resize handle when docked top or bottom', () => {
     for (const dock of ['bottom', 'top'] as const) {
@@ -396,8 +401,8 @@ describe('overview + node details split mode', () => {
       expect(html).toContain('key-hypothesis status-validated is-selected');
       expect(html).toContain('aria-current="true"');
       expect(html).not.toContain('inspector-empty');
-      expect(html).toMatch(/panel-overview-split-btn is-active"[^>]*aria-pressed="true"/);
-      expect(html).not.toMatch(/panel-overview-split-btn[^>]*disabled=""/);
+      expect(menuItem(html, '概要')).toMatch(/aria-checked="true" class="panel-dock-item is-active"/);
+      expect(menuItem(html, '概要')).not.toContain('disabled=""');
     }
   });
 
@@ -414,7 +419,7 @@ describe('overview + node details split mode', () => {
     expect(html).not.toContain('is-overview-split');
     expect(html).not.toContain('class="inspector-overview-pane"');
     expect(html).toContain('class="inspector-details-pane"');
-    expect(html).toMatch(/panel-overview-split-btn "[^>]*aria-pressed="false"/);
+    expect(menuItem(html, '概要')).toContain('aria-checked="false"');
   });
 
   it('falls back to single view on narrow right panels while keeping the toggle state', () => {
@@ -422,7 +427,7 @@ describe('overview + node details split mode', () => {
     expect(html).not.toContain('is-overview-split');
     expect(html).not.toContain('class="inspector-overview-pane"');
     expect(html).toContain('class="inspector-details-pane"');
-    expect(html).toMatch(/panel-overview-split-btn is-active"[^>]*aria-pressed="true"[^>]*disabled=""/);
+    expect(menuItem(html, '概要')).toMatch(/aria-checked="true"[^>]*disabled=""/);
   });
 
   it('activates overview split on widened right and floating panels and gates inner two-column details by details pane width', () => {
@@ -467,24 +472,22 @@ describe('node change history', () => {
   });
   it('lists the events below the details only when switched on with a node selected and a log', () => {
     const events = stream([added(1, 'H1')]);
-    const button = 'aria-label="ノード詳細の下にイベントを表示"';
     const off = render('H1', { stream: events });
-    expect(off).toContain(button);
-    expect(off).toContain('aria-pressed="false"');
+    expect(menuItem(off, 'イベント')).toContain('aria-checked="false"');
     expect(off).not.toContain('panel-events-split');
-    expect(render('H1')).not.toContain(button);
+    expect(menuItem(render('H1'), 'イベント')).toBeUndefined();
     const g = globalThis as { window?: unknown };
     g.window = { localStorage: { getItem: () => 'true', setItem: () => {} } };
     try {
       const on = render('H1', { stream: events });
       expect(on).toContain('is-events-split');
-      expect(on).toContain('aria-label="下のイベント表示を閉じる"');
+      expect(menuItem(on, 'イベント')).toMatch(/aria-checked="true"[^>]*title="下のイベント表示を閉じる"/);
       const docked = render('H1', { stream: events, dock: 'bottom' });
       expect(docked).not.toContain('panel-events-split');
-      expect(docked).toMatch(/<button[^>]*aria-label="ノード詳細の下へのイベント表示は[^"]*"[^>]*disabled=""/);
+      expect(menuItem(docked, 'イベント')).toMatch(/disabled=""[^>]*title="ノード詳細の下へのイベント表示は/);
       expect(on).toMatch(/class="panel-body panel-body-events panel-events-split"[^>]*>.*event-log-header/);
       const none = render(null, { stream: events });
-      expect(none).not.toContain(button);
+      expect(menuItem(none, 'イベント')).toBeUndefined();
       expect(none).not.toContain('panel-events-split');
       expect(render('H1', { stream: events, tab: 'events' })).not.toContain('panel-events-split');
     } finally {

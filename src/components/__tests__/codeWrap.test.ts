@@ -21,10 +21,10 @@ function throwingStorage(): PrefsStorage {
 }
 
 describe('code wrap persistence', () => {
-  it('defaults to wrapping', () => {
-    expect(DEFAULT_CODE_WRAP).toBe(true);
-    expect(loadCodeWrap(memoryStorage())).toBe(true);
-    expect(loadCodeWrap(undefined)).toBe(true);
+  it('defaults to scrolling sideways', () => {
+    expect(DEFAULT_CODE_WRAP).toBe(false);
+    expect(loadCodeWrap(memoryStorage())).toBe(false);
+    expect(loadCodeWrap(undefined)).toBe(false);
   });
 
   it('round-trips on and off', () => {
