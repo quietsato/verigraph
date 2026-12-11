@@ -657,6 +657,37 @@ describe('conclusions over REST, MCP and CLI', () => {
     expect(changed.instructionsMark).not.toBe(mark);
   });
 
+  it('sends only the nodes and edges changed since the seq the agent passes back', async () => {
+    const { callTool } = await setup();
+    await callTool('verigraph_add_symptom', { title: 'Slow login' });
+    // Titles long enough that the changes, guidance included, are smaller than the whole outline.
+    for (const cause of ['DNS', 'Cache', 'Disk', 'Pool'])
+      await callTool('verigraph_add_hypothesis', { title: `${cause} slows every login request after the deploy`, links: [{ fromNodeId: 'S1', relation: 'suggests' }] });
+    const first = (await callTool('verigraph_get_graph')).structuredContent;
+    expect(first.nodes).toHaveLength(5);
+
+    const same = (await callTool('verigraph_get_graph', { sinceSeq: first.seq })).structuredContent;
+    expect(same).toMatchObject({ sinceSeq: first.seq, nodeCount: 5, edgeCount: 4, nodes: [], edges: [] });
+    expect(same.sinceSeqGuidance).toContain('without sinceSeq');
+
+    await callTool('verigraph_update_hypothesis_status', { id: 'H2', status: 'investigating' });
+    await callTool('verigraph_unlink_nodes', { edgeId: 'S1-suggests-H4' });
+    const changed = (await callTool('verigraph_get_graph', { sinceSeq: same.seq })).structuredContent;
+    // Unlinking marks H4 stale: a change to its outline though nobody edited it.
+    expect(changed.nodes).toEqual([expect.objectContaining({ id: 'H2', status: 'investigating' }), expect.objectContaining({ id: 'H4', stale: true })]);
+    expect(changed.edges).toEqual([]);
+    expect(changed.removedEdgeIds).toEqual(['S1-suggests-H4']);
+    expect(changed.edgeCount).toBe(3);
+    // Each read is remembered, so the agent can chain from the seq it got last.
+    expect((await callTool('verigraph_get_graph', { sinceSeq: changed.seq })).structuredContent.nodes).toEqual([]);
+
+    // A seq the server never returned gets the full outline, said so.
+    const unknown = (await callTool('verigraph_get_graph', { sinceSeq: 9999 })).structuredContent;
+    expect(unknown.nodes).toHaveLength(5);
+    expect(unknown).not.toHaveProperty('sinceSeq');
+    expect(unknown.sinceSeqGuidance).toContain('full outline');
+  });
+
   it('verigraph-cli.mjs adds conclusions and infers concludes on link', { timeout: SCRIPT_TIMEOUT_MS }, async () => {
     const { baseUrl, api, runtime } = await setup();
     await seed(api);

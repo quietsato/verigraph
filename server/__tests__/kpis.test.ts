@@ -734,7 +734,7 @@ it('counts the get_graph reply sizes, and the graph tool calls made between send
   step();
   call('verigraph_get_graph', 3000, { presets: 'sent' });
   call('verigraph_get_nodes');
-  call('verigraph_get_graph', 1000, { investigationId: 'other' });
+  call('verigraph_get_graph', 1000, { investigationId: 'other', outline: 'changes' });
   // A refused call counts as a call, but its reply is no graph read.
   call('verigraph_get_graph', 50_000, { error: true });
   step();
@@ -742,7 +742,7 @@ it('counts the get_graph reply sizes, and the graph tool calls made between send
   store.answerAgent('S1', 'Because.', ['S1'], bot);
   step();
   store.sendBackRequest('S1', store.getNode('S1')!.awaitingAgent!.answer!.answeredAt, 'Show me.', human);
-  call('verigraph_get_graph', 2000, { presets: 'hook' });
+  call('verigraph_get_graph', 2000, { presets: 'hook', outline: 'full' });
   call('verigraph_resolve_agent');
   for (const id of ['S0', 'S2', 'S3', 'S4']) store.resolveAgent(id, bot);
   step();
@@ -753,7 +753,7 @@ it('counts the get_graph reply sizes, and the graph tool calls made between send
   call('verigraph_get_graph', 4000);
   // S1 first asked: get_graph, get_nodes, the refused call, add_evidence. S2 and S4, cleared, the question without an answer: those and get_graph,
   // resolve_agent. S1 sent back: get_graph, resolve_agent, the answering call.
-  expect(computeKpis(registry, lines, 'vg', new Date(tick), 1).toolCalls).toEqual({ graphReads: 5, graphMedianBytes: 3000, graphMaxBytes: 9000, requests: 4, callsPerRequest: 6, presetsSent: 1, presetsFromHook: 1 });
+  expect(computeKpis(registry, lines, 'vg', new Date(tick), 1).toolCalls).toEqual({ graphReads: 5, graphMedianBytes: 3000, graphMaxBytes: 9000, requests: 4, callsPerRequest: 6, presetsSent: 1, presetsFromHook: 1, changeReads: 1, changeMedianBytes: 1000, fullMedianBytes: 4000, fullAfterSince: 1 });
   vi.useRealTimers();
 });
 

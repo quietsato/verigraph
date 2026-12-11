@@ -507,8 +507,9 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
       // Stamped before the call, so the call that answers or clears a request falls inside the request's window.
       const at = new Date().toISOString();
       let presets: PresetsHandover | undefined;
+      let outline: 'changes' | 'full' | undefined;
       const note = (reply: CallToolResult): CallToolResult => {
-        options.onToolCall?.({ projectId: runtime.meta.projectId, investigationId: runtime.meta.id, at, tool: name as string, bytes: Buffer.byteLength((reply.content[0] as { text: string }).text), ...(reply.isError ? { error: true as const } : {}), ...(presets ? { presets } : {}) });
+        options.onToolCall?.({ projectId: runtime.meta.projectId, investigationId: runtime.meta.id, at, tool: name as string, bytes: Buffer.byteLength((reply.content[0] as { text: string }).text), ...(reply.isError ? { error: true as const } : {}), ...(presets ? { presets } : {}), ...(outline ? { outline } : {}) });
         return reply;
       };
       let result: Record<string, unknown>;
@@ -524,6 +525,7 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
       if (name === 'verigraph_get_graph') {
         const delta = presetsDelta(sessionKey(scope), runtime.meta.projectId, false, resume);
         presets = delta.handover;
+        if (input.sinceSeq !== undefined && input.view !== 'full') outline = result.sinceSeq !== undefined ? 'changes' : 'full';
         Object.assign(result, { title: runtime.meta.title }, delta.fields);
       }
       return note(toolResult(name === 'verigraph_get_graph' || name === 'verigraph_get_nodes' ? result : withoutNodeText(result)));

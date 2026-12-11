@@ -1001,6 +1001,13 @@ export interface KpiReport {
     presetsSent: number;
     /** get_graph replies that left the presets out because the SessionStart hook had given them. */
     presetsFromHook: number;
+    /** get_graph replies that passed sinceSeq and carried only the changes. */
+    changeReads: number;
+    /** Median size of those replies, and of the other get_graph replies, in bytes. */
+    changeMedianBytes: number | null;
+    fullMedianBytes: number | null;
+    /** get_graph replies that passed sinceSeq but carried the full outline: a seq the server did not remember, or changes no smaller. */
+    fullAfterSince: number;
   };
   /** The user's own answers in the period that picked from two or more options, and those of them that picked several. */
   /** Answers to multiSelect questions: those that picked a choice, and of them those that picked several. */

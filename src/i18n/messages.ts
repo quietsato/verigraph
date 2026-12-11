@@ -141,6 +141,8 @@ export interface Messages {
     workspaceTraffic: string;
     workspaceTrafficNote: (connected: string, total: string, patched: number) => string;
     noWorkspaceTraffic: string;
+    graphChangeReads: string;
+    graphChangeReadsNote: (changes: string, full: string, fullAfterSince: number) => string;
     callsPerRequest: string;
     callsPerRequestNote: (requests: number) => string;
     noRequestCalls: string;
@@ -1675,6 +1677,9 @@ const en: Messages = {
     graphReplySize: 'Graph read size',
     graphReplySizeNote: (reads, largest) => `Median of ${reads.toLocaleString()} get_graph ${reads === 1 ? 'reply' : 'replies'} · largest ${largest}`,
     noGraphReads: 'No graph reads recorded yet',
+    graphChangeReads: 'Graph reads answered with changes only',
+    graphChangeReadsNote: (changes, full, fullAfterSince) =>
+      `Median ${changes} · other reads ${full} · ${fullAfterSince.toLocaleString()} fell back to the full outline`,
     presetsInGraphReads: 'Presets sent to agents over MCP',
     presetsInGraphReadsNote: (fromHook) =>
       `In open_investigation or get_graph replies · ${fromHook.toLocaleString()} more left out because the session start hook had already given them`,
@@ -3169,6 +3174,9 @@ const ja: Messages = {
     graphReplySize: 'グラフを読んだときの応答サイズ',
     graphReplySizeNote: (reads, largest) => `get_graph の応答 ${reads.toLocaleString()} 件の中央値 · 最大 ${largest}`,
     noGraphReads: 'グラフを読んだ記録はまだありません',
+    graphChangeReads: 'グラフの差分だけを返した回数',
+    graphChangeReadsNote: (changes, full, fullAfterSince) =>
+      `中央値 ${changes} · ほかの読み取りは ${full} · 全体を返し直したのは ${fullAfterSince.toLocaleString()} 回`,
     presetsInGraphReads: 'MCP でプリセットを渡した回数',
     presetsInGraphReadsNote: (fromHook) => `open_investigation と get_graph の応答に載せた回数 · セッション開始フックで渡し済みのため省いたのは ${fromHook.toLocaleString()} 回`,
     workspaceTraffic: 'プロジェクトと調査の一覧の送信量',
