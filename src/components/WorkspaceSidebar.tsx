@@ -14,6 +14,7 @@ import {
   Check,
   ChevronRight,
   Ellipsis,
+  FolderPlus,
   ListFilter,
   Pencil,
   Plus,
@@ -229,6 +230,60 @@ function StatusFilterMenu({ statuses, onChange }: { statuses: ReadonlySet<Status
             </button>
           </>
         )}
+      </div>
+    </>
+  );
+}
+
+/** The header's way in: pick a project and its row opens the form, even when the list is flat. */
+function NewInvestigationMenu({
+  projects,
+  currentProjectId,
+  disabled,
+  onPick,
+  onNewProject,
+}: {
+  projects: readonly ProjectSummary[];
+  currentProjectId: string | null;
+  disabled: boolean;
+  onPick: (projectId: string) => void;
+  onNewProject: () => void;
+}) {
+  const { t } = useI18n();
+  const menuRef = useRef<HTMLDivElement>(null);
+  const menuId = useId();
+  const [menuOpen, setMenuOpen] = useState(false);
+  // Archived projects take no new investigations, and the current one comes first.
+  const live = projects.filter((p) => !p.archived);
+  const ordered = [...live.filter((p) => p.id === currentProjectId), ...live.filter((p) => p.id !== currentProjectId)];
+  return (
+    <>
+      <IconButton
+        className="header-icon-btn ws-new-investigation"
+        label={t.workspace.newInvestigation}
+        aria-haspopup="menu"
+        aria-controls={menuId}
+        aria-expanded={menuOpen}
+        disabled={disabled}
+        onClick={(e) => {
+          if (menuOpen) return menuRef.current?.hidePopover();
+          const r = e.currentTarget.getBoundingClientRect();
+          if (menuRef.current) openMenuAt(menuRef.current, r.left, r.bottom + 2);
+        }}
+      >
+        <Plus />
+      </IconButton>
+      <div ref={menuRef} id={menuId} className="ws-inv-menu" role="menu" aria-label={t.workspace.newInvestigation} popover="auto" onToggle={(e) => setMenuOpen(e.newState === 'open')}>
+        {ordered.map((p) => (
+          <button key={p.id} type="button" role="menuitem" className="ws-inv-menu-item" onClick={closeMenuThen(menuRef, () => onPick(p.id))}>
+            {p.name}
+          </button>
+        ))}
+        {ordered.length > 0 && <div className="ws-menu-separator" role="separator" />}
+        <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={closeMenuThen(menuRef, onNewProject)}>
+          <FolderPlus className="icon-xs" aria-hidden />
+          {t.workspace.newProject}
+        </button>
       </div>
     </>
   );
@@ -479,18 +534,31 @@ export function WorkspaceSidebar({
   };
 
   // The form lives in the project's row, so a flat list switches to projects to show it.
-  useEffect(() => {
-    if (!newInvestigationRequest) return;
-    requestRef.current = newInvestigationRequest;
+  const openRequest = (request: NewInvestigationRequest) => {
+    requestRef.current = request;
+    // The header lists every project, so a filter could be hiding the row that holds the form.
+    setFilter('');
+    setPickedLabel(null);
+    setStatuses(new Set());
     if (!groupByProject) {
       setGroupByProject(true);
       saveWorkspaceGroupByProject(true);
     }
-    expandProject(newInvestigationRequest.projectId);
-    setAddingTo(newInvestigationRequest.projectId);
+    expandProject(request.projectId);
+    setAddingTo(request.projectId);
     setRequestCount((n) => n + 1);
+  };
+
+  useEffect(() => {
+    if (newInvestigationRequest) openRequest(newInvestigationRequest);
     // Only a new request opens the form; switching the grouping later must not reopen it.
   }, [newInvestigationRequest]);
+
+  const startFromHeader = (projectId: string) => {
+    const scope = project && investigation ? { projectId: project.id, investigationId: investigation.id } : null;
+    recordUiUse(scope, 'header-new-investigation', 'open');
+    openRequest({ projectId, onCreated: () => recordUiUse(scope, 'header-new-investigation', 'use') });
+  };
 
   const afterNavigate = () => {
     if (onNavigate) onNavigate();
@@ -528,15 +596,13 @@ export function WorkspaceSidebar({
         <InvestigationSelectionProvider treeRef={treeRef}>
         <div className="ws-sidebar-header">
           <h2 className="ws-sidebar-title">{groupByProject ? t.workspace.projects : t.workspace.investigations}</h2>
-          <IconButton
-            className="header-icon-btn"
-            label={t.workspace.newProject}
-            aria-pressed={creatingProject}
+          <NewInvestigationMenu
+            projects={rawProjects}
+            currentProjectId={project?.id ?? null}
             disabled={!snapshot}
-            onClick={() => setCreatingProject((v) => !v)}
-          >
-            <Plus />
-          </IconButton>
+            onPick={startFromHeader}
+            onNewProject={() => setCreatingProject(true)}
+          />
           <SidebarViewMenu
             sortOrder={sortOrder}
             onSortChange={handleSortChange}

@@ -258,6 +258,21 @@ describe('WorkspaceSidebar archived investigations', () => {
     expect(off).not.toContain('ws-status-filter-count');
   });
 
+  it('lists live projects in the header menu, the current one first and New project last', () => {
+    const at = '2026-12-01T00:00:00.000Z';
+    const project = (id: string, name: string, archived = false) => ({ id, name, archived, createdAt: at, updatedAt: at, investigations: [] });
+    const current = project('b', 'Mail');
+    const ws = {
+      ...workspaces,
+      project: current,
+      snapshot: { projects: [project('a', 'Billing'), current, project('c', 'Old', true)], defaultTarget: null },
+    } as unknown as WorkspacesResult;
+    const html = render({ workspaces: ws }, 'en');
+    expect(html).toMatch(/aria-label="New investigation"[^>]*class="icon-button size-sm header-icon-btn ws-new-investigation"/);
+    const menu = /role="menu" aria-label="New investigation"[^>]*>(.*?)<\/div><\/div>/.exec(html)?.[1] ?? '';
+    expect([...menu.matchAll(/role="menuitem"[^>]*>(?:<svg.*?<\/svg>)?([^<]*)</g)].map((m) => m[1])).toEqual(['Mail', 'Billing', 'New project']);
+  });
+
   it('narrows by a label as well as by the title', () => {
     const projects = [{ id: 'a', name: 'Billing', investigations: [{ ...inv('Slow login', 'active'), labels: ['Flaky'] }, inv('Disk full', 'active')] }] as never[];
     const lower = (s: string) => s.toLowerCase();
