@@ -1334,12 +1334,20 @@ body.is-resizing-panel .ws-sidebar {
   white-space: nowrap;
 }
 
-.ws-filter {
+.ws-filter-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   flex: none;
   margin: 6px 10px 2px;
+}
+
+.ws-filter {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
   padding: 0 8px;
   color: var(--text-3);
   background: var(--bg-canvas);
@@ -1365,4 +1373,24 @@ body.is-resizing-panel .ws-sidebar {
   background: transparent;
   border: 0;
   outline: 0;
+}
+
+.ws-status-filter {
+  position: relative;
+}
+
+.ws-status-filter-count {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  font-size: 0.625rem;
+  font-weight: 600;
+  line-height: 14px;
+  text-align: center;
+  color: var(--primary-fg);
+  background: var(--primary-bg);
+  border-radius: 7px;
 }

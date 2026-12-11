@@ -714,6 +714,13 @@ export function HeaderKpis({
                     series={r.daily.map((d) => d.uiUse['label-filter'])}
                     days={r.daily}
                   />
+                  <Tile
+                    title={k.uiVariants['status-filter']}
+                    value={r.uiUse['status-filter'].open || r.uiUse['status-filter'].use ? r.uiUse['status-filter'].use.toLocaleString() : '—'}
+                    note={r.uiUse['status-filter'].open || r.uiUse['status-filter'].use ? k.statusFilterNote(r.uiUse['status-filter'].open) : k.uiNotShown}
+                    series={r.daily.map((d) => d.uiUse['status-filter'])}
+                    days={r.daily}
+                  />
                 </div>
                 <h4 className="kpi-sub">{k.uiCompare}</h4>
                 <div className="kpi-tiles">
