@@ -68,7 +68,11 @@ export function useInvestigationHandlers(workspaces: WorkspacesResult, afterNavi
   const pinnedKeys = useSyncExternalStore(subscribePins, readPins, readPins);
   const handlersFor = (p: ProjectSummary, inv: InvestigationSummary): InvestigationHandlers => ({
     pinned: pinnedKeys.includes(investigationKey(p.id, inv.id)),
-    onTogglePin: () => togglePinned(investigationKey(p.id, inv.id)),
+    onTogglePin: () => {
+      const key = investigationKey(p.id, inv.id);
+      if (!pinnedKeys.includes(key)) recordUiUse({ projectId: p.id, investigationId: inv.id }, 'row-pin', 'open');
+      togglePinned(key);
+    },
     onSelect: () => {
       recordUiUse({ projectId: p.id, investigationId: inv.id }, 'inbox-row', 'open');
       actions.select({ projectId: p.id, investigationId: inv.id });
@@ -102,6 +106,7 @@ export function Inbox({
   currentProjectId,
   currentInvestigationId,
   handlersFor,
+  waiting = true,
   empty = null,
 }: {
   projects: readonly ProjectSummary[];
@@ -109,6 +114,8 @@ export function Inbox({
   currentProjectId: string | null;
   currentInvestigationId: string | null;
   handlersFor: (project: ProjectSummary, investigation: InvestigationSummary) => InvestigationHandlers;
+  /** Whether to list what is waiting; the sidebar lists only the pins and leaves waiting to the header inbox. */
+  waiting?: boolean;
   /** Shown in place of the sections when none has a row. */
   empty?: ReactNode;
 }) {
@@ -139,16 +146,17 @@ export function Inbox({
   for (const project of projects) {
     for (const investigation of project.investigations) {
       if (isArchived(project, investigation)) continue;
+      const key = investigationKey(project.id, investigation.id);
+      if (pinnedKeys.includes(key)) pinned.set(key, { project, investigation });
+      if (!waiting) continue;
       if (investigation.stopped) stoppedEntries.push({ project, investigation });
       if ((investigation.awaitingHumanCount ?? 0) > 0) yourTurn.push({ project, investigation });
       if (displayStatus(investigation) === 'done') inReview.push({ project, investigation });
       if (investigation.agentTurnSince) agentTurn.push({ project, investigation });
       if ((investigation.draftCount ?? 0) > 0) unsent.push({ project, investigation });
-      const waiting = waitingOn(investigation, now);
-      if (waiting?.kind === 'stalled') stalled.push({ project, investigation, since: waiting.since });
-      if (waiting?.kind === 'next') nextStep.push({ project, investigation, since: waiting.since });
-      const key = investigationKey(project.id, investigation.id);
-      if (pinnedKeys.includes(key)) pinned.set(key, { project, investigation });
+      const wait = waitingOn(investigation, now);
+      if (wait?.kind === 'stalled') stalled.push({ project, investigation, since: wait.since });
+      if (wait?.kind === 'next') nextStep.push({ project, investigation, since: wait.since });
     }
   }
   // Newest first: the one that just finished is the one to notice.

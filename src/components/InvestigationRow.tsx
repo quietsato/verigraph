@@ -3,7 +3,7 @@ import { Archive, ArchiveRestore, BellRing, Bot, FileText, Hand, HandHelping, Ho
 import { canSend, displayStatus, type AgentUsage, type HerdrAgentStatus, type InvestigationStatus, type CleanUpOutcome, type InvestigationSummary, type LinkableAgent, type PokeResult } from '../domain/workspace.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import type { Messages } from '../i18n/messages.ts';
-import { postJson, requestJson } from '../sse/http.ts';
+import { postJson, recordUiUse, requestJson } from '../sse/http.ts';
 import { workspacePaths } from '../sse/protocol.ts';
 import { agentAuthRefusal } from '../sse/agentAuth.ts';
 import { AgentLoginForm } from './AgentLoginForm.tsx';
@@ -682,7 +682,17 @@ export function InvestigationRow({
           </span>
         )}
       </button>
-      {/* Shown and hidden with the ⋯ beside it. */}
+      {/* Shown and hidden with the ⋯ beside it; a finger pins from the menu, which keeps the narrow row from crowding. */}
+      <IconButton
+        className="ws-icon-btn ws-tree-inv-more ws-tree-inv-pin"
+        label={handlers.pinned ? t.workspace.unpinInvestigation : t.workspace.pinInvestigation}
+        onClick={() => {
+          if (!handlers.pinned) recordUiUse({ projectId: investigation.projectId, investigationId: investigation.id }, 'row-pin', 'use');
+          handlers.onTogglePin();
+        }}
+      >
+        {handlers.pinned ? <PinOff className="icon-xs" aria-hidden /> : <Pin className="icon-xs" aria-hidden />}
+      </IconButton>
       {isPokeable(investigation) && (
         <IconButton className="ws-icon-btn ws-tree-inv-more" label={t.herdr.poke} disabled={row.sending === 'poke'} aria-busy={row.sending === 'poke'} onClick={row.poke}>
           <BellRing className="icon-xs" aria-hidden />
