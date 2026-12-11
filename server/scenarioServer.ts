@@ -112,7 +112,7 @@ import { SSE_HEADERS, type SseBroker, type SseBrokerOptions } from './sseBroker.
 import { WorkspaceRegistry, type InvestigationRuntime } from './workspaceRegistry.ts';
 import { errorMessage } from './errorMessage.ts';
 import { fileDraftStore, type Line, type StreamLine } from './answerDrafter.ts';
-import { computeKpis } from './kpis.ts';
+import { computeKpis, previousCounts } from './kpis.ts';
 import { computeWriterUsage, createSessionCallsReader, type ProjectHistory } from './writerUsage.ts';
 
 /**
@@ -1309,7 +1309,9 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     const days = daysText === undefined ? undefined : Number(daysText);
     if (days !== undefined && !(Number.isInteger(days) && days >= 1 && days <= 366)) return sendApiError(res, 400, 'INVALID_INPUT', 'days must be an integer from 1 to 366');
     const now = new Date();
-    const report = computeKpis(registry, options.draftsFile ? fileDraftStore(options.draftsFile).read() : [], projectId, now, days);
+    const lines = options.draftsFile ? fileDraftStore(options.draftsFile).read() : [];
+    const report = computeKpis(registry, lines, projectId, now, days);
+    if (days !== undefined) report.previous = previousCounts(computeKpis(registry, lines, projectId, now, days * 2), report);
     // The session records are read only while the user has the usage display on, as the status line's numbers are.
     let read: (ProjectHistory & { title: string })[] | undefined;
     const histories = () => (read ??= registry.listProjects().projects.flatMap((p) => p.investigations.map((inv) => ({ projectId: p.id, investigationId: inv.id, title: inv.title, events: registry.readHistory(p.id, inv.id) }))));
@@ -1345,7 +1347,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   const UiUseSchema = z.object({
     projectId: z.string(),
     investigationId: z.string().optional(),
-    variant: z.enum(['node-history', 'events-split', 'new-investigation', 'event-cause', 'event-diff', 'event-milestones', 'event-oldest', 'row-moved', 'markdown-export', 'writer-cost', 'answer-focus', 'canvas-memo', 'node-memo', 'memo-mention', 'markdown-reply', 'markdown-diff', 'inbox-row', 'draft-bar', 'row-pin', 'sidebar-filter', 'label-filter', 'status-filter', 'kpi-section']),
+    variant: z.enum(['node-history', 'events-split', 'new-investigation', 'event-cause', 'event-diff', 'event-milestones', 'event-oldest', 'row-moved', 'markdown-export', 'writer-cost', 'answer-focus', 'canvas-memo', 'node-memo', 'memo-mention', 'markdown-reply', 'markdown-diff', 'inbox-row', 'draft-bar', 'row-pin', 'sidebar-filter', 'label-filter', 'status-filter', 'kpi-section', 'kpi-delta']),
     action: z.enum(['open', 'use']),
     section: z.enum(['people', 'agents', 'features', 'cost', 'watch']).optional(),
     chars: z.number().int().min(0).optional(),

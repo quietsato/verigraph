@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { Activity, Bot, ChartLine, ChevronRight, CircleCheck, CircleHelp, CircleMinus, Coins, MousePointerClick, TriangleAlert, UserCheck, X, type LucideIcon } from 'lucide-react';
+import { Activity, Bot, ChartLine, ChevronRight, CircleCheck, CircleHelp, CircleMinus, Coins, MousePointerClick, TrendingDown, TrendingUp, TriangleAlert, UserCheck, X, type LucideIcon } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { FEEDBACK_FEATURES, KPI_API_PATH, UI_USE_API_PATH, type KpiDay, type KpiReport, type KpiSectionId, type LaunchFailureReason, type TokenHealth, type UiUseRequest, type UiVariant, type WriterUsage } from '../sse/protocol.ts';
 import { postJson, requestJson } from '../sse/http.ts';
@@ -30,12 +30,30 @@ function Sparkline({ values, top }: { values: readonly (number | null)[]; top?: 
   );
 }
 
+/** A rate's change since the previous period, in percentage points; `onSee` and `onLeave` run when the reader starts and stops pointing at or focusing it. */
+type Delta = { points: number; good: boolean; label: string; onSee: () => void; onLeave: () => void };
+
+/** Pointing at or focusing a change for this long counts as reading it, so passing over it does not. */
+const DELTA_READ_MS = 600;
+
+/** Below this many cases in either period, a rate moves by chance more than by any change. */
+const DELTA_MIN_CASES = 5;
+
 /** `top` sets the sparkline's scale, so tiles compared side by side share it. */
-function Tile({ title, value, note, hint, series, top, days }: { title: string; value: string; note: string; hint?: string; series?: (number | null)[]; top?: number; days: KpiDay[] }) {
+export function Tile({ title, value, note, hint, series, top, days, delta }: { title: string; value: string; note: string; hint?: string; series?: (number | null)[]; top?: number; days: KpiDay[]; delta?: Delta }) {
+  const Arrow = delta && delta.points > 0 ? TrendingUp : TrendingDown;
   return (
     <section className="kpi-tile">
       <h4>{title}</h4>
-      <p className="kpi-value" title={hint || undefined}>{value}</p>
+      <p className="kpi-value">
+        <span title={hint || undefined}>{value}</span>
+        {delta && (
+          <span className={`kpi-delta ${delta.good ? 'is-good' : 'is-bad'}`} role="img" aria-label={delta.label} tabIndex={0} onPointerEnter={delta.onSee} onPointerLeave={delta.onLeave} onFocus={delta.onSee} onBlur={delta.onLeave}>
+            <Arrow aria-hidden />
+            <span className="kpi-delta-tip" aria-hidden>{delta.label}</span>
+          </span>
+        )}
+      </p>
       <p className="kpi-note" title={hint || undefined}>{note}</p>
       {series && days.length > 1 && <Sparkline values={series} top={top} />}
     </section>
@@ -311,6 +329,51 @@ export function HeaderKpis({
   };
   const recordSection = (section: KpiSectionId) => recordSections('use', section);
 
+  const rp = typeof report === 'object' ? report : undefined;
+  const rateDelta = (part: number, whole: number, before: number, beforeWhole: number, higherIsBetter: boolean): Delta | undefined => {
+    if (!rp || whole < DELTA_MIN_CASES || beforeWhole < DELTA_MIN_CASES) return undefined;
+    const points = Math.round((part / whole - before / beforeWhole) * 100);
+    if (!points) return undefined;
+    const good = points > 0 === higherIsBetter;
+    return { points, good, label: k.delta(points, rp.days, good), onSee: seeDelta, onLeave: leaveDelta };
+  };
+  const p = rp?.previous;
+  const deltas = rp && p ? {
+    settled: rateDelta(rp.questions.settled, rp.questions.settled + rp.questions.sentBack, p.questions.settled, p.questions.settled + p.questions.sentBack, true),
+    sinceChecked: rateDelta(rp.sinceReview.viewed, rp.sinceReview.updated, p.sinceReview.viewed, p.sinceReview.updated, true),
+    requestResults: rateDelta(rp.requestResults.recorded, rp.requestResults.closed, p.requestResults.recorded, p.requestResults.closed, true),
+    releasedEmpty: rateDelta(rp.requestResults.releasedEmpty, rp.requestResults.released, p.requestResults.releasedEmpty, p.requestResults.released, false),
+    freshEvidence: rateDelta(rp.questions.freshEvidence, rp.questions.answered, p.questions.freshEvidence, p.questions.answered, true),
+  } : undefined;
+  const anyDelta = Object.values(deltas ?? {}).some(Boolean);
+  const recordDelta = (action: UiUseRequest['action']) => {
+    const body: UiUseRequest = { projectId, variant: 'kpi-delta', action };
+    postJson(UI_USE_API_PATH, body).catch(() => {});
+  };
+  // Each opening of the panel counts once as shown and at most once as read, whatever the period.
+  const deltaSeen = useRef({ shown: false, read: false });
+  useEffect(() => {
+    if (!open) deltaSeen.current = { shown: false, read: false };
+    else if (anyDelta && !deltaSeen.current.shown) {
+      deltaSeen.current.shown = true;
+      recordDelta('open');
+    }
+  }, [open, anyDelta]);
+  const readTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  function seeDelta() {
+    if (!deltaSeen.current.shown || deltaSeen.current.read) return;
+    clearTimeout(readTimer.current);
+    readTimer.current = setTimeout(() => {
+      if (deltaSeen.current.read) return;
+      deltaSeen.current.read = true;
+      recordDelta('use');
+    }, DELTA_READ_MS);
+  }
+  function leaveDelta() {
+    clearTimeout(readTimer.current);
+  }
+  useEffect(() => () => clearTimeout(readTimer.current), []);
+
   const show = () => {
     recordSections('open');
     setOpen(true);
@@ -380,6 +443,7 @@ export function HeaderKpis({
                   />
                   <Tile
                     title={k.questionsSettled}
+                    delta={deltas?.settled}
                     value={r.questions.settled + r.questions.sentBack ? `${Math.round((r.questions.settled / (r.questions.settled + r.questions.sentBack)) * 100)}%` : '—'}
                     note={r.questions.settled + r.questions.sentBack || r.questions.waiting ? k.questionsSettledNote(r.questions.settled, r.questions.sentBack, r.questions.waiting, r.questions.settleMinutes !== null ? minutes(r.questions.settleMinutes) : null) : k.noQuestions}
                     days={r.daily}
@@ -404,6 +468,7 @@ export function HeaderKpis({
                   />
                   <Tile
                     title={k.sinceChecked}
+                    delta={deltas?.sinceChecked}
                     value={r.sinceReview.updated ? `${Math.round((r.sinceReview.viewed / r.sinceReview.updated) * 100)}%` : '—'}
                     note={r.sinceReview.updated ? k.sinceCheckedNote(r.sinceReview.viewed, r.sinceReview.updated, r.sinceReview.lists, r.sinceReview.reviews) : k.noSinceReviews}
                     series={r.daily.map((d) => d.sinceViewedRate)}
@@ -416,18 +481,21 @@ export function HeaderKpis({
                 <div className="kpi-tiles">
                   <Tile
                     title={k.requestResults}
+                    delta={deltas?.requestResults}
                     value={r.requestResults.closed ? `${Math.round((r.requestResults.recorded / r.requestResults.closed) * 100)}%` : '—'}
                     note={r.requestResults.closed ? k.requestResultsNote(r.requestResults.recorded, r.requestResults.closed) : k.noRequestResults}
                     days={r.daily}
                   />
                   <Tile
                     title={k.releasedEmpty}
+                    delta={deltas?.releasedEmpty}
                     value={r.requestResults.released ? `${Math.round((r.requestResults.releasedEmpty / r.requestResults.released) * 100)}%` : '—'}
                     note={r.requestResults.released ? k.releasedEmptyNote(r.requestResults.releasedEmpty, r.requestResults.released) : k.noReleased}
                     days={r.daily}
                   />
                   <Tile
                     title={k.questionsFreshEvidence}
+                    delta={deltas?.freshEvidence}
                     value={r.questions.answered ? `${Math.round((r.questions.freshEvidence / r.questions.answered) * 100)}%` : '—'}
                     note={r.questions.answered ? k.questionsFreshEvidenceNote(r.questions.freshEvidence, r.questions.answered) : k.noQuestions}
                     days={r.daily}
@@ -690,6 +758,13 @@ export function HeaderKpis({
                             (Object.entries(r.kpiSections) as [KpiSectionId, number][]).map(([id, n]) => `${k.sections[id]} ${n.toLocaleString()}`).join(', '),
                           ) : k.uiNotShown}
                     series={r.daily.map((d) => d.uiUse['kpi-section'])}
+                    days={r.daily}
+                  />
+                  <Tile
+                    title={k.uiVariants['kpi-delta']}
+                    value={r.uiUse['kpi-delta'].open ? `${percent(r.uiUse['kpi-delta'].use, r.uiUse['kpi-delta'].open)}%` : '—'}
+                    note={r.uiUse['kpi-delta'].open ? k.kpiDeltaNote(r.uiUse['kpi-delta'].use, r.uiUse['kpi-delta'].open) : k.uiNotShown}
+                    series={r.daily.map((d) => d.uiUse['kpi-delta'])}
                     days={r.daily}
                   />
                   <Tile
