@@ -777,10 +777,11 @@ export const UI_USE_API_PATH = '/api/kpis/ui-use';
  * `status-filter`: `open` when the sidebar's status filter starts narrowing the list; `use` when a row opens an investigation while it narrows.
  * `draft-bar`: `open` when drafts are sent with Send all from anywhere; `use` when they are sent from the bar at the top of the side panel.
  * `kpi-section`: `open` when the KPI panel opens; `use` when the reader expands one of its sections.
- * `kpi-delta`: `open` when an opening of the KPI panel shows a change since the previous period; `use` when the reader points at or focuses one of them in that opening.
+ * `kpi-delta`: `open` when an opening of the KPI panel shows a change since the previous period; `use` when the reader points at or focuses one of them for a moment in that opening.
+ * `kpi-note`: `open` when an opening of the KPI panel shows a tile's help icon; `use` when the reader points at or focuses one of them for a moment in that opening.
  * `answer-focus`: `open` when the reader picks an answered question in the settle list, which lights its evidence on the graph; `use` when they open a node cited in an answer, from that list or from the node details.
  */
-export type UiVariant = 'node-history' | 'events-split' | 'new-investigation' | 'event-cause' | 'event-diff' | 'event-milestones' | 'event-oldest' | 'row-moved' | 'markdown-export' | 'writer-cost' | 'answer-focus' | 'canvas-memo' | 'node-memo' | 'memo-mention' | 'markdown-reply' | 'markdown-diff' | 'inbox-row' | 'draft-bar' | 'row-pin' | 'sidebar-filter' | 'label-filter' | 'status-filter' | 'header-new-investigation' | 'kpi-section' | 'kpi-delta';
+export type UiVariant = 'node-history' | 'events-split' | 'new-investigation' | 'event-cause' | 'event-diff' | 'event-milestones' | 'event-oldest' | 'row-moved' | 'markdown-export' | 'writer-cost' | 'answer-focus' | 'canvas-memo' | 'node-memo' | 'memo-mention' | 'markdown-reply' | 'markdown-diff' | 'inbox-row' | 'draft-bar' | 'row-pin' | 'sidebar-filter' | 'label-filter' | 'status-filter' | 'header-new-investigation' | 'kpi-section' | 'kpi-delta' | 'kpi-note';
 
 /** Counts of the previous period, found as those of a report twice as long minus the current one's, since the counts have no upper bound in time. */
 export interface KpiPrevious {
