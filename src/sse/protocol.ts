@@ -1051,6 +1051,8 @@ export interface KpiReport {
    * those that went away and the median minutes until they did, and how often the header's list of them was opened.
    */
   leftovers: { appeared: number; gone: number; goneMinutes: number | null; seen: number };
+  /** Agent memory tied to an investigation, summed over the quarter-hourly reads of the project the settings pick; `reads` is how many. */
+  processes: { linkedKb: number; totalKb: number; reads: number };
   /** Answers to single-choice questions, and of them those that picked no choice. */
   singlePick: { answered: number; textOnly: number };
   /**

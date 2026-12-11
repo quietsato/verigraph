@@ -319,6 +319,24 @@ export interface WorkspaceSnapshot {
   disk?: DiskStatus;
   /** Process trees whose parent exited and that still hold Verigraph, vite or vitest; absent when there are none. */
   leftovers?: readonly LeftoverTree[];
+  /** CPU and memory of the agents and the processes they started, from the same `ps` read; absent while no page is open. */
+  processes?: ProcessUsage;
+}
+
+/** CPU is `ps`'s %CPU, a decaying average rather than the last minute; rssKb is resident memory. */
+export interface ProcessTotal {
+  count: number;
+  rssKb: number;
+  cpu: number;
+}
+
+export interface ProcessUsage {
+  /** Each investigation an agent works on, with every process under its agents, heaviest memory first. */
+  investigations: readonly (ProcessTotal & { projectId: string; investigationId: string })[];
+  /** Agents no investigation could be tied to; counted here instead of guessed. */
+  unlinked: ProcessTotal;
+  /** This user's processes by kind, such as claude, verigraph-mcp or vitest, without the rest of the system. */
+  kinds: readonly (ProcessTotal & { kind: string })[];
 }
 
 export interface DiskStatus {

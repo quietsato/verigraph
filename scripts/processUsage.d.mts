@@ -3,7 +3,8 @@ export interface Total { count: number; rssKb: number; cpu: number }
 export type SortBy = 'rss' | 'cpu';
 export interface Summary {
   kinds: (Total & { kind: string })[];
-  agents: (Total & { pid: number; label: string })[];
+  /** `investigation` is the `project/investigation` named in its prompt; `session` its conversation id. */
+  agents: (Total & { pid: number; label: string; session?: string; investigation?: string })[];
   leftBehind: (Total & { pid: number; args: string })[];
 }
 

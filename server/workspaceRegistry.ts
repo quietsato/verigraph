@@ -53,6 +53,8 @@ import {
   type SessionPresence,
   type WorkspaceSnapshot,
   type LeftoverTree,
+  type ProcessTotal,
+  type ProcessUsage,
 } from '../src/domain/workspace.ts';
 import {
   MemoryWorkspacePersistence,
@@ -233,6 +235,7 @@ export class WorkspaceRegistry {
   /** herdr agents keyed by their conversation id (`agent_session`). */
   #herdrAgents: ReadonlyMap<string, HerdrAgent> = new Map();
   #leftovers: readonly LeftoverTree[] = [];
+  #processes: ProcessUsage | undefined;
   /** Agents started without a conversation id, by `<target> <paneId>`, and the investigation each takes charge of. */
   readonly #pendingPanes = new Map<string, { projectId: string; investigationId: string }>();
   #herdrSettings: HerdrSettings = { watch: [], send: [] };
@@ -330,7 +333,66 @@ export class WorkspaceRegistry {
       presetsRevision: this.#presetsRevision,
       ...(this.#disk ? { disk: this.#disk } : {}),
       ...(this.#leftovers.length > 0 ? { leftovers: this.#leftovers } : {}),
+      ...(this.#processes ? { processes: this.#processes } : {}),
     };
+  }
+
+  /** Drops the usage once nothing reads `ps`, so a page that connects later does not show old numbers. */
+  clearProcesses(): void {
+    if (!this.#processes) return;
+    this.#processes = undefined;
+    this.#queueNotify();
+  }
+
+  /**
+   * Totals the agents of the last `ps` read per investigation: the one named in the agent's prompt, else the one its
+   * conversation wrote to last, else the one it is in charge of. The rest count as unlinked.
+   */
+  setProcesses(agents: readonly (ProcessTotal & { session?: string; investigation?: string })[], kinds: ProcessUsage['kinds']): ProcessUsage {
+    const known = new Set<string>();
+    const wrote = new Map<string, { key: string; at: string }>();
+    // A conversation stays assignee of an investigation it finished, so one in charge of several goes to the latest updated.
+    const assigned = new Map<string, { key: string; at: string }>();
+    for (const [projectId, entries] of this.#investigations) {
+      for (const { runtime } of entries.values()) {
+        const key = `${projectId}/${runtime.meta.id}`;
+        known.add(key);
+        const conversation = runtime.meta.assignee?.conversationId;
+        if (conversation && runtime.meta.status !== 'archived' && (assigned.get(conversation)?.at ?? '') < runtime.meta.updatedAt) assigned.set(conversation, { key, at: runtime.meta.updatedAt });
+        for (const s of runtime.sessions.values()) {
+          const id = s.resume?.sessionId;
+          if (id && (wrote.get(id)?.at ?? '') < s.lastSeenAt) wrote.set(id, { key, at: s.lastSeenAt });
+        }
+      }
+    }
+    const zero = (): ProcessTotal => ({ count: 0, rssKb: 0, cpu: 0 });
+    const plus = (t: ProcessTotal, a: ProcessTotal): void => {
+      t.count += a.count;
+      t.rssKb += a.rssKb;
+      t.cpu += a.cpu;
+    };
+    const byKey = new Map<string, ProcessTotal>();
+    const unlinked = zero();
+    for (const a of agents) {
+      const key = a.investigation && known.has(a.investigation) ? a.investigation : a.session && (wrote.get(a.session)?.key ?? assigned.get(a.session)?.key);
+      if (!key) plus(unlinked, a);
+      else plus(byKey.get(key) ?? byKey.set(key, zero()).get(key)!, a);
+    }
+    const round = <T extends ProcessTotal>(t: T): T => ({ ...t, cpu: Math.round(t.cpu * 10) / 10 });
+    const next: ProcessUsage = {
+      investigations: [...byKey]
+        .map(([key, t]) => {
+          const slash = key.indexOf('/');
+          return round({ projectId: key.slice(0, slash), investigationId: key.slice(slash + 1), count: t.count, rssKb: t.rssKb, cpu: t.cpu });
+        })
+        .sort((a, b) => b.rssKb - a.rssKb),
+      unlinked: round(unlinked),
+      kinds: kinds.filter((k) => k.kind !== 'rest of system').map((k) => round({ kind: k.kind, count: k.count, rssKb: k.rssKb, cpu: k.cpu })),
+    };
+    if (JSON.stringify(next) === JSON.stringify(this.#processes)) return next;
+    this.#processes = next;
+    this.#queueNotify();
+    return next;
   }
 
   /** Replaces the process trees left behind, as the last `ps` read listed them. */

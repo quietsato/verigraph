@@ -161,6 +161,8 @@ export interface Messages {
     multiPickNote: (several: number, answered: number) => string;
     leftovers: string;
     leftoversNote: (appeared: number, gone: number, seen: number) => string;
+    processesLinked: string;
+    processesLinkedNote: (reads: number) => string;
     noMultiPick: string;
     singlePickTextOnly: string;
     singlePickTextOnlyNote: (textOnly: number, answered: number) => string;
@@ -860,6 +862,15 @@ export interface Messages {
     leftoversDeletedMark: string;
     leftoversStop: (n: number) => string;
     leftoversStopped: (n: number) => string;
+    /** Header button and heading of the panel with CPU and memory per investigation and the trees left running. */
+    processes: string;
+    processesHint: string;
+    processesUnlinked: string;
+    processesMeta: (mb: number, cpu: number, processes: number) => string;
+    /** One line of totals per kind, such as `claude 3,200 MB`. */
+    processesKinds: (list: string) => string;
+    /** The kind for processes under an agent that are none of the named kinds. */
+    processesOther: string;
     stopAllHint: string;
     stopAllLoading: string;
     stopAllEmpty: string;
@@ -1737,6 +1748,8 @@ const en: Messages = {
     noQuestions: 'No questions answered by an agent yet',
     multiPick: 'Answers that picked several choices',
     leftovers: 'Minutes until processes left running ended',
+    processesLinked: 'Agent memory tied to an investigation',
+    processesLinkedNote: (reads) => `Over ${reads.toLocaleString()} ${reads === 1 ? 'read' : 'reads'}, one per quarter hour while a page is open`,
     leftoversNote: (appeared, gone, seen) => `${appeared.toLocaleString()} appeared, ${gone ? `${gone.toLocaleString()} ended` : 'none ended yet'}, list opened ${seen.toLocaleString()} ${seen === 1 ? 'time' : 'times'}`,
     multiPickNote: (several, answered) => `You picked more than one choice in ${several.toLocaleString()} of ${answered.toLocaleString()} ${answered === 1 ? 'answer' : 'answers'} that picked a choice on multi-select questions`,
     noMultiPick: 'No answers that picked a choice on multi-select questions yet',
@@ -2423,6 +2436,12 @@ const en: Messages = {
     leftoversDeletedMark: 'Its worktree was deleted',
     leftoversStop: (n) => (n === 1 ? 'Stop 1 process tree' : `Stop ${n} process trees`),
     leftoversStopped: (n) => (n === 1 ? 'Asked 1 process tree to stop' : `Asked ${n} process trees to stop`),
+    processes: 'Processes',
+    processesHint: 'CPU is a recent average from ps. Memory counts each agent with everything it started.',
+    processesUnlinked: 'Agents not tied to an investigation',
+    processesMeta: (mb, cpu, processes) => `${mb.toLocaleString()} MB · ${cpu.toLocaleString()}% CPU · ${processes.toLocaleString()} ${processes === 1 ? 'process' : 'processes'}`,
+    processesKinds: (list) => `By kind: ${list}`,
+    processesOther: 'other under agents',
     stopAllHint: 'Sends Esc to agents in the selected investigations and marks them stopped. Resume each investigation individually.',
     stopAllLoading: 'Loading…',
     stopAllEmpty: 'No investigations to stop',
@@ -3268,6 +3287,8 @@ const ja: Messages = {
     noQuestions: 'エージェントが答えた質問はまだありません',
     multiPick: '複数を選んだ回答',
     leftovers: '残ったプロセスが終わるまでの分数',
+    processesLinked: '調査に結び付いたエージェントのメモリ',
+    processesLinkedNote: (reads) => `${reads.toLocaleString()} 回の読み取りの合計。画面を開いている間、15 分ごとに記録します`,
     leftoversNote: (appeared, gone, seen) => `検出 ${appeared.toLocaleString()} 件、終了 ${gone ? `${gone.toLocaleString()} 件` : 'まだなし'}、一覧表示 ${seen.toLocaleString()} 回`,
     multiPickNote: (several, answered) => `複数選択の質問で選択肢を選んだ回答 ${answered.toLocaleString()} 件のうち、複数を選んだのは ${several.toLocaleString()} 件`,
     noMultiPick: '複数選択の質問で選択肢を選んだ回答はまだありません',
@@ -3935,6 +3956,12 @@ const ja: Messages = {
     leftoversDeletedMark: 'worktree は削除済みです',
     leftoversStop: (n) => `${n} 件を停止`,
     leftoversStopped: (n) => `${n} 件に停止を送りました`,
+    processes: 'プロセス',
+    processesHint: 'CPU は ps の最近の平均です。メモリは、各エージェントとそれが起動したプロセスの合計です。',
+    processesUnlinked: '調査に結び付かないエージェント',
+    processesMeta: (mb, cpu, processes) => `${mb.toLocaleString()} MB · CPU ${cpu.toLocaleString()}% · ${processes.toLocaleString()} 個`,
+    processesKinds: (list) => `種類別: ${list}`,
+    processesOther: 'エージェント配下のその他',
     stopAllHint: '選択した調査のエージェントに Esc を送信し、停止状態にします。再開は各調査から個別に行います。',
     stopAllLoading: '読み込み中…',
     stopAllEmpty: '停止できる調査はありません',
