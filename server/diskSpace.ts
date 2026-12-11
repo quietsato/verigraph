@@ -28,6 +28,6 @@ export function readDiskStatus(dir: string, warningBytes = 10 * GIB, criticalByt
   const level = freeBytes < criticalBytes ? 'critical' : freeBytes < warningBytes ? 'warning' : 'ok';
   if (level === 'ok' && !lostWrites) return undefined;
   // Rounded down to the step the header shows, so a page is told only when what it shows changes.
-  const step = freeBytes < GIB ? 2 ** 20 : GIB / 10;
+  const step = freeBytes < GIB ? 2 ** 20 : Math.ceil(GIB / 10); // whole bytes, and never shown one step lower
   return { level, freeBytes: Math.floor(freeBytes / step) * step, lostWrites };
 }

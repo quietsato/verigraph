@@ -13,7 +13,7 @@ describe('readDiskStatus', () => {
 
   it('rounds the free space down to the step the header shows, so pages are not told of every block', () => {
     const { freeBytes } = readDiskStatus('/', Number.MAX_SAFE_INTEGER, 0)!;
-    expect(freeBytes! % (freeBytes! < 2 ** 30 ? 2 ** 20 : 2 ** 30 / 10)).toBe(0);
+    expect(freeBytes! % (freeBytes! < 2 ** 30 ? 2 ** 20 : Math.ceil(2 ** 30 / 10))).toBe(0);
   });
 
   it('reports lost writes even when the disk has room or cannot be read', () => {
