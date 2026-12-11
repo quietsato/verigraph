@@ -771,11 +771,12 @@ export const UI_USE_API_PATH = '/api/kpis/ui-use';
  * `row-pin`: `open` when an investigation is pinned; `use` when the row's pin button pinned it rather than its menu.
  * `sidebar-filter`: `open` when the sidebar filter starts narrowing the list; `use` when a row opens an investigation while it narrows.
  * `label-filter`: `open` when a row's label is clicked to narrow the list by it; `use` when a row opens an investigation whose label the filter matches.
+ * `status-filter`: `open` when the sidebar's status filter starts narrowing the list; `use` when a row opens an investigation while it narrows.
  * `draft-bar`: `open` when drafts are sent with Send all from anywhere; `use` when they are sent from the bar at the top of the side panel.
  * `kpi-section`: `open` when the KPI panel opens; `use` when the reader expands one of its sections.
  * `answer-focus`: `open` when the reader picks an answered question in the settle list, which lights its evidence on the graph; `use` when they open a node cited in an answer, from that list or from the node details.
  */
-export type UiVariant = 'node-history' | 'events-split' | 'new-investigation' | 'event-cause' | 'event-diff' | 'event-milestones' | 'event-oldest' | 'row-moved' | 'markdown-export' | 'writer-cost' | 'answer-focus' | 'canvas-memo' | 'node-memo' | 'memo-mention' | 'markdown-reply' | 'markdown-diff' | 'inbox-row' | 'draft-bar' | 'row-pin' | 'sidebar-filter' | 'label-filter' | 'kpi-section';
+export type UiVariant = 'node-history' | 'events-split' | 'new-investigation' | 'event-cause' | 'event-diff' | 'event-milestones' | 'event-oldest' | 'row-moved' | 'markdown-export' | 'writer-cost' | 'answer-focus' | 'canvas-memo' | 'node-memo' | 'memo-mention' | 'markdown-reply' | 'markdown-diff' | 'inbox-row' | 'draft-bar' | 'row-pin' | 'sidebar-filter' | 'label-filter' | 'status-filter' | 'kpi-section';
 
 export type KpiSectionId = 'people' | 'agents' | 'features' | 'cost' | 'watch';
 

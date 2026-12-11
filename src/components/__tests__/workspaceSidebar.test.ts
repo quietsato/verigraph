@@ -226,6 +226,38 @@ describe('WorkspaceSidebar archived investigations', () => {
     expect(filterProjects(projects, '', lower)).toBe(projects);
   });
 
+  it.each([
+    { query: '', statuses: [], shows: ['Billing:Slow login,Disk full,Old,Shelved', 'Mail:Bounce'] },
+    { query: '', statuses: ['waiting'], shows: ['Billing:Slow login'] },
+    { query: '', statuses: ['done', 'archived'], shows: ['Billing:Disk full,Shelved', 'Mail:Bounce'] },
+    { query: '', statuses: ['resolved'], shows: ['Billing:Old'] },
+    { query: 'billing', statuses: ['active'], shows: ['Billing:Slow login'] },
+    { query: 'bounce', statuses: ['active'], shows: [] },
+  ] as const)('narrows by status $statuses with the text "$query"', ({ query, statuses, shows }) => {
+    const projects = [
+      {
+        id: 'a',
+        name: 'Billing',
+        investigations: [
+          { ...inv('Slow login', 'active'), awaitingHumanCount: 1 },
+          { ...inv('Disk full', 'active'), actionsDone: true },
+          inv('Old', 'resolved'),
+          inv('Shelved', 'archived'),
+        ],
+      },
+      // An archived project counts all its investigations as archived.
+      { id: 'b', name: 'Mail', archived: true, investigations: [inv('Bounce', 'active')] },
+    ] as never[];
+    const lower = (s: string) => s.toLowerCase();
+    expect(filterProjects(projects, query, lower, new Set(statuses)).map((p) => `${p.name}:${p.investigations.map((i) => i.title).join(',')}`)).toEqual(shows);
+  });
+
+  it('marks the status filter button only while it narrows', () => {
+    const off = render({ workspaces: withInvestigations(inv('mine', 'active')) }, 'en');
+    expect(off).toMatch(/aria-label="Filter by status"[^>]*class="icon-button size-sm ws-icon-btn ws-status-filter"/);
+    expect(off).not.toContain('ws-status-filter-count');
+  });
+
   it('narrows by a label as well as by the title', () => {
     const projects = [{ id: 'a', name: 'Billing', investigations: [{ ...inv('Slow login', 'active'), labels: ['Flaky'] }, inv('Disk full', 'active')] }] as never[];
     const lower = (s: string) => s.toLowerCase();

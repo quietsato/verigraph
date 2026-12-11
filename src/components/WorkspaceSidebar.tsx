@@ -14,6 +14,7 @@ import {
   Check,
   ChevronRight,
   Ellipsis,
+  ListFilter,
   Pencil,
   Plus,
   RefreshCw,
@@ -21,7 +22,7 @@ import {
   Search,
   X,
 } from 'lucide-react';
-import { isArchived, type InvestigationSummary, type ProjectSummary } from '../domain/workspace.ts';
+import { displayStatus, isArchived, type InvestigationSummary, type ProjectSummary } from '../domain/workspace.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { openMenuAt } from './CopyIdsMenu.tsx';
 import { formatRelativeTime } from '../i18n/relativeTime.ts';
@@ -174,6 +175,65 @@ export function SidebarViewMenu({
   );
 }
 
+/** Narrows the list to the picked statuses; the button takes the accent colour while it does. */
+function StatusFilterMenu({ statuses, onChange }: { statuses: ReadonlySet<StatusFilter>; onChange: (next: ReadonlySet<StatusFilter>) => void }) {
+  const { t } = useI18n();
+  const menuRef = useRef<HTMLDivElement>(null);
+  const menuId = useId();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const name = (s: StatusFilter) => (s === 'waiting' ? t.awaitingHuman.badge : t.workspace.status[s]);
+  const label = t.workspace.statusFilter(STATUS_FILTERS.filter((s) => statuses.has(s)).map(name).join(', '));
+  const toggle = (s: StatusFilter) => {
+    const next = new Set(statuses);
+    if (!next.delete(s)) next.add(s);
+    onChange(next);
+  };
+  return (
+    <>
+      <IconButton
+        className={`ws-icon-btn ws-status-filter${statuses.size > 0 ? ' is-active' : ''}`}
+        label={label}
+        aria-haspopup="menu"
+        aria-controls={menuId}
+        aria-expanded={menuOpen}
+        onClick={(e) => {
+          if (menuOpen) return menuRef.current?.hidePopover();
+          const r = e.currentTarget.getBoundingClientRect();
+          if (menuRef.current) openMenuAt(menuRef.current, r.left, r.bottom + 2);
+        }}
+      >
+        <ListFilter className="icon-xs" aria-hidden />
+        {statuses.size > 0 && <span className="ws-status-filter-count" aria-hidden>{statuses.size}</span>}
+      </IconButton>
+      <div
+        ref={menuRef}
+        id={menuId}
+        className="ws-inv-menu"
+        role="menu"
+        aria-label={label}
+        popover="auto"
+        onToggle={(e) => setMenuOpen(e.newState === 'open')}
+      >
+        {STATUS_FILTERS.map((s) => (
+          <button key={s} type="button" role="menuitemcheckbox" aria-checked={statuses.has(s)} className="ws-inv-menu-item" onClick={() => toggle(s)}>
+            {statuses.has(s) ? <Check className="icon-xs" aria-hidden /> : <span className="ws-menu-check-space" aria-hidden />}
+            {name(s)}
+          </button>
+        ))}
+        {statuses.size > 0 && (
+          <>
+            <div className="ws-menu-separator" role="separator" />
+            <button type="button" role="menuitem" className="ws-inv-menu-item" onClick={closeMenuThen(menuRef, () => onChange(new Set()))}>
+              <X className="icon-xs" aria-hidden />
+              {t.workspace.statusFilterAll}
+            </button>
+          </>
+        )}
+      </div>
+    </>
+  );
+}
+
 interface WorkspaceSidebarProps {
   workspaces: WorkspacesResult;
   open: boolean;
@@ -209,16 +269,35 @@ function useRowMoves(rows: readonly RowPlace[], open: { projectId: string; inves
   }, [rows, key, view, visible]);
 }
 
+export const STATUS_FILTERS = ['waiting', 'active', 'done', 'resolved', 'archived'] as const;
+export type StatusFilter = (typeof STATUS_FILTERS)[number];
+
+/** Whether the investigation is in one of `statuses`; none picked means every one is. */
+function matchesStatus(project: ProjectSummary, inv: InvestigationSummary, statuses: ReadonlySet<StatusFilter>): boolean {
+  if (statuses.size === 0) return true;
+  if (isArchived(project, inv)) return statuses.has('archived');
+  return statuses.has(displayStatus(inv)) || (statuses.has('waiting') && (inv.awaitingHumanCount ?? 0) > 0);
+}
+
 /**
  * The projects narrowed to the investigations whose title or project name
- * contains `query`, already lowered; a project whose name matches keeps them
- * all. Titles only, not node content: ⌘K searches that.
+ * contains `query`, already lowered, and whose status is in `statuses`; a
+ * project whose name matches keeps every investigation of those statuses.
+ * Titles only, not node content: ⌘K searches that.
  */
-export function filterProjects(projects: readonly ProjectSummary[], query: string, lower: (text: string) => string): readonly ProjectSummary[] {
-  if (!query) return projects;
+export function filterProjects(
+  projects: readonly ProjectSummary[],
+  query: string,
+  lower: (text: string) => string,
+  statuses: ReadonlySet<StatusFilter> = new Set(),
+): readonly ProjectSummary[] {
+  if (!query && statuses.size === 0) return projects;
   return projects.flatMap((p) => {
-    if (lower(p.name).includes(query)) return [p];
-    const investigations = p.investigations.filter((inv) => lower(inv.title).includes(query) || matchesLabel(inv, query, lower));
+    const byName = !!query && lower(p.name).includes(query);
+    if (byName && statuses.size === 0) return [p];
+    const investigations = p.investigations.filter(
+      (inv) => (!query || byName || lower(inv.title).includes(query) || matchesLabel(inv, query, lower)) && matchesStatus(p, inv, statuses),
+    );
     return investigations.length > 0 ? [{ ...p, investigations }] : [];
   });
 }
@@ -251,7 +330,18 @@ export function WorkspaceSidebar({
   // The label a chip put in the filter; once the text is edited the filter no longer counts as a label search.
   const [pickedLabel, setPickedLabel] = useState<string | null>(null);
   const query = filter.trim().toLocaleLowerCase(locale);
-  const shownProjects = useMemo(() => filterProjects(rawProjects, query, (s) => content(s).toLocaleLowerCase(locale)), [rawProjects, query, content, locale]);
+  // Not saved: a filter left on from an earlier visit would hide investigations without saying so.
+  const [statuses, setStatuses] = useState<ReadonlySet<StatusFilter>>(() => new Set());
+  const changeStatuses = (next: ReadonlySet<StatusFilter>) => {
+    if (statuses.size === 0 && next.size > 0) recordUiUse(project && investigation ? { projectId: project.id, investigationId: investigation.id } : null, 'status-filter', 'open');
+    setStatuses(next);
+  };
+  // Either filter narrowing the list: rows open out and the pins step aside as for typing.
+  const narrowing = query !== '' || statuses.size > 0;
+  const shownProjects = useMemo(
+    () => filterProjects(rawProjects, query, (s) => content(s).toLocaleLowerCase(locale), statuses),
+    [rawProjects, query, content, locale, statuses],
+  );
   const handlersFor = (p: ProjectSummary, inv: InvestigationSummary): InvestigationHandlers => {
     const handlers = rowHandlersFor(p, inv);
     const onPickLabel = (label: string) => {
@@ -263,14 +353,15 @@ export function WorkspaceSidebar({
       setFilter(label);
       setPickedLabel(label);
     };
-    if (!query) return { ...handlers, onPickLabel };
+    if (!narrowing) return { ...handlers, onPickLabel };
     return {
       ...handlers,
       onPickLabel,
       onSelect: () => {
         const scope = { projectId: p.id, investigationId: inv.id };
-        recordUiUse(scope, 'sidebar-filter', 'use');
-        if (filter === pickedLabel) recordUiUse(scope, 'label-filter', 'use');
+        if (query) recordUiUse(scope, 'sidebar-filter', 'use');
+        if (query && filter === pickedLabel) recordUiUse(scope, 'label-filter', 'use');
+        if (statuses.size > 0) recordUiUse(scope, 'status-filter', 'use');
         handlers.onSelect();
       },
     };
@@ -296,15 +387,15 @@ export function WorkspaceSidebar({
   useRowMoves(
     rowPlaces,
     project && investigation ? { projectId: project.id, investigationId: investigation.id } : null,
-    `${sortOrder}:${groupByProject}:${locale}:${query}`,
+    `${sortOrder}:${groupByProject}:${locale}:${query}:${[...statuses].join(',')}`,
     open,
   );
   const renderProject = (p: ProjectSummary) => (
     <ProjectNode
       key={p.id}
       project={p}
-      expanded={query !== '' || !collapsed.has(p.id)}
-      filtering={query !== ''}
+      expanded={narrowing || !collapsed.has(p.id)}
+      filtering={narrowing}
       isCurrentProject={p.id === project?.id}
       currentInvestigationId={p.id === project?.id ? (investigation?.id ?? null) : null}
       adding={addingTo === p.id}
@@ -313,7 +404,7 @@ export function WorkspaceSidebar({
       handlersFor={handlersFor}
       // Filtering shows every match open; a click then would only change how the list looks once it ends.
       onToggle={() => {
-        if (!query) toggleProject(p.id);
+        if (!narrowing) toggleProject(p.id);
       }}
       onStartAdding={() => startInvestigation(p.id)}
       onStopAdding={() => {
@@ -375,6 +466,11 @@ export function WorkspaceSidebar({
       next.delete(projectId);
       return next;
     });
+
+  // A new project or investigation may match no picked status, so the form would open out of sight.
+  useEffect(() => {
+    if (addingTo) setStatuses(new Set());
+  }, [addingTo]);
 
   const startInvestigation = (projectId: string) => {
     requestRef.current = null;
@@ -481,45 +577,48 @@ export function WorkspaceSidebar({
         <QuickTaskInput workspaces={workspaces} />
 
         {snapshot && (
-          <label className="ws-filter">
-            <Search className="icon-xs" aria-hidden />
-            <input
-              type="search"
-              value={filter}
-              placeholder={t.workspace.filterInvestigations}
-              aria-label={t.workspace.filterInvestigations}
-              onChange={(e) => {
-                const next = e.currentTarget.value;
-                // One record per narrowing, not per key.
-                if (!query && next.trim()) recordUiUse(project && investigation ? { projectId: project.id, investigationId: investigation.id } : null, 'sidebar-filter', 'open');
-                setFilter(next);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape' && filter && !isImeKey(e)) {
-                  e.stopPropagation();
-                  setFilter('');
-                }
-              }}
-            />
-            {filter && (
-              <button
-                type="button"
-                className="search-clear"
-                aria-label={t.filter.clearSearch}
-                onClick={(e) => {
-                  setFilter('');
-                  (e.currentTarget.previousElementSibling as HTMLInputElement | null)?.focus();
+          <div className="ws-filter-row">
+            <label className="ws-filter">
+              <Search className="icon-xs" aria-hidden />
+              <input
+                type="search"
+                value={filter}
+                placeholder={t.workspace.filterInvestigations}
+                aria-label={t.workspace.filterInvestigations}
+                onChange={(e) => {
+                  const next = e.currentTarget.value;
+                  // One record per narrowing, not per key.
+                  if (!query && next.trim()) recordUiUse(project && investigation ? { projectId: project.id, investigationId: investigation.id } : null, 'sidebar-filter', 'open');
+                  setFilter(next);
                 }}
-              >
-                <X className="icon-xs" />
-              </button>
-            )}
-          </label>
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape' && filter && !isImeKey(e)) {
+                    e.stopPropagation();
+                    setFilter('');
+                  }
+                }}
+              />
+              {filter && (
+                <button
+                  type="button"
+                  className="search-clear"
+                  aria-label={t.filter.clearSearch}
+                  onClick={(e) => {
+                    setFilter('');
+                    (e.currentTarget.previousElementSibling as HTMLInputElement | null)?.focus();
+                  }}
+                >
+                  <X className="icon-xs" />
+                </button>
+              )}
+            </label>
+            <StatusFilterMenu statuses={statuses} onChange={changeStatuses} />
+          </div>
         )}
 
         <div className="ws-tree" ref={treeRef}>
           {/* The pins are a shortcut past the filter; while it narrows they would repeat the tree's rows. */}
-          {snapshot && !query && (
+          {snapshot && !narrowing && (
             <WithoutInvestigationSelection>
               <Inbox
                 projects={shownProjects}
@@ -533,7 +632,7 @@ export function WorkspaceSidebar({
           )}
           {!snapshot ? (
             <p className="ws-empty">{state === 'error' ? t.workspace.unavailable : t.workspace.loading}</p>
-          ) : query && shownProjects.length === 0 ? (
+          ) : narrowing && shownProjects.length === 0 ? (
             <p className="ws-empty">{t.workspace.noFilterMatch}</p>
           ) : groupByProject ? (
             <>
@@ -541,7 +640,7 @@ export function WorkspaceSidebar({
               <ArchivedSection
                 count={archivedProjects.length}
                 updated={0}
-                open={query !== '' || archivedProjects.some((p) => p.id === project?.id)}
+                open={narrowing || archivedProjects.some((p) => p.id === project?.id)}
                 projects
               >
                 {archivedProjects.map(renderProject)}
@@ -555,7 +654,7 @@ export function WorkspaceSidebar({
               <ArchivedSection
                 count={flatArchived.length}
                 updated={flatArchived.filter((e) => e.investigation.updatedWhileArchivedAt).length}
-                open={query !== '' || flatArchived.some(
+                open={narrowing || flatArchived.some(
                   (e) => e.project.id === project?.id && e.investigation.id === investigation?.id,
                 )}
                 flat
