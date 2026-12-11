@@ -268,6 +268,8 @@ export const BEHAVIOR_API_PATH = '/api/behavior';
 
 /** `POST` with no body when the user opens the header's list of process trees left behind; recorded for the KPIs. */
 export const LEFTOVERS_SEEN_API_PATH = '/api/kpis/leftovers-seen';
+/** POST `{ trees: [{ pid, startedAt }] }` stops those leftover process trees; answers `{ stopped }`. */
+export const LEFTOVERS_STOP_API_PATH = '/api/leftovers/stop';
 
 export interface BehaviorSettings {
   /** Minutes an idle herdr agent's turn waits before the server tells it; 0 is off. */

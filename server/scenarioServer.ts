@@ -26,6 +26,7 @@ import {
   FEEDBACK_NOTE_MAX,
   UI_USE_API_PATH,
   LEFTOVERS_SEEN_API_PATH,
+  LEFTOVERS_STOP_API_PATH,
   LAUNCH_KPI_API_PATH,
   STRUCTURE_DIFF_KPI_API_PATH,
   STRUCTURE_DIFF_OUTCOMES,
@@ -1400,6 +1401,15 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     if (options.draftsFile && projectId) fileDraftStore(options.draftsFile).append({ type: 'leftover', projectId, at: new Date().toISOString(), event: 'seen' });
     sendJson(res, 200, {});
   };
+  const LeftoversStopSchema = z.object({ trees: z.array(z.object({ pid: z.number().int().positive(), startedAt: z.number().int().positive() })).max(200) });
+  const handleLeftoversStop = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    if (req.method !== 'POST') return methodNotAllowed(res, req, ['POST']);
+    if (!leftoverWatcher) return sendApiError(res, 404, 'NOT_FOUND', 'Leftover processes are not watched');
+    if (!canEditSettings(req)) return sendApiError(res, 403, 'FORBIDDEN', 'Leftover processes can only be stopped on this machine or after logging in');
+    const parsed = LeftoversStopSchema.safeParse(await readJsonBody(req));
+    if (!parsed.success) return sendApiError(res, 400, 'INVALID_INPUT', 'trees must list { pid, startedAt }');
+    sendJson(res, 200, { stopped: await leftoverWatcher.kill(parsed.data.trees) });
+  };
   const count = z.number().int().min(0).max(10_000);
   const handleAsksSeen = kpiRecord(z.object({ projectId: z.string(), added: count, replaced: count }), (body, at) => ({ type: 'asks-seen', at, ...body }));
   const handleLaunchKpi = kpiRecord(LaunchKpiSchema, (body, at) => ({ type: 'launch', at, ...body }));
@@ -1701,6 +1711,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
     if (pathname === FEEDBACK_API_PATH) return handleFeedback;
     if (pathname === UI_USE_API_PATH) return handleUiUse;
     if (pathname === LEFTOVERS_SEEN_API_PATH) return handleLeftoversSeen;
+    if (pathname === LEFTOVERS_STOP_API_PATH) return handleLeftoversStop;
     if (pathname === ASKS_SEEN_API_PATH) return handleAsksSeen;
     if (pathname === LAUNCH_KPI_API_PATH) return handleLaunchKpi;
     if (pathname === STRUCTURE_DIFF_KPI_API_PATH) return handleStructureDiffKpi;

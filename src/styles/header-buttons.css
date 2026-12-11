@@ -1014,3 +1014,10 @@
   width: 16px;
   height: 16px;
 }
+
+.header-leftover-deleted {
+  display: inline-flex;
+  vertical-align: -2px;
+  margin-right: 4px;
+  color: var(--sig-amber-text);
+}
