@@ -99,6 +99,7 @@ export interface Messages {
     kpiSectionNote: (opens: number, bySection: string) => string;
     delta: (points: number, days: number, good: boolean) => string;
     kpiDeltaNote: (used: number, opens: number) => string;
+    kpiNoteNote: (used: number, opens: number) => string;
     sections: { people: string; agents: string; features: string; cost: string; watch: string };
     asksEndedUnseen: string;
     asksEndedUnseenNote: (unseen: number, ended: number, marks: number) => string;
@@ -1671,7 +1672,7 @@ const en: Messages = {
     sinceCheckedNote: (viewed, updated, lists, reviews) => `Opened ${viewed} of ${updated} changed ${updated === 1 ? 'node' : 'nodes'} before marking as seen · list of changes opened in ${lists} of ${reviews} ${reviews === 1 ? 'review' : 'reviews'}`,
     noSinceReviews: 'No changes marked as seen yet',
     uiCompare: 'Node history layout comparison',
-    uiVariants: { 'node-history': 'History inside node details', 'events-split': 'Event list below node details', 'new-investigation': 'New investigations from overview', 'event-cause': 'Nodes opened from request rows', 'event-diff': 'Nodes opened from diff rows', 'event-milestones': 'Nodes opened in milestones view', 'event-oldest': 'Nodes opened in oldest-first order', 'row-moved': 'Current investigation row moves', 'markdown-export': 'Markdown exports', 'writer-cost': 'Investigations opened from agent cost', 'answer-focus': 'Evidence opened from answers', 'canvas-memo': 'Memos from the canvas', 'node-memo': 'Memos from a node menu', 'memo-mention': 'Nodes picked with @ in memos', 'markdown-reply': 'Replies pasted from Markdown', 'markdown-diff': 'Markdown diffs copied', 'inbox-row': 'Investigations opened from waiting lists', 'draft-bar': 'Drafts sent from the side panel', 'row-pin': 'Pins from the row button', 'sidebar-filter': 'Investigations opened from the filter', 'label-filter': 'Investigations found by label', 'status-filter': 'Investigations found by status', 'header-new-investigation': 'New investigations from the sidebar header', 'kpi-section': 'KPI sections expanded', 'kpi-delta': 'Changes since the previous period read' },
+    uiVariants: { 'node-history': 'History inside node details', 'events-split': 'Event list below node details', 'new-investigation': 'New investigations from overview', 'event-cause': 'Nodes opened from request rows', 'event-diff': 'Nodes opened from diff rows', 'event-milestones': 'Nodes opened in milestones view', 'event-oldest': 'Nodes opened in oldest-first order', 'row-moved': 'Current investigation row moves', 'markdown-export': 'Markdown exports', 'writer-cost': 'Investigations opened from agent cost', 'answer-focus': 'Evidence opened from answers', 'canvas-memo': 'Memos from the canvas', 'node-memo': 'Memos from a node menu', 'memo-mention': 'Nodes picked with @ in memos', 'markdown-reply': 'Replies pasted from Markdown', 'markdown-diff': 'Markdown diffs copied', 'inbox-row': 'Investigations opened from waiting lists', 'draft-bar': 'Drafts sent from the side panel', 'row-pin': 'Pins from the row button', 'sidebar-filter': 'Investigations opened from the filter', 'label-filter': 'Investigations found by label', 'status-filter': 'Investigations found by status', 'header-new-investigation': 'New investigations from the sidebar header', 'kpi-section': 'KPI sections expanded', 'kpi-delta': 'Changes since the previous period read', 'kpi-note': 'Full tile notes read' },
     uiUseNote: (uses, opens) => `${uses === 1 ? 'Row click' : 'Row clicks'} · shown ${opens.toLocaleString()} ${opens === 1 ? 'time' : 'times'}`,
     uiNotShown: 'Not shown yet',
     newInvestigationNote: (opened) => `Created · form opened ${opened.toLocaleString()} ${opened === 1 ? 'time' : 'times'}`,
@@ -1683,6 +1684,7 @@ const en: Messages = {
     kpiSectionNote: (opens, bySection) => `Across ${opens.toLocaleString()} ${opens === 1 ? 'opening' : 'openings'} of this panel${bySection ? `: ${bySection}` : ''}`,
     delta: (points, days, good) => `${good ? 'Better' : 'Worse'}: ${points > 0 ? '+' : ''}${points} ${Math.abs(points) === 1 ? 'point' : 'points'} vs the previous ${days} days`,
     kpiDeltaNote: (used, opens) => `Pointed at or focused in ${used.toLocaleString()} of ${opens.toLocaleString()} ${opens === 1 ? 'opening' : 'openings'} that showed a change`,
+    kpiNoteNote: (used, opens) => `Pointed at or focused in ${used.toLocaleString()} of ${opens.toLocaleString()} ${opens === 1 ? 'opening' : 'openings'} that showed a help icon`,
     sections: { people: 'Your answers', agents: 'Agent work', features: 'Feature use', cost: 'Cost and traffic', watch: 'Monitoring' },
     asksEndedUnseen: 'Closed before marked seen',
     asksEndedUnseenNote: (unseen, ended, marks) => `${unseen.toLocaleString()} of ${ended.toLocaleString()} closed ${ended === 1 ? 'question' : 'questions'}; marked as seen ${marks.toLocaleString()} ${marks === 1 ? 'time' : 'times'}`,
@@ -3214,7 +3216,7 @@ const ja: Messages = {
     sinceCheckedNote: (viewed, updated, lists, reviews) => `確認済みにする前に、変更された ${updated} 件のうち ${viewed} 件を開きました。確認 ${reviews} 回のうち ${lists} 回は変更の一覧を開きました。`,
     noSinceReviews: '確認済みにした変更はまだありません',
     uiCompare: 'ノード履歴レイアウトの比較',
-    uiVariants: { 'node-history': 'ノード詳細内の履歴', 'events-split': 'ノード詳細下のイベント一覧', 'new-investigation': '概要からの新規調査', 'event-cause': '依頼の行から開いたノード', 'event-diff': '差分の行から開いたノード', 'event-milestones': '節目表示で開いたノード', 'event-oldest': '古い順で開いたノード', 'row-moved': '開いている調査の行の移動', 'markdown-export': 'Markdown 出力', 'writer-cost': 'エージェントの費用から開いた調査', 'answer-focus': '回答から開いた根拠', 'canvas-memo': 'キャンバスから書いたメモ', 'node-memo': 'ノードのメニューから書いたメモ', 'memo-mention': 'メモで @ から選んだノード', 'markdown-reply': 'Markdown から貼り付けた返答', 'markdown-diff': 'Markdown の差分コピー', 'inbox-row': '待ちの一覧から開いた調査', 'draft-bar': 'サイドパネルから送った下書き', 'row-pin': '行のボタンからのピン留め', 'sidebar-filter': '絞り込みから開いた調査', 'label-filter': 'ラベルで探して開いた調査', 'status-filter': '状態で絞り込んで開いた調査', 'header-new-investigation': 'サイドバー上部からの新規調査', 'kpi-section': '開いた KPI の節', 'kpi-delta': '前の期間との差を読んだ割合' },
+    uiVariants: { 'node-history': 'ノード詳細内の履歴', 'events-split': 'ノード詳細下のイベント一覧', 'new-investigation': '概要からの新規調査', 'event-cause': '依頼の行から開いたノード', 'event-diff': '差分の行から開いたノード', 'event-milestones': '節目表示で開いたノード', 'event-oldest': '古い順で開いたノード', 'row-moved': '開いている調査の行の移動', 'markdown-export': 'Markdown 出力', 'writer-cost': 'エージェントの費用から開いた調査', 'answer-focus': '回答から開いた根拠', 'canvas-memo': 'キャンバスから書いたメモ', 'node-memo': 'ノードのメニューから書いたメモ', 'memo-mention': 'メモで @ から選んだノード', 'markdown-reply': 'Markdown から貼り付けた返答', 'markdown-diff': 'Markdown の差分コピー', 'inbox-row': '待ちの一覧から開いた調査', 'draft-bar': 'サイドパネルから送った下書き', 'row-pin': '行のボタンからのピン留め', 'sidebar-filter': '絞り込みから開いた調査', 'label-filter': 'ラベルで探して開いた調査', 'status-filter': '状態で絞り込んで開いた調査', 'header-new-investigation': 'サイドバー上部からの新規調査', 'kpi-section': '開いた KPI の節', 'kpi-delta': '前の期間との差を読んだ割合', 'kpi-note': 'タイルの補足の全文を読んだ割合' },
     uiUseNote: (_uses, opens) => `行クリック · 表示 ${opens.toLocaleString()} 回`,
     uiNotShown: 'まだ表示されていません',
     newInvestigationNote: (opened) => `作成 · フォーム表示 ${opened.toLocaleString()} 回`,
@@ -3226,6 +3228,7 @@ const ja: Messages = {
     kpiSectionNote: (opens, bySection) => `このパネルを開いた ${opens.toLocaleString()} 回のうち${bySection ? `。${bySection}` : ''}`,
     delta: (points, days, good) => `${good ? '改善' : '悪化'}: 前の ${days} 日間より ${points > 0 ? '+' : ''}${points} ポイント`,
     kpiDeltaNote: (used, opens) => `差が出ていた ${opens.toLocaleString()} 回のうち、差を指したのは ${used.toLocaleString()} 回`,
+    kpiNoteNote: (used, opens) => `ヘルプのアイコンが出ていた ${opens.toLocaleString()} 回のうち、アイコンを指したのは ${used.toLocaleString()} 回`,
     sections: { people: 'あなたの回答', agents: 'エージェントの作業', features: '機能の利用', cost: '費用と通信', watch: '監視' },
     asksEndedUnseen: '確認前に終了した質問',
     asksEndedUnseenNote: (unseen, ended, marks) => `終了した ${ended.toLocaleString()} 件中 ${unseen.toLocaleString()} 件、確認済みにしたのは ${marks.toLocaleString()} 回`,

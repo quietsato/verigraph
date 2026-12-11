@@ -98,6 +98,79 @@
   color: var(--text-3);
 }
 
+/* A tile's note keeps to one line; the help icon by the title shows all of it. */
+.kpi-tile > .kpi-note {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.kpi-tile-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.kpi-help {
+  display: inline-flex;
+  border-radius: 4px;
+  color: var(--text-3);
+}
+
+.kpi-help[hidden] {
+  display: none;
+}
+
+.kpi-help svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+.kpi-help:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* Shown on focus as well as hover, so keyboard and touch readers reach it too. */
+.kpi-help-tip {
+  display: none;
+  position: absolute;
+  top: 100%;
+  margin-top: 4px;
+  left: 0;
+  right: 0;
+  z-index: 1;
+  padding: 4px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--bg-raised);
+  color: var(--text-0);
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+
+.kpi-help:hover .kpi-help-tip,
+.kpi-help:focus .kpi-help-tip {
+  display: block;
+}
+
+/* A transparent bridge over the gap, so the pointer keeps the tip open on its way to it. */
+.kpi-help-tip::before {
+  content: '';
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  right: 0;
+  height: 4px;
+}
+
+.kpi-help-hint {
+  display: block;
+  margin-top: 4px;
+  color: var(--text-2);
+}
+
 .kpi-spark {
   display: block;
   width: 100%;

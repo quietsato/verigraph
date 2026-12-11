@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Activity, Bot, ChartLine, ChevronRight, CircleCheck, CircleHelp, CircleMinus, Coins, MousePointerClick, TrendingDown, TrendingUp, TriangleAlert, UserCheck, X, type LucideIcon } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { FEEDBACK_FEATURES, KPI_API_PATH, UI_USE_API_PATH, type KpiDay, type KpiReport, type KpiSectionId, type LaunchFailureReason, type TokenHealth, type UiUseRequest, type UiVariant, type WriterUsage } from '../sse/protocol.ts';
@@ -33,8 +33,42 @@ function Sparkline({ values, top }: { values: readonly (number | null)[]; top?: 
 /** A rate's change since the previous period, in percentage points; `onSee` and `onLeave` run when the reader starts and stops pointing at or focusing it. */
 type Delta = { points: number; good: boolean; label: string; onSee: () => void; onLeave: () => void };
 
-/** Pointing at or focusing a change for this long counts as reading it, so passing over it does not. */
-const DELTA_READ_MS = 600;
+/** Pointing at or focusing a marker for this long counts as reading it, so passing over it does not. */
+const READ_MS = 600;
+
+type ReadOnce = { reset: () => void; shown: () => void; see: () => void; leave: () => void };
+
+/** Records `open` at most once per opening of the panel when a marker is shown, and `use` at most once when the reader dwells on one. */
+function useReadOnce(record: (action: UiUseRequest['action']) => void): ReadOnce {
+  const seen = useRef({ shown: false, read: false });
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  return {
+    reset() {
+      clearTimeout(timer.current);
+      seen.current = { shown: false, read: false };
+    },
+    shown() {
+      if (seen.current.shown) return;
+      seen.current.shown = true;
+      record('open');
+    },
+    see() {
+      if (!seen.current.shown || seen.current.read) return;
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => {
+        seen.current.read = true;
+        record('use');
+      }, READ_MS);
+    },
+    leave() {
+      clearTimeout(timer.current);
+    },
+  };
+}
+
+/** How the panel counts reads of the tiles' full notes; `open` is whether the panel is open. */
+const NoteReads = createContext<(ReadOnce & { open: boolean }) | undefined>(undefined);
 
 /** Below this many cases in either period, a rate moves by chance more than by any change. */
 const DELTA_MIN_CASES = 5;
@@ -42,19 +76,56 @@ const DELTA_MIN_CASES = 5;
 /** `top` sets the sparkline's scale, so tiles compared side by side share it. */
 export function Tile({ title, value, note, hint, series, top, days, delta }: { title: string; value: string; note: string; hint?: string; series?: (number | null)[]; top?: number; days: KpiDay[]; delta?: Delta }) {
   const Arrow = delta && delta.points > 0 ? TrendingUp : TrendingDown;
+  const reads = useContext(NoteReads);
+  const tipId = useId();
+  const noteRef = useRef<HTMLParagraphElement>(null);
+  // The note keeps to one line; the help icon shows only when that cut it short or a hint has nowhere else to go, and only once the tile is laid out, so tiles in a closed section do not count as shown.
+  const [fit, setFit] = useState({ laidOut: false, cut: false });
+  useEffect(() => {
+    const el = noteRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      // The widths are rounded, so the text's own box also catches a cut of under a pixel that still shows an ellipsis.
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const laidOut = el.clientWidth > 0;
+      const cut = el.scrollWidth > el.clientWidth || range.getBoundingClientRect().width > el.getBoundingClientRect().width + 0.5;
+      setFit((p) => (p.laidOut === laidOut && p.cut === cut ? p : { laidOut, cut }));
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    // A web font that loads late widens the text without resizing the box.
+    document.fonts?.ready.then(measure);
+    return () => observer.disconnect();
+  }, [note]);
+  const help = fit.laidOut && (fit.cut || !!hint);
+  useEffect(() => {
+    if (help && reads?.open) reads.shown();
+  }, [help, reads?.open]);
   return (
     <section className="kpi-tile">
-      <h4>{title}</h4>
+      <div className="kpi-tile-head">
+        <h4>{title}</h4>
+        <span className="kpi-help" hidden={!help} role="img" aria-labelledby={tipId} tabIndex={0} onPointerEnter={reads?.see} onPointerLeave={(e) => e.currentTarget.matches(':focus') || reads?.leave()} onFocus={reads?.see} onBlur={(e) => e.currentTarget.matches(':hover') || reads?.leave()}>
+          <CircleHelp aria-hidden />
+          {/* The note shows in full below unless it was cut, so the tip repeats it only then. */}
+          <span className="kpi-help-tip" id={tipId}>
+            {fit.cut && note}
+            {fit.cut && hint && ' '}
+            {hint && <span className="kpi-help-hint">{hint}</span>}
+          </span>
+        </span>
+      </div>
       <p className="kpi-value">
-        <span title={hint || undefined}>{value}</span>
+        <span>{value}</span>
         {delta && (
-          <span className={`kpi-delta ${delta.good ? 'is-good' : 'is-bad'}`} role="img" aria-label={delta.label} tabIndex={0} onPointerEnter={delta.onSee} onPointerLeave={delta.onLeave} onFocus={delta.onSee} onBlur={delta.onLeave}>
+          <span className={`kpi-delta ${delta.good ? 'is-good' : 'is-bad'}`} role="img" aria-label={delta.label} tabIndex={0} onPointerEnter={delta.onSee} onPointerLeave={(e) => e.currentTarget.matches(':focus') || delta.onLeave()} onFocus={delta.onSee} onBlur={(e) => e.currentTarget.matches(':hover') || delta.onLeave()}>
             <Arrow aria-hidden />
             <span className="kpi-delta-tip" aria-hidden>{delta.label}</span>
           </span>
         )}
       </p>
-      <p className="kpi-note" title={hint || undefined}>{note}</p>
+      <p className="kpi-note" ref={noteRef}>{note}</p>
       {series && days.length > 1 && <Sparkline values={series} top={top} />}
     </section>
   );
@@ -329,13 +400,20 @@ export function HeaderKpis({
   };
   const recordSection = (section: KpiSectionId) => recordSections('use', section);
 
+  const recordUse = (variant: UiVariant) => (action: UiUseRequest['action']) => {
+    const body: UiUseRequest = { projectId, variant, action };
+    postJson(UI_USE_API_PATH, body).catch(() => {});
+  };
+  const deltaReads = useReadOnce(recordUse('kpi-delta'));
+  const noteReads = useReadOnce(recordUse('kpi-note'));
+
   const rp = typeof report === 'object' ? report : undefined;
   const rateDelta = (part: number, whole: number, before: number, beforeWhole: number, higherIsBetter: boolean): Delta | undefined => {
     if (!rp || whole < DELTA_MIN_CASES || beforeWhole < DELTA_MIN_CASES) return undefined;
     const points = Math.round((part / whole - before / beforeWhole) * 100);
     if (!points) return undefined;
     const good = points > 0 === higherIsBetter;
-    return { points, good, label: k.delta(points, rp.days, good), onSee: seeDelta, onLeave: leaveDelta };
+    return { points, good, label: k.delta(points, rp.days, good), onSee: deltaReads.see, onLeave: deltaReads.leave };
   };
   const p = rp?.previous;
   const deltas = rp && p ? {
@@ -346,36 +424,15 @@ export function HeaderKpis({
     freshEvidence: rateDelta(rp.questions.freshEvidence, rp.questions.answered, p.questions.freshEvidence, p.questions.answered, true),
   } : undefined;
   const anyDelta = Object.values(deltas ?? {}).some(Boolean);
-  const recordDelta = (action: UiUseRequest['action']) => {
-    const body: UiUseRequest = { projectId, variant: 'kpi-delta', action };
-    postJson(UI_USE_API_PATH, body).catch(() => {});
-  };
-  // Each opening of the panel counts once as shown and at most once as read, whatever the period.
-  const deltaSeen = useRef({ shown: false, read: false });
   useEffect(() => {
-    if (!open) deltaSeen.current = { shown: false, read: false };
-    else if (anyDelta && !deltaSeen.current.shown) {
-      deltaSeen.current.shown = true;
-      recordDelta('open');
-    }
+    if (open && anyDelta) deltaReads.shown();
   }, [open, anyDelta]);
-  const readTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  function seeDelta() {
-    if (!deltaSeen.current.shown || deltaSeen.current.read) return;
-    clearTimeout(readTimer.current);
-    readTimer.current = setTimeout(() => {
-      if (deltaSeen.current.read) return;
-      deltaSeen.current.read = true;
-      recordDelta('use');
-    }, DELTA_READ_MS);
-  }
-  function leaveDelta() {
-    clearTimeout(readTimer.current);
-  }
-  useEffect(() => () => clearTimeout(readTimer.current), []);
 
   const show = () => {
     recordSections('open');
+    // Reset here rather than on close, since the tiles report being shown before the panel's own effects run.
+    deltaReads.reset();
+    noteReads.reset();
     setOpen(true);
     dialog.current?.showModal();
   };
@@ -389,7 +446,13 @@ export function HeaderKpis({
       <IconButton className="header-icon-btn" label={k.open} aria-haspopup="dialog" onClick={show}>
         <ChartLine />
       </IconButton>
-      <dialog ref={dialog} className="kpi-panel" aria-labelledby={titleId} onClose={() => setOpen(false)} onClick={(e) => e.target === dialog.current && dialog.current.close()}>
+      <dialog ref={dialog} className="kpi-panel" aria-labelledby={titleId} onClose={() => {
+        // Closing with Escape fires no pointerleave, so a dwell that started cannot count after the panel is gone.
+        deltaReads.leave();
+        noteReads.leave();
+        setOpen(false);
+      }} onClick={(e) => e.target === dialog.current && dialog.current.close()}>
+        <NoteReads.Provider value={{ ...noteReads, open }}>
         <div className="kpi-body" aria-busy={loading}>
           <header className="kpi-head">
             <ChartLine aria-hidden />
@@ -768,6 +831,13 @@ export function HeaderKpis({
                     days={r.daily}
                   />
                   <Tile
+                    title={k.uiVariants['kpi-note']}
+                    value={r.uiUse['kpi-note'].open ? `${percent(r.uiUse['kpi-note'].use, r.uiUse['kpi-note'].open)}%` : '—'}
+                    note={r.uiUse['kpi-note'].open ? k.kpiNoteNote(r.uiUse['kpi-note'].use, r.uiUse['kpi-note'].open) : k.uiNotShown}
+                    series={r.daily.map((d) => d.uiUse['kpi-note'])}
+                    days={r.daily}
+                  />
+                  <Tile
                     title={k.uiVariants['row-pin']}
                     value={r.uiUse['row-pin'].open ? `${Math.round((r.uiUse['row-pin'].use / r.uiUse['row-pin'].open) * 100)}%` : '—'}
                     note={r.uiUse['row-pin'].open ? k.rowPinNote(r.uiUse['row-pin'].open) : k.uiNotShown}
@@ -1032,6 +1102,7 @@ export function HeaderKpis({
             </>
           )}
         </div>
+        </NoteReads.Provider>
       </dialog>
     </>
   );
