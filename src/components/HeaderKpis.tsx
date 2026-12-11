@@ -912,6 +912,12 @@ export function HeaderKpis({
                     days={r.daily}
                   />
                   <Tile
+                    title={k.httpCompression}
+                    value={r.http.raw > 0 ? `${Math.round((r.http.sent / r.http.raw) * 100)}%` : '—'}
+                    note={r.http.raw > 0 || r.http.notModified > 0 ? k.httpCompressionNote(size(r.http.sent), size(r.http.raw), r.http.notModified) : k.noHttpTraffic}
+                    days={r.daily}
+                  />
+                  <Tile
                     title={k.graphChangeReads}
                     value={r.toolCalls.changeReads.toLocaleString()}
                     note={k.graphChangeReadsNote(

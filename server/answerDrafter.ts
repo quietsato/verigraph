@@ -312,7 +312,18 @@ export interface StreamLine {
   patch: boolean;
 }
 
-export type Line = DraftLine | MatchLine | UsageLine | SinceLine | UiLine | AsksSeenLine | LaunchLine | InspectLine | InspectionLine | InspectionOutcomeLine | JourneyLine | InvariantCheckLine | AuditLine | AnswerDayLine | FeedbackLine | RequestResultLine | KpiWatchLine | NextStepAskLine | ToolLine | StructureDiffLine | StreamLine | LeftoverLine;
+/** HTTP response bodies sent since the last record, before and after compression, and UI requests answered 304, over every project. Recorded hourly and when the server stops. */
+export interface HttpLine {
+  type: 'http';
+  /** Empty: the responses cover every project. */
+  projectId: string;
+  at: string;
+  raw: number;
+  sent: number;
+  notModified: number;
+}
+
+export type Line = DraftLine | MatchLine | UsageLine | SinceLine | UiLine | AsksSeenLine | LaunchLine | InspectLine | InspectionLine | InspectionOutcomeLine | JourneyLine | InvariantCheckLine | AuditLine | AnswerDayLine | FeedbackLine | RequestResultLine | KpiWatchLine | NextStepAskLine | ToolLine | StructureDiffLine | StreamLine | HttpLine | LeftoverLine;
 
 export interface DraftStore {
   read: () => Line[];
@@ -418,7 +429,7 @@ export function summarizeDrafts(lines: readonly Line[]) {
   const out: Record<string, Tally> = {};
   const asks = new Map<string, string>();
   for (const line of lines) {
-    if (line.type === 'answer-day' || line.type === 'feedback' || line.type === 'request-result' || line.type === 'since' || line.type === 'ui' || line.type === 'asks-seen' || line.type === 'launch' || line.type === 'inspect' || line.type === 'inspection' || line.type === 'inspection-outcome' || line.type === 'journey' || line.type === 'invariant' || line.type === 'audit' || line.type === 'kpi-watch' || line.type === 'next-step-ask' || line.type === 'tool' || line.type === 'structure-diff' || line.type === 'stream' || line.type === 'leftover') continue;
+    if (line.type === 'answer-day' || line.type === 'feedback' || line.type === 'request-result' || line.type === 'since' || line.type === 'ui' || line.type === 'asks-seen' || line.type === 'launch' || line.type === 'inspect' || line.type === 'inspection' || line.type === 'inspection-outcome' || line.type === 'journey' || line.type === 'invariant' || line.type === 'audit' || line.type === 'kpi-watch' || line.type === 'next-step-ask' || line.type === 'tool' || line.type === 'structure-diff' || line.type === 'stream' || line.type === 'http' || line.type === 'leftover') continue;
     if (line.type === 'usage' && line.by === 'audit') continue;
     const p = (out[line.projectId] ??= { drafted: 0, compared: 0, matched: 0, byOption: [0, 0], byJudge: [0, 0], byKind: {}, tokens: 0, costUsd: 0 });
     if (line.type === 'draft') {

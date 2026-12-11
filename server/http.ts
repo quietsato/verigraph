@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { isIP } from 'node:net';
 import os from 'node:os';
+import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 import { HUMAN_ACTOR, type ActorMeta } from '../src/domain/workspace.ts';
 import { isInvariantCode, type InvariantCode, type ValidationOptions } from './graphInvariants.ts';
 
@@ -15,9 +16,43 @@ export class HttpError extends Error {
   }
 }
 
+/**
+ * Bytes of HTTP bodies before and after compression since the last KPI record, over the UI files and `sendJson`, and
+ * the UI requests answered 304 from the browser's cache. One per process: main.ts records and resets it.
+ */
+export const httpTraffic = { raw: 0, sent: 0, notModified: 0 };
+
+/** Below this a compressed body saves less than its headers cost. */
+const MIN_COMPRESS_BYTES = 1024;
+
+export type Encoding = 'br' | 'gzip';
+
+/** The encoding to send `res` in, or undefined when the client takes neither or the body is too small to gain. */
+export function pickEncoding(res: ServerResponse, bytes: number, brotli: boolean): Encoding | undefined {
+  if (bytes < MIN_COMPRESS_BYTES) return undefined;
+  const accepted = String(res.req?.headers['accept-encoding'] ?? '');
+  if (brotli && /\bbr\b/.test(accepted)) return 'br';
+  return /\bgzip\b/.test(accepted) ? 'gzip' : undefined;
+}
+
+export function compress(body: Buffer, encoding: Encoding): Buffer {
+  // Quality 5 compresses the UI bundle in about 20 ms; the default 11 takes over a second and blocks every request meanwhile.
+  return encoding === 'br' ? brotliCompressSync(body, { params: { [constants.BROTLI_PARAM_QUALITY]: 5 } }) : gzipSync(body);
+}
+
+/** Ends `res` with `body`, gzipped when the client takes it, and counts both sizes for the KPIs. */
+export function sendBody(res: ServerResponse, status: number, body: Buffer, headers: Record<string, string>): void {
+  // Brotli is slower to compress, so only bodies compressed once and reused (the UI files) take it.
+  const encoding = pickEncoding(res, body.length, false);
+  const sent = encoding ? compress(body, encoding) : body;
+  httpTraffic.raw += body.length;
+  httpTraffic.sent += sent.length;
+  res.writeHead(status, { ...headers, Vary: 'Accept-Encoding', ...(encoding ? { 'Content-Encoding': encoding } : {}) });
+  res.end(sent);
+}
+
 export function sendJson(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
-  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
-  res.end(JSON.stringify(body));
+  sendBody(res, status, Buffer.from(JSON.stringify(body)), { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
 }
 
 /** Raw request body; throws `HttpError` 413 once it exceeds `maxBytes`. */
