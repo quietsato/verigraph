@@ -2,6 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { LeftoverTree, WorkspaceSnapshot } from '../../src/domain/workspace.ts';
+import type { Summary } from '../../scripts/processUsage.mjs';
 import { LEFTOVERS_SEEN_API_PATH, LEFTOVERS_STOP_API_PATH, WORKSPACE_API_PATHS } from '../../src/sse/protocol.ts';
 import { createScenarioServer } from '../scenarioServer.ts';
 import { listen } from './sseTestClient.ts';
@@ -42,7 +43,7 @@ it('reads once a minute only between start and stop, and drops a read that finis
   watcher.start();
   await vi.advanceTimersByTimeAsync(0);
   expect(read).toHaveBeenCalledTimes(1);
-  expect(onTrees).toHaveBeenLastCalledWith([expect.objectContaining({ pid: 20 })]);
+  expect(onTrees).toHaveBeenLastCalledWith([expect.objectContaining({ pid: 20 })], expect.objectContaining({ agents: expect.any(Array), kinds: expect.any(Array) }));
   await vi.advanceTimersByTimeAsync(60_000);
   expect(read).toHaveBeenCalledTimes(2);
   watcher.stop();
@@ -110,7 +111,8 @@ it('times leftovers from showing up to going away and counts list opens, in the 
 it('records leftovers showing up, going away and the list being opened only when the settings pick a project', async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'vg-leftovers-'));
   const draftsFile = path.join(dir, 'drafts.jsonl');
-  let report: (trees: LeftoverTree[]) => void = () => {};
+  let report: (trees: LeftoverTree[], usage: Pick<Summary, 'agents' | 'kinds'>) => void = () => {};
+  const usage = { agents: [{ pid: 30, label: 'x', session: 'unknown-session', count: 2, rssKb: 2048, cpu: 1.25 }], kinds: [{ kind: 'claude', count: 2, rssKb: 2048, cpu: 1.25 }] };
   const kill = vi.fn(async (targets: readonly unknown[]) => targets.length);
   const watchLeftovers = (onTrees: typeof report) => ((report = onTrees), { start: () => {}, stop: () => {}, kill });
   const tree = { pid: 20, args: 'vite', count: 1, rssKb: 1024 };
@@ -119,18 +121,31 @@ it('records leftovers showing up, going away and the list being opened only when
     const server = createScenarioServer({ intervalMs: 20, draftsFile, watchLeftovers, behaviorEnv: { resourceKpiProject } });
     const http = await listen((req, res) => server.middleware(req, res, () => res.writeHead(404).end()));
     try {
-      report([tree]);
-      const listed = async (headers: Record<string, string>) => ((await (await fetch(`${http.baseUrl}${WORKSPACE_API_PATHS.projects}`, { headers })).json()) as WorkspaceSnapshot).leftovers;
-      expect(await listed({})).toEqual([tree]);
-      expect(await listed({ 'X-Forwarded-For': '192.0.2.10' })).toBeUndefined();
+      report([tree], usage);
+      const snapshot = async (headers: Record<string, string>) => (await (await fetch(`${http.baseUrl}${WORKSPACE_API_PATHS.projects}`, { headers })).json()) as WorkspaceSnapshot;
+      const local = await snapshot({});
+      expect(local.leftovers).toEqual([tree]);
+      expect(local.processes).toEqual({ investigations: [], unlinked: { count: 2, rssKb: 2048, cpu: 1.3 }, kinds: [{ kind: 'claude', count: 2, rssKb: 2048, cpu: 1.3 }] });
+      const remote = await snapshot({ 'X-Forwarded-For': '192.0.2.10' });
+      expect(remote.leftovers).toBeUndefined();
+      expect(remote.processes).toBeUndefined();
+      const mcp = await fetch(`${http.baseUrl}/mcp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'verigraph_list_projects', arguments: {} } }),
+      });
+      const listedOverMcp = ((await mcp.json()) as { result: { structuredContent: WorkspaceSnapshot } }).result.structuredContent;
+      expect(listedOverMcp.projects).toBeDefined();
+      expect(listedOverMcp).not.toHaveProperty('processes');
+      expect(listedOverMcp).not.toHaveProperty('leftovers');
       expect((await fetch(`${http.baseUrl}${LEFTOVERS_SEEN_API_PATH}`, { method: 'POST' })).status).toBe(200);
       const stop = (headers: Record<string, string>) =>
         fetch(`${http.baseUrl}${LEFTOVERS_STOP_API_PATH}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ trees: [{ pid: 20, startedAt: 1000 }] }) });
       expect((await stop({ 'X-Forwarded-For': '192.0.2.10' })).status).toBe(403);
       expect(await (await stop({})).json()).toEqual({ stopped: 1 });
-      report([]);
+      report([], usage);
       const lines = existsSync(draftsFile) ? readFileSync(draftsFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as Line) : [];
-      expect(lines.map((l) => (l.type === 'leftover' ? `${l.projectId}:${l.event}` : l.type))).toEqual(resourceKpiProject ? ['vg:appear', 'vg:seen', 'vg:gone'] : []);
+      expect(lines.map((l) => (l.type === 'leftover' ? `${l.projectId}:${l.event}` : l.type))).toEqual(resourceKpiProject ? ['vg:appear', 'processes', 'vg:seen', 'vg:gone'] : []);
     } finally {
       await http.close();
       server.dispose();
@@ -145,4 +160,35 @@ it('stops only the leftover trees whose working directory lies in the removed wo
   const signal = vi.fn();
   expect(await stopLeftoversIn('/work/repo-wt/', { read: async () => ps, describe: async () => cwd, signal, selfPid: 99 })).toBe(1);
   expect(signal.mock.calls.map(([pid]) => pid)).toEqual([11, 10]);
+});
+
+it('totals agents per investigation by the prompt, then the conversation, and keeps the rest apart', () => {
+  const registry = new WorkspaceRegistry({ eventLog: new MemoryEventLog() });
+  const actor = { sessionId: 's1', resume: { client: 'claude-code' as const, sessionId: 'conv-a', cwd: '/work' } };
+  registry.openInvestigation({ projectId: 'vg', investigationId: 'inv', title: 'UI', actor });
+  registry.openInvestigation({ projectId: 'vg', investigationId: 'named', title: 'Named' });
+  const agent = (rssKb: number, more: { session?: string; investigation?: string }) => ({ pid: rssKb, label: '', count: 1, rssKb, cpu: 0.5, ...more });
+  const usage = registry.setProcesses(
+    [agent(100, { session: 'conv-a' }), agent(300, { investigation: 'vg/named', session: 'conv-a' }), agent(50, { session: 'conv-a' }), agent(70, { session: 'other' }), agent(5, { investigation: 'vg/gone' })],
+    [],
+  );
+  expect(usage.investigations).toEqual([
+    { projectId: 'vg', investigationId: 'named', count: 1, rssKb: 300, cpu: 0.5 },
+    { projectId: 'vg', investigationId: 'inv', count: 2, rssKb: 150, cpu: 1 },
+  ]);
+  expect(usage.unlinked).toEqual({ count: 2, rssKb: 75, cpu: 1 });
+  expect(registry.listProjects().processes).toBe(usage);
+  registry.clearProcesses();
+  expect(registry.listProjects()).not.toHaveProperty('processes');
+});
+
+it('sums the quarter-hourly reads of agent memory tied to an investigation, in the picked project only', () => {
+  const registry = new WorkspaceRegistry({ eventLog: new MemoryEventLog() });
+  registry.openInvestigation({ projectId: 'vg', investigationId: 'inv', title: 'UI' });
+  const lines: Line[] = [
+    { type: 'processes', projectId: 'vg', at: '2026-12-07T10:00:00Z', linkedKb: 90, totalKb: 100 },
+    { type: 'processes', projectId: 'vg', at: '2026-12-07T10:15:00Z', linkedKb: 50, totalKb: 100 },
+    { type: 'processes', projectId: 'other', at: '2026-12-07T10:15:00Z', linkedKb: 0, totalKb: 100 },
+  ];
+  expect(computeKpis(registry, lines, 'vg', new Date('2026-12-08T00:00:00Z'), 7).processes).toEqual({ linkedKb: 140, totalKb: 200, reads: 2 });
 });

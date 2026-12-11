@@ -98,6 +98,7 @@ import type { EventLog } from './eventLog.ts';
 import type { LeftoverTree } from '../src/domain/workspace.ts';
 import { HERDR_TARGET, runHerdr, targetArgs, type AgentsListener, type HerdrWatcher, type RunHerdr } from './herdrAgents.ts';
 import type { LeftoverWatcher } from './leftoverWatcher.ts';
+import type { Summary } from '../scripts/processUsage.mjs';
 import { BEHAVIOR_DEFAULTS, BEHAVIOR_ENV, BehaviorPatchSchema } from './behaviorSettings.ts';
 import { createHerdrPoker, type HerdrPokerOptions } from './herdrPoke.ts';
 import { createHerdrStopper, type HerdrStopperOptions } from './herdrStop.ts';
@@ -159,7 +160,7 @@ export interface ScenarioServerOptions {
    */
   watchHerdr?: (onAgents: AgentsListener, watched: () => readonly string[]) => HerdrWatcher;
   /** Creates the watcher that reads `ps` for process trees left behind while a browser follows the workspace stream. Absent by default, so tests never run `ps`. */
-  watchLeftovers?: (onTrees: (trees: LeftoverTree[]) => void) => LeftoverWatcher;
+  watchLeftovers?: (onTrees: (trees: LeftoverTree[], usage: Pick<Summary, 'agents' | 'kinds'>) => void) => LeftoverWatcher;
   /** Lists the herdr servers the user may turn on in the settings. Absent: none, as without herdr. */
   herdrTargets?: () => Promise<HerdrTarget[]>;
   /** Where Claude Code's status line writes usage limits; see `usageLimits.ts`. Absent: no `/api/usage`, so tests never touch `~/.claude`. */
@@ -600,7 +601,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   /** Each open workspace stream: the last snapshot it got when it takes patches, and the bytes sent since `since` for the KPIs. */
   interface WorkspaceClient { last?: WorkspaceSnapshot; patch: boolean; bytes: number; since: number; leftovers: boolean }
   /** Command lines can carry secrets, so only this machine and logged-in screens get the leftover processes. */
-  const withoutLeftovers = ({ leftovers: _, ...rest }: WorkspaceSnapshot): WorkspaceSnapshot => rest;
+  const withoutLeftovers = ({ leftovers: _, processes: __, ...rest }: WorkspaceSnapshot): WorkspaceSnapshot => rest;
   const workspaceClients = new Map<ServerResponse, WorkspaceClient>();
   const sendWorkspace = (res: ServerResponse, client: WorkspaceClient, frame: string): void => {
     client.bytes += Buffer.byteLength(frame);
@@ -716,8 +717,10 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   // Keyed by pid and command, so a pid the system reuses counts as a new tree.
   let shownLeftovers = new Set<string>();
   let shownFor = '';
-  const leftoverWatcher = options.watchLeftovers?.((trees) => {
+  let usageWrittenAt = 0;
+  const leftoverWatcher = options.watchLeftovers?.((trees, usage) => {
     registry.setLeftovers(trees);
+    const processes = registry.setProcesses(usage.agents, usage.kinds);
     const now = new Set(trees.map((t) => `${t.pid} ${t.args}`));
     const projectId = behavior().resourceKpiProject;
     // A newly picked project starts with what runs now, so it gets no "gone" without an "appear".
@@ -730,6 +733,12 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
       for (const key of shownLeftovers) if (!now.has(key)) store.append({ type: 'leftover', projectId, at, event: 'gone', key });
     }
     shownLeftovers = now;
+    // Every quarter hour is enough to tell how much of the agents' memory has an investigation to show it under.
+    const linkedKb = processes.investigations.reduce((sum, i) => sum + i.rssKb, 0);
+    if (options.draftsFile && projectId && linkedKb + processes.unlinked.rssKb > 0 && Date.now() - usageWrittenAt >= 15 * 60_000) {
+      usageWrittenAt = Date.now();
+      fileDraftStore(options.draftsFile).append({ type: 'processes', projectId, at: new Date().toISOString(), linkedKb, totalKb: linkedKb + processes.unlinked.rssKb });
+    }
   });
   // Sending on its own needs herdr's agents even while no browser is open.
   if (autoPoke) herdr?.start();
@@ -747,6 +756,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
   const stopWorkspaceFeed = (): void => {
     if (!autoPoke) herdr?.stop();
     leftoverWatcher?.stop();
+    registry.clearProcesses();
     if (workspaceHeartbeat) clearInterval(workspaceHeartbeat);
     workspaceHeartbeat = null;
     unsubscribeWorkspace?.();

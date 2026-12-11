@@ -398,8 +398,8 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
   const runWorkspaceTool = async (scope: RequestScope, name: WorkspaceToolName, args: Record<string, unknown>, resume?: ClientResume): Promise<Record<string, unknown>> => {
     switch (name) {
       case 'verigraph_list_projects': {
-        // Leftover processes go only to the gated header, since their command lines can carry secrets.
-        const { leftovers: _, ...projects } = registry.listProjects();
+        // Leftover processes and usage go only to the gated header: command lines can carry secrets, and usage changes every minute.
+        const { leftovers: _, processes: __, ...projects } = registry.listProjects();
         return projects;
       }
       case 'verigraph_list_investigations': {

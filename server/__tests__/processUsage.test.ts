@@ -52,3 +52,17 @@ describe('summarize', () => {
     expect(formatSummary(s)).toContain('Left behind (parent exited): 2 trees');
   });
 });
+
+it('ties an agent started by another agent to the investigation and conversation of the nearest one above', () => {
+  const rows = parsePs(`
+  700     1 100000   1.0 claude --resume conv-a The Verigraph investigation demo/inc-4127 is waiting on you. Call
+  710   700   5000   0.0 /bin/zsh -c claude -p summarize
+  711   710  50000   2.0 claude -p summarize
+  800     1  60000   0.0 claude
+`);
+  expect(summarize(rows).agents.map((a) => [a.pid, a.session, a.investigation])).toEqual([
+    [700, 'conv-a', 'demo/inc-4127'],
+    [800, undefined, undefined],
+    [711, 'conv-a', 'demo/inc-4127'],
+  ]);
+});

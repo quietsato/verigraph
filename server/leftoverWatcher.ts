@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { statSync } from 'node:fs';
 import { basename, resolve, sep } from 'node:path';
-import { kindOf, parsePs, summarize, type PsRow } from '../scripts/processUsage.mjs';
+import { kindOf, parsePs, summarize, type PsRow, type Summary } from '../scripts/processUsage.mjs';
 import { runCommand } from './runCommand.ts';
 import type { LeftoverTree } from '../src/domain/workspace.ts';
 
@@ -66,12 +66,11 @@ export const commandOf = (args: string): string =>
  * Trees whose parent exited and that still hold Verigraph, vite or vitest, minus the tree this server runs in:
  * a server started with nohup or launchd has no parent either, and would always list itself.
  */
-export function leftoversOf(rows: PsRow[], selfPid: number): LeftoverTree[] {
+export function leftoversOf(rows: PsRow[], selfPid: number, summary: Summary = summarize(rows)): LeftoverTree[] {
   const byPid = new Map(rows.map((r) => [r.pid, r]));
   const mine = new Set<number>();
   for (let p = byPid.get(selfPid); p && !mine.has(p.pid); p = byPid.get(p.ppid)) mine.add(p.pid);
-  return summarize(rows)
-    .leftBehind.filter((t) => !mine.has(t.pid))
+  return summary.leftBehind.filter((t) => !mine.has(t.pid))
     .map(({ pid, args, count, rssKb }) => ({ pid, args: commandOf(args), count, rssKb }));
 }
 
@@ -165,7 +164,8 @@ export function createLeftoverWatcher({
   selfPid = process.pid,
   log = () => {},
 }: {
-  onTrees: (trees: LeftoverTree[]) => void;
+  /** `usage` is what the same read found per agent and per kind. */
+  onTrees: (trees: LeftoverTree[], usage: Pick<Summary, 'agents' | 'kinds'>) => void;
   intervalMs?: number;
   read?: () => Promise<string>;
   describe?: Describe;
@@ -173,9 +173,10 @@ export function createLeftoverWatcher({
   selfPid?: number;
   log?: (message: string) => void;
 }): LeftoverWatcher {
-  const readTrees = async (): Promise<{ rows: PsRow[]; trees: LeftoverTree[] }> => {
+  const readTrees = async (): Promise<{ rows: PsRow[]; trees: LeftoverTree[]; summary: Summary }> => {
     const rows = parsePs(await read());
-    return { rows, trees: await describeTrees(leftoversOf(rows, selfPid), describe) };
+    const summary = summarize(rows);
+    return { rows, trees: await describeTrees(leftoversOf(rows, selfPid, summary), describe), summary };
   };
   let timer: ReturnType<typeof setTimeout> | null = null;
   let running = false;
@@ -186,8 +187,8 @@ export function createLeftoverWatcher({
   const poll = async (from: number): Promise<void> => {
     lastRead = Date.now();
     try {
-      const { trees } = await readTrees();
-      if (from === generation) onTrees(trees);
+      const { trees, summary } = await readTrees();
+      if (from === generation) onTrees(trees, summary);
     } catch (error) {
       log(`ps failed: ${error instanceof Error ? error.message : String(error)}`);
     }

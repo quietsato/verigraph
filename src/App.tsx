@@ -732,7 +732,7 @@ function Workbench() {
           <HeaderInbox workspaces={workspaces} />
           <HeaderStopAll workspaces={workspaces} />
           <HeaderDisk disk={workspaces.snapshot?.disk} />
-          <HeaderLeftovers trees={workspaces.snapshot?.leftovers} />
+          <HeaderLeftovers trees={workspaces.snapshot?.leftovers} processes={workspaces.snapshot?.processes} projects={workspaces.snapshot?.projects} />
           {targetProjectId && (
             <HeaderKpis
               projectId={targetProjectId}

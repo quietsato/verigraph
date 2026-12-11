@@ -974,6 +974,14 @@ export function HeaderKpis({
                       days={r.daily}
                     />
                   )}
+                  {r.processes.totalKb > 0 && (
+                    <Tile
+                      title={k.processesLinked}
+                      value={`${Math.round((r.processes.linkedKb / r.processes.totalKb) * 100)}%`}
+                      note={k.processesLinkedNote(r.processes.reads)}
+                      days={r.daily}
+                    />
+                  )}
                   <Tile
                     title={k.kpiWatch}
                     value={r.kpiWatch.runs ? `${r.kpiWatch.flagged}/${r.kpiWatch.runs}` : '—'}

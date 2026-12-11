@@ -42,10 +42,13 @@ export function paneTitles(stdout) {
   return new Map(panes.flatMap((p) => (p.agent_session?.value ? [[p.agent_session.value, p.terminal_title_stripped ?? p.pane_id]] : [])));
 }
 
+const investigationOf = (args) => /Verigraph investigation (\S+?)\.?\s/.exec(args)?.[1];
+const sessionOf = (args) => /--(?:session-id|resume)[ =](\S+)/.exec(args)?.[1];
+
 function agentLabel(args, titles) {
-  const inv = /Verigraph investigation (\S+?)\.?\s/.exec(args)?.[1];
+  const inv = investigationOf(args);
   if (inv) return inv;
-  const session = /--(?:session-id|resume)[ =](\S+)/.exec(args)?.[1];
+  const session = sessionOf(args);
   return (session && titles.get(session)) ?? session ?? args.slice(0, 60);
 }
 
@@ -81,7 +84,12 @@ export function summarize(rows, titles = new Map(), sortBy = 'rss') {
     const k = kind.get(r.pid);
     const shown = k !== 'other' ? k : agent ? 'other, under an agent' : 'rest of system';
     add(kinds, shown, { kind: shown }, r);
-    if (agent) add(agents, agent.pid, { pid: agent.pid, label: agentLabel(agent.args, titles) }, r);
+    if (agent) {
+      // An agent started by another, such as `claude -p` from a Bash call, has neither; it takes the nearest one above.
+      const above = chain.filter((p) => AGENTS.has(kind.get(p.pid))).map((p) => p.args);
+      const nearest = (of) => above.map(of).find(Boolean);
+      add(agents, agent.pid, { pid: agent.pid, label: agentLabel(agent.args, titles), session: nearest(sessionOf), investigation: nearest(investigationOf) }, r);
+    }
     const root = chain.at(-1);
     if (root?.ppid === 1 && !chain.some((p) => AGENTS.has(kind.get(p.pid)) || kind.get(p.pid) === 'herdr')) {
       add(left, root.pid, { pid: root.pid, args: root.args, leftover: false }, r);
