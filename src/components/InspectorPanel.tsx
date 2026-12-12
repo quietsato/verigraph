@@ -1859,7 +1859,7 @@ function NodeDetails({
   onSelectField,
 }: NodeDetailsProps) {
   const since = sinceChanges?.get(node.id);
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const Icon = nodeIcon(node);
   const allEdges = Object.values(graph.edges);
   const incoming = allEdges.filter((e) => e.target === node.id);
@@ -1871,7 +1871,7 @@ function NodeDetails({
         : '';
   const summary = node.summary && (
     <div className="summary-block" data-field="summary">
-      <h3 className="panel-eyebrow">{node.kind === 'objective' ? t.objective.background : node.kind === 'decision' ? (locale === 'ja' ? '選択の理由' : 'Reason for choosing') : t.inspector.summary}</h3>
+      <h3 className="panel-eyebrow">{node.kind === 'objective' ? t.objective.background : t.inspector.summary}</h3>
       <MarkdownSummary text={node.summary} placement="left" className="summary-text" />
     </div>
   );
@@ -1949,7 +1949,7 @@ function NodeDetails({
 
         <NodeTitle node={node} statusClass={statusClass} onRename={node.kind === 'decision' ? undefined : onRename} />
 
-        {(node.kind === 'conclusion' || node.kind === 'decision') && summary}
+        {node.kind === 'conclusion' && summary}
         {node.kind === 'decision'
           ? <DecisionRecord graph={graph} node={node} events={stream?.events} scope={copyScope} agent={rationaleAgent} />
           : <DecisionLinks graph={graph} node={node} />}
@@ -1995,7 +1995,7 @@ function NodeDetails({
         ) : (
           onRequestAgent && <AgentRequestComposer onRequest={(ask) => onRequestAgent(node.id, ask)} />
         )}
-        {node.stale && <StaleBanner stale={node.stale} />}
+        {node.stale && node.kind !== 'decision' && <StaleBanner stale={node.stale} />}
         {node.kind === 'evidence' && node.retracted && <RetractedBanner evidence={node} formatTime={formatTime} />}
         {node.prGate && <PrGateBanner key={node.prGate.at} gate={node.prGate} {...(onFlagGateMiss ? { onFlagMiss: (text: string) => onFlagGateMiss(node.id, text) } : {})} />}
 

@@ -197,7 +197,10 @@ try {
     await inspector.locator('.stale-banner-from [data-node-id="E2"]').waitFor();
     await d.getByText(/復旧方針 第2版/).waitFor();
     await d.locator('.decision-changes summary').click();
-    assert.match(await d.locator('.decision-changes').innerText(), /A1 .*E2 · 変更後に決済失敗が増えた.*因果関係/);
+    const outcome = d.locator('.decision-outcome');
+    await outcome.locator('[data-node-id="A1"]').waitFor();
+    assert.match(await outcome.locator('[data-node-id="E2"]').innerText(), /変更後に決済失敗が増えた/);
+    assert.match(await d.locator('.decision-changes').innerText(), /因果関係/);
     await d.locator('.rationale-tools > summary').click();
     await d.getByText('説明用 Markdown を作成').click();
     assert.match(await d.locator('textarea').inputValue(), /記録後の変更[\s\S]*E2 · 変更後に決済失敗が増えた/);
@@ -211,6 +214,11 @@ try {
     await page.goto(layout);
     if (width === 1440) await button('ツリー').click();
     await trace.locator('[data-node-id="D1"]').click();
+    await d.locator('.stale-banner-from').getByText('取り下げ済み').waitFor();
+    const [priority, tradeoff] = await d.locator('.decision-balance > div').evaluateAll(items =>
+      items.map(el => el.getBoundingClientRect().toJSON()));
+    if (width === 390) assert(priority.bottom <= tradeoff.top && priority.left === tradeoff.left);
+    else assert(priority.right <= tradeoff.left && priority.top === tradeoff.top);
     await d.getByText('当時の仮説と証拠').click();
     assert.match(await d.locator('section').innerText(), /支持 · E1/);
     assert.doesNotMatch(await d.locator('section').innerText(), /E3|取り下げ済み/);
