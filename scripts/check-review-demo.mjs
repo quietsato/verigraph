@@ -56,6 +56,7 @@ try {
   await rationale.waitFor();
   assert.equal(await records.getAttribute('open'), null);
   assert.equal(await primary.count(), 2);
+  assert.deepEqual(await primary.locator('.rationale-inference').allTextContents(), ['→障害メカニズム', '→根本原因']);
   assert.equal(await primary.locator('.is-refutes').count(), 0);
   const related = rationale.locator('.rationale-related');
   await related.locator('summary').click();
@@ -108,7 +109,9 @@ try {
   assert.equal(await rationale.locator('.rationale-note').count(), 1);
   await updates.click();
   assert.equal(await records.getAttribute('open'), null);
-  await primary.filter({hasText:'分割なら'}).locator('.is-refutes [data-node-id="E3"]').waitFor();
+  const firstClaim = primary.filter({hasText:'分割なら'});
+  assert.match(await firstClaim.innerText(), /判断保留[\s\S]*分割なら反証[\s\S]*見落としが減るか分からず[\s\S]*反証[\s\S]*E3/);
+  await firstClaim.locator('.is-refutes [data-node-id="E3"]').waitFor();
   await primary.filter({hasText:'文書だけでも'}).locator('.is-supports [data-node-id="E3"]').waitFor();
   assert.equal(await primary.locator('[data-node-id="E1"]').count(), 0);
   await rationale.locator('.rationale-withdrawn').getByText(/二度読んだ影響/).waitFor();
@@ -129,6 +132,14 @@ try {
   assert.match(await preview.inputValue(), /demo\/layout\/C1.*\n[\s\S]*反証 · E3/);
   await rationale.locator('.rationale-ground').filter({hasText:'初回は'}).locator('[data-node-id="H2"]').click();
   await page.waitForURL(/node=H2/);
+  const inspector = page.locator('.panel-body.inspector');
+  await inspector.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await page.getByRole('button', { name: '結論 C1 に戻る' }).click();
+  await rationale.waitFor();
+  assert.equal(await inspector.evaluate(el => el.scrollTop), 0);
+  await page.goto(layout.replace('node=C1&', ''));
+  await inspector.locator('.key-conclusion').first().waitFor();
+  assert.equal(await inspector.locator('.inspector-overview-pane > section').first().getAttribute('class'), 'key-conclusions');
   await page.goto(layout);
   const action = name => page.getByRole('button', { name, exact: true }).first();
   await action('エージェントに依頼').click();

@@ -407,8 +407,10 @@ export function InspectorPanel({
     },
     [asideRef],
   );
-  // Reset the details pane scroll position when switching to another node in split mode.
+  // The outer panel scrolls in single mode, the details pane in split mode.
+  const inspectorRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    if (inspectorRef.current) inspectorRef.current.scrollTop = 0;
     if (detailsScrollRef.current) detailsScrollRef.current.scrollTop = 0;
   }, [node?.id]);
   // A changed field picked in the event log: show the details, then scroll to the field and flash it.
@@ -654,6 +656,7 @@ export function InspectorPanel({
       ) : (
         <div
           key={scopeKey}
+          ref={inspectorRef}
           className={`panel-body inspector${overviewSplitActive ? ' is-overview-split' : ''}`}
           onClickCapture={(e) => {
             if ((e.target as Element).closest('.agent-answer .awaiting-by [data-node-id]')) recordUiUse(copyScope, 'answer-focus', 'use');
@@ -664,6 +667,7 @@ export function InspectorPanel({
           {showOverview && (
             <div className="inspector-overview-pane">
               {investigationTitle && <OverviewHeader title={investigationTitle} projectName={projectName} projectAction={projectAction} action={overviewAction} />}
+              <KeyTakeaways kind="conclusion" nodes={listConclusions(graph)} visibleIds={visibleIds} selectedId={selectedId} />
               <Objectives
                 nodes={listObjectives(graph)}
                 visibleIds={visibleIds}
@@ -688,7 +692,6 @@ export function InspectorPanel({
               />
               <AwaitingHumanList nodes={listAnsweredNodes(graph)} memos={pendingMemos} visibleIds={visibleIds} selectedId={selectedId} answered />
               <NeedsReview nodes={listStaleNodes(graph)} visibleIds={visibleIds} selectedId={selectedId} />
-              <KeyTakeaways kind="conclusion" nodes={listConclusions(graph)} visibleIds={visibleIds} selectedId={selectedId} />
               <KeyTakeaways kind="next_action" nodes={listNextActions(graph)} visibleIds={visibleIds} selectedId={selectedId} />
               <KeyHypotheses graph={graph} visibleIds={visibleIds} selectedId={selectedId} />
               <Symptoms nodes={listSymptoms(graph)} visibleIds={visibleIds} selectedId={selectedId} />
@@ -1945,6 +1948,8 @@ function NodeDetails({
 
         <NodeTitle node={node} statusClass={statusClass} onRename={onRename} />
 
+        {node.kind === 'conclusion' && summary}
+
         <Contributors createdBy={node.createdBy} updatedBy={node.updatedBy} />
 
         {since?.kind === 'updated' && <SinceDiff change={since} node={node} />}
@@ -1956,10 +1961,7 @@ function NodeDetails({
         )}
 
         {node.kind === 'conclusion' && (
-          <>
-            {summary}
-            <ConclusionRationale graph={graph} id={node.id} changes={sinceChanges} scope={copyScope} agent={rationaleAgent} />
-          </>
+          <ConclusionRationale graph={graph} id={node.id} changes={sinceChanges} scope={copyScope} agent={rationaleAgent} />
         )}
         {node.kind === 'next_action' && node.awaitingHuman && (
           <ProposedFrom graph={graph} edges={incoming} order={relatedOrder} />

@@ -296,14 +296,14 @@ describe('investigation overview', () => {
     expect(html).toContain('payments');
   });
 
-  it('surfaces stale nodes, takeaways, hypotheses and symptoms in order', () => {
+  it('leads with conclusions before statistics, review and other takeaways', () => {
     const html = render(null);
-    const order = ['stats-strip', 'needs-review', 'key-conclusions', 'key-next-actions', 'key-hypotheses', 'key-symptoms', 'inspector-empty'].map(
+    const order = ['key-conclusions', 'stats-strip', 'needs-review', 'key-next-actions', 'key-hypotheses', 'key-symptoms', 'inspector-empty'].map(
       (cls) => html.indexOf(`class="${cls}`),
     );
     for (const pos of order) expect(pos).toBeGreaterThan(-1);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(html.slice(order[1], order[2])).toContain('data-node-id="E2"');
+    expect(html.slice(order[2], order[3])).toContain('data-node-id="E2"');
     expect(html.slice(order[5], order[6])).toContain('API のレイテンシ悪化');
   });
 

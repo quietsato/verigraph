@@ -37,7 +37,9 @@ try {
   run('add-evidence', '--id', 'E2', '--title', '文書でも仮説の参照を開けた', '--supports', 'H2',
     '--source', '架空の操作記録', '--summary', '仮説まで移動できた。');
   for (const id of ['H1', 'H2']) run('set-status', '--id', id, '--status', 'inconclusive');
-  run('add-conclusion', '--id', 'C1', '--from', 'H1,H2', '--title', '分割を既定にする判断を保留する',
+  run('add-conclusion', '--id', 'C1',
+    '--from', 'H1:見落としが減るか分からず、本文の幅を狭めてまで分割を既定にする理由が弱い。,H2:文書でも仮説をたどれるため、分割が必須とは言えない。',
+    '--title', '分割を既定にする判断を保留する',
     '--summary', '分割なら関係を見比べやすいが、本文の幅が狭くなる。文書でも仮説をたどれるため、初回の結果だけでは読み幅を犠牲にする理由が弱い。',
     '--detail', '文書では全体像の確認に操作が増える。グラフ中心では長い論拠を読みづらい。別の事例で順序を入れ替えても分割で反証の見落としが減るなら、既定を見直す。');
   const incident = '/api/projects/demo/investigations/inc-4127/scenario/run-all';

@@ -63,7 +63,7 @@ export function ConclusionRationale({ graph, id, changes, scope, agent }: Props)
   const grounds = [...r.objectives, ...r.symptoms, ...r.hypotheses, ...r.evidence];
   const renderClaim = (n: Rationale['direct'][number]) => (
     <Claim key={n.id} node={n} edges={incoming.get(n.id) ?? []} graph={graph} directRefutations={directRefutations}
-      labels={(outgoing.get(n.id) ?? []).flatMap(e => e.target === id && e.label ? [e.label] : [])} />
+      labels={(outgoing.get(n.id) ?? []).flatMap(e => e.relation === 'concludes' && e.target === id && e.label?.trim() ? [e.label] : [])} />
   );
   const renderGround = (n: GraphNode) => (
     <Ground key={n.id} node={n} edges={outgoing.get(n.id) ?? []} direct={direct.has(n.id)} />
@@ -172,9 +172,13 @@ function Claim({ node, edges, graph, labels, directRefutations }: {
   return (
     <section className="rationale-claim">
       <div className="rationale-claim-title">
+        <strong className={`rationale-status status-${node.status}`}>{t.status[node.status]}</strong>
         <NodeRefTag id={node.id} placement="left" showTitle />
-        <small>{[...labels, node.risk && t.riskLabel, t.status[node.status]].filter(Boolean).join(' · ')}</small>
+        {node.risk && <small>{t.riskLabel}</small>}
       </div>
+      {labels.map((label, i) => (
+        <div className="rationale-inference" key={i}><span aria-hidden="true">→</span>{label}</div>
+      ))}
       {(['refutes', 'supports'] as const).map(relation => {
         const links = edges.filter(e => e.relation === relation);
         if (!links.length) return null;

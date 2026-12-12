@@ -113,7 +113,23 @@
   .rationale-meta { order: 1; width: 100%; }
 }
 
-.rationale-claim { padding: 12px 0; }
+.rationale-claim { padding: 10px 0; }
+.rationale-status {
+  color: var(--status-text);
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  padding: 1px 7px;
+  border-radius: 4px;
+  font-size: .875rem;
+}
+.rationale-inference {
+  display: flex;
+  gap: 8px;
+  margin: 5px 0;
+  color: var(--text-0);
+  font-weight: 550;
+}
+.rationale-inference > span { color: var(--text-2); }
+.rationale-basis { padding-inline-start: 12px; border-inline-start: 2px solid var(--line); }
 .rationale-claim-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; }
 .rationale-claim .node-ref-tag.has-title { font-size: inherit; }
 .rationale-claim-title .node-ref-tag.has-title .node-ref-title { font-weight: 650; }
@@ -129,8 +145,8 @@
 .rationale-check-row .node-ref-tag.has-title .node-ref-title {
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-1);
 }
-.rationale-basis.is-refutes :is(.rationale-check-row > span, summary) { color: var(--sig-rose-text); font-weight: 600; }
-.rationale-basis .md-summary { margin: 3px 0; font-size: inherit; color: var(--text-1); }
+.rationale-basis summary { color: var(--text-2); }
+.rationale-basis .md-summary { margin: 3px 0; font-size: inherit; color: var(--text-2); }
 .rationale-basis small { margin-inline-start: 6px; font-size: .77rem; }
 .rationale-basis .md-summary + small { margin-inline-start: 0; }
 .rationale-related { margin: 8px 0; }
