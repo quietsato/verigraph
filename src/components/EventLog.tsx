@@ -2,7 +2,7 @@ import { Check, ChevronDown, ClockArrowDown, Funnel, ListFilter, Milestone, Refr
 import { useState } from 'react';
 import { GRAPH_EVENT_TYPES, type GraphEvent, type GraphEventType } from '../domain/events.ts';
 import type { GraphEdge, GraphNode } from '../domain/types.ts';
-import { CHANGED_FIELDS, type ChangedField } from '../graph/changesSince.ts';
+import { CHANGED_FIELDS, fieldText, type ChangedField } from '../graph/changesSince.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { actorLabel } from '../graph/filter.ts';
 import { loadEventsOldestFirst, saveEventsOldestFirst } from '../layout/panelPrefs.ts';
@@ -53,8 +53,8 @@ export function EventLog({
   nodeId: fixedId,
 }: EventLogProps) {
   const { t, locale, content: localize } = useI18n();
-  const read = (node: GraphNode, field: string): string => {
-    const value = (node as unknown as Record<string, string | undefined>)[field] ?? '';
+  const read = (node: GraphNode, field: ChangedField): string => {
+    const value = fieldText(node, field);
     if (field !== 'status') return value;
     return (t.status as Record<string, string>)[value] ?? (t.actionStatus as Record<string, string>)[value] ?? value;
   };
@@ -87,7 +87,7 @@ export function EventLog({
     const actor = event.actor ? actorLabel(event.actor) : null;
     // A status change carries the summary every time and the details when it replaced them, so compare to keep what really changed; the status itself is in the text.
     const after = event.type === 'node_updated' ? event.payload.node : event.type === 'status_changed' && prev ? ({ ...prev, ...event.payload } as GraphNode) : undefined;
-    const fields: readonly ChangedField[] = event.type === 'node_updated' ? CHANGED_FIELDS.filter((f) => f in event.payload.patch) : ['summary', 'detail'];
+    const fields: readonly ChangedField[] = event.type === 'node_updated' ? CHANGED_FIELDS.filter((f) => f in event.payload.patch) : ['summary', 'detail', 'references'];
     const changed = prev && after ? fields.filter((f) => read(prev, f) !== read(after, f)) : [];
     // The row is a plain container so the NodeRefTag buttons inside stay valid,
     // individually focusable HTML. Clicking elsewhere on the row is a mouse shortcut.

@@ -1,0 +1,51 @@
+/* Follow a conclusion in place, including on narrow inspectors. */
+.rationale {
+  color: var(--text-1);
+  background: var(--bg-raised);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  font-size: .875rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.rationale summary { cursor: pointer; color: var(--text-0); }
+.rationale > summary { padding: 10px 12px; }
+.rationale-counts, .rationale-meta, .rationale-actions {
+  display: flex;
+  gap: 4px 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.rationale-counts, .rationale-warning { color: var(--sig-amber-text); }
+.rationale-counts:empty { display: none; }
+.rationale-meta, .rationale-counts, .rationale-edge { font-size: .78rem; }
+.rationale-meta { color: var(--text-2); margin-bottom: 5px; }
+.rationale-content > * { padding: 10px 12px; border-top: 1px solid var(--line); }
+.rationale-ground > details, .rationale-ground > .markdown, .rationale-changes > div { margin-top: 8px; }
+.rationale-ground p, .rationale-preview p { margin: 6px 0; }
+.rationale-edge { margin-top: 4px; }
+.rationale-edge .relation-refutes { color: var(--sig-rose-text); }
+.rationale-edge .relation-supports { color: var(--sig-emerald-text); }
+.rationale-actions { gap: 6px; }
+.rationale-actions button {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: var(--bg-panel); color: var(--text-1); border: 1px solid var(--line-control);
+  padding: 6px 9px; border-radius: var(--radius); font-size: .8125rem;
+}
+.rationale-actions button:hover, .rationale-actions button[aria-expanded=true] { background: var(--bg-active); }
+.rationale-preview { width: 100%; }
+.rationale-preview textarea {
+  display: block; resize: vertical; margin: 6px 0; width: 100%;
+  padding: 8px; border-radius: var(--radius); background: var(--bg-panel);
+  color: var(--text-1); border: 1px solid var(--line-control); font: inherit;
+}
+.rationale-preview [role=status] { margin-inline-start: 6px; }
+.rationale-updated { color: var(--text-1); }
+.rationale-counts { gap: 6px; margin-top: 6px; }
+.rationale-counts > span { border: 1px solid currentColor; border-radius: 6px; padding: 0 6px; font-weight: 600; }
+.rationale-check { width: 100%; margin-bottom: 4px; }
+.rationale-check ol { padding-inline-start: 22px; margin-block: 6px; }
+.rationale-meta > .node-ref-tag { min-width: 3ch; text-align: center; }
+.rationale-ground > details > summary { text-align: end; }
+.rationale-terminal { width: 100%; padding-bottom: 6px; border-bottom: 1px solid var(--line); }

@@ -305,7 +305,7 @@ export interface AwaitingAgentNodeSummary {
 }
 
 export const NEXT_ACTION_GUIDANCE =
-  'If this action cannot start until the user approves, decides or checks something, call verigraph_request_human on it now. A question asked only in your chat reply leaves the graph showing nobody waiting on the user.';
+  'If this action needs a human check, decision or approval, call verigraph_request_human on it. For decisions, record the rationale first. Chat alone leaves the graph showing no wait.';
 
 export const AWAITING_AGENT_GUIDANCE =
   'A human asked you to act on these nodes (awaitingAgentNodes[].ask), e.g. a new or changed objective, a node they added, or a verdict they sent back. Read each with verigraph_get_nodes, do what is asked, then call verigraph_resolve_agent, passing nodeIds (the nodes that hold the result) and a short note. For an entry with question: true, answer in the write that adds or updates its evidence, passing answers: [{ id, note }] (one or two sentences, naming anything unchecked); otherwise pass the answer in note and at least one evidence node in nodeIds. ';
@@ -910,12 +910,12 @@ export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_add_conclusion',
     description:
-      'Add a conclusion with incoming concludes links from hypotheses. Returns { node, edges, version }.',
+      'Add a conclusion with incoming concludes links from hypotheses. For consequential choices, compare alternatives (including no change if viable) in detail. Name the deciding criterion, strongest drawback and what would change the recommendation. Returns { node, edges, version }.',
     inputSchema: objectSchema(
       {
         id: idField('C'),
-        title: FIELDS.title.describe('Root cause and fix title.'),
-        summary: str('Causal chain and remediation.'),
+        title: FIELDS.title.describe('Finding or recommendation.'),
+        summary: str('Answer and why. Cite node IDs and distinguish observations from inference.'),
         detail: FIELDS.detail,
         references: referencesField(),
         answers: ANSWERS_FIELD,
@@ -1079,7 +1079,7 @@ export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_request_human',
     description:
-      'Flag a node as blocked on a human (on-device check, decision, approval) without changing its status. ask says what the human should do; options offers choices (free text still allowed). Replaces any earlier request and answer. Returns { node, version }.',
+      'Flag a node for a human check, decision or approval without changing status. Before asking for a decision, check what you can and cite the node weighing the alternatives. Ask only what remains. Replaces any earlier request and answer. Returns { node, version }.',
     inputSchema: objectSchema(
       {
         id: str('Node id.', 1),

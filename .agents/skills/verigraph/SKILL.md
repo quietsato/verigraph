@@ -1,6 +1,6 @@
 ---
 name: verigraph
-description: Record a root-cause investigation as a live hypothesis DAG in Verigraph (objectives or symptoms -> hypotheses -> evidence -> conclusions -> next actions, with hypothesis status, Markdown summaries, Markdown verification details with queries, logs and screenshots, and cited references), alone or together with other agent sessions on the same investigation. Use when doing incident investigation, root-cause analysis, or debugging a complex bug with several competing hypotheses, so a human can watch the reasoning update in the browser.
+description: Record a live hypothesis DAG in Verigraph so a human can check evidence and understand a conclusion. Use for incident response, root-cause analysis, complex debugging, or design and review decisions tracked in Verigraph. Supports multiple agents on one investigation.
 ---
 
 # Verigraph: investigation as a hypothesis DAG
@@ -13,6 +13,7 @@ One Verigraph server holds several **projects**, each with several **investigati
 
 - Incident response and root-cause analysis (latency spikes, error bursts, outages).
 - Debugging where two or more explanations are plausible and need to be ruled in or out.
+- Design choices or reviews in Verigraph where the user needs to weigh competing options.
 - Any investigation the user wants to follow or review visually.
 
 Skip it for single-step fixes with one obvious cause.
@@ -56,6 +57,12 @@ Such a write returns `staleNodes` (each `{ id, kind, title, stale: { fromNodeIds
 - acknowledge it unchanged with `verigraph_clear_stale` (`{ "projectId": "...", "investigationId": "...", "id": "C1" }`) after reading the node and confirming that its summary/detail still holds. This clears only that node's flag and marks nothing downstream.
 
 `verigraph_get_graph` also lists every node still awaiting review in `staleNodes`, so check it when you join an investigation (and read them with `verigraph_get_nodes` before clearing). Do not leave nodes stale at the end of your work.
+
+## Before asking for a decision
+
+Check what you can first. In the conclusion's `summary`, answer the original question and explain why, citing the relevant node IDs. Distinguish observations from inferences and flag uncertainty that could change the answer.
+
+For a consequential choice, use `detail` to compare plausible alternatives (including doing nothing when viable) against the same criteria. Explain which criterion tips the balance, the strongest drawback you accept, and what would reverse the recommendation. For a simple choice a sentence can suffice. Reuse the existing node and ask only for what still needs the user.
 
 ## Waiting on the user (`awaitingHuman`)
 
@@ -131,7 +138,7 @@ Node kinds:
 - **symptom** (`S1`, `S2`, ...): an observed problem. Set `severity` (`low` | `medium` | `high` | `critical`) and `source`.
 - **hypothesis** (`H1`, ...): a candidate cause, with a `status` and a Markdown `summary` of the current reasoning. Set `risk: true` when the hypothesis frames an adverse risk rather than a cause, as in PR reviews and security or regression audits (e.g. "PR leaks the session token into logs"). It is labeled `RISK`; `validated` means the risk is real and renders it in rose/red, while `invalidated` safely rules it out.
 - **evidence** (`E1`, ...): a concrete check result. Put the exact command or query and the raw output excerpt in `detail` (see below).
-- **conclusion** (`C1`, `C2`, ...): the end of the investigation: the confirmed root cause and the fix or remediation, drawn from one or more hypotheses via `concludes`. Give it an actionable `title`, a `summary` that names the hypotheses it rests on and the remediation, and the causal chain and remediation steps in `detail`. It has no status of its own. Set `polarity` to `negative` when the outcome is bad news (e.g. "Block merge: critical vulnerability confirmed", "Rollback required", "Root cause unresolved") so it renders in rose/red. Omit it (or pass `positive`, the default) for good outcomes such as a confirmed fix or LGTM, which render in emerald.
+- **conclusion** (`C1`, `C2`, ...): a finding or recommendation drawn from hypotheses via `concludes`. Give it an actionable `title`. For an incident, name the supporting hypotheses and fix in `summary` and explain the causal chain and remediation steps in `detail`. It has no status of its own. Set `polarity` to `negative` when the outcome is bad news (e.g. "Block merge: critical vulnerability confirmed", "Rollback required", "Root cause unresolved") so it renders in rose/red. Omit it (or pass `positive`, the default) for good outcomes such as a confirmed fix or LGTM, which render in emerald.
 - **next_action** (`A1`, `A2`, ...): a concrete remediation or follow-up task (a fix PR, a config change, a check still to run), proposed by a conclusion or a hypothesis via `proposes`. Give it an imperative `title`, a `summary` that says what to do and cites the proposing ids (e.g. `C1`), and the implementation and rollout verification steps in `detail`. Track its execution via `status`: `pending` (default, not yet started) -> `in_progress` -> `finished` (completed, shown with a purple badge) | `obsolete` (no longer needed after a premise/conclusion change, grayed out like `invalidated`). Record what was executed and verified by attaching `evidence --supports--> next_action` (or `refutes` if a check failed).
 
 Every node kind also accepts `detail` and `references`.

@@ -495,3 +495,39 @@ describe('node change history', () => {
     }
   });
 });
+
+describe('conclusion reasoning in the inspector', () => {
+  it('shows grounds before approval, scoped to the conclusion, with the previous text', () => {
+    const g = { ...graph, nodes: { ...graph.nodes, C1: { ...graph.nodes.C1!, awaitingHuman: { ask: 'Proceed?', requestedAt: TS } } } };
+    const html = render('C1', {
+      sinceChanges: new Map([['E1', { kind: 'updated', before: { ...graph.nodes.E1, title: 'old value' }, fields: ['title'] }]]),
+      agentScreen: { projectId: 'demo', investigationId: 'checkout' },
+    }, g);
+    const section = html.split('class="rationale"')[1]!.split('class="concluded-from"')[0]!;
+    expect(section).toContain('old value');
+    expect(section).toContain('data-node-id="E1"');
+    expect(section).not.toContain('data-node-id="E2"');
+    expect(section).toContain('herdr');
+    expect(section.indexOf('rationale-actions')).toBeLessThan(section.indexOf('Proceed?'));
+    expect(render('H1')).not.toContain('class="rationale"');
+  });
+
+  it('keeps settled answers and send-backs with their evidence in past requests', () => {
+    const question = { nodeId: 'C1', turn: 'agent', question: true, ask: 'Which pool?', requestedAt: TS, endedAt: TS,
+      answers: [{ answeredAt: TS, nodeIds: ['E1'], summary: 'Orders connection pool.' }] };
+    for (const state of ['settled', 'sentBack']) {
+      const html = render('C1', { requests: [{ ...question, [state]: true }] });
+      expect(html).toContain('Orders connection pool.');
+      expect(html).toContain(state === 'sentBack' ? '回答を差し戻し' : '回答を決着');
+      expect(html.split('Orders connection pool.')[1]).toContain('data-node-id="E1"');
+    }
+  });
+});
+
+it('links the proposing conclusion before asking for approval on an action', () => {
+  const g = { ...graph, nodes: { ...graph.nodes, A1: { ...graph.nodes.A1!, awaitingHuman: { ask: 'Proceed?', requestedAt: TS } } } };
+  const html = render('A1', {}, g);
+  expect(html.match(/class="proposed-from"/g)).toHaveLength(1);
+  // The overview and the pill tooltip also carry the question. Check the actual answer form.
+  expect(html.indexOf('class="proposed-from"')).toBeLessThan(html.indexOf('awaiting-ask-text'));
+});
