@@ -57,7 +57,7 @@ try {
   recovery('add-evidence', '--title', '再試行の待機中に接続を保持', '--supports', 'H1', '--source', '架空のスタック記録');
   recovery('set-status', '--id', 'H1', '--status', 'validated');
   recovery('add-conclusion', '--from', 'H1:接続が返却されず後続処理が待たされる', '--title', '再試行中に接続が枯渇した',
-    '--summary', '決済の完了率への影響はまだ不明。');
+    '--summary', '接続枯渇を確認した時点では、決済の完了率への影響は不明だった。');
   recovery('add-decision', '--from', 'C1', '--decider', 'ai', '--decider-name', '運用エージェント',
     '--title', '再試行を一時的に減らす', '--summary', '接続を早く返し、後続の決済が待たされる時間を減らす。',
     '--delegation', '運用責任者の復旧方針 第2版。再試行回数の一時変更のみ。',

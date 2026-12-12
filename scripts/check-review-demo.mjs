@@ -193,7 +193,9 @@ try {
     await trace.locator('[data-node-id="D1"]').click();
     await d.getByText('AI · 運用エージェント').waitFor();
     await d.getByText('demo-review').waitFor();
-    await inspector.locator('.stale-banner-reason').filter({ hasText: /実行項目の反証/ }).waitFor();
+    await d.getByText('再判断済み').waitFor();
+    assert.equal(await inspector.locator('.inspector-header-row .stale-pill').count(), 0);
+    await inspector.locator('.stale-banner-reason').filter({ hasText: /実行後の反証/ }).waitFor();
     await inspector.locator('.stale-banner-from [data-node-id="E2"]').waitFor();
     await d.getByText(/復旧方針 第2版/).waitFor();
     await d.locator('.decision-changes summary').click();
@@ -206,7 +208,8 @@ try {
     assert.match(await d.locator('textarea').inputValue(), /記録後の変更[\s\S]*E2 · 変更後に決済失敗が増えた/);
     await d.locator('.decision-links [data-node-id="D2"]').click();
     await d.getByText('人間 · 運用責任者').waitFor();
-    await d.getByText(/接続待ちの解消 → 決済の完了率/).waitFor();
+    await d.locator('.decision-balance').getByText('D1 では 接続待ちの解消').waitFor();
+    assert.match(await d.locator('.decision-balance dd').first().innerText(), /^決済の完了率/);
     assert.equal(await inspector.locator('.stale-banner-reason').count(), 0);
     assert.equal(await d.locator('section').count(), 2);
     assert.equal(await d.locator('.decision-changes').count(), 0);

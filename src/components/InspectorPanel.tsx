@@ -1861,6 +1861,7 @@ function NodeDetails({
   const since = sinceChanges?.get(node.id);
   const { t } = useI18n();
   const Icon = nodeIcon(node);
+  const replaced = node.kind === 'decision' && Object.values(graph.nodes).some(n => n.kind === 'decision' && n.replaces === node.id);
   const allEdges = Object.values(graph.edges);
   const incoming = allEdges.filter((e) => e.target === node.id);
   const statusClass =
@@ -1930,7 +1931,7 @@ function NodeDetails({
           {node.awaitingHuman && <AwaitingHumanPill awaiting={node.awaitingHuman} />}
           {node.awaitingAgent && <AwaitingAgentPill awaiting={node.awaitingAgent} />}
         {node.awaitingNode && <AwaitingNodePill awaiting={node.awaitingNode} />}
-          {node.stale && (
+          {node.stale && !replaced && (
             <span className="stale-pill" title={t.stale.fromNodes(node.stale.fromNodeIds.join(', '))}>
               <RefreshCw className="icon-xs" strokeWidth={2.5} aria-hidden />
               {t.stale.badge}
@@ -1938,9 +1939,9 @@ function NodeDetails({
           )}
           {node.kind === 'evidence' && node.retracted && <RetractedPill evidence={node} />}
           <span className="dag-node-spacer" />
-          {node.kind !== 'decision' && <time className="inspector-time" dateTime={node.updatedAt} title={t.inspector.updated}>
-            {formatTime(node.updatedAt)}
-          </time>}
+          {node.kind === 'decision'
+            ? <time className="inspector-time" dateTime={node.decidedAt} title={node.decidedAt}>{formatTime(node.decidedAt)}</time>
+            : <time className="inspector-time" dateTime={node.updatedAt} title={t.inspector.updated}>{formatTime(node.updatedAt)}</time>}
           {copyScope && <CopyNodeIdsButton target={{ ...copyScope, nodeId: node.id }} />}
           <IconButton className="icon-btn" label={t.inspector.close} onClick={() => onSelect(null)}>
             <X aria-hidden />
@@ -3018,7 +3019,7 @@ function RelatedInvestigations({ mentions }: { mentions: CrossMentions | null })
 
 function formatTime(iso: string): string {
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : `${d.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' });
 }
 
 /**

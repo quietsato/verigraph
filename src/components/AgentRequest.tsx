@@ -224,7 +224,7 @@ export function AgentRequestComposer({ onRequest }: { onRequest: (ask: string) =
   const [busy, setBusy] = useState(false);
   if (!open) {
     return (
-      <button type="button" className="objective-add" onClick={() => setOpen(true)}>
+      <button type="button" className="objective-add agent-request-open" onClick={() => setOpen(true)}>
         <Send size={12} aria-hidden />
         {t.agentRequest.open}
       </button>
