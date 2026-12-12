@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { localizeText } from './demoContent.ts';
-import { LOCALES, applyDocumentLocale, loadLocale, saveLocale, type Locale } from './locale.ts';
+import { applyDocumentLocale, loadLocale, saveLocale, type Locale } from './locale.ts';
 import { MESSAGES, type Messages } from './messages.ts';
 
 export interface I18nValue {
@@ -54,31 +54,4 @@ export function useI18n(): I18nValue {
  */
 export function useMessages(): Messages {
   return useContext(I18nContext)?.t ?? MESSAGES.ja;
-}
-
-const LOCALE_LABEL: Record<Locale, { short: string; full: string }> = {
-  ja: { short: '日本語', full: '日本語' },
-  en: { short: 'EN', full: 'English' },
-};
-
-/** Compact segmented toggle for the app header. */
-export function LanguageToggle() {
-  const { locale, setLocale, t } = useI18n();
-  return (
-    <div className="lang-toggle" role="group" aria-label={t.header.languageGroup}>
-      {LOCALES.map((l) => (
-        <button
-          key={l}
-          type="button"
-          lang={l}
-          className={locale === l ? 'is-on' : ''}
-          aria-pressed={locale === l}
-          title={LOCALE_LABEL[l].full}
-          onClick={() => setLocale(l)}
-        >
-          {LOCALE_LABEL[l].short}
-        </button>
-      ))}
-    </div>
-  );
 }

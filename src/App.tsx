@@ -1,3 +1,6 @@
+import { stageOf } from './trial/usage.ts';
+import { useUsage } from './trial/useUsage.ts';
+import { LayoutTrial, TrialSettings, trialFrom, type Layout } from './trial/LayoutTrial.tsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { CSSProperties, ReactNode } from 'react';
@@ -60,7 +63,7 @@ import { UI_USE_API_PATH, type UiUseRequest } from './sse/protocol.ts';
 import { AwaitingCount } from './components/WaitPill.tsx';
 import { PokeButton, isPokeable, sendToAgents } from './components/InvestigationRow.tsx';
 import { localizeEdge, localizeGraph, localizeNode, localizedSearchText } from './i18n/demoContent.ts';
-import { LanguageToggle, useI18n } from './i18n/I18nContext.tsx';
+import { useI18n } from './i18n/I18nContext.tsx';
 import { useGraphStream, type StreamTarget } from './sse/useGraphStream.ts';
 import { useHistoryEvents } from './sse/useRequestHistory.ts';
 import { useChangesSince } from './sse/useChangesSince.ts';
@@ -71,7 +74,6 @@ import { listRequestHistory } from './domain/requestHistory.ts';
 import { useWorkspaces } from './sse/useWorkspaces.ts';
 import { findInvestigation, readNodeFromSearch, sameTarget, withNodeInUrl, type WorkspaceTarget } from './sse/workspaceTarget.ts';
 import type { SearchHit } from './graph/search.ts';
-import { ThemeToggle } from './theme/ThemeContext.tsx';
 import { usePanelLayout } from './layout/usePanelLayout.ts';
 import { COMPACT_QUERY, useMediaQuery } from './layout/compact.ts';
 import { PipHud } from './pip/PipHud.tsx';
@@ -338,6 +340,27 @@ function Workbench() {
   const { setRightOpen, setLeftOpen, toggleRight: togglePanel } = panels;
   // A narrow screen shows one thing at a time: the details panel (overview or the selected node) or the graph.
   const compact = useMediaQuery(COMPACT_QUERY);
+  const [trialChoice, setTrialChoice] = useState(() => trialFrom(window.location.search));
+  const trial = compact ? null : trialChoice;
+  const [trialDirection, setTrialDirection] = useState<LayoutDirection>('DOWN');
+  const [trialGraph, setTrialGraph] = useState(false);
+  const trialView = trial === 'C' && trialGraph ? 'graph' : trial;
+  const changeTrial = (next: Layout) => {
+    setTrialChoice(next);
+    setTrialGraph(false);
+    const url = new URL(window.location.href);
+    url.searchParams.set('trial', next);
+    window.history.replaceState(window.history.state, '', url);
+  };
+  useEffect(() => {
+    if (!trialChoice) return;
+    const sync = () => {
+      setTrialChoice(trialFrom(window.location.search));
+      setTrialGraph(false);
+    };
+    window.addEventListener('popstate', sync);
+    return () => window.removeEventListener('popstate', sync);
+  }, [trialChoice]);
   // The projects list is a tab of its own there, kept apart from the wide screen's sidebar state so rotating a tablet never swaps screens.
   const [compactView, setCompactView] = useState<'projects' | 'overview' | 'graph'>('overview');
   const lastContentViewRef = useRef<'overview' | 'graph'>('overview');
@@ -378,6 +401,9 @@ function Workbench() {
   }, [setRightOpen]);
 
   const stats = useMemo(() => computeStats(graph), [graph]);
+  const trialStage = connection !== 'connected' ? null : hasScenario
+    ? status?.progress.phase ?? null : stageOf(stats.kinds, awaitingHumanCount);
+  const usage = useUsage(trial ? targetKey : null, trialStage, trialView, settingsOpen);
   const evidenceCounts = useMemo(() => computeEvidenceCounts(graph), [graph]);
   const sessions = useMemo(() => collectSessionActors(graph), [graph]);
   // Search runs on the original graph and also matches the localized demo
@@ -551,6 +577,7 @@ function Workbench() {
   const { changes: sinceChanges, markViewed: markSinceViewed } = since;
   const selectNode = useCallback(
     (id: string | null) => {
+      if (id) setTrialGraph(false);
       setSelectedId(id);
       // Only a node the reader picked counts as a change they opened; one that following the latest update selected does not.
       if (id !== null && sinceChanges.get(id)?.kind === 'updated') markSinceViewed(id);
@@ -761,11 +788,10 @@ function Workbench() {
               <PictureInPicture2 />
             </IconButton>
           )}
-          <LanguageToggle />
-          <ThemeToggle />
           <IconButton
             className="header-icon-btn"
             label={t.settings.open}
+            title={`${t.settings.open} · 日本語 / English · ${t.settings.themeLabel}`}
             aria-haspopup="dialog"
             aria-expanded={settingsOpen}
             onClick={() => setSettingsOpen(true)}
@@ -773,7 +799,7 @@ function Workbench() {
             <Settings />
           </IconButton>
           {/* On a narrow screen the bottom tab bar shows and hides the panel instead. */}
-          {!compact && (
+          {!compact && !trial && (
             <IconButton
               className="header-icon-btn"
               label={panels.rightOpen ? t.layout.closeRightPanel : t.layout.openRightPanel}
@@ -786,6 +812,11 @@ function Workbench() {
           )}
         </div>
       </header>
+      {trial && targetKey && <LayoutTrial layout={trial} graph={trialGraph}
+        change={next => { usage.pick(next); changeTrial(next); }}
+        toggle={() => { usage.pick(trialGraph ? 'C' : 'graph'); setTrialGraph(v => !v); }}
+        back={displayGraph.nodes.C1?.kind === 'conclusion' && (selectedId !== 'C1' || panelTab !== 'details' || trialGraph)
+          ? () => jumpToNode('C1') : undefined} />}
       <NetworkBanner />
       </div>
 
@@ -813,15 +844,23 @@ function Workbench() {
           {panels.leftOpen && !leftPinned && !compact && (
             <div className="ws-sidebar-backdrop" aria-hidden="true" onClick={collapseLeft} />
           )}
-          <div className={`work-area dock-${compact ? 'right' : panels.dock}`} style={{ '--right-panel-width': `${panels.rightWidth}px` } as CSSProperties}>
+          <div
+            id={trial ? 'trial-view' : undefined}
+            role={trial ? 'tabpanel' : undefined}
+            aria-labelledby={trial ? 'trial-' + trial : undefined}
+            data-trial={trialView}
+            className={`work-area dock-${compact || trial ? 'right' : panels.dock}`}
+            style={{ '--right-panel-width': `${panels.rightWidth}px` } as CSSProperties}
+          >
           <div className={`canvas-column ${showDock ? 'has-dock' : ''}`}>
             <DagCanvas
+              trialView={trialView}
               nodes={visible.nodes}
               edges={visible.edges}
               layoutLinks={layoutLinks}
               evidenceCounts={evidenceCounts}
-              direction={direction}
-              onDirectionChange={setDirection}
+              direction={trial === 'B' ? trialDirection : direction}
+              onDirectionChange={trial === 'B' ? setTrialDirection : setDirection}
               expandEvidence={expandEvidence}
               onExpandEvidenceChange={setExpandEvidence}
               selectedId={selectedId}
@@ -915,12 +954,12 @@ function Workbench() {
               tab={panelTab}
               onTabChange={setPanelTab}
               stream={{ events: eventLog, before: beforeUpdates, received, ignored, version: graph.version, lastSeq: stream.lastSeq }}
-              open={compact ? compactView === 'overview' : panels.rightOpen || popout.popout !== null}
+              open={compact ? compactView === 'overview' : !!trial || panels.rightOpen || popout.popout !== null}
               width={panels.rightWidth}
               onResize={panels.setRightWidth}
               onResetWidth={panels.resetRightWidth}
               onCollapse={collapseRight}
-              dock={compact ? 'right' : panels.dock}
+              dock={compact || trial ? 'right' : panels.dock}
               onDockChange={panels.setDock}
               compact={compact}
               height={panels.panelHeight}
@@ -930,7 +969,7 @@ function Workbench() {
               onFloatRectChange={panels.setFloatRect}
               requests={requests}
               crossMentions={crossMentions}
-              overviewSplitOpen={panels.overviewSplitOpen}
+              overviewSplitOpen={!trial && panels.overviewSplitOpen}
               onOverviewSplitOpenChange={panels.setOverviewSplitOpen}
               overviewSplit={panels.overviewSplit}
               onOverviewSplitChange={panels.setOverviewSplit}
@@ -938,7 +977,7 @@ function Workbench() {
               detailsSplit={panels.detailsSplit}
               onDetailsSplitChange={panels.setDetailsSplit}
               onResetDetailsSplit={panels.resetDetailsSplit}
-              detailsLayout={panels.detailsLayout}
+              detailsLayout={trial ? 'single' : panels.detailsLayout}
               onDetailsLayoutChange={panels.setDetailsLayout}
               detailsTab={panels.detailsTab}
               onDetailsTabChange={panels.setDetailsTab}
@@ -1055,12 +1094,13 @@ function Workbench() {
 
       {settingsOpen && (
         <SettingsModal
+          trialSettings={trial && targetKey ? <TrialSettings usage={usage} demo={hasScenario} stage={trialStage} /> : null}
           fontScale={fontScale}
           onFontScaleChange={setFontScale}
           fontFamily={fontFamily}
           onFontFamilyChange={setFontFamily}
-          direction={direction}
-          onDirectionChange={setDirection}
+          direction={trial === 'B' ? trialDirection : direction}
+          onDirectionChange={trial === 'B' ? setTrialDirection : setDirection}
           canvasHoverPreview={canvasHoverPreview}
           onCanvasHoverPreviewChange={setCanvasHoverPreview}
           followLatest={followLatest}

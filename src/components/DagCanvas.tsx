@@ -90,6 +90,7 @@ const FOCUS_PULSE_MS = 1400;
 const DOT_MARKER = { supports: 'vg-dot-supports', refutes: 'vg-dot-refutes' } as const;
 
 interface DagCanvasProps {
+  trialView?: string | null;
   nodes: GraphNode[];
   edges: GraphEdge[];
   /**
@@ -152,6 +153,7 @@ interface LayoutSnapshot {
 }
 
 export function DagCanvas({
+  trialView,
   nodes,
   edges,
   layoutLinks = NO_LAYOUT_LINKS,
@@ -353,13 +355,14 @@ export function DagCanvas({
     () =>
       layout
         ? [
+            trialView,
             layout.direction,
             layout.nodes.map((n) => n.id).join(','),
             layout.edges.map((e) => e.id).join(','),
             layout.layoutLinks.map((l) => `${l.from}>${l.to}`).join(','),
           ].join('|')
         : null,
-    [layout],
+    [layout, trialView],
   );
   // A canvas hidden behind the compact overview tab has no size yet, so its first fit waits until it shows.
   const [wrapShown, setWrapShown] = useState(false);

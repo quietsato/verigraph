@@ -115,6 +115,7 @@ import {
 import { MarkdownSummary } from './MarkdownSummary.tsx';
 import { RetractedBanner, RetractedPill } from './RetractedMark.tsx';
 import type { ChangedField, SinceChange } from '../graph/changesSince.ts';
+import { ConclusionRationale } from './ConclusionRationale.tsx';
 import { ChangedFields } from './FieldDiff.tsx';
 import { ObjectiveDetails, Objectives } from './ObjectiveEditor.tsx';
 import { isDraftChord, isSubmitChord } from './keys.ts';
@@ -425,7 +426,7 @@ export function InspectorPanel({
       setFieldFocus(null);
       return;
     }
-    const half = fieldFocus.field === 'detail' ? 'verification' : 'overview';
+    const half = fieldFocus.field === 'detail' || fieldFocus.field === 'references' ? 'verification' : 'overview';
     if (detailsLayout === 'tabs' && detailsTab !== half) {
       onDetailsTabChange(half);
       return;
@@ -707,7 +708,8 @@ export function InspectorPanel({
                   graph={graph}
                   copyScope={copyScope}
                   node={node}
-                  since={sinceChanges?.get(node.id)}
+                  sinceChanges={sinceChanges}
+                  rationaleAgent={agentScreen}
                   hidden={!visibleIds.has(node.id)}
                   onSelect={onSelect}
                   layout={detailsLayout}
@@ -1419,6 +1421,17 @@ function PastRequestRow({
           </div>
         )
       )}
+      {record.answers?.map((answer) => (
+        <div className="past-request-result" key={answer.answeredAt}>
+          {answer === record.answers?.at(-1) && (record.sentBack || record.settled) && (
+            <strong>{record.sentBack ? t.events.update.answer_sent_back : t.events.update.answer_settled}</strong>
+          )}
+          <MarkdownSummary text={answer.summary} placement="left" />
+          <div className="memo-targets">
+            {answer.nodeIds.map(id => <NodeRefTag key={id} id={id} placement="left" />)}
+          </div>
+        </div>
+      ))}
       {record.result && (
         <div className="past-request-result">
           {record.result.nodeIds.length > 0 && (
@@ -1777,7 +1790,8 @@ interface NodeDetailsProps {
   mentionedBy: readonly string[];
   copyScope: { projectId: string; investigationId: string } | null;
   node: GraphNode;
-  since?: SinceChange | undefined;
+  sinceChanges?: ReadonlyMap<string, SinceChange>;
+  rationaleAgent?: { projectId: string; investigationId: string };
   hidden: boolean;
   onSelect: (id: string | null) => void;
   layout: DetailsLayout;
@@ -1813,7 +1827,8 @@ function NodeDetails({
   graph,
   copyScope,
   node,
-  since,
+  sinceChanges,
+  rationaleAgent,
   hidden,
   onSelect,
   layout,
@@ -1839,6 +1854,7 @@ function NodeDetails({
   mentionedBy,
   onSelectField,
 }: NodeDetailsProps) {
+  const since = sinceChanges?.get(node.id);
   const { t } = useI18n();
   const Icon = nodeIcon(node);
   const allEdges = Object.values(graph.edges);
@@ -1849,6 +1865,12 @@ function NodeDetails({
       : node.kind === 'next_action'
         ? `action-status-${nextActionStatus(node)}`
         : '';
+  const summary = node.summary && (
+    <div className="summary-block" data-field="summary">
+      <h3 className="panel-eyebrow">{node.kind === 'objective' ? t.objective.background : t.inspector.summary}</h3>
+      <MarkdownSummary text={node.summary} placement="left" className="summary-text" />
+    </div>
+  );
   const source = nodeSource(node);
   const severity = node.kind === 'symptom' ? node.severity : undefined;
   const risk = isRiskHypothesis(node);
@@ -1933,6 +1955,15 @@ function NodeDetails({
           </p>
         )}
 
+        {node.kind === 'conclusion' && (
+          <>
+            {summary}
+            <ConclusionRationale graph={graph} id={node.id} changes={sinceChanges} scope={copyScope} agent={rationaleAgent} />
+          </>
+        )}
+        {node.kind === 'next_action' && node.awaitingHuman && (
+          <ProposedFrom graph={graph} edges={incoming} order={relatedOrder} />
+        )}
         {node.awaitingHuman && (
           <AwaitingHumanBanner
             key={node.awaitingHuman.requestedAt}
@@ -1995,16 +2026,11 @@ function NodeDetails({
           )
         )}
 
-        {node.summary && (
-          <div className="summary-block" data-field="summary">
-            <h3 className="panel-eyebrow">{node.kind === 'objective' ? t.objective.background : t.inspector.summary}</h3>
-            <MarkdownSummary text={node.summary} placement="left" className="summary-text" />
-          </div>
-        )}
+        {node.kind !== 'conclusion' && summary}
 
         {/* Sources come after the summary as a compact chip flow, so the summary stays the first content block. */}
         {node.kind === 'conclusion' && <ConcludedFrom graph={graph} edges={incoming} order={relatedOrder} />}
-        {node.kind === 'next_action' && <ProposedFrom graph={graph} edges={incoming} order={relatedOrder} />}
+        {node.kind === 'next_action' && !node.awaitingHuman && <ProposedFrom graph={graph} edges={incoming} order={relatedOrder} />}
       </header>
 
       {/* A wide panel (docked above or below the canvas) puts these sections in a second column beside the header. */}

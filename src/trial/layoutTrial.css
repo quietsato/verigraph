@@ -1,0 +1,51 @@
+.work-area[data-trial] > .side-panel > .panel-resize-handle,
+.work-area[data-trial] .panel-tabs-row :is(.panel-collapse-btn, .panel-dock-menu) { display: none; }
+.work-area[data-trial=B] { flex-direction: row-reverse; }
+.work-area[data-trial=B] > .side-panel {
+  width: 58%;
+  border-left: 0; border-right: 1px solid var(--line);
+}
+.work-area[data-trial=C] > .side-panel { width: 100%; border-left: 0; }
+.work-area[data-trial=C] > .canvas-column, .work-area[data-trial=graph] > .side-panel { display: none; }
+.work-area:is([data-trial=B], [data-trial=C]) .inspector > :is(.inspector-details-pane, .inspector-overview-pane) {
+  width: min(100%, 820px); margin-inline: auto;
+}
+.work-area:is([data-trial=B], [data-trial=C]) .rationale-content > * { padding: 16px 20px; }
+.layout-trial, .layout-trial [role=tablist], .layout-trial button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.layout-trial {
+  padding: 0 16px;
+  flex-wrap: wrap;
+  color: var(--text-1);
+  background: var(--bg-panel);
+  font-size: .875rem;
+  border-bottom: 1px solid var(--line);
+}
+.layout-trial button {
+  color: var(--text-2);
+  font: inherit;
+  padding: 10px 14px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+.layout-trial button:hover { background: var(--bg-hover); color: var(--text-0); }
+.layout-trial [aria-selected=true] {
+  color: var(--text-0);
+  font-weight: 650;
+  box-shadow: inset 0 -3px currentColor;
+}
+.layout-trial > button { margin-left: 12px; padding: 5px 8px; font-size: .8125rem; }
+.trial-settings { color: var(--text-1); font-size: .8125rem; line-height: 1.6; }
+.trial-settings .settings-note, .trial-settings details { margin-top: 8px; }
+.trial-settings summary { cursor: pointer; font-weight: 600; }
+.trial-settings table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+.trial-settings caption { text-align: left; margin: 10px 0; }
+.trial-settings th, .trial-settings td { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: end; }
+.trial-settings th:first-child { text-align: start; }
+.trial-settings thead th { width: 20%; }
+.trial-settings tr[aria-current=true] { background: var(--bg-active); color: var(--text-0); }
+.trial-settings button { font: inherit; background: var(--bg-panel); color: var(--text-1); border: 1px solid var(--line-strong); border-radius: 6px; padding: 6px 10px; }

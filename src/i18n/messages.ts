@@ -20,9 +20,6 @@ export interface Messages {
   documentTitle: string;
   header: {
     brandSub: string;
-    languageGroup: string;
-    switchToLight: string;
-    switchToDark: string;
     inbox: string;
     /** Label of the inbox button while investigations wait on the user; n counts investigations, not questions. */
     inboxWithCount: (n: number) => string;
@@ -1606,9 +1603,6 @@ const en: Messages = {
   documentTitle: 'Verigraph · Hypothesis DAG',
   header: {
     brandSub: 'Hypothesis DAG',
-    languageGroup: 'Language',
-    switchToLight: 'Switch to light theme',
-    switchToDark: 'Switch to dark theme',
     inbox: 'Inbox',
     inboxWithCount: (n) => `Inbox (${n} waiting on you)`,
     inboxScope: 'All projects',
@@ -3146,9 +3140,6 @@ const ja: Messages = {
   documentTitle: 'Verigraph · 仮説 DAG',
   header: {
     brandSub: '仮説 DAG',
-    languageGroup: '表示言語',
-    switchToLight: 'ライトテーマに切り替え',
-    switchToDark: 'ダークテーマに切り替え',
     inbox: 'インボックス',
     inboxWithCount: (n) => `インボックス (要対応 ${n} 件)`,
     inboxScope: '全プロジェクト',
@@ -3468,7 +3459,7 @@ const ja: Messages = {
   status: {
     pending: '未検証',
     investigating: '検証中',
-    validated: '立証済み',
+    validated: '検証済み',
     invalidated: '棄却',
     inconclusive: '判断保留',
   },

@@ -1156,11 +1156,11 @@
                   "title": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Root cause and fix title."
+                    "description": "Finding or recommendation."
                   },
                   "summary": {
                     "type": "string",
-                    "description": "Causal chain and remediation."
+                    "description": "Answer and why. Cite node IDs and distinguish observations from inference."
                   },
                   "detail": {
                     "type": "string",

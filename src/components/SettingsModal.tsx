@@ -68,6 +68,7 @@ interface SettingItem {
 }
 
 interface SettingsModalProps {
+  trialSettings?: ReactNode;
   fontScale: number;
   onFontScaleChange: (scale: number) => void;
   fontFamily: Record<FontFamilyKind, string>;
@@ -87,6 +88,7 @@ interface SettingsModalProps {
 
 /** Application settings: font size with a live preview, plus theme, language, graph direction, input mode, canvas hover preview, auto-follow, and code highlighting. */
 export function SettingsModal({
+  trialSettings,
   fontScale,
   onFontScaleChange,
   fontFamily,
@@ -168,6 +170,44 @@ export function SettingsModal({
 
   const items: SettingItem[] = [
     {
+      id: 'language',
+      category: 'appearance',
+      terms: [s.languageLabel, ...LOCALES.map((value) => LOCALE_NAME[value])],
+      modified: locale !== DEFAULT_LOCALE,
+      reset: () => setLocale(DEFAULT_LOCALE),
+      node: (
+        <SettingRow label={s.languageLabel}>
+          {LOCALES.map((value) => (
+            <SegmentButton key={value} on={locale === value} lang={value} onClick={() => setLocale(value)}>
+              {LOCALE_NAME[value]}
+            </SegmentButton>
+          ))}
+        </SettingRow>
+      ),
+    },
+    {
+      id: 'theme',
+      category: 'appearance',
+      terms: [s.themeLabel, s.theme.dark, s.theme.light],
+      modified: theme !== systemTheme(),
+      reset: () => setTheme(systemTheme()),
+      node: (
+        <SettingRow label={s.themeLabel}>
+          {THEMES.map((value) => (
+            <SegmentButton key={value} on={theme === value} onClick={() => setTheme(value)}>
+              {s.theme[value]}
+            </SegmentButton>
+          ))}
+        </SettingRow>
+      ),
+    },
+    ...(trialSettings ? [{
+      id: 'viewTime',
+      category: 'appearance' as const,
+      terms: ['閲覧時間', '計測', '試用', 'タブ', '手動切替', 'view time', 'trial', 'measure', 'tab'],
+      node: trialSettings,
+    }] : []),
+    {
       id: 'font',
       category: 'appearance',
       terms: [s.fontSection, s.fontSizeLabel, s.fontFamilySection, s.fontFamilySans, s.fontFamilyMono, s.previewLabel],
@@ -242,38 +282,6 @@ export function SettingsModal({
             </div>
           </div>
         </>
-      ),
-    },
-    {
-      id: 'theme',
-      category: 'appearance',
-      terms: [s.themeLabel, s.theme.dark, s.theme.light],
-      modified: theme !== systemTheme(),
-      reset: () => setTheme(systemTheme()),
-      node: (
-        <SettingRow label={s.themeLabel}>
-          {THEMES.map((value) => (
-            <SegmentButton key={value} on={theme === value} onClick={() => setTheme(value)}>
-              {s.theme[value]}
-            </SegmentButton>
-          ))}
-        </SettingRow>
-      ),
-    },
-    {
-      id: 'language',
-      category: 'appearance',
-      terms: [s.languageLabel, ...LOCALES.map((value) => LOCALE_NAME[value])],
-      modified: locale !== DEFAULT_LOCALE,
-      reset: () => setLocale(DEFAULT_LOCALE),
-      node: (
-        <SettingRow label={s.languageLabel}>
-          {LOCALES.map((value) => (
-            <SegmentButton key={value} on={locale === value} lang={value} onClick={() => setLocale(value)}>
-              {LOCALE_NAME[value]}
-            </SegmentButton>
-          ))}
-        </SettingRow>
       ),
     },
     {

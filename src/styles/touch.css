@@ -20,7 +20,6 @@
     .fit-control-option,
     .ws-icon-btn,
     .search-clear,
-    .lang-toggle button,
     .settings-segmented button,
     .settings-item-reset,
     .search-mode,
@@ -94,13 +93,9 @@
   display: none;
 }
 
-/*
- * On a phone, 44px header buttons would leave no room for the investigation title. The theme is also
- * in Settings and the ids in the investigation's ⋯ menu, so those two buttons step aside. The server
- * button stays: its menu has no other way in.
- */
+/* On phones, copy IDs from the investigation menu to leave room for the title. */
 @media (max-width: 600px) {
-  [data-input='touch'] .app-header :is(.theme-toggle, .ws-copy-ids) {
+  [data-input='touch'] .app-header .ws-copy-ids {
     display: none;
   }
 }

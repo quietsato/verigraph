@@ -17,7 +17,7 @@ describe('grounded evidence in the UI', () => {
       timestamp: TS,
       payload: { hypothesisId: 'H1', previousStatus: 'investigating', status: 'validated', updatedAt: TS },
     };
-    expect(summarizeEvent(event, MESSAGES.ja).text).toBe('H1 · 検証中 → 立証済み');
+    expect(summarizeEvent(event, MESSAGES.ja).text).toBe('H1 · 検証中 → 検証済み');
     expect(summarizeEvent(event, MESSAGES.en).text).toBe('H1 · Investigating → Validated');
   });
 
