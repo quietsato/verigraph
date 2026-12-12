@@ -9,7 +9,8 @@ it('shows three layout tabs, with one keyboard entry point and no measurement co
   const html = renderToStaticMarkup(createElement(I18nProvider, { initialLocale: 'ja', children: bar }));
   expect(html.match(/role="tab"/g)).toHaveLength(3);
   expect(html.match(/tabindex="0"/gi)).toHaveLength(1);
-  expect(html).toMatch(/aria-selected="true"[^>]*>論拠とグラフ/);
+  expect(html).toMatch(/aria-selected="true"[^>]*>.*?<span>分割<\/span>/);
+  expect(html.match(/<span>(グラフ|分割|文書)<\/span>/g)).toHaveLength(3);
   expect(html).not.toMatch(/<select|計測|role="switch"/);
 });
 

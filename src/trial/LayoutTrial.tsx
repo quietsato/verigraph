@@ -12,8 +12,24 @@ export function trialFrom(search: string): Layout | null {
 }
 
 function viewNames(ja: boolean) {
-  return ja ? { A: 'グラフ中心', B: '論拠とグラフ', C: '論拠中心' }
-            : { A: 'Graph first', B: 'Reasoning + graph', C: 'Reasoning first' };
+  return ja
+    ? { A: 'グラフ', B: '分割', C: '文書' }
+    : { A: 'Graph', B: 'Split', C: 'Document' };
+}
+
+function LayoutIcon({ mode }: { mode: Layout }) {
+  return (
+    <svg width="24" height="18" viewBox="0 0 24 18" fill="none" stroke="currentColor"
+      strokeWidth="1.45" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="1" y="1" width="22" height="16" rx="2.5" />
+      {mode === 'A' && <>
+        <path d="M16 1v16M5 9l6-4m-6 4 6 4" />
+        <g fill="currentColor" stroke="none"><circle cx="5" cy="9" r="1.8" /><circle cx="11" cy="5" r="1.8" /><circle cx="11" cy="13" r="1.8" /></g>
+      </>}
+      {mode === 'B' && <path d="M13 1v16M4.5 6h5M4.5 9h5M4.5 12h3M16 9l4-3m-4 3 4 3" />}
+      {mode === 'C' && <path d="M6 5.5h12M6 9h12M6 12.5h8" />}
+    </svg>
+  );
 }
 
 const layouts = ['A', 'B', 'C'] as const;
@@ -28,8 +44,8 @@ export function LayoutTrial({ layout, change, graph, toggle, back }: {
   const ja = useI18n().locale === 'ja';
   const modes = viewNames(ja);
   const options = ja
-    ? { A: 'グラフ中心（左にグラフ／右に結論）', B: '論拠とグラフ（左に論拠／右にグラフ）', C: '論拠中心（グラフはボタンで切替）' }
-    : { A: 'Graph first (graph left, conclusion right)', B: 'Reasoning + graph (graph right)', C: 'Reasoning first (toggle graph)' };
+    ? { A: 'グラフを大きく表示し、右に詳細を表示', B: '左に詳細、右にグラフを並べて表示', C: '本文だけを表示' }
+    : { A: 'Large graph with details on the right', B: 'Details on the left, graph on the right', C: 'Show only the document' };
   return <div className="layout-trial">
     <div role="tablist" aria-label={ja ? '表示形式' : 'Layout'}>
       {layouts.map((m, index) => (
@@ -51,12 +67,15 @@ export function LayoutTrial({ layout, change, graph, toggle, back }: {
             const choice = layouts[next]!;
             document.getElementById('trial-' + choice)?.focus();
             change(choice);
-          }}>{modes[m]}</button>
+          }}>
+          <LayoutIcon mode={m} />
+          <span>{modes[m]}</span>
+        </button>
       ))}
     </div>
     {layout === 'C' && <button type="button" onClick={toggle}>
       {graph ? <BookOpen size={15} /> : <Network size={15} />}
-      {graph ? (ja ? '論拠に戻る' : 'Back to reasoning') : (ja ? 'グラフを見る' : 'View graph')}
+      {graph ? (ja ? '文書に戻る' : 'Back to document') : (ja ? 'グラフを見る' : 'View graph')}
     </button>}
     {back && <button type="button" onClick={back}><CornerUpLeft size={15} />{ja ? '結論 C1 に戻る' : 'Back to C1'}</button>}
   </div>;
@@ -83,7 +102,7 @@ export function TrialSettings({ usage, stage, demo }: {
       <table>
         <caption>{ja ? '閲覧時間 ／ 手動切替' : 'Foreground time / manual switches into each view'}</caption>
         <thead><tr><th>{demo ? (ja ? 'デモの進行' : 'Demo phase') : (ja ? '調査の状態' : 'Investigation state')}</th>
-          <th>{modes.A}</th><th>{modes.B}</th><th>{modes.C}</th><th>{ja ? '論拠（グラフ表示）' : 'Graph while reading'}</th>
+          <th>{modes.A}</th><th>{modes.B}</th><th>{modes.C}</th><th>{ja ? '文書からグラフを表示' : 'Graph from document'}</th>
         </tr></thead>
         <tbody>{(demo ? playback : stages).map(s => <tr key={s} aria-current={stage === s ? 'true' : undefined}>
           <th scope="row">{labels[s]}{stage === s && (ja ? '（現在）' : ' (now)')}</th>
