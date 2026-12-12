@@ -193,6 +193,8 @@ try {
     await trace.locator('[data-node-id="D1"]').click();
     await d.getByText('AI · 運用エージェント').waitFor();
     await d.getByText('demo-review').waitFor();
+    await inspector.locator('.stale-banner-reason').filter({ hasText: /実行項目の反証/ }).waitFor();
+    await inspector.locator('.stale-banner-from [data-node-id="E2"]').waitFor();
     await d.getByText(/復旧方針 第2版/).waitFor();
     await d.locator('.decision-changes summary').click();
     assert.match(await d.locator('.decision-changes').innerText(), /A1 .*E2 · 変更後に決済失敗が増えた.*因果関係/);
@@ -202,6 +204,7 @@ try {
     await d.locator('.decision-links [data-node-id="D2"]').click();
     await d.getByText('人間 · 運用責任者').waitFor();
     await d.getByText(/接続待ちの解消 → 決済の完了率/).waitFor();
+    assert.equal(await inspector.locator('.stale-banner-reason').count(), 0);
     assert.equal(await d.locator('section').count(), 2);
     assert.equal(await d.locator('.decision-changes').count(), 0);
     assert(await d.evaluate(el => el.scrollWidth <= el.clientWidth));
@@ -218,6 +221,8 @@ try {
     const draft = d.locator('textarea');
     const text = await draft.inputValue();
     assert.match(text, /demo\/layout\/D1/);
+    assert.match(text, /^# D1 · 初読時は文書を開く[\s\S]*要再確認[\s\S]*## 記録時の前提 · v\d+\n\n### C1 · /);
+    assert.equal(text.match(/分割表示で反証の見落としが減るかは分からない/g)?.length, 1);
     assert.match(text, /E1 → H1 · 支持/);
     assert.match(text, /記録後の変更[\s\S]*取り下げ済み · E1/);
     assert.doesNotMatch(text, /配色|E4|検証時は分割で開く/);

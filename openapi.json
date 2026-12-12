@@ -4058,7 +4058,8 @@
                   "status_changed",
                   "evidence_added",
                   "edge_added",
-                  "edge_removed"
+                  "edge_removed",
+                  "action_evidence_changed"
                 ]
               },
               "markedAt": {
@@ -4563,7 +4564,8 @@
                   "status_changed",
                   "evidence_added",
                   "edge_added",
-                  "edge_removed"
+                  "edge_removed",
+                  "action_evidence_changed"
                 ]
               },
               "markedAt": {
@@ -4909,7 +4911,8 @@
                   "status_changed",
                   "evidence_added",
                   "edge_added",
-                  "edge_removed"
+                  "edge_removed",
+                  "action_evidence_changed"
                 ]
               },
               "markedAt": {
@@ -5257,7 +5260,8 @@
                   "status_changed",
                   "evidence_added",
                   "edge_added",
-                  "edge_removed"
+                  "edge_removed",
+                  "action_evidence_changed"
                 ]
               },
               "markedAt": {
@@ -5594,7 +5598,8 @@
                   "status_changed",
                   "evidence_added",
                   "edge_added",
-                  "edge_removed"
+                  "edge_removed",
+                  "action_evidence_changed"
                 ]
               },
               "markedAt": {
@@ -5935,7 +5940,8 @@
                   "status_changed",
                   "evidence_added",
                   "edge_added",
-                  "edge_removed"
+                  "edge_removed",
+                  "action_evidence_changed"
                 ]
               },
               "markedAt": {
@@ -6340,7 +6346,8 @@
                   "status_changed",
                   "evidence_added",
                   "edge_added",
-                  "edge_removed"
+                  "edge_removed",
+                  "action_evidence_changed"
                 ]
               },
               "markedAt": {

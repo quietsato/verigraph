@@ -71,6 +71,31 @@ describe('recorded choices', () => {
     expect(store.getNode('D2')?.stale).toBeUndefined();
   });
 
+  it('flags only the decision behind a challenged action, including changes to the observation', () => {
+    const { agent, store, events } = seed();
+    agent.addDecision({ ...input, decider: 'ai', delegation: 'Operations policy v2' });
+    agent.addDecision(input);
+    agent.addNextAction({ title: 'Reduce retries', links: [{ fromNodeId: 'D1' }] });
+    agent.addEvidence({ title: 'Shorter wait', evaluations: [{ targetId: 'A1', relation: 'supports' }] });
+    expect(store.getNode('D1')?.stale).toBeUndefined();
+    agent.addEvidence({ title: 'More failures', evaluations: [{ targetId: 'A1', relation: 'refutes' }] });
+    const expected = { reason: 'action_evidence_changed', fromNodeIds: ['E3'] };
+    expect(store.getNode('D1')?.stale).toMatchObject(expected);
+    expect(store.getNode('C1')?.stale).toBeUndefined();
+    agent.addDecision({ ...input, replaces: 'D1' });
+    for (const patch of [{ summary: 'Updated' }, { retracted: true }, { retracted: false }]) {
+      store.clearNodeStale('D1');
+      store.updateNode('E3', patch);
+      expect(store.getNode('D1')?.stale).toMatchObject(expected);
+    }
+    store.clearNodeStale('D1');
+    agent.unlinkNodes('E3-refutes-A1');
+    expect(store.getNode('D1')?.stale).toMatchObject(expected);
+    expect(store.getNode('D2')?.stale).toBeUndefined();
+    expect(store.getNode('D3')?.stale).toBeUndefined();
+    expect(graphAtVersion(events, store.version)).toEqual(store.getGraph());
+  });
+
   it('never substitutes present-day evidence for missing historical inputs', () => {
     const { agent, store, events } = seed();
     const { node } = agent.addDecision(input);

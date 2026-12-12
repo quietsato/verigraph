@@ -833,6 +833,19 @@ function markAffectedDecisions(draft: Draft, target: string, from: string, reaso
   return markStale(draft, ids, from, reason, timestamp);
 }
 
+// Observations point at actions, as do proposals. Follow just that shared action
+// back to its decision, never to another choice that happens to cite the same finding.
+function reviewChallengedActions(draft: Draft, evidenceId: string, timestamp: Timestamp, edge?: GraphEdge): PendingEvent[] {
+  const edges = Object.values(draft.edges);
+  const actions = new Set((edge ? [edge] : edges)
+    .filter(e => e.source === evidenceId && e.relation === 'refutes' && draft.nodes[e.target]?.kind === 'next_action')
+    .map(e => e.target));
+  if (!actions.size) return [];
+  const choices = new Set(edges.filter(e => actions.has(e.target) && e.relation === 'proposes' &&
+    draft.nodes[e.source]?.kind === 'decision').map(e => e.source));
+  return markStale(draft, [...choices], evidenceId, 'action_evidence_changed', timestamp);
+}
+
 function markDownstreamStale(draft: Draft, nodeId: string, reason: StaleReason, timestamp: Timestamp): PendingEvent[] {
   return markStale(draft, getDownstreamNodeIds(draft, [nodeId]), nodeId, reason, timestamp);
 }
@@ -915,6 +928,7 @@ function applyMutation(
           ? current.kind === 'evidence' && node.kind === 'evidence' && Boolean(current.retracted) !== Boolean(node.retracted)
             ? markAffectedDecisions(draft, node.id, node.id, 'node_updated', timestamp) : []
           : markDownstreamStale(draft, node.id, 'node_updated', timestamp)),
+        ...(node.kind === 'evidence' ? reviewChallengedActions(draft, node.id, timestamp) : []),
       ];
     }
 
@@ -979,6 +993,8 @@ function applyMutation(
         isEvidentialRelation(edge.relation) && target.kind === 'hypothesis' && isSettledStatus(target.status);
       return [
         { type: 'edge_added', payload: { edge }, version: draft.version },
+        ...(target.kind === 'next_action' && edge.relation === 'refutes'
+          ? reviewChallengedActions(draft, edge.source, timestamp, edge) : []),
         ...(reopensVerdict
           ? markStale(draft, [edge.target, ...getDownstreamNodeIds(draft, [edge.target])], edge.source, 'evidence_added', timestamp)
           : edge.relation !== 'informs' && edge.relation !== 'proposes' && target.kind !== 'next_action'
@@ -998,6 +1014,8 @@ function applyMutation(
       draft.version += 1;
       return [
         { type: 'edge_removed', payload: { edgeId: mutation.edgeId }, version: draft.version },
+        ...(removed.relation === 'refutes' && draft.nodes[removed.target]?.kind === 'next_action'
+          ? reviewChallengedActions(draft, removed.source, timestamp, removed) : []),
         ...markStale(
           draft,
           [removed.target, ...getDownstreamNodeIds(draft, [removed.target])],

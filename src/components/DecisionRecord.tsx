@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import type { GraphEvent } from '../domain/events.ts';
 import type { DecisionNode, GraphNode, HypothesisGraph } from '../domain/types.ts';
 import { actionDecisions, decisionFields, decisions, decisionsFor, recordedGraph } from '../domain/decision.ts';
-import { decisionMarkdown, sanitizeLocalAssets, shiftMarkdownHeadings } from '../domain/exportMarkdown.ts';
+import { decisionMarkdown, sanitizeLocalAssets } from '../domain/exportMarkdown.ts';
 import { conclusionRationale, rationaleMarkdown } from '../domain/rationale.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { ShareActions } from './ConclusionRationale.tsx';
@@ -87,11 +87,8 @@ export function DecisionRecord({ graph, node: d, events, scope, agent }: {
     }
   }
   const markdown = () => {
-    const lines = ['# ' + ref, decisionMarkdown(d, locale)];
-    if (priorityChange) lines.push(priorityChange);
-    for (const { then } of inputs) {
-      if (then) lines.push(shiftMarkdownHeadings(rationaleMarkdown(then, locale, scope ?? {}), 2));
-    }
+    const rationales = inputs.flatMap(({ then }) => then ? [rationaleMarkdown(then, locale, scope ?? {})] : []);
+    const lines = [decisionMarkdown(d, locale, true, { ref, priorityChange, rationales })];
     if (!old) lines.push(unavailable);
     if (changes.size) lines.push(ja ? '## 記録後の変更' : '## Changes since recording', ...changes);
     return sanitizeLocalAssets(lines.join('\n\n'));

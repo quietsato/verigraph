@@ -369,16 +369,30 @@ function renderSymptoms(symptoms: readonly SymptomNode[], full: boolean): string
   return lines;
 }
 
-export function decisionMarkdown(d: DecisionNode, locale: 'ja' | 'en', full = true): string {
+interface DecisionBrief {
+  ref: string;
+  priorityChange?: string;
+  /** One reconstructed rationale per input, or none when the log is incomplete. */
+  rationales?: string[];
+}
+
+export function decisionMarkdown(d: DecisionNode, locale: 'ja' | 'en', full = true, brief?: DecisionBrief): string {
   const ja = locale === 'ja';
-  const lines = [`### ${d.id} · ${singleLine(d.title)}`, '', cleanText(d.summary), ''];
+  const title = `${d.id} · ${singleLine(d.title)}`;
+  const lines = brief ? [`# ${title}`, '', `Verigraph \`${singleLine(brief.ref)}\``] : [`### ${title}`];
+  lines.push('', cleanText(d.summary), '');
   if (d.replaces) lines.push(`- ${ja ? '以前の判断' : 'Replaces'} · ${d.replaces}`);
+  if (brief?.priorityChange) lines.push('- ' + singleLine(brief.priorityChange));
   for (const [key, value] of decisionFields(d, locale)) lines.push(`- **${key}** · ${singleLine(value)}`);
-  lines.push('', `#### ${ja ? '記録時の前提' : 'Recorded inputs'} · v${d.basisVersion}`);
-  for (const b of d.basis) lines.push('', `- ${b.id} · ${singleLine(b.title)}${b.summary ? ' — ' + singleLine(b.summary) : ''}`);
-  if (full && d.detail) lines.push('', ...formatDetail(d.detail, 4));
+  if (full && d.detail) lines.push('', ...formatDetail(d.detail, brief ? 2 : 4));
   if (d.references?.length) lines.push('', ...formatReferences(d.references));
   if (d.stale) lines.push('', `> ${ja ? '要再確認' : 'Needs review'} · ${d.stale.fromNodeIds.join(', ')}`);
+  lines.push('', `${brief ? '##' : '####'} ${ja ? '記録時の前提' : 'Recorded inputs'} · v${d.basisVersion}`);
+  if (brief?.rationales?.length === d.basis.length) {
+    for (const rationale of brief.rationales) lines.push('', shiftMarkdownHeadings(rationale, 3));
+  } else {
+    for (const b of d.basis) lines.push('', `- ${b.id} · ${singleLine(b.title)}${b.summary ? ' — ' + singleLine(b.summary) : ''}`);
+  }
   return sanitizeLocalAssets(lines.join('\n'));
 }
 
