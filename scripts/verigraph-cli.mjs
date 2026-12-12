@@ -50,10 +50,11 @@ or the default investigation when neither is set):
                  Alias: conclusion
   add-decision   --title T --from C1,C2 --decider human|ai|unknown --summary WHY
                  --priority CRITERION --tradeoff COST [--delegation POLICY] [--replaces D1]
+                 [--decider-name NAME] [--decided-at ISO_TIME]
                  [--alternatives TEXT] [--deferred TEXT] [--revisit TEXT] [--json @file.json]
   add-next-action --title T [--id A1] [--status pending|in_progress|finished|obsolete]
                  [--summary ..] [--detail ..] [--ref ..]...
-                 [--from C1:fix PR,H3]   (each conclusion or hypothesis --proposes--> the next action;
+                 [--from C1:fix PR,H3]   (each decision, conclusion or hypothesis --proposes--> the next action;
                                           the optional text after ":" is the edge label)
                  Aliases: next-action, action
   set-status     --id H1 --status validated [--summary ..] [--detail ..] [--ref ..]... [--expected-version N]
@@ -293,7 +294,7 @@ const COMMANDS = {
   },
   'add-decision': {
     flags: ['id', 'title', 'summary', 'detail', 'from', 'ref', 'decider', 'priority', 'tradeoff', 'delegation',
-      'alternatives', 'deferred', 'revisit', 'replaces', 'expected-version'],
+      'alternatives', 'deferred', 'revisit', 'replaces', 'decider-name', 'decided-at', 'expected-version'],
     method: 'POST',
     path: () => '/decisions',
   },
@@ -524,6 +525,8 @@ function buildBody(command, flags) {
     }
     else if (name === 'ref') body.references = [...(body.references ?? []), ...value.map(parseRef)];
     else if (name === 'constraint') body.constraints = [...(body.constraints ?? []), ...value];
+    else if (name === 'decider-name') body.deciderName = value;
+    else if (name === 'decided-at') body.decidedAt = value;
     else if (name === 'done-when') body.doneWhen = value;
     else if (name === 'option' && command === 'proxy-answer') {
       if (value.length === 1) body.option = value[0];

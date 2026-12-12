@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { InvestigationAgent } from '../../agent/investigationAgent.ts';
 import type { GraphEvent } from '../events.ts';
+import { decisionsFor, recordedGraph } from '../decision.ts';
+import { exportGraphToMarkdown, exportGraphDeltaToMarkdown } from '../exportMarkdown.ts';
 import { graphAtVersion } from '../graphReducer.ts';
 import { GraphStore } from '../graphStore.ts';
 
@@ -35,6 +37,60 @@ describe('recorded choices', () => {
     expect(graphAtVersion(events, store.version)).toEqual(restored.getGraph());
     expect(graphAtVersion(events, node.basisVersion)).toEqual(old);
     expect(new GraphStore({ restoredGraph: old }).getGraph()).toEqual(old);
+  });
+
+  it('rejects restored decisions with missing inputs or circular replacement history', () => {
+    const { agent, store } = seed();
+    const { edges } = agent.addDecision(input);
+    const graph = store.getGraph();
+    const remaining = { ...graph.edges };
+    delete remaining[edges[0]!.id];
+    expect(() => new GraphStore({ restoredGraph: { ...graph, edges: remaining } })).toThrow(/inputs/);
+    const d = graph.nodes.D1!;
+    if (d.kind !== 'decision') throw new Error('Missing decision');
+    expect(Object.isFrozen(d.basis[0])).toBe(true);
+    const nodes = { ...graph.nodes, D1: { ...d, replaces: 'D1' } };
+    expect(() => new GraphStore({ restoredGraph: { ...graph, nodes } })).toThrow(/history/);
+  });
+
+  it('marks only dependent choices on new links and withdrawn counterevidence', () => {
+    const { agent, store } = seed();
+    agent.addConclusion({ title: 'Independent' });
+    agent.addDecision(input);
+    agent.addDecision({ ...input, links: [{ fromNodeId: 'C2' }] });
+    agent.addEvidence({ title: 'Contradiction', evaluations: [{ targetId: 'H1', relation: 'refutes' }] });
+    expect(store.getNode('D1')?.stale).toMatchObject({ reason: 'edge_added', fromNodeIds: ['E2'] });
+    expect(store.getNode('D2')?.stale).toBeUndefined();
+    store.clearNodeStale('D1');
+    store.updateNode('E2', { retracted: true, retractedReason: 'Confounded' });
+    expect(store.getNode('D1')?.stale?.fromNodeIds).toEqual(['E2']);
+    expect(store.getNode('D2')?.stale).toBeUndefined();
+    store.clearNodeStale('D1');
+    agent.unlinkNodes('H1-concludes-C1');
+    expect(store.getNode('D1')?.stale?.reason).toBe('edge_removed');
+    expect(store.getNode('D2')?.stale).toBeUndefined();
+  });
+
+  it('never substitutes present-day evidence for missing historical inputs', () => {
+    const { agent, store, events } = seed();
+    const { node } = agent.addDecision(input);
+    store.updateNode('E1', { retracted: true });
+    const log = [...events].reverse();
+    expect(recordedGraph(node, log)?.nodes.E1).not.toHaveProperty('retracted');
+    expect(recordedGraph(node, log.filter(e => e.version !== 2))).toBeUndefined();
+    expect(recordedGraph(node, [])).toBeUndefined();
+    expect(recordedGraph(node, log.filter(e => e.version !== node.basisVersion))).toBeUndefined();
+  });
+
+  it('keeps a replaced choice in the export while surfacing the current one', () => {
+    const { agent, store } = seed();
+    agent.addDecision(input);
+    const before = store.getGraph();
+    agent.addDecision({ ...input, priority: 'comparison', replaces: 'D1', title: 'Split', alternatives: 'Narrow on mobile' });
+    const graph = store.getGraph();
+    expect(decisionsFor(graph, 'C1').map(n => n.id)).toEqual(['D2']);
+    expect(exportGraphToMarkdown(graph).markdown).toMatch(/D1 · Use document view[\s\S]*D2 · Split[\s\S]*Replaces · D1/);
+    expect(exportGraphDeltaToMarkdown(before, graph).markdown).toContain('Narrow on mobile');
   });
 
   it('rejects invalid decisions atomically and does not guess who decided', () => {

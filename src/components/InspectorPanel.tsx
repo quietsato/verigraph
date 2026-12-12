@@ -115,6 +115,7 @@ import {
 import { MarkdownSummary } from './MarkdownSummary.tsx';
 import { RetractedBanner, RetractedPill } from './RetractedMark.tsx';
 import type { ChangedField, SinceChange } from '../graph/changesSince.ts';
+import { DecisionLinks, DecisionRecord } from './DecisionRecord.tsx';
 import { ConclusionRationale } from './ConclusionRationale.tsx';
 import { ChangedFields } from './FieldDiff.tsx';
 import { ObjectiveDetails, Objectives } from './ObjectiveEditor.tsx';
@@ -1858,7 +1859,7 @@ function NodeDetails({
   onSelectField,
 }: NodeDetailsProps) {
   const since = sinceChanges?.get(node.id);
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const Icon = nodeIcon(node);
   const allEdges = Object.values(graph.edges);
   const incoming = allEdges.filter((e) => e.target === node.id);
@@ -1870,7 +1871,7 @@ function NodeDetails({
         : '';
   const summary = node.summary && (
     <div className="summary-block" data-field="summary">
-      <h3 className="panel-eyebrow">{node.kind === 'objective' ? t.objective.background : t.inspector.summary}</h3>
+      <h3 className="panel-eyebrow">{node.kind === 'objective' ? t.objective.background : node.kind === 'decision' ? (locale === 'ja' ? '選択の理由' : 'Reason for choosing') : t.inspector.summary}</h3>
       <MarkdownSummary text={node.summary} placement="left" className="summary-text" />
     </div>
   );
@@ -1937,20 +1938,23 @@ function NodeDetails({
           )}
           {node.kind === 'evidence' && node.retracted && <RetractedPill evidence={node} />}
           <span className="dag-node-spacer" />
-          <time className="inspector-time" dateTime={node.updatedAt} title={t.inspector.updated}>
+          {node.kind !== 'decision' && <time className="inspector-time" dateTime={node.updatedAt} title={t.inspector.updated}>
             {formatTime(node.updatedAt)}
-          </time>
+          </time>}
           {copyScope && <CopyNodeIdsButton target={{ ...copyScope, nodeId: node.id }} />}
           <IconButton className="icon-btn" label={t.inspector.close} onClick={() => onSelect(null)}>
             <X aria-hidden />
           </IconButton>
         </div>
 
-        <NodeTitle node={node} statusClass={statusClass} onRename={onRename} />
+        <NodeTitle node={node} statusClass={statusClass} onRename={node.kind === 'decision' ? undefined : onRename} />
 
-        {node.kind === 'conclusion' && summary}
+        {(node.kind === 'conclusion' || node.kind === 'decision') && summary}
+        {node.kind === 'decision'
+          ? <DecisionRecord graph={graph} node={node} events={stream?.events} scope={copyScope} agent={rationaleAgent} />
+          : <DecisionLinks graph={graph} node={node} />}
 
-        <Contributors createdBy={node.createdBy} updatedBy={node.updatedBy} />
+        {node.kind !== 'decision' && <Contributors createdBy={node.createdBy} updatedBy={node.updatedBy} />}
 
         {since?.kind === 'updated' && <SinceDiff change={since} node={node} />}
 
@@ -2028,7 +2032,7 @@ function NodeDetails({
           )
         )}
 
-        {node.kind !== 'conclusion' && summary}
+        {node.kind !== 'conclusion' && node.kind !== 'decision' && summary}
 
         {/* Sources come after the summary as a compact chip flow, so the summary stays the first content block. */}
         {node.kind === 'conclusion' && <ConcludedFrom graph={graph} edges={incoming} order={relatedOrder} />}

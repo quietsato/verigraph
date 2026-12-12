@@ -236,3 +236,24 @@
   .rationale-reading[data-tree] .rationale-status { font-size: .8rem; padding-inline: 4px; }
   .rationale-reading[data-tree] .rationale-basis { margin-inline-start: 12px; gap: 5px; }
 }
+
+.dag-node.kind-decision { border-color: var(--sig-violet); }
+.kind-decision .dag-node-kind, .inspector-details.kind-decision .kind-label { color: var(--sig-violet-text); }
+.node-ref-tag.kind-decision { --ref-color: var(--sig-violet-text); }
+.decision-links, .decision-record { margin: 12px 0; font-size: .875rem; overflow-wrap: anywhere; line-height: 1.65; }
+.decision-links { border-inline-start: 3px solid var(--sig-violet); padding-inline-start: 12px; }
+.decision-links > div { margin-top: 4px; }
+.decision-links > div > small { margin-inline-start: 8px; }
+.decision-record dl > div { display: grid; grid-template-columns: 8em minmax(0,1fr); gap: 10px; margin: 5px 0; }
+.decision-record dt, .decision-record small, .decision-links small { color: var(--text-2); font-size: .8rem; }
+.decision-record dd { margin: 0; white-space: pre-wrap; }
+.decision-record h3 { font-size: .9rem; margin: 16px 0 6px; }
+.decision-record section { padding: 10px 12px; background: var(--bg-raised); margin-bottom: 8px; border-radius: 6px; }
+.decision-record p { margin: 5px 0; }
+.decision-record summary { cursor: pointer; }
+.decision-record details { margin: 6px 0; }
+.decision-claim { padding-inline-start: 12px; border-inline-start: 2px solid var(--line-strong); margin-block: 8px; }
+.decision-record .rationale-actions { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 8px; }
+@container details-pane (max-width: 360px) {
+  .decision-record dl > div { grid-template-columns: 1fr; gap: 0; }
+}

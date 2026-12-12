@@ -846,6 +846,30 @@ export function validateGraph(graph: HypothesisGraph): GraphValidationResult {
     }
   }
 
+  // A restored choice may outlive a revision of its conclusions. Check IDs, not current text.
+  const replaced = new Set<string>();
+  const inputs = new Map<string, Set<string>>();
+  for (const edge of Object.values(graph.edges)) {
+    if (edge.relation !== 'informs') continue;
+    const ids = inputs.get(edge.target) ?? new Set<string>();
+    ids.add(edge.source);
+    inputs.set(edge.target, ids);
+  }
+  for (const d of Object.values(graph.nodes)) {
+    if (d.kind !== 'decision') continue;
+    const ids = inputs.get(d.id);
+    if (d.basisVersion >= graph.version || !Array.isArray(d.basis) || ids?.size !== d.basis.length ||
+        d.basis.some(b => !b || !ids.has(b.id))) {
+      errors.push(new DagValidationError('INVALID_PATCH', 'Decision inputs do not match the recorded basis.', { nodeId: d.id }));
+    }
+    if (!d.replaces) continue;
+    const prior = graph.nodes[d.replaces];
+    if (prior?.kind !== 'decision' || prior.basisVersion >= d.basisVersion || replaced.has(d.replaces)) {
+      errors.push(new DagValidationError('INVALID_PATCH', 'Invalid decision history.', { nodeId: d.id }));
+    }
+    replaced.add(d.replaces);
+  }
+
   const cycle = findCycle(graph, 'semantic') ?? findCycle(graph, 'flow');
   if (cycle) errors.push(new CycleDetectedError(cycle));
 

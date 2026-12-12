@@ -182,6 +182,58 @@ try {
   }
   console.log('Request, send-back, settlement and persisted answers passed');
   console.log('Incident, sources, changes, edited copy, chat and navigation passed');
+
+  // Decision history, writer versus decider, and a version-specific editable brief.
+  const d = inspector.locator('.decision-record');
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 960 });
+    await page.goto(layout.replace('investigation=layout&node=C1', 'investigation=recovery&node=E2'));
+    const trace = inspector.locator('.decision-links');
+    await trace.locator('[data-node-id="A1"]').waitFor();
+    await trace.locator('[data-node-id="D1"]').click();
+    await d.getByText('AI · 運用エージェント').waitFor();
+    await d.getByText('demo-review').waitFor();
+    await d.getByText(/復旧方針 第2版/).waitFor();
+    await d.locator('.decision-changes summary').click();
+    assert.match(await d.locator('.decision-changes').innerText(), /A1 .*E2 · 変更後に決済失敗が増えた.*因果関係/);
+    await d.locator('.rationale-tools > summary').click();
+    await d.getByText('説明用 Markdown を作成').click();
+    assert.match(await d.locator('textarea').inputValue(), /記録後の変更[\s\S]*E2 · 変更後に決済失敗が増えた/);
+    await d.locator('.decision-links [data-node-id="D2"]').click();
+    await d.getByText('人間 · 運用責任者').waitFor();
+    await d.getByText(/接続待ちの解消 → 決済の完了率/).waitFor();
+    assert.equal(await d.locator('section').count(), 2);
+    assert.equal(await d.locator('.decision-changes').count(), 0);
+    assert(await d.evaluate(el => el.scrollWidth <= el.clientWidth));
+    await page.goto(layout);
+    if (width === 1440) await button('ツリー').click();
+    await trace.locator('[data-node-id="D1"]').click();
+    await d.getByText('当時の仮説と証拠').click();
+    assert.match(await d.locator('section').innerText(), /支持 · E1/);
+    assert.doesNotMatch(await d.locator('section').innerText(), /E3|取り下げ済み/);
+    await d.locator('.decision-changes summary').click();
+    assert.match(await d.locator('.decision-changes').innerText(), /取り下げ済み · E1/);
+    await d.locator('.rationale-tools > summary').click();
+    await d.getByText('説明用 Markdown を作成').click();
+    const draft = d.locator('textarea');
+    const text = await draft.inputValue();
+    assert.match(text, /demo\/layout\/D1/);
+    assert.match(text, /E1 → H1 · 支持/);
+    assert.match(text, /記録後の変更[\s\S]*取り下げ済み · E1/);
+    assert.doesNotMatch(text, /配色|E4|検証時は分割で開く/);
+    await draft.fill('確認済みの判断');
+    await d.getByRole('button', { name:'コピー', exact:true }).click();
+    await d.getByText('コピーしました').waitFor();
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), '確認済みの判断');
+    await d.getByText('参照をプレビュー').click();
+    assert.match(await draft.inputValue(), /demo\/layout\/D1[\s\S]*C1 · v/);
+    await page.reload();
+    await d.locator('section details').waitFor({state:'attached'});
+    await action('エージェントに依頼').click();
+    await page.getByRole('textbox', { name: 'エージェントにしてほしいこと' }).fill('D1 の前提を追試');
+    assert(await action('下書きに追加').isEnabled());
+    console.log('Decision history and agent context passed', width);
+  }
 } finally {
   demo.kill('SIGTERM');
   await browser.close();

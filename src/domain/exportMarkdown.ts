@@ -1,3 +1,5 @@
+import { decisionFields } from './decision.ts';
+import type { DecisionNode } from './types.ts';
 import {
   isConclusion,
   isEvidence,
@@ -249,6 +251,7 @@ function buildMetadataLine(nodes: readonly GraphNode[]): string {
   const symptoms = nodes.filter(isSymptom).length;
   const hypotheses = nodes.filter(isHypothesis);
   const evidence = nodes.filter(isEvidence).length;
+  const decisions = nodes.filter(n => n.kind === 'decision').length;
   const conclusions = nodes.filter(isConclusion).length;
   const actions = nodes.filter(isNextAction).length;
 
@@ -272,6 +275,7 @@ function buildMetadataLine(nodes: readonly GraphNode[]): string {
   }
   if (evidence) parts.push(`${evidence} evidence`);
   if (conclusions) parts.push(`${conclusions} ${conclusions === 1 ? 'conclusion' : 'conclusions'}`);
+  if (decisions) parts.push(`${decisions} ${decisions === 1 ? 'decision' : 'decisions'}`);
   if (actions) parts.push(`${actions} ${actions === 1 ? 'next action' : 'next actions'}`);
 
   return `- **Nodes**: ${nodes.length}${parts.length ? ` — ${parts.join(', ')}` : ''}`;
@@ -363,6 +367,19 @@ function renderSymptoms(symptoms: readonly SymptomNode[], full: boolean): string
     if (refs.length) lines.push('', ...refs);
   }
   return lines;
+}
+
+export function decisionMarkdown(d: DecisionNode, locale: 'ja' | 'en', full = true): string {
+  const ja = locale === 'ja';
+  const lines = [`### ${d.id} · ${singleLine(d.title)}`, '', cleanText(d.summary), ''];
+  if (d.replaces) lines.push(`- ${ja ? '以前の判断' : 'Replaces'} · ${d.replaces}`);
+  for (const [key, value] of decisionFields(d, locale)) lines.push(`- **${key}** · ${singleLine(value)}`);
+  lines.push('', `#### ${ja ? '記録時の前提' : 'Recorded inputs'} · v${d.basisVersion}`);
+  for (const b of d.basis) lines.push('', `- ${b.id} · ${singleLine(b.title)}${b.summary ? ' — ' + singleLine(b.summary) : ''}`);
+  if (full && d.detail) lines.push('', ...formatDetail(d.detail, 4));
+  if (d.references?.length) lines.push('', ...formatReferences(d.references));
+  if (d.stale) lines.push('', `> ${ja ? '要再確認' : 'Needs review'} · ${d.stale.fromNodeIds.join(', ')}`);
+  return sanitizeLocalAssets(lines.join('\n'));
 }
 
 function renderConclusions(conclusions: readonly ConclusionNode[], edges: readonly GraphEdge[], full: boolean): string[] {
@@ -786,6 +803,9 @@ export function exportGraphToMarkdown(
   const conclusionsSection = renderConclusions(nodes.filter(isConclusion), edges, full);
   if (conclusionsSection.length) sections.push(conclusionsSection);
 
+  const choices = nodes.filter((n): n is DecisionNode => n.kind === 'decision');
+  if (choices.length) sections.push(['## Decisions', ...choices.flatMap(d => ['', decisionMarkdown(d, 'en', full)])]);
+
   const actionsSection = renderNextActions(sortNextActions(nodes.filter(isNextAction)), edges, evidenceByTarget, sharedEvidenceIds, full);
   if (actionsSection.length) sections.push(actionsSection);
 
@@ -819,6 +839,7 @@ const field = (node: GraphNode, key: string): unknown => (node as unknown as Rec
 const isRetracted = (node: GraphNode) => isEvidence(node) && node.retracted === true;
 
 function renderDeltaNode(node: GraphNode, full: boolean, before?: GraphNode): string[] {
+  if (node.kind === 'decision') return [decisionMarkdown(node, 'en', full)];
   const status = field(node, 'status') ?? field(node, 'polarity');
   const previous = before && (field(before, 'status') ?? field(before, 'polarity'));
   const state = status === undefined ? '' : previous !== undefined && previous !== status ? ` (\`${String(previous)} -> ${String(status)}\`)` : ` (\`${String(status)}\`)`;

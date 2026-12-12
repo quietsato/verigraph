@@ -223,9 +223,9 @@ export interface HumanResponse {
 }
 
 /** Kind of upstream change that marked a node stale. */
-export type StaleReason = 'node_updated' | 'status_changed' | 'evidence_added' | 'edge_removed';
+export type StaleReason = 'node_updated' | 'status_changed' | 'evidence_added' | 'edge_added' | 'edge_removed';
 
-export const STALE_REASONS: readonly StaleReason[] = ['node_updated', 'status_changed', 'evidence_added', 'edge_removed'];
+export const STALE_REASONS: readonly StaleReason[] = ['node_updated', 'status_changed', 'evidence_added', 'edge_added', 'edge_removed'];
 
 export interface NodeStaleInfo {
   /** Upstream node id(s) whose change invalidated this node's premise. */

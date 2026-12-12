@@ -301,6 +301,15 @@ function Ground({ node, edges, direct }: { node: GraphNode; edges: readonly Grap
 
 function RationaleActions({ r, scope, agent }: { r: Rationale; scope: Scope | null; agent?: Scope }) {
   const { locale } = useI18n();
+  return <ShareActions version={r.version} agent={agent}
+    markdown={() => rationaleMarkdown(r, locale, scope ?? {})}
+    chat={() => rationaleChat(r, locale, scope ?? {})} />;
+}
+
+export function ShareActions({ version, agent, markdown, chat }: {
+  version: number; agent?: Scope; markdown: () => string; chat: () => string;
+}) {
+  const { locale } = useI18n();
   const ja = locale === 'ja';
   const prompts = ja
     ? ['なぜこの結論か', '別案を見送った理由は何か', 'どの根拠が最も弱いか', '何が分かれば判断を変えるか', '自分の言葉で説明できるか']
@@ -309,8 +318,8 @@ function RationaleActions({ r, scope, agent }: { r: Rationale; scope: Scope | nu
   const [feedback, setFeedback] = useState('');
   // Freeze an edited excerpt across SSE updates. Never persist it in the investigation.
   const [draft, setDraft] = useState<{ text: string; version: number } | null>(null);
-  const text = preview === 'markdown' ? draft?.text ?? rationaleMarkdown(r, locale, scope ?? {})
-    : preview === 'chat' ? rationaleChat(r, locale, scope ?? {}) : '';
+  const text = preview === 'markdown' ? draft?.text ?? markdown()
+    : preview === 'chat' ? chat() : '';
   const toggle = (kind: typeof preview) => {
     setPreview(preview === kind ? null : kind);
     setFeedback('');
@@ -336,14 +345,14 @@ function RationaleActions({ r, scope, agent }: { r: Rationale; scope: Scope | nu
               <p>{preview === 'chat'
                 ? (ja ? '閲覧権限のある相手に参照先を共有できます。' : 'For someone who can open this investigation.')
                 : (ja ? '共有前に編集できます。変更は保存されません。' : 'Edit before sharing. Changes are not saved.')}</p>
-              {preview === 'markdown' && draft && draft.version !== r.version && (
+              {preview === 'markdown' && draft && draft.version !== version && (
                 <p className="rationale-warning" role="status">
                   {ja ? '編集中に調査が更新されました。この抜粋は更新前の内容です。' : 'The investigation changed. This excerpt uses the earlier version.'}
                 </p>
               )}
               <textarea readOnly={preview === 'chat'} aria-label={ja ? 'コピーする内容' : 'Text to copy'}
                 rows={preview === 'chat' ? 4 : 10} value={text} onChange={e => {
-                  setDraft({ text: e.target.value, version: draft?.version ?? r.version });
+                  setDraft({ text: e.target.value, version: draft?.version ?? version });
                   setFeedback('');
                 }} />
               <button type="button" disabled={!text.trim()} onClick={async () => {

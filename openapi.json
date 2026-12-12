@@ -4057,6 +4057,7 @@
                   "node_updated",
                   "status_changed",
                   "evidence_added",
+                  "edge_added",
                   "edge_removed"
                 ]
               },
@@ -4561,6 +4562,7 @@
                   "node_updated",
                   "status_changed",
                   "evidence_added",
+                  "edge_added",
                   "edge_removed"
                 ]
               },
@@ -4906,6 +4908,7 @@
                   "node_updated",
                   "status_changed",
                   "evidence_added",
+                  "edge_added",
                   "edge_removed"
                 ]
               },
@@ -5253,6 +5256,7 @@
                   "node_updated",
                   "status_changed",
                   "evidence_added",
+                  "edge_added",
                   "edge_removed"
                 ]
               },
@@ -5589,6 +5593,7 @@
                   "node_updated",
                   "status_changed",
                   "evidence_added",
+                  "edge_added",
                   "edge_removed"
                 ]
               },
@@ -5929,6 +5934,7 @@
                   "node_updated",
                   "status_changed",
                   "evidence_added",
+                  "edge_added",
                   "edge_removed"
                 ]
               },
@@ -6333,6 +6339,7 @@
                   "node_updated",
                   "status_changed",
                   "evidence_added",
+                  "edge_added",
                   "edge_removed"
                 ]
               },

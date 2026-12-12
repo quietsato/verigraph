@@ -825,6 +825,14 @@ function keepsDownstreamFresh(draft: Draft, previous: GraphNode, node: GraphNode
   return Object.values(draft.edges).every((e) => e.source !== node.id || e.relation === 'refutes');
 }
 
+// A decision can rely on an open hypothesis or on counterevidence. Neither
+// change necessarily invalidates a verdict, but the choice still needs review.
+function markAffectedDecisions(draft: Draft, target: string, from: string, reason: StaleReason, timestamp: Timestamp): PendingEvent[] {
+  if (!Object.values(draft.nodes).some(n => n.kind === 'decision')) return [];
+  const ids = getDownstreamNodeIds(draft, [target]).filter(id => draft.nodes[id]?.kind === 'decision');
+  return markStale(draft, ids, from, reason, timestamp);
+}
+
 function markDownstreamStale(draft: Draft, nodeId: string, reason: StaleReason, timestamp: Timestamp): PendingEvent[] {
   return markStale(draft, getDownstreamNodeIds(draft, [nodeId]), nodeId, reason, timestamp);
 }
@@ -861,8 +869,10 @@ function applyMutation(
   switch (mutation.type) {
     case 'addNode': {
       assertValidNodeAddition(draft, mutation.node);
+      const copy = { ...mutation.node };
+      if (copy.kind === 'decision') copy.basis = Object.freeze(copy.basis.map(b => Object.freeze({ ...b })));
       const node = Object.freeze(
-        withActorFields(withFrozenReferences({ ...mutation.node }), actor, ['createdBy', 'updatedBy']),
+        withActorFields(withFrozenReferences(copy), actor, ['createdBy', 'updatedBy']),
       );
       draft.nodes[node.id] = node;
       draft.version += 1;
@@ -902,7 +912,8 @@ function applyMutation(
       return [
         { type: 'node_updated', payload: { nodeId: node.id, patch, node }, version: draft.version },
         ...(keepsDownstreamFresh(draft, current, node, keys)
-          ? []
+          ? current.kind === 'evidence' && node.kind === 'evidence' && Boolean(current.retracted) !== Boolean(node.retracted)
+            ? markAffectedDecisions(draft, node.id, node.id, 'node_updated', timestamp) : []
           : markDownstreamStale(draft, node.id, 'node_updated', timestamp)),
       ];
     }
@@ -970,7 +981,9 @@ function applyMutation(
         { type: 'edge_added', payload: { edge }, version: draft.version },
         ...(reopensVerdict
           ? markStale(draft, [edge.target, ...getDownstreamNodeIds(draft, [edge.target])], edge.source, 'evidence_added', timestamp)
-          : []),
+          : edge.relation !== 'informs' && edge.relation !== 'proposes' && target.kind !== 'next_action'
+            ? markAffectedDecisions(draft, edge.target, edge.source, 'edge_added', timestamp)
+            : []),
       ];
     }
 

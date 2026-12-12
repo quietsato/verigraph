@@ -490,6 +490,8 @@ export interface OutlineNode {
   status?: HypothesisStatus | NextActionStatus;
   risk?: true;
   polarity?: ConclusionPolarity;
+  decider?: 'human' | 'ai' | 'unknown';
+  replaces?: string;
   hasDetail?: true;
   refCount?: number;
   stale?: true;
@@ -527,6 +529,10 @@ export function toOutlineNode(node: GraphNode): OutlineNode {
       break;
     case 'conclusion':
       if (node.polarity !== undefined) out.polarity = node.polarity;
+      break;
+    case 'decision':
+      out.decider = node.decider;
+      if (node.replaces) out.replaces = node.replaces;
       break;
     case 'next_action':
       if (node.status !== undefined) out.status = node.status;
