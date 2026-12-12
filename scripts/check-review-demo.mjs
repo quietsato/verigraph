@@ -259,6 +259,28 @@ try {
     assert(await action('下書きに追加').isEnabled());
     console.log('Decision history and agent context passed', width);
   }
+  // Verify the retest text persisted on the right comparison in this disposable server.
+  await page.goto(layout.replace('node=C1', 'node=D4'));
+  await d.locator('tbody tr').last().locator('button').first().click();
+  await d.locator('.agent-request-open').click();
+  const requestText = await d.locator('.agent-request-form textarea').inputValue();
+  assert.match(requestText, /demo\/layout\/D4[\s\S]*記録時の前提 · v\d+[\s\S]*document · 文書 · 推奨[\s\S]*反証に気づけるか · 初見の一人.*C2/);
+  await action('下書きに追加').click();
+  await action('1 件をまとめて送信').waitFor();
+  const graphUrl = new URL('/api/projects/demo/investigations/layout/graph', layout);
+  // Drafts are private to the UI until release, even on the agent's full graph endpoint.
+  const agentNodes = async () => (await (await page.request.get(graphUrl.href)).json()).graph.nodes;
+  assert.equal((await agentNodes()).D4.awaitingAgent, undefined);
+  await page.reload();
+  await action('1 件をまとめて送信').click();
+  await action('1 件をまとめて送信').waitFor({ state: 'hidden' });
+  const nodes = await agentNodes();
+  assert.equal(nodes.D4.awaitingAgent.ask, requestText);
+  assert.equal(nodes.D4.awaitingAgent.draft, undefined);
+  assert.equal(nodes.D4.comparison.phase, 'review');
+  assert.equal(nodes.D4.decider, undefined);
+  assert.equal(nodes.D3.awaitingAgent, undefined);
+  console.log('Retest request persisted on D4 without modifying the decision or its predecessor');
   // Open a decision before the history response arrives. A pending load is not a missing log.
   const isolated = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   isolated.setDefaultTimeout(6000);

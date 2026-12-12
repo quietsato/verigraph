@@ -109,7 +109,7 @@ export function DecisionRecord({ graph, node: d, events, loadingHistory, scope, 
   }
   const markdown = () => {
     const rationales = inputs.flatMap(({ then }) => then ? [rationaleMarkdown(then, locale, scope ?? {})] : []);
-    const lines = [decisionMarkdown(d, locale, true, { ref, graph, priorityChange, rationales, changed: changedInputs })];
+    const lines = [decisionMarkdown(d, locale, true, { ref, graph, priorityChange, rationales, changed: changedInputs, includesPriorTable: includePrior })];
     if (!old) lines.push(unavailable);
     if (changes.size || successor) lines.push(ja ? '## 記録後の変更' : '## Changes since recording', ...changes);
     if (successor) lines.push((ja ? review ? '次の記録' : '後の判断' : 'Replaced by') + ' · ' + successor.id + ' ' + successor.title);

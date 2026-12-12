@@ -10,7 +10,10 @@ export function comparisonPrompt(d: DecisionNode, focus: Focus, ja: boolean) {
   const option = d.comparison?.options.find(o => o.id === focus.id);
   if (!option) return '';
   const assessments = option.assessments.filter(a => !focus.criterion || a.criterion === focus.criterion);
-  return [d.comparison?.question, d.priority, option.id + ' · ' + option.title, option.reason,
+  return [d.comparison?.question,
+    (ja ? '記録時の前提' : 'Recorded inputs') + ' · v' + d.basisVersion,
+    (ja ? '優先条件' : 'Priority') + ' · ' + d.priority,
+    [option.id, option.title, optionStatus(option.status, ja ? 'ja' : 'en')].join(' · '), option.reason,
     ...assessments.map(a => [a.criterion, a.text, ...(a.basis ?? [])].join(' · ')),
     option.revisit, d.comparison?.caveat,
     ja ? 'この評価を追試し、反証と限界、評価が変わる条件を示してください。採否は変更しないでください。'

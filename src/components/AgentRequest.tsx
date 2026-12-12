@@ -220,8 +220,17 @@ export function AgentRequestBanner({
 export function AgentRequestComposer({ onRequest, suggestion = '' }: { suggestion?: string; onRequest: (ask: string) => Promise<boolean> }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
-  const [edited, setText] = useState<string>();
-  const text = edited ?? suggestion;
+  // Switching between options or criteria must not carry a draft into a different request.
+  const [edits, setEdits] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const text = edits.get(suggestion) ?? suggestion;
+  function setText(value?: string) {
+    setEdits(previous => {
+      const next = new Map(previous);
+      if (value === undefined || value === suggestion) next.delete(suggestion);
+      else next.set(suggestion, value);
+      return next;
+    });
+  }
   const [busy, setBusy] = useState(false);
   if (!open) {
     return (

@@ -46,12 +46,13 @@ export function optionStatus(status: DecisionOption['status'], locale: 'ja' | 'e
 }
 
 /** Compare only explicit revisions. Shared criteria or conclusions do not establish a revision. */
-export function comparisonChanges(d: DecisionNode, prior: DecisionNode | undefined, locale: 'ja' | 'en'): string[] {
+export function comparisonChanges(d: DecisionNode, prior: DecisionNode | undefined, locale: 'ja' | 'en',
+  format: 'full' | 'index' = 'full'): string[] {
   if (!prior?.comparison || !d.comparison || d.replaces !== prior.id) return [];
   const ja = locale === 'ja';
   const lines: string[] = [];
-  const change = (field: string, before?: string, after?: string) => {
-    if (before !== after) lines.push(`${field} · ${before ?? '—'} → ${after ?? '—'}`);
+  const change = (field: string, before?: string, after?: string, showValues = false) => {
+    if (before !== after) lines.push(format === 'index' && !showValues ? field : `${field} · ${before ?? '—'} → ${after ?? '—'}`);
   };
   change(ja ? '問い' : 'Question', prior.comparison.question, d.comparison.question);
   change(ja ? '留保' : 'Caveat', prior.comparison.caveat, d.comparison.caveat);
@@ -71,8 +72,8 @@ export function comparisonChanges(d: DecisionNode, prior: DecisionNode | undefin
       continue;
     }
     remaining.delete(option.id);
-    change(option.id, old.title, option.title);
-    change(label, optionStatus(old.status, locale), optionStatus(option.status, locale));
+    change(option.id, old.title, option.title, true);
+    change(label, optionStatus(old.status, locale), optionStatus(option.status, locale), true);
     change(label + (ja ? ' · 理由' : ' · Reason'), old.reason, option.reason);
     change(label + (ja ? ' · 見直し条件' : ' · Revisit when'), old.revisit, option.revisit);
     const before = new Map(old.assessments.map(a => [a.criterion, a]));

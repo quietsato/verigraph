@@ -72,6 +72,14 @@ describe('comparison exports', () => {
     expect(comparisonChanges(decision, undefined, 'en')).toEqual([]);
   });
 
+  it('indexes altered fields without repeating assessments when both tables are shared', () => {
+    const md = decisionMarkdown(decision, 'en', true, { graph: graph(), includesPriorTable: true });
+    expect(md).toContain('a · Document · Recommended → Deferred');
+    expect(md).toContain('b · Split | tabs · Errors');
+    expect(md).not.toContain('No estimate [C1, C2] → Lower [C2]');
+    expect(md.match(/Lower \[C2\]/g)).toHaveLength(1);
+  });
+
   it('reports added and removed options separately from another assessment or change of source', () => {
     const next: DecisionNode = { ...review, id: 'D2', replaces: 'D1', comparison: { ...comparison, criteria: [...comparison.criteria, 'Time'], options: [
       { ...document, assessments: [{ criterion: 'Width', text: 'Full', basis: ['C2'] }] },

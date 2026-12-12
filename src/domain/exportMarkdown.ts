@@ -374,6 +374,8 @@ function renderSymptoms(symptoms: readonly SymptomNode[], full: boolean): string
 interface DecisionBrief {
   ref?: string;
   prior?: DecisionNode;
+  /** Both tables are in the brief. Index changed fields instead of repeating their contents. */
+  includesPriorTable?: boolean;
   graph?: HypothesisGraph;
   /** Conclusion ids whose underlying evidence or links changed since recording. */
   changed?: ReadonlySet<string>;
@@ -441,7 +443,7 @@ export function decisionMarkdown(d: DecisionNode, locale: 'ja' | 'en', full = tr
   for (const [key, value] of decisionFields(d, locale)) lines.push(`- **${key}** · ${singleLine(value)}`);
   if (d.comparison) {
     lines.push('', `${heading} ${singleLine(d.comparison.question)}`, '', ...comparisonTable(d.comparison, locale));
-    const changes = comparisonChanges(d, prior, locale);
+    const changes = comparisonChanges(d, prior, locale, brief?.includesPriorTable ? 'index' : 'full');
     if (prior && changes.length) lines.push('', `${heading} ${ja ? '比較の変更' : 'Comparison changes'} · ${prior.id} → ${d.id}`, '',
       ...changes.map(c => '- ' + singleLine(c)));
   }
