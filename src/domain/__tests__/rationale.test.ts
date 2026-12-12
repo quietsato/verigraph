@@ -97,6 +97,18 @@ describe('conclusionRationale', () => {
     expect(rationaleMarkdown(conclusionRationale(g, 'C1')!, 'en', context)).toBe(md);
   });
 
+  it('keeps both targets of a withdrawn check without treating either link as active', () => {
+    const r = conclusionRationale(decision(), 'C1')!;
+    const evidence = r.evidence.find(n => n.id === 'E1')!;
+    evidence.retracted = true;
+    const md = rationaleMarkdown(r, 'ja');
+    expect(md).toContain('E1 → H2 · 取り下げ済み（支持）');
+    expect(md).toContain('E1 → H4 · 取り下げ済み（反証） — sample too small');
+    expect(md).not.toMatch(/E1 → H3|E1 → H[24] · (支持|反証)/);
+    expect(md).toContain('理由は書かれていません');
+    expect(rationaleMarkdown(r, 'en')).toContain('E1 → H4 · Retracted (refutation)');
+  });
+
   it('preserves a negative conclusion when the visual color cue is absent', () => {
     const r = conclusionRationale(decision(), 'C1')!;
     r.conclusion.polarity = 'negative';

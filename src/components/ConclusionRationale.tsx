@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Copy, FileText } from 'lucide-react';
-import { conclusionRationale, rationaleChat, rationaleMarkdown, type Rationale } from '../domain/rationale.ts';
+import { conclusionRationale, rationaleChat, rationaleMarkdown, retractedRelation, type Rationale } from '../domain/rationale.ts';
 import type { GraphEdge, GraphNode, HypothesisGraph } from '../domain/types.ts';
 import type { SinceChange } from '../graph/changesSince.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
@@ -113,16 +113,18 @@ function Ground({ node, edges, direct }: { node: GraphNode; edges: readonly Grap
         {withdrawn && <span className="rationale-warning">{t.evidence.retracted}</span>}
       </div>
       <strong>{node.title}</strong>
-      {withdrawn ? <p>{node.retractedReason || t.evidence.retractedNoReason}</p> :
-        edges.map(e => (
-          <div className="rationale-edge" key={e.id}>
-            {locale === 'ja' && (e.relation === 'supports' || e.relation === 'refutes') ? (
-              <><NodeRefTag id={e.target} placement="left" /><b className={'relation-' + e.relation}>{e.relation === 'supports' ? 'を支持' : 'に反証'}</b></>
-            ) : (
-              <><b className={'relation-' + e.relation}>{t.relation[e.relation]}</b>{' '}<NodeRefTag id={e.target} placement="left" /></>
-            )} {e.label}
-          </div>
-        ))}
+      {withdrawn && <p>{node.retractedReason || t.evidence.retractedNoReason}</p>}
+      {edges.map(e => (
+        <div className="rationale-edge" key={e.id}>
+          {withdrawn ? (
+            <><NodeRefTag id={e.target} placement="left" /> <span>{retractedRelation(e.relation, locale)}</span></>
+          ) : locale === 'ja' && (e.relation === 'supports' || e.relation === 'refutes') ? (
+            <><NodeRefTag id={e.target} placement="left" /><b className={'relation-' + e.relation}>{e.relation === 'supports' ? 'を支持' : 'に反証'}</b></>
+          ) : (
+            <><b className={'relation-' + e.relation}>{t.relation[e.relation]}</b>{' '}<NodeRefTag id={e.target} placement="left" /></>
+          )} {e.label}
+        </div>
+      ))}
       {node.summary && !withdrawn && <MarkdownSummary text={node.summary} placement="left" />}
       {node.kind === 'objective' && node.constraints?.map((c, i) => <p key={i}>{t.objective.constraints} · {c}</p>)}
       {(node.detail || node.references?.length || ('source' in node && node.source)) ? (

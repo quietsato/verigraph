@@ -512,6 +512,21 @@ describe('conclusion reasoning in the inspector', () => {
     expect(render('H1')).not.toContain('class="rationale"');
   });
 
+  it('links withdrawn evidence to the affected hypotheses without counting it as live', () => {
+    const g: HypothesisGraph = {
+      ...graph,
+      nodes: { ...graph.nodes, E1: { ...graph.nodes.E1!, kind: 'evidence', retracted: true, retractedReason: '重複計測' } },
+      edges: { ...graph.edges, e6: edge('e6', 'E1', 'H2', 'refutes'), e7: edge('e7', 'H2', 'C1', 'concludes') },
+    };
+    const section = render('C1', {}, g).split('class="rationale"')[1]!.split('class="rationale-actions"')[0]!;
+    const ground = section.split('class="rationale-ground"')[1]!;
+    expect(ground).toContain('重複計測');
+    expect(ground).toMatch(/data-node-id="H1".*?取り下げ済み（支持）/);
+    expect(ground).toMatch(/data-node-id="H2".*?取り下げ済み（反証）/);
+    expect(ground).not.toMatch(/relation-supports|relation-refutes/);
+    expect(section.split('</summary>')[0]).not.toContain('反証');
+  });
+
   it('keeps settled answers and send-backs with their evidence in past requests', () => {
     const question = { nodeId: 'C1', turn: 'agent', question: true, ask: 'Which pool?', requestedAt: TS, endedAt: TS,
       answers: [{ answeredAt: TS, nodeIds: ['E1'], summary: 'Orders connection pool.' }] };

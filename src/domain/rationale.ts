@@ -130,6 +130,14 @@ export function rationaleChat(r: Rationale, locale: Locale, context: Context = {
   ].filter(Boolean).join('\n');
 }
 
+export function retractedRelation(relation: GraphEdge['relation'], locale: Locale): string {
+  const t = MESSAGES[locale];
+  if (relation !== 'supports' && relation !== 'refutes') return t.evidence.retracted;
+  return locale === 'ja'
+    ? `${t.evidence.retracted}（${t.relation[relation]}）`
+    : `${t.evidence.retracted} (${relation === 'supports' ? 'support' : 'refutation'})`;
+}
+
 /** Preserve what the author actually recorded, including unresolved and contradictory checks. */
 export function rationaleMarkdown(r: Rationale, locale: Locale, context: Context = {}): string {
   const ja = locale === 'ja';
@@ -153,7 +161,7 @@ export function rationaleMarkdown(r: Rationale, locale: Locale, context: Context
       lines.push('', `## ${heading.join(' · ')} — ${inline(n.title)}`);
     }
     if (n.stale) lines.push('', `> **${t.stale.badge}** ${t.stale.fromNodes(n.stale.fromNodeIds.join(', '))}`);
-    if (n.kind === 'evidence' && n.retracted && n.retractedReason) lines.push('', `> ${inline(n.retractedReason)}`);
+    if (withdrawn) lines.push('', `> ${inline(n.retractedReason || t.evidence.retractedNoReason)}`);
     if (n.summary?.trim()) lines.push('', shiftMarkdownHeadings(n.summary.trim(), 3));
     if (n.kind === 'conclusion') {
       if (n.detail?.trim()) lines.push('', shiftMarkdownHeadings(n.detail.trim(), 3));
@@ -170,7 +178,7 @@ export function rationaleMarkdown(r: Rationale, locale: Locale, context: Context
     const links = outgoing.get(n.id) ?? [];
     if (links.length || n.references?.length) lines.push('');
     for (const edge of links) {
-      const relation = withdrawn ? t.evidence.retracted : t.relation[edge.relation];
+      const relation = withdrawn ? retractedRelation(edge.relation, locale) : t.relation[edge.relation];
       lines.push(`- ${n.id} → ${edge.target} · ${relation}${edge.label ? ' — ' + inline(edge.label) : ''}`);
     }
     for (const ref of n.references ?? []) lines.push(`- ${inline(ref.title)} <${ref.url}>`);
