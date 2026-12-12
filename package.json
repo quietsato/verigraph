@@ -15,7 +15,8 @@
     "cli": "node scripts/verigraph-cli.mjs",
     "screenshots": "node scripts/readme-screenshots.mjs",
     "drafts:stats": "node server/draftStats.ts",
-    "openapi": "node server/openapi.ts"
+    "openapi": "node server/openapi.ts",
+    "demo:review": "npm run build && node scripts/review-demo.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/node": "^2.1.2",
