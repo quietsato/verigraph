@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>判断の記録を比較 · Verigraph</title>
+<style>
+* {box-sizing:border-box}
+body {background:#f4f6fa;color:#172236;font:15px/1.65 system-ui;margin:0}
+main {max-width:960px;margin:auto;padding:24px 20px}
+header,nav,.row {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+header,.row {justify-content:space-between}
+nav {margin:8px 0}
+h1,h2,h3,p {margin:4px 0}
+h1 {font-size:21px}
+h2 {font-size:18px}
+h3 {font-size:16px}
+small,footer {color:#576579;font-size:13px}
+button,select {font:inherit;font-size:14px;border:1px solid #c8d0de;border-radius:7px;padding:6px 11px;background:white;color:#33415c;cursor:pointer}
+button:hover {background:#e9eff9}
+button[aria-pressed=true],button.primary {background:#20457c;color:white;border-color:#20457c}
+article {background:white;border:1px solid #d9e0eb;border-radius:10px;padding:16px 20px;margin:12px 0}
+b {color:#14614e;font-size:13px}
+section {margin-top:14px;padding-top:12px;border-top:1px solid #dce3ee}
+section b {color:#683c9c}
+section.separate {border:0;padding:0;margin:0}
+details {margin-top:10px}
+summary {cursor:pointer;color:#32486b;font-size:14px}
+details p {border-left:2px solid #d2dae6;padding-left:10px;margin:7px 0}
+aside {padding:12px 16px;border-radius:8px;background:#e6eef9;margin:12px 0}
+#status {color:#156451;font-size:14px}
+#status[data-error] {color:#ab2e21}
+footer {margin:14px 0}
+#status:empty,aside:empty {display:none}
+textarea {display:block;width:100%;min-height:220px;margin:8px 0;border:1px solid #bcc9df;padding:10px;font:inherit;background:white}
+@media(max-width:560px){main{padding:12px}article{padding:12px}button,select{font-size:13px;padding:6px 8px}}
+</style>
+<main>
+<header><h1>判断の記録を比較</h1><small>Verigraph　/　架空の調査</small></header>
+<nav aria-label="事例">
+<button data-case="design">設計選択</button><button data-case="incident">障害調査</button><button data-case="fact">事実確認</button>
+</nav>
+<nav aria-label="記録方法">
+<button data-model="embedded">A　結論に含める</button><button data-model="separate">B　判断を独立させる</button>
+</nav>
+<div id="view"></div>
+<div id="status" role="status"></div>
+<footer>比較用のデータです。変更はこのブラウザだけに保存され、実際の調査や設定には反映されません。</footer>
+<button id="reset">この事例を最初に戻す</button>
+</main>
+<script type="module" src="./demo.js"></script>
+</html>
