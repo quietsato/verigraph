@@ -9,6 +9,28 @@ try {
   await server.listen();
   browser = await chromium.launch({ channel: 'chrome' });
   for (const width of [390, 1440]) {
+    const comparison = await browser.newPage({ viewport: { width, height: 960 } });
+    comparison.setDefaultTimeout(4000);
+    await comparison.goto(server.resolvedUrls.local[0] + 'options.html');
+    for (const context of [0, 1, 0]) {
+      await comparison.locator('nav button').nth(context).click();
+      const adopted = comparison.locator('thead [data-state=採用]');
+      const choices = comparison.locator('thead button');
+      assert.equal(await choices.count(), 3);
+      assert.equal(await comparison.locator('tbody td').count(), 6);
+      assert.match(await comparison.locator('.limit').innerText(), /比較できるデータが足りず不明/);
+      assert.match(await comparison.locator('h2').innerText(), context ? /分割を採用/ : /文書を採用/);
+      for (const [i, name] of ['文書', '分割', 'グラフ'].entries()) {
+        await choices.nth(i).click();
+        assert((await comparison.locator('h2').innerText()).startsWith(name));
+        assert.match(await adopted.innerText(), context ? /分割/ : /文書/);
+        await comparison.locator('summary').click();
+        assert.match(await comparison.locator('details').innerText(), /E1.*取り下げ/);
+        assert(await comparison.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      }
+    }
+    await comparison.close();
+    console.log(width, 'comparison passed');
     for (const model of ['embedded', 'separate']) {
       const page = await browser.newPage({ viewport: { width, height: 960 }, permissions: ['clipboard-read', 'clipboard-write'] });
       const errors = [];
