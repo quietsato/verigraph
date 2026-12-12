@@ -1,12 +1,14 @@
-import { useMemo, useState, type ReactNode } from 'react';
-import { Copy, FileText } from 'lucide-react';
-import { conclusionRationale, rationaleChat, rationaleMarkdown, recordGap, retractedRelation, type Rationale } from '../domain/rationale.ts';
+import { useMemo, useState } from 'react';
+import { ChevronDown, Copy, FileText } from 'lucide-react';
+import { conclusionRationale, rationaleChat, rationaleMarkdown, recordGap, type Rationale } from '../domain/rationale.ts';
 import type { GraphEdge, GraphNode, HypothesisGraph } from '../domain/types.ts';
 import type { SinceChange } from '../graph/changesSince.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 import { copyTextToClipboard } from './clipboard.ts';
 import { ChangedFields } from './FieldDiff.tsx';
 import { HeaderFocusAgent } from './HeaderFocusAgent.tsx';
+import { parseMarkdown } from './markdown.ts';
+import { inlineText } from './references.ts';
 import { MarkdownSummary } from './MarkdownSummary.tsx';
 import { NodeRefTag } from './NodeRefTag.tsx';
 import { ReferenceList } from './ReferenceList.tsx';
@@ -44,7 +46,7 @@ export function ConclusionRationale({ graph, id, changes, scope, agent }: Props)
   const stale = r.nodes.filter(n => n.stale);
   const withdrawn = r.evidence.filter(n => n.retracted);
   const refuted = r.evidence.filter(n => !n.retracted && outgoing.get(n.id)?.some(e => e.relation === 'refutes'));
-  const attention = new Set([...withdrawn, ...refuted, ...stale]);
+  const attention = new Set([...refuted, ...withdrawn, ...stale.filter(n => n.id !== id)]);
   const grounds = [...r.objectives, ...r.symptoms, ...r.hypotheses, ...r.evidence];
   const renderGround = (n: GraphNode) => (
     <Ground key={n.id} node={n} edges={outgoing.get(n.id) ?? []} direct={direct.has(n.id)} />
@@ -64,23 +66,19 @@ export function ConclusionRationale({ graph, id, changes, scope, agent }: Props)
       </summary>
       <div className="rationale-content">
         {changed.length > 0 && (
-          <div className="rationale-changes">
-            <strong>{ja ? '前回の確認以降の更新' : 'Grounds changed since last review'}</strong>
+          <details className="rationale-changes">
+            <summary>{ja ? '前回の確認以降の更新' : 'Grounds changed since last review'}</summary>
             {changed.map(({ node, change }) => (
               <div key={node.id}>
                 <NodeRefTag id={node.id} placement="left" showTitle />
                 {change.kind === 'added' ? <span> {t.since.addedOne}</span> : <ChangedFields node={node} change={change} keep={42} />}
               </div>
             ))}
-          </div>
+          </details>
         )}
-        {grounds.filter(n => attention.has(n)).map(renderGround)}
+        {[...attention].map(renderGround)}
         {gap && <p className="rationale-warning">{gap}</p>}
-        {r.conclusion.detail && (
-          <More explanation label={ja ? '判断の根拠と補足' : 'Rationale and notes'}>
-            <MarkdownSummary text={r.conclusion.detail} placement="left" />
-          </More>
-        )}
+        {r.conclusion.detail && <Explanation key={`explanation-${id}`} text={r.conclusion.detail} />}
         {r.hypotheses.length === 0 && <p>{ja ? '結論に結びついた仮説がありません。' : 'No hypothesis links to this conclusion.'}</p>}
         {grounds.filter(n => !attention.has(n)).map(renderGround)}
         <RationaleActions key={id} r={r} scope={scope} agent={agent} />
@@ -90,53 +88,82 @@ export function ConclusionRationale({ graph, id, changes, scope, agent }: Props)
 }
 
 /** Do not load screenshots or request link previews for hidden verification details. */
-function More({ label, children, explanation }: { explanation?: boolean; label: string; children: ReactNode }) {
+function Explanation({ text }: { text: string }) {
+  const { locale } = useI18n();
   const [opened, setOpened] = useState(false);
+  const blocks = useMemo(() => parseMarkdown(text), [text]);
+  const headings = blocks.flatMap(block =>
+    block.type === 'heading' || (block.type === 'paragraph' && block.children.length === 1 && block.children[0]?.type === 'strong')
+      ? [inlineText(block.children)] : []);
+  const short = blocks.length === 1 && blocks[0]?.type === 'paragraph' && text.length <= 140;
   return (
-    <details ref={explanation ? openInTrial : undefined} onToggle={e => setOpened(e.currentTarget.open)}>
-      <summary>{label}</summary>
-      {opened && children}
+    <details className="rationale-explanation" ref={short ? openInTrial : undefined} onToggle={e => setOpened(e.currentTarget.open)}>
+      <summary>
+        {locale === 'ja' ? '判断の根拠と補足' : 'Rationale and notes'}
+        {!opened && headings.length > 0 && <span>{headings.join(' · ')}</span>}
+      </summary>
+      {opened && <MarkdownSummary text={text} placement="left" />}
     </details>
   );
 }
 
 function Ground({ node, edges, direct }: { node: GraphNode; edges: readonly GraphEdge[]; direct: boolean }) {
   const { t, locale } = useI18n();
+  const [expanded, setExpanded] = useState(false);
   const gap = recordGap(node, locale);
   const withdrawn = node.kind === 'evidence' && node.retracted;
+  const source = 'source' in node && node.source;
+  const summary = !withdrawn && node.summary;
+  const more = summary || source || node.detail || node.references?.length || node.stale ||
+    (node.kind !== 'evidence' && edges.length > 0);
+  const toggle = (source || node.references?.length
+    ? (locale === 'ja' ? '出典・詳細を見る' : 'Details and sources') : t.inspector.detail.title) + ' · ' + node.title;
   return (
     <div className="rationale-ground">
-      <div className="rationale-meta">
-        <NodeRefTag id={node.id} placement="left" />
-        {node.kind === 'hypothesis' && !direct ? (locale === 'ja' ? '関連仮説' : 'Related hypothesis') : t.kind[node.kind]}
-        {node.kind === 'hypothesis' && <span>{node.risk && t.riskLabel + ' · '}{t.status[node.status]}</span>}
-        {node.stale && <span className="rationale-warning">{t.stale.badge} · {node.stale.fromNodeIds.join(', ')}</span>}
-        {withdrawn && <span className="rationale-warning">{t.evidence.retracted}</span>}
+      <div className="rationale-heading">
+        <NodeRefTag id={node.id} placement="left" showTitle />
+        <span className="rationale-meta">
+          {node.kind === 'hypothesis' && !direct ? (locale === 'ja' ? '関連仮説' : 'Related hypothesis') : t.kind[node.kind]}
+          {node.kind === 'hypothesis' && <span>{node.risk && t.riskLabel + ' · '}{t.status[node.status]}</span>}
+          {node.stale && <span className="rationale-warning">{t.stale.badge}</span>}
+          {withdrawn && <span className="rationale-warning">{t.evidence.retracted}</span>}
+        </span>
+        {!!more && (
+          <button type="button" className="rationale-toggle" aria-expanded={expanded} title={toggle}
+            aria-label={toggle} onClick={() => setExpanded(!expanded)}>
+            <ChevronDown size={16} aria-hidden />
+          </button>
+        )}
       </div>
-      <strong>{node.title}</strong>
       {withdrawn && <p>{node.retractedReason || t.evidence.retractedNoReason}</p>}
-      {edges.map(e => (
-        <div className="rationale-edge" key={e.id}>
-          {withdrawn ? (
-            <><NodeRefTag id={e.target} placement="left" /> <span>{retractedRelation(e.relation, locale)}</span></>
-          ) : locale === 'ja' && (e.relation === 'supports' || e.relation === 'refutes') ? (
-            <><NodeRefTag id={e.target} placement="left" /><b className={'relation-' + e.relation}>{e.relation === 'supports' ? 'を支持' : 'に反証'}</b></>
-          ) : (
-            <><b className={'relation-' + e.relation}>{t.relation[e.relation]}</b>{' '}<NodeRefTag id={e.target} placement="left" /></>
-          )} {e.label}
+      {(node.kind === 'evidence' || expanded) && edges.length > 0 && (
+        <div className="rationale-links">
+          {edges.map(e => (
+            <div className="rationale-edge" key={e.id}>
+              <div>
+                {withdrawn && <span className="visually-hidden">{t.evidence.retracted}</span>}
+                <b className={withdrawn ? 'relation-withdrawn' : 'relation-' + e.relation}>{t.relation[e.relation]}</b>
+                <NodeRefTag id={e.target} placement="left" showTitle />
+              </div>
+              {e.label && <span>{e.label}</span>}
+            </div>
+          ))}
         </div>
-      ))}
-      {node.summary && !withdrawn && <MarkdownSummary text={node.summary} placement="left" />}
+      )}
       {gap && <p className="rationale-warning">{gap}</p>}
       {node.kind === 'objective' && node.doneWhen && <p>{t.objective.doneWhen} · {node.doneWhen}</p>}
       {node.kind === 'objective' && node.constraints?.map((c, i) => <p key={i}>{t.objective.constraints} · {c}</p>)}
-      {(node.detail || node.references?.length || ('source' in node && node.source)) ? (
-        <More label={locale === 'ja' ? '出典・詳細を見る' : 'Details and sources'}>
-          {'source' in node && node.source && <p>{node.source}</p>}
+      {expanded && (
+        <div className="rationale-extra">
+          {node.stale?.fromNodeIds.map(id => (
+            <div key={id}>{t.stale.badge} · <NodeRefTag id={id} placement="left" showTitle /></div>
+          ))}
+          {summary && <MarkdownSummary text={summary} placement="left" />}
+          {source && <p>{t.inspector.source} · {source}</p>}
           {node.detail && <MarkdownSummary text={node.detail} placement="left" />}
           {!!node.references?.length && <ReferenceList references={node.references} />}
-        </More>
-      ) : null}
+        </div>
+      )}
     </div>
   );
 }

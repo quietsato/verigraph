@@ -10,7 +10,6 @@
 .work-area:is([data-trial=B], [data-trial=C]) .inspector > :is(.inspector-details-pane, .inspector-overview-pane) {
   width: min(100%, 820px); margin-inline: auto;
 }
-.work-area:is([data-trial=B], [data-trial=C]) .rationale-content > * { padding: 16px 20px; }
 .layout-trial, .layout-trial [role=tablist], .layout-trial button {
   display: flex;
   align-items: center;

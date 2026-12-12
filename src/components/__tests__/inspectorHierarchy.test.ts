@@ -523,6 +523,20 @@ describe('conclusion reasoning in the inspector', () => {
     expect(grounds).toContain('出典の記録はありません。');
   });
 
+  it('leads with the counterexample and names the hypothesis before opening details', () => {
+    const g: HypothesisGraph = {
+      ...graph,
+      nodes: { ...graph.nodes, C1: { ...graph.nodes.C1!, kind: 'conclusion', detail: '## 判断基準\n記録\n\n**見直し条件**\n\n説明' } },
+      edges: { ...graph.edges, e6: edge('e6', 'E2', 'H1', 'refutes') },
+    };
+    const section = render('C1', {}, g).split('class="rationale"')[1]!;
+    const first = section.split('class="rationale-ground"')[1]!;
+    expect(first).toContain('data-node-id="E2"');
+    expect(first).toMatch(/relation-refutes">反証.*?data-node-id="H1".*?node-ref-title">接続プールの枯渇/);
+    expect(section).toContain('判断基準 · 見直し条件');
+    expect(section).not.toContain('pg_stat_activity');
+  });
+
   it('links withdrawn evidence to the affected hypotheses without counting it as live', () => {
     const g: HypothesisGraph = {
       ...graph,
@@ -532,8 +546,8 @@ describe('conclusion reasoning in the inspector', () => {
     const section = render('C1', {}, g).split('class="rationale"')[1]!.split('class="rationale-actions"')[0]!;
     const ground = section.split('class="rationale-ground"')[1]!;
     expect(ground).toContain('重複計測');
-    expect(ground).toMatch(/data-node-id="H1".*?取り下げ済み（支持）/);
-    expect(ground).toMatch(/data-node-id="H2".*?取り下げ済み（反証）/);
+    expect(ground).toMatch(/取り下げ済み.*?relation-withdrawn">支持.*?data-node-id="H1".*?接続プールの枯渇/);
+    expect(ground).toMatch(/取り下げ済み.*?relation-withdrawn">反証.*?data-node-id="H2".*?孤立した仮説/);
     expect(ground).not.toMatch(/relation-supports|relation-refutes/);
     expect(section.split('</summary>')[0]).not.toContain('反証');
   });
