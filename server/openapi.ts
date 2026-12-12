@@ -12,7 +12,7 @@ import {
 } from '../src/domain/types.ts';
 import { INVESTIGATION_STATUSES, RESUME_CLIENTS } from '../src/domain/workspace.ts';
 import { API_VERSION } from '../src/sse/protocol.ts';
-import { findOperation, type GraphOperationName } from './graphOperations.ts';
+import { decisionComparisonSchema, findOperation, type GraphOperationName } from './graphOperations.ts';
 
 /**
  * The stable HTTP API for clients outside this repository, as OpenAPI 3.1.
@@ -156,9 +156,10 @@ export const GraphNode = z
       .object({ ...baseNode, kind: z.literal('conclusion'), polarity: z.enum(CONCLUSION_POLARITIES).optional() })
       .meta({ id: 'ConclusionNode' }),
     z.object({
-      ...baseNode, kind: z.literal('decision'), summary: z.string(), decider: z.enum(['human', 'ai', 'unknown']),
-      deciderName: z.string().optional(), decidedAt: z.string(), delegation: z.string().optional(),
-      priority: z.string(), tradeoff: z.string(), alternatives: z.string().optional(), deferred: z.string().optional(),
+      ...baseNode, kind: z.literal('decision'), summary: z.string(), decider: z.enum(['human', 'ai', 'unknown']).optional(),
+      comparison: decisionComparisonSchema('output').optional(),
+      deciderName: z.string().optional(), decidedAt: z.string().optional(), delegation: z.string().optional(),
+      priority: z.string(), tradeoff: z.string().optional(), alternatives: z.string().optional(), deferred: z.string().optional(),
       revisit: z.string().optional(), replaces: z.string().optional(), basisVersion: z.int(),
       basis: z.array(z.object({ id: z.string(), title: z.string(), summary: z.string().optional(), updatedAt: z.string() })).readonly(),
     }).meta({ id: 'DecisionNode' }),

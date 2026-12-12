@@ -130,3 +130,55 @@ describe('recorded choices', () => {
     expect(agent.addDecision({ ...input, decider: 'unknown' }).node.decider).toBe('unknown');
   });
 });
+
+describe('comparison snapshots', () => {
+  const review = {
+    title: 'Choose a view', summary: 'Test both views', priority: 'reading', links: input.links,
+    comparison: { phase: 'review', question: 'What view?', criteria: ['width'], options: [
+      { id: 'doc', title: 'Document', status: 'recommended', reason: 'fits',
+        assessments: [{ criterion: 'width', text: 'wide', basis: ['C1'] }] },
+      { id: 'split', title: 'Split', status: 'considering', reason: 'compare', assessments: [] },
+    ] },
+  } as const;
+  it('freezes the comparison, keeps old assessments and separates a recommendation from an action', () => {
+    const { agent, store } = seed();
+    const draft = structuredClone(review);
+    const { node } = agent.addDecision(draft);
+    expect(node.decidedAt).toBeUndefined();
+    expect(node.decider).toBeUndefined();
+    const saved = node.comparison!.options[0]!.assessments[0]!;
+    Object.assign(draft.comparison.options[0].assessments[0], { text: 'edited' });
+    expect(saved.text).toBe('wide');
+    expect(Object.isFrozen(saved.basis)).toBe(true);
+    expect(() => agent.addNextAction({ title: 'deploy', links: [{ fromNodeId: node.id }] })).toThrow();
+    const revision = agent.addDecision({ ...draft, replaces: node.id }).node;
+    const decided = agent.addDecision({ ...input, replaces: revision.id,
+      comparison: { ...draft.comparison, phase: 'decided', options: [
+        { ...draft.comparison.options[0], status: 'selected' }, { ...draft.comparison.options[1], status: 'deferred' },
+      ] } }).node;
+    expect(decisionsFor(store.getGraph(), 'C1')).toEqual([decided]);
+    expect(() => agent.addDecision({ ...draft, replaces: decided.id })).toThrow();
+    const restored = new GraphStore({ restoredGraph: JSON.parse(JSON.stringify(store.getGraph())) });
+    expect(restored.getGraph()).toEqual(store.getGraph());
+    expect(restored.getNode(node.id)).toMatchObject({comparison: review.comparison});
+  });
+
+  it('rejects misleading outcomes, ambiguous identifiers, axes and unrelated findings atomically', () => {
+    const { agent, store } = seed();
+    const before = store.version;
+    const c = review.comparison;
+    const [first, second] = c.options;
+    for (const invalid of [
+      { ...review, decider: 'human' as const },
+      { ...review, decidedAt: new Date().toISOString() },
+      { ...review, comparison: { ...c, options: [first, first] } },
+      { ...review, comparison: { ...c, options: [{ ...first, status: 'selected' as const }] } },
+      { ...review, comparison: { ...c, criteria: ['width','width'] } },
+      { ...review, comparison: { ...c, criteria: ['speed'] } },
+      { ...review, comparison: { ...c, options: [{ ...second, assessments: [
+        { criterion: 'width', text: 'narrow', basis: ['C2'] }] }] } },
+      { ...input, comparison: { ...c, phase: 'decided' as const } },
+    ]) expect(() => agent.addDecision(invalid)).toThrow();
+    expect(store.version).toBe(before);
+  });
+});

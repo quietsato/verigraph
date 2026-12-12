@@ -204,6 +204,29 @@ const REFERENCE_ITEM = z
 
 const referencesField = (extra = '') => z.array(REFERENCE_ITEM).describe('Primary sources.' + extra);
 
+// Shared by MCP, REST and the public response model. Only response arrays are read-only.
+export function decisionComparisonSchema(io: 'input' | 'output') {
+  const object = io === 'input' ? z.strictObject : z.object;
+  const list = <T extends z.ZodType>(item: T, minimum = 0) => {
+    const items = minimum ? z.array(item).min(minimum) : z.array(item);
+    return io === 'input' ? items : items.readonly();
+  };
+  const text = z.string().min(1);
+  const assessment = object({
+    criterion: text, text,
+    basis: list(text).optional().describe('Linked conclusion IDs supporting this assessment.'),
+  });
+  const option = object({
+    id: text, title: text,
+    status: z.enum(['selected', 'deferred', 'rejected', 'recommended', 'considering']),
+    reason: text, assessments: list(assessment), revisit: text.optional(),
+  });
+  return object({
+    phase: z.enum(['review', 'decided']), question: text, criteria: list(text, 1),
+    caveat: text.optional(), options: list(option, 1),
+  });
+}
+
 const idField = (prefix: string) => str(`Node id (auto: ${prefix}1...).`, 1);
 
 // ── Stale report ─────────────────────────────────────────────────────────
@@ -491,6 +514,7 @@ export interface OutlineNode {
   risk?: true;
   polarity?: ConclusionPolarity;
   decider?: 'human' | 'ai' | 'unknown';
+  comparisonPhase?: 'review' | 'decided';
   replaces?: string;
   hasDetail?: true;
   refCount?: number;
@@ -531,7 +555,8 @@ export function toOutlineNode(node: GraphNode): OutlineNode {
       if (node.polarity !== undefined) out.polarity = node.polarity;
       break;
     case 'decision':
-      out.decider = node.decider;
+      if (node.decider) out.decider = node.decider;
+      if (node.comparison) out.comparisonPhase = node.comparison.phase;
       if (node.replaces) out.replaces = node.replaces;
       break;
     case 'next_action':
@@ -943,9 +968,12 @@ export const GRAPH_OPERATIONS = [
   },
   {
     name: 'verigraph_add_decision',
-    description: 'Record a choice already made, never a recommendation. The writer is separate from the decider. Reference current conclusions. Reconsider by creating a new decision with replaces. Returns { node, edges, version }.',
+    description: 'Link current conclusions to a decision (requires decider and tradeoff) or an open comparison. Use replaces only to revise the same choice. The writer may differ from the decider. Returns { node, edges, version }.',
     inputSchema: objectSchema({
-      id: idField('D'), title: FIELDS.title, summary: str('Why this choice was made.', 1),
+      id: idField('D'), title: FIELDS.title, summary: str('Reason for the choice or current assessment.', 1),
+      comparison: decisionComparisonSchema('input').describe(
+        'review: considering and at most one recommended. Omit decider, deciderName, delegation, decidedAt, tradeoff, alternatives and deferred. decided: one selected, others rejected or deferred. Reuse option IDs across revisions.',
+      ),
       detail: FIELDS.detail, references: referencesField(), answers: ANSWERS_FIELD,
       decider: z.enum(['human', 'ai', 'unknown']),
       deciderName: str('Person or agent that chose.', 1),
@@ -956,7 +984,7 @@ export const GRAPH_OPERATIONS = [
       revisit: str('Conditions for reconsideration.', 1), replaces: str('Prior decision id.', 1),
       links: z.array(objectSchema({ fromNodeId: str('Conclusion id.', 1) }, ['fromNodeId'])).min(1),
       expectedVersion: FIELDS.expectedVersion,
-    }, ['title', 'summary', 'decider', 'priority', 'tradeoff', 'links']),
+    }, ['title', 'summary', 'priority', 'links']),
     write: true,
     run: (ctx, input) => {
       const result = agentOf(ctx).addDecision(input as unknown as AddDecisionInput, versionGuard(input));
@@ -966,7 +994,7 @@ export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_add_next_action',
     description:
-      'Add a next action with incoming proposes links from conclusions or hypotheses. Returns { node, edges, version }.',
+      'Add a next action with incoming proposes links from decisions, conclusions or hypotheses. Open comparisons cannot authorize actions. Returns { node, edges, version }.',
     inputSchema: objectSchema(
       {
         id: idField('A'),

@@ -115,11 +115,12 @@ export interface AddDecisionInput extends NodeContentInput {
   summary: string;
   links: readonly { fromNodeId: string }[];
   decidedAt?: string;
-  decider: DecisionNode['decider'];
+  comparison?: DecisionNode['comparison'];
+  decider?: DecisionNode['decider'];
   deciderName?: string;
   delegation?: string;
   priority: string;
-  tradeoff: string;
+  tradeoff?: string;
   alternatives?: string;
   deferred?: string;
   revisit?: string;
@@ -328,8 +329,11 @@ export class InvestigationAgent {
     });
     const node: DecisionNode = {
       kind: 'decision', id: input.id ?? this.#nextNodeId('decision'),
-      title: input.title, summary: input.summary, decider: input.decider, decidedAt: input.decidedAt ?? now,
-      priority: input.priority, tradeoff: input.tradeoff, basis: Object.freeze(basis), basisVersion: graph.version,
+      title: input.title, summary: input.summary, ...defined({
+        comparison: input.comparison, decider: input.decider, tradeoff: input.tradeoff,
+        decidedAt: input.decidedAt ?? (input.comparison?.phase === 'review' ? undefined : now),
+      }),
+      priority: input.priority, basis: Object.freeze(basis), basisVersion: graph.version,
       ...defined({ deciderName: input.deciderName, delegation: input.delegation, alternatives: input.alternatives,
         deferred: input.deferred, revisit: input.revisit, replaces: input.replaces, references: input.references, detail: input.detail }),
       createdAt: now, updatedAt: now,

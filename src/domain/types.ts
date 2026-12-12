@@ -302,16 +302,35 @@ export interface DecisionBasis {
 }
 
 /** A choice already made. Recommendations stay on conclusions. Reconsideration creates a new node. */
+export interface DecisionOption {
+  /** Stable within a comparison and its revisions. */
+  id: string;
+  title: string;
+  status: 'selected' | 'rejected' | 'deferred' | 'recommended' | 'considering';
+  reason: string;
+  revisit?: string;
+  assessments: readonly { criterion: string; text: string; basis?: readonly string[] }[];
+}
+
+export interface DecisionComparison {
+  phase: 'review' | 'decided';
+  question: string;
+  criteria: readonly string[];
+  caveat?: string;
+  options: readonly DecisionOption[];
+}
+
 export interface DecisionNode extends BaseNode {
+  comparison?: DecisionComparison;
   kind: 'decision';
   /** title is the chosen option, summary explains the choice. createdBy is the writer. */
   summary: string;
-  decidedAt: Timestamp;
-  decider: 'human' | 'ai' | 'unknown';
+  decidedAt?: Timestamp;
+  decider?: 'human' | 'ai' | 'unknown';
   deciderName?: string;
   delegation?: string;
   priority: string;
-  tradeoff: string;
+  tradeoff?: string;
   alternatives?: string;
   deferred?: string;
   revisit?: string;

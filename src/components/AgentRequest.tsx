@@ -217,10 +217,11 @@ export function AgentRequestBanner({
 }
 
 /** "Ask the agent" button that opens a short form; used to send a node back with a note. */
-export function AgentRequestComposer({ onRequest }: { onRequest: (ask: string) => Promise<boolean> }) {
+export function AgentRequestComposer({ onRequest, suggestion = '' }: { suggestion?: string; onRequest: (ask: string) => Promise<boolean> }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
-  const [text, setText] = useState('');
+  const [edited, setText] = useState<string>();
+  const text = edited ?? suggestion;
   const [busy, setBusy] = useState(false);
   if (!open) {
     return (
@@ -236,7 +237,7 @@ export function AgentRequestComposer({ onRequest }: { onRequest: (ask: string) =
     void onRequest(text.trim())
       .then((ok) => {
         if (ok) {
-          setText('');
+          setText(undefined);
           setOpen(false);
         }
       })

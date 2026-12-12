@@ -238,9 +238,20 @@ function freezeGraph(draft: Draft): HypothesisGraph {
 }
 
 /** Deep-copies and freezes an externally supplied graph. */
+function freezeComparison(value: import('./types.ts').DecisionComparison) {
+  return Object.freeze({ ...value, criteria: Object.freeze([...value.criteria]),
+    options: Object.freeze(value.options.map(o => Object.freeze({ ...o,
+      assessments: Object.freeze(o.assessments.map(a => Object.freeze({ ...a,
+        ...(a.basis && { basis: Object.freeze([...a.basis]) }),
+      }))),
+    }))),
+  });
+}
+
 function importGraph(graph: HypothesisGraph, version: number): HypothesisGraph {
   const copy = structuredClone(graph);
   for (const node of Object.values(copy.nodes)) {
+    if (node.kind === 'decision' && node.comparison) node.comparison = freezeComparison(node.comparison);
     if (node.kind === 'decision') node.basis = Object.freeze(node.basis.map(b => Object.freeze(b)));
   }
   return freezeGraph({
@@ -883,6 +894,7 @@ function applyMutation(
     case 'addNode': {
       assertValidNodeAddition(draft, mutation.node);
       const copy = { ...mutation.node };
+      if (copy.kind === 'decision' && copy.comparison) copy.comparison = freezeComparison(copy.comparison);
       if (copy.kind === 'decision') copy.basis = Object.freeze(copy.basis.map(b => Object.freeze({ ...b })));
       const node = Object.freeze(
         withActorFields(withFrozenReferences(copy), actor, ['createdBy', 'updatedBy']),

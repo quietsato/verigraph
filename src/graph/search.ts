@@ -317,7 +317,8 @@ const byId = new Intl.Collator('en', { numeric: true });
 /** Searched text besides the node's title and id, in the order a snippet is taken from. */
 function nodeBodyTexts(node: GraphNode): string[] {
   const texts = [node.summary ?? '', node.detail ?? ''];
-  if (node.kind === 'decision') texts.push(node.priority, node.tradeoff, node.deciderName ?? '', node.delegation ?? '',
+  if (node.kind === 'decision') texts.push(node.priority, node.tradeoff ?? '', node.comparison?.question ?? '', node.comparison?.caveat ?? '',
+    ...node.comparison?.options.flatMap(o => [o.title, o.reason, o.revisit ?? '', ...o.assessments.flatMap(a => [a.criterion, a.text])]) ?? [], node.deciderName ?? '', node.delegation ?? '',
     node.alternatives ?? '', node.deferred ?? '', node.revisit ?? '');
   if (node.kind === 'objective') texts.push(node.doneWhen ?? '', ...(node.constraints ?? []));
   for (const ref of node.references ?? []) texts.push(ref.title, ref.url);

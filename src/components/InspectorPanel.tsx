@@ -1941,7 +1941,7 @@ function NodeDetails({
           )}
           {node.kind === 'evidence' && node.retracted && <RetractedPill evidence={node} />}
           <span className="dag-node-spacer" />
-          {node.kind === 'decision'
+          {node.kind === 'decision' && node.decidedAt
             ? <time className="inspector-time" dateTime={node.decidedAt} title={node.decidedAt}>{formatTime(node.decidedAt)}</time>
             : <time className="inspector-time" dateTime={node.updatedAt} title={t.inspector.updated}>{formatTime(node.updatedAt)}</time>}
           {copyScope && <CopyNodeIdsButton target={{ ...copyScope, nodeId: node.id }} />}
@@ -1954,7 +1954,9 @@ function NodeDetails({
 
         {node.kind === 'conclusion' && summary}
         {node.kind === 'decision'
-          ? <DecisionRecord graph={graph} node={node} loadingHistory={stream?.loadingHistory} events={stream?.events} scope={copyScope} agent={rationaleAgent} />
+          ? <DecisionRecord key={node.id}
+              onRequest={onRequestAgent && !node.awaitingAgent ? ask => onRequestAgent(node.id, ask) : undefined}
+              graph={graph} node={node} loadingHistory={stream?.loadingHistory} events={stream?.events} scope={copyScope} agent={rationaleAgent} />
           : node.kind !== 'conclusion' && <DecisionLinks graph={graph} node={node} />}
 
         {node.kind !== 'decision' && node.kind !== 'conclusion' && <Contributors createdBy={node.createdBy} updatedBy={node.updatedBy} />}
@@ -1999,7 +2001,7 @@ function NodeDetails({
             {...(onSendBackRequest ? { onSendBack: (answeredAt: string, reason: string) => onSendBackRequest(node.id, answeredAt, reason) } : {})}
           />
         ) : (
-          onRequestAgent && <AgentRequestComposer onRequest={(ask) => onRequestAgent(node.id, ask)} />
+          node.kind !== 'decision' && onRequestAgent && <AgentRequestComposer onRequest={(ask) => onRequestAgent(node.id, ask)} />
         )}
         {node.stale && node.kind !== 'decision' && <StaleBanner stale={node.stale} />}
         {node.kind === 'evidence' && node.retracted && <RetractedBanner evidence={node} formatTime={formatTime} />}

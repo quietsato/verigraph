@@ -1,9 +1,11 @@
 import { ArrowUpRight } from 'lucide-react';
 import { MarkdownSummary } from './MarkdownSummary.tsx';
-import { useMemo } from 'react';
+import { AgentRequestComposer } from './AgentRequest.tsx';
+import { OptionTable, comparisonPrompt, type Focus } from './DecisionComparison.tsx';
+import { useMemo, useState, useRef } from 'react';
 import type { GraphEvent } from '../domain/events.ts';
-import type { DecisionNode, GraphNode, HypothesisGraph } from '../domain/types.ts';
-import { actionDecisions, decisions, decisionsFor, recordedGraph } from '../domain/decision.ts';
+import { nextActionStatus, type DecisionNode, type GraphNode, type HypothesisGraph } from '../domain/types.ts';
+import { comparisonChanges, actionDecisions, decisions, decisionsFor, recordedGraph } from '../domain/decision.ts';
 import { decisionMarkdown, sanitizeLocalAssets } from '../domain/exportMarkdown.ts';
 import { conclusionRationale, rationaleMarkdown } from '../domain/rationale.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
@@ -14,13 +16,13 @@ type Scope = { projectId: string; investigationId: string };
 const link = (id: string) => <NodeRefTag id={id} placement="left" showTitle />;
 
 export function DecisionLinks({ graph, node }: { graph: HypothesisGraph; node: GraphNode }) {
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
   const ja = locale === 'ja';
   if (node.kind === 'conclusion') {
     const choices = decisionsFor(graph, node.id);
     return choices.length ? <div className="decision-links conclusion-choices">
       <strong>{ja ? 'この結論に基づく判断' : 'Decisions based on this finding'}</strong>
-      {choices.map(d => <div key={d.id}>{link(d.id)}</div>)}
+      {choices.map(d => <div key={d.id}>{d.comparison?.phase === 'review' && <small>{t.reviewLabel} </small>}{link(d.id)}</div>)}
     </div> : null;
   }
   const paths = actionDecisions(graph, node);
@@ -31,18 +33,26 @@ export function DecisionLinks({ graph, node }: { graph: HypothesisGraph; node: G
   </div> : null;
 }
 
-export function DecisionRecord({ graph, node: d, events, loadingHistory, scope, agent }: {
+export function DecisionRecord({ graph, node: d, events, loadingHistory, scope, agent, onRequest }: {
+  onRequest?: (ask: string) => Promise<boolean>;
   graph: HypothesisGraph; node: DecisionNode; loadingHistory?: boolean; events?: readonly GraphEvent[]; scope: Scope | null; agent?: Scope;
 }) {
   const { locale, t } = useI18n();
   const ja = locale === 'ja';
+  const [includePrior, setIncludePrior] = useState(false);
+  const [focus, setFocus] = useState<Focus>();
+  const sections = useRef(new Map<string, HTMLDetailsElement>());
+  const review = d.comparison?.phase === 'review';
   const old = useMemo(() => recordedGraph(d, events ?? []), [events, d]);
   const successor = decisions(graph).find(n => n.replaces === d.id);
   const prior = d.replaces ? graph.nodes[d.replaces] : undefined;
   const ref = [scope?.projectId, scope?.investigationId, d.id].filter(Boolean).join('/');
+  const diffs = comparisonChanges(d, prior?.kind === 'decision' ? prior : undefined, locale);
+  const prompt = focus ? [ref, comparisonPrompt(d, focus, ja)].join('\n') : '';
   const inputs = d.basis.map(b => ({ b, then: old && conclusionRationale(old, b.id), now: conclusionRationale(graph, b.id) }));
   const unavailable = ja ? 'この版の検証履歴は復元できません。保存済みの前提のみ表示します。' :
     'Historical verification is unavailable. Only the recorded inputs are shown.';
+  const changedInputs = new Set<string>();
   const changes = new Set<string>();
   const priorityChange = prior?.kind === 'decision' && prior.priority !== d.priority
     ? (ja ? '優先した条件の変更' : 'Priority changed') + ' · ' + prior.priority + ' → ' + d.priority : undefined;
@@ -62,9 +72,12 @@ export function DecisionRecord({ graph, node: d, events, loadingHistory, scope, 
   }
   for (const { b, then, now } of inputs) {
     if (!now) continue;
+    const count = changes.size;
+    if (b.updatedAt !== now.conclusion.updatedAt || now.nodes.some(n => d.stale?.fromNodeIds.includes(n.id))) changedInputs.add(b.id);
     if (b.title !== now.conclusion.title || b.summary !== now.conclusion.summary) {
       changes.add([b.id, now.conclusion.title, now.conclusion.summary].filter(Boolean).join(' · '));
     }
+    if (changes.size > count) changedInputs.add(b.id);
     if (!then) continue;
     if (then.conclusion.detail !== now.conclusion.detail) {
       changes.add(b.id + (ja ? ' · 検証詳細を変更' : ' · Details changed'));
@@ -89,16 +102,24 @@ export function DecisionRecord({ graph, node: d, events, loadingHistory, scope, 
         changes.add([mark, e.source, t.relation[e.relation], e.target, e.label].filter(Boolean).join(' · '));
       }
     }
+    if (changes.size > count || now.nodes.some(n => {
+      const previous = before.get(n.id);
+      return previous && previous.updatedAt !== n.updatedAt;
+    })) changedInputs.add(b.id);
   }
   const markdown = () => {
     const rationales = inputs.flatMap(({ then }) => then ? [rationaleMarkdown(then, locale, scope ?? {})] : []);
-    const lines = [decisionMarkdown(d, locale, true, { ref, priorityChange, rationales })];
+    const lines = [decisionMarkdown(d, locale, true, { ref, graph, priorityChange, rationales, changed: changedInputs })];
     if (!old) lines.push(unavailable);
     if (changes.size || successor) lines.push(ja ? '## 記録後の変更' : '## Changes since recording', ...changes);
-    if (successor) lines.push((ja ? '後の判断' : 'Replaced by') + ' · ' + successor.id + ' ' + successor.title);
+    if (successor) lines.push((ja ? review ? '次の記録' : '後の判断' : 'Replaced by') + ' · ' + successor.id + ' ' + successor.title);
+    if (includePrior && prior?.kind === 'decision') {
+      lines.push(ja ? '## 前回の記録' : '## Previous record',
+        decisionMarkdown(prior, locale, true, { graph, ref: [scope?.projectId, scope?.investigationId, prior.id].filter(Boolean).join('/') }));
+    }
     return sanitizeLocalAssets(lines.join('\n\n'));
   };
-  const actor = d.decider === 'ai' ? 'AI' : d.decider === 'human' ? (ja ? '人間' : 'Human') : (ja ? '決定者不明' : 'Unknown');
+  const actor = review ? (ja ? '検討中・未決定' : 'In review · undecided') : d.decider === 'ai' ? 'AI' : d.decider === 'human' ? (ja ? '人間' : 'Human') : (ja ? '決定者不明' : 'Unknown');
   const writer = d.createdBy?.label || d.createdBy?.sessionId || (ja ? '記録なし' : 'Not recorded');
   const context = [
     [ja ? '見直す条件' : 'Revisit when', d.revisit],
@@ -115,33 +136,50 @@ export function DecisionRecord({ graph, node: d, events, loadingHistory, scope, 
   return <div className="decision-record" key={d.id}>
     <div className="decision-byline decision-links">
       <span>{[actor, d.deciderName].filter(Boolean).join(' · ')}</span>
-      {successor && <span>{ja ? '再判断済み' : 'Replaced by'}　{link(successor.id)}</span>}
+      {successor && <span>{ja ? review ? '次の記録' : '再判断済み' : 'Replaced by'}　{link(successor.id)}</span>}
     </div>
+    {d.comparison && <>
+      <div className="option-question">{d.comparison.question !== d.title && <strong>{d.comparison.question}</strong>}
+        <span>{ja ? '優先' : 'Priority'}　{d.priority}</span></div>
+      <OptionTable comparison={d.comparison} focus={focus} select={setFocus}
+        basis={d.basis} changed={changedInputs} prompt={prompt} openBasis={id => {
+          const el = sections.current.get(id);
+          if (!el) return;
+          el.open = true;
+          el.querySelector('summary')?.focus();
+          el.scrollIntoView({ block: 'nearest' });
+        }} />
+    </>}
     <div className="decision-reason" data-field="summary">
       <span className="visually-hidden">{ja ? '選択の理由' : 'Reason for choosing'}</span>
       <MarkdownSummary text={d.summary} placement="left" className="summary-text" />
     </div>
-    <dl className="decision-balance">
-      <div><dt>{ja ? '優先したこと' : 'Priority'}</dt>
+    {(!d.comparison || d.tradeoff) && <dl className="decision-balance">
+      {!d.comparison && <div><dt>{ja ? '優先したこと' : 'Priority'}</dt>
         <dd>{d.priority}{priorityChange && prior?.kind === 'decision' &&
           <small>{ja ? prior.id + ' では' : 'Previously (' + prior.id + ')'} {prior.priority}</small>}</dd>
-      </div>
-      <div><dt>{ja ? '受け入れた欠点' : 'Tradeoff'}</dt><dd>{d.tradeoff}</dd></div>
-    </dl>
+      </div>}
+      {d.tradeoff && <div><dt>{ja ? '受け入れた欠点' : 'Tradeoff'}</dt><dd>{d.tradeoff}</dd></div>}
+    </dl>}
     {d.replaces && <div className="decision-links decision-history">
-      <span>{ja ? '以前の判断' : 'Replaces'}</span>　{link(d.replaces)}
+      <span>{ja ? prior?.kind === 'decision' && prior.comparison?.phase === 'review' ? '前回の検討' : '以前の判断' : 'Replaces'}</span>　{link(d.replaces)}
     </div>}
+    {(diffs.length > 0 || (d.comparison && priorityChange)) && <details className="decision-diff">
+      <summary>{ja ? '前回の比較から変わった点' : 'Changes from previous comparison'}</summary>
+      {priorityChange && <p>{priorityChange}</p>}
+      {diffs.map((line, i) => <p key={i}>{line}</p>)}
+    </details>}
     {first && <div className="decision-impact">
       <span className="stale-banner-reason">{withdrawn ? (ja ? '取り下げた根拠' : 'Withdrawn evidence') :
         d.stale?.reason === 'action_evidence_changed' ? (ja ? '実行後の反証' : 'Counterevidence')
           : (ja ? '根拠の変更' : 'Changed inputs')}</span>
       <span className="stale-banner-from">{link(first)}</span>
     </div>}
-    <h3>{ja ? '判断の根拠' : 'Basis for the decision'}</h3>
+    <h3>{ja ? review ? '比較の根拠' : '判断の根拠' : 'Basis'}</h3>
     {inputs.map(({ b, then, now }) => {
       const revised = now && (now.conclusion.title !== b.title || now.conclusion.summary !== b.summary);
       return <section key={b.id}>
-        <details>
+        <details ref={el => { if (el) sections.current.set(b.id, el); else sections.current.delete(b.id); }}>
           <summary><span>{b.id}</span>{b.title}</summary>
           {b.summary && <p>{b.summary}</p>}
           {!old && <small role="status">{loadingHistory ? (ja ? '履歴を読み込んでいます…' : 'Loading history…') : unavailable}</small>}
@@ -167,6 +205,14 @@ export function DecisionRecord({ graph, node: d, events, loadingHistory, scope, 
     <details className="decision-background">
       <summary>{ja ? '検討の経緯と記録' : 'Deliberation and record'}</summary>
       <dl className="decision-context">
+        {d.comparison?.phase === 'decided' && <div className="decision-links">
+          <dt>{ja ? '現在の実行状況' : 'Current actions'}</dt>
+          <dd>{!actions.size && (ja ? '関連する実行記録なし' : 'No linked action')}
+            {[...actions].map(id => {
+              const n = graph.nodes[id];
+              return n?.kind === 'next_action' && <div key={id}>{t.actionStatus[nextActionStatus(n)]}　{link(id)}</div>;
+            })}</dd>
+        </div>}
         {context.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
         <div><dt>{ja ? '記録者' : 'Recorded by'}</dt><dd>{writer}</dd></div>
         <div><dt>{ja ? '記録時の版' : 'Recorded version'}</dt><dd>v{d.basisVersion}</dd></div>
@@ -191,7 +237,12 @@ export function DecisionRecord({ graph, node: d, events, loadingHistory, scope, 
       })}
       {outcomes.size > 0 && <small>{ja ? '実行との因果関係は別途確認してください。' : 'An association does not establish causation.'}</small>}
     </details>}
+    {onRequest && <AgentRequestComposer suggestion={prompt} onRequest={onRequest} />}
     {(!loadingHistory || old) && <ShareActions version={graph.version} agent={agent} markdown={markdown}
-      chat={() => [ref, d.title, ...d.basis.map(b => b.id + ' · v' + d.basisVersion + ' ' + b.title)].join('\n')} />}
+      sharingOptions={prior?.kind === 'decision' && <label>
+        <input type="checkbox" checked={includePrior} onChange={event => setIncludePrior(event.target.checked)} />
+        {ja ? '前回の記録も含める' : 'Include previous record'} ({prior.id})
+      </label>}
+      chat={() => prompt || [ref, d.title, ...d.basis.map(b => b.id + ' · v' + d.basisVersion + ' ' + b.title)].join('\n')} />}
   </div>;
 }

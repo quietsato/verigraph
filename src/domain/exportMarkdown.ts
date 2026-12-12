@@ -1,10 +1,10 @@
-import { decisionFields } from './decision.ts';
-import type { DecisionNode } from './types.ts';
+import { comparisonChanges, decisionFields, optionStatus } from './decision.ts';
 import {
   isConclusion,
   isEvidence,
   isHypothesis,
   isNextAction,
+  nextActionStatus,
   isObjective,
   isSentMemo,
   isSymptom,
@@ -12,6 +12,8 @@ import {
   sentRequest,
   sentResponse,
   type ConclusionNode,
+  type DecisionComparison,
+  type DecisionNode,
   type EvidenceNode,
   type GraphEdge,
   type GraphNode,
@@ -370,28 +372,106 @@ function renderSymptoms(symptoms: readonly SymptomNode[], full: boolean): string
 }
 
 interface DecisionBrief {
-  ref: string;
+  ref?: string;
+  prior?: DecisionNode;
+  graph?: HypothesisGraph;
+  /** Conclusion ids whose underlying evidence or links changed since recording. */
+  changed?: ReadonlySet<string>;
   priorityChange?: string;
   /** One reconstructed rationale per input, or none when the log is incomplete. */
   rationales?: string[];
 }
 
+/** Keep the original order of both dimensions. An empty cell is not a negative assessment. */
+function comparisonTable(c: DecisionComparison, locale: 'ja' | 'en'): string[] {
+  const ja = locale === 'ja';
+  const { options } = c;
+  const row = (name: string, cells: string[]) => '| ' + [name, ...cells]
+    .map(value => singleLine(value).replace(/\\/g, '\\\\').replace(/\|/g, '\\|')).join(' | ') + ' |';
+  const rows = [
+    row(ja ? '比較基準' : 'Criterion', options.map(o => `${o.id} · ${o.title}`)),
+    row('---', options.map(() => '---')),
+    row(ja ? '扱い' : 'Status', options.map(o => optionStatus(o.status, locale))),
+    ...c.criteria.map(criterion => row(criterion, options.map(o => {
+      const a = o.assessments.find(item => item.criterion === criterion);
+      if (!a) return ja ? '記録なし' : 'Not recorded';
+      return a.basis?.length ? `${a.text} [${a.basis.join(', ')}]` : a.text;
+    }))),
+    row(ja ? '理由' : 'Reason', options.map(o => o.reason)),
+  ];
+  if (options.some(o => o.revisit)) rows.push(row(ja ? '見直し条件' : 'Revisit when', options.map(o => o.revisit || '—')));
+  if (c.caveat) rows.push('', `> **${ja ? '共通の留保' : 'Shared caveat'}** · ${singleLine(c.caveat)}`);
+  return rows;
+}
+
+/** Never substitute current conclusions for the stored inputs, even with a partial history. */
+function changedInputs(d: DecisionNode, graph: HypothesisGraph, ja: boolean, changed?: ReadonlySet<string>): string[] {
+  const lines: string[] = [];
+  for (const input of d.basis) {
+    const current = graph.nodes[input.id];
+    if (current?.kind !== 'conclusion') {
+      lines.push(`- ${input.id} · ${ja ? '現在の結論を参照できません' : 'Current finding unavailable'}`);
+    } else if (input.title !== current.title || input.summary !== current.summary) {
+      lines.push(`- ${input.id} · ${singleLine(current.title)}${current.summary ? ' — ' + singleLine(current.summary) : ''}`);
+    } else if (changed?.has(input.id)) {
+      lines.push(`- ${input.id} · ${ja ? '結論の根拠に変更あり' : 'Basis changed'}`);
+    } else if (current.updatedAt !== input.updatedAt) {
+      lines.push(`- ${input.id} · ${ja ? '更新あり。題と要約は同じです。' : 'Updated with unchanged title and summary.'}`);
+    } else continue;
+    for (const option of d.comparison?.options ?? []) {
+      const criteria = option.assessments.filter(a => a.basis?.includes(input.id)).map(a => singleLine(a.criterion));
+      if (criteria.length) lines.push(`  - ${option.id} · ${singleLine(option.title)} · ${criteria.join(', ')}`);
+    }
+  }
+  return lines;
+}
+
 export function decisionMarkdown(d: DecisionNode, locale: 'ja' | 'en', full = true, brief?: DecisionBrief): string {
   const ja = locale === 'ja';
   const title = `${d.id} · ${singleLine(d.title)}`;
-  const lines = brief ? [`# ${title}`, '', `Verigraph \`${singleLine(brief.ref)}\``] : [`### ${title}`];
+  const heading = brief?.ref ? '##' : '####';
+  const lines = brief?.ref ? [`# ${title}`, '', `Verigraph \`${singleLine(brief.ref)}\``] : [`### ${title}`];
   lines.push('', cleanText(d.summary), '');
-  if (d.replaces) lines.push(`- ${ja ? '以前の判断' : 'Replaces'} · ${d.replaces}`);
-  if (brief?.priorityChange) lines.push('- ' + singleLine(brief.priorityChange));
+  const previous = d.replaces ? brief?.prior ?? brief?.graph?.nodes[d.replaces] : undefined;
+  const prior = previous?.kind === 'decision' && previous.id === d.replaces ? previous : undefined;
+  if (d.replaces) lines.push(`- ${ja ? '以前の記録' : 'Replaces'} · ${d.replaces}`);
+  const priorityChange = brief?.priorityChange ?? (prior && prior.priority !== d.priority
+    ? `${ja ? '優先条件の変更' : 'Priority changed'} · ${prior.priority} → ${d.priority}` : undefined);
+  if (priorityChange) lines.push('- ' + singleLine(priorityChange));
   for (const [key, value] of decisionFields(d, locale)) lines.push(`- **${key}** · ${singleLine(value)}`);
-  if (full && d.detail) lines.push('', ...formatDetail(d.detail, brief ? 2 : 4));
+  if (d.comparison) {
+    lines.push('', `${heading} ${singleLine(d.comparison.question)}`, '', ...comparisonTable(d.comparison, locale));
+    const changes = comparisonChanges(d, prior, locale);
+    if (prior && changes.length) lines.push('', `${heading} ${ja ? '比較の変更' : 'Comparison changes'} · ${prior.id} → ${d.id}`, '',
+      ...changes.map(c => '- ' + singleLine(c)));
+  }
+  if (full && d.detail) lines.push('', ...formatDetail(d.detail, heading.length));
   if (d.references?.length) lines.push('', ...formatReferences(d.references));
   if (d.stale) lines.push('', `> ${ja ? '要再確認' : 'Needs review'} · ${d.stale.fromNodeIds.join(', ')}`);
-  lines.push('', `${brief ? '##' : '####'} ${ja ? '記録時の前提' : 'Recorded inputs'} · v${d.basisVersion}`);
+  lines.push('', `${heading} ${ja ? '記録時の前提' : 'Recorded inputs'} · v${d.basisVersion}`);
+  if (d.decidedAt && Date.parse(d.decidedAt) < Date.parse(d.createdAt)) lines.push('', ja
+    ? '前提は記録時点のものです。判断日時にさかのぼって復元していません。'
+    : 'These inputs reflect the time of recording. They do not reconstruct the earlier decision date.');
   if (brief?.rationales?.length === d.basis.length) {
-    for (const rationale of brief.rationales) lines.push('', shiftMarkdownHeadings(rationale, 3));
+    for (const rationale of brief.rationales) lines.push('', shiftMarkdownHeadings(rationale, heading.length + 1));
   } else {
     for (const b of d.basis) lines.push('', `- ${b.id} · ${singleLine(b.title)}${b.summary ? ' — ' + singleLine(b.summary) : ''}`);
+  }
+  if (brief?.graph) {
+    if (brief.ref && d.comparison?.phase === 'decided') {
+      const graph = brief.graph;
+      const actions = Object.values(graph.edges).filter(e => e.source === d.id && e.relation === 'proposes')
+        .map(e => graph.nodes[e.target]).filter((n): n is NextActionNode => n?.kind === 'next_action');
+      lines.push('', heading + (ja ? ' 現在の実行状況' : ' Current action status'));
+      if (!actions.length) lines.push('', ja ? 'この判断に紐づく実行記録はありません。' : 'No action linked to this decision.');
+      for (const action of actions) {
+        const status = nextActionStatus(action);
+        const label = ja ? { pending: '未着手', in_progress: '進行中', finished: '完了', obsolete: '不要' }[status] : status;
+        lines.push('- ' + [action.id, label, singleLine(action.title)].join(' · '));
+      }
+    }
+    const current = changedInputs(d, brief.graph, ja, brief.changed);
+    if (current.length) lines.push('', `${heading} ${ja ? '変化した前提と参照する案' : 'Changed inputs and referencing options'} · v${brief.graph.version}`, '', ...current);
   }
   return sanitizeLocalAssets(lines.join('\n'));
 }
@@ -818,7 +898,7 @@ export function exportGraphToMarkdown(
   if (conclusionsSection.length) sections.push(conclusionsSection);
 
   const choices = nodes.filter((n): n is DecisionNode => n.kind === 'decision');
-  if (choices.length) sections.push(['## Decisions', ...choices.flatMap(d => ['', decisionMarkdown(d, 'en', full)])]);
+  if (choices.length) sections.push(['## Decisions', ...choices.flatMap(d => ['', decisionMarkdown(d, 'en', full, { graph })])]);
 
   const actionsSection = renderNextActions(sortNextActions(nodes.filter(isNextAction)), edges, evidenceByTarget, sharedEvidenceIds, full);
   if (actionsSection.length) sections.push(actionsSection);
@@ -852,8 +932,8 @@ const DELTA_FIELDS = ['title', 'summary', 'detail', 'status', 'polarity', 'doneW
 const field = (node: GraphNode, key: string): unknown => (node as unknown as Record<string, unknown>)[key];
 const isRetracted = (node: GraphNode) => isEvidence(node) && node.retracted === true;
 
-function renderDeltaNode(node: GraphNode, full: boolean, before?: GraphNode): string[] {
-  if (node.kind === 'decision') return [decisionMarkdown(node, 'en', full)];
+function renderDeltaNode(node: GraphNode, full: boolean, graph: HypothesisGraph, before?: GraphNode): string[] {
+  if (node.kind === 'decision') return [decisionMarkdown(node, 'en', full, { graph })];
   const status = field(node, 'status') ?? field(node, 'polarity');
   const previous = before && (field(before, 'status') ?? field(before, 'polarity'));
   const state = status === undefined ? '' : previous !== undefined && previous !== status ? ` (\`${String(previous)} -> ${String(status)}\`)` : ` (\`${String(status)}\`)`;
@@ -922,8 +1002,8 @@ export function exportGraphDeltaToMarkdown(
       `Changes up to version ${graph.version}: ${added.length} added, ${updated.length} updated, ${removed.length} removed or retracted. Nodes not listed here are unchanged since the earlier export.`,
     ],
   ];
-  if (added.length) sections.push(['## Added', ...added.flatMap((n) => ['', ...renderDeltaNode(n, full)])]);
-  if (updated.length) sections.push(['## Updated', ...updated.flatMap((n) => ['', ...renderDeltaNode(n, full, before.nodes[n.id])])]);
+  if (added.length) sections.push(['## Added', ...added.flatMap((n) => ['', ...renderDeltaNode(n, full, graph)])]);
+  if (updated.length) sections.push(['## Updated', ...updated.flatMap((n) => ['', ...renderDeltaNode(n, full, graph, before.nodes[n.id])])]);
   if (removed.length) sections.push(['## Removed or retracted', '', ...removed.map((n) => `- ${n.id}: ${singleLine(n.title)}`)]);
   if (addedEdges.length || removedEdges.length) {
     sections.push(['## Edges', ...(addedEdges.length ? ['', 'Added:', ...addedEdges] : []), ...(removedEdges.length ? ['', 'Removed:', ...removedEdges] : [])]);

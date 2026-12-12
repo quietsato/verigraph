@@ -354,6 +354,7 @@ export interface Messages {
   };
   kind: Record<NodeKind, string>;
   /** Kind label for a hypothesis framed as an adverse risk (`risk: true`). */
+  reviewLabel: string;
   riskLabel: string;
   /** Keyboard chord that submits a form. */
   submitHint: string;
@@ -1920,6 +1921,7 @@ const en: Messages = {
     patternTimeout: 'Regular expression search timed out after 1 second. Try a simpler pattern.',
   },
   kind: { objective: 'Objective', symptom: 'Symptom', hypothesis: 'Hypothesis', evidence: 'Evidence', conclusion: 'Conclusion', decision: 'Decision', next_action: 'Next action' },
+  reviewLabel: 'In review',
   riskLabel: 'RISK',
   submitHint: '⌘/Ctrl + Enter',
   kindPlural: {
@@ -3458,6 +3460,7 @@ const ja: Messages = {
     patternTimeout: '正規表現の検索が 1 秒でタイムアウトしました。パターンを単純にしてください。',
   },
   kind: { objective: '目的', symptom: '事象', hypothesis: '仮説', evidence: '証拠', conclusion: '結論', decision: '判断', next_action: 'ネクストアクション' },
+  reviewLabel: '検討中',
   riskLabel: 'リスク',
   submitHint: '⌘/Ctrl + Enter',
   kindPlural: { objective: '目的', symptom: '事象', hypothesis: '仮説', evidence: '証拠', conclusion: '結論', decision: '判断', next_action: 'ネクストアクション' },

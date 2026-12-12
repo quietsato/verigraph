@@ -89,6 +89,7 @@ export function nodeIcon(node: GraphNode): LucideIcon {
 
 /** Kind label for one node: risk hypotheses read as `RISK` instead of the plain hypothesis label. */
 export function nodeKindLabel(node: GraphNode, t: Messages): string {
+  if (node.kind === 'decision' && node.comparison?.phase === 'review') return t.reviewLabel;
   return isRiskHypothesis(node) ? t.riskLabel : t.kind[node.kind];
 }
 

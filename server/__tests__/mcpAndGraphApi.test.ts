@@ -547,6 +547,45 @@ describe('conclusions over REST, MCP and CLI', () => {
     expect(store.getNode('A1')?.stale).toBeDefined();
   });
 
+  it('keeps a review open over REST and MCP until the CLI records the choice', { timeout: SCRIPT_TIMEOUT_MS }, async () => {
+    const { api, runtime, callTool, baseUrl } = await setup();
+    await seed(api);
+    await api('POST', '/conclusions', { title: 'Retries hold connections', links: [{ fromNodeId: 'H2' }] });
+    const review = {
+      title: 'Retry policy', summary: 'A smaller retry budget may ease contention', priority: 'availability',
+      links: [{ fromNodeId: 'C1' }],
+      comparison: {
+        phase: 'review', question: 'Should we limit retries?', criteria: ['availability', 'cost'],
+        caveat: 'No cost data yet',
+        options: [
+          { id: 'cap', title: 'Limit retries', status: 'recommended', reason: 'Free connections',
+            assessments: [{ criterion: 'availability', text: 'Shorter waits', basis: ['C1'] }] },
+          { id: 'keep', title: 'Keep retries', status: 'considering', reason: 'Protect transient failures', assessments: [] },
+        ],
+      },
+    };
+    const badBasis = structuredClone(review);
+    badBasis.comparison.options[0]!.assessments[0]!.basis = ['H1'];
+    expect((await api('POST', '/decisions', badBasis)).status).toBe(400);
+    const created = await api('POST', '/decisions', review);
+    expect(created.status).toBe(201);
+    expect(created.body.node).toMatchObject({ id: 'D1', comparison: review.comparison });
+    expect(created.body.node).not.toHaveProperty('decidedAt');
+    const outline = (await callTool('verigraph_get_graph')).structuredContent.nodes;
+    expect(outline).toContainEqual({ id: 'D1', kind: 'decision', title: review.title, comparisonPhase: 'review' });
+    const before = runtime.controller.store.version;
+    expect((await callTool('verigraph_add_decision', { ...review, decider: 'human' })).isError).toBe(true);
+    expect(runtime.controller.store.version).toBe(before);
+
+    const options = review.comparison.options.map(o => ({ ...o, status: o.id === 'cap' ? 'selected' : 'deferred' }));
+    const comparison = { ...review.comparison, phase: 'decided', options };
+    const choice = { ...review, comparison, title: 'Limit retries', decider: 'human', tradeoff: 'Earlier failures', replaces: 'D1' };
+    const result = await runScript('verigraph-cli.mjs', ['add-decision', '--json', JSON.stringify(choice)], { VERIGRAPH_URL: baseUrl });
+    expect(result.code).toBe(0);
+    const nodes = (await callTool('verigraph_get_nodes', { ids: ['D1', 'D2'] })).structuredContent.nodes;
+    expect(nodes).toMatchObject([{ comparison: review.comparison }, { comparison, decider: 'human', replaces: 'D1' }]);
+  });
+
   it('POST /conclusions adds the node and its concludes edges atomically', async () => {
     const { api, runtime } = await setup();
     await seed(api);

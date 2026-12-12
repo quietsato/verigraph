@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Verigraph API",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "description": "The routes a client outside this repository may rely on. The server accepts them from loopback and from the trusted networks set in Settings, without credentials, so use it only within such a network. Responses may include fields not listed here; ignore them."
   },
   "paths": {
@@ -1351,7 +1351,115 @@
                   "summary": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Why this choice was made."
+                    "description": "Reason for the choice or current assessment."
+                  },
+                  "comparison": {
+                    "type": "object",
+                    "properties": {
+                      "phase": {
+                        "type": "string",
+                        "enum": [
+                          "review",
+                          "decided"
+                        ]
+                      },
+                      "question": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "criteria": {
+                        "minItems": 1,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "caveat": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "options": {
+                        "minItems": 1,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "title": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "selected",
+                                "deferred",
+                                "rejected",
+                                "recommended",
+                                "considering"
+                              ]
+                            },
+                            "reason": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "assessments": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "criterion": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "text": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "basis": {
+                                    "description": "Linked conclusion IDs supporting this assessment.",
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "criterion",
+                                  "text"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "revisit": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "title",
+                            "status",
+                            "reason",
+                            "assessments"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "phase",
+                      "question",
+                      "criteria",
+                      "options"
+                    ],
+                    "additionalProperties": false,
+                    "description": "review: considering and at most one recommended. Omit decider, deciderName, delegation, decidedAt, tradeoff, alternatives and deferred. decided: one selected, others rejected or deferred. Reuse option IDs across revisions."
                   },
                   "detail": {
                     "type": "string",
@@ -1495,9 +1603,7 @@
                 "required": [
                   "title",
                   "summary",
-                  "decider",
                   "priority",
-                  "tradeoff",
                   "links"
                 ],
                 "additionalProperties": false
@@ -6217,6 +6323,114 @@
               "unknown"
             ]
           },
+          "comparison": {
+            "type": "object",
+            "properties": {
+              "phase": {
+                "type": "string",
+                "enum": [
+                  "review",
+                  "decided"
+                ]
+              },
+              "question": {
+                "type": "string",
+                "minLength": 1
+              },
+              "criteria": {
+                "readOnly": true,
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "caveat": {
+                "type": "string",
+                "minLength": 1
+              },
+              "options": {
+                "readOnly": true,
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "title": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "selected",
+                        "deferred",
+                        "rejected",
+                        "recommended",
+                        "considering"
+                      ]
+                    },
+                    "reason": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "assessments": {
+                      "readOnly": true,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "criterion": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "text": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "basis": {
+                            "description": "Linked conclusion IDs supporting this assessment.",
+                            "readOnly": true,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          }
+                        },
+                        "required": [
+                          "criterion",
+                          "text"
+                        ]
+                      }
+                    },
+                    "revisit": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title",
+                    "status",
+                    "reason",
+                    "assessments"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "phase",
+              "question",
+              "criteria",
+              "options"
+            ]
+          },
           "deciderName": {
             "type": "string"
           },
@@ -6281,10 +6495,7 @@
           "createdAt",
           "updatedAt",
           "kind",
-          "decider",
-          "decidedAt",
           "priority",
-          "tradeoff",
           "basisVersion",
           "basis"
         ]

@@ -51,7 +51,13 @@ or the default investigation when neither is set):
   add-decision   --title T --from C1,C2 --decider human|ai|unknown --summary WHY
                  --priority CRITERION --tradeoff COST [--delegation POLICY] [--replaces D1]
                  [--decider-name NAME] [--decided-at ISO_TIME]
-                 [--alternatives TEXT] [--deferred TEXT] [--revisit TEXT] [--json @file.json]
+                 [--alternatives TEXT] [--deferred TEXT] [--revisit TEXT]
+                 Or --json @file.json with title, summary, priority, links and optional comparison.
+                 comparison has phase (review|decided), question, criteria, options and optional caveat.
+                 Each option has id, title, status, reason and assessments [{criterion,text,basis?}].
+                 basis lists linked conclusion IDs. For review omit decider, deciderName, decidedAt,
+                 delegation, tradeoff, alternatives and deferred. Use considering or recommended.
+                 For decided include decider and tradeoff, with one selected and others rejected or deferred.
   add-next-action --title T [--id A1] [--status pending|in_progress|finished|obsolete]
                  [--summary ..] [--detail ..] [--ref ..]...
                  [--from C1:fix PR,H3]   (each decision, conclusion or hypothesis --proposes--> the next action;

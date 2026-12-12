@@ -303,7 +303,8 @@ function RationaleActions({ r, scope, agent }: { r: Rationale; scope: Scope | nu
     chat={() => rationaleChat(r, locale, scope ?? {})} />;
 }
 
-export function ShareActions({ version, agent, markdown, chat }: {
+export function ShareActions({ version, agent, markdown, chat, sharingOptions }: {
+  sharingOptions?: ReactNode;
   version: number; agent?: Scope; markdown: () => string; chat: () => string;
 }) {
   const { locale } = useI18n();
@@ -334,6 +335,7 @@ export function ShareActions({ version, agent, markdown, chat }: {
           <button type="button" aria-expanded={preview === 'chat'} onClick={() => toggle('chat')}>
             <Copy size={14} aria-hidden /> {ja ? '参照をプレビュー' : 'Chat reference'}
           </button>
+          {!draft && sharingOptions}
           <button type="button" aria-expanded={preview === 'markdown'} onClick={() => toggle('markdown')}>
             <FileText size={14} aria-hidden /> {ja ? '説明用 Markdown を作成' : 'Markdown brief'}
           </button>
