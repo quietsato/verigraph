@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { ChevronDown, Copy, FileText } from 'lucide-react';
+import { ChevronDown, Copy, FileText, ListTree } from 'lucide-react';
 import { conclusionRationale, rationaleChat, rationaleMarkdown, recordGap, type Rationale } from '../domain/rationale.ts';
 import type { GraphEdge, GraphNode, HypothesisGraph } from '../domain/types.ts';
 import type { SinceChange } from '../graph/changesSince.ts';
@@ -30,6 +30,7 @@ function openInTrial(el: HTMLDetailsElement | null) {
 export function ConclusionRationale({ graph, id, changes, scope, agent }: Props) {
   const { t, locale } = useI18n();
   const ja = locale === 'ja';
+  const [tree, setTree] = useState(false);
   const r = useMemo(() => conclusionRationale(graph, id), [graph, id]);
   if (!r) return null;
   const gap = recordGap(r.conclusion, locale);
@@ -62,7 +63,7 @@ export function ConclusionRationale({ graph, id, changes, scope, agent }: Props)
   const highlighted = new Set<GraphNode>([...refuted, ...withdrawn]);
   const grounds = [...r.objectives, ...r.symptoms, ...r.hypotheses, ...r.evidence];
   const renderClaim = (n: Rationale['direct'][number]) => (
-    <Claim key={n.id} node={n} edges={incoming.get(n.id) ?? []} graph={graph} directRefutations={directRefutations}
+    <Claim tree={tree} key={n.id} node={n} edges={incoming.get(n.id) ?? []} graph={graph} directRefutations={directRefutations}
       labels={(outgoing.get(n.id) ?? []).flatMap(e => e.relation === 'concludes' && e.target === id && e.label?.trim() ? [e.label] : [])} />
   );
   const renderGround = (n: GraphNode) => (
@@ -82,12 +83,22 @@ export function ConclusionRationale({ graph, id, changes, scope, agent }: Props)
         </span>
       </summary>
       <div className="rationale-content" key={id}>
+        {r.direct.length > 0 && (
+          <div className="rationale-mode" role="group" aria-label={ja ? '根拠の表示' : 'Evidence view'}>
+            <button type="button" aria-pressed={!tree} onClick={() => setTree(false)}>
+              <FileText size={15} aria-hidden />{ja ? '文書' : 'Document'}
+            </button>
+            <button type="button" aria-pressed={tree} onClick={() => setTree(true)}>
+              <ListTree size={15} aria-hidden />{ja ? 'ツリー' : 'Tree'}
+            </button>
+          </div>
+        )}
         {gap && <p className="rationale-warning">{gap}</p>}
         {r.conclusion.detail && <Explanation text={r.conclusion.detail} />}
         {r.hypotheses.length === 0
           ? <p>{ja ? '結論に結びついた仮説がありません。' : 'No hypothesis links to this conclusion.'}</p>
           : noActive && <p className="rationale-warning">{ja ? '有効な証拠の紐づけなし' : 'No active evidence linked'}</p>}
-        <div className="rationale-reading">
+        <div className="rationale-reading" data-tree={tree || undefined}>
           {r.direct.map(renderClaim)}
           {related.length > 0 && (
             <details className="rationale-related">
@@ -95,13 +106,16 @@ export function ConclusionRationale({ graph, id, changes, scope, agent }: Props)
               {related.map(renderClaim)}
             </details>
           )}
-          <FoldList label={t.evidence.retracted} items={withdrawn.map(n => (
-            <div className="rationale-withdrawn" key={n.id}>
-              <strong>{t.evidence.retracted}</strong>
-              <NodeRefTag id={n.id} placement="left" showTitle />
-              <div>{n.retractedReason || t.evidence.retractedNoReason}</div>
-            </div>
-          ))} />
+          {withdrawn.length > 0 && (
+            <section className="rationale-withdrawn">
+              <FoldList top expandable={tree} label={ja ? '取り下げた根拠' : 'Withdrawn evidence'} items={withdrawn.map(n => (
+                <li key={n.id}>
+                  <NodeRefTag id={n.id} placement="left" showTitle />
+                  <div>{n.retractedReason || t.evidence.retractedNoReason}</div>
+                </li>
+              ))} />
+            </section>
+          )}
         </div>
         {grounds.length > 0 && <details className="rationale-records">
           <summary>{ja ? '検証記録と出典' : 'Records and sources'} <span>{count(grounds.length)}</span></summary>
@@ -158,24 +172,43 @@ function Explanation({ text }: { text: string }) {
 }
 
 /** Do not imply a ranking among dozens of checks. Show the total and preserve every row. */
-function FoldList({ items, label }: { items: ReactNode[]; label: string }) {
-  if (items.length <= 2) return <>{items}</>;
-  return <details className="rationale-many"><summary>{label} ({items.length})</summary>{items}</details>;
+function FoldList({ items, label, top, expandable }: {
+  items: ReactNode[]; label: string; top?: boolean; expandable?: boolean;
+}) {
+  const Heading = top ? 'h3' : 'h4';
+  const list = <ul aria-label={label}>{items}</ul>;
+  if (!expandable && items.length <= 2) return <><Heading>{label}</Heading>{list}</>;
+  return <details className="rationale-many"><summary>{label} ({items.length})</summary>{list}</details>;
 }
 
 /** Keep the scope of a challenge explicit. A refutation of an alternative need not oppose the conclusion. */
-function Claim({ node, edges, graph, labels, directRefutations }: {
+function Claim({ node, edges, graph, labels, directRefutations, tree }: {
+  tree: boolean;
   node: Rationale['direct'][number]; edges: GraphEdge[]; graph: HypothesisGraph; labels: string[];
   directRefutations: ReadonlySet<string>;
 }) {
   const { t, locale } = useI18n();
+  const [collapsed, setCollapsed] = useState(false);
+  const folded = tree && collapsed;
+  const refutations = edges.filter(e => e.relation === 'refutes').length;
   return (
     <section className="rationale-claim">
-      <div className="rationale-claim-title">
+      <h3 className="rationale-claim-title">
+        {tree && edges.length > 0 && (
+          <button type="button" className="rationale-branch" aria-expanded={!folded}
+            aria-label={locale === 'ja' ? node.id + ' の根拠' : 'Evidence for ' + node.id}
+            onClick={() => setCollapsed(v => !v)}>
+            <ChevronDown size={16} aria-hidden />
+          </button>
+        )}
         <strong className={`rationale-status status-${node.status}`}>{t.status[node.status]}</strong>
         <NodeRefTag id={node.id} placement="left" showTitle />
         {node.risk && <small>{t.riskLabel}</small>}
-      </div>
+        {folded && <small>{[
+          refutations > 0 && t.relation.refutes + ' ' + refutations,
+          edges.length > refutations && t.relation.supports + ' ' + (edges.length - refutations),
+        ].filter(Boolean).join(' · ')}</small>}
+      </h3>
       {labels.map((label, i) => (
         <div className="rationale-inference" key={i}><span aria-hidden="true">→</span>{label}</div>
       ))}
@@ -183,22 +216,19 @@ function Claim({ node, edges, graph, labels, directRefutations }: {
         const links = edges.filter(e => e.relation === relation);
         if (!links.length) return null;
         return (
-          <div key={relation} className={`rationale-basis is-${relation}`}>
+          <div key={relation} hidden={folded} className={`rationale-basis is-${relation}`}>
             <FoldList label={t.relation[relation]} items={links.map(e => {
               const evidence = graph.nodes[e.source]!;
               // A shared check can support one claim and challenge another. Show its caveat once.
               const gap = relation === 'supports' && directRefutations.has(e.source) ? undefined : recordGap(evidence, locale);
               return (
-                <div className="rationale-check-row" key={e.id}>
-                  <span>{t.relation[relation]}</span>
-                  <div>
-                    <NodeRefTag id={e.source} placement="left" showTitle />
-                    {relation === 'refutes' && evidence.summary && (evidence.summary.length <= 140
-                      ? <MarkdownSummary text={evidence.summary} variant="compact" />
-                      : <details><summary>{t.inspector.summary}</summary><MarkdownSummary text={evidence.summary} variant="compact" /></details>)}
-                    {gap && <small>{gap}</small>}
-                  </div>
-                </div>
+                <li className="rationale-check-row" key={e.id}>
+                  <NodeRefTag id={e.source} placement="left" showTitle />
+                  {relation === 'refutes' && evidence.summary && (evidence.summary.length <= 140
+                    ? <MarkdownSummary text={evidence.summary} variant="compact" />
+                    : <details><summary>{t.inspector.summary}</summary><MarkdownSummary text={evidence.summary} variant="compact" /></details>)}
+                  {gap && <small>{gap}</small>}
+                </li>
               );
             })} />
           </div>
