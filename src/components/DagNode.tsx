@@ -1,4 +1,4 @@
-import { OptionBranches } from '../trial/OptionBranches.tsx';
+import { OptionBranches } from './OptionBranches.tsx';
 import { createContext, memo, useContext, type MouseEvent } from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import { CircleCheck, FilePen, Hand, MessageSquareReply, RefreshCw, Undo2, User } from 'lucide-react';
@@ -55,7 +55,6 @@ export const CanvasHoverContext = createContext<CanvasHover | undefined>(undefin
 const hostCard = (el: HTMLElement): HTMLElement | null => el.closest<HTMLElement>('.react-flow__node');
 
 export type DagNodeData = {
-  branches?: boolean;
   successor?: string;
   node: GraphNode;
   direction: LayoutDirection;
@@ -323,7 +322,7 @@ function DagNodeComponent({ data, selected }: NodeProps<DagFlowNode>) {
       {/* The hover preview shows the full title and summary, so no native tooltip here. */}
       <div className="dag-node-title">{node.title}</div>
 
-      {node.kind === 'decision' && data.branches ? <OptionBranches node={node} /> :
+      {node.kind === 'decision' && node.comparison ? <OptionBranches node={node} /> :
         node.kind === 'conclusion' || node.kind === 'decision' || node.kind === 'next_action' ? (
         // Conclusions and next actions are the takeaways, so they read right on the canvas.
         // Compact Markdown keeps `**bold**`, `code` and links readable without leaking raw syntax.

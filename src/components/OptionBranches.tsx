@@ -1,11 +1,8 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
-import type { Focus } from '../components/DecisionComparison.tsx';
+import type { Focus } from './DecisionComparison.tsx';
 import { optionStatus, selectedFirst } from '../domain/decision.ts';
 import type { DecisionNode } from '../domain/types.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
-
-const mode = new URLSearchParams(globalThis.location?.search).get('branches');
-export const branchMode = mode === 'all' || mode === 'selected' ? mode : null;
 
 type Selection = { decision: string; focus: Focus };
 const BranchContext = createContext<{
@@ -14,10 +11,17 @@ const BranchContext = createContext<{
   onSelect: (id: string) => void;
 } | null>(null);
 
-export function BranchTrial({ children, onSelect }: { children: ReactNode; onSelect: (id: string) => void }) {
-  const [selection, setSelection] = useState<Selection>();
-  if (!branchMode) return children;
-  return <BranchContext.Provider value={{ selection, setSelection, onSelect }}>{children}</BranchContext.Provider>;
+export function OptionFocusProvider({ children, scope, selectedId, onSelect }: {
+  children: ReactNode;
+  scope: string | null;
+  selectedId: string | null;
+  onSelect: (id: string) => void;
+}) {
+  const [current, setCurrent] = useState<{ scope: string | null; selection: Selection }>();
+  const selection = current?.scope === scope && current.selection.decision === selectedId ? current.selection : undefined;
+  return <BranchContext.Provider value={{
+    selection, onSelect, setSelection: value => setCurrent(value && { scope, selection: value }),
+  }}>{children}</BranchContext.Provider>;
 }
 
 export function useOptionFocus(decision: string): [Focus | undefined, (value?: Focus) => void] {

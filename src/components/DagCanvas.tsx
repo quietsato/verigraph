@@ -1,5 +1,3 @@
-import { branchMode } from '../trial/OptionBranches.tsx';
-import { SUMMARY_PREVIEW_HEIGHT } from '../layout/elkLayout.ts';
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   Background,
@@ -256,8 +254,6 @@ export function DagCanvas({
     return partitionEvidence(nodes, edges);
   }, [nodes, edges, expandEvidence]);
 
-  const expanded = branchMode === 'selected' && view.nodes.some(n =>
-    n.id === selectedId && n.kind === 'decision' && n.comparison) ? selectedId : null;
   useEffect(() => {
     let cancelled = false;
     const branches = new Set<string>();
@@ -269,10 +265,7 @@ export function DagCanvas({
         rows.map((r) => ({ title: r.evidence.title, shared: r.hostCount > 1 })),
         fontScale,
       );
-      if (branchMode && node.kind === 'decision' && node.comparison && (branchMode === 'all' || expanded === node.id)) {
-        branches.add(node.id);
-        sizes[node.id]!.height += Math.round((Math.min(5, node.comparison.options.length) * 34 - SUMMARY_PREVIEW_HEIGHT) * fontScale);
-      }
+      if (node.kind === 'decision' && node.comparison) branches.add(node.id);
     }
     computeElkLayout(view.nodes, view.edges, direction, sizes, layoutLinks)
       .then(({ positions }) => {
@@ -286,7 +279,7 @@ export function DagCanvas({
     return () => {
       cancelled = true;
     };
-  }, [view, layoutLinks, direction, fontScale, fontFamily, expanded]);
+  }, [view, layoutLinks, direction, fontScale, fontFamily]);
 
   // Quick fit: the main button repeats the last picked mode, and automatic re-fits follow it too.
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -322,8 +315,8 @@ export function DagCanvas({
       }
       const byId = new Map(current.nodes.map((n) => [n.id, n]));
       const sizeOf = (id: string) => nodeSize(byId.get(id)!, current.sizes);
-      // In the trial, keep the incoming findings and choices readable. Manual fit still shows the full DAG.
-      const focusBranches = automatic && current.branches.size > 0;
+      // Only narrow the initial view when opening a comparison. Manual fit still shows the full DAG.
+      const focusBranches = automatic && selectedId !== null && current.branches.has(selectedId);
       const ids = focusBranches ? [...current.branches, ...current.edges
         .filter(edge => edge.relation === 'informs' && current.branches.has(edge.target))
         .map(edge => edge.source)] : [...byId.keys()];
@@ -348,7 +341,7 @@ export function DagCanvas({
       );
       void setViewport(viewport, { duration });
     },
-    [fitView, setViewport],
+    [fitView, setViewport, selectedId],
   );
   const pickFitMode = useCallback(
     (mode: CanvasFitMode) => {
@@ -493,13 +486,13 @@ export function DagCanvas({
     if (!layout) return [];
     const selectedIsAttached = selectedId !== null && layout.hostsByEvidence[selectedId] !== undefined;
     const successors = new Map<string, string>();
-    if (branchMode) for (const n of layout.nodes) {
+    for (const n of layout.nodes) {
       if (n.kind === 'decision' && n.replaces) successors.set(n.replaces, n.id);
     }
     return layout.nodes.map((node) => {
       const size = nodeSize(node, layout.sizes);
       const measured = measuredRef.current.get(node.id);
-      const compare = branchMode === 'all' && selectedId && layout.branches.has(selectedId) && layout.branches.has(node.id);
+      const compare = selectedId && layout.branches.has(selectedId) && layout.branches.has(node.id);
       const dimmed = !compare && selectedId !== null && node.id !== selectedId && !neighbourIds.has(node.id);
       const since = sinceChanges && sinceChanges.size > 0 ? sinceChanges : undefined;
       const sinceOld =
@@ -516,7 +509,6 @@ export function DagCanvas({
         className: `${dimmed ? 'is-dimmed' : ''}${sinceOld ? ' is-since-old' : ''}`,
         data: {
           node,
-          branches: layout.branches.has(node.id),
           successor: successors.get(node.id),
           ...(since ? { since } : {}),
           direction: layout.direction,

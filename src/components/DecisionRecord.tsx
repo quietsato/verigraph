@@ -1,4 +1,4 @@
-import { useOptionFocus } from '../trial/OptionBranches.tsx';
+import { useOptionFocus } from './OptionBranches.tsx';
 import { ArrowUpRight } from 'lucide-react';
 import { MarkdownSummary } from './MarkdownSummary.tsx';
 import { AgentRequestComposer } from './AgentRequest.tsx';

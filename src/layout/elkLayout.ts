@@ -131,7 +131,10 @@ export function estimateNodeSize(
   const scale = normalizeScale(fontScale);
   const base = NODE_SIZE[node.kind];
   let height = Math.round(base.height * scale) + extraTitleHeight(node, scale);
-  if ((node.kind === 'conclusion' || node.kind === 'decision' || node.kind === 'next_action') && node.summary) {
+  if (node.kind === 'decision' && node.comparison) {
+    // The scroll area in dag-node.css shows up to five rows, each 2.125rem at 16px.
+    height += Math.round(Math.min(5, node.comparison.options.length) * 34 * scale);
+  } else if ((node.kind === 'conclusion' || node.kind === 'decision' || node.kind === 'next_action') && node.summary) {
     height += Math.round(SUMMARY_PREVIEW_HEIGHT * scale);
   }
   if ((node.kind === 'hypothesis' || node.kind === 'next_action') && attachedRows.length > 0) {
