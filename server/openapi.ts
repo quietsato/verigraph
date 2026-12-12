@@ -155,6 +155,13 @@ export const GraphNode = z
     z
       .object({ ...baseNode, kind: z.literal('conclusion'), polarity: z.enum(CONCLUSION_POLARITIES).optional() })
       .meta({ id: 'ConclusionNode' }),
+    z.object({
+      ...baseNode, kind: z.literal('decision'), summary: z.string(), decider: z.enum(['human', 'ai', 'unknown']),
+      deciderName: z.string().optional(), decidedAt: z.string(), delegation: z.string().optional(),
+      priority: z.string(), tradeoff: z.string(), alternatives: z.string().optional(), deferred: z.string().optional(),
+      revisit: z.string().optional(), replaces: z.string().optional(), basisVersion: z.int(),
+      basis: z.array(z.object({ id: z.string(), title: z.string(), summary: z.string().optional(), updatedAt: z.string() })).readonly(),
+    }).meta({ id: 'DecisionNode' }),
     z
       .object({ ...baseNode, kind: z.literal('next_action'), status: z.enum(NEXT_ACTION_STATUSES).optional() })
       .meta({ id: 'NextActionNode' }),
@@ -485,6 +492,7 @@ export function buildOpenApiDocument() {
       [`${GRAPH}/hypotheses`]: { post: write('addHypothesis', 'verigraph_add_hypothesis', 201, NodeResult) },
       [`${GRAPH}/evidence`]: { post: write('addEvidence', 'verigraph_add_evidence', 201, NodeResult) },
       [`${GRAPH}/conclusions`]: { post: write('addConclusion', 'verigraph_add_conclusion', 201, NodeResult) },
+      [`${GRAPH}/decisions`]: { post: write('addDecision', 'verigraph_add_decision', 201, NodeResult) },
       [`${GRAPH}/next-actions`]: { post: write('addNextAction', 'verigraph_add_next_action', 201, NodeResult) },
       [`${GRAPH}/hypotheses/{id}/status`]: {
         patch: write('updateHypothesisStatus', 'verigraph_update_hypothesis_status', 200, NodeResult, node),

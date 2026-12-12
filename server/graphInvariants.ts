@@ -172,7 +172,9 @@ export const ALLOWED_EDGE_ENDPOINTS: Readonly<Record<EdgeRelation, ReadonlyArray
     ['hypothesis', 'conclusion'],
     ['evidence', 'conclusion'],
   ],
+  informs: [['conclusion', 'decision']],
   proposes: [
+    ['decision', 'next_action'],
     ['conclusion', 'next_action'],
     ['hypothesis', 'next_action'],
     ['objective', 'next_action'],

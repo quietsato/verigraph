@@ -128,7 +128,8 @@ export const EDGE_ENDPOINT_RULES: Readonly<Record<EdgeRelation, EdgeEndpointRule
   supports: { source: ['evidence'], target: ['hypothesis', 'next_action'] },
   refutes: { source: ['evidence'], target: ['hypothesis', 'next_action'] },
   concludes: { source: ['hypothesis'], target: ['conclusion'] },
-  proposes: { source: ['conclusion', 'hypothesis'], target: ['next_action'] },
+  informs: { source: ['conclusion'], target: ['decision'] },
+  proposes: { source: ['conclusion', 'decision', 'hypothesis'], target: ['next_action'] },
 };
 
 // ── Cycle detection ──────────────────────────────────────────────────────
@@ -631,6 +632,22 @@ export function validateNode(node: GraphNode): DagValidationError[] {
       );
     }
   }
+  if (node.kind === 'decision') {
+    const nonempty = (s: unknown) => typeof s === 'string' && s.trim().length > 0;
+    if (!['human', 'ai', 'unknown'].includes(node.decider) ||
+        ![node.summary, node.priority, node.tradeoff].every(nonempty) ||
+        (node.decider === 'ai' && !nonempty(node.delegation)) ||
+        !nonempty(node.decidedAt) || !Number.isFinite(Date.parse(node.decidedAt)) ||
+        !Number.isSafeInteger(node.basisVersion) || node.basisVersion < 0 ||
+        !Array.isArray(node.basis) || !node.basis.length ||
+        !node.basis.every(b => b && nonempty(b.id) && nonempty(b.title) && nonempty(b.updatedAt)
+          && (b.summary === undefined || typeof b.summary === 'string')) ||
+        new Set(node.basis.map(b => b.id)).size !== node.basis.length ||
+        [node.deciderName, node.delegation, node.alternatives, node.deferred, node.revisit, node.replaces]
+          .some(s => s !== undefined && !nonempty(s))) {
+      errors.push(new DagValidationError('INVALID_PATCH', 'Invalid decision. Include reason, priority, tradeoff, conclusions and delegation for AI.', { nodeId: node.id }));
+    }
+  }
   if (node.kind === 'conclusion' && node.polarity !== undefined) {
     if (!(CONCLUSION_POLARITIES as readonly string[]).includes(node.polarity)) {
       errors.push(
@@ -660,6 +677,19 @@ export function assertValidNodeAddition(graph: HypothesisGraph, node: GraphNode)
   }
   const [first] = validateNode(node);
   if (first) throw first;
+  if (node.kind === 'decision') {
+    if (node.basisVersion !== graph.version || node.basis.some(b => {
+      const source = graph.nodes[b.id];
+      return source?.kind !== 'conclusion' || source.updatedAt !== b.updatedAt ||
+        source.title !== b.title || source.summary !== b.summary;
+    })) {
+      throw new DagValidationError('INVALID_PATCH', 'Decision needs current conclusion references.', { nodeId: node.id });
+    }
+    if (node.replaces && (graph.nodes[node.replaces]?.kind !== 'decision' ||
+        Object.values(graph.nodes).some(n => n.kind === 'decision' && n.replaces === node.replaces))) {
+      throw new DagValidationError('INVALID_PATCH', 'Replace the latest decision in the chain.', { nodeId: node.id });
+    }
+  }
 }
 
 // ── Edge rules ───────────────────────────────────────────────────────────

@@ -106,6 +106,7 @@ const PATCH_KEYS_BY_KIND: Record<NodeKind, ReadonlySet<string>> = {
   symptom: new Set([...COMMON_PATCH_KEYS, 'severity', 'source']),
   hypothesis: new Set([...COMMON_PATCH_KEYS, 'risk']),
   evidence: new Set([...COMMON_PATCH_KEYS, 'source', 'retracted', 'retractedReason']),
+  decision: new Set(), // Recorded choices are immutable. A new decision can replace one.
   conclusion: new Set([...COMMON_PATCH_KEYS, 'polarity']),
   next_action: new Set([...COMMON_PATCH_KEYS, 'status']),
 };
@@ -239,6 +240,9 @@ function freezeGraph(draft: Draft): HypothesisGraph {
 /** Deep-copies and freezes an externally supplied graph. */
 function importGraph(graph: HypothesisGraph, version: number): HypothesisGraph {
   const copy = structuredClone(graph);
+  for (const node of Object.values(copy.nodes)) {
+    if (node.kind === 'decision') node.basis = Object.freeze(node.basis.map(b => Object.freeze(b)));
+  }
   return freezeGraph({
     nodes: Object.fromEntries(Object.entries(copy.nodes).map(([id, n]) => [id, Object.freeze(n)])),
     edges: Object.fromEntries(Object.entries(copy.edges).map(([id, e]) => [id, Object.freeze(e)])),
@@ -587,7 +591,22 @@ export class GraphStore {
       memos: { ...this.#graph.memos },
       version: this.#graph.version,
     };
-    const pending = mutations.flatMap((m) => applyMutation(draft, m, timestamp, actor));
+    const pending = mutations.flatMap((m) => {
+      // Only the atomic creation of a decision may declare its historical inputs.
+      if ((m.type === 'addEdge' && m.edge.relation === 'informs' && Object.hasOwn(this.#graph.nodes, m.edge.target)) ||
+          (m.type === 'removeEdge' && draft.edges[m.edgeId]?.relation === 'informs')) {
+        throw new DagValidationError('INVALID_PATCH', 'Decision inputs are immutable. Record a replacement decision.');
+      }
+      return applyMutation(draft, m, timestamp, actor);
+    });
+    for (const m of mutations) {
+      if (m.type !== 'addNode' || m.node.kind !== 'decision') continue;
+      const node = m.node;
+      const sources = new Set(Object.values(draft.edges).filter(e => e.target === node.id && e.relation === 'informs').map(e => e.source));
+      if (sources.size !== node.basis.length || node.basis.some(b => !sources.has(b.id))) {
+        throw new DagValidationError('INVALID_PATCH', 'Decision edges must match the recorded conclusions.');
+      }
+    }
     if (pending.length === 0) return [];
     const candidate = freezeGraph(draft);
     this.#commitValidator?.(candidate);

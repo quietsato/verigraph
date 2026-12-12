@@ -318,7 +318,7 @@ function DagNodeComponent({ data, selected }: NodeProps<DagFlowNode>) {
       {/* The hover preview shows the full title and summary, so no native tooltip here. */}
       <div className="dag-node-title">{node.title}</div>
 
-      {node.kind === 'conclusion' || node.kind === 'next_action' ? (
+      {node.kind === 'conclusion' || node.kind === 'decision' || node.kind === 'next_action' ? (
         // Conclusions and next actions are the takeaways, so they read right on the canvas.
         // Compact Markdown keeps `**bold**`, `code` and links readable without leaking raw syntax.
         node.summary && <MarkdownSummary text={node.summary} variant="compact" className="dag-node-summary" />

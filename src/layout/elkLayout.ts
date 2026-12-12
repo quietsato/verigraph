@@ -16,6 +16,7 @@ export const NODE_SIZE: Record<NodeKind, { width: number; height: number }> = {
   hypothesis: { width: 384, height: 140 },
   evidence: { width: 364, height: 130 },
   /** Without a summary; `estimateNodeSize` adds `SUMMARY_PREVIEW_HEIGHT` for the excerpt. */
+  decision: { width: 384, height: 118 },
   conclusion: { width: 384, height: 118 },
   /** Sized like a conclusion card, including the summary excerpt. */
   next_action: { width: 384, height: 118 },
@@ -130,7 +131,7 @@ export function estimateNodeSize(
   const scale = normalizeScale(fontScale);
   const base = NODE_SIZE[node.kind];
   let height = Math.round(base.height * scale) + extraTitleHeight(node, scale);
-  if ((node.kind === 'conclusion' || node.kind === 'next_action') && node.summary) {
+  if ((node.kind === 'conclusion' || node.kind === 'decision' || node.kind === 'next_action') && node.summary) {
     height += Math.round(SUMMARY_PREVIEW_HEIGHT * scale);
   }
   if ((node.kind === 'hypothesis' || node.kind === 'next_action') && attachedRows.length > 0) {

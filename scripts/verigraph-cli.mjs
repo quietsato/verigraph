@@ -48,6 +48,9 @@ or the default investigation when neither is set):
                  [--from H5:root cause,H1]   (each hypothesis --concludes--> the conclusion;
                                               the optional text after ":" is the edge label)
                  Alias: conclusion
+  add-decision   --title T --from C1,C2 --decider human|ai|unknown --summary WHY
+                 --priority CRITERION --tradeoff COST [--delegation POLICY] [--replaces D1]
+                 [--alternatives TEXT] [--deferred TEXT] [--revisit TEXT] [--json @file.json]
   add-next-action --title T [--id A1] [--status pending|in_progress|finished|obsolete]
                  [--summary ..] [--detail ..] [--ref ..]...
                  [--from C1:fix PR,H3]   (each conclusion or hypothesis --proposes--> the next action;
@@ -288,6 +291,12 @@ const COMMANDS = {
     method: 'POST',
     path: () => '/conclusions',
   },
+  'add-decision': {
+    flags: ['id', 'title', 'summary', 'detail', 'from', 'ref', 'decider', 'priority', 'tradeoff', 'delegation',
+      'alternatives', 'deferred', 'revisit', 'replaces', 'expected-version'],
+    method: 'POST',
+    path: () => '/decisions',
+  },
   'add-next-action': {
     flags: ['id', 'title', 'status', 'summary', 'detail', 'from', 'ref'],
     method: 'POST',
@@ -468,8 +477,8 @@ function parseLabeledFrom(value, expected) {
 
 /** Relation implied by the id prefixes of a link, or undefined when ambiguous (e.g. evidence). */
 function inferRelation(source, target) {
-  const kind = (id) => (typeof id === 'string' ? (/^([OSHECA])\d/i.exec(id)?.[1].toUpperCase() ?? '') : '');
-  return { 'O>H': 'suggests', 'S>H': 'suggests', 'H>H': 'derives', 'H>C': 'concludes', 'C>A': 'proposes', 'H>A': 'proposes' }[
+  const kind = (id) => (typeof id === 'string' ? (/^([OSHECDA])\d/i.exec(id)?.[1].toUpperCase() ?? '') : '');
+  return { 'O>H': 'suggests', 'S>H': 'suggests', 'H>H': 'derives', 'H>C': 'concludes', 'D>A': 'proposes', 'C>A': 'proposes', 'H>A': 'proposes' }[
     `${kind(source)}>${kind(target)}`
   ];
 }
@@ -504,7 +513,9 @@ function buildBody(command, flags) {
     else if (command === 'link' && (name === 'from' || name === 'to')) body[name === 'from' ? 'source' : 'target'] = value;
     else if (name === 'from') {
       const links =
-        command === 'add-conclusion'
+        command === 'add-decision'
+          ? splitList(value).map(fromNodeId => ({ fromNodeId }))
+          : command === 'add-conclusion'
           ? parseLabeledFrom(value, 'a hypothesis id such as H5')
           : command === 'add-next-action'
             ? parseLabeledFrom(value, 'a conclusion or hypothesis id such as C1')

@@ -20,7 +20,7 @@ Skip it for single-step fixes with one obvious cause.
 
 ## Boundary
 
-You only record investigation content: objectives, symptoms, hypotheses, evidence, conclusions, next actions, edges between them, and hypothesis status, summary, verification `detail` (with uploaded images) and references, plus finding or creating the project/investigation to target. Never try to manage streaming, SSE connections, demo playback or the browser. Those are not exposed and the UI updates by itself.
+You only record investigation content: objectives, symptoms, hypotheses, evidence, conclusions, decisions, next actions, edges between them, and hypothesis status, summary, verification `detail` (with uploaded images) and references, plus finding or creating the project/investigation to target. Never try to manage streaming, SSE connections, demo playback or the browser. Those are not exposed and the UI updates by itself.
 
 ## Choose the investigation first
 
@@ -37,9 +37,9 @@ Before creating one, search past investigations by key terms or error text using
 
 When `activeSessions` (from `verigraph_open_investigation` or `verigraph_list_projects`) lists other sessions, you are collaborating:
 
-- **Let the server assign ids.** Omit `id` on `add_objective` / `add_symptom` / `add_hypothesis` / `add_evidence` / `add_conclusion` / `add_next_action` and use the id returned in the response. Hand-picked ids like `H1` collide with other sessions.
+- **Let the server assign ids.** Omit `id` on `add_objective` / `add_symptom` / `add_hypothesis` / `add_evidence` / `add_conclusion` / `add_decision` / `add_next_action` and use the id returned in the response. Hand-picked ids like `H1` collide with other sessions.
 - **Re-read before building on others' work.** Call `verigraph_get_graph` (returns the DAG outline by default; pass `view: "full"` for the whole graph) before linking to nodes you did not create, and call `verigraph_get_nodes` to read full node details and incident edges.
-- **Guard shared edits with `expectedVersion`.** Pass the latest `version` from `verigraph_get_graph`, `verigraph_get_nodes`, or any write tool response on `add_conclusion`, `add_next_action`, `update_hypothesis_status`, `update_node`, `link_nodes`, `unlink_nodes` and `clear_stale`. A `VERSION_CONFLICT` error (with `expectedVersion` and `currentVersion`) means someone else changed the graph: re-read, reconsider, retry.
+- **Guard shared edits with `expectedVersion`.** Pass the latest `version` from `verigraph_get_graph`, `verigraph_get_nodes`, or any write tool response on `add_conclusion`, `add_decision`, `add_next_action`, `update_hypothesis_status`, `update_node`, `link_nodes`, `unlink_nodes` and `clear_stale`. A `VERSION_CONFLICT` error (with `expectedVersion` and `currentVersion`) means someone else changed the graph: re-read, reconsider, retry.
 - Add evidence to a hypothesis another session owns rather than duplicating the hypothesis.
 
 ## Premise changes & downstream re-verification (`staleNodes`)
@@ -139,6 +139,7 @@ Node kinds:
 - **hypothesis** (`H1`, ...): a candidate cause, with a `status` and a Markdown `summary` of the current reasoning. Set `risk: true` when the hypothesis frames an adverse risk rather than a cause, as in PR reviews and security or regression audits (e.g. "PR leaks the session token into logs"). It is labeled `RISK`; `validated` means the risk is real and renders it in rose/red, while `invalidated` safely rules it out.
 - **evidence** (`E1`, ...): a concrete check result. Put the exact command or query and the raw output excerpt in `detail` (see below).
 - **conclusion** (`C1`, `C2`, ...): a finding or recommendation drawn from hypotheses via `concludes`. Give it an actionable `title`. For an incident, name the supporting hypotheses and fix in `summary` and explain the causal chain and remediation steps in `detail`. It has no status of its own. Set `polarity` to `negative` when the outcome is bad news (e.g. "Block merge: critical vulnerability confirmed", "Rollback required", "Root cause unresolved") so it renders in rose/red. Omit it (or pass `positive`, the default) for good outcomes such as a confirmed fix or LGTM, which render in emerald.
+- **decision** (optional, `D1`, …) records a choice already made. Keep recommendations on the conclusion. Use `verigraph_add_decision` with `links: [{fromNodeId: "C1"}]`, `title` (choice), `summary` (reason), `priority`, `tradeoff`, and `decider` (human, ai or unknown). Name the actual decision maker in `deciderName` when known. For AI include `delegation` with the delegator, policy version and scope. Never infer authority from the ability to write. Add `alternatives` with rejection reasons, `deferred` and `revisit` when relevant. The server snapshots the referenced conclusions. Record a new choice with `replaces` pointing to the previous decision and link the new action from the new decision. Leave past records intact.
 - **next_action** (`A1`, `A2`, ...): a concrete remediation or follow-up task (a fix PR, a config change, a check still to run), proposed by a conclusion or a hypothesis via `proposes`. Give it an imperative `title`, a `summary` that says what to do and cites the proposing ids (e.g. `C1`), and the implementation and rollout verification steps in `detail`. Track its execution via `status`: `pending` (default, not yet started) -> `in_progress` -> `finished` (completed, shown with a purple badge) | `obsolete` (no longer needed after a premise/conclusion change, grayed out like `invalidated`). Record what was executed and verified by attaching `evidence --supports--> next_action` (or `refutes` if a check failed).
 
 Every node kind also accepts `detail` and `references`.

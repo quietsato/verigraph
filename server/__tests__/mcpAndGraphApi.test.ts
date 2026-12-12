@@ -312,6 +312,7 @@ describe('/mcp Streamable HTTP', () => {
     expect(tools.map((t) => t.name).sort()).toEqual(
       [
         'verigraph_add_conclusion',
+        'verigraph_add_decision',
         'verigraph_add_evidence',
         'verigraph_add_hypothesis',
         'verigraph_add_next_action',
@@ -433,7 +434,7 @@ describe('scripts', () => {
     const replies = out.stdout.trim().split('\n').map((l) => JSON.parse(l));
     expect(replies.map((r) => r.id)).toEqual([1, 2, 3]);
     expect(replies[0].result.protocolVersion).toBe('2024-11-05');
-    expect(replies[1].result.tools).toHaveLength(28);
+    expect(replies[1].result.tools).toHaveLength(29);
     expect(replies[2].result.structuredContent.node).toMatchObject({ id: 'S1', title: 'from stdio' });
   });
 
@@ -517,6 +518,34 @@ describe('conclusions over REST, MCP and CLI', () => {
     await api('POST', `${prefix}/hypotheses`, { title: 'Pool exhausted', links: [{ fromNodeId: 'S1', relation: 'suggests' }] });
     await api('POST', `${prefix}/hypotheses`, { title: 'Retry leak', links: [{ fromNodeId: 'H1', relation: 'derives' }] });
   }
+
+  it('preserves decision snapshots and authorship across REST, MCP and CLI', { timeout: SCRIPT_TIMEOUT_MS }, async () => {
+    const { api, runtime, callTool, baseUrl } = await setup();
+    await seed(api);
+    for (const id of ['H1', 'H2']) await api('POST', '/conclusions', { title: 'Based on ' + id, links: [{ fromNodeId: id }] });
+    const input = { title: 'Reduce retries', summary: 'Free connections', decider: 'ai', priority: 'availability',
+      tradeoff: 'more failures', links: [{ fromNodeId: 'C1' }, { fromNodeId: 'C2' }] };
+    const store = runtime.controller.store;
+    const before = store.version;
+    expect((await api('POST', '/decisions', input)).status).toBe(400);
+    expect(store.version).toBe(before);
+    const result = await callTool('verigraph_add_decision', { ...input, delegation: 'ops runbook v2, retry limit only' });
+    expect(result.isError).toBeFalsy();
+    expect((await callTool('verigraph_get_nodes', { ids: ['D1'] })).structuredContent.nodes[0]).toMatchObject({ id: 'D1', kind: 'decision', decider: 'ai', basisVersion: before,
+      basis: [{ id: 'C1', title: 'Based on H1' }, { id: 'C2', title: 'Based on H2' }] });
+    expect(result.structuredContent.edges.map((e: GraphEdge) => e.relation)).toEqual(['informs', 'informs']);
+    expect((await api('PATCH', '/nodes/D1', { title: 'Overwrite' })).status).toBe(400);
+    const revised = await runScript('verigraph-cli.mjs', ['add-decision', '--title', 'Rollback', '--from', 'C1,C2',
+      '--decider', 'human', '--actor', 'scribe', '--summary', 'Limit failures', '--priority', 'completion',
+      '--tradeoff', 'old code', '--replaces', 'D1'], { VERIGRAPH_URL: baseUrl });
+    expect(revised.code).toBe(0);
+    expect(store.getNode('D2')).toMatchObject({ decider: 'human', replaces: 'D1', createdBy: { label: 'scribe' } });
+    expect((await api('POST', '/decisions', { ...input, decider: 'human', replaces: 'D1' })).status).toBe(400);
+    expect((await api('POST', '/next-actions', { title: 'Deploy', links: [{ fromNodeId: 'D2' }] })).status).toBe(201);
+    await api('PATCH', '/nodes/C1', { title: 'New evidence' });
+    expect(store.getNode('D2')).toMatchObject({ stale: { fromNodeIds: ['C1'] }, basis: [{ title: 'Based on H1' }, { id: 'C2' }] });
+    expect(store.getNode('A1')?.stale).toBeDefined();
+  });
 
   it('POST /conclusions adds the node and its concludes edges atomically', async () => {
     const { api, runtime } = await setup();

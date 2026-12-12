@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { add, clock, stageOf, type Usage } from './usage.ts';
 
 it('reports the observed state, including a return from waiting', () => {
-  const kinds = { symptom: 1, objective: 1, hypothesis: 0, evidence: 0, conclusion: 0, next_action: 0 };
+  const kinds = { symptom: 1, objective: 1, hypothesis: 0, evidence: 0, conclusion: 0, decision: 0, next_action: 0 };
   expect(stageOf(kinds, 0)).toBe('start');
   kinds.hypothesis++;
   expect(stageOf(kinds, 0)).toBe('hypothesis');
