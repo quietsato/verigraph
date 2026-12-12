@@ -1,3 +1,5 @@
+import { branchMode } from '../trial/OptionBranches.tsx';
+import { SUMMARY_PREVIEW_HEIGHT } from '../layout/elkLayout.ts';
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   Background,
@@ -142,6 +144,7 @@ interface DagCanvasProps {
 
 /** A layout result paired with the exact inputs it was computed for. */
 interface LayoutSnapshot {
+  branches: Set<string>;
   nodes: GraphNode[];
   edges: GraphEdge[];
   layoutLinks: readonly LayoutLink[];
@@ -253,8 +256,11 @@ export function DagCanvas({
     return partitionEvidence(nodes, edges);
   }, [nodes, edges, expandEvidence]);
 
+  const expanded = branchMode === 'selected' && view.nodes.some(n =>
+    n.id === selectedId && n.kind === 'decision' && n.comparison) ? selectedId : null;
   useEffect(() => {
     let cancelled = false;
+    const branches = new Set<string>();
     const sizes: Record<string, NodeSize> = {};
     for (const node of view.nodes) {
       const rows = view.attachments[node.id] ?? [];
@@ -263,11 +269,15 @@ export function DagCanvas({
         rows.map((r) => ({ title: r.evidence.title, shared: r.hostCount > 1 })),
         fontScale,
       );
+      if (branchMode && node.kind === 'decision' && node.comparison && (branchMode === 'all' || expanded === node.id)) {
+        branches.add(node.id);
+        sizes[node.id]!.height += Math.round((Math.min(5, node.comparison.options.length) * 34 - SUMMARY_PREVIEW_HEIGHT) * fontScale);
+      }
     }
     computeElkLayout(view.nodes, view.edges, direction, sizes, layoutLinks)
       .then(({ positions }) => {
         if (cancelled) return;
-        setLayout({ ...view, layoutLinks, direction, positions, sizes });
+        setLayout({ ...view, layoutLinks, direction, positions, sizes, branches });
         setLayoutError(null);
       })
       .catch((err: unknown) => {
@@ -276,7 +286,7 @@ export function DagCanvas({
     return () => {
       cancelled = true;
     };
-  }, [view, layoutLinks, direction, fontScale, fontFamily]);
+  }, [view, layoutLinks, direction, fontScale, fontFamily, expanded]);
 
   // Quick fit: the main button repeats the last picked mode, and automatic re-fits follow it too.
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -312,7 +322,12 @@ export function DagCanvas({
       }
       const byId = new Map(current.nodes.map((n) => [n.id, n]));
       const sizeOf = (id: string) => nodeSize(byId.get(id)!, current.sizes);
-      const bounds = boundsOfLayout([...byId.keys()], current.positions, sizeOf);
+      // In the trial, keep the incoming findings and choices readable. Manual fit still shows the full DAG.
+      const focusBranches = automatic && current.branches.size > 0;
+      const ids = focusBranches ? [...current.branches, ...current.edges
+        .filter(edge => edge.relation === 'informs' && current.branches.has(edge.target))
+        .map(edge => edge.source)] : [...byId.keys()];
+      const bounds = boundsOfLayout(ids, current.positions, sizeOf);
       // Nothing laid out yet: a fitView here would wait for the first cards and then undo the real fit.
       if (!bounds) return;
       if (wrap.clientWidth === 0 || wrap.clientHeight === 0) {
@@ -322,8 +337,12 @@ export function DagCanvas({
       const viewport = computeFitViewport(
         bounds,
         { width: wrap.clientWidth, height: wrap.clientHeight },
-        mode,
-        readable
+        focusBranches ? 'all' : mode,
+        focusBranches ? {
+          minZoom: current.branches.size === 1 ? 0.85 : 0.2,
+          anchor: boundsOfLayout([...current.branches], current.positions, sizeOf),
+          insets: { top: filterBarInset(wrap), right: FIT_INSETS.right + covered },
+        } : readable
           ? { minZoom: TOUCH_READABLE_ZOOM, anchor: boundsOfLayout(rootIds(current), current.positions, sizeOf), insets: { top: filterBarInset(wrap), right: FIT_INSETS.right + covered } }
           : { insets: { right: FIT_INSETS.right + covered } },
       );
@@ -357,6 +376,7 @@ export function DagCanvas({
         ? [
             trialView,
             layout.direction,
+            ...layout.branches,
             layout.nodes.map((n) => n.id).join(','),
             layout.edges.map((e) => e.id).join(','),
             layout.layoutLinks.map((l) => `${l.from}>${l.to}`).join(','),
@@ -472,10 +492,15 @@ export function DagCanvas({
   const flowNodes = useMemo<DagFlowNode[]>(() => {
     if (!layout) return [];
     const selectedIsAttached = selectedId !== null && layout.hostsByEvidence[selectedId] !== undefined;
+    const successors = new Map<string, string>();
+    if (branchMode) for (const n of layout.nodes) {
+      if (n.kind === 'decision' && n.replaces) successors.set(n.replaces, n.id);
+    }
     return layout.nodes.map((node) => {
       const size = nodeSize(node, layout.sizes);
       const measured = measuredRef.current.get(node.id);
-      const dimmed = selectedId !== null && node.id !== selectedId && !neighbourIds.has(node.id);
+      const compare = branchMode === 'all' && selectedId && layout.branches.has(selectedId) && layout.branches.has(node.id);
+      const dimmed = !compare && selectedId !== null && node.id !== selectedId && !neighbourIds.has(node.id);
       const since = sinceChanges && sinceChanges.size > 0 ? sinceChanges : undefined;
       const sinceOld =
         since !== undefined && !since.has(node.id) && !(layout.attachments[node.id] ?? []).some((a) => since.has(a.evidence.id));
@@ -491,6 +516,8 @@ export function DagCanvas({
         className: `${dimmed ? 'is-dimmed' : ''}${sinceOld ? ' is-since-old' : ''}`,
         data: {
           node,
+          branches: layout.branches.has(node.id),
+          successor: successors.get(node.id),
           ...(since ? { since } : {}),
           direction: layout.direction,
           related: neighbourIds.has(node.id) && !selectedIsAttached,

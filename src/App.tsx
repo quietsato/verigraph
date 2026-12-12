@@ -1,3 +1,4 @@
+import { BranchTrial, branchMode } from './trial/OptionBranches.tsx';
 import { stageOf } from './trial/usage.ts';
 import { useUsage } from './trial/useUsage.ts';
 import { LayoutTrial, TrialSettings, trialFrom, type Layout } from './trial/LayoutTrial.tsx';
@@ -828,6 +829,7 @@ function Workbench() {
         projects={workspaces.snapshot?.projects}
         openTarget={openRef}
       >
+        <BranchTrial key={branchMode ? targetKey : null} onSelect={selectNode}>
         <main className="app-main">
           <WorkspaceSidebar
             workspaces={workspaces}
@@ -1031,6 +1033,7 @@ function Workbench() {
           </GithubLinkStatusProvider>
           </div>
         </main>
+        </BranchTrial>
       </NodeRefProvider>
       </CodeHighlightContext>
 

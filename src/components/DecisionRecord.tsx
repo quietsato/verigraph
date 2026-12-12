@@ -1,7 +1,8 @@
+import { useOptionFocus } from '../trial/OptionBranches.tsx';
 import { ArrowUpRight } from 'lucide-react';
 import { MarkdownSummary } from './MarkdownSummary.tsx';
 import { AgentRequestComposer } from './AgentRequest.tsx';
-import { OptionTable, comparisonPrompt, type Focus } from './DecisionComparison.tsx';
+import { OptionTable, comparisonPrompt } from './DecisionComparison.tsx';
 import { useMemo, useState, useRef } from 'react';
 import type { GraphEvent } from '../domain/events.ts';
 import { nextActionStatus, type DecisionNode, type GraphNode, type HypothesisGraph } from '../domain/types.ts';
@@ -40,7 +41,7 @@ export function DecisionRecord({ graph, node: d, events, loadingHistory, scope, 
   const { locale, t } = useI18n();
   const ja = locale === 'ja';
   const [includePrior, setIncludePrior] = useState(false);
-  const [focus, setFocus] = useState<Focus>();
+  const [focus, setFocus] = useOptionFocus(d.id);
   const sections = useRef(new Map<string, HTMLDetailsElement>());
   const review = d.comparison?.phase === 'review';
   const old = useMemo(() => recordedGraph(d, events ?? []), [events, d]);
