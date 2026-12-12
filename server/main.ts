@@ -12,6 +12,7 @@ import { FileWorkspacePersistence, resolveDataDir } from './persistence.ts';
 import { createHerdrWatcher, listHerdrTargets } from './herdrAgents.ts';
 import { createLeftoverWatcher, stopLeftoversIn } from './leftoverWatcher.ts';
 import { errorMessage } from './errorMessage.ts';
+import { findDesktopAgent } from './herdrDesktop.ts';
 import { raiseHerdrApp } from './herdrRaise.ts';
 import { createLaunchAgent } from './herdrLaunch.ts';
 import { createRemoveHerdrWorkspace } from './herdrPoke.ts';
@@ -275,7 +276,7 @@ const runtime = createScenarioServer({
   // Likewise only a page on this machine may start one.
   launchAgent,
   // Only macOS has a way here to bring the terminal showing herdr forward; elsewhere just the focus moves.
-  herdrFocus: process.platform === 'darwin' ? { raise: raiseHerdrApp } : {},
+  herdrFocus: process.platform === 'darwin' ? { raise: raiseHerdrApp, desktop: findDesktopAgent } : {},
   // Never closes the herdr workspace this server runs in.
   herdrStop: process.env.HERDR_WORKSPACE_ID ? { ownWorkspace: process.env.HERDR_WORKSPACE_ID } : {},
   // Haiku through the claude CLI, like preset extraction; without claude the form falls back to Sonnet.

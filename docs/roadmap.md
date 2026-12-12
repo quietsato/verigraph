@@ -98,3 +98,14 @@ Chrome がある環境で `npm run build && node scripts/check-review-demo.mjs` 
 | ![変更前の詳細パネル](images/review-before.png) | ![結論から根拠を開いた詳細パネル](images/review-after.png) |
 | [分割](images/review-B.png) | [閲覧時間の計測（試用）](images/review-usage.png) |
 | ![左に論拠、右にグラフを表示](images/review-B.png) | ![設定画面で計測結果を開いた例](images/review-usage.png) |
+
+### デスクトップ版 Herdr で担当と話す
+
+macOS の `hc` と `herdr-app` を使っている場合は、担当の pane に会話 ID のラベルを付ける。たとえば Codex の担当自身が、対象の調査で次を実行できる。既に担当がいるときは `assign` で担当が変わるので、同じ会話が割り当て済みならラベルだけでよい。
+
+```sh
+hc label "${HC_TERMINAL_ID:?}" "verigraph.conversation=${CODEX_THREAD_ID:?}"
+npm run cli -- --url "${VERIGRAPH_URL:?}" --project demo --investigation layout assign --assignee "$CODEX_THREAD_ID"
+```
+
+`VERIGRAPH_URL` にはデモの URL のうちポート番号までを指定する。結論の根拠を開き「herdr でターミナルを開く」を押す。端末が複数一致する場合、担当が終了した場合、別のマシンからアクセスした場合はこの経路では移動しない。画面の取得やメッセージの送信は行わない。会話を替える前に `hc label "$HC_TERMINAL_ID" verigraph.conversation=` でラベルを外せる。

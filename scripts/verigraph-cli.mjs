@@ -23,6 +23,8 @@ Workspace commands:
                                         --fuzzy tolerates typos in words of 5+ characters;
                                         --regex treats the query as one case-insensitive regex.
   create-investigation --title T --project P [--id inc-42]
+  assign --project P --investigation I --assignee <conversation-id>
+                                        Link a running herdr agent to an investigation
 
 Graph commands (target the investigation given by --project and --investigation,
 or the default investigation when neither is set):
@@ -237,6 +239,15 @@ const COMMANDS = {
     path: (_b, t) => {
       if (!t.project) throw new UsageError('--project (or VERIGRAPH_PROJECT) is required');
       return `/api/projects/${encodeURIComponent(t.project)}/investigations`;
+    },
+  },
+  assign: {
+    api: 'workspace',
+    flags: ['assignee'],
+    method: 'PATCH',
+    path: (body, t) => {
+      if (!t.project || !t.investigation || !body.assignee) throw new UsageError('assign requires --project, --investigation and --assignee');
+      return `/api/projects/${encodeURIComponent(t.project)}/investigations/${encodeURIComponent(t.investigation)}`;
     },
   },
   get: { flags: [], method: 'GET', path: () => '' },
