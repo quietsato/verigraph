@@ -1,31 +1,34 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { add, clock, type Stage, type Usage, type View } from './usage.ts';
 
-// The caller keys this component by investigation. Only aggregate counters
+// Each investigation has a separate clock. Only aggregate counters
 // survive a reload; no graph content, input events or timestamps are logged.
-export function useUsage(scope: string, stage: Stage | null, view: View, inspecting: boolean) {
+export function useUsage(scope: string | null, stage: Stage | null, view: View | null, inspecting: boolean) {
   const key = 'verigraph.trial.usage.' + scope;
   const [enabled, setEnabled] = useState(() => {
     try { return sessionStorage.getItem('verigraph.trial.record') === 'yes'; } catch { return false; }
   });
-  const [usage] = useState<Usage>(() => {
+  const usage = useMemo<Usage>(() => {
+    if (!scope) return {};
     try {
       const data = JSON.parse(sessionStorage.getItem(key) ?? '{}');
       return data && typeof data === 'object' ? data : {};
     } catch { return {}; }
-  });
-  const [timer] = useState(() => clock(usage, performance.now()));
+  }, [key, scope]);
+  const timer = useMemo(() => clock(usage, performance.now()), [usage]);
   const [snapshot, setSnapshot] = useState<Usage>({});
   const [volatile, setVolatile] = useState(false);
   function save() {
     try { sessionStorage.setItem(key, JSON.stringify(usage)); } catch { setVolatile(true); }
   }
-  function read() {
-    timer.flush(performance.now());
-    setSnapshot(structuredClone(usage));
-  }
   useEffect(() => {
-    if (!enabled || !stage || inspecting) return;
+    if (!scope || !view) return;
+    if (inspecting) {
+      // Include the interval flushed by the previous effect on opening settings.
+      setSnapshot(structuredClone(usage));
+      return;
+    }
+    if (!enabled || !stage) return;
     const active = () => document.visibilityState === 'visible' && document.hasFocus();
     const update = () => timer.switch(performance.now(), active() ? stage : null, view);
     const activity = () => { if (active()) timer.activity(performance.now()); };
@@ -48,21 +51,21 @@ export function useUsage(scope: string, stage: Stage | null, view: View, inspect
       window.removeEventListener('pagehide', stop);
       window.removeEventListener('pageshow', focus);
     };
-  }, [enabled, stage, view, inspecting, timer, key]);
+  }, [enabled, stage, view, inspecting, timer, key, scope, usage]);
   return {
-    enabled, snapshot, read, volatile,
-    toggle() {
-      try { sessionStorage.setItem('verigraph.trial.record', enabled ? 'no' : 'yes'); } catch { setVolatile(true); }
+    enabled, snapshot, volatile,
+    toggle(next: boolean) {
+      try { sessionStorage.setItem('verigraph.trial.record', next ? 'yes' : 'no'); } catch { setVolatile(true); }
       timer.activity(performance.now());
-      setEnabled(!enabled);
+      setEnabled(next);
     },
     pick(next: View) {
-      if (enabled && stage && next !== view) add(usage, stage, next, 0, 1);
+      if (enabled && stage && view && !inspecting && next !== view) add(usage, stage, next, 0, 1);
     },
     clear() {
       for (const k of Object.keys(usage)) delete usage[k as Stage];
       save();
-      read();
+      setSnapshot({});
     },
   };
 }

@@ -1,5 +1,6 @@
 import { stageOf } from './trial/usage.ts';
-import { LayoutTrial, trialFrom, type Layout } from './trial/LayoutTrial.tsx';
+import { useUsage } from './trial/useUsage.ts';
+import { LayoutTrial, TrialSettings, trialFrom, type Layout } from './trial/LayoutTrial.tsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { CSSProperties, ReactNode } from 'react';
@@ -400,6 +401,9 @@ function Workbench() {
   }, [setRightOpen]);
 
   const stats = useMemo(() => computeStats(graph), [graph]);
+  const trialStage = connection !== 'connected' ? null : hasScenario
+    ? status?.progress.phase ?? null : stageOf(stats.kinds, awaitingHumanCount);
+  const usage = useUsage(trial ? targetKey : null, trialStage, trialView, settingsOpen);
   const evidenceCounts = useMemo(() => computeEvidenceCounts(graph), [graph]);
   const sessions = useMemo(() => collectSessionActors(graph), [graph]);
   // Search runs on the original graph and also matches the localized demo
@@ -742,13 +746,6 @@ function Workbench() {
         <div className="header-actions">
           {/* First in the row, beside the title it acts on: appearing and going shifts no other button. */}
           {investigation?.agents?.length ? <HeaderFocusAgent projectId={investigation.projectId} investigationId={investigation.id} /> : null}
-          {trial && targetKey && <LayoutTrial key={targetKey} scope={targetKey} layout={trial}
-            change={changeTrial} graph={trialGraph} toggle={() => setTrialGraph(v => !v)}
-            demo={hasScenario}
-            stage={connection !== 'connected' ? null : hasScenario
-              ? status?.progress.phase ?? null : stageOf(stats.kinds, awaitingHumanCount)}
-            back={displayGraph.nodes.C1?.kind === 'conclusion' && (selectedId !== 'C1' || panelTab !== 'details' || trialGraph)
-              ? () => jumpToNode('C1') : undefined} />}
           <SearchDialog onOpen={openSearchHit} />
           <DraftTray
             graph={graph}
@@ -815,6 +812,11 @@ function Workbench() {
           )}
         </div>
       </header>
+      {trial && targetKey && <LayoutTrial layout={trial} graph={trialGraph}
+        change={next => { usage.pick(next); changeTrial(next); }}
+        toggle={() => { usage.pick(trialGraph ? 'C' : 'graph'); setTrialGraph(v => !v); }}
+        back={displayGraph.nodes.C1?.kind === 'conclusion' && (selectedId !== 'C1' || panelTab !== 'details' || trialGraph)
+          ? () => jumpToNode('C1') : undefined} />}
       <NetworkBanner />
       </div>
 
@@ -842,7 +844,14 @@ function Workbench() {
           {panels.leftOpen && !leftPinned && !compact && (
             <div className="ws-sidebar-backdrop" aria-hidden="true" onClick={collapseLeft} />
           )}
-          <div data-trial={trialView} className={`work-area dock-${compact || trial ? 'right' : panels.dock}`} style={{ '--right-panel-width': `${panels.rightWidth}px` } as CSSProperties}>
+          <div
+            id={trial ? 'trial-view' : undefined}
+            role={trial ? 'tabpanel' : undefined}
+            aria-labelledby={trial ? 'trial-' + trial : undefined}
+            data-trial={trialView}
+            className={`work-area dock-${compact || trial ? 'right' : panels.dock}`}
+            style={{ '--right-panel-width': `${panels.rightWidth}px` } as CSSProperties}
+          >
           <div className={`canvas-column ${showDock ? 'has-dock' : ''}`}>
             <DagCanvas
               trialView={trialView}
@@ -1085,6 +1094,7 @@ function Workbench() {
 
       {settingsOpen && (
         <SettingsModal
+          trialSettings={trial && targetKey ? <TrialSettings usage={usage} demo={hasScenario} stage={trialStage} /> : null}
           fontScale={fontScale}
           onFontScaleChange={setFontScale}
           fontFamily={fontFamily}

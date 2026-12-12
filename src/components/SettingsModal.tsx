@@ -68,6 +68,7 @@ interface SettingItem {
 }
 
 interface SettingsModalProps {
+  trialSettings?: ReactNode;
   fontScale: number;
   onFontScaleChange: (scale: number) => void;
   fontFamily: Record<FontFamilyKind, string>;
@@ -87,6 +88,7 @@ interface SettingsModalProps {
 
 /** Application settings: font size with a live preview, plus theme, language, graph direction, input mode, canvas hover preview, auto-follow, and code highlighting. */
 export function SettingsModal({
+  trialSettings,
   fontScale,
   onFontScaleChange,
   fontFamily,
@@ -199,6 +201,12 @@ export function SettingsModal({
         </SettingRow>
       ),
     },
+    ...(trialSettings ? [{
+      id: 'viewTime',
+      category: 'appearance' as const,
+      terms: ['閲覧時間', '計測', '試用', 'タブ', '手動切替', 'view time', 'trial', 'measure', 'tab'],
+      node: trialSettings,
+    }] : []),
     {
       id: 'font',
       category: 'appearance',
