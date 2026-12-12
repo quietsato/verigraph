@@ -22,8 +22,8 @@ interface Props {
   agent?: Scope;
 }
 
-function openInTrial(el: HTMLDetailsElement | null) {
-  if (el?.closest('[data-trial]')) el.open = true;
+function openForReading(el: HTMLDetailsElement | null) {
+  if (el?.closest('[data-trial], .inspector-details.layout-single')) el.open = true;
 }
 
 /** Keep a decision in its inspector. No synthesis, model call or separate review state. */
@@ -71,7 +71,7 @@ export function ConclusionRationale({ graph, id, changes, scope, agent }: Props)
   );
   const count = (n: number) => ja ? n + '件' : n;
   return (
-    <details className="rationale" ref={openInTrial}>
+    <details className="rationale" ref={openForReading}>
       <summary>
         <strong>{ja ? '結論の根拠' : 'Trace the reasoning'}</strong>
         <span className="rationale-counts">
@@ -94,7 +94,6 @@ export function ConclusionRationale({ graph, id, changes, scope, agent }: Props)
           </div>
         )}
         {gap && <p className="rationale-warning">{gap}</p>}
-        {r.conclusion.detail && <Explanation text={r.conclusion.detail} />}
         {r.hypotheses.length === 0
           ? <p>{ja ? '結論に結びついた仮説がありません。' : 'No hypothesis links to this conclusion.'}</p>
           : noActive && <p className="rationale-warning">{ja ? '有効な証拠の紐づけなし' : 'No active evidence linked'}</p>}
@@ -117,6 +116,7 @@ export function ConclusionRationale({ graph, id, changes, scope, agent }: Props)
             </section>
           )}
         </div>
+        {r.conclusion.detail && <Explanation text={r.conclusion.detail} />}
         {grounds.length > 0 && <details className="rationale-records">
           <summary>{ja ? '検証記録と出典' : 'Records and sources'} <span>{count(grounds.length)}</span></summary>
           {refuted.map(renderGround)}
@@ -157,13 +157,10 @@ function Explanation({ text }: { text: string }) {
   const headings = blocks.flatMap(block =>
     block.type === 'heading' || (block.type === 'paragraph' && block.children.length === 1 && block.children[0]?.type === 'strong')
       ? [inlineText(block.children)] : []);
-  if (blocks.length === 1 && blocks[0]?.type === 'paragraph' && text.length <= 140) {
-    return <div className="rationale-note"><MarkdownSummary text={text} placement="left" /></div>;
-  }
   return (
     <details className="rationale-explanation" onToggle={e => setOpened(e.currentTarget.open)}>
       <summary>
-        {locale === 'ja' ? '判断の根拠と補足' : 'Rationale and notes'}
+        {locale === 'ja' ? '結論の補足' : 'Rationale and notes'}
         {!opened && headings.length > 0 && <span>{headings.join(' · ')}</span>}
       </summary>
       {opened && <MarkdownSummary text={text} placement="left" />}
@@ -328,7 +325,7 @@ export function ShareActions({ version, agent, markdown, chat }: {
     <div className="rationale-actions">
       {agent && <div className="rationale-terminal"><HeaderFocusAgent {...agent} inline /></div>}
       <details className="rationale-tools">
-        <summary>{ja ? '説明・共有の準備' : 'Prepare to share'}</summary>
+        <summary>{ja ? '説明・共有' : 'Prepare to share'}</summary>
         <div className="rationale-tool-content">
           <details className="rationale-check">
             <summary>{ja ? '説明前のセルフチェック' : 'Before explaining your decision'}</summary>

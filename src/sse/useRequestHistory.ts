@@ -26,7 +26,14 @@ export function useHistoryEvents(
   target: { projectId: string; investigationId: string } | null,
   lastSeq: number,
 ): readonly GraphEvent[] | null {
-  const [events, setEvents] = useState<{ key: string; events: readonly GraphEvent[] } | null>(null);
+  return useHistoryState(target, lastSeq).history;
+}
+
+export function useHistoryState(
+  target: { projectId: string; investigationId: string } | null,
+  lastSeq: number,
+) {
+  const [events, setEvents] = useState<{ key: string; events: readonly GraphEvent[] | null } | null>(null);
   const key = target ? `${target.projectId}/${target.investigationId}` : null;
 
   useEffect(() => {
@@ -39,7 +46,9 @@ export function useHistoryEvents(
           if (!cancelled) setEvents({ key: `${target.projectId}/${target.investigationId}`, events: body.events });
         })
         // A failed refetch keeps the last log, so one dropped request does not blank the history views.
-        .catch(() => {});
+        .catch(() => {
+          if (!cancelled && key) setEvents(prev => prev?.key === key ? prev : { key, events: null });
+        });
     }, REFETCH_DELAY_MS);
     return () => {
       cancelled = true;
@@ -48,5 +57,8 @@ export function useHistoryEvents(
     // `target` is rebuilt by callers; its ids, folded into `key`, are what matter.
   }, [key, lastSeq]);
 
-  return events && events.key === key ? events.events : null;
+  return {
+    history: events?.key === key ? events.events : null,
+    loadingHistory: !!target && events?.key !== key,
+  };
 }

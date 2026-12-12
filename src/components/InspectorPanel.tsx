@@ -170,6 +170,7 @@ export type SidePanelTab = 'details' | 'screen' | 'events' | 'memos' | 'presets'
 
 /** Event stream state shown in the events tab; absent hides the tab. */
 export interface EventStreamInfo {
+  loadingHistory?: boolean;
   /** Newest first. */
   events: readonly GraphEvent[];
   received: number;
@@ -1885,6 +1886,7 @@ function NodeDetails({
   const [referenceOrder, setReferenceOrder] = useState<ReferenceSort>(loadReferenceSort);
   const tabsId = useId();
   const tabbed = layout === 'tabs';
+  const reading = layout === 'single' && (node.kind === 'decision' || node.kind === 'conclusion');
   const tabId = (which: DetailsTab) => `${tabsId}-tab-${which}`;
   const halfProps = (which: DetailsTab) =>
     tabbed ? { role: 'tabpanel', id: `${tabsId}-${which}`, 'aria-labelledby': tabId(which), hidden: tab !== which } : {};
@@ -1952,10 +1954,10 @@ function NodeDetails({
 
         {node.kind === 'conclusion' && summary}
         {node.kind === 'decision'
-          ? <DecisionRecord graph={graph} node={node} events={stream?.events} scope={copyScope} agent={rationaleAgent} />
-          : <DecisionLinks graph={graph} node={node} />}
+          ? <DecisionRecord graph={graph} node={node} loadingHistory={stream?.loadingHistory} events={stream?.events} scope={copyScope} agent={rationaleAgent} />
+          : node.kind !== 'conclusion' && <DecisionLinks graph={graph} node={node} />}
 
-        {node.kind !== 'decision' && <Contributors createdBy={node.createdBy} updatedBy={node.updatedBy} />}
+        {node.kind !== 'decision' && node.kind !== 'conclusion' && <Contributors createdBy={node.createdBy} updatedBy={node.updatedBy} />}
 
         {since?.kind === 'updated' && <SinceDiff change={since} node={node} />}
 
@@ -1966,7 +1968,10 @@ function NodeDetails({
         )}
 
         {node.kind === 'conclusion' && (
-          <ConclusionRationale graph={graph} id={node.id} changes={sinceChanges} scope={copyScope} agent={rationaleAgent} />
+          <>
+            <ConclusionRationale graph={graph} id={node.id} changes={sinceChanges} scope={copyScope} agent={rationaleAgent} />
+            <DecisionLinks graph={graph} node={node} />
+          </>
         )}
         {node.kind === 'next_action' && node.awaitingHuman && (
           <ProposedFrom graph={graph} edges={incoming} order={relatedOrder} />
@@ -2048,35 +2053,39 @@ function NodeDetails({
           here in full. The node's own section shows whenever it has content, and its empty note only
           when there is no attached evidence either, so the inspector never lacks verification material.
         */}
-        {(hasVerificationDetail(node) || attachedEvidence.length === 0) && <VerificationDetailSection node={node} />}
+        {node.kind === 'conclusion' && <Contributors createdBy={node.createdBy} updatedBy={node.updatedBy} />}
+        {(hasVerificationDetail(node) || (!reading && attachedEvidence.length === 0)) && <VerificationDetailSection node={node} />}
         {attachedEvidence.length > 0 && <EvidenceDetailsSection items={attachedEvidence} />}
         <ArchivedMemos memos={listArchivedMemos(graph, node.id)} formatTime={formatTime} />
 
         {/* 3. Sources a human can open to verify the summary above */}
-        <Section
-          icon={<Link2 className="icon-xs" />}
-          title={node.references?.length ? `${t.inspector.references} (${node.references.length})` : t.inspector.references}
-          className="inspector-references"
-          {...((node.references?.length ?? 0) > 1
-            ? {
-                action: (
-                  <LinkSortMenu
-                    orders={REFERENCE_SORTS}
-                    order={referenceOrder}
-                    onChange={(next) => {
-                      setReferenceOrder(next);
-                      saveReferenceSort(next);
-                    }}
-                  />
-                ),
-              }
-            : {})}
-        >
-          <ReferenceList references={sortReferences(node, referenceOrder, graph.nodes, linkSeen)} />
-        </Section>
+        {(!reading || !!node.references?.length) && (
+          <Section
+            icon={<Link2 className="icon-xs" />}
+            title={node.references?.length ? `${t.inspector.references} (${node.references.length})` : t.inspector.references}
+            className="inspector-references"
+            {...((node.references?.length ?? 0) > 1
+              ? {
+                  action: (
+                    <LinkSortMenu
+                      orders={REFERENCE_SORTS}
+                      order={referenceOrder}
+                      onChange={(next) => {
+                        setReferenceOrder(next);
+                        saveReferenceSort(next);
+                      }}
+                    />
+                  ),
+                }
+              : {})}
+          >
+            <ReferenceList references={sortReferences(node, referenceOrder, graph.nodes, linkSeen)} />
+          </Section>
+        )}
 
         {/* 4. Neighbours not already listed in the header, grouped by relation */}
         <RelatedNodes
+          expanded={!reading}
           graph={graph}
           node={node}
           order={relatedOrder}
@@ -2866,6 +2875,7 @@ function EvidenceDetailCard({ item }: { item: AttachedEvidenceItem }) {
 
 /** Collapsible neighbour list: one row of wrapping chips per relation group. Omitted when there is nothing to show. */
 function RelatedNodes({
+  expanded,
   graph,
   node,
   order,
@@ -2874,6 +2884,7 @@ function RelatedNodes({
   graph: HypothesisGraph;
   node: GraphNode;
   order: RelatedNodeSort;
+  expanded: boolean;
   onOrderChange: (order: RelatedNodeSort) => void;
 }) {
   const { t } = useI18n();
@@ -2882,7 +2893,7 @@ function RelatedNodes({
   const nextOrder: RelatedNodeSort = order === 'id' ? 'updated' : 'id';
   const total = groups.reduce((sum, g) => sum + g.edges.length, 0);
   return (
-    <details className="inspector-section related-nodes-section" open>
+    <details className="inspector-section related-nodes-section" open={expanded}>
       <summary className="related-nodes-summary">
         <span className="section-title">
           <Network className="icon-xs" />

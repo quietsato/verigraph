@@ -24,8 +24,8 @@
 .rationale-meta { color: var(--text-2); gap: 6px; }
 .rationale-content > details, .rationale-content > .rationale-actions { padding: 10px 0; border-top: 1px solid var(--line); }
 .rationale-content > details > summary > span { font-size: .8rem; margin-left: 10px; color: var(--text-2); }
-.rationale-content > .rationale-explanation { border-top: 0; }
-.rationale-note .md-summary { margin: 0 0 10px; line-height: 1.8; }
+
+
 .rationale-reading { margin: 4px 0 20px; }
 .rationale-reading:empty { display: none; }
 .rationale-withdrawn {
@@ -240,76 +240,63 @@
 .dag-node.kind-decision { border-color: var(--sig-violet); }
 .kind-decision .dag-node-kind, .inspector-details.kind-decision .kind-label { color: var(--sig-violet-text); }
 .node-ref-tag.kind-decision { --ref-color: var(--sig-violet-text); }
-.decision-links, .decision-record {
-  margin-block: 12px; font-size: .875rem; overflow-wrap: anywhere; line-height: 1.65;
+
+/* First read: the finding and its inference. Secondary controls stay out of the reading path. */
+.inspector-details.kind-conclusion .inspector-hero > .summary-block {
+  margin-top: 12px; padding: 0; border: none;
 }
+.inspector-details.kind-conclusion .summary-block .panel-eyebrow {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+}
+.rationale { position: relative; }
+.rationale[open] > summary { margin-bottom: 6px; }
+@container details-pane (min-width: 380px) {
+  .rationale-mode { position: absolute; top: 0; right: 0; margin: 2px 0; }
+  .rationale[open] > summary { width: fit-content; }
+}
+.decision-links, .decision-record, .decision-impact {
+  font-size: .875rem; overflow-wrap: anywhere; line-height: 1.65;
+}
+.decision-links { margin-block: 12px; }
 .decision-links > strong { font-size: .8rem; color: var(--text-2); }
-.decision-links > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-block: 4px; }
-.decision-links > div > small { font-size: .76rem; color: var(--sig-amber-text); }
-:is(.decision-links, .decision-review) .node-ref-tag.has-title {
+.decision-links > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+:is(.decision-links, .decision-impact, .decision-outcome) .node-ref-tag.has-title {
   border: 0; margin: 0; padding: 2px 0; font-size: inherit; background: transparent;
 }
-:is(.decision-links, .decision-review) .node-ref-tag.has-title .node-ref-title {
+:is(.decision-links, .decision-impact, .decision-outcome) .node-ref-tag.has-title .node-ref-title {
   text-decoration: none;
 }
-:is(.decision-links, .decision-review) .node-ref-tag.has-title:is(:hover,:focus-visible) .node-ref-title { text-decoration: underline; }
+:is(.decision-links, .decision-impact, .decision-outcome) .node-ref-tag.has-title:is(:hover,:focus-visible) .node-ref-title { text-decoration: underline; }
 .decision-links .node-ref-tag.has-title::after { content: ' ↗'; font-size: .8em; }
-.decision-record { margin-top: 6px; color: var(--text-1); }
-.decision-byline, .decision-byline strong, .decision-balance dt {
-  display: flex; align-items: center; gap: 6px;
-}
-.decision-byline { flex-wrap: wrap; gap: 2px 14px; color: var(--text-2); font-size: .77rem; }
-.decision-byline strong { color: var(--sig-violet-text); font-weight: 600; font-size: .82rem; }
-.decision-byline svg, .decision-balance svg { flex: none; }
-.decision-reason { margin: 16px 0 12px; }
+.conclusion-choices { display: flex; align-items: baseline; gap: 2px 18px; flex-wrap: wrap; }
+.decision-record { margin: 6px 0 12px; color: var(--text-1); }
+.decision-record small, .decision-links small, .decision-history, .decision-record dt,
+.decision-byline, .decision-impact .stale-banner-reason { font-size: .8rem; color: var(--text-2); font-weight: 450; }
+.decision-byline, .decision-impact { display: flex; align-items: baseline; gap: 2px 12px; flex-wrap: wrap; margin: 0; }
+.decision-byline > span:first-child { color: var(--text-1); font-weight: 600; }
+.decision-reason { margin: 18px 0 14px; }
 .decision-record dd { margin: 0; white-space: pre-wrap; }
 .decision-balance {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
-  margin: 0; padding: 14px 16px; gap: 12px 24px; border-radius: 9px;
-  background: color-mix(in srgb, var(--sig-violet) 5%, var(--bg-panel));
+  margin: 0 0 14px; padding: 12px 16px; gap: 10px 24px; border-radius: 8px; background: var(--bg-raised);
 }
-.decision-balance dt { color: var(--sig-violet-text); font-size: .78rem; font-weight: 600; }
-.decision-balance dd { margin-top: 3px; font-size: .95rem; color: var(--text-0); font-weight: 600; }
-.decision-balance dd span { color: var(--text-2); font-weight: 400; }
-.decision-context { display: grid; gap: 6px; margin: 14px 0; }
-.decision-context > div, .decision-history > div {
-  display: grid; grid-template-columns: 6.5em minmax(0,1fr); gap: 10px; align-items: baseline;
-}
-.decision-context dt, .decision-history > div > span:first-child, .decision-record small, .decision-links small {
-  font-size: .8rem; color: var(--text-2); font-weight: 450;
-}
-.decision-review { border-top: 1px solid var(--line); padding-top: 12px; margin-block: 12px; }
-.decision-review .stale-banner-reason { font-size: .84rem; font-weight: 600; color: var(--sig-amber-text); }
-.decision-review .stale-banner-from { margin: 4px 0; gap: 2px 16px; }
-.decision-record h3 { font-size: .95rem; margin: 16px 0 0; border-top: 1px solid var(--line); padding-top: 16px; }
-.decision-record h3 small { margin-left: 6px; font-family: var(--font-mono); }
-.decision-record section { margin-top: 10px; padding: 10px 14px; background: var(--bg-raised); border-radius: 8px; }
-.decision-record section > strong { display: flex; gap: 8px; color: var(--text-0); align-items: baseline; }
-.decision-record section > strong > span { font: 600 .8rem var(--font-mono); color: var(--sig-emerald-text); }
+.decision-balance dd { font-size: .95rem; color: var(--text-0); font-weight: 600; }
+.decision-balance dd small { display: block; }
+.decision-context { display: grid; gap: 6px; margin: 12px 0; }
+.decision-context > div { display: grid; grid-template-columns: 7em minmax(0,1fr); gap: 8px; align-items: baseline; }
+.decision-record h3 { font-size: .94rem; margin: 20px 0 6px; }
+.decision-record section { padding: 0; margin-block: 2px; }
+.decision-record section summary { font-weight: 540; font-size: .89rem; padding: 5px 0; }
+.decision-record section summary > span { font: 600 .8rem var(--font-mono); color: var(--sig-emerald-text); margin-right: 8px; white-space: nowrap; }
 .decision-record p { margin: 4px 0; }
 .decision-record summary { cursor: pointer; }
-.decision-record details { margin-top: 6px; font-size: .83rem; }
+.decision-record details { font-size: .84rem; }
 .decision-record summary:hover { color: var(--link); }
-.decision-source { float: right; margin: 0 0 0 10px; }
 .decision-source .node-ref-tag { display: inline-flex; gap: 2px; align-items: center; border: none; padding: 0; font: 500 .8rem/1.65 var(--font-sans); background: transparent; }
-.decision-record section { display: flow-root; }
-.decision-claim { padding-inline-start: 12px; border-inline-start: 2px solid var(--line-strong); margin-block: 10px; clear: both; }
-.decision-record .rationale-actions { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 8px; }
-@container details-pane (max-width: 360px) {
-  .decision-context > div, .decision-history > div { grid-template-columns: 1fr; gap: 0; }
-  .decision-balance { padding: 12px; gap: 10px; }
-}
-.decision-record section > strong > span { flex: none; white-space: nowrap; }
-.decision-record .stale-banner-from { display: grid; }
-.decision-record .stale-banner-from small { margin-left: 8px; color: var(--text-2); }
-.decision-outcome, .decision-changes > p { padding: 6px 0 6px 12px; border-left: 2px solid var(--line-strong); }
-.decision-outcome { margin: 8px 0; }
-.decision-claim p small { display: block; }
-.decision-balance dd small { display: block; margin-top: 3px; }
-.decision-replaced { padding: 6px 12px; background: var(--bg-raised); border-radius: 8px; }
-.decision-replaced > div > span:first-child { font-weight: 600; color: var(--text-1); }
 .decision-source:not([data-revised]) .node-ref-tag { color: var(--text-2); }
-.decision-original { display: block; font-size: .8rem; color: var(--text-2); margin-bottom: 4px; }
-.conclusion-review { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; }
-.conclusion-review > strong { color: var(--sig-amber-text); }
+.decision-claim, .decision-outcome, .decision-changes > p { padding-inline-start: 12px; border-inline-start: 2px solid var(--line-strong); margin-block: 10px; }
+.decision-claim p small { display: block; }
+.decision-record > details, .decision-record .rationale-actions { padding: 9px 0; border-top: 1px solid var(--line); }
+.decision-record > .decision-background { margin-top: 18px; }
+.decision-record > details > summary, .decision-record .rationale-tools > summary { color: var(--text-2); }
 .objective-add.agent-request-open { border-style: solid; }

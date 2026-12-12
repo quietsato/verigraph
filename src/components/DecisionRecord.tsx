@@ -1,4 +1,4 @@
-import { ArrowUpRight, Bot, CircleHelp, Scale, Target, UserRound } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
 import { MarkdownSummary } from './MarkdownSummary.tsx';
 import { useMemo } from 'react';
 import type { GraphEvent } from '../domain/events.ts';
@@ -18,23 +18,10 @@ export function DecisionLinks({ graph, node }: { graph: HypothesisGraph; node: G
   const ja = locale === 'ja';
   if (node.kind === 'conclusion') {
     const choices = decisionsFor(graph, node.id);
-    const changed = node.stale?.fromNodeIds ?? [];
-    const withdrawn = changed.filter(id => {
-      const source = graph.nodes[id];
-      return source?.kind === 'evidence' && source.retracted;
-    });
-    const first = withdrawn[0] ?? changed[0];
-    return <>
-      {first && <div className="decision-links conclusion-review">
-        <strong>{withdrawn.length ? (ja ? '根拠の取り下げ' : 'Withdrawn evidence') : (ja ? '根拠の変更' : 'Changed inputs')}</strong>
-        {link(first)}
-        {changed.length > 1 && <small>{ja ? 'ほか' : 'and'} {changed.length - 1} {ja ? '件の変更' : 'other changes'}</small>}
-      </div>}
-      {choices.length > 0 && <div className="decision-links">
-        <strong>{ja ? 'この結論に基づく判断' : 'Decisions based on this finding'}</strong>
-        {choices.map(d => <div key={d.id}>{link(d.id)}{d.stale && <small>{ja ? '要再確認' : 'Needs review'}</small>}</div>)}
-      </div>}
-    </>;
+    return choices.length ? <div className="decision-links conclusion-choices">
+      <strong>{ja ? 'この結論に基づく判断' : 'Decisions based on this finding'}</strong>
+      {choices.map(d => <div key={d.id}>{link(d.id)}</div>)}
+    </div> : null;
   }
   const paths = actionDecisions(graph, node);
   return paths.length ? <div className="decision-links">
@@ -44,8 +31,8 @@ export function DecisionLinks({ graph, node }: { graph: HypothesisGraph; node: G
   </div> : null;
 }
 
-export function DecisionRecord({ graph, node: d, events, scope, agent }: {
-  graph: HypothesisGraph; node: DecisionNode; events?: readonly GraphEvent[]; scope: Scope | null; agent?: Scope;
+export function DecisionRecord({ graph, node: d, events, loadingHistory, scope, agent }: {
+  graph: HypothesisGraph; node: DecisionNode; loadingHistory?: boolean; events?: readonly GraphEvent[]; scope: Scope | null; agent?: Scope;
 }) {
   const { locale, t } = useI18n();
   const ja = locale === 'ja';
@@ -111,7 +98,6 @@ export function DecisionRecord({ graph, node: d, events, scope, agent }: {
     if (successor) lines.push((ja ? '後の判断' : 'Replaced by') + ' · ' + successor.id + ' ' + successor.title);
     return sanitizeLocalAssets(lines.join('\n\n'));
   };
-  const ActorIcon = d.decider === 'ai' ? Bot : d.decider === 'human' ? UserRound : CircleHelp;
   const actor = d.decider === 'ai' ? 'AI' : d.decider === 'human' ? (ja ? '人間' : 'Human') : (ja ? '決定者不明' : 'Unknown');
   const writer = d.createdBy?.label || d.createdBy?.sessionId || (ja ? '記録なし' : 'Not recorded');
   const context = [
@@ -120,81 +106,49 @@ export function DecisionRecord({ graph, node: d, events, scope, agent }: {
     [ja ? '保留した案' : 'Deferred', d.deferred],
     [ja ? '委譲の範囲' : 'Delegation', d.delegation],
   ].filter((row): row is [string, string] => !!row[1]);
-  const changedNodes = d.stale?.fromNodeIds.map(id => {
+  const affected = [...(d.stale?.fromNodeIds ?? [])];
+  const withdrawn = affected.find(id => {
     const n = graph.nodes[id];
-    const withdrawn = n?.kind === 'evidence' && n.retracted;
-    return <div key={id}>{link(id)}{withdrawn && <small>{t.evidence.retracted}</small>}</div>;
-  }) ?? [];
-  const reviewReason = d.stale?.reason === 'action_evidence_changed'
-    ? (ja ? '実行後の反証' : 'Counterevidence about the action')
-    : (ja ? '判断の根拠に変更があります' : 'The basis for this decision changed');
+    return n?.kind === 'evidence' && n.retracted;
+  });
+  const first = withdrawn ?? affected[0];
   return <div className="decision-record" key={d.id}>
-    <div className="decision-byline">
-      <strong><span className="visually-hidden">{ja ? '決定者' : 'Decided by'}</span><ActorIcon size={15} aria-hidden />{[actor, d.deciderName].filter(Boolean).join(' · ')}</strong>
-      <span>{ja ? '記録者' : 'Recorded by'} <span>{writer}</span></span>
+    <div className="decision-byline decision-links">
+      <span>{[actor, d.deciderName].filter(Boolean).join(' · ')}</span>
+      {successor && <span>{ja ? '再判断済み' : 'Replaced by'}　{link(successor.id)}</span>}
     </div>
-    {successor && <div className="decision-links decision-history decision-replaced">
-      <div><span>{ja ? '再判断済み' : 'Replaced by'}</span>{link(successor.id)}</div>
-      {d.stale && changedNodes.length === 1 && <div className="stale-banner-from">
-        <span className="stale-banner-reason">{reviewReason}</span>{changedNodes[0]}
-      </div>}
-    </div>}
     <div className="decision-reason" data-field="summary">
-      {successor
-        ? <strong className="decision-original">{ja ? '当時の判断理由' : 'Original rationale'}</strong>
-        : <span className="visually-hidden">{ja ? '選択の理由' : 'Reason for choosing'}</span>}
-      <MarkdownSummary text={d.summary ?? ''} placement="left" className="summary-text" />
+      <span className="visually-hidden">{ja ? '選択の理由' : 'Reason for choosing'}</span>
+      <MarkdownSummary text={d.summary} placement="left" className="summary-text" />
     </div>
     <dl className="decision-balance">
-      <div><dt><Target size={15} aria-hidden />{ja ? '優先したこと' : 'Priority'}</dt>
+      <div><dt>{ja ? '優先したこと' : 'Priority'}</dt>
         <dd>{d.priority}{priorityChange && prior?.kind === 'decision' &&
           <small>{ja ? prior.id + ' では' : 'Previously (' + prior.id + ')'} {prior.priority}</small>}</dd>
       </div>
-      <div><dt><Scale size={15} aria-hidden />{ja ? '受け入れた欠点' : 'Tradeoff'}</dt><dd>{d.tradeoff}</dd></div>
+      <div><dt>{ja ? '受け入れた欠点' : 'Tradeoff'}</dt><dd>{d.tradeoff}</dd></div>
     </dl>
-    {context.length > 0 && <dl className="decision-context">
-      {context.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
-    </dl>}
     {d.replaces && <div className="decision-links decision-history">
-      <div><span>{ja ? '以前の判断' : 'Replaces'}</span>{link(d.replaces)}</div>
+      <span>{ja ? '以前の判断' : 'Replaces'}</span>　{link(d.replaces)}
     </div>}
-    {(changes.size > 0 || d.stale) && <div className="decision-review">
-      {d.stale && (!successor || changedNodes.length !== 1) && <>
-        <strong className="stale-banner-reason">{reviewReason}</strong>
-        <div className="stale-banner-from">
-          {changedNodes.slice(0, 3)}
-          {changedNodes.length > 3 && <details><summary>{ja ? 'ほか' : 'More'} {changedNodes.length - 3}</summary>{changedNodes.slice(3)}</details>}
-        </div>
-      </>}
-      {changes.size > 0 && <details className="decision-changes">
-        <summary>{ja ? '記録後の変更' : 'Changes since recording'} ({changes.size})</summary>
-        {[...changes].map(c => {
-          const outcome = outcomes.get(c);
-          const observation = outcome && graph.nodes[outcome.observation];
-          if (!outcome || observation?.kind !== 'evidence') return <p key={c}>{c}</p>;
-          return <div className="decision-outcome" key={c}>
-            <div>{ja ? '実行' : 'Action'}　{link(outcome.action)}</div>
-            <div>{observation.retracted ? t.evidence.retracted : outcome.relation}　{link(observation.id)}</div>
-            <p>{observation.retracted ? observation.retractedReason : observation.summary}</p>
-            {observation.source && <small>{observation.source}</small>}
-          </div>;
-        })}
-        {outcomes.size > 0 && <small>{ja ? '実行との因果関係は別途確認してください。' : 'An association does not establish causation.'}</small>}
-      </details>}
+    {first && <div className="decision-impact">
+      <span className="stale-banner-reason">{withdrawn ? (ja ? '取り下げた根拠' : 'Withdrawn evidence') :
+        d.stale?.reason === 'action_evidence_changed' ? (ja ? '実行後の反証' : 'Counterevidence')
+          : (ja ? '根拠の変更' : 'Changed inputs')}</span>
+      <span className="stale-banner-from">{link(first)}</span>
     </div>}
-    <h3>{ja ? '記録時の前提' : 'Recorded inputs'} <small>v{d.basisVersion}</small></h3>
-    {!old && <small>{unavailable}</small>}
+    <h3>{ja ? '判断の根拠' : 'Basis for the decision'}</h3>
     {inputs.map(({ b, then, now }) => {
       const revised = now && (now.conclusion.title !== b.title || now.conclusion.summary !== b.summary);
       return <section key={b.id}>
-        <strong><span>{b.id}</span>{b.title}</strong>
-        {b.summary && <p>{b.summary}</p>}
-        <div className="decision-source" data-revised={revised || undefined}>
-          <NodeRefTag id={b.id} placement="left"><span className="visually-hidden">{b.id} </span>{revised ? (ja ? '更新後の結論' : 'Revised finding') : (ja ? '現在の結論' : 'Current finding')} <ArrowUpRight size={14} aria-hidden /></NodeRefTag>
-        </div>
-        {then && <details>
-          <summary>{ja ? '当時の仮説と証拠' : 'Hypotheses and evidence at the time'}</summary>
-          {then.direct.map(h => <div key={h.id} className="decision-claim">
+        <details>
+          <summary><span>{b.id}</span>{b.title}</summary>
+          {b.summary && <p>{b.summary}</p>}
+          {!old && <small role="status">{loadingHistory ? (ja ? '履歴を読み込んでいます…' : 'Loading history…') : unavailable}</small>}
+          <div className="decision-source" data-revised={revised || undefined}>
+            <NodeRefTag id={b.id} placement="left"><span className="visually-hidden">{b.id} </span>{revised ? (ja ? '更新後の結論' : 'Revised finding') : (ja ? '現在の結論' : 'Current finding')} <ArrowUpRight size={14} aria-hidden /></NodeRefTag>
+          </div>
+          {then?.direct.map(h => <div key={h.id} className="decision-claim">
             <strong>{t.status[h.status]} · {h.id} {h.title}</strong>
             {then.edges.filter(e => e.source === h.id && e.target === b.id && e.label).map(e => <div key={e.id}>→ {e.label}</div>)}
             {then.edges.filter(e => e.target === h.id && (e.relation === 'supports' || e.relation === 'refutes')).map(e => {
@@ -206,11 +160,38 @@ export function DecisionRecord({ graph, node: d, events, scope, agent }: {
               </p>;
             })}
           </div>)}
-          {!then.direct.length && <p>{ja ? '関連付けられた仮説はありません。' : 'No linked hypotheses.'}</p>}
-        </details>}
+          {then && !then.direct.length && <p>{ja ? '関連付けられた仮説はありません。' : 'No linked hypotheses.'}</p>}
+        </details>
       </section>;
     })}
-    <ShareActions version={graph.version} agent={agent} markdown={markdown}
-      chat={() => [ref, d.title, ...d.basis.map(b => b.id + ' · v' + d.basisVersion + ' ' + b.title)].join('\n')} />
+    <details className="decision-background">
+      <summary>{ja ? '検討の経緯と記録' : 'Deliberation and record'}</summary>
+      <dl className="decision-context">
+        {context.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
+        <div><dt>{ja ? '記録者' : 'Recorded by'}</dt><dd>{writer}</dd></div>
+        <div><dt>{ja ? '記録時の版' : 'Recorded version'}</dt><dd>v{d.basisVersion}</dd></div>
+      </dl>
+    </details>
+    {(changes.size > 0 || d.stale) && <details className="decision-changes">
+      <summary>{ja ? '記録後の変更' : 'Changes since recording'}{changes.size > 0 && ' (' + changes.size + ')'}</summary>
+      {d.stale && <div className="decision-links">
+        {t.stale.reason[d.stale.reason]}
+        {affected.map(id => <div key={id}>{link(id)}</div>)}
+      </div>}
+      {[...changes].map(c => {
+        const outcome = outcomes.get(c);
+        const observation = outcome && graph.nodes[outcome.observation];
+        if (!outcome || observation?.kind !== 'evidence') return <p key={c}>{c}</p>;
+        return <div className="decision-outcome" key={c}>
+          <div>{ja ? '実行' : 'Action'}　{link(outcome.action)}</div>
+          <div>{observation.retracted ? t.evidence.retracted : outcome.relation}　{link(observation.id)}</div>
+          <p>{observation.retracted ? observation.retractedReason : observation.summary}</p>
+          {observation.source && <small>{observation.source}</small>}
+        </div>;
+      })}
+      {outcomes.size > 0 && <small>{ja ? '実行との因果関係は別途確認してください。' : 'An association does not establish causation.'}</small>}
+    </details>}
+    {(!loadingHistory || old) && <ShareActions version={graph.version} agent={agent} markdown={markdown}
+      chat={() => [ref, d.title, ...d.basis.map(b => b.id + ' · v' + d.basisVersion + ' ' + b.title)].join('\n')} />}
   </div>;
 }

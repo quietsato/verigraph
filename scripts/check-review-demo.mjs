@@ -106,11 +106,14 @@ try {
   const changes = await rationale.locator('.rationale-changes').innerText();
   for (const id of ['E1', 'E2', 'E3']) assert(changes.includes(id), changes);
   assert(!changes.includes('E4'));
-  assert.equal(await rationale.locator('.rationale-note').count(), 1);
+  assert.equal(await explanation.getAttribute('open'), null);
+  await explanation.locator('summary').click();
+  await explanation.getByText(/文書では全体像/).waitFor();
+  await explanation.locator('summary').click();
   await updates.click();
   assert.equal(await records.getAttribute('open'), null);
   const firstClaim = primary.filter({hasText:'分割なら'});
-  assert.match(await firstClaim.innerText(), /判断保留[\s\S]*分割なら反証[\s\S]*見落としが減るか分からず[\s\S]*反証[\s\S]*E3/);
+  assert.match(await firstClaim.innerText(), /判断保留[\s\S]*分割なら反証[\s\S]*読む順序と配置の影響[\s\S]*反証[\s\S]*E3/);
   await firstClaim.locator('.is-refutes [data-node-id="E3"]').waitFor();
   await primary.filter({hasText:'文書だけでも'}).locator('.is-supports [data-node-id="E3"]').waitFor();
   assert.equal(await primary.locator('[data-node-id="E1"]').count(), 0);
@@ -192,6 +195,10 @@ try {
     await trace.locator('[data-node-id="A1"]').waitFor();
     await trace.locator('[data-node-id="D1"]').click();
     await d.getByText('AI · 運用エージェント').waitFor();
+    assert.equal(await inspector.locator('.layout-single .inspector-body :is(.detail-section,.inspector-references)').count(), 0);
+    assert.equal(await d.locator('section details[open]').count(), 0);
+    assert.equal(await d.getByText('demo-review').isVisible(), false);
+    await d.locator('.decision-background > summary').click();
     await d.getByText('demo-review').waitFor();
     await d.getByText('再判断済み').waitFor();
     assert.equal(await inspector.locator('.inspector-header-row .stale-pill').count(), 0);
@@ -217,12 +224,13 @@ try {
     await page.goto(layout);
     if (width === 1440) await button('ツリー').click();
     await trace.locator('[data-node-id="D1"]').click();
-    await d.locator('.stale-banner-from').getByText('取り下げ済み').waitFor();
+    await d.locator('.decision-impact').getByText('取り下げた根拠').waitFor();
     const [priority, tradeoff] = await d.locator('.decision-balance > div').evaluateAll(items =>
       items.map(el => el.getBoundingClientRect().toJSON()));
     if (width === 390) assert(priority.bottom <= tradeoff.top && priority.left === tradeoff.left);
     else assert(priority.right <= tradeoff.left && priority.top === tradeoff.top);
-    await d.getByText('当時の仮説と証拠').click();
+    await d.locator('section summary').first().click();
+    await d.locator('section').getByText(/支持 · E1/).waitFor();
     assert.match(await d.locator('section').innerText(), /支持 · E1/);
     assert.doesNotMatch(await d.locator('section').innerText(), /E3|取り下げ済み/);
     await d.locator('.decision-changes summary').click();
@@ -250,6 +258,29 @@ try {
     assert(await action('下書きに追加').isEnabled());
     console.log('Decision history and agent context passed', width);
   }
+  // Open a decision before the history response arrives. A pending load is not a missing log.
+  const isolated = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  isolated.setDefaultTimeout(6000);
+  let resume;
+  const ready = new Promise(resolve => { resume = resolve; });
+  await isolated.route('**/layout/history*', async route => { await ready; await route.continue(); });
+  const direct = isolated.locator('.decision-record');
+  await isolated.goto(layout.replace('node=C1', 'node=D1'));
+  await direct.locator('section summary').first().click();
+  await direct.getByText('履歴を読み込んでいます…').waitFor();
+  assert.equal(await direct.locator('.rationale-tools').count(), 0);
+  resume();
+  await direct.locator('section').getByText(/支持 · E1/).waitFor();
+  await direct.locator('.rationale-tools').waitFor();
+  await isolated.unroute('**/layout/history*');
+  await isolated.route('**/layout/history*', route => route.abort());
+  await isolated.reload();
+  await direct.locator('section summary').first().click();
+  await direct.getByText(/復元できません/).waitFor();
+  assert.equal(await direct.locator('.decision-claim').count(), 0);
+  await direct.locator('.rationale-tools').waitFor();
+  await isolated.close();
+  console.log('Decision history loading and fallback passed');
 } finally {
   demo.kill('SIGTERM');
   await browser.close();
