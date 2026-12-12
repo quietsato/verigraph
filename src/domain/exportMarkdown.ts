@@ -1,4 +1,4 @@
-import { comparisonChanges, decisionFields, optionStatus } from './decision.ts';
+import { comparisonChanges, decisionFields, optionStatus, selectedFirst } from './decision.ts';
 import {
   isConclusion,
   isEvidence,
@@ -384,10 +384,10 @@ interface DecisionBrief {
   rationales?: string[];
 }
 
-/** Keep the original order of both dimensions. An empty cell is not a negative assessment. */
+/** Keep criteria in recorded order. An empty cell is not a negative assessment. */
 function comparisonTable(c: DecisionComparison, locale: 'ja' | 'en'): string[] {
   const ja = locale === 'ja';
-  const { options } = c;
+  const options = selectedFirst(c.options);
   const row = (name: string, cells: string[]) => '| ' + [name, ...cells]
     .map(value => singleLine(value).replace(/\\/g, '\\\\').replace(/\|/g, '\\|')).join(' | ') + ' |';
   const rows = [

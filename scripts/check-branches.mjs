@@ -26,9 +26,18 @@ try {
       assert.match(await detail.innerText(),/分割 · 保留/);
       assert.equal(await card('D1').locator('[data-option=selected]').innerText(),'採用');
       if(mode==='selected') await card('D2').locator('.dag-node-title').click();
-      await card('D2').locator('.option-branches button').nth(1).click();
+      const adopted = card('D2').locator('.option-branches button').first();
+      await adopted.click();
+      assert.match(await adopted.innerText(), /採用\s*分割/);
       await detail.getByText('分割 · 採用',{exact:true}).waitFor();
-      await page.locator('.decision-record thead button').first().click();
+      const headers = page.locator('.decision-record thead button');
+      assert.match(await headers.first().innerText(), /分割\s*採用/);
+      if (process.env.VG_CAPTURE) {
+        await page.waitForTimeout(650);
+        await page.mouse.move(1, 1);
+        await page.screenshot({path:process.env.VG_CAPTURE+'/'+mode+'-D2.png'});
+      }
+      await headers.nth(1).click();
       assert.match(await card('D2').locator('.option-branches [aria-pressed=true]').innerText(),/文書/);
     }
     await page.close();

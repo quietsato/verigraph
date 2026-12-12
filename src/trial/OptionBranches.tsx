@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import type { Focus } from '../components/DecisionComparison.tsx';
-import { optionStatus } from '../domain/decision.ts';
+import { optionStatus, selectedFirst } from '../domain/decision.ts';
 import type { DecisionNode } from '../domain/types.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 
@@ -34,7 +34,7 @@ export function OptionBranches({ node }: { node: DecisionNode }) {
   if (!branch || !node.comparison) return null;
   const selected = branch.selection?.decision === node.id ? branch.selection.focus.id : undefined;
   return <div className="option-branches nodrag nopan nowheel" role="group" aria-label={node.comparison.question}>
-    {node.comparison.options.map(option =>
+    {selectedFirst(node.comparison.options).map(option =>
       <button type="button" key={option.id} title={option.title} aria-pressed={selected === option.id}
         onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}
         onClick={e => {

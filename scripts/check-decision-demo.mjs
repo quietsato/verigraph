@@ -20,7 +20,8 @@ try {
       assert.equal(await comparison.locator('tbody td').count(), 6);
       assert.match(await comparison.locator('.limit').innerText(), /比較できるデータが足りず不明/);
       assert.match(await comparison.locator('h2').innerText(), context ? /分割を採用/ : /文書を採用/);
-      for (const [i, name] of ['文書', '分割', 'グラフ'].entries()) {
+      assert.equal(await choices.first().getAttribute('data-state'), '採用');
+      for (const [i, name] of (context ? ['分割', '文書', 'グラフ'] : ['文書', '分割', 'グラフ']).entries()) {
         await choices.nth(i).click();
         assert((await comparison.locator('h2').innerText()).startsWith(name));
         assert.match(await adopted.innerText(), context ? /分割/ : /文書/);

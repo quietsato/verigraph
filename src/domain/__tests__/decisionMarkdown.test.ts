@@ -72,6 +72,12 @@ describe('comparison exports', () => {
     expect(comparisonChanges(decision, undefined, 'en')).toEqual([]);
   });
 
+  it('puts the adopted option first with its own assessments without rewriting the source', () => {
+    const reversed = { ...decision, comparison: { ...decision.comparison!, options: [...decision.comparison!.options].reverse() } };
+    expect(decisionMarkdown(reversed, 'ja')).toBe(decisionMarkdown(decision, 'ja'));
+    expect(reversed.comparison.options[0]!.status).toBe('deferred');
+  });
+
   it('indexes altered fields without repeating assessments when both tables are shared', () => {
     const md = decisionMarkdown(decision, 'en', true, { graph: graph(), includesPriorTable: true });
     expect(md).toContain('a · Document · Recommended → Deferred');

@@ -1,6 +1,6 @@
 import { copyTextToClipboard } from './clipboard.ts';
 import { useState } from 'react';
-import { optionStatus } from '../domain/decision.ts';
+import { optionStatus, selectedFirst } from '../domain/decision.ts';
 import type { DecisionComparison, DecisionNode } from '../domain/types.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
 
@@ -28,7 +28,8 @@ export function OptionTable({ comparison: c, focus, select, openBasis, basis, ch
   const { locale } = useI18n();
   const ja = locale === 'ja';
   const [copied, setCopied] = useState(false);
-  const current = c.options.find(o => o.id === focus?.id);
+  const options = selectedFirst(c.options);
+  const current = options.find(o => o.id === focus?.id);
   const active = current?.assessments.filter(a => !focus?.criterion || a.criterion === focus.criterion) ?? [];
   const refs = new Set(active.flatMap(a => a.basis ?? []));
   const commonChange = c.options.every(o => o.assessments.length &&
@@ -38,7 +39,7 @@ export function OptionTable({ comparison: c, focus, select, openBasis, basis, ch
     select(focus?.id === id && focus.criterion === criterion ? undefined : { id, criterion });
   }
   return <>
-    {c.options.length === 1 ? c.options.map(o => <div key={o.id} className="option-detail">
+    {c.options.length === 1 ? options.map(o => <div key={o.id} className="option-detail">
       <button type="button" aria-expanded={current === o} onClick={() => toggle(o.id)}>
         {o.title} · {optionStatus(o.status, locale)}</button>
       {!current && <p>{o.reason}</p>}
@@ -48,7 +49,7 @@ export function OptionTable({ comparison: c, focus, select, openBasis, basis, ch
       <table className="option-table" style={{ minWidth: 5 + 6.4 * c.options.length + 'em' }}>
         <caption className="visually-hidden">{c.question}</caption>
         <thead><tr><th scope="col">{ja ? '比較項目' : 'Criterion'}</th>
-          {c.options.map(o => <th scope="col" key={o.id}>
+          {options.map(o => <th scope="col" key={o.id}>
             <button type="button" aria-expanded={current === o && !focus?.criterion} onClick={() => toggle(o.id)}>
               {o.title}<span data-status={o.status}>{optionStatus(o.status, locale)}</span>
             </button>
@@ -56,7 +57,7 @@ export function OptionTable({ comparison: c, focus, select, openBasis, basis, ch
         </tr></thead>
         <tbody>{c.criteria.map(criterion => <tr key={criterion}>
           <th scope="row">{criterion}</th>
-          {c.options.map(o => {
+          {options.map(o => {
             const a = o.assessments.find(a => a.criterion === criterion);
             return <td key={o.id}>{a ? <button type="button"
               aria-expanded={current === o && focus?.criterion === criterion}

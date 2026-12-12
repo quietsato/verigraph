@@ -33,6 +33,12 @@ export function decisionFields(d: DecisionNode, locale: 'ja' | 'en'): [string, s
   return fields.filter((field): field is [string, string] => !!field[1]);
 }
 
+/** Present the outcome first without changing the recorded order of the remaining options. */
+export function selectedFirst(options: readonly DecisionOption[]): readonly DecisionOption[] {
+  const i = options.findIndex(o => o.status === 'selected');
+  return i < 1 ? options : [options[i]!, ...options.slice(0, i), ...options.slice(i + 1)];
+}
+
 const statusLabels = {
   selected: { ja: '採用', en: 'Selected' },
   deferred: { ja: '保留', en: 'Deferred' },

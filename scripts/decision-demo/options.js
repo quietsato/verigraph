@@ -50,11 +50,17 @@ function show(index) {
     button.dataset.state = state;
     button.innerHTML = options[i] + '<span>' + state + '</span>';
   });
+  const selected = current.options.findIndex(([state]) => state === '採用');
+  const indices = [selected, ...nodes.map((_, i) => i).filter(i => i !== selected)];
+  for (const i of indices) {
+    const cell = nodes[i].closest('th');
+    cell.parentElement.append(cell);
+  }
   const ordered = index === 0 ? rows : [...rows].reverse();
   matrix.innerHTML = ordered.map(([criterion, ...values]) =>
-    `<tr><th colspan="3">${criterion}</th></tr><tr>${values.map(value => '<td>' + value + '</td>').join('')}</tr>`
+    `<tr><th colspan="3">${criterion}</th></tr><tr>${indices.map(i => '<td>' + values[i] + '</td>').join('')}</tr>`
   ).join('');
-  inspect(current.options.findIndex(([state]) => state === '採用'));
+  inspect(selected);
 }
 modes.forEach((button, i) => button.onclick = () => show(i));
 nodes.forEach((button, i) => button.onclick = () => inspect(i));
