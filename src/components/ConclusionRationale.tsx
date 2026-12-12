@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { ChevronDown, Copy, FileText } from 'lucide-react';
 import { conclusionRationale, rationaleChat, rationaleMarkdown, recordGap, type Rationale } from '../domain/rationale.ts';
 import type { GraphEdge, GraphNode, HypothesisGraph } from '../domain/types.ts';
@@ -43,11 +43,28 @@ export function ConclusionRationale({ graph, id, changes, scope, agent }: Props)
     if (!outgoing.has(edge.source)) outgoing.set(edge.source, []);
     outgoing.get(edge.source)!.push(edge);
   }
-  const stale = r.nodes.filter(n => n.stale);
+  const stale = r.nodes.flatMap(n => n.stale ? [{ node: n, mark: n.stale }] : []);
   const withdrawn = r.evidence.filter(n => n.retracted);
   const refuted = r.evidence.filter(n => !n.retracted && outgoing.get(n.id)?.some(e => e.relation === 'refutes'));
-  const attention = new Set([...refuted, ...withdrawn, ...stale.filter(n => n.id !== id)]);
+  const noActive = !r.evidence.some(n => !n.retracted);
+  const incoming = new Map<string, GraphEdge[]>();
+  const directRefutations = new Set<string>();
+  for (const e of r.evidence) {
+    if (e.retracted) continue;
+    for (const link of outgoing.get(e.id) ?? []) {
+      if (link.relation !== 'supports' && link.relation !== 'refutes') continue;
+      if (link.relation === 'refutes' && direct.has(link.target)) directRefutations.add(e.id);
+      if (!incoming.has(link.target)) incoming.set(link.target, []);
+      incoming.get(link.target)!.push(link);
+    }
+  }
+  const related = r.hypotheses.filter(n => !direct.has(n.id) && incoming.get(n.id)?.some(e => e.relation === 'refutes'));
+  const highlighted = new Set<GraphNode>([...refuted, ...withdrawn]);
   const grounds = [...r.objectives, ...r.symptoms, ...r.hypotheses, ...r.evidence];
+  const renderClaim = (n: Rationale['direct'][number]) => (
+    <Claim key={n.id} node={n} edges={incoming.get(n.id) ?? []} graph={graph} directRefutations={directRefutations}
+      labels={(outgoing.get(n.id) ?? []).flatMap(e => e.target === id && e.label ? [e.label] : [])} />
+  );
   const renderGround = (n: GraphNode) => (
     <Ground key={n.id} node={n} edges={outgoing.get(n.id) ?? []} direct={direct.has(n.id)} />
   );
@@ -57,17 +74,53 @@ export function ConclusionRationale({ graph, id, changes, scope, agent }: Props)
       <summary>
         <strong>{ja ? '結論の根拠' : 'Trace the reasoning'}</strong>
         <span className="rationale-counts">
-          {changed.length > 0 && <span className="rationale-updated">{ja ? '更新' : 'Changed'} {count(changed.length)}</span>}
-          {stale.length > 0 && <span>{t.stale.badge} {count(stale.length)}</span>}
-          {withdrawn.length > 0 && <span>{ja ? '取り下げ' : t.evidence.retracted} {count(withdrawn.length)}</span>}
+          {changed.length > 0 && <span>{ja ? '更新' : 'Changed'} {count(changed.length)}</span>}
+          {noActive && <span>{ja ? '有効な証拠の紐づけなし' : 'No active evidence linked'}</span>}
           {refuted.length > 0 && <span>{t.evidence.refutes} {count(refuted.length)}</span>}
-          {!r.evidence.some(n => !n.retracted) && <span>{ja ? '有効な証拠の紐づけなし' : 'No active evidence linked'}</span>}
+          {withdrawn.length > 0 && <span>{ja ? '取り下げ' : t.evidence.retracted} {count(withdrawn.length)}</span>}
+          {stale.length > 0 && <span>{t.stale.badge} {count(stale.length)}</span>}
         </span>
       </summary>
-      <div className="rationale-content">
-        {changed.length > 0 && (
+      <div className="rationale-content" key={id}>
+        {gap && <p className="rationale-warning">{gap}</p>}
+        {r.conclusion.detail && <Explanation text={r.conclusion.detail} />}
+        {r.hypotheses.length === 0
+          ? <p>{ja ? '結論に結びついた仮説がありません。' : 'No hypothesis links to this conclusion.'}</p>
+          : noActive && <p className="rationale-warning">{ja ? '有効な証拠の紐づけなし' : 'No active evidence linked'}</p>}
+        <div className="rationale-reading">
+          {r.direct.map(renderClaim)}
+          {related.length > 0 && (
+            <details className="rationale-related">
+              <summary>{ja ? '反証のある関連仮説' : 'Related hypotheses with counterevidence'} · {count(related.length)}</summary>
+              {related.map(renderClaim)}
+            </details>
+          )}
+          <FoldList label={t.evidence.retracted} items={withdrawn.map(n => (
+            <div className="rationale-withdrawn" key={n.id}>
+              <strong>{t.evidence.retracted}</strong>
+              <NodeRefTag id={n.id} placement="left" showTitle />
+              <div>{n.retractedReason || t.evidence.retractedNoReason}</div>
+            </div>
+          ))} />
+        </div>
+        {grounds.length > 0 && <details className="rationale-records">
+          <summary>{ja ? '検証記録と出典' : 'Records and sources'} <span>{count(grounds.length)}</span></summary>
+          {refuted.map(renderGround)}
+          {withdrawn.map(renderGround)}
+          {grounds.filter(n => !highlighted.has(n)).map(renderGround)}
+        </details>}
+        {(changed.length > 0 || stale.length > 0) && (
           <details className="rationale-changes">
-            <summary>{ja ? '前回の確認以降の更新' : 'Grounds changed since last review'}</summary>
+            <summary>{changed.length ? (ja ? '前回の確認以降の更新' : 'Changes since last review') : (ja ? '再確認が必要な記録' : 'Records to revisit')}
+              {changed.length > 0 && <span className="rationale-updated">{count(changed.length)}</span>}
+              {stale.length > 0 && <span>{changed.length > 0 && t.stale.badge} {count(stale.length)}</span>}
+            </summary>
+            {stale.map(({ node, mark }) => (
+              <div key={node.id}>
+                <NodeRefTag id={node.id} placement="left" showTitle /> · {t.stale.reason[mark.reason]}
+                {mark.fromNodeIds.map(from => <NodeRefTag key={from} id={from} placement="left" showTitle />)}
+              </div>
+            ))}
             {changed.map(({ node, change }) => (
               <div key={node.id}>
                 <NodeRefTag id={node.id} placement="left" showTitle />
@@ -76,12 +129,7 @@ export function ConclusionRationale({ graph, id, changes, scope, agent }: Props)
             ))}
           </details>
         )}
-        {[...attention].map(renderGround)}
-        {gap && <p className="rationale-warning">{gap}</p>}
-        {r.conclusion.detail && <Explanation key={`explanation-${id}`} text={r.conclusion.detail} />}
-        {r.hypotheses.length === 0 && <p>{ja ? '結論に結びついた仮説がありません。' : 'No hypothesis links to this conclusion.'}</p>}
-        {grounds.filter(n => !attention.has(n)).map(renderGround)}
-        <RationaleActions key={id} r={r} scope={scope} agent={agent} />
+        <RationaleActions r={r} scope={scope} agent={agent} />
       </div>
     </details>
   );
@@ -95,15 +143,64 @@ function Explanation({ text }: { text: string }) {
   const headings = blocks.flatMap(block =>
     block.type === 'heading' || (block.type === 'paragraph' && block.children.length === 1 && block.children[0]?.type === 'strong')
       ? [inlineText(block.children)] : []);
-  const short = blocks.length === 1 && blocks[0]?.type === 'paragraph' && text.length <= 140;
+  if (blocks.length === 1 && blocks[0]?.type === 'paragraph' && text.length <= 140) {
+    return <div className="rationale-note"><MarkdownSummary text={text} placement="left" /></div>;
+  }
   return (
-    <details className="rationale-explanation" ref={short ? openInTrial : undefined} onToggle={e => setOpened(e.currentTarget.open)}>
+    <details className="rationale-explanation" onToggle={e => setOpened(e.currentTarget.open)}>
       <summary>
         {locale === 'ja' ? '判断の根拠と補足' : 'Rationale and notes'}
         {!opened && headings.length > 0 && <span>{headings.join(' · ')}</span>}
       </summary>
       {opened && <MarkdownSummary text={text} placement="left" />}
     </details>
+  );
+}
+
+/** Do not imply a ranking among dozens of checks. Show the total and preserve every row. */
+function FoldList({ items, label }: { items: ReactNode[]; label: string }) {
+  if (items.length <= 2) return <>{items}</>;
+  return <details className="rationale-many"><summary>{label} ({items.length})</summary>{items}</details>;
+}
+
+/** Keep the scope of a challenge explicit. A refutation of an alternative need not oppose the conclusion. */
+function Claim({ node, edges, graph, labels, directRefutations }: {
+  node: Rationale['direct'][number]; edges: GraphEdge[]; graph: HypothesisGraph; labels: string[];
+  directRefutations: ReadonlySet<string>;
+}) {
+  const { t, locale } = useI18n();
+  return (
+    <section className="rationale-claim">
+      <div className="rationale-claim-title">
+        <NodeRefTag id={node.id} placement="left" showTitle />
+        <small>{[...labels, node.risk && t.riskLabel, t.status[node.status]].filter(Boolean).join(' · ')}</small>
+      </div>
+      {(['refutes', 'supports'] as const).map(relation => {
+        const links = edges.filter(e => e.relation === relation);
+        if (!links.length) return null;
+        return (
+          <div key={relation} className={`rationale-basis is-${relation}`}>
+            <FoldList label={t.relation[relation]} items={links.map(e => {
+              const evidence = graph.nodes[e.source]!;
+              // A shared check can support one claim and challenge another. Show its caveat once.
+              const gap = relation === 'supports' && directRefutations.has(e.source) ? undefined : recordGap(evidence, locale);
+              return (
+                <div className="rationale-check-row" key={e.id}>
+                  <span>{t.relation[relation]}</span>
+                  <div>
+                    <NodeRefTag id={e.source} placement="left" showTitle />
+                    {relation === 'refutes' && evidence.summary && (evidence.summary.length <= 140
+                      ? <MarkdownSummary text={evidence.summary} variant="compact" />
+                      : <details><summary>{t.inspector.summary}</summary><MarkdownSummary text={evidence.summary} variant="compact" /></details>)}
+                    {gap && <small>{gap}</small>}
+                  </div>
+                </div>
+              );
+            })} />
+          </div>
+        );
+      })}
+    </section>
   );
 }
 
@@ -187,43 +284,48 @@ function RationaleActions({ r, scope, agent }: { r: Rationale; scope: Scope | nu
   return (
     <div className="rationale-actions">
       {agent && <div className="rationale-terminal"><HeaderFocusAgent {...agent} inline /></div>}
-      <details className="rationale-check">
-        <summary>{ja ? '説明前のセルフチェック' : 'Before explaining your decision'}</summary>
-        <ol>{prompts.map(q => <li key={q}>{q}</li>)}</ol>
-      </details>
-      <button type="button" aria-expanded={preview === 'chat'} onClick={() => toggle('chat')}>
-        <Copy size={14} aria-hidden /> {ja ? '参照をプレビュー' : 'Chat reference'}
-      </button>
-      <button type="button" aria-expanded={preview === 'markdown'} onClick={() => toggle('markdown')}>
-        <FileText size={14} aria-hidden /> {ja ? '説明用 Markdown を作成' : 'Markdown brief'}
-      </button>
-      {preview && (
-        <div className="rationale-preview">
-          <p>{preview === 'chat'
-            ? (ja ? '閲覧権限のある相手に参照先を共有できます。' : 'For someone who can open this investigation.')
-            : (ja ? '共有前に編集できます。変更は保存されません。' : 'Edit before sharing. Changes are not saved.')}</p>
-          {preview === 'markdown' && draft && draft.version !== r.version && (
-            <p className="rationale-warning" role="status">
-              {ja ? '編集中に調査が更新されました。この抜粋は更新前の内容です。' : 'The investigation changed. This excerpt uses the earlier version.'}
-            </p>
+      <details className="rationale-tools">
+        <summary>{ja ? '説明・共有の準備' : 'Prepare to share'}</summary>
+        <div className="rationale-tool-content">
+          <details className="rationale-check">
+            <summary>{ja ? '説明前のセルフチェック' : 'Before explaining your decision'}</summary>
+            <ol>{prompts.map(q => <li key={q}>{q}</li>)}</ol>
+          </details>
+          <button type="button" aria-expanded={preview === 'chat'} onClick={() => toggle('chat')}>
+            <Copy size={14} aria-hidden /> {ja ? '参照をプレビュー' : 'Chat reference'}
+          </button>
+          <button type="button" aria-expanded={preview === 'markdown'} onClick={() => toggle('markdown')}>
+            <FileText size={14} aria-hidden /> {ja ? '説明用 Markdown を作成' : 'Markdown brief'}
+          </button>
+          {preview && (
+            <div className="rationale-preview">
+              <p>{preview === 'chat'
+                ? (ja ? '閲覧権限のある相手に参照先を共有できます。' : 'For someone who can open this investigation.')
+                : (ja ? '共有前に編集できます。変更は保存されません。' : 'Edit before sharing. Changes are not saved.')}</p>
+              {preview === 'markdown' && draft && draft.version !== r.version && (
+                <p className="rationale-warning" role="status">
+                  {ja ? '編集中に調査が更新されました。この抜粋は更新前の内容です。' : 'The investigation changed. This excerpt uses the earlier version.'}
+                </p>
+              )}
+              <textarea readOnly={preview === 'chat'} aria-label={ja ? 'コピーする内容' : 'Text to copy'}
+                rows={preview === 'chat' ? 4 : 10} value={text} onChange={e => {
+                  setDraft({ text: e.target.value, version: draft?.version ?? r.version });
+                  setFeedback('');
+                }} />
+              <button type="button" disabled={!text.trim()} onClick={async () => {
+                const ok = await copyTextToClipboard(text);
+                setFeedback(ok ? (ja ? 'コピーしました' : 'Copied') : (ja ? '上の欄から手動でコピーしてください' : 'Copy manually from the field above'));
+              }}>{ja ? 'コピー' : 'Copy'}</button>
+              {preview === 'markdown' && draft && (
+                <button type="button" onClick={() => { setDraft(null); setFeedback(''); }}>
+                  {ja ? '編集を破棄して再作成' : 'Discard edits and regenerate'}
+                </button>
+              )}
+              <span role="status">{feedback}</span>
+            </div>
           )}
-          <textarea readOnly={preview === 'chat'} aria-label={ja ? 'コピーする内容' : 'Text to copy'}
-            rows={preview === 'chat' ? 4 : 10} value={text} onChange={e => {
-              setDraft({ text: e.target.value, version: draft?.version ?? r.version });
-              setFeedback('');
-            }} />
-          <button type="button" disabled={!text.trim()} onClick={async () => {
-            const ok = await copyTextToClipboard(text);
-            setFeedback(ok ? (ja ? 'コピーしました' : 'Copied') : (ja ? '上の欄から手動でコピーしてください' : 'Copy manually from the field above'));
-          }}>{ja ? 'コピー' : 'Copy'}</button>
-          {preview === 'markdown' && draft && (
-            <button type="button" onClick={() => { setDraft(null); setFeedback(''); }}>
-              {ja ? '編集を破棄して再作成' : 'Discard edits and regenerate'}
-            </button>
-          )}
-          <span role="status">{feedback}</span>
         </div>
-      )}
+      </details>
     </div>
   );
 }

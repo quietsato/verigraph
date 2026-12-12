@@ -523,6 +523,17 @@ describe('conclusion reasoning in the inspector', () => {
     expect(grounds).toContain('出典の記録はありません。');
   });
 
+  it('folds three supporting checks together and retains all their links', () => {
+    const g: HypothesisGraph = {
+      ...graph,
+      nodes: { ...graph.nodes, E3: { kind: 'evidence', id: 'E3', title: '追加計測', createdAt: TS, updatedAt: TS } },
+      edges: { ...graph.edges, e6: edge('e6', 'E2', 'H1', 'supports'), e7: edge('e7', 'E3', 'H1', 'supports') },
+    };
+    const reading = render('C1', {}, g).split('class="rationale-reading"')[1]!.split('class="rationale-records"')[0]!;
+    expect(reading).toContain('<details class="rationale-many">');
+    expect(reading.match(/data-node-id="E[123]"/g)).toHaveLength(3);
+  });
+
   it('leads with the counterexample and names the hypothesis before opening details', () => {
     const g: HypothesisGraph = {
       ...graph,
@@ -530,6 +541,9 @@ describe('conclusion reasoning in the inspector', () => {
       edges: { ...graph.edges, e6: edge('e6', 'E2', 'H1', 'refutes') },
     };
     const section = render('C1', {}, g).split('class="rationale"')[1]!;
+    const reading = section.split('class="rationale-reading"')[1]!.split('class="rationale-records"')[0]!;
+    expect(reading).toMatch(/data-node-id="H1".*?is-refutes.*?data-node-id="E2".*?is-supports.*?data-node-id="E1"/s);
+    expect(reading).not.toContain('rationale-many');
     const first = section.split('class="rationale-ground"')[1]!;
     expect(first).toContain('data-node-id="E2"');
     expect(first).toMatch(/relation-refutes">反証.*?data-node-id="H1".*?node-ref-title">接続プールの枯渇/);
