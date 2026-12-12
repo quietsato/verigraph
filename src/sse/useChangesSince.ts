@@ -40,8 +40,11 @@ export function useChangesSince(key: string | null, events: readonly GraphEvent[
   const [seenBump, setSeenBump] = useState(0);
 
   const changes = useMemo(() => {
-    if (!key || !events) return NONE;
-    return changesSince(events, loadSeen(key), graph);
+    if (!key) return NONE;
+    // The debounced history request may finish after the first live updates.
+    // Anchor a new visit when the reader opens the investigation.
+    const baseline = loadSeen(key);
+    return events ? changesSince(events, baseline, graph) : NONE;
     // `seenBump` re-reads the stored time after "mark as seen".
   }, [key, events, graph, seenBump]);
 

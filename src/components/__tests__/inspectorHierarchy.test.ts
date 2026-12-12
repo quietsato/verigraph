@@ -512,6 +512,17 @@ describe('conclusion reasoning in the inspector', () => {
     expect(render('H1')).not.toContain('class="rationale"');
   });
 
+  it('shows the objective criterion and absent evidence source in the conclusion itself', () => {
+    const g: HypothesisGraph = {
+      ...graph,
+      nodes: { ...graph.nodes, O1: { kind: 'objective', title: '可用性', id: 'O1', doneWhen: '復旧を確認', createdAt: TS, updatedAt: TS } },
+      edges: { ...graph.edges, e6: edge('e6', 'O1', 'H1', 'suggests') },
+    };
+    const grounds = render('C1', {}, g).split('class="rationale"')[1]!.split('class="rationale-actions"')[0]!;
+    expect(grounds).toContain('復旧を確認');
+    expect(grounds).toContain('出典の記録はありません。');
+  });
+
   it('links withdrawn evidence to the affected hypotheses without counting it as live', () => {
     const g: HypothesisGraph = {
       ...graph,

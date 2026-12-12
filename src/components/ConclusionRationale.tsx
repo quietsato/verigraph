@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Copy, FileText } from 'lucide-react';
-import { conclusionRationale, rationaleChat, rationaleMarkdown, retractedRelation, type Rationale } from '../domain/rationale.ts';
+import { conclusionRationale, rationaleChat, rationaleMarkdown, recordGap, retractedRelation, type Rationale } from '../domain/rationale.ts';
 import type { GraphEdge, GraphNode, HypothesisGraph } from '../domain/types.ts';
 import type { SinceChange } from '../graph/changesSince.ts';
 import { useI18n } from '../i18n/I18nContext.tsx';
@@ -30,6 +30,7 @@ export function ConclusionRationale({ graph, id, changes, scope, agent }: Props)
   const ja = locale === 'ja';
   const r = useMemo(() => conclusionRationale(graph, id), [graph, id]);
   if (!r) return null;
+  const gap = recordGap(r.conclusion, locale);
   const changed = r.nodes.flatMap(node => {
     const change = node.id !== id && changes?.get(node.id);
     return change ? [{ node, change }] : [];
@@ -74,8 +75,7 @@ export function ConclusionRationale({ graph, id, changes, scope, agent }: Props)
           </div>
         )}
         {grounds.filter(n => attention.has(n)).map(renderGround)}
-        {!r.conclusion.summary?.trim() && !r.conclusion.detail?.trim() &&
-          <p className="rationale-warning">{ja ? '選定理由の記録はありません。' : 'No explanation is recorded for this conclusion.'}</p>}
+        {gap && <p className="rationale-warning">{gap}</p>}
         {r.conclusion.detail && (
           <More explanation label={ja ? '判断の根拠と補足' : 'Rationale and notes'}>
             <MarkdownSummary text={r.conclusion.detail} placement="left" />
@@ -83,7 +83,7 @@ export function ConclusionRationale({ graph, id, changes, scope, agent }: Props)
         )}
         {r.hypotheses.length === 0 && <p>{ja ? '結論に結びついた仮説がありません。' : 'No hypothesis links to this conclusion.'}</p>}
         {grounds.filter(n => !attention.has(n)).map(renderGround)}
-        <RationaleActions r={r} scope={scope} agent={agent} />
+        <RationaleActions key={id} r={r} scope={scope} agent={agent} />
       </div>
     </details>
   );
@@ -102,6 +102,7 @@ function More({ label, children, explanation }: { explanation?: boolean; label: 
 
 function Ground({ node, edges, direct }: { node: GraphNode; edges: readonly GraphEdge[]; direct: boolean }) {
   const { t, locale } = useI18n();
+  const gap = recordGap(node, locale);
   const withdrawn = node.kind === 'evidence' && node.retracted;
   return (
     <div className="rationale-ground">
@@ -126,6 +127,8 @@ function Ground({ node, edges, direct }: { node: GraphNode; edges: readonly Grap
         </div>
       ))}
       {node.summary && !withdrawn && <MarkdownSummary text={node.summary} placement="left" />}
+      {gap && <p className="rationale-warning">{gap}</p>}
+      {node.kind === 'objective' && node.doneWhen && <p>{t.objective.doneWhen} · {node.doneWhen}</p>}
       {node.kind === 'objective' && node.constraints?.map((c, i) => <p key={i}>{t.objective.constraints} · {c}</p>)}
       {(node.detail || node.references?.length || ('source' in node && node.source)) ? (
         <More label={locale === 'ja' ? '出典・詳細を見る' : 'Details and sources'}>
@@ -146,7 +149,10 @@ function RationaleActions({ r, scope, agent }: { r: Rationale; scope: Scope | nu
     : ['Why this conclusion?', 'Why pass on the alternative?', 'Which evidence is weakest?', 'What could change your mind?', 'Can you explain it yourself?'];
   const [preview, setPreview] = useState<'chat' | 'markdown' | null>(null);
   const [feedback, setFeedback] = useState('');
-  const text = !preview ? '' : preview === 'markdown' ? rationaleMarkdown(r, locale, scope ?? {}) : rationaleChat(r, locale, scope ?? {});
+  // Freeze an edited excerpt across SSE updates. Never persist it in the investigation.
+  const [draft, setDraft] = useState<{ text: string; version: number } | null>(null);
+  const text = preview === 'markdown' ? draft?.text ?? rationaleMarkdown(r, locale, scope ?? {})
+    : preview === 'chat' ? rationaleChat(r, locale, scope ?? {}) : '';
   const toggle = (kind: typeof preview) => {
     setPreview(preview === kind ? null : kind);
     setFeedback('');
@@ -168,12 +174,26 @@ function RationaleActions({ r, scope, agent }: { r: Rationale; scope: Scope | nu
         <div className="rationale-preview">
           <p>{preview === 'chat'
             ? (ja ? '閲覧権限のある相手に参照先を共有できます。' : 'For someone who can open this investigation.')
-            : (ja ? '結論に関連する記録の抜粋です。共有前に内容と出典を確認してください。' : 'Review this excerpt and its sources before sharing.')}</p>
-          <textarea readOnly aria-label={ja ? 'コピーする内容' : 'Text to copy'} rows={preview === 'chat' ? 4 : 10} value={text} />
-          <button type="button" onClick={async () => {
+            : (ja ? '共有前に編集できます。変更は保存されません。' : 'Edit before sharing. Changes are not saved.')}</p>
+          {preview === 'markdown' && draft && draft.version !== r.version && (
+            <p className="rationale-warning" role="status">
+              {ja ? '編集中に調査が更新されました。この抜粋は更新前の内容です。' : 'The investigation changed. This excerpt uses the earlier version.'}
+            </p>
+          )}
+          <textarea readOnly={preview === 'chat'} aria-label={ja ? 'コピーする内容' : 'Text to copy'}
+            rows={preview === 'chat' ? 4 : 10} value={text} onChange={e => {
+              setDraft({ text: e.target.value, version: draft?.version ?? r.version });
+              setFeedback('');
+            }} />
+          <button type="button" disabled={!text.trim()} onClick={async () => {
             const ok = await copyTextToClipboard(text);
             setFeedback(ok ? (ja ? 'コピーしました' : 'Copied') : (ja ? '上の欄から手動でコピーしてください' : 'Copy manually from the field above'));
           }}>{ja ? 'コピー' : 'Copy'}</button>
+          {preview === 'markdown' && draft && (
+            <button type="button" onClick={() => { setDraft(null); setFeedback(''); }}>
+              {ja ? '編集を破棄して再作成' : 'Discard edits and regenerate'}
+            </button>
+          )}
           <span role="status">{feedback}</span>
         </div>
       )}

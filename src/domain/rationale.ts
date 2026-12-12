@@ -121,13 +121,26 @@ export function rationaleChat(r: Rationale, locale: Locale, context: Context = {
   const stale = r.nodes.filter((n) => n.stale);
   const withdrawn = r.evidence.filter((n) => n.retracted);
   const active = r.evidence.filter((n) => !n.retracted);
+  const refuting = new Set(r.edges.filter(e => e.relation === 'refutes').map(e => e.source));
+  const objections = active.filter(n => refuting.has(n.id));
   return [
     `Verigraph ${origin(r, context)} — ${conclusionTitle(r.conclusion, locale)}`,
     r.direct.length && `${t.kindPlural.hypothesis} · ${ids(r.direct)}`,
     active.length && `${t.kindPlural.evidence} · ${ids(active)}`,
+    objections.length && `${t.evidence.refutes} · ${ids(objections)}`,
     stale.length && `${t.stale.badge} · ${ids(stale)}`,
     withdrawn.length && `${t.evidence.retracted} · ${ids(withdrawn)}`,
   ].filter(Boolean).join('\n');
+}
+
+// Report missing fields only. A recorded URL may still require access.
+export function recordGap(node: GraphNode, locale: Locale): string | undefined {
+  if (node.kind === 'conclusion' && !node.summary?.trim() && !node.detail?.trim()) {
+    return locale === 'ja' ? '選定理由の記録はありません。' : 'No explanation is recorded for this conclusion.';
+  }
+  if (node.kind === 'evidence' && !node.source?.trim() && !node.references?.length) {
+    return locale === 'ja' ? '出典の記録はありません。' : 'No source is recorded for this evidence.';
+  }
 }
 
 export function retractedRelation(relation: GraphEdge['relation'], locale: Locale): string {
@@ -160,6 +173,8 @@ export function rationaleMarkdown(r: Rationale, locale: Locale, context: Context
       if (withdrawn) heading.push(t.evidence.retracted);
       lines.push('', `## ${heading.join(' · ')} — ${inline(n.title)}`);
     }
+    const gap = recordGap(n, locale);
+    if (gap) lines.push('', `> ${gap}`);
     if (n.stale) lines.push('', `> **${t.stale.badge}** ${t.stale.fromNodes(n.stale.fromNodeIds.join(', '))}`);
     if (withdrawn) lines.push('', `> ${inline(n.retractedReason || t.evidence.retractedNoReason)}`);
     if (n.summary?.trim()) lines.push('', shiftMarkdownHeadings(n.summary.trim(), 3));
