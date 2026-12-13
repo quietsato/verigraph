@@ -1,3 +1,4 @@
+import { isUploadedImage } from './optionImages.ts';
 import { comparisonChanges, decisionFields, optionStatus, selectedFirst } from './decision.ts';
 import {
   isConclusion,
@@ -395,9 +396,9 @@ function comparisonTable(c: DecisionComparison, locale: 'ja' | 'en'): string[] {
     row('---', options.map(() => '---')),
     row(ja ? '扱い' : 'Status', options.map(o => optionStatus(o.status, locale))),
     ...(options.some(o => o.summary) ? [row(ja ? '概要' : 'Summary', options.map(o => o.summary ?? ''))] : []),
-    ...(options.some(o => o.previewUrl) ? [row(ja ? '画面例' : 'Preview', options.map(o => o.previewUrl ?? ''))] : []),
+    ...(options.some(o => o.previewUrl) ? [row(ja ? '画面例' : 'Preview', options.map(o => isUploadedImage(o.previewUrl) ? (ja ? 'ローカル画像' : 'Local image') : o.previewUrl ?? ''))] : []),
     ...(options.some(o => o.references?.length) ? [row(ja ? '資料' : 'Sources',
-      options.map(o => o.references?.map(r => formatMdLink(r.title, r.url)).join(' · ') ?? ''))] : []),
+      options.map(o => o.references?.map(r => isUploadedImage(r.url) ? r.title : formatMdLink(r.title, r.url)).join(' · ') ?? ''))] : []),
     ...c.criteria.map(criterion => row(criterion, options.map(o => {
       const a = o.assessments.find(item => item.criterion === criterion);
       if (!a) return ja ? '記録なし' : 'Not recorded';

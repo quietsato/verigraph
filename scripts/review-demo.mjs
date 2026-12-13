@@ -14,7 +14,7 @@ const comparison = (phase, question, criteria, options) =>
 
 const reading = '本文を続けて読めるか';
 const matching = '仮説と証拠を見比べられるか';
-const layoutDecision = (verify) => comparison('decided',
+const layoutDecision = (verify, graphImage) => comparison('decided',
   verify ? '照合時はどの表示を使うか' : '初読時はどの表示で開くか',
   [reading, matching], [
     {
@@ -29,7 +29,7 @@ const layoutDecision = (verify) => comparison('decided',
       revisit: verify ? '折り返しが多く照合を妨げるとき。' : '読む順序を変えた追試で反証の見落としが減ったとき。',
     },
     {
-      id: 'graph', title: 'グラフ', summary: '全体図からノードを選んで詳細を開きます。', status: 'rejected',
+      id: 'graph', title: 'グラフ', references: [{ title: 'グラフ上の選択肢', url: graphImage }], summary: '全体図からノードを選んで詳細を開きます。', status: 'rejected',
       reason: verify ? '証拠に付いた留保を本文と一緒に確認しにくい。' : '長い説明を読むたびに詳細を開く必要がある。',
       assessments: [assessment(reading, '長い論拠を読む欄が狭い。', 'C1'), assessment(matching, '関係を見渡せるが本文との往復が必要。', 'C1')],
     },
@@ -95,6 +95,7 @@ try {
   const cli = (...args) => execFileSync(process.execPath, ['scripts/verigraph-cli.mjs', '--url', url,
     '--actor', 'demo-review', '--project', 'demo', ...args], { encoding: 'utf8' });
   const run = (...args) => cli('--investigation', 'layout', ...args);
+  const graphImage = JSON.parse(cli('upload-image', 'docs/images/decision-branches-all.png')).url;
   cli('create-investigation', '--id', 'layout', '--title', '【架空の比較】グラフを常に表示するべきか');
   run('add-objective', '--id', 'O1', '--title', '結論の弱点を見落としにくい配置を選ぶ',
     '--done-when', '初見の人が反証と判断を変える条件を説明できる', '--constraint', '読解速度より説明の正確さを優先する');
@@ -111,13 +112,13 @@ try {
     '--title', '分割表示で反証の見落としが減るかは分からない',
     '--summary', '分割すると仮説と証拠を見比べやすい一方、本文の幅は狭くなる。今の結果では初読時にも分割を勧める根拠が足りない。',
     '--detail', '文書では全体像の確認に操作が増える。グラフ中心では長い論拠を読みづらい。別の事例で順序を入れ替えても分割で反証の見落としが減るなら、既定を見直す。');
-  run('add-decision', '--from', 'C1', '--json', layoutDecision(false), '--title', '初読時は文書を開く', '--decider', 'human',
+  run('add-decision', '--from', 'C1', '--json', layoutDecision(false, graphImage), '--title', '初読時は文書を開く', '--decider', 'human',
     '--decider-name', '製品担当者', '--priority', '長い論拠を続けて読めること',
     '--summary', '反証の見落としに差があるか分からないため、まず本文の幅を確保する。',
     '--tradeoff', '全体像を見るにはグラフを開く操作が増える。',
     '--alternatives', 'グラフ中心の表示は長い論拠を読む欄が狭いため見送った。',
     '--deferred', '初読時も分割を既定にするかは保留。', '--revisit', '初見の参加者で順序を変えても見落としが減る場合。');
-  run('add-decision', '--from', 'C1', '--json', layoutDecision(true), '--title', '検証時は分割で開く', '--decider', 'human',
+  run('add-decision', '--from', 'C1', '--json', layoutDecision(true, graphImage), '--title', '検証時は分割で開く', '--decider', 'human',
     '--decider-name', '製品担当者', '--priority', '対応する仮説と証拠を見比べること',
     '--summary', '検証時は参照先との往復が多く、同じ画面で関係を追いたい。', '--tradeoff', '本文が折り返される。');
   run('add-decision', '--id', 'D3', '--from', 'C1', '--json', initialReview(false),

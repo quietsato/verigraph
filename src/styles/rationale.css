@@ -335,7 +335,6 @@
 .option-overview-tools button:hover, .option-overview-tools button:focus-visible { color: var(--link); background: var(--bg-hover); }
 .option-supplement h3 { margin: 16px 0 4px; font-size: .9rem; }
 .option-supplement a { display: block; padding: 5px 0; color: var(--link); }
-.option-supplement > button { display: block; margin: 16px 0 0 auto; }
 .option-note-editor { width: min(30rem, 94vw); margin: auto; padding: 20px; border: 1px solid var(--line); border-radius: 12px; color: var(--text-1); background: var(--bg-panel); overflow-wrap: anywhere; }
 .option-note-editor::backdrop { background: #10172777; }
 .option-note-editor h2 { margin: 0; font-size: 1.05rem; }
@@ -345,3 +344,21 @@
 .option-note-editor button { padding: 6px 10px; background: transparent; color: var(--link); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
 .option-note-editor button[type=submit] { background: var(--bg-active); font-weight: 600; }
 .option-note-editor button:disabled { opacity: .55; cursor: default; }
+.option-note-pen[data-unsaved] { position: relative; }
+.option-note-pen[data-unsaved]::after { content: ''; position: absolute; top: 2px; right: 2px; width: 6px; height: 6px; background: var(--link); border-radius: 50%; }
+.option-note-editor small { display: block; margin-top: 8px; color: var(--text-2); }
+.option-supplement { padding: 0; box-sizing: border-box; max-height: 90dvh; overflow: hidden; }
+.option-supplement[open] { display: flex; flex-direction: column; }
+.option-supplement[data-images] { width: min(54rem, 94vw); }
+.option-supplement header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px 10px 18px; border-bottom: 1px solid var(--line); }
+.option-supplement header button { display: grid; place-items: center; padding: 8px; border: none; color: var(--text-2); }
+.option-supplement header button:hover { background: var(--bg-hover); }
+.option-detail-body { padding: 4px 18px 12px; overflow: auto; overscroll-behavior: contain; }
+.option-image { margin: 14px 0; }
+.option-image figcaption { margin-bottom: 7px; font-weight: 600; font-size: .9rem; }
+.option-image-frame { overflow: auto; max-height: 56dvh; border: 1px solid var(--line); border-radius: 7px; }
+.option-image-frame button { display: block; margin: auto; padding: 0; border: none; max-width: 100%; cursor: zoom-in; }
+.option-image-frame button[aria-pressed=true] { max-width: none; width: max-content; cursor: zoom-out; }
+.option-image-frame img { display: block; max-width: 100%; height: auto; }
+.option-image-frame button[aria-pressed=false] img { max-height: 56dvh; width: auto; object-fit: contain; }
+.option-image button.option-image-scale { display: block; border: none; padding: 6px 0; margin-left: auto; font-size: .8rem; }

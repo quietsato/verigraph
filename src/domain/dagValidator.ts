@@ -1,3 +1,4 @@
+import { isUploadedImage } from './optionImages.ts';
 import {
   CONCLUSION_POLARITIES,
   EDGE_RELATIONS,
@@ -446,7 +447,7 @@ export function isHttpUrl(value: unknown): value is string {
  * non-blank and `url` is `http:` / `https:`. Other schemes such as
  * `javascript:` or `data:` are rejected because the UI turns them into links.
  */
-export function validateReferences(references: unknown, nodeId?: string): DagValidationError[] {
+export function validateReferences(references: unknown, nodeId?: string, allowUpload = false): DagValidationError[] {
   if (references === undefined) return [];
   const on = nodeId ? ` on ${nodeId}` : '';
   const fail = (message: string, value: unknown) =>
@@ -464,7 +465,7 @@ export function validateReferences(references: unknown, nodeId?: string): DagVal
     if (typeof title !== 'string' || title.trim().length === 0) {
       errors.push(fail(`${at}.title must be a non-empty string`, title));
     }
-    if (!isHttpUrl(url)) {
+    if (!isHttpUrl(url) && !(allowUpload && isUploadedImage(url))) {
       errors.push(fail(`${at}.url must be an http(s) URL (got ${JSON.stringify(url)})`, url));
     }
   });
@@ -946,8 +947,8 @@ function validComparison(node: import('./types.ts').DecisionNode): boolean {
   for (const option of c.options) {
     if (!option || !text(option.id) || ids.has(option.id) || !text(option.title) || !text(option.reason) ||
         (option.summary !== undefined && !text(option.summary)) ||
-        validateReferences(option.references).length > 0 ||
-        (option.previewUrl !== undefined && !isHttpUrl(option.previewUrl)) ||
+        validateReferences(option.references, node.id, true).length > 0 ||
+        (option.previewUrl !== undefined && !isHttpUrl(option.previewUrl) && !isUploadedImage(option.previewUrl)) ||
         !allowed.includes(option.status) || (option.revisit !== undefined && !text(option.revisit)) ||
         !Array.isArray(option.assessments)) return false;
     ids.add(option.id);
