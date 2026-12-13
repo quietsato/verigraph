@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Verigraph API",
-    "version": "0.4.0",
+    "version": "1.0.0",
     "description": "The routes a client outside this repository may rely on. The server accepts them from loopback and from the trusted networks set in Settings, without credentials, so use it only within such a network. Responses may include fields not listed here; ignore them."
   },
   "paths": {
