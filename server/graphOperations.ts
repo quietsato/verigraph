@@ -219,13 +219,14 @@ export function decisionComparisonSchema(io: 'input' | 'output') {
   const option = object({
     id: text, title: text,
     summary: text.optional().describe('One or two sentences describing what the option does, separate from why it was chosen or rejected.'),
+    references: list(object({ title: text, url: text })).optional().describe('Named links to material describing this option, such as a design or measurement.'),
     previewUrl: text.optional().describe('Verified http(s) link to the screen or prototype at the time of comparison.'),
     status: z.enum(['selected', 'deferred', 'rejected', 'recommended', 'considering']),
     reason: text, assessments: list(assessment), revisit: text.optional(),
   });
   return object({
     phase: z.enum(['review', 'decided']), question: text, criteria: list(text, 1),
-    caveat: text.optional(), options: list(option, 1),
+    options: list(option, 1),
   });
 }
 
@@ -979,7 +980,7 @@ export const GRAPH_OPERATIONS = [
       detail: FIELDS.detail, references: referencesField(), answers: ANSWERS_FIELD,
       decider: z.enum(['human', 'ai', 'unknown']),
       deciderName: str('Person or agent that chose.', 1),
-      decidedAt: z.iso.datetime({ offset: true }).describe('Time chosen. Defaults to now.'),
+      decidedAt: z.iso.datetime({ offset: true }).describe('Actual time of the decision. Omit if unknown. The recording time is tracked separately.'),
       delegation: str('Required for AI. Delegator, policy version and scope.', 1),
       priority: str('Deciding criterion.', 1), tradeoff: str('Accepted cost or limitation.', 1),
       alternatives: str('Rejected options and reasons.', 1), deferred: str('Options left open.', 1),

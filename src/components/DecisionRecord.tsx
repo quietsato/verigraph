@@ -139,6 +139,11 @@ export function DecisionRecord({ graph, node: d, events, loadingHistory, scope, 
       <span>{[actor, d.deciderName].filter(Boolean).join(' · ')}</span>
       {successor && <span>{ja ? review ? '次の記録' : '再判断済み' : 'Replaced by'}　{link(successor.id)}</span>}
     </div>
+    <div className="decision-reason" data-field="summary">
+      <span className="visually-hidden">{ja ? '選択の理由' : 'Reason for choosing'}</span>
+      <h3>{review ? (ja ? '検討の要約' : 'Review summary') : (ja ? '判断の要約' : 'Decision summary')}</h3>
+      <MarkdownSummary text={d.summary} placement="left" className="summary-text" />
+    </div>
     {d.comparison && <>
       <div className="option-question">{d.comparison.question !== d.title && <strong>{d.comparison.question}</strong>}
         <span>{ja ? '優先' : 'Priority'}　{d.priority}</span></div>
@@ -152,10 +157,6 @@ export function DecisionRecord({ graph, node: d, events, loadingHistory, scope, 
           el.scrollIntoView({ block: 'nearest' });
         }} />
     </>}
-    <div className="decision-reason" data-field="summary">
-      <span className="visually-hidden">{ja ? '選択の理由' : 'Reason for choosing'}</span>
-      <MarkdownSummary text={d.summary} placement="left" className="summary-text" />
-    </div>
     {(!d.comparison || d.tradeoff) && <dl className="decision-balance">
       {!d.comparison && <div><dt>{ja ? '優先したこと' : 'Priority'}</dt>
         <dd>{d.priority}{priorityChange && prior?.kind === 'decision' &&

@@ -302,7 +302,7 @@
 .objective-add.agent-request-open { border-style: solid; }
 
 .option-question { display: grid; gap: 4px; margin: 14px 0 10px; }
-.option-question span, .comparison-caveat { color: var(--text-2); font-size: .83rem; }
+.option-question span { color: var(--text-2); font-size: .83rem; }
 .option-scroll { container-type: inline-size; overflow-x: auto; max-width: 100%; }
 .option-table { width: 100%; table-layout: fixed; border-spacing: 0; font-size: .83rem; line-height: 1.55; overflow-wrap: anywhere; }
 .option-table th, .option-table td { text-align: start; vertical-align: top; padding: 0; border-bottom: 1px solid var(--line); }
@@ -328,9 +328,14 @@
 
 .option-overview { padding: 8px 9px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .option-detail .option-overview { padding-inline: 0; }
-.option-overview a, .option-overview button { display: block; color: var(--link); font-size: .78rem; margin-top: 4px; }
-.option-overview button { padding: 3px 0; color: var(--text-2); }
-.option-overview button:hover { color: var(--link); text-decoration: underline; }
+.decision-record .decision-reason h3 { margin: 0 0 4px; font-size: .83rem; color: var(--text-2); }
+.option-overview-tools { display: flex; align-items: center; gap: 4px; margin-top: 2px; flex-wrap: wrap; }
+.option-overview-tools button { display: inline-flex; align-items: center; width: auto; padding: 4px 0; color: var(--link); font-size: .78rem; min-height: 30px; }
+.option-overview-tools .option-note-pen { margin-inline-start: auto; width: 30px; justify-content: center; color: var(--text-2); border-radius: 5px; }
+.option-overview-tools button:hover, .option-overview-tools button:focus-visible { color: var(--link); background: var(--bg-hover); }
+.option-supplement h3 { margin: 16px 0 4px; font-size: .9rem; }
+.option-supplement a { display: block; padding: 5px 0; color: var(--link); }
+.option-supplement > button { display: block; margin: 16px 0 0 auto; }
 .option-note-editor { width: min(30rem, 94vw); margin: auto; padding: 20px; border: 1px solid var(--line); border-radius: 12px; color: var(--text-1); background: var(--bg-panel); overflow-wrap: anywhere; }
 .option-note-editor::backdrop { background: #10172777; }
 .option-note-editor h2 { margin: 0; font-size: 1.05rem; }

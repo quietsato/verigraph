@@ -9,14 +9,14 @@ import { setTimeout as delay } from 'node:timers/promises';
 // Keep option IDs and criteria stable across snapshots. Display names and dispositions
 // alone cannot tell a change of assessment from a choice made for another purpose.
 const assessment = (criterion, text, ...basis) => ({ criterion, text, ...(basis.length ? { basis } : {}) });
-const comparison = (phase, question, criteria, caveat, options) =>
-  JSON.stringify({ comparison: { phase, question, criteria, caveat, options } });
+const comparison = (phase, question, criteria, options) =>
+  JSON.stringify({ comparison: { phase, question, criteria, options } });
 
 const reading = '本文を続けて読めるか';
 const matching = '仮説と証拠を見比べられるか';
 const layoutDecision = (verify) => comparison('decided',
   verify ? '照合時はどの表示を使うか' : '初読時はどの表示で開くか',
-  [reading, matching], '同じ人が文書、分割の順に読んだため、反証の見落とし率は比較できない。', [
+  [reading, matching], [
     {
       id: 'document', title: '文書', summary: '結論から根拠までを一つの文書で読みます。', status: verify ? 'rejected' : 'selected',
       reason: verify ? '複数の証拠を照合するたびに本文へ戻る手間がかかる。' : '参照のしやすさより本文を読む幅を優先した。',
@@ -37,7 +37,7 @@ const layoutDecision = (verify) => comparison('decided',
 
 const missed = '反証に気づけるか';
 const initialReview = (followedUp) => comparison('review', '初読時の既定を文書から分割に変えるか',
-  [reading, missed], '反証の見落とし率を比較できるだけの独立した試行はない。', [
+  [reading, missed], [
     {
       id: 'document', title: '文書', status: 'recommended', reason: '幅を確保できる現状を維持する案を推す。',
       assessments: [
@@ -56,8 +56,7 @@ const initialReview = (followedUp) => comparison('review', '初読時の既定�
 
 const waiting = '接続待ち';
 const completion = '決済の完了率';
-const recoveryDecision = (reconsidered) => comparison('decided', '接続枯渇にどう対処するか', [waiting, completion],
-  reconsidered ? '再試行の削減と決済失敗の因果関係は未確定。' : '接続枯渇が完了率に及ぼす影響はまだ分からない。', [
+const recoveryDecision = (reconsidered) => comparison('decided', '接続枯渇にどう対処するか', [waiting, completion], [
     {
       id: 'reduce', title: '再試行を減らす', status: reconsidered ? 'rejected' : 'selected',
       reason: reconsidered ? '決済失敗が続く懸念がある。' : 'AI への委譲範囲内で接続の占有時間を短くできる。',

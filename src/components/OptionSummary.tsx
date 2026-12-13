@@ -1,3 +1,4 @@
+import { Pencil } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { isHttpUrl } from '../domain/dagValidator.ts';
@@ -15,6 +16,9 @@ export function OptionSummary({ option, scope }: { option: DecisionOption; scope
   const [error, setError] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useId();
+  const supplement = useRef<HTMLDialogElement>(null);
+  const sources = (option.references ?? []).filter(r => isHttpUrl(r.url));
+  const hasSupplement = sources.length > 0 || isHttpUrl(option.previewUrl) || !!option.revisit;
   const original = option.summary ?? '';
   const text = note ?? original;
   const action = original
@@ -47,15 +51,31 @@ export function OptionSummary({ option, scope }: { option: DecisionOption; scope
   return <div className="option-overview">
     {note && <small>{label}</small>}
     {text && <div>{text}</div>}
-    {isHttpUrl(option.previewUrl) && <a href={option.previewUrl} target="_blank" rel="noreferrer">
-      {ja ? '画面例を見る ↗' : 'View preview ↗'}
-    </a>}
-    {scope && <button type="button" aria-label={option.title + ' · ' + action} onClick={() => {
-      setDraft(text);
-      setError(false);
-      dialog.current?.showModal();
-      dialog.current?.querySelector('textarea')?.focus();
-    }}>{action}</button>}
+    <div className="option-overview-tools">
+      {hasSupplement && <button type="button" aria-haspopup="dialog"
+        aria-label={option.title + (ja ? 'の補足を見る' : ' · View details')}
+        onClick={() => supplement.current?.showModal()}>{ja ? '補足を見る' : 'View details'}</button>}
+      {scope && <button type="button" className="option-note-pen" aria-haspopup="dialog"
+        title={action + (ja ? '（このブラウザのみ）' : ' (this browser only)')}
+        aria-label={option.title + ' · ' + action} onClick={() => {
+          setDraft(text);
+          setError(false);
+          dialog.current?.showModal();
+          dialog.current?.querySelector('textarea')?.focus();
+        }}><Pencil size={15} aria-hidden="true" /></button>}
+    </div>
+    {hasSupplement && typeof document !== 'undefined' && createPortal(
+      <dialog className="option-note-editor option-supplement" ref={supplement} aria-labelledby={heading + '-more'}>
+        <h2 id={heading + '-more'}>{ja ? '「' + option.title + '」の補足' : option.title + ' · Details'}</h2>
+        {original && <p>{original}</p>}
+        {option.revisit && <><h3>{ja ? '見直す条件' : 'Revisit when'}</h3><p>{option.revisit}</p></>}
+        {(sources.length > 0 || isHttpUrl(option.previewUrl)) && <h3>{ja ? '関連資料' : 'Related material'}</h3>}
+        {sources.map((r, i) => <a key={i} href={r.url} target="_blank" rel="noreferrer">{r.title} ↗</a>)}
+        {isHttpUrl(option.previewUrl) && <a href={option.previewUrl} target="_blank" rel="noreferrer">
+          {ja ? '画面例を見る ↗' : 'View preview ↗'}
+        </a>}
+        <button type="button" onClick={() => supplement.current?.close()}>{ja ? '閉じる' : 'Close'}</button>
+      </dialog>, document.body)}
     {scope && typeof document !== 'undefined' && createPortal(
       <dialog className="option-note-editor" ref={dialog} aria-labelledby={heading}>
         <form onSubmit={event => { event.preventDefault(); save(draft); }}>

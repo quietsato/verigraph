@@ -53,8 +53,8 @@ or the default investigation when neither is set):
                  [--decider-name NAME] [--decided-at ISO_TIME]
                  [--alternatives TEXT] [--deferred TEXT] [--revisit TEXT]
                  Or --json @file.json with title, summary, priority, links and optional comparison.
-                 comparison has phase (review|decided), question, criteria, options and optional caveat.
-                 Each option may include summary (what it does) and previewUrl (http/s screen example).
+                 comparison has phase (review|decided), question, criteria and options.
+                 Each option may include summary (what it does) and references (list of {title, url}).
                  Each option has id, title, status, reason and assessments [{criterion,text,basis?}].
                  basis lists linked conclusion IDs. For review omit decider, deciderName, decidedAt,
                  delegation, tradeoff, alternatives and deferred. Use considering or recommended.

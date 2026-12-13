@@ -14,7 +14,7 @@ const split: DecisionOption = {
   assessments: [{ criterion: 'Errors', text: 'No estimate', basis: ['C1', 'C2'] }],
 };
 const comparison: DecisionComparison = {
-  phase: 'review', question: 'Which view?', caveat: 'One participant', criteria: ['Width', 'Errors'], options: [document, split],
+  phase: 'review', question: 'Which view?', criteria: ['Width', 'Errors'], options: [document, split],
 };
 const review: DecisionNode = {
   id: 'D1', kind: 'decision', createdAt: at, updatedAt: at, createdBy: { sessionId: 'writer' },
@@ -42,9 +42,10 @@ function graph(): HypothesisGraph {
 
 describe('comparison exports', () => {
   it('distinguishes the recorded option overview from the rationale, including in revisions', () => {
-    const option = { ...document, summary: 'Single column', previewUrl: 'https://example.org/view' };
+    const option = { ...document, summary: 'Single column', references: [{ title: 'Design', url: 'https://example.org/design' }], previewUrl: 'https://example.org/view' };
     const next = { ...review, id: 'D3', replaces: 'D1', comparison: { ...comparison, options: [option, split] } };
     const md = decisionMarkdown(next, 'en');
+    expect(md).toContain('https://example.org/design');
     expect(md).toContain('| Summary | Single column |  |');
     expect(md).toContain('| Preview | https://example.org/view |  |');
     expect(md).toContain('| Reason | Room for prose | Needs more data |');
@@ -62,7 +63,8 @@ describe('comparison exports', () => {
     expect(md).toContain('| Width | Full [C1] | Not recorded |');
     expect(md).toContain('| Errors | Not recorded | No estimate [C1, C2] |');
     expect(md).toContain('Run a second trial');
-    expect(md.match(/One participant/g)).toHaveLength(1);
+    const legacy = { ...review, comparison: { ...comparison, caveat: 'One participant' } };
+    expect(decisionMarkdown(legacy, 'en')).toBe(md);
     expect(decisionMarkdown(review, 'ja')).toContain('| 扱い | 推奨 | 検討中 |');
     expect(decisionFields(review, 'ja').flat()).not.toContain('決定者');
   });

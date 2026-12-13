@@ -16,7 +16,8 @@ export function comparisonPrompt(d: DecisionNode, focus: Focus, ja: boolean) {
     (ja ? '優先条件' : 'Priority') + ' · ' + d.priority,
     [option.id, option.title, optionStatus(option.status, ja ? 'ja' : 'en')].join(' · '), option.summary, option.previewUrl, option.reason,
     ...assessments.map(a => [a.criterion, a.text, ...(a.basis ?? [])].join(' · ')),
-    option.revisit, d.comparison?.caveat,
+    ...option.references?.map(r => r.title + ' · ' + r.url) ?? [],
+    option.revisit,
     ja ? 'この評価を追試し、反証と限界、評価が変わる条件を示してください。採否は変更しないでください。'
       : 'Retest this assessment. Report counterevidence, limitations and what would change it. Leave the decision unchanged.',
   ].filter(Boolean).join('\n');
@@ -43,7 +44,7 @@ export function OptionTable({ noteScope, comparison: c, focus, select, openBasis
   }
   return <>
     {c.options.length === 1 ? options.map(o => <div key={o.id} className="option-detail">
-      <button type="button" aria-expanded={current === o} onClick={() => toggle(o.id)}>
+      <button type="button" title={ja ? '評価の理由を表示' : 'Show rationale'} aria-expanded={current === o} onClick={() => toggle(o.id)}>
         {o.title} · {optionStatus(o.status, locale)}</button>
       {describe(o)}
       {!current && <p>{o.reason}</p>}
@@ -54,14 +55,14 @@ export function OptionTable({ noteScope, comparison: c, focus, select, openBasis
         <caption className="visually-hidden">{c.question}</caption>
         <thead><tr><th scope="col">{ja ? '比較項目' : 'Criterion'}</th>
           {options.map(o => <th scope="col" key={o.id}>
-            <button type="button" aria-expanded={current === o && !focus?.criterion} onClick={() => toggle(o.id)}>
+            <button type="button" title={ja ? '評価の理由を表示' : 'Show rationale'} aria-expanded={current === o && !focus?.criterion} onClick={() => toggle(o.id)}>
               {o.title}<span data-status={o.status}>{optionStatus(o.status, locale)}</span>
             </button>
           </th>)}
         </tr></thead>
         <tbody>
           <tr className="option-overviews">
-            <th scope="row">{ja ? '概要' : 'Summary'}</th>
+            <th scope="row">{ja ? '案の概要' : 'Option summary'}</th>
             {options.map(o => <td key={o.id}>{describe(o)}</td>)}
           </tr>
           {c.criteria.map(criterion => <tr key={criterion}>
@@ -69,7 +70,7 @@ export function OptionTable({ noteScope, comparison: c, focus, select, openBasis
             {options.map(o => {
               const a = o.assessments.find(a => a.criterion === criterion);
               return <td key={o.id}>{a ? <button type="button"
-                aria-expanded={current === o && focus?.criterion === criterion}
+                title={ja ? '評価の理由を表示' : 'Show rationale'} aria-expanded={current === o && focus?.criterion === criterion}
                 onClick={() => toggle(o.id, criterion)}>{a.text}
                 {!commonChange && a.basis?.some(id => changed.has(id)) && <small>{ja ? '根拠に変更あり' : 'Basis changed'}</small>}
               </button> : <small>{ja ? '記録なし' : 'Unrecorded'}</small>}</td>;
@@ -79,7 +80,6 @@ export function OptionTable({ noteScope, comparison: c, focus, select, openBasis
       </table>
     </div>}
     {commonChange && <small>{ja ? '全案に共通する根拠が更新されています。' : 'Inputs for all options have changed.'}</small>}
-    {c.caveat && <p className="comparison-caveat">{c.caveat}</p>}
     {current && <div className="option-detail">
       <strong>{current.title} · {focus?.criterion ?? optionStatus(current.status, locale)}</strong>
       {focus?.criterion && <p>{active[0]?.text}</p>}
