@@ -114,16 +114,16 @@ try {
     '--detail', '文書では全体像の確認に操作が増える。グラフ中心では長い論拠を読みづらい。別の事例で順序を入れ替えても分割で反証の見落としが減るなら、既定を見直す。');
   run('add-decision', '--from', 'C1', '--json', layoutDecision(false, graphImage), '--title', '初読時は文書を開く', '--decider', 'human',
     '--decider-name', '製品担当者', '--priority', '長い論拠を続けて読めること',
-    '--summary', '反証の見落としに差があるか分からないため、まず本文の幅を確保する。',
+    '--summary', '分割で反証を見落としにくくなるかは分かりません。初めて読むときは、全体図を別に開く手間よりも、長い論拠を広い幅で読み進められることを重視しました。',
     '--tradeoff', '全体像を見るにはグラフを開く操作が増える。',
     '--alternatives', 'グラフ中心の表示は長い論拠を読む欄が狭いため見送った。',
     '--deferred', '初読時も分割を既定にするかは保留。', '--revisit', '初見の参加者で順序を変えても見落としが減る場合。');
   run('add-decision', '--from', 'C1', '--json', layoutDecision(true, graphImage), '--title', '検証時は分割で開く', '--decider', 'human',
     '--decider-name', '製品担当者', '--priority', '対応する仮説と証拠を見比べること',
-    '--summary', '検証時は参照先との往復が多く、同じ画面で関係を追いたい。', '--tradeoff', '本文が折り返される。');
+    '--summary', '文書では仮説と証拠を照合するたびに画面を切り替えます。分割すると本文の折り返しは増えますが、仮説と証拠を並べて確認できます。', '--tradeoff', '本文が折り返される。');
   run('add-decision', '--id', 'D3', '--from', 'C1', '--json', initialReview(false),
     '--title', '初読時の既定を見直すか', '--priority', '反証の見落としを減らすこと',
-    '--summary', '分割の効果を確かめるまでは文書のままを推奨する。');
+    '--summary', '分割すると本文が狭くなります。反証の見落としが減ると確認できるまでは、本文を広く読める文書を推奨します。');
   cli('create-investigation', '--id', 'recovery', '--title', '【架空の障害】暫定対処後に決済失敗が増えた');
   const recovery = (...args) => cli('--investigation', 'recovery', ...args);
   recovery('add-hypothesis', '--title', '再試行中に接続を占有している');
@@ -132,7 +132,7 @@ try {
   recovery('add-conclusion', '--from', 'H1:接続が返却されず後続処理が待たされる', '--title', '再試行中に接続が枯渇した',
     '--summary', '接続枯渇を確認した時点では、決済の完了率への影響は不明だった。');
   recovery('add-decision', '--from', 'C1', '--decider', 'ai', '--decider-name', '運用エージェント',
-    '--json', recoveryDecision(false), '--title', '再試行を一時的に減らす', '--summary', '接続を早く返し、後続の決済が待たされる時間を減らす。',
+    '--json', recoveryDecision(false), '--title', '再試行を一時的に減らす', '--summary', '再試行を減らすと一部の決済が失敗するおそれがありますが、接続を早く返して後続の決済の待ち時間を減らすことを優先しました。',
     '--delegation', '運用責任者の復旧方針 第2版。再試行回数の一時変更のみ。',
     '--priority', '接続待ちの解消', '--tradeoff', '一部の決済が失敗するおそれがある。',
     '--alternatives', '旧版への切り戻しは委譲範囲外。', '--revisit', '決済の完了率が下がった場合。');
@@ -144,7 +144,7 @@ try {
   recovery('set-status', '--id', 'H2', '--status', 'validated');
   recovery('add-conclusion', '--from', 'H2:前後の観測で因果は特定できない', '--title', '決済の完了率は低下したが原因は未確定');
   recovery('add-decision', '--from', 'C1,C2', '--replaces', 'D1', '--decider', 'human', '--decider-name', '運用責任者',
-    '--json', recoveryDecision(true), '--title', '原因が分かるまで旧版に戻す', '--summary', '失敗が続くリスクを抑えながら再試行の影響を調べる。',
+    '--json', recoveryDecision(true), '--title', '原因が分かるまで旧版に戻す', '--summary', '再試行を減らした後に決済の完了率が下がりました。原因の特定を待つ間も決済の失敗が続くおそれがあるため、新機能を一時停止して旧版に戻します。',
     '--priority', '決済の完了率', '--tradeoff', '新版の機能を一時停止する。', '--alternatives', '現状維持は決済失敗が続く懸念がある。');
   const incident = '/api/projects/demo/investigations/inc-4127/scenario/run-all';
   const res = await fetch(url + incident, { method: 'POST', headers: { Origin: url } });
@@ -170,7 +170,7 @@ try {
         '--title', '文書だけで反証を説明できた例がある', '--summary', '追試で確認したのは一人。分割との差は未確認。');
       run('add-decision', '--id', 'D4', '--from', 'C1,C2', '--replaces', 'D3', '--json', initialReview(true),
         '--title', '初読時の既定を見直すか', '--priority', '反証の見落としを減らすこと',
-        '--summary', '文書で反証を説明できた例はある。分割の効果は未確認のため、文書のままを推奨する。');
+        '--summary', '文書だけで反証を説明できた人もいます。分割で見落としが減るかはまだ分からないため、本文を広く読める文書を引き続き推奨します。');
       console.log('追試後の比較', url + '/?project=demo&investigation=layout&node=D4&trial=B');
       console.log('追試を反映しました。C1 の更新と、調査全体の更新を比べてください。');
     } catch (err) {

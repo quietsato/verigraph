@@ -308,22 +308,13 @@
 .decision-record dd { margin: 0; white-space: pre-wrap; }
 .decision-record .decision-reason > :is(p,.summary-text) { font-size: .95rem; line-height: 1.75; }
 .decision-record .decision-reason > .summary-text > p { margin-block: 0; }
-.decision-balance {
-  display: grid;
-  margin: 14px 0 0;
-  padding: 12px 16px;
-  gap: 8px;
-  background: var(--bg-raised);
-  border-inline-start: 3px solid var(--line-strong);
-}
-.decision-balance > div, .decision-context > div {
+.decision-context > div {
   display: grid;
   grid-template-columns: 8em minmax(0, 1fr);
   align-items: baseline;
   gap: 6px 16px;
 }
-.decision-balance dd { color: var(--text-1); font-weight: 450; }
-.decision-balance dd small, .decision-evidence small { display: block; }
+.decision-evidence small { display: block; }
 .decision-context { display: grid; gap: 10px; margin: 12px 0; }
 .decision-record summary { cursor: pointer; }
 .decision-record details { font-size: .86rem; }
@@ -401,15 +392,6 @@
 .option-table span, .option-table small { display: block; font-size: .78rem; color: var(--text-2); font-weight: 450; }
 .option-table [data-status] { margin-top: 2px; }
 .option-table [data-status=selected] { color: var(--sig-emerald-text); font-weight: 650; }
-.option-table .option-priority {
-  width: fit-content;
-  margin-top: 4px;
-  padding-inline: 5px;
-  border-radius: 4px;
-  background: var(--bg-active);
-  color: var(--text-1);
-  font-weight: 600;
-}
 .option-table [data-status=recommended] { color: var(--link); font-weight: 600; }
 .option-table .option-empty { padding: var(--cell-y) var(--cell-x); }
 .option-detail { margin: 12px 0 0; padding: 14px 16px; background: var(--bg-raised); font-size: .86rem; border-radius: 8px; }
@@ -428,12 +410,7 @@
 @container decision (max-width: 480px) {
   .decision-part { margin-block-start: 20px; }
   .decision-part + .decision-part { padding-top: 16px; }
-  .decision-balance { padding: 10px 12px; gap: 10px; }
-  .decision-balance > div { grid-template-columns: 7em minmax(0, 1fr); gap: 10px; }
   .decision-context > div { grid-template-columns: 1fr; gap: 2px; }
-}
-@container decision (max-width: 319px) {
-  .decision-balance > div { grid-template-columns: 1fr; gap: 2px; }
 }
 @container (max-width: 480px) {
   .option-table {

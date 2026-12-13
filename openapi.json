@@ -1351,7 +1351,7 @@
                   "summary": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Reason for the choice or current assessment."
+                    "description": "Summarize the comparison in plain language. Explain what mattered most and why it outweighed the accepted cost. For an open review, explain the tradeoff and what remains uncertain without implying a choice."
                   },
                   "comparison": {
                     "type": "object",

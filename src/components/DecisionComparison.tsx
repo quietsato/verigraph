@@ -23,8 +23,8 @@ export function comparisonPrompt(d: DecisionNode, focus: Focus, ja: boolean) {
   ].filter(Boolean).join('\n');
 }
 
-export function OptionTable({ priority, comparison: c, focus, select, openBasis, openUpdates, basis, changed, prompt }: {
-  priority: string; comparison: DecisionComparison; focus?: Focus; select: (focus: Focus | undefined) => void;
+export function OptionTable({ comparison: c, focus, select, openBasis, openUpdates, basis, changed, prompt }: {
+  comparison: DecisionComparison; focus?: Focus; select: (focus: Focus | undefined) => void;
   openUpdates?: () => void; openBasis: (id: string) => void; basis: DecisionNode['basis']; changed: Set<string>; prompt: string;
 }) {
   const { locale } = useI18n();
@@ -69,7 +69,7 @@ export function OptionTable({ priority, comparison: c, focus, select, openBasis,
               ? describe(o) : <small className="option-empty">{ja ? '記録なし' : 'Unrecorded'}</small>}</td>)}
           </tr>}
           {c.criteria.map(criterion => <tr key={criterion}>
-            <th scope="row">{criterion}{criterion === priority && <span className="option-priority">{ja ? '優先' : 'Priority'}</span>}</th>
+            <th scope="row">{criterion}</th>
             {options.map(o => {
               const a = o.assessments.find(a => a.criterion === criterion);
               return <td key={o.id} data-choice={o.status}>{a ? <button type="button"

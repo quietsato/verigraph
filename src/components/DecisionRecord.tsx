@@ -126,6 +126,8 @@ export function DecisionRecord({ graph, node: d, events, loadingHistory, scope, 
   const actor = review ? (ja ? '検討中・未決定' : 'In review · undecided') : d.decider === 'ai' ? 'AI' : d.decider === 'human' ? (ja ? '人間' : 'Human') : (ja ? '決定者不明' : 'Unknown');
   const writer = d.createdBy?.label || d.createdBy?.sessionId || (ja ? '記録なし' : 'Not recorded');
   const context = [
+    [ja ? '判断基準' : 'Priority', d.priority],
+    [ja ? 'トレードオフ' : 'Tradeoff', d.tradeoff],
     [ja ? '見直す条件' : 'Revisit when', d.revisit],
     [ja ? '見送った案' : 'Rejected', d.alternatives],
     [ja ? '保留した案' : 'Deferred', d.deferred],
@@ -138,7 +140,7 @@ export function DecisionRecord({ graph, node: d, events, loadingHistory, scope, 
   });
   const first = withdrawn ?? affected[0];
   const hasUpdates = changes.size > 0 || !!d.stale;
-  const hasDiff = diffs.length > 0 || !!(d.comparison && priorityChange);
+  const hasDiff = diffs.length > 0 || !!priorityChange;
   function reveal(el?: HTMLDetailsElement | null) {
     if (!el) return;
     el.open = true;
@@ -164,18 +166,11 @@ export function DecisionRecord({ graph, node: d, events, loadingHistory, scope, 
       {personal.summary === d.summary
         ? <MarkdownSummary text={d.summary} placement="left" className="summary-text" />
         : <p style={{ whiteSpace: 'pre-wrap' }}>{personal.summary}</p>}
-      <dl className="decision-balance">
-        <div><dt>{ja ? review ? '優先すること' : '優先したこと' : 'Priority'}</dt>
-          <dd>{d.priority}{!d.comparison && priorityChange && prior?.kind === 'decision' &&
-            <small>{ja ? prior.id + ' では' : 'Previously (' + prior.id + ')'} {prior.priority}</small>}</dd>
-        </div>
-        {d.tradeoff && <div><dt>{ja ? '受け入れた欠点' : 'Tradeoff'}</dt><dd>{d.tradeoff}</dd></div>}
-      </dl>
     </div>
     {d.comparison && <div className="decision-part decision-comparison">
       <h3><Columns2 aria-hidden="true" />{ja ? '選択肢の比較' : 'Option comparison'}</h3>
       {d.comparison.question !== d.title && <p className="option-question">{d.comparison.question}</p>}
-      <OptionTable priority={d.priority} comparison={{ ...d.comparison, options: d.comparison.options.map(personal.option) }} focus={focus} select={setFocus}
+      <OptionTable comparison={{ ...d.comparison, options: d.comparison.options.map(personal.option) }} focus={focus} select={setFocus}
         basis={d.basis} changed={changedInputs} prompt={prompt} openBasis={id => reveal(sections.current.get(id))}
         openUpdates={hasUpdates ? () => reveal(updates.current) : undefined} />
     </div>}

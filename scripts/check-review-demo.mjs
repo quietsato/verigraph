@@ -217,7 +217,9 @@ try {
     await d.getByText('人間 · 運用責任者').waitFor();
     await d.locator('.decision-diff summary').click();
     assert.match(await d.locator('.decision-diff').innerText(), /接続待ちの解消 → 決済の完了率/);
-    assert.match(await d.locator('.decision-balance').innerText(), /決済の完了率/);
+    assert.match(await d.locator('.decision-reason').innerText(), /決済の完了率/);
+    await d.locator('.decision-background summary').click();
+    assert.match(await d.locator('.decision-context').innerText(), /新版の機能を一時停止/);
     assert.equal(await inspector.locator('.stale-banner-reason').count(), 0);
     assert.equal(await d.locator('section').count(), 2);
     assert.equal(await d.locator('.decision-changes').count(), 0);
@@ -229,7 +231,7 @@ try {
     const [summary, comparison, basis, history] = await d.locator('.decision-part').evaluateAll(items =>
       items.map(el => el.getBoundingClientRect().toJSON()));
     assert(summary.bottom + 16 <= comparison.top && comparison.bottom + 16 <= basis.top && basis.bottom + 16 <= history.top);
-    assert.equal(await d.locator('.decision-reason .decision-balance').count(), 1);
+    assert.equal(await d.locator('.decision-reason dl, .option-priority').count(), 0);
     assert.equal(await d.locator('.decision-comparison .option-table').count(), 1);
     assert(await d.evaluate(el => el.scrollWidth <= el.clientWidth));
     await d.locator('section summary').first().click();

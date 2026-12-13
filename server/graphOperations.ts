@@ -973,7 +973,7 @@ export const GRAPH_OPERATIONS = [
     name: 'verigraph_add_decision',
     description: 'Link current conclusions to a decision (requires decider and tradeoff) or an open comparison. Use replaces only to revise the same choice. The writer may differ from the decider. Returns { node, edges, version }.',
     inputSchema: objectSchema({
-      id: idField('D'), title: FIELDS.title, summary: str('Reason for the choice or current assessment.', 1),
+      id: idField('D'), title: FIELDS.title, summary: str('Summarize the comparison in plain language. Explain what mattered most and why it outweighed the accepted cost. For an open review, explain the tradeoff and what remains uncertain without implying a choice.', 1),
       comparison: decisionComparisonSchema('input').describe(
         'review: considering and at most one recommended. Omit decider, deciderName, delegation, decidedAt, tradeoff, alternatives and deferred. decided: one selected, others rejected or deferred. Reuse option IDs across revisions.',
       ),
