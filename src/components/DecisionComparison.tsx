@@ -23,16 +23,15 @@ export function comparisonPrompt(d: DecisionNode, focus: Focus, ja: boolean) {
   ].filter(Boolean).join('\n');
 }
 
-export function OptionTable({ noteScope, comparison: c, focus, select, openBasis, basis, changed, prompt }: {
-  noteScope?: string; comparison: DecisionComparison; focus?: Focus; select: (focus: Focus | undefined) => void;
+export function OptionTable({ comparison: c, focus, select, openBasis, basis, changed, prompt }: {
+  comparison: DecisionComparison; focus?: Focus; select: (focus: Focus | undefined) => void;
   openBasis: (id: string) => void; basis: DecisionNode['basis']; changed: Set<string>; prompt: string;
 }) {
   const { locale } = useI18n();
   const ja = locale === 'ja';
   const [copied, setCopied] = useState(false);
   const options = selectedFirst(c.options);
-  const describe = (option: typeof options[number]) => <OptionSummary
-    key={noteScope} scope={noteScope} option={option} />;
+  const describe = (option: typeof options[number]) => <OptionSummary option={option} />;
   const current = options.find(o => o.id === focus?.id);
   const active = current?.assessments.filter(a => !focus?.criterion || a.criterion === focus.criterion) ?? [];
   const refs = new Set(active.flatMap(a => a.basis ?? []));

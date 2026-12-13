@@ -1,3 +1,4 @@
+import { useDecisionNotes } from './DecisionNotes.tsx';
 import { useOptionFocus } from './OptionBranches.tsx';
 import { ArrowUpRight } from 'lucide-react';
 import { MarkdownSummary } from './MarkdownSummary.tsx';
@@ -40,6 +41,7 @@ export function DecisionRecord({ graph, node: d, events, loadingHistory, scope, 
 }) {
   const { locale, t } = useI18n();
   const ja = locale === 'ja';
+  const personal = useDecisionNotes(d, scope);
   const [includePrior, setIncludePrior] = useState(false);
   const [focus, setFocus] = useOptionFocus(d.id);
   const sections = useRef(new Map<string, HTMLDetailsElement>());
@@ -135,20 +137,26 @@ export function DecisionRecord({ graph, node: d, events, loadingHistory, scope, 
   });
   const first = withdrawn ?? affected[0];
   return <div className="decision-record" key={d.id}>
+    <div className="inspector-title-row" data-field="title">
+      <h2 className="inspector-title">{personal.title}</h2>
+      {personal.editor}
+    </div>
     <div className="decision-byline decision-links">
+      {personal.changed && <span>{ja ? '自分用の表示' : 'Personal view'}</span>}
       <span>{[actor, d.deciderName].filter(Boolean).join(' · ')}</span>
       {successor && <span>{ja ? review ? '次の記録' : '再判断済み' : 'Replaced by'}　{link(successor.id)}</span>}
     </div>
     <div className="decision-reason" data-field="summary">
       <span className="visually-hidden">{ja ? '選択の理由' : 'Reason for choosing'}</span>
       <h3>{review ? (ja ? '検討の要約' : 'Review summary') : (ja ? '判断の要約' : 'Decision summary')}</h3>
-      <MarkdownSummary text={d.summary} placement="left" className="summary-text" />
+      {personal.summary === d.summary
+        ? <MarkdownSummary text={d.summary} placement="left" className="summary-text" />
+        : <p style={{ whiteSpace: 'pre-wrap' }}>{personal.summary}</p>}
     </div>
     {d.comparison && <>
       <div className="option-question">{d.comparison.question !== d.title && <strong>{d.comparison.question}</strong>}
         <span>{ja ? '優先' : 'Priority'}　{d.priority}</span></div>
-      <OptionTable noteScope={scope ? JSON.stringify([scope.projectId, scope.investigationId, d.id, d.createdAt]) : undefined}
-        comparison={d.comparison} focus={focus} select={setFocus}
+      <OptionTable comparison={{ ...d.comparison, options: d.comparison.options.map(personal.option) }} focus={focus} select={setFocus}
         basis={d.basis} changed={changedInputs} prompt={prompt} openBasis={id => {
           const el = sections.current.get(id);
           if (!el) return;

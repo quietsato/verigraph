@@ -1952,11 +1952,11 @@ function NodeDetails({
           </IconButton>
         </div>
 
-        <NodeTitle node={node} statusClass={statusClass} onRename={node.kind === 'decision' ? undefined : onRename} />
+        {node.kind !== 'decision' && <NodeTitle node={node} statusClass={statusClass} onRename={onRename} />}
 
         {node.kind === 'conclusion' && summary}
         {node.kind === 'decision'
-          ? <DecisionRecord key={node.id}
+          ? <DecisionRecord key={JSON.stringify([copyScope?.projectId, copyScope?.investigationId, node.id, node.createdAt])}
               onRequest={onRequestAgent && !node.awaitingAgent ? ask => onRequestAgent(node.id, ask) : undefined}
               graph={graph} node={node} loadingHistory={stream?.loadingHistory} events={stream?.events} scope={copyScope} agent={rationaleAgent} />
           : node.kind !== 'conclusion' && <DecisionLinks graph={graph} node={node} />}

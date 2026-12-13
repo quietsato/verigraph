@@ -331,7 +331,6 @@
 .decision-record .decision-reason h3 { margin: 0 0 4px; font-size: .83rem; color: var(--text-2); }
 .option-overview-tools { display: flex; align-items: center; gap: 4px; margin-top: 2px; flex-wrap: wrap; }
 .option-overview-tools button { display: inline-flex; align-items: center; width: auto; padding: 4px 0; color: var(--link); font-size: .78rem; min-height: 30px; }
-.option-overview-tools .option-note-pen { margin-inline-start: auto; width: 30px; justify-content: center; color: var(--text-2); border-radius: 5px; }
 .option-overview-tools button:hover, .option-overview-tools button:focus-visible { color: var(--link); background: var(--bg-hover); }
 .option-supplement h3 { margin: 16px 0 4px; font-size: .9rem; }
 .option-supplement a { display: block; padding: 5px 0; color: var(--link); }
@@ -340,9 +339,7 @@
 .option-note-editor h2 { margin: 0; font-size: 1.05rem; }
 .option-note-editor p, .option-note-editor details { margin: 10px 0; color: var(--text-2); font-size: .86rem; line-height: 1.6; white-space: pre-wrap; }
 .option-note-editor textarea { display: block; box-sizing: border-box; width: 100%; padding: 10px; font: inherit; line-height: 1.6; border: 1px solid var(--line); background: var(--bg-raised); color: inherit; border-radius: 6px; resize: vertical; }
-.option-note-editor form > div { margin-top: 16px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .option-note-editor button { padding: 6px 10px; background: transparent; color: var(--link); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
-.option-note-editor button[type=submit] { background: var(--bg-active); font-weight: 600; }
 .option-note-editor button:disabled { opacity: .55; cursor: default; }
 .option-note-pen[data-unsaved] { position: relative; }
 .option-note-pen[data-unsaved]::after { content: ''; position: absolute; top: 2px; right: 2px; width: 6px; height: 6px; background: var(--link); border-radius: 50%; }
@@ -362,3 +359,27 @@
 .option-image-frame img { display: block; max-width: 100%; height: auto; }
 .option-image-frame button[aria-pressed=false] img { max-height: 56dvh; width: auto; object-fit: contain; }
 .option-image button.option-image-scale { display: block; border: none; padding: 6px 0; margin-left: auto; font-size: .8rem; }
+.option-image-frame { background: var(--bg-raised); padding: 6px; }
+.option-image-frame img { box-shadow: 0 1px 4px #17243b21; }
+.inspector-title-row .option-note-pen { margin-inline-start: auto; display: grid; place-items: center; flex: 0 0 32px; height: 32px; border: 0; border-radius: 6px; background: transparent; color: var(--text-2); cursor: pointer; }
+.inspector-title-row .option-note-pen:hover { background: var(--bg-hover); color: var(--link); }
+.decision-editor[open] { display: flex; flex-direction: column; box-sizing: border-box; width: min(40rem, 95vw); height: min(46rem, 92dvh); padding: 0; }
+.decision-editor header, .decision-editor footer, .decision-editor section > div { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.decision-editor header { padding: 14px 18px 0; }
+.decision-editor header button { display: grid; border: 0; padding: 6px; color: var(--text-2); }
+.decision-editor > p { margin: 4px 18px 12px; font-size: .8rem; }
+.decision-editor [role=tablist] { display: flex; padding: 0 18px; gap: 10px; border-bottom: 1px solid var(--line); }
+.decision-editor [role=tab] { border: none; border-bottom: 2px solid transparent; border-radius: 0; padding: 6px 12px; font-size: .9rem; color: var(--text-2); }
+.decision-editor [aria-selected=true] { color: var(--link); border-color: currentColor; font-weight: 650; }
+.decision-editor [role=tabpanel] { flex: 1; overflow: auto; overscroll-behavior: contain; padding: 0 18px 16px; }
+.decision-editor label { display: block; margin: 12px 0 5px; font-size: .83rem; color: var(--text-2); }
+.decision-editor input, .decision-editor textarea { box-sizing: border-box; width: 100%; margin-top: 5px; border: 1px solid var(--line); padding: 8px 10px; color: var(--text-1); font: inherit; font-size: .92rem; line-height: 1.55; background: var(--bg-raised); border-radius: 6px; }
+.decision-editor h3, .decision-editor section { border-top: 1px solid var(--line); padding: 15px 0 0; margin: 16px 0 0; font-size: .93rem; }
+.decision-editor section button { flex-shrink: 0; border: 0; }
+.decision-editor button:hover { background: var(--bg-hover); }
+.decision-editor footer { justify-content: flex-end; border-top: 1px solid var(--line); padding: 12px 18px; }
+.decision-editor footer button { color: var(--text-1); }
+.decision-editor .save-notes:enabled { background: var(--primary-bg); color: var(--primary-fg); font-weight: 600; }
+.decision-editor .save-notes:enabled:hover { background: var(--primary-bg-hover); }
+.decision-editor .save-notes:disabled { color: var(--text-2); background: var(--bg-raised); }
+.decision-editor small { padding: 0 18px; }
