@@ -306,6 +306,9 @@ export interface DecisionOption {
   /** Stable within a comparison and its revisions. */
   id: string;
   title: string;
+  /** What this option does, distinct from the rationale for its disposition. */
+  summary?: string;
+  previewUrl?: string;
   status: 'selected' | 'rejected' | 'deferred' | 'recommended' | 'considering';
   reason: string;
   revisit?: string;

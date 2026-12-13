@@ -325,3 +325,18 @@
   .option-table button { padding-inline: 5px; }
   .option-table th button { font-size: .88rem; }
 }
+
+.option-overview { padding: 8px 9px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.option-detail .option-overview { padding-inline: 0; }
+.option-overview a, .option-overview button { display: block; color: var(--link); font-size: .78rem; margin-top: 4px; }
+.option-overview button { padding: 3px 0; color: var(--text-2); }
+.option-overview button:hover { color: var(--link); text-decoration: underline; }
+.option-note-editor { width: min(30rem, 94vw); margin: auto; padding: 20px; border: 1px solid var(--line); border-radius: 12px; color: var(--text-1); background: var(--bg-panel); overflow-wrap: anywhere; }
+.option-note-editor::backdrop { background: #10172777; }
+.option-note-editor h2 { margin: 0; font-size: 1.05rem; }
+.option-note-editor p, .option-note-editor details { margin: 10px 0; color: var(--text-2); font-size: .86rem; line-height: 1.6; white-space: pre-wrap; }
+.option-note-editor textarea { display: block; box-sizing: border-box; width: 100%; padding: 10px; font: inherit; line-height: 1.6; border: 1px solid var(--line); background: var(--bg-raised); color: inherit; border-radius: 6px; resize: vertical; }
+.option-note-editor form > div { margin-top: 16px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.option-note-editor button { padding: 6px 10px; background: transparent; color: var(--link); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option-note-editor button[type=submit] { background: var(--bg-active); font-weight: 600; }
+.option-note-editor button:disabled { opacity: .55; cursor: default; }

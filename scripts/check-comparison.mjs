@@ -32,7 +32,36 @@ try {
       assert.equal(await table.locator('[data-status=selected]').count(), 1);
       assert.match(await record.locator('.option-detail').innerText(), /グラフ/);
     }
+    // A personal rewrite must survive navigation without changing the comparison or retest prompt.
+    await open('layout', 'D1');
+    const first = table.locator('.option-overview').first();
+    const original = '結論から根拠までを一つの文書で読みます。';
+    const note = '自分用・試験中のメモ';
+    const modal = page.locator('.option-note-editor[open]');
+    await first.locator('button').click();
+    assert.equal(await modal.locator('textarea').inputValue(), original);
+    await modal.locator('textarea').fill(note);
+    await modal.getByText('このブラウザに保存').click();
+    await page.reload();
+    await first.getByText(note).waitFor();
+    await table.locator('thead button').first().click();
+    await record.locator('.option-detail summary').click();
+    const request = await record.locator('.option-detail textarea').inputValue();
+    assert.ok(request.includes(original) && !request.includes(note));
+    await open('layout', 'D2');
+    assert.ok(!(await table.innerText()).includes(note));
+    await open('layout', 'D1');
+    await first.locator('button').click();
+    await modal.getByText('元の概要に戻す').click();
+    await first.getByText(original).waitFor();
     await open('layout', 'D3', 'A');
+    await first.locator('button').click();
+    assert.equal(await modal.locator('textarea').inputValue(), '');
+    await modal.locator('textarea').fill(note);
+    await modal.getByText('このブラウザに保存').click();
+    await first.locator('button').click();
+    await modal.getByText('メモを削除').click();
+    assert.ok(!(await table.innerText()).includes(note));
     assert.equal(await table.locator('[data-status=selected]').count(), 0);
     assert.match(await record.innerText(), /未決定/);
     await table.locator('tbody tr').last().locator('button').last().click();
@@ -50,7 +79,7 @@ try {
     assert.doesNotMatch(await editor.inputValue(), /参加者ごとに/);
     await missed.last().click();
     assert.equal(await editor.inputValue(), amended);
-    await table.locator('tbody tr').first().locator('button').last().click();
+    await table.locator('tbody tr:not(.option-overviews)').first().locator('button').last().click();
     assert.doesNotMatch(await editor.inputValue(), /参加者ごとに/);
     await missed.last().click();
     assert.equal(await editor.inputValue(), amended);

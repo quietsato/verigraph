@@ -18,18 +18,18 @@ const layoutDecision = (verify) => comparison('decided',
   verify ? '照合時はどの表示を使うか' : '初読時はどの表示で開くか',
   [reading, matching], '同じ人が文書、分割の順に読んだため、反証の見落とし率は比較できない。', [
     {
-      id: 'document', title: '文書', status: verify ? 'rejected' : 'selected',
+      id: 'document', title: '文書', summary: '結論から根拠までを一つの文書で読みます。', status: verify ? 'rejected' : 'selected',
       reason: verify ? '複数の証拠を照合するたびに本文へ戻る手間がかかる。' : '参照のしやすさより本文を読む幅を優先した。',
       assessments: [assessment(reading, '本文を広い幅で読める。', 'C1'), assessment(matching, '関係図を見るには画面を切り替える。', 'C1')],
     },
     {
-      id: 'split', title: '分割', status: verify ? 'selected' : 'deferred',
+      id: 'split', title: '分割', summary: 'グラフと根拠の説明を左右に並べます。', status: verify ? 'selected' : 'deferred',
       reason: verify ? '仮説の位置を確かめながら根拠を読める。' : '初読時に本文を狭めるだけの効果は未確認。',
       assessments: [assessment(reading, '本文が狭く、折り返しが増える。', 'C1'), assessment(matching, '本文と関係図を並べて追える。', 'C1')],
       revisit: verify ? '折り返しが多く照合を妨げるとき。' : '読む順序を変えた追試で反証の見落としが減ったとき。',
     },
     {
-      id: 'graph', title: 'グラフ', status: 'rejected',
+      id: 'graph', title: 'グラフ', summary: '全体図からノードを選んで詳細を開きます。', status: 'rejected',
       reason: verify ? '証拠に付いた留保を本文と一緒に確認しにくい。' : '長い説明を読むたびに詳細を開く必要がある。',
       assessments: [assessment(reading, '長い論拠を読む欄が狭い。', 'C1'), assessment(matching, '関係を見渡せるが本文との往復が必要。', 'C1')],
     },

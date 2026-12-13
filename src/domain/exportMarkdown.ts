@@ -394,6 +394,8 @@ function comparisonTable(c: DecisionComparison, locale: 'ja' | 'en'): string[] {
     row(ja ? '比較基準' : 'Criterion', options.map(o => `${o.id} · ${o.title}`)),
     row('---', options.map(() => '---')),
     row(ja ? '扱い' : 'Status', options.map(o => optionStatus(o.status, locale))),
+    ...(options.some(o => o.summary) ? [row(ja ? '概要' : 'Summary', options.map(o => o.summary ?? ''))] : []),
+    ...(options.some(o => o.previewUrl) ? [row(ja ? '画面例' : 'Preview', options.map(o => o.previewUrl ?? ''))] : []),
     ...c.criteria.map(criterion => row(criterion, options.map(o => {
       const a = o.assessments.find(item => item.criterion === criterion);
       if (!a) return ja ? '記録なし' : 'Not recorded';

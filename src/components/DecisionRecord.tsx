@@ -142,7 +142,8 @@ export function DecisionRecord({ graph, node: d, events, loadingHistory, scope, 
     {d.comparison && <>
       <div className="option-question">{d.comparison.question !== d.title && <strong>{d.comparison.question}</strong>}
         <span>{ja ? '優先' : 'Priority'}　{d.priority}</span></div>
-      <OptionTable comparison={d.comparison} focus={focus} select={setFocus}
+      <OptionTable noteScope={scope ? JSON.stringify([scope.projectId, scope.investigationId, d.id, d.createdAt]) : undefined}
+        comparison={d.comparison} focus={focus} select={setFocus}
         basis={d.basis} changed={changedInputs} prompt={prompt} openBasis={id => {
           const el = sections.current.get(id);
           if (!el) return;

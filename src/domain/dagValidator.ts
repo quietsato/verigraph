@@ -945,6 +945,8 @@ function validComparison(node: import('./types.ts').DecisionNode): boolean {
   let preferred = 0;
   for (const option of c.options) {
     if (!option || !text(option.id) || ids.has(option.id) || !text(option.title) || !text(option.reason) ||
+        (option.summary !== undefined && !text(option.summary)) ||
+        (option.previewUrl !== undefined && !isHttpUrl(option.previewUrl)) ||
         !allowed.includes(option.status) || (option.revisit !== undefined && !text(option.revisit)) ||
         !Array.isArray(option.assessments)) return false;
     ids.add(option.id);

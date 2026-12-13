@@ -172,6 +172,8 @@ describe('comparison snapshots', () => {
       { ...review, decider: 'human' as const },
       { ...review, decidedAt: new Date().toISOString() },
       { ...review, comparison: { ...c, options: [first, first] } },
+      { ...review, comparison: { ...c, options: [{ ...first, summary: ' ' }] } },
+      { ...review, comparison: { ...c, options: [{ ...first, previewUrl: 'file:///tmp/screen.png' }] } },
       { ...review, comparison: { ...c, options: [{ ...first, status: 'selected' as const }] } },
       { ...review, comparison: { ...c, criteria: ['width','width'] } },
       { ...review, comparison: { ...c, criteria: ['speed'] } },

@@ -80,6 +80,8 @@ export function comparisonChanges(d: DecisionNode, prior: DecisionNode | undefin
     remaining.delete(option.id);
     change(option.id, old.title, option.title, true);
     change(label, optionStatus(old.status, locale), optionStatus(option.status, locale), true);
+    change(label + (ja ? ' · 概要' : ' · Summary'), old.summary, option.summary);
+    change(label + (ja ? ' · 画面例' : ' · Preview'), old.previewUrl, option.previewUrl);
     change(label + (ja ? ' · 理由' : ' · Reason'), old.reason, option.reason);
     change(label + (ja ? ' · 見直し条件' : ' · Revisit when'), old.revisit, option.revisit);
     const before = new Map(old.assessments.map(a => [a.criterion, a]));

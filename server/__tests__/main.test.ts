@@ -75,7 +75,7 @@ describe('server/main.ts', () => {
     const comparison = {
       phase: 'review', question: 'When to publish?', criteria: ['Confidence'],
       options: [
-        { id: 'wait', title: 'Wait', status: 'recommended', reason: 'Small sample',
+        { id: 'wait', title: 'Wait', summary: 'Delay publication by a week', previewUrl: 'https://example.org/wait', status: 'recommended', reason: 'Small sample',
           assessments: [{ criterion: 'Confidence', text: 'Collect one more sample', basis: ['C1'] }] },
         { id: 'now', title: 'Now', status: 'considering', reason: 'Urgent', assessments: [] },
       ],

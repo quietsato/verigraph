@@ -1393,6 +1393,16 @@
                               "type": "string",
                               "minLength": 1
                             },
+                            "summary": {
+                              "description": "One or two sentences describing what the option does, separate from why it was chosen or rejected.",
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "previewUrl": {
+                              "description": "Verified http(s) link to the screen or prototype at the time of comparison.",
+                              "type": "string",
+                              "minLength": 1
+                            },
                             "status": {
                               "type": "string",
                               "enum": [
@@ -6362,6 +6372,16 @@
                       "minLength": 1
                     },
                     "title": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "summary": {
+                      "description": "One or two sentences describing what the option does, separate from why it was chosen or rejected.",
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "previewUrl": {
+                      "description": "Verified http(s) link to the screen or prototype at the time of comparison.",
                       "type": "string",
                       "minLength": 1
                     },

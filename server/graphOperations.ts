@@ -218,6 +218,8 @@ export function decisionComparisonSchema(io: 'input' | 'output') {
   });
   const option = object({
     id: text, title: text,
+    summary: text.optional().describe('One or two sentences describing what the option does, separate from why it was chosen or rejected.'),
+    previewUrl: text.optional().describe('Verified http(s) link to the screen or prototype at the time of comparison.'),
     status: z.enum(['selected', 'deferred', 'rejected', 'recommended', 'considering']),
     reason: text, assessments: list(assessment), revisit: text.optional(),
   });

@@ -41,6 +41,17 @@ function graph(): HypothesisGraph {
 }
 
 describe('comparison exports', () => {
+  it('distinguishes the recorded option overview from the rationale, including in revisions', () => {
+    const option = { ...document, summary: 'Single column', previewUrl: 'https://example.org/view' };
+    const next = { ...review, id: 'D3', replaces: 'D1', comparison: { ...comparison, options: [option, split] } };
+    const md = decisionMarkdown(next, 'en');
+    expect(md).toContain('| Summary | Single column |  |');
+    expect(md).toContain('| Preview | https://example.org/view |  |');
+    expect(md).toContain('| Reason | Room for prose | Needs more data |');
+    expect(comparisonChanges(next, review, 'en').join(' ')).toContain('Single column');
+    expect(decisionMarkdown(review, 'en')).not.toContain('| Summary |');
+  });
+
   it('does not imply any decision, delegation or tradeoff for a recommendation', () => {
     const md = decisionMarkdown(review, 'en');
     expect(md).toContain('In review · no decision yet');

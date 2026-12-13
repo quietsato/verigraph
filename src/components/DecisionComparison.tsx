@@ -1,4 +1,5 @@
 import { copyTextToClipboard } from './clipboard.ts';
+import { OptionSummary } from './OptionSummary.tsx';
 import { useState } from 'react';
 import { optionStatus, selectedFirst } from '../domain/decision.ts';
 import type { DecisionComparison, DecisionNode } from '../domain/types.ts';
@@ -13,7 +14,7 @@ export function comparisonPrompt(d: DecisionNode, focus: Focus, ja: boolean) {
   return [d.comparison?.question,
     (ja ? '記録時の前提' : 'Recorded inputs') + ' · v' + d.basisVersion,
     (ja ? '優先条件' : 'Priority') + ' · ' + d.priority,
-    [option.id, option.title, optionStatus(option.status, ja ? 'ja' : 'en')].join(' · '), option.reason,
+    [option.id, option.title, optionStatus(option.status, ja ? 'ja' : 'en')].join(' · '), option.summary, option.previewUrl, option.reason,
     ...assessments.map(a => [a.criterion, a.text, ...(a.basis ?? [])].join(' · ')),
     option.revisit, d.comparison?.caveat,
     ja ? 'この評価を追試し、反証と限界、評価が変わる条件を示してください。採否は変更しないでください。'
@@ -21,14 +22,16 @@ export function comparisonPrompt(d: DecisionNode, focus: Focus, ja: boolean) {
   ].filter(Boolean).join('\n');
 }
 
-export function OptionTable({ comparison: c, focus, select, openBasis, basis, changed, prompt }: {
-  comparison: DecisionComparison; focus?: Focus; select: (focus: Focus | undefined) => void;
+export function OptionTable({ noteScope, comparison: c, focus, select, openBasis, basis, changed, prompt }: {
+  noteScope?: string; comparison: DecisionComparison; focus?: Focus; select: (focus: Focus | undefined) => void;
   openBasis: (id: string) => void; basis: DecisionNode['basis']; changed: Set<string>; prompt: string;
 }) {
   const { locale } = useI18n();
   const ja = locale === 'ja';
   const [copied, setCopied] = useState(false);
   const options = selectedFirst(c.options);
+  const describe = (option: typeof options[number]) => <OptionSummary
+    key={noteScope} scope={noteScope} option={option} />;
   const current = options.find(o => o.id === focus?.id);
   const active = current?.assessments.filter(a => !focus?.criterion || a.criterion === focus.criterion) ?? [];
   const refs = new Set(active.flatMap(a => a.basis ?? []));
@@ -42,6 +45,7 @@ export function OptionTable({ comparison: c, focus, select, openBasis, basis, ch
     {c.options.length === 1 ? options.map(o => <div key={o.id} className="option-detail">
       <button type="button" aria-expanded={current === o} onClick={() => toggle(o.id)}>
         {o.title} · {optionStatus(o.status, locale)}</button>
+      {describe(o)}
       {!current && <p>{o.reason}</p>}
       {o.assessments.map(a => <button type="button" key={a.criterion}
         onClick={() => toggle(o.id, a.criterion)}>{a.criterion}　{a.text}</button>)}
@@ -55,17 +59,23 @@ export function OptionTable({ comparison: c, focus, select, openBasis, basis, ch
             </button>
           </th>)}
         </tr></thead>
-        <tbody>{c.criteria.map(criterion => <tr key={criterion}>
-          <th scope="row">{criterion}</th>
-          {options.map(o => {
-            const a = o.assessments.find(a => a.criterion === criterion);
-            return <td key={o.id}>{a ? <button type="button"
-              aria-expanded={current === o && focus?.criterion === criterion}
-              onClick={() => toggle(o.id, criterion)}>{a.text}
-              {!commonChange && a.basis?.some(id => changed.has(id)) && <small>{ja ? '根拠に変更あり' : 'Basis changed'}</small>}
-            </button> : <small>{ja ? '記録なし' : 'Unrecorded'}</small>}</td>;
-          })}
-        </tr>)}</tbody>
+        <tbody>
+          <tr className="option-overviews">
+            <th scope="row">{ja ? '概要' : 'Summary'}</th>
+            {options.map(o => <td key={o.id}>{describe(o)}</td>)}
+          </tr>
+          {c.criteria.map(criterion => <tr key={criterion}>
+            <th scope="row">{criterion}</th>
+            {options.map(o => {
+              const a = o.assessments.find(a => a.criterion === criterion);
+              return <td key={o.id}>{a ? <button type="button"
+                aria-expanded={current === o && focus?.criterion === criterion}
+                onClick={() => toggle(o.id, criterion)}>{a.text}
+                {!commonChange && a.basis?.some(id => changed.has(id)) && <small>{ja ? '根拠に変更あり' : 'Basis changed'}</small>}
+              </button> : <small>{ja ? '記録なし' : 'Unrecorded'}</small>}</td>;
+            })}
+          </tr>)}
+        </tbody>
       </table>
     </div>}
     {commonChange && <small>{ja ? '全案に共通する根拠が更新されています。' : 'Inputs for all options have changed.'}</small>}
