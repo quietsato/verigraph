@@ -217,7 +217,7 @@ try {
     await d.getByText('人間 · 運用責任者').waitFor();
     await d.locator('.decision-diff summary').click();
     assert.match(await d.locator('.decision-diff').innerText(), /接続待ちの解消 → 決済の完了率/);
-    assert.match(await d.locator('.option-question').innerText(), /決済の完了率/);
+    assert.match(await d.locator('.decision-balance').innerText(), /決済の完了率/);
     assert.equal(await inspector.locator('.stale-banner-reason').count(), 0);
     assert.equal(await d.locator('section').count(), 2);
     assert.equal(await d.locator('.decision-changes').count(), 0);
@@ -226,9 +226,11 @@ try {
     if (width === 1440) await button('ツリー').click();
     await trace.locator('[data-node-id="D1"]').click();
     await d.locator('.decision-impact').getByText('取り下げた根拠').waitFor();
-    const [priority, table, tradeoff] = await d.locator('.option-question, .option-table, .decision-balance').evaluateAll(items =>
+    const [summary, comparison, basis, history] = await d.locator('.decision-part').evaluateAll(items =>
       items.map(el => el.getBoundingClientRect().toJSON()));
-    assert(priority.bottom <= table.top && table.bottom <= tradeoff.top);
+    assert(summary.bottom + 16 <= comparison.top && comparison.bottom + 16 <= basis.top && basis.bottom + 16 <= history.top);
+    assert.equal(await d.locator('.decision-reason .decision-balance').count(), 1);
+    assert.equal(await d.locator('.decision-comparison .option-table').count(), 1);
     assert(await d.evaluate(el => el.scrollWidth <= el.clientWidth));
     await d.locator('section summary').first().click();
     await d.locator('section').getByText(/支持 · E1/).waitFor();

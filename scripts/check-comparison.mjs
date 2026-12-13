@@ -112,6 +112,14 @@ try {
     await save.click();
     await first.getByText(original).waitFor();
     await open('layout', 'D3', 'A');
+    assert.equal(await table.locator('.option-overviews').count(), 0);
+    if (width === 390) {
+      assert.ok(await table.locator('tbody tr').first().evaluate(row =>
+        row.cells[0].getBoundingClientRect().bottom <= row.cells[1].getBoundingClientRect().top));
+    }
+    await record.locator('.option-update button').click();
+    assert.ok(await record.locator('.decision-changes').evaluate(el => el.open));
+    await record.locator('.decision-changes > summary').click();
     await pen.click();
     assert.equal(await record.locator('.decision-reason h3').innerText(), '検討の要約');
     assert.equal(await summary.inputValue(), '');
