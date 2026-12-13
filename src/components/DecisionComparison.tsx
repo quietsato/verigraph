@@ -64,7 +64,7 @@ export function OptionTable({ priority, comparison: c, focus, select, openBasis,
         </tr></thead>
         <tbody>
           {hasSummary && <tr className="option-overviews">
-            <th scope="row">{ja ? '案の概要' : 'Option summary'}</th>
+            <th scope="row">{ja ? '概要' : 'Option summary'}</th>
             {options.map(o => <td key={o.id} data-choice={o.status}>{o.summary || o.revisit || o.previewUrl || o.references?.length
               ? describe(o) : <small className="option-empty">{ja ? '記録なし' : 'Unrecorded'}</small>}</td>)}
           </tr>}

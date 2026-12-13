@@ -45,7 +45,7 @@ export function OptionSummary({ option }: { option: DecisionOption }) {
     {hasSupplement && <div className="option-overview-tools">
       <button type="button" aria-haspopup="dialog"
         aria-label={option.title + (ja ? 'の詳細を見る' : ' · View details')}
-        onClick={() => { setViewing(true); supplement.current?.showModal(); }}>{ja ? '案の詳細' : 'Option details'}</button>
+        onClick={() => { setViewing(true); supplement.current?.showModal(); }}>{ja ? '詳細' : 'Option details'}</button>
     </div>}
     {hasSupplement && typeof document !== 'undefined' && createPortal(
       <dialog className="option-note-editor option-supplement" ref={supplement} aria-labelledby={heading + '-more'}

@@ -18,6 +18,13 @@ try {
       await table.waitFor();
       await record.locator('.rationale-tools').waitFor({ state: 'attached' });
       assert.equal(await record.evaluate(e => e.scrollWidth <= e.clientWidth + 1), true);
+      // Keep criteria in the first column even in the narrow inspector.
+      assert.ok(await table.evaluate(el => {
+        const columns = Array.from(el.tHead.rows[0].cells, cell => cell.getBoundingClientRect());
+        return columns[0].width > 0 && Array.from(el.tBodies[0].rows).every(row =>
+          row.cells.length === columns.length && Array.from(row.cells).every((cell, i) =>
+            Math.abs(cell.getBoundingClientRect().left - columns[i].left) < 1));
+      }));
       if (process.env.VG_CAPTURE) {
         await record.screenshot({ path: process.env.VG_CAPTURE + '/' + investigation + node + trial + width + '.png' });
       }
@@ -113,10 +120,6 @@ try {
     await first.getByText(original).waitFor();
     await open('layout', 'D3', 'A');
     assert.equal(await table.locator('.option-overviews').count(), 0);
-    if (width === 390) {
-      assert.ok(await table.locator('tbody tr').first().evaluate(row =>
-        row.cells[0].getBoundingClientRect().bottom <= row.cells[1].getBoundingClientRect().top));
-    }
     await record.locator('.option-update button').click();
     assert.ok(await record.locator('.decision-changes').evaluate(el => el.open));
     await record.locator('.decision-changes > summary').click();

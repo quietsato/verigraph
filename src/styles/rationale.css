@@ -401,7 +401,16 @@
 .option-table span, .option-table small { display: block; font-size: .78rem; color: var(--text-2); font-weight: 450; }
 .option-table [data-status] { margin-top: 2px; }
 .option-table [data-status=selected] { color: var(--sig-emerald-text); font-weight: 650; }
-.option-table [data-status=recommended], .option-table .option-priority { color: var(--link); font-weight: 600; }
+.option-table .option-priority {
+  width: fit-content;
+  margin-top: 4px;
+  padding-inline: 5px;
+  border-radius: 4px;
+  background: var(--bg-active);
+  color: var(--text-1);
+  font-weight: 600;
+}
+.option-table [data-status=recommended] { color: var(--link); font-weight: 600; }
 .option-table .option-empty { padding: var(--cell-y) var(--cell-x); }
 .option-detail { margin: 12px 0 0; padding: 14px 16px; background: var(--bg-raised); font-size: .86rem; border-radius: 8px; }
 .option-detail button { display: block; text-align: start; padding: 6px 0; background: transparent; border: 0; font: inherit; color: var(--link); cursor: pointer; }
@@ -428,21 +437,13 @@
 }
 @container (max-width: 480px) {
   .option-table {
-    display: block;
-    min-width: calc(var(--option-columns) * 6.4rem);
-    --cell-x: 9px;
+    min-width: calc(4.875rem + var(--option-columns) * 5rem);
+    --cell-x: 6px;
     --cell-y: 9px;
     font-size: .83rem;
   }
-  .option-table :is(thead,tbody) { display: block; }
-  .option-table tr { display: grid; grid-template-columns: repeat(var(--option-columns), minmax(0, 1fr)); }
-  .option-table tr > :first-child { position: static; width: auto; }
-  .option-table th[scope=col]:first-child { display: none; }
-  .option-table tbody th { grid-column: 1 / -1; font-size: .8rem; }
-  .option-table tbody tr > th { padding-block: 6px; }
-  .option-table tr > :nth-child(2) { border-inline-start: 0; }
-  .option-table th > button { font-size: .88rem; }
-  .option-table .option-priority { display: inline; margin-inline-start: 8px; }
+  .option-table tr > :first-child { width: clamp(4.875rem, 24cqi, 6.5rem); font-size: .78rem; }
+  .option-table th > button { font-size: .86rem; }
 }
 .option-supplement h3 { margin: 16px 0 4px; font-size: .9rem; }
 .option-supplement a { display: block; padding: 5px 0; color: var(--link); }
