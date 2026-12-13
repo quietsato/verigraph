@@ -9,7 +9,7 @@ import type { ActorMeta } from './workspace.ts';
  * (validators, agent layer, SSE streaming) can operate on the same model.
  */
 
-export type NodeKind = 'objective' | 'symptom' | 'hypothesis' | 'evidence' | 'conclusion' | 'next_action';
+export type NodeKind = 'objective' | 'symptom' | 'hypothesis' | 'evidence' | 'conclusion' | 'decision' | 'next_action';
 
 export type HypothesisStatus =
   | 'pending'
@@ -18,7 +18,7 @@ export type HypothesisStatus =
   | 'invalidated'
   | 'inconclusive';
 
-export type EdgeRelation = 'suggests' | 'derives' | 'supports' | 'refutes' | 'concludes' | 'proposes';
+export type EdgeRelation = 'suggests' | 'derives' | 'supports' | 'refutes' | 'concludes' | 'informs' | 'proposes';
 
 export type Severity = 'low' | 'medium' | 'high' | 'critical';
 
@@ -223,9 +223,9 @@ export interface HumanResponse {
 }
 
 /** Kind of upstream change that marked a node stale. */
-export type StaleReason = 'node_updated' | 'status_changed' | 'evidence_added' | 'edge_removed';
+export type StaleReason = 'node_updated' | 'status_changed' | 'evidence_added' | 'edge_added' | 'edge_removed' | 'action_evidence_changed';
 
-export const STALE_REASONS: readonly StaleReason[] = ['node_updated', 'status_changed', 'evidence_added', 'edge_removed'];
+export const STALE_REASONS: readonly StaleReason[] = ['node_updated', 'status_changed', 'evidence_added', 'edge_added', 'edge_removed', 'action_evidence_changed'];
 
 export interface NodeStaleInfo {
   /** Upstream node id(s) whose change invalidated this node's premise. */
@@ -294,7 +294,52 @@ export interface NextActionNode extends BaseNode {
   status?: NextActionStatus;
 }
 
-export type GraphNode = ObjectiveNode | SymptomNode | HypothesisNode | EvidenceNode | ConclusionNode | NextActionNode;
+export interface DecisionBasis {
+  id: string;
+  title: string;
+  summary?: string;
+  updatedAt: Timestamp;
+}
+
+/** A choice already made. Recommendations stay on conclusions. Reconsideration creates a new node. */
+export interface DecisionOption {
+  /** Stable within a comparison and its revisions. */
+  id: string;
+  title: string;
+  status: 'selected' | 'rejected' | 'deferred' | 'recommended' | 'considering';
+  reason: string;
+  revisit?: string;
+  assessments: readonly { criterion: string; text: string; basis?: readonly string[] }[];
+}
+
+export interface DecisionComparison {
+  phase: 'review' | 'decided';
+  question: string;
+  criteria: readonly string[];
+  caveat?: string;
+  options: readonly DecisionOption[];
+}
+
+export interface DecisionNode extends BaseNode {
+  comparison?: DecisionComparison;
+  kind: 'decision';
+  /** title is the chosen option, summary explains the choice. createdBy is the writer. */
+  summary: string;
+  decidedAt?: Timestamp;
+  decider?: 'human' | 'ai' | 'unknown';
+  deciderName?: string;
+  delegation?: string;
+  priority: string;
+  tradeoff?: string;
+  alternatives?: string;
+  deferred?: string;
+  revisit?: string;
+  replaces?: string;
+  basisVersion: number;
+  basis: readonly DecisionBasis[];
+}
+
+export type GraphNode = DecisionNode | ObjectiveNode | SymptomNode | HypothesisNode | EvidenceNode | ConclusionNode | NextActionNode;
 
 export interface GraphEdge {
   id: string;
@@ -418,7 +463,7 @@ export interface HypothesisGraph {
   version: number;
 }
 
-export const NODE_KINDS: readonly NodeKind[] = ['objective', 'symptom', 'hypothesis', 'evidence', 'conclusion', 'next_action'];
+export const NODE_KINDS: readonly NodeKind[] = ['objective', 'symptom', 'hypothesis', 'evidence', 'conclusion', 'decision', 'next_action'];
 
 export const SEVERITIES: readonly Severity[] = ['low', 'medium', 'high', 'critical'];
 
@@ -440,6 +485,7 @@ export const EDGE_RELATIONS: readonly EdgeRelation[] = [
   'supports',
   'refutes',
   'concludes',
+  'informs',
   'proposes',
 ];
 

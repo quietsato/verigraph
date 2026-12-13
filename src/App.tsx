@@ -1,3 +1,4 @@
+import { OptionFocusProvider } from './components/OptionBranches.tsx';
 import { stageOf } from './trial/usage.ts';
 import { useUsage } from './trial/useUsage.ts';
 import { LayoutTrial, TrialSettings, trialFrom, type Layout } from './trial/LayoutTrial.tsx';
@@ -65,7 +66,7 @@ import { PokeButton, isPokeable, sendToAgents } from './components/Investigation
 import { localizeEdge, localizeGraph, localizeNode, localizedSearchText } from './i18n/demoContent.ts';
 import { useI18n } from './i18n/I18nContext.tsx';
 import { useGraphStream, type StreamTarget } from './sse/useGraphStream.ts';
-import { useHistoryEvents } from './sse/useRequestHistory.ts';
+import { useHistoryState } from './sse/useRequestHistory.ts';
 import { useChangesSince } from './sse/useChangesSince.ts';
 import { SinceBar } from './components/SinceBar.tsx';
 import { FeatureFeedback, clearFeedback } from './components/FeatureFeedback.tsx';
@@ -179,7 +180,7 @@ function Workbench() {
     withdrawMemo,
     sendDrafts,
   } = useGraphStream(streamTarget, slowMode, slowModeStepMs);
-  const history = useHistoryEvents(streamTarget, stream.lastSeq);
+  const { history, loadingHistory } = useHistoryState(streamTarget, stream.lastSeq);
   const requests = useMemo(() => (history ? listRequestHistory(history) : null), [history]);
   const eventLog = useMemo(() => eventLogEntries(history, stream.recentEvents), [history, stream.recentEvents]);
   const beforeUpdates = useMemo(() => (history ? nodesBeforeUpdates(history) : new Map<string, GraphNode>()), [history]);
@@ -828,6 +829,7 @@ function Workbench() {
         projects={workspaces.snapshot?.projects}
         openTarget={openRef}
       >
+        <OptionFocusProvider scope={targetKey} selectedId={selectedId} onSelect={selectNode}>
         <main className="app-main">
           <WorkspaceSidebar
             workspaces={workspaces}
@@ -953,7 +955,7 @@ function Workbench() {
               presets={{ state: presets, projects: presetProjects, currentProjectId: targetProjectId ?? undefined }}
               tab={panelTab}
               onTabChange={setPanelTab}
-              stream={{ events: eventLog, before: beforeUpdates, received, ignored, version: graph.version, lastSeq: stream.lastSeq }}
+              stream={{ loadingHistory, events: eventLog, before: beforeUpdates, received, ignored, version: graph.version, lastSeq: stream.lastSeq }}
               open={compact ? compactView === 'overview' : !!trial || panels.rightOpen || popout.popout !== null}
               width={panels.rightWidth}
               onResize={panels.setRightWidth}
@@ -1031,6 +1033,7 @@ function Workbench() {
           </GithubLinkStatusProvider>
           </div>
         </main>
+        </OptionFocusProvider>
       </NodeRefProvider>
       </CodeHighlightContext>
 

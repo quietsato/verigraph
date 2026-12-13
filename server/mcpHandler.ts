@@ -80,6 +80,7 @@ const INSTRUCTIONS =
   'When a node cannot move until another investigation (or a node in one) settles, e.g. the user answered "wait for X", call verigraph_wait_on instead of leaving it answered; the server turns the wait into an awaitingAgentNodes entry once the target settles. ' +
   'To mention another investigation in text, write project/investigation or project/investigation/nodeId (a bare nodeId always means this investigation); the UI turns it into a link. ' +
   'When memos lists a memo, the user wrote it without choosing a node: decide which nodes it concerns, update them or add and link new ones, then archive it on those nodes with verigraph_resolve_memo (nodeIds you touched, a short note; nodeIds: [] with the reason in note when it needs no node). ' +
+  'Use verigraph_add_decision only for choices actually made. Keep a recommendation on the conclusion. Record the actual human or AI decider independently of the writer, the authority for an AI choice, and the reason and tradeoff. ' +
   'Build the DAG from symptoms -> hypotheses -> evidence -> conclusions -> next actions, updating hypothesis status as you learn. ' +
   'verigraph_open_investigation returns presets: the user\'s standing preferences for this project; follow each whenever its when applies, and expect an updated list from verigraph_get_graph after the user edits them. ' +
   SUGGEST_PRESET_GUIDANCE +

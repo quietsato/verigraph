@@ -1,3 +1,4 @@
+import { OptionBranches } from './OptionBranches.tsx';
 import { createContext, memo, useContext, type MouseEvent } from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import { CircleCheck, FilePen, Hand, MessageSquareReply, RefreshCw, Undo2, User } from 'lucide-react';
@@ -54,6 +55,7 @@ export const CanvasHoverContext = createContext<CanvasHover | undefined>(undefin
 const hostCard = (el: HTMLElement): HTMLElement | null => el.closest<HTMLElement>('.react-flow__node');
 
 export type DagNodeData = {
+  successor?: string;
   node: GraphNode;
   direction: LayoutDirection;
   /** True when the node is a neighbour of the selected node. */
@@ -244,7 +246,7 @@ export function AwaitingHumanPill({ awaiting }: { awaiting: AwaitingHumanInfo })
 function DagNodeComponent({ data, selected }: NodeProps<DagFlowNode>) {
   const { node, direction, related, pulse, change, evidence, attached, since } = data;
   const interaction = useContext(EvidenceInteractionContext);
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const Icon = nodeIcon(node);
   const source = nodeSource(node);
   const hostsActive =
@@ -308,7 +310,9 @@ function DagNodeComponent({ data, selected }: NodeProps<DagFlowNode>) {
         {node.awaitingHuman && <AwaitingHumanPill awaiting={node.awaitingHuman} />}
         {node.awaitingAgent && <AwaitingAgentPill awaiting={node.awaitingAgent} />}
         {node.awaitingNode && <AwaitingNodePill awaiting={node.awaitingNode} compact />}
-        {node.stale && <OutdatedPill stale={node.stale} />}
+        {data.successor ? <span className="dag-node-id">
+          {locale === 'ja' ? '旧版' : 'Superseded'} → {data.successor}
+        </span> : node.stale && <OutdatedPill stale={node.stale} />}
         {node.kind === 'evidence' && node.retracted && <RetractedPill evidence={node} />}
         {node.kind === 'symptom' && node.severity && <SeverityBadge severity={node.severity} />}
         {node.kind === 'hypothesis' && <StatusBadge status={node.status} risk={isRiskHypothesis(node)} />}
@@ -318,7 +322,8 @@ function DagNodeComponent({ data, selected }: NodeProps<DagFlowNode>) {
       {/* The hover preview shows the full title and summary, so no native tooltip here. */}
       <div className="dag-node-title">{node.title}</div>
 
-      {node.kind === 'conclusion' || node.kind === 'next_action' ? (
+      {node.kind === 'decision' && node.comparison ? <OptionBranches node={node} /> :
+        node.kind === 'conclusion' || node.kind === 'decision' || node.kind === 'next_action' ? (
         // Conclusions and next actions are the takeaways, so they read right on the canvas.
         // Compact Markdown keeps `**bold**`, `code` and links readable without leaking raw syntax.
         node.summary && <MarkdownSummary text={node.summary} variant="compact" className="dag-node-summary" />

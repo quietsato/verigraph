@@ -1,5 +1,6 @@
 import {
   Archive,
+  Scale,
   Camera,
   CircleArrowRight,
   CircleCheck,
@@ -74,6 +75,7 @@ export const KIND_META: Record<NodeKind, { icon: LucideIcon }> = {
   symptom: { icon: Siren },
   hypothesis: { icon: Lightbulb },
   evidence: { icon: Terminal },
+  decision: { icon: Scale },
   conclusion: { icon: CircleCheck },
   next_action: { icon: ListTodo },
 };
@@ -87,6 +89,7 @@ export function nodeIcon(node: GraphNode): LucideIcon {
 
 /** Kind label for one node: risk hypotheses read as `RISK` instead of the plain hypothesis label. */
 export function nodeKindLabel(node: GraphNode, t: Messages): string {
+  if (node.kind === 'decision' && node.comparison?.phase === 'review') return t.reviewLabel;
   return isRiskHypothesis(node) ? t.riskLabel : t.kind[node.kind];
 }
 
@@ -118,6 +121,7 @@ export const RELATION_META: Record<EdgeRelation, { color: string; dashed: boolea
   supports: { color: SIGNAL.emerald, dashed: false },
   refutes: { color: SIGNAL.rose, dashed: true },
   concludes: { color: SIGNAL.emerald, dashed: false },
+  informs: { color: SIGNAL.violet, dashed: false },
   proposes: { color: SIGNAL.violet, dashed: false },
 };
 
@@ -164,6 +168,7 @@ export const CANVAS_PALETTE: Record<Theme, CanvasPalette> = {
       supports: SIGNAL.emerald,
       refutes: SIGNAL.rose,
       concludes: SIGNAL.emerald,
+      informs: SIGNAL.violet,
       proposes: SIGNAL.violet,
     },
     inconclusiveEdge: SIGNAL.violet,
@@ -197,6 +202,7 @@ export const CANVAS_PALETTE: Record<Theme, CanvasPalette> = {
       supports: '#059669',
       refutes: '#e11d48',
       concludes: '#059669',
+      informs: '#7c3aed',
       proposes: '#7c3aed',
     },
     inconclusiveEdge: '#7c3aed',

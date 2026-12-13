@@ -97,6 +97,31 @@ describe('conclusionRationale', () => {
     expect(rationaleMarkdown(conclusionRationale(g, 'C1')!, 'en', context)).toBe(md);
   });
 
+  it('flags absent sources and explanations without inferring them from a title or an edge', () => {
+    const r = conclusionRationale(decision(), 'C1')!;
+    const e = r.evidence[0]!;
+    e.source = ' ';
+    e.references = [];
+    r.conclusion.summary = undefined;
+    r.conclusion.detail = ' ';
+    expect(rationaleMarkdown(r, 'ja')).toContain('選定理由の記録はありません。');
+    expect(rationaleMarkdown(r, 'ja').match(/出典の記録はありません/g)).toHaveLength(2);
+    e.references = [{ title: 'Study', url: 'https://example.org/report' }];
+    expect(rationaleMarkdown(r, 'en').match(/No source is recorded/g)).toHaveLength(1);
+  });
+
+  it('keeps both targets of a withdrawn check without treating either link as active', () => {
+    const r = conclusionRationale(decision(), 'C1')!;
+    const evidence = r.evidence.find(n => n.id === 'E1')!;
+    evidence.retracted = true;
+    const md = rationaleMarkdown(r, 'ja');
+    expect(md).toContain('E1 → H2 · 取り下げ済み（支持）');
+    expect(md).toContain('E1 → H4 · 取り下げ済み（反証） — sample too small');
+    expect(md).not.toMatch(/E1 → H3|E1 → H[24] · (支持|反証)/);
+    expect(md).toContain('理由は書かれていません');
+    expect(rationaleMarkdown(r, 'en')).toContain('E1 → H4 · Retracted (refutation)');
+  });
+
   it('preserves a negative conclusion when the visual color cue is absent', () => {
     const r = conclusionRationale(decision(), 'C1')!;
     r.conclusion.polarity = 'negative';
@@ -110,6 +135,8 @@ describe('conclusionRationale', () => {
     expect(chat).toContain('demo/decision/C1');
     expect(chat).toContain('H2');
     expect(chat).toContain('証拠 · E1');
+    expect(chat).toContain('反証 · E1');
+    expect(chat).not.toMatch(/反証 · .*E2/);
     expect(chat).toContain('要再確認 · C1');
     expect(chat).toContain('取り下げ済み · E2');
     expect(chat).not.toMatch(/Private request|Large log|Alternatives|Unrelated sibling|example.org/);

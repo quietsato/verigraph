@@ -6,11 +6,12 @@
   border-left: 0; border-right: 1px solid var(--line);
 }
 .work-area[data-trial=C] > .side-panel { width: 100%; border-left: 0; }
-.work-area[data-trial=C] > .canvas-column, .work-area[data-trial=graph] > .side-panel { display: none; }
+/* Keep a measurable viewport so the hidden graph never fits to a zero-sized rectangle. */
+.work-area[data-trial=C] > .canvas-column { position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
+.work-area[data-trial=graph] > .side-panel { display: none; }
 .work-area:is([data-trial=B], [data-trial=C]) .inspector > :is(.inspector-details-pane, .inspector-overview-pane) {
   width: min(100%, 820px); margin-inline: auto;
 }
-.work-area:is([data-trial=B], [data-trial=C]) .rationale-content > * { padding: 16px 20px; }
 .layout-trial, .layout-trial [role=tablist], .layout-trial button {
   display: flex;
   align-items: center;

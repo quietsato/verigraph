@@ -12,7 +12,7 @@ import {
 } from '../src/domain/types.ts';
 import { INVESTIGATION_STATUSES, RESUME_CLIENTS } from '../src/domain/workspace.ts';
 import { API_VERSION } from '../src/sse/protocol.ts';
-import { findOperation, type GraphOperationName } from './graphOperations.ts';
+import { decisionComparisonSchema, findOperation, type GraphOperationName } from './graphOperations.ts';
 
 /**
  * The stable HTTP API for clients outside this repository, as OpenAPI 3.1.
@@ -23,7 +23,7 @@ import { findOperation, type GraphOperationName } from './graphOperations.ts';
  * and that `openapi.json` matches this file.
  *
  * Regenerate with `npm run openapi`. CI runs `scripts/check-api-breaking.sh`, which
- * rejects a change that breaks clients unless `API_VERSION` gets a new major part.
+ * requires a minor bump in 0.x or a major bump thereafter for breaking changes.
  */
 
 const timestamp = z.string().meta({ description: 'ISO 8601 time in UTC with milliseconds.', format: 'date-time' });
@@ -155,6 +155,14 @@ export const GraphNode = z
     z
       .object({ ...baseNode, kind: z.literal('conclusion'), polarity: z.enum(CONCLUSION_POLARITIES).optional() })
       .meta({ id: 'ConclusionNode' }),
+    z.object({
+      ...baseNode, kind: z.literal('decision'), summary: z.string(), decider: z.enum(['human', 'ai', 'unknown']).optional(),
+      comparison: decisionComparisonSchema('output').optional(),
+      deciderName: z.string().optional(), decidedAt: z.string().optional(), delegation: z.string().optional(),
+      priority: z.string(), tradeoff: z.string().optional(), alternatives: z.string().optional(), deferred: z.string().optional(),
+      revisit: z.string().optional(), replaces: z.string().optional(), basisVersion: z.int(),
+      basis: z.array(z.object({ id: z.string(), title: z.string(), summary: z.string().optional(), updatedAt: z.string() })).readonly(),
+    }).meta({ id: 'DecisionNode' }),
     z
       .object({ ...baseNode, kind: z.literal('next_action'), status: z.enum(NEXT_ACTION_STATUSES).optional() })
       .meta({ id: 'NextActionNode' }),
@@ -249,7 +257,7 @@ export const ProjectList = z.object({
 
 export const ServerInfo = z
   .object({
-    apiVersion: z.string().meta({ description: 'The version of this document. A client should refuse a major version it does not know.' }),
+    apiVersion: z.string().meta({ description: 'The version of this document. Clients should check the major and minor versions in 0.x and the major version from 1.0.0 onward.' }),
     version: z.string().optional().meta({ description: 'The code the server runs, such as a git commit.' }),
     startedAt: timestamp,
   })
@@ -485,6 +493,7 @@ export function buildOpenApiDocument() {
       [`${GRAPH}/hypotheses`]: { post: write('addHypothesis', 'verigraph_add_hypothesis', 201, NodeResult) },
       [`${GRAPH}/evidence`]: { post: write('addEvidence', 'verigraph_add_evidence', 201, NodeResult) },
       [`${GRAPH}/conclusions`]: { post: write('addConclusion', 'verigraph_add_conclusion', 201, NodeResult) },
+      [`${GRAPH}/decisions`]: { post: write('addDecision', 'verigraph_add_decision', 201, NodeResult) },
       [`${GRAPH}/next-actions`]: { post: write('addNextAction', 'verigraph_add_next_action', 201, NodeResult) },
       [`${GRAPH}/hypotheses/{id}/status`]: {
         patch: write('updateHypothesisStatus', 'verigraph_update_hypothesis_status', 200, NodeResult, node),

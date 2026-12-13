@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type {
   AddConclusionInput,
+  AddDecisionInput,
   AddEvidenceInput,
   AddHypothesisInput,
   AddNextActionInput,
@@ -202,6 +203,29 @@ const REFERENCE_ITEM = z
   .describe('Source.');
 
 const referencesField = (extra = '') => z.array(REFERENCE_ITEM).describe('Primary sources.' + extra);
+
+// Shared by MCP, REST and the public response model. Only response arrays are read-only.
+export function decisionComparisonSchema(io: 'input' | 'output') {
+  const object = io === 'input' ? z.strictObject : z.object;
+  const list = <T extends z.ZodType>(item: T, minimum = 0) => {
+    const items = minimum ? z.array(item).min(minimum) : z.array(item);
+    return io === 'input' ? items : items.readonly();
+  };
+  const text = z.string().min(1);
+  const assessment = object({
+    criterion: text, text,
+    basis: list(text).optional().describe('Linked conclusion IDs supporting this assessment.'),
+  });
+  const option = object({
+    id: text, title: text,
+    status: z.enum(['selected', 'deferred', 'rejected', 'recommended', 'considering']),
+    reason: text, assessments: list(assessment), revisit: text.optional(),
+  });
+  return object({
+    phase: z.enum(['review', 'decided']), question: text, criteria: list(text, 1),
+    caveat: text.optional(), options: list(option, 1),
+  });
+}
 
 const idField = (prefix: string) => str(`Node id (auto: ${prefix}1...).`, 1);
 
@@ -489,6 +513,9 @@ export interface OutlineNode {
   status?: HypothesisStatus | NextActionStatus;
   risk?: true;
   polarity?: ConclusionPolarity;
+  decider?: 'human' | 'ai' | 'unknown';
+  comparisonPhase?: 'review' | 'decided';
+  replaces?: string;
   hasDetail?: true;
   refCount?: number;
   stale?: true;
@@ -526,6 +553,11 @@ export function toOutlineNode(node: GraphNode): OutlineNode {
       break;
     case 'conclusion':
       if (node.polarity !== undefined) out.polarity = node.polarity;
+      break;
+    case 'decision':
+      if (node.decider) out.decider = node.decider;
+      if (node.comparison) out.comparisonPhase = node.comparison.phase;
+      if (node.replaces) out.replaces = node.replaces;
       break;
     case 'next_action':
       if (node.status !== undefined) out.status = node.status;
@@ -935,9 +967,34 @@ export const GRAPH_OPERATIONS = [
     },
   },
   {
+    name: 'verigraph_add_decision',
+    description: 'Link current conclusions to a decision (requires decider and tradeoff) or an open comparison. Use replaces only to revise the same choice. The writer may differ from the decider. Returns { node, edges, version }.',
+    inputSchema: objectSchema({
+      id: idField('D'), title: FIELDS.title, summary: str('Reason for the choice or current assessment.', 1),
+      comparison: decisionComparisonSchema('input').describe(
+        'review: considering and at most one recommended. Omit decider, deciderName, delegation, decidedAt, tradeoff, alternatives and deferred. decided: one selected, others rejected or deferred. Reuse option IDs across revisions.',
+      ),
+      detail: FIELDS.detail, references: referencesField(), answers: ANSWERS_FIELD,
+      decider: z.enum(['human', 'ai', 'unknown']),
+      deciderName: str('Person or agent that chose.', 1),
+      decidedAt: z.iso.datetime({ offset: true }).describe('Time chosen. Defaults to now.'),
+      delegation: str('Required for AI. Delegator, policy version and scope.', 1),
+      priority: str('Deciding criterion.', 1), tradeoff: str('Accepted cost or limitation.', 1),
+      alternatives: str('Rejected options and reasons.', 1), deferred: str('Options left open.', 1),
+      revisit: str('Conditions for reconsideration.', 1), replaces: str('Prior decision id.', 1),
+      links: z.array(objectSchema({ fromNodeId: str('Conclusion id.', 1) }, ['fromNodeId'])).min(1),
+      expectedVersion: FIELDS.expectedVersion,
+    }, ['title', 'summary', 'priority', 'links']),
+    write: true,
+    run: (ctx, input) => {
+      const result = agentOf(ctx).addDecision(input as unknown as AddDecisionInput, versionGuard(input));
+      return { ...result, version: ctx.store.version };
+    },
+  },
+  {
     name: 'verigraph_add_next_action',
     description:
-      'Add a next action with incoming proposes links from conclusions or hypotheses. Returns { node, edges, version }.',
+      'Add a next action with incoming proposes links from decisions, conclusions or hypotheses. Open comparisons cannot authorize actions. Returns { node, edges, version }.',
     inputSchema: objectSchema(
       {
         id: idField('A'),
@@ -994,7 +1051,7 @@ export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_update_node',
     description:
-      'Edit node fields (not hypothesis status). Read with verigraph_get_nodes before modifying existing detail/references (both replace; omit to keep; references: [] clears). All: title, summary, detail, references. By kind: doneWhen, constraints (objective); severity (symptom); source (symptom/evidence); retracted, retractedReason (evidence); polarity (conclusion); status (next_action); risk (hypothesis). Returns { node, version }.',
+      'Edit node fields (except recorded decisions and hypothesis status). Read with verigraph_get_nodes before modifying existing detail/references (both replace; omit to keep; references: [] clears). All: title, summary, detail, references. By kind: doneWhen, constraints (objective); severity (symptom); source (symptom/evidence); retracted, retractedReason (evidence); polarity (conclusion); status (next_action); risk (hypothesis). Returns { node, version }.',
     inputSchema: objectSchema(
       {
         id: str('Node id.', 1),
@@ -1029,7 +1086,7 @@ export const GRAPH_OPERATIONS = [
   {
     name: 'verigraph_link_nodes',
     description:
-      'Add a DAG edge (cycles rejected with cyclePath). Allowed: objective|symptom --suggests--> hypothesis, hypothesis --derives--> hypothesis, evidence --supports|refutes--> hypothesis|next_action, hypothesis --concludes--> conclusion, conclusion|hypothesis --proposes--> next_action. Returns { edge, version }.',
+      'Add a DAG edge (cycles rejected with cyclePath). Allowed: objective|symptom --suggests--> hypothesis, hypothesis --derives--> hypothesis, evidence --supports|refutes--> hypothesis|next_action, hypothesis --concludes--> conclusion, decision|conclusion|hypothesis --proposes--> next_action. Decision inputs are fixed by verigraph_add_decision. Returns { edge, version }.',
     inputSchema: objectSchema(
       {
         source: str('Upstream node id.', 1),

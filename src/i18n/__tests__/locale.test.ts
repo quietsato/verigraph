@@ -104,6 +104,7 @@ describe('messages', () => {
       supports: '支持',
       refutes: '反証',
       concludes: '結論づけ',
+      informs: '判断材料',
       proposes: '提案',
     });
     expect(MESSAGES.ja.kind).toEqual({
@@ -112,6 +113,7 @@ describe('messages', () => {
       hypothesis: '仮説',
       evidence: '証拠',
       conclusion: '結論',
+      decision: '判断',
       next_action: 'ネクストアクション',
     });
     expect(MESSAGES.ja.kindPlural.symptom).toBe('事象');
@@ -360,7 +362,7 @@ describe('next action localization', () => {
     expect(MESSAGES.en.canvas.kindHint.next_action).toBe(
       'Concrete remediation or follow-up task drawn from a conclusion or hypothesis',
     );
-    expect(MESSAGES.en.canvas.relationHint.proposes).toBe('A conclusion or hypothesis proposes a concrete next action');
+    expect(MESSAGES.en.canvas.relationHint.proposes).toBe('A decision, conclusion or hypothesis proposes a concrete next action');
   });
 
   it('translates the A1 title, summary, Markdown detail and edge label in ja only', () => {

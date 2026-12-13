@@ -58,7 +58,7 @@ function linkKey(url: URL): string {
   return `${url.origin}${url.pathname.replace(/\/+$/, '')}${url.search}`;
 }
 
-function inlineText(inlines: readonly Inline[]): string {
+export function inlineText(inlines: readonly Inline[]): string {
   return inlines
     .map((n) => ('text' in n ? n.text : 'children' in n ? inlineText(n.children) : ''))
     .join('');

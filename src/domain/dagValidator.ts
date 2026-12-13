@@ -128,7 +128,8 @@ export const EDGE_ENDPOINT_RULES: Readonly<Record<EdgeRelation, EdgeEndpointRule
   supports: { source: ['evidence'], target: ['hypothesis', 'next_action'] },
   refutes: { source: ['evidence'], target: ['hypothesis', 'next_action'] },
   concludes: { source: ['hypothesis'], target: ['conclusion'] },
-  proposes: { source: ['conclusion', 'hypothesis'], target: ['next_action'] },
+  informs: { source: ['conclusion'], target: ['decision'] },
+  proposes: { source: ['conclusion', 'decision', 'hypothesis'], target: ['next_action'] },
 };
 
 // ── Cycle detection ──────────────────────────────────────────────────────
@@ -631,6 +632,29 @@ export function validateNode(node: GraphNode): DagValidationError[] {
       );
     }
   }
+  if (node.kind === 'decision') {
+    const nonempty = (s: unknown) => typeof s === 'string' && s.trim().length > 0;
+    const review = node.comparison?.phase === 'review';
+    const invalidOutcome = review
+      ? [node.decider, node.decidedAt, node.deciderName, node.delegation, node.tradeoff, node.alternatives, node.deferred]
+          .some(value => value !== undefined)
+      : !['human', 'ai', 'unknown'].includes(node.decider ?? '') || !nonempty(node.tradeoff) ||
+        (node.decider === 'ai' && !nonempty(node.delegation)) ||
+        !nonempty(node.decidedAt) || !Number.isFinite(Date.parse(node.decidedAt ?? ''));
+    if (invalidOutcome || ![node.summary, node.priority].every(nonempty) ||
+        !Number.isSafeInteger(node.basisVersion) || node.basisVersion < 0 ||
+        !Array.isArray(node.basis) || !node.basis.length ||
+        !node.basis.every(b => b && nonempty(b.id) && nonempty(b.title) && nonempty(b.updatedAt)
+          && (b.summary === undefined || typeof b.summary === 'string')) ||
+        new Set(node.basis.map(b => b.id)).size !== node.basis.length ||
+        [node.deciderName, node.delegation, node.alternatives, node.deferred, node.revisit, node.replaces]
+          .some(s => s !== undefined && !nonempty(s))) {
+      errors.push(new DagValidationError('INVALID_PATCH', review ? 'An open comparison needs a reason, priority and conclusions. Omit decision outcomes.'
+        : 'Invalid decision. Include reason, priority, tradeoff, conclusions and delegation for AI.', { nodeId: node.id }));
+    } else if (node.comparison !== undefined && !validComparison(node)) {
+      errors.push(new DagValidationError('INVALID_PATCH', 'Invalid comparison. Check unique option IDs, criteria, linked conclusions and statuses for this phase.', { nodeId: node.id }));
+    }
+  }
   if (node.kind === 'conclusion' && node.polarity !== undefined) {
     if (!(CONCLUSION_POLARITIES as readonly string[]).includes(node.polarity)) {
       errors.push(
@@ -660,6 +684,23 @@ export function assertValidNodeAddition(graph: HypothesisGraph, node: GraphNode)
   }
   const [first] = validateNode(node);
   if (first) throw first;
+  if (node.kind === 'decision') {
+    if (node.basisVersion !== graph.version || node.basis.some(b => {
+      const source = graph.nodes[b.id];
+      return source?.kind !== 'conclusion' || source.updatedAt !== b.updatedAt ||
+        source.title !== b.title || source.summary !== b.summary;
+    })) {
+      throw new DagValidationError('INVALID_PATCH', 'Decision needs current conclusion references.', { nodeId: node.id });
+    }
+    const prior = node.replaces ? graph.nodes[node.replaces] : undefined;
+    if (node.comparison?.phase === 'review' && prior?.kind === 'decision' && prior.comparison?.phase !== 'review') {
+      throw new DagValidationError('INVALID_PATCH', 'An open comparison cannot supersede a decision.', { nodeId: node.id });
+    }
+    if (node.replaces && (graph.nodes[node.replaces]?.kind !== 'decision' ||
+        Object.values(graph.nodes).some(n => n.kind === 'decision' && n.replaces === node.replaces))) {
+      throw new DagValidationError('INVALID_PATCH', 'Replace the latest decision in the chain.', { nodeId: node.id });
+    }
+  }
 }
 
 // ── Edge rules ───────────────────────────────────────────────────────────
@@ -701,6 +742,9 @@ function validateEdgeShape(
   }
   if (!sourceNode || !targetNode) return { errors, resolvable: false };
 
+  if (sourceNode.kind === 'decision' && sourceNode.comparison?.phase === 'review' && edge.relation === 'proposes') {
+    errors.push(new DagValidationError('INVALID_EDGE_ENDPOINTS', 'An open comparison cannot authorize an action.', details));
+  }
   const rule = EDGE_ENDPOINT_RULES[edge.relation];
   if (!rule.source.includes(sourceNode.kind) || !rule.target.includes(targetNode.kind)) {
     errors.push(
@@ -816,6 +860,30 @@ export function validateGraph(graph: HypothesisGraph): GraphValidationResult {
     }
   }
 
+  // A restored choice may outlive a revision of its conclusions. Check IDs, not current text.
+  const replaced = new Set<string>();
+  const inputs = new Map<string, Set<string>>();
+  for (const edge of Object.values(graph.edges)) {
+    if (edge.relation !== 'informs') continue;
+    const ids = inputs.get(edge.target) ?? new Set<string>();
+    ids.add(edge.source);
+    inputs.set(edge.target, ids);
+  }
+  for (const d of Object.values(graph.nodes)) {
+    if (d.kind !== 'decision') continue;
+    const ids = inputs.get(d.id);
+    if (d.basisVersion >= graph.version || !Array.isArray(d.basis) || ids?.size !== d.basis.length ||
+        d.basis.some(b => !b || !ids.has(b.id))) {
+      errors.push(new DagValidationError('INVALID_PATCH', 'Decision inputs do not match the recorded basis.', { nodeId: d.id }));
+    }
+    if (!d.replaces) continue;
+    const prior = graph.nodes[d.replaces];
+    if (prior?.kind !== 'decision' || prior.basisVersion >= d.basisVersion || (d.comparison?.phase === 'review' && prior.comparison?.phase !== 'review') || replaced.has(d.replaces)) {
+      errors.push(new DagValidationError('INVALID_PATCH', 'Invalid decision history.', { nodeId: d.id }));
+    }
+    replaced.add(d.replaces);
+  }
+
   const cycle = findCycle(graph, 'semantic') ?? findCycle(graph, 'flow');
   if (cycle) errors.push(new CycleDetectedError(cycle));
 
@@ -862,4 +930,32 @@ export function validateMemo(memo: unknown, key?: string): DagValidationError | 
 export function assertValidGraph(graph: HypothesisGraph): void {
   const [first] = validateGraph(graph).errors;
   if (first) throw first;
+}
+
+function validComparison(node: import('./types.ts').DecisionNode): boolean {
+  const c = node.comparison;
+  const text = (v: unknown) => typeof v === 'string' && !!v.trim();
+  if (!c || !['review', 'decided'].includes(c.phase) || !text(c.question) ||
+      (c.caveat !== undefined && !text(c.caveat)) || !Array.isArray(c.criteria) ||
+      !c.criteria.length || !c.criteria.every(text) || new Set(c.criteria).size !== c.criteria.length ||
+      !Array.isArray(c.options) || !c.options.length) return false;
+  const allowed = c.phase === 'review' ? ['recommended', 'considering'] : ['selected', 'rejected', 'deferred'];
+  const linked = new Set(node.basis.map(b => b.id));
+  const ids = new Set<string>();
+  let preferred = 0;
+  for (const option of c.options) {
+    if (!option || !text(option.id) || ids.has(option.id) || !text(option.title) || !text(option.reason) ||
+        !allowed.includes(option.status) || (option.revisit !== undefined && !text(option.revisit)) ||
+        !Array.isArray(option.assessments)) return false;
+    ids.add(option.id);
+    if (option.status === allowed[0]) preferred++;
+    const seen = new Set<string>();
+    for (const a of option.assessments) {
+      if (!a || !c.criteria.includes(a.criterion) || seen.has(a.criterion) || !text(a.text)) return false;
+      if (a.basis !== undefined && (!Array.isArray(a.basis) || new Set(a.basis).size !== a.basis.length ||
+          !a.basis.every((id: string) => linked.has(id)))) return false;
+      seen.add(a.criterion);
+    }
+  }
+  return c.phase === 'review' ? preferred <= 1 : preferred === 1;
 }

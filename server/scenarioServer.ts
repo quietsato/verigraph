@@ -191,7 +191,11 @@ export interface ScenarioServerOptions {
    * brings the herdr app to the front on this machine, for a page opened
    * here; without it only the focus moves. Absent: 404.
    */
-  herdrFocus?: { run?: RunHerdr; raise?: () => Promise<void> };
+  herdrFocus?: {
+    run?: RunHerdr;
+    raise?: () => Promise<void>;
+    desktop?: (conversationId: string) => Promise<{ paneId: string; focus: () => Promise<void> } | undefined>;
+  };
   /** Suggests the model for the launch form's "auto" choice from the investigation's objectives. Absent: always Sonnet. */
   suggestModel?: SuggestModel;
   /** TypeSafe's Jev, used instead of `suggestModel` while the settings choose it. Absent without an API key. */
@@ -910,7 +914,17 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
         if (method === 'PATCH') {
           const body = await readJsonBody(req);
           validateInput(UPDATE_INVESTIGATION_SCHEMA, body, 'body');
-          registry.updateInvestigation(projectId, investigationId, body as UpdateInvestigationRequest);
+          const update = body as UpdateInvestigationRequest;
+          const id = update.assignee;
+          let desktopAssignee: string | undefined;
+          if (id && isLoopbackRequest(req) && !registry.herdrAgent(id) && options.herdrFocus?.desktop) {
+            try {
+              if (await options.herdrFocus.desktop(id)) desktopAssignee = id;
+            } catch (error) {
+              return sendApiError(res, 502, 'HERDR_FOCUS_FAILED', errorMessage(error));
+            }
+          }
+          registry.updateInvestigation(projectId, investigationId, update, desktopAssignee);
           return sendJson(res, 200, { investigation: registry.getInvestigationSummary(projectId, investigationId) });
         }
         // Investigations are archived, never deleted.
@@ -1069,9 +1083,16 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
         const assignee = registry.requireInvestigation(projectId, investigationId).meta.assignee;
         if (!assignee) return sendApiError(res, 404, 'NO_ASSIGNEE', 'This investigation has no assigned agent');
         const agent = registry.herdrAgent(assignee.conversationId);
-        if (!agent) return sendApiError(res, 404, 'AGENT_NOT_RUNNING', 'The assigned agent is not running in herdr');
+        let paneId = agent?.paneId;
         try {
-          await (focus.run ?? runHerdr)([...targetArgs(agent.target), 'agent', 'focus', agent.paneId]);
+          if (agent) {
+            await (focus.run ?? runHerdr)([...targetArgs(agent.target), 'agent', 'focus', agent.paneId]);
+          } else if (isLoopbackRequest(req)) {
+            const desktop = await focus.desktop?.(assignee.conversationId);
+            await desktop?.focus();
+            paneId = desktop?.paneId;
+          }
+          if (!paneId) return sendApiError(res, 404, 'AGENT_NOT_RUNNING', 'The assigned agent is not running in herdr');
         } catch (error) {
           return sendApiError(res, 502, 'HERDR_FOCUS_FAILED', errorMessage(error));
         }
@@ -1083,7 +1104,7 @@ export function createScenarioServer(options: ScenarioServerOptions = {}): Scena
             (error) => (log(`Raising the herdr app failed: ${errorMessage(error)}`), false),
           );
         }
-        return sendJson(res, 200, { paneId: agent.paneId, raised });
+        return sendJson(res, 200, { paneId, raised });
       }
       case 'agentScreen': {
         if (!agentScreen) {

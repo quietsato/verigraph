@@ -8,7 +8,10 @@ async function setup(options: ScenarioServerOptions) {
   const runtime = createScenarioServer({ registry, ...options });
   const http = await listen((req, res) => runtime.middleware(req, res, () => res.writeHead(404).end()));
   const post = () => fetch(`${http.baseUrl}/api/projects/demo/investigations/inc-4127/focus`, { method: 'POST', headers: { Origin: http.baseUrl } });
-  return { registry, post, close: async () => (await runtime.dispose(), await http.close()) };
+  const assign = (assignee: string) => fetch(`${http.baseUrl}/api/projects/demo/investigations/inc-4127`, {
+    method: 'PATCH', headers: { Origin: http.baseUrl, 'Content-Type': 'application/json' }, body: JSON.stringify({ assignee }),
+  });
+  return { registry, post, assign, close: async () => (await runtime.dispose(), await http.close()) };
 }
 
 const code = async (res: Response) => ((await res.json()) as { error: { code: string } }).error.code;
@@ -56,4 +59,25 @@ describe('agent focus route', () => {
     expect((await off.post()).status).toBe(404);
     await off.close();
   });
+});
+
+it('uses only the assigned conversation for a local desktop fallback', async () => {
+  const focus = vi.fn(async () => {});
+  const desktop = vi.fn(async (id: string) => id === 'desktop-1' ? { paneId: 'p1', focus } : undefined);
+  const { registry, post, assign, close } = await setup({ herdrFocus: { desktop } });
+  try {
+    expect(await code(await post())).toBe('NO_ASSIGNEE');
+    expect(desktop).not.toHaveBeenCalled();
+    expect((await assign('unknown')).status).toBe(400);
+    expect((await assign('desktop-1')).status).toBe(200);
+    expect(focus).not.toHaveBeenCalled();
+    expect(registry.herdrAgents().size).toBe(0);
+    expect(await (await post()).json()).toEqual({ paneId: 'p1', raised: false });
+    expect(desktop).toHaveBeenLastCalledWith('desktop-1');
+    expect(focus).toHaveBeenCalledTimes(1);
+    desktop.mockResolvedValueOnce(undefined);
+    expect(await code(await post())).toBe('AGENT_NOT_RUNNING');
+  } finally {
+    await close();
+  }
 });

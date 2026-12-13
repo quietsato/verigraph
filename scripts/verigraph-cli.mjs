@@ -23,6 +23,8 @@ Workspace commands:
                                         --fuzzy tolerates typos in words of 5+ characters;
                                         --regex treats the query as one case-insensitive regex.
   create-investigation --title T --project P [--id inc-42]
+  assign --project P --investigation I --assignee <conversation-id>
+                                        Link a running herdr agent to an investigation
 
 Graph commands (target the investigation given by --project and --investigation,
 or the default investigation when neither is set):
@@ -46,9 +48,19 @@ or the default investigation when neither is set):
                  [--from H5:root cause,H1]   (each hypothesis --concludes--> the conclusion;
                                               the optional text after ":" is the edge label)
                  Alias: conclusion
+  add-decision   --title T --from C1,C2 --decider human|ai|unknown --summary WHY
+                 --priority CRITERION --tradeoff COST [--delegation POLICY] [--replaces D1]
+                 [--decider-name NAME] [--decided-at ISO_TIME]
+                 [--alternatives TEXT] [--deferred TEXT] [--revisit TEXT]
+                 Or --json @file.json with title, summary, priority, links and optional comparison.
+                 comparison has phase (review|decided), question, criteria, options and optional caveat.
+                 Each option has id, title, status, reason and assessments [{criterion,text,basis?}].
+                 basis lists linked conclusion IDs. For review omit decider, deciderName, decidedAt,
+                 delegation, tradeoff, alternatives and deferred. Use considering or recommended.
+                 For decided include decider and tradeoff, with one selected and others rejected or deferred.
   add-next-action --title T [--id A1] [--status pending|in_progress|finished|obsolete]
                  [--summary ..] [--detail ..] [--ref ..]...
-                 [--from C1:fix PR,H3]   (each conclusion or hypothesis --proposes--> the next action;
+                 [--from C1:fix PR,H3]   (each decision, conclusion or hypothesis --proposes--> the next action;
                                           the optional text after ":" is the edge label)
                  Aliases: next-action, action
   set-status     --id H1 --status validated [--summary ..] [--detail ..] [--ref ..]... [--expected-version N]
@@ -239,6 +251,15 @@ const COMMANDS = {
       return `/api/projects/${encodeURIComponent(t.project)}/investigations`;
     },
   },
+  assign: {
+    api: 'workspace',
+    flags: ['assignee'],
+    method: 'PATCH',
+    path: (body, t) => {
+      if (!t.project || !t.investigation || !body.assignee) throw new UsageError('assign requires --project, --investigation and --assignee');
+      return `/api/projects/${encodeURIComponent(t.project)}/investigations/${encodeURIComponent(t.investigation)}`;
+    },
+  },
   get: { flags: [], method: 'GET', path: () => '' },
   'export-md': {
     flags: ['full', 'no-mermaid', 'since'],
@@ -276,6 +297,12 @@ const COMMANDS = {
     flags: ['id', 'title', 'summary', 'detail', 'from', 'ref', 'polarity'],
     method: 'POST',
     path: () => '/conclusions',
+  },
+  'add-decision': {
+    flags: ['id', 'title', 'summary', 'detail', 'from', 'ref', 'decider', 'priority', 'tradeoff', 'delegation',
+      'alternatives', 'deferred', 'revisit', 'replaces', 'decider-name', 'decided-at', 'expected-version'],
+    method: 'POST',
+    path: () => '/decisions',
   },
   'add-next-action': {
     flags: ['id', 'title', 'status', 'summary', 'detail', 'from', 'ref'],
@@ -457,8 +484,8 @@ function parseLabeledFrom(value, expected) {
 
 /** Relation implied by the id prefixes of a link, or undefined when ambiguous (e.g. evidence). */
 function inferRelation(source, target) {
-  const kind = (id) => (typeof id === 'string' ? (/^([OSHECA])\d/i.exec(id)?.[1].toUpperCase() ?? '') : '');
-  return { 'O>H': 'suggests', 'S>H': 'suggests', 'H>H': 'derives', 'H>C': 'concludes', 'C>A': 'proposes', 'H>A': 'proposes' }[
+  const kind = (id) => (typeof id === 'string' ? (/^([OSHECDA])\d/i.exec(id)?.[1].toUpperCase() ?? '') : '');
+  return { 'O>H': 'suggests', 'S>H': 'suggests', 'H>H': 'derives', 'H>C': 'concludes', 'D>A': 'proposes', 'C>A': 'proposes', 'H>A': 'proposes' }[
     `${kind(source)}>${kind(target)}`
   ];
 }
@@ -493,7 +520,9 @@ function buildBody(command, flags) {
     else if (command === 'link' && (name === 'from' || name === 'to')) body[name === 'from' ? 'source' : 'target'] = value;
     else if (name === 'from') {
       const links =
-        command === 'add-conclusion'
+        command === 'add-decision'
+          ? splitList(value).map(fromNodeId => ({ fromNodeId }))
+          : command === 'add-conclusion'
           ? parseLabeledFrom(value, 'a hypothesis id such as H5')
           : command === 'add-next-action'
             ? parseLabeledFrom(value, 'a conclusion or hypothesis id such as C1')
@@ -502,6 +531,8 @@ function buildBody(command, flags) {
     }
     else if (name === 'ref') body.references = [...(body.references ?? []), ...value.map(parseRef)];
     else if (name === 'constraint') body.constraints = [...(body.constraints ?? []), ...value];
+    else if (name === 'decider-name') body.deciderName = value;
+    else if (name === 'decided-at') body.decidedAt = value;
     else if (name === 'done-when') body.doneWhen = value;
     else if (name === 'option' && command === 'proxy-answer') {
       if (value.length === 1) body.option = value[0];

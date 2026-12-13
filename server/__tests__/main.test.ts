@@ -54,6 +54,61 @@ function get(url: string, headers: Record<string, string> = {}): Promise<{ statu
 }
 
 describe('server/main.ts', () => {
+  it('retains decisions and the evidence available before a restart', async () => {
+    dataDir = mkdtempSync(path.join(os.tmpdir(), 'verigraph-decisions-'));
+    const first = start({ VERIGRAPH_PRESET_EXTRACT_HOURS: '0' });
+    const url = await first.listening;
+    const base = '/api/projects/demo/investigations/decision-test';
+    async function write(route: string, body: object) {
+      const response = await fetch(url + route, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Origin: url, 'X-Verigraph-Actor': 'recorder' },
+        body: JSON.stringify(body),
+      });
+      expect(response.ok, await response.text()).toBe(true);
+    }
+    await write('/api/projects/demo/investigations', { id: 'decision-test', title: 'Test' });
+    await write(base + '/graph/conclusions', { title: 'Limited evidence' });
+    await write(base + '/graph/decisions', {
+      title: 'Wait', summary: 'Gather evidence', decider: 'human', priority: 'accuracy',
+      tradeoff: 'delay', links: [{ fromNodeId: 'C1' }],
+    });
+    const comparison = {
+      phase: 'review', question: 'When to publish?', criteria: ['Confidence'],
+      options: [
+        { id: 'wait', title: 'Wait', status: 'recommended', reason: 'Small sample',
+          assessments: [{ criterion: 'Confidence', text: 'Collect one more sample', basis: ['C1'] }] },
+        { id: 'now', title: 'Now', status: 'considering', reason: 'Urgent', assessments: [] },
+      ],
+    };
+    await write(base + '/graph/decisions', { title: comparison.question,
+      summary: 'Small sample', priority: 'accuracy', links: [{ fromNodeId: 'C1' }], comparison });
+    await write(base + '/graph/decisions', {
+      title: 'Wait for data', summary: 'Avoid misleading readers', decider: 'human', priority: 'accuracy',
+      tradeoff: 'delay', links: [{ fromNodeId: 'C1' }], replaces: 'D2',
+      comparison: { ...comparison, phase: 'decided', options: comparison.options.map((o, i) => ({
+        ...o, status: i ? 'rejected' : 'selected',
+      })) },
+    });
+    first.child.kill('SIGTERM');
+    await first.exited;
+    const second = start({ VERIGRAPH_PRESET_EXTRACT_HOURS: '0' });
+    const restarted = await second.listening;
+    const graph = JSON.parse((await get(restarted + base + '/graph')).body).graph;
+    expect(graph.nodes.D1).toMatchObject({ decider: 'human', createdBy: { label: 'recorder' },
+      basis: [{ id: 'C1', title: 'Limited evidence' }] });
+    expect(graph.nodes.D2.comparison).toEqual(comparison);
+    expect(graph.nodes.D2).not.toHaveProperty('decider');
+    expect(graph.nodes.D3).toMatchObject({ replaces: 'D2', decider: 'human', comparison: {
+      phase: 'decided', options: [{ id: 'wait', status: 'selected' }, { id: 'now', status: 'rejected' }],
+    } });
+    const { events } = JSON.parse((await get(restarted + base + '/history')).body);
+    expect(events).toEqual(expect.arrayContaining([expect.objectContaining({
+      type: 'node_added', payload: expect.objectContaining({ node: expect.objectContaining({ id: 'D1' }) }),
+    })]));
+    second.child.kill('SIGTERM');
+    await second.exited;
+  });
+
   it('runs one server per data dir and tells clients where it is', async () => {
     dataDir = mkdtempSync(path.join(os.tmpdir(), 'verigraph-main-'));
     const first = start();

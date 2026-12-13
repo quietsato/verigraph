@@ -33,7 +33,7 @@ jobs:
       - run: npm run typecheck
       - run: npm test
 
-  # 安定版の API に破壊的変更があるのにメジャー版が上がっていなければ、PR を止める。
+  # API の破壊的変更には 0.x ではマイナー更新、1.0.0 以降ではメジャー更新が必要。
   api-breaking:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest

@@ -4,6 +4,7 @@ import type { GraphMutation, GraphStore, HumanAnswer, MemoResolution, MutationOp
 import type {
   AwaitingHumanInfo,
   ConclusionNode,
+  DecisionNode,
   ConclusionPolarity,
   EdgeRelation,
   EvidenceNode,
@@ -110,6 +111,22 @@ export interface AddConclusionInput {
   polarity?: ConclusionPolarity;
 }
 
+export interface AddDecisionInput extends NodeContentInput {
+  summary: string;
+  links: readonly { fromNodeId: string }[];
+  decidedAt?: string;
+  comparison?: DecisionNode['comparison'];
+  decider?: DecisionNode['decider'];
+  deciderName?: string;
+  delegation?: string;
+  priority: string;
+  tradeoff?: string;
+  alternatives?: string;
+  deferred?: string;
+  revisit?: string;
+  replaces?: string;
+}
+
 export interface NextActionLinkInput {
   /** Conclusion or hypothesis that proposes this next action (`proposes`). */
   fromNodeId: string;
@@ -144,7 +161,7 @@ export interface LinkNodesInput {
   label?: string;
 }
 
-const NODE_ID_PREFIX = { objective: 'O', symptom: 'S', hypothesis: 'H', evidence: 'E', conclusion: 'C', next_action: 'A' } as const;
+const NODE_ID_PREFIX = { objective: 'O', symptom: 'S', hypothesis: 'H', evidence: 'E', conclusion: 'C', decision: 'D', next_action: 'A' } as const;
 
 /** Drops keys whose value is `undefined` so optional fields stay absent. */
 function defined<T extends object>(value: T): { [K in keyof T]?: Exclude<T[K], undefined> } {
@@ -298,6 +315,32 @@ export class InvestigationAgent {
       node: this.#store.getNode(node.id) as ConclusionNode,
       edges: edgeIds.map((id) => this.#store.getEdge(id)!),
     };
+  }
+
+  addDecision(input: AddDecisionInput, options?: AgentCallOptions): { node: DecisionNode; edges: GraphEdge[] } {
+    const now = this.#store.now();
+    const graph = this.#store.getGraph();
+    const basis = input.links.map(({ fromNodeId }) => {
+      const source = graph.nodes[fromNodeId];
+      if (source?.kind !== 'conclusion') {
+        throw new DagValidationError('INVALID_PATCH', 'Expected a conclusion: ' + fromNodeId, { nodeId: fromNodeId });
+      }
+      return Object.freeze({ id: source.id, title: source.title, updatedAt: source.updatedAt, ...defined({ summary: source.summary }) });
+    });
+    const node: DecisionNode = {
+      kind: 'decision', id: input.id ?? this.#nextNodeId('decision'),
+      title: input.title, summary: input.summary, ...defined({
+        comparison: input.comparison, decider: input.decider, tradeoff: input.tradeoff,
+        decidedAt: input.decidedAt ?? (input.comparison?.phase === 'review' ? undefined : now),
+      }),
+      priority: input.priority, basis: Object.freeze(basis), basisVersion: graph.version,
+      ...defined({ deciderName: input.deciderName, delegation: input.delegation, alternatives: input.alternatives,
+        deferred: input.deferred, revisit: input.revisit, replaces: input.replaces, references: input.references, detail: input.detail }),
+      createdAt: now, updatedAt: now,
+    };
+    const ids = this.#commitWithEdges({ type: 'addNode', node },
+      basis.map(b => ({ source: b.id, target: node.id, relation: 'informs' })), options);
+    return { node: this.#store.getNode(node.id) as DecisionNode, edges: ids.map(id => this.#store.getEdge(id)!) };
   }
 
   /**

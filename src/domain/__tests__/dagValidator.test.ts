@@ -35,6 +35,8 @@ const T = '2026-11-30T09:00:00.000Z';
 function node(id: string, kind: NodeKind): GraphNode {
   const base = { id, title: id, createdAt: T, updatedAt: T };
   if (kind === 'hypothesis') return { ...base, kind, status: 'pending' };
+  if (kind === 'decision') return { ...base, kind, decider: 'unknown', decidedAt: T, summary: 'why', priority: 'time',
+    tradeoff: 'cost', basisVersion: 1, basis: [{ id: 'C1', title: 'finding', updatedAt: T }] };
   return { ...base, kind };
 }
 
@@ -288,8 +290,8 @@ describe('conclusion nodes and concludes edges', () => {
   }
 
   it('registers the kind and relation, and keeps concludes non-evidential', () => {
-    expect(NODE_KINDS).toEqual(['objective', 'symptom', 'hypothesis', 'evidence', 'conclusion', 'next_action']);
-    expect(EDGE_RELATIONS).toEqual(['suggests', 'derives', 'supports', 'refutes', 'concludes', 'proposes']);
+    expect(NODE_KINDS).toEqual(['objective', 'symptom', 'hypothesis', 'evidence', 'conclusion', 'decision', 'next_action']);
+    expect(EDGE_RELATIONS).toEqual(['suggests', 'derives', 'supports', 'refutes', 'concludes', 'informs', 'proposes']);
     expect(isEvidentialRelation('concludes')).toBe(false);
     expect(isConclusion(node('C1', 'conclusion'))).toBe(true);
     expect(isConclusion(node('H1', 'hypothesis'))).toBe(false);
@@ -408,7 +410,7 @@ describe('next action nodes and proposes edges', () => {
     expect(isEvidentialRelation('proposes')).toBe(false);
     expect(isNextAction(node('A1', 'next_action'))).toBe(true);
     expect(isNextAction(node('C1', 'conclusion'))).toBe(false);
-    expect(EDGE_ENDPOINT_RULES.proposes).toEqual({ source: ['conclusion', 'hypothesis'], target: ['next_action'] });
+    expect(EDGE_ENDPOINT_RULES.proposes).toEqual({ source: ['conclusion', 'decision', 'hypothesis'], target: ['next_action'] });
     expect(EDGE_ENDPOINT_RULES.supports).toEqual({ source: ['evidence'], target: ['hypothesis', 'next_action'] });
     expect(EDGE_ENDPOINT_RULES.refutes).toEqual({ source: ['evidence'], target: ['hypothesis', 'next_action'] });
     for (const relation of EDGE_RELATIONS) {
@@ -481,7 +483,7 @@ describe('next action nodes and proposes edges', () => {
       expect(validateEdgeAddition(g, edge('H1', 'A2', relation)).map((e) => e.code), relation).toContain('INVALID_EDGE_ENDPOINTS');
     }
     const [error] = validateEdgeAddition(g, edge('S1', 'A2', 'proposes'));
-    expect(error?.message).toContain('conclusion | hypothesis -> next_action');
+    expect(error?.message).toContain('conclusion | decision | hypothesis -> next_action');
   });
 
   it('rejects a duplicate proposes edge', () => {

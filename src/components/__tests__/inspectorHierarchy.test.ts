@@ -296,14 +296,14 @@ describe('investigation overview', () => {
     expect(html).toContain('payments');
   });
 
-  it('surfaces stale nodes, takeaways, hypotheses and symptoms in order', () => {
+  it('leads with conclusions before statistics, review and other takeaways', () => {
     const html = render(null);
-    const order = ['stats-strip', 'needs-review', 'key-conclusions', 'key-next-actions', 'key-hypotheses', 'key-symptoms', 'inspector-empty'].map(
+    const order = ['key-conclusions', 'stats-strip', 'needs-review', 'key-next-actions', 'key-hypotheses', 'key-symptoms', 'inspector-empty'].map(
       (cls) => html.indexOf(`class="${cls}`),
     );
     for (const pos of order) expect(pos).toBeGreaterThan(-1);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(html.slice(order[1], order[2])).toContain('data-node-id="E2"');
+    expect(html.slice(order[2], order[3])).toContain('data-node-id="E2"');
     expect(html.slice(order[5], order[6])).toContain('API のレイテンシ悪化');
   });
 
@@ -510,6 +510,60 @@ describe('conclusion reasoning in the inspector', () => {
     expect(section).toContain('herdr');
     expect(section.indexOf('rationale-actions')).toBeLessThan(section.indexOf('Proceed?'));
     expect(render('H1')).not.toContain('class="rationale"');
+  });
+
+  it('shows the objective criterion and absent evidence source in the conclusion itself', () => {
+    const g: HypothesisGraph = {
+      ...graph,
+      nodes: { ...graph.nodes, O1: { kind: 'objective', title: '可用性', id: 'O1', doneWhen: '復旧を確認', createdAt: TS, updatedAt: TS } },
+      edges: { ...graph.edges, e6: edge('e6', 'O1', 'H1', 'suggests') },
+    };
+    const grounds = render('C1', {}, g).split('class="rationale"')[1]!.split('class="rationale-actions"')[0]!;
+    expect(grounds).toContain('復旧を確認');
+    expect(grounds).toContain('出典の記録はありません。');
+  });
+
+  it('folds three supporting checks together and retains all their links', () => {
+    const g: HypothesisGraph = {
+      ...graph,
+      nodes: { ...graph.nodes, E3: { kind: 'evidence', id: 'E3', title: '追加計測', createdAt: TS, updatedAt: TS } },
+      edges: { ...graph.edges, e6: edge('e6', 'E2', 'H1', 'supports'), e7: edge('e7', 'E3', 'H1', 'supports') },
+    };
+    const reading = render('C1', {}, g).split('class="rationale-reading"')[1]!.split('class="rationale-records"')[0]!;
+    expect(reading).toContain('<details class="rationale-many">');
+    expect(reading.match(/data-node-id="E[123]"/g)).toHaveLength(3);
+  });
+
+  it('leads with the counterexample and names the hypothesis before opening details', () => {
+    const g: HypothesisGraph = {
+      ...graph,
+      nodes: { ...graph.nodes, C1: { ...graph.nodes.C1!, kind: 'conclusion', detail: '## 判断基準\n記録\n\n**見直し条件**\n\n説明' } },
+      edges: { ...graph.edges, e6: edge('e6', 'E2', 'H1', 'refutes') },
+    };
+    const section = render('C1', {}, g).split('class="rationale"')[1]!;
+    const reading = section.split('class="rationale-reading"')[1]!.split('class="rationale-records"')[0]!;
+    expect(reading).toMatch(/data-node-id="H1".*?is-refutes.*?data-node-id="E2".*?is-supports.*?data-node-id="E1"/s);
+    expect(reading).not.toContain('rationale-many');
+    const first = section.split('class="rationale-ground"')[1]!;
+    expect(first).toContain('data-node-id="E2"');
+    expect(first).toMatch(/relation-refutes">反証.*?data-node-id="H1".*?node-ref-title">接続プールの枯渇/);
+    expect(section).toContain('判断基準 · 見直し条件');
+    expect(section).not.toContain('pg_stat_activity');
+  });
+
+  it('links withdrawn evidence to the affected hypotheses without counting it as live', () => {
+    const g: HypothesisGraph = {
+      ...graph,
+      nodes: { ...graph.nodes, E1: { ...graph.nodes.E1!, kind: 'evidence', retracted: true, retractedReason: '重複計測' } },
+      edges: { ...graph.edges, e6: edge('e6', 'E1', 'H2', 'refutes'), e7: edge('e7', 'H2', 'C1', 'concludes') },
+    };
+    const section = render('C1', {}, g).split('class="rationale"')[1]!.split('class="rationale-actions"')[0]!;
+    const ground = section.split('class="rationale-ground"')[1]!;
+    expect(ground).toContain('重複計測');
+    expect(ground).toMatch(/取り下げ済み.*?relation-withdrawn">支持.*?data-node-id="H1".*?接続プールの枯渇/);
+    expect(ground).toMatch(/取り下げ済み.*?relation-withdrawn">反証.*?data-node-id="H2".*?孤立した仮説/);
+    expect(ground).not.toMatch(/relation-supports|relation-refutes/);
+    expect(section.split('</summary>')[0]).not.toContain('反証');
   });
 
   it('keeps settled answers and send-backs with their evidence in past requests', () => {

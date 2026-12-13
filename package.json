@@ -15,7 +15,9 @@
     "cli": "node scripts/verigraph-cli.mjs",
     "screenshots": "node scripts/readme-screenshots.mjs",
     "drafts:stats": "node server/draftStats.ts",
-    "openapi": "node server/openapi.ts"
+    "openapi": "node server/openapi.ts",
+    "demo:review": "npm run build && node scripts/review-demo.mjs",
+    "demo:decision": "vite scripts/decision-demo --host 127.0.0.1 --port 62618 --strictPort"
   },
   "dependencies": {
     "@modelcontextprotocol/node": "^2.1.2",

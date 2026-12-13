@@ -640,12 +640,12 @@ export class WorkspaceRegistry {
     return { runtime, created };
   }
 
-  updateInvestigation(projectId: string, investigationId: string, input: UpdateInvestigationInput): InvestigationMeta {
+  updateInvestigation(projectId: string, investigationId: string, input: UpdateInvestigationInput, desktopAssignee?: string): InvestigationMeta {
     const entry = this.#requireEntry(projectId, investigationId);
     if (input.title === undefined && input.status === undefined && input.assignee === undefined && input.stewardOptOut === undefined && input.labels === undefined) {
       throw new WorkspaceError('INVALID_INPUT', 'Nothing to update: pass title, status, assignee, stewardOptOut and/or labels');
     }
-    if (typeof input.assignee === 'string' && !this.#herdrAgents.has(input.assignee)) {
+    if (typeof input.assignee === 'string' && input.assignee !== desktopAssignee && !this.#herdrAgents.has(input.assignee)) {
       throw new WorkspaceError('INVALID_INPUT', `No herdr agent has conversation id ${input.assignee}`);
     }
     if (input.status !== undefined && !INVESTIGATION_STATUSES.includes(input.status)) {

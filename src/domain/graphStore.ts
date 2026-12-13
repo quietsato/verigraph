@@ -106,6 +106,7 @@ const PATCH_KEYS_BY_KIND: Record<NodeKind, ReadonlySet<string>> = {
   symptom: new Set([...COMMON_PATCH_KEYS, 'severity', 'source']),
   hypothesis: new Set([...COMMON_PATCH_KEYS, 'risk']),
   evidence: new Set([...COMMON_PATCH_KEYS, 'source', 'retracted', 'retractedReason']),
+  decision: new Set(), // Recorded choices are immutable. A new decision can replace one.
   conclusion: new Set([...COMMON_PATCH_KEYS, 'polarity']),
   next_action: new Set([...COMMON_PATCH_KEYS, 'status']),
 };
@@ -237,8 +238,22 @@ function freezeGraph(draft: Draft): HypothesisGraph {
 }
 
 /** Deep-copies and freezes an externally supplied graph. */
+function freezeComparison(value: import('./types.ts').DecisionComparison) {
+  return Object.freeze({ ...value, criteria: Object.freeze([...value.criteria]),
+    options: Object.freeze(value.options.map(o => Object.freeze({ ...o,
+      assessments: Object.freeze(o.assessments.map(a => Object.freeze({ ...a,
+        ...(a.basis && { basis: Object.freeze([...a.basis]) }),
+      }))),
+    }))),
+  });
+}
+
 function importGraph(graph: HypothesisGraph, version: number): HypothesisGraph {
   const copy = structuredClone(graph);
+  for (const node of Object.values(copy.nodes)) {
+    if (node.kind === 'decision' && node.comparison) node.comparison = freezeComparison(node.comparison);
+    if (node.kind === 'decision') node.basis = Object.freeze(node.basis.map(b => Object.freeze(b)));
+  }
   return freezeGraph({
     nodes: Object.fromEntries(Object.entries(copy.nodes).map(([id, n]) => [id, Object.freeze(n)])),
     edges: Object.fromEntries(Object.entries(copy.edges).map(([id, e]) => [id, Object.freeze(e)])),
@@ -587,7 +602,22 @@ export class GraphStore {
       memos: { ...this.#graph.memos },
       version: this.#graph.version,
     };
-    const pending = mutations.flatMap((m) => applyMutation(draft, m, timestamp, actor));
+    const pending = mutations.flatMap((m) => {
+      // Only the atomic creation of a decision may declare its historical inputs.
+      if ((m.type === 'addEdge' && m.edge.relation === 'informs' && Object.hasOwn(this.#graph.nodes, m.edge.target)) ||
+          (m.type === 'removeEdge' && draft.edges[m.edgeId]?.relation === 'informs')) {
+        throw new DagValidationError('INVALID_PATCH', 'Decision inputs are immutable. Record a replacement decision.');
+      }
+      return applyMutation(draft, m, timestamp, actor);
+    });
+    for (const m of mutations) {
+      if (m.type !== 'addNode' || m.node.kind !== 'decision') continue;
+      const node = m.node;
+      const sources = new Set(Object.values(draft.edges).filter(e => e.target === node.id && e.relation === 'informs').map(e => e.source));
+      if (sources.size !== node.basis.length || node.basis.some(b => !sources.has(b.id))) {
+        throw new DagValidationError('INVALID_PATCH', 'Decision edges must match the recorded conclusions.');
+      }
+    }
     if (pending.length === 0) return [];
     const candidate = freezeGraph(draft);
     this.#commitValidator?.(candidate);
@@ -806,6 +836,27 @@ function keepsDownstreamFresh(draft: Draft, previous: GraphNode, node: GraphNode
   return Object.values(draft.edges).every((e) => e.source !== node.id || e.relation === 'refutes');
 }
 
+// A decision can rely on an open hypothesis or on counterevidence. Neither
+// change necessarily invalidates a verdict, but the choice still needs review.
+function markAffectedDecisions(draft: Draft, target: string, from: string, reason: StaleReason, timestamp: Timestamp): PendingEvent[] {
+  if (!Object.values(draft.nodes).some(n => n.kind === 'decision')) return [];
+  const ids = getDownstreamNodeIds(draft, [target]).filter(id => draft.nodes[id]?.kind === 'decision');
+  return markStale(draft, ids, from, reason, timestamp);
+}
+
+// Observations point at actions, as do proposals. Follow just that shared action
+// back to its decision, never to another choice that happens to cite the same finding.
+function reviewChallengedActions(draft: Draft, evidenceId: string, timestamp: Timestamp, edge?: GraphEdge): PendingEvent[] {
+  const edges = Object.values(draft.edges);
+  const actions = new Set((edge ? [edge] : edges)
+    .filter(e => e.source === evidenceId && e.relation === 'refutes' && draft.nodes[e.target]?.kind === 'next_action')
+    .map(e => e.target));
+  if (!actions.size) return [];
+  const choices = new Set(edges.filter(e => actions.has(e.target) && e.relation === 'proposes' &&
+    draft.nodes[e.source]?.kind === 'decision').map(e => e.source));
+  return markStale(draft, [...choices], evidenceId, 'action_evidence_changed', timestamp);
+}
+
 function markDownstreamStale(draft: Draft, nodeId: string, reason: StaleReason, timestamp: Timestamp): PendingEvent[] {
   return markStale(draft, getDownstreamNodeIds(draft, [nodeId]), nodeId, reason, timestamp);
 }
@@ -842,8 +893,11 @@ function applyMutation(
   switch (mutation.type) {
     case 'addNode': {
       assertValidNodeAddition(draft, mutation.node);
+      const copy = { ...mutation.node };
+      if (copy.kind === 'decision' && copy.comparison) copy.comparison = freezeComparison(copy.comparison);
+      if (copy.kind === 'decision') copy.basis = Object.freeze(copy.basis.map(b => Object.freeze({ ...b })));
       const node = Object.freeze(
-        withActorFields(withFrozenReferences({ ...mutation.node }), actor, ['createdBy', 'updatedBy']),
+        withActorFields(withFrozenReferences(copy), actor, ['createdBy', 'updatedBy']),
       );
       draft.nodes[node.id] = node;
       draft.version += 1;
@@ -883,8 +937,10 @@ function applyMutation(
       return [
         { type: 'node_updated', payload: { nodeId: node.id, patch, node }, version: draft.version },
         ...(keepsDownstreamFresh(draft, current, node, keys)
-          ? []
+          ? current.kind === 'evidence' && node.kind === 'evidence' && Boolean(current.retracted) !== Boolean(node.retracted)
+            ? markAffectedDecisions(draft, node.id, node.id, 'node_updated', timestamp) : []
           : markDownstreamStale(draft, node.id, 'node_updated', timestamp)),
+        ...(node.kind === 'evidence' ? reviewChallengedActions(draft, node.id, timestamp) : []),
       ];
     }
 
@@ -949,9 +1005,13 @@ function applyMutation(
         isEvidentialRelation(edge.relation) && target.kind === 'hypothesis' && isSettledStatus(target.status);
       return [
         { type: 'edge_added', payload: { edge }, version: draft.version },
+        ...(target.kind === 'next_action' && edge.relation === 'refutes'
+          ? reviewChallengedActions(draft, edge.source, timestamp, edge) : []),
         ...(reopensVerdict
           ? markStale(draft, [edge.target, ...getDownstreamNodeIds(draft, [edge.target])], edge.source, 'evidence_added', timestamp)
-          : []),
+          : edge.relation !== 'informs' && edge.relation !== 'proposes' && target.kind !== 'next_action'
+            ? markAffectedDecisions(draft, edge.target, edge.source, 'edge_added', timestamp)
+            : []),
       ];
     }
 
@@ -966,6 +1026,8 @@ function applyMutation(
       draft.version += 1;
       return [
         { type: 'edge_removed', payload: { edgeId: mutation.edgeId }, version: draft.version },
+        ...(removed.relation === 'refutes' && draft.nodes[removed.target]?.kind === 'next_action'
+          ? reviewChallengedActions(draft, removed.source, timestamp, removed) : []),
         ...markStale(
           draft,
           [removed.target, ...getDownstreamNodeIds(draft, [removed.target])],

@@ -115,6 +115,7 @@ import {
 import { MarkdownSummary } from './MarkdownSummary.tsx';
 import { RetractedBanner, RetractedPill } from './RetractedMark.tsx';
 import type { ChangedField, SinceChange } from '../graph/changesSince.ts';
+import { DecisionLinks, DecisionRecord } from './DecisionRecord.tsx';
 import { ConclusionRationale } from './ConclusionRationale.tsx';
 import { ChangedFields } from './FieldDiff.tsx';
 import { ObjectiveDetails, Objectives } from './ObjectiveEditor.tsx';
@@ -169,6 +170,7 @@ export type SidePanelTab = 'details' | 'screen' | 'events' | 'memos' | 'presets'
 
 /** Event stream state shown in the events tab; absent hides the tab. */
 export interface EventStreamInfo {
+  loadingHistory?: boolean;
   /** Newest first. */
   events: readonly GraphEvent[];
   received: number;
@@ -407,8 +409,10 @@ export function InspectorPanel({
     },
     [asideRef],
   );
-  // Reset the details pane scroll position when switching to another node in split mode.
+  // The outer panel scrolls in single mode, the details pane in split mode.
+  const inspectorRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    if (inspectorRef.current) inspectorRef.current.scrollTop = 0;
     if (detailsScrollRef.current) detailsScrollRef.current.scrollTop = 0;
   }, [node?.id]);
   // A changed field picked in the event log: show the details, then scroll to the field and flash it.
@@ -654,6 +658,7 @@ export function InspectorPanel({
       ) : (
         <div
           key={scopeKey}
+          ref={inspectorRef}
           className={`panel-body inspector${overviewSplitActive ? ' is-overview-split' : ''}`}
           onClickCapture={(e) => {
             if ((e.target as Element).closest('.agent-answer .awaiting-by [data-node-id]')) recordUiUse(copyScope, 'answer-focus', 'use');
@@ -664,6 +669,7 @@ export function InspectorPanel({
           {showOverview && (
             <div className="inspector-overview-pane">
               {investigationTitle && <OverviewHeader title={investigationTitle} projectName={projectName} projectAction={projectAction} action={overviewAction} />}
+              <KeyTakeaways kind="conclusion" nodes={listConclusions(graph)} visibleIds={visibleIds} selectedId={selectedId} />
               <Objectives
                 nodes={listObjectives(graph)}
                 visibleIds={visibleIds}
@@ -688,7 +694,6 @@ export function InspectorPanel({
               />
               <AwaitingHumanList nodes={listAnsweredNodes(graph)} memos={pendingMemos} visibleIds={visibleIds} selectedId={selectedId} answered />
               <NeedsReview nodes={listStaleNodes(graph)} visibleIds={visibleIds} selectedId={selectedId} />
-              <KeyTakeaways kind="conclusion" nodes={listConclusions(graph)} visibleIds={visibleIds} selectedId={selectedId} />
               <KeyTakeaways kind="next_action" nodes={listNextActions(graph)} visibleIds={visibleIds} selectedId={selectedId} />
               <KeyHypotheses graph={graph} visibleIds={visibleIds} selectedId={selectedId} />
               <Symptoms nodes={listSymptoms(graph)} visibleIds={visibleIds} selectedId={selectedId} />
@@ -1857,6 +1862,7 @@ function NodeDetails({
   const since = sinceChanges?.get(node.id);
   const { t } = useI18n();
   const Icon = nodeIcon(node);
+  const replaced = node.kind === 'decision' && Object.values(graph.nodes).some(n => n.kind === 'decision' && n.replaces === node.id);
   const allEdges = Object.values(graph.edges);
   const incoming = allEdges.filter((e) => e.target === node.id);
   const statusClass =
@@ -1880,6 +1886,7 @@ function NodeDetails({
   const [referenceOrder, setReferenceOrder] = useState<ReferenceSort>(loadReferenceSort);
   const tabsId = useId();
   const tabbed = layout === 'tabs';
+  const reading = layout === 'single' && (node.kind === 'decision' || node.kind === 'conclusion');
   const tabId = (which: DetailsTab) => `${tabsId}-tab-${which}`;
   const halfProps = (which: DetailsTab) =>
     tabbed ? { role: 'tabpanel', id: `${tabsId}-${which}`, 'aria-labelledby': tabId(which), hidden: tab !== which } : {};
@@ -1926,7 +1933,7 @@ function NodeDetails({
           {node.awaitingHuman && <AwaitingHumanPill awaiting={node.awaitingHuman} />}
           {node.awaitingAgent && <AwaitingAgentPill awaiting={node.awaitingAgent} />}
         {node.awaitingNode && <AwaitingNodePill awaiting={node.awaitingNode} />}
-          {node.stale && (
+          {node.stale && !replaced && (
             <span className="stale-pill" title={t.stale.fromNodes(node.stale.fromNodeIds.join(', '))}>
               <RefreshCw className="icon-xs" strokeWidth={2.5} aria-hidden />
               {t.stale.badge}
@@ -1934,18 +1941,25 @@ function NodeDetails({
           )}
           {node.kind === 'evidence' && node.retracted && <RetractedPill evidence={node} />}
           <span className="dag-node-spacer" />
-          <time className="inspector-time" dateTime={node.updatedAt} title={t.inspector.updated}>
-            {formatTime(node.updatedAt)}
-          </time>
+          {node.kind === 'decision' && node.decidedAt
+            ? <time className="inspector-time" dateTime={node.decidedAt} title={node.decidedAt}>{formatTime(node.decidedAt)}</time>
+            : <time className="inspector-time" dateTime={node.updatedAt} title={t.inspector.updated}>{formatTime(node.updatedAt)}</time>}
           {copyScope && <CopyNodeIdsButton target={{ ...copyScope, nodeId: node.id }} />}
           <IconButton className="icon-btn" label={t.inspector.close} onClick={() => onSelect(null)}>
             <X aria-hidden />
           </IconButton>
         </div>
 
-        <NodeTitle node={node} statusClass={statusClass} onRename={onRename} />
+        <NodeTitle node={node} statusClass={statusClass} onRename={node.kind === 'decision' ? undefined : onRename} />
 
-        <Contributors createdBy={node.createdBy} updatedBy={node.updatedBy} />
+        {node.kind === 'conclusion' && summary}
+        {node.kind === 'decision'
+          ? <DecisionRecord key={node.id}
+              onRequest={onRequestAgent && !node.awaitingAgent ? ask => onRequestAgent(node.id, ask) : undefined}
+              graph={graph} node={node} loadingHistory={stream?.loadingHistory} events={stream?.events} scope={copyScope} agent={rationaleAgent} />
+          : node.kind !== 'conclusion' && <DecisionLinks graph={graph} node={node} />}
+
+        {node.kind !== 'decision' && node.kind !== 'conclusion' && <Contributors createdBy={node.createdBy} updatedBy={node.updatedBy} />}
 
         {since?.kind === 'updated' && <SinceDiff change={since} node={node} />}
 
@@ -1957,8 +1971,8 @@ function NodeDetails({
 
         {node.kind === 'conclusion' && (
           <>
-            {summary}
             <ConclusionRationale graph={graph} id={node.id} changes={sinceChanges} scope={copyScope} agent={rationaleAgent} />
+            <DecisionLinks graph={graph} node={node} />
           </>
         )}
         {node.kind === 'next_action' && node.awaitingHuman && (
@@ -1987,9 +2001,9 @@ function NodeDetails({
             {...(onSendBackRequest ? { onSendBack: (answeredAt: string, reason: string) => onSendBackRequest(node.id, answeredAt, reason) } : {})}
           />
         ) : (
-          onRequestAgent && <AgentRequestComposer onRequest={(ask) => onRequestAgent(node.id, ask)} />
+          node.kind !== 'decision' && onRequestAgent && <AgentRequestComposer onRequest={(ask) => onRequestAgent(node.id, ask)} />
         )}
-        {node.stale && <StaleBanner stale={node.stale} />}
+        {node.stale && node.kind !== 'decision' && <StaleBanner stale={node.stale} />}
         {node.kind === 'evidence' && node.retracted && <RetractedBanner evidence={node} formatTime={formatTime} />}
         {node.prGate && <PrGateBanner key={node.prGate.at} gate={node.prGate} {...(onFlagGateMiss ? { onFlagMiss: (text: string) => onFlagGateMiss(node.id, text) } : {})} />}
 
@@ -2026,7 +2040,7 @@ function NodeDetails({
           )
         )}
 
-        {node.kind !== 'conclusion' && summary}
+        {node.kind !== 'conclusion' && node.kind !== 'decision' && summary}
 
         {/* Sources come after the summary as a compact chip flow, so the summary stays the first content block. */}
         {node.kind === 'conclusion' && <ConcludedFrom graph={graph} edges={incoming} order={relatedOrder} />}
@@ -2041,35 +2055,39 @@ function NodeDetails({
           here in full. The node's own section shows whenever it has content, and its empty note only
           when there is no attached evidence either, so the inspector never lacks verification material.
         */}
-        {(hasVerificationDetail(node) || attachedEvidence.length === 0) && <VerificationDetailSection node={node} />}
+        {node.kind === 'conclusion' && <Contributors createdBy={node.createdBy} updatedBy={node.updatedBy} />}
+        {(hasVerificationDetail(node) || (!reading && attachedEvidence.length === 0)) && <VerificationDetailSection node={node} />}
         {attachedEvidence.length > 0 && <EvidenceDetailsSection items={attachedEvidence} />}
         <ArchivedMemos memos={listArchivedMemos(graph, node.id)} formatTime={formatTime} />
 
         {/* 3. Sources a human can open to verify the summary above */}
-        <Section
-          icon={<Link2 className="icon-xs" />}
-          title={node.references?.length ? `${t.inspector.references} (${node.references.length})` : t.inspector.references}
-          className="inspector-references"
-          {...((node.references?.length ?? 0) > 1
-            ? {
-                action: (
-                  <LinkSortMenu
-                    orders={REFERENCE_SORTS}
-                    order={referenceOrder}
-                    onChange={(next) => {
-                      setReferenceOrder(next);
-                      saveReferenceSort(next);
-                    }}
-                  />
-                ),
-              }
-            : {})}
-        >
-          <ReferenceList references={sortReferences(node, referenceOrder, graph.nodes, linkSeen)} />
-        </Section>
+        {(!reading || !!node.references?.length) && (
+          <Section
+            icon={<Link2 className="icon-xs" />}
+            title={node.references?.length ? `${t.inspector.references} (${node.references.length})` : t.inspector.references}
+            className="inspector-references"
+            {...((node.references?.length ?? 0) > 1
+              ? {
+                  action: (
+                    <LinkSortMenu
+                      orders={REFERENCE_SORTS}
+                      order={referenceOrder}
+                      onChange={(next) => {
+                        setReferenceOrder(next);
+                        saveReferenceSort(next);
+                      }}
+                    />
+                  ),
+                }
+              : {})}
+          >
+            <ReferenceList references={sortReferences(node, referenceOrder, graph.nodes, linkSeen)} />
+          </Section>
+        )}
 
         {/* 4. Neighbours not already listed in the header, grouped by relation */}
         <RelatedNodes
+          expanded={!reading}
           graph={graph}
           node={node}
           order={relatedOrder}
@@ -2859,6 +2877,7 @@ function EvidenceDetailCard({ item }: { item: AttachedEvidenceItem }) {
 
 /** Collapsible neighbour list: one row of wrapping chips per relation group. Omitted when there is nothing to show. */
 function RelatedNodes({
+  expanded,
   graph,
   node,
   order,
@@ -2867,6 +2886,7 @@ function RelatedNodes({
   graph: HypothesisGraph;
   node: GraphNode;
   order: RelatedNodeSort;
+  expanded: boolean;
   onOrderChange: (order: RelatedNodeSort) => void;
 }) {
   const { t } = useI18n();
@@ -2875,7 +2895,7 @@ function RelatedNodes({
   const nextOrder: RelatedNodeSort = order === 'id' ? 'updated' : 'id';
   const total = groups.reduce((sum, g) => sum + g.edges.length, 0);
   return (
-    <details className="inspector-section related-nodes-section" open>
+    <details className="inspector-section related-nodes-section" open={expanded}>
       <summary className="related-nodes-summary">
         <span className="section-title">
           <Network className="icon-xs" />
@@ -3012,7 +3032,7 @@ function RelatedInvestigations({ mentions }: { mentions: CrossMentions | null })
 
 function formatTime(iso: string): string {
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : `${d.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' });
 }
 
 /**

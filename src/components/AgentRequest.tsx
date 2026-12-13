@@ -217,14 +217,24 @@ export function AgentRequestBanner({
 }
 
 /** "Ask the agent" button that opens a short form; used to send a node back with a note. */
-export function AgentRequestComposer({ onRequest }: { onRequest: (ask: string) => Promise<boolean> }) {
+export function AgentRequestComposer({ onRequest, suggestion = '' }: { suggestion?: string; onRequest: (ask: string) => Promise<boolean> }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
-  const [text, setText] = useState('');
+  // Switching between options or criteria must not carry a draft into a different request.
+  const [edits, setEdits] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const text = edits.get(suggestion) ?? suggestion;
+  function setText(value?: string) {
+    setEdits(previous => {
+      const next = new Map(previous);
+      if (value === undefined || value === suggestion) next.delete(suggestion);
+      else next.set(suggestion, value);
+      return next;
+    });
+  }
   const [busy, setBusy] = useState(false);
   if (!open) {
     return (
-      <button type="button" className="objective-add" onClick={() => setOpen(true)}>
+      <button type="button" className="objective-add agent-request-open" onClick={() => setOpen(true)}>
         <Send size={12} aria-hidden />
         {t.agentRequest.open}
       </button>
@@ -236,7 +246,7 @@ export function AgentRequestComposer({ onRequest }: { onRequest: (ask: string) =
     void onRequest(text.trim())
       .then((ok) => {
         if (ok) {
-          setText('');
+          setText(undefined);
           setOpen(false);
         }
       })
