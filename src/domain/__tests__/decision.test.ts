@@ -25,6 +25,7 @@ describe('recorded choices', () => {
     const { agent, store, events } = seed();
     const old = structuredClone(store.getGraph());
     const { node, edges } = agent.addDecision(input);
+    expect(node.decidedAt).toBeUndefined();
     expect(node.createdBy?.sessionId).toBe('scribe');
     expect(node.basisVersion).toBe(old.version);
     expect(() => store.removeEdge(edges[0]!.id)).toThrow(/immutable/);
@@ -140,6 +141,18 @@ describe('comparison snapshots', () => {
       { id: 'split', title: 'Split', status: 'considering', reason: 'compare', assessments: [] },
     ] },
   } as const;
+  it('keeps a legacy comparison readable without accepting new unscoped notes', () => {
+    const { agent, store } = seed();
+    const legacy = { ...review, comparison: { ...review.comparison, caveat: 'Old note' } };
+    expect(() => agent.addDecision(legacy)).toThrow(/caveat/);
+    agent.addDecision(review);
+    const snapshot = JSON.parse(JSON.stringify(store.getGraph()));
+    snapshot.nodes.D1.comparison.caveat = 'Old note';
+    const restored = new GraphStore({ restoredGraph: snapshot });
+    expect(restored.getNode('D1')?.title).toBe(review.title);
+    expect(exportGraphToMarkdown(restored.getGraph())).not.toContain('Old note');
+  });
+
   it('freezes the comparison, keeps old assessments and separates a recommendation from an action', () => {
     const { agent, store } = seed();
     const draft = structuredClone(review);
@@ -172,6 +185,9 @@ describe('comparison snapshots', () => {
       { ...review, decider: 'human' as const },
       { ...review, decidedAt: new Date().toISOString() },
       { ...review, comparison: { ...c, options: [first, first] } },
+      { ...review, comparison: { ...c, options: [{ ...first, summary: ' ' }] } },
+      { ...review, comparison: { ...c, options: [{ ...first, references: [{title: 'Bad', url: 'file:///tmp/test'}] }] } },
+      { ...review, comparison: { ...c, options: [{ ...first, previewUrl: 'file:///tmp/screen.png' }] } },
       { ...review, comparison: { ...c, options: [{ ...first, status: 'selected' as const }] } },
       { ...review, comparison: { ...c, criteria: ['width','width'] } },
       { ...review, comparison: { ...c, criteria: ['speed'] } },

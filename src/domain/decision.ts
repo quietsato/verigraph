@@ -20,7 +20,7 @@ export function decisionFields(d: DecisionNode, locale: 'ja' | 'en'): [string, s
   const fields: [string, string | undefined][] = [
     [ja ? '状態' : 'Phase', d.comparison && (review ? (ja ? '検討中・未決定' : 'In review · no decision yet') : (ja ? '決定済み' : 'Decided'))],
     [ja ? '決定者' : 'Decided by', review ? undefined : [actor, d.deciderName].filter(Boolean).join(' · ')],
-    [ja ? '判断日時' : 'Decided at', review ? undefined : d.decidedAt],
+    [ja ? '判断日時' : 'Decided at', review || d.decidedAt === d.createdAt ? undefined : d.decidedAt],
     [ja ? '記録日時' : 'Recorded at', d.createdAt],
     [ja ? '記録者' : 'Recorded by', by?.label || by?.sessionId || (ja ? '記録なし' : 'Not recorded')],
     [ja ? '委譲の範囲' : 'Delegation', review ? undefined : d.delegation],
@@ -61,7 +61,6 @@ export function comparisonChanges(d: DecisionNode, prior: DecisionNode | undefin
     if (before !== after) lines.push(format === 'index' && !showValues ? field : `${field} · ${before ?? '—'} → ${after ?? '—'}`);
   };
   change(ja ? '問い' : 'Question', prior.comparison.question, d.comparison.question);
-  change(ja ? '留保' : 'Caveat', prior.comparison.caveat, d.comparison.caveat);
   const oldCriteria = new Set(prior.comparison.criteria);
   for (const criterion of d.comparison.criteria) {
     if (!oldCriteria.delete(criterion)) lines.push(`${ja ? '比較基準を追加' : 'Criterion added'} · ${criterion}`);
@@ -80,6 +79,10 @@ export function comparisonChanges(d: DecisionNode, prior: DecisionNode | undefin
     remaining.delete(option.id);
     change(option.id, old.title, option.title, true);
     change(label, optionStatus(old.status, locale), optionStatus(option.status, locale), true);
+    change(label + (ja ? ' · 概要' : ' · Summary'), old.summary, option.summary);
+    const sources = (o: DecisionOption) => o.references?.map(r => r.title + ' ' + r.url).join(' · ');
+    change(label + (ja ? ' · 資料' : ' · Sources'), sources(old), sources(option));
+    change(label + (ja ? ' · 画面例' : ' · Preview'), old.previewUrl, option.previewUrl);
     change(label + (ja ? ' · 理由' : ' · Reason'), old.reason, option.reason);
     change(label + (ja ? ' · 見直し条件' : ' · Revisit when'), old.revisit, option.revisit);
     const before = new Map(old.assessments.map(a => [a.criterion, a]));

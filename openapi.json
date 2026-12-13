@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Verigraph API",
-    "version": "0.4.0",
+    "version": "0.5.0",
     "description": "The routes a client outside this repository may rely on. The server accepts them from loopback and from the trusted networks set in Settings, without credentials, so use it only within such a network. Responses may include fields not listed here; ignore them."
   },
   "paths": {
@@ -1351,7 +1351,7 @@
                   "summary": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Reason for the choice or current assessment."
+                    "description": "Summarize the comparison in plain language. Explain what mattered most and why it outweighed the accepted cost. For an open review, explain the tradeoff and what remains uncertain without implying a choice."
                   },
                   "comparison": {
                     "type": "object",
@@ -1375,10 +1375,6 @@
                           "minLength": 1
                         }
                       },
-                      "caveat": {
-                        "type": "string",
-                        "minLength": 1
-                      },
                       "options": {
                         "minItems": 1,
                         "type": "array",
@@ -1390,6 +1386,38 @@
                               "minLength": 1
                             },
                             "title": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "summary": {
+                              "description": "One or two sentences describing what the option does, separate from why it was chosen or rejected.",
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "references": {
+                              "description": "Named links to material describing this option, such as a design or measurement.",
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "title": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "url": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  }
+                                },
+                                "required": [
+                                  "title",
+                                  "url"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "previewUrl": {
+                              "description": "Verified http(s) link to the screen or prototype at the time of comparison.",
                               "type": "string",
                               "minLength": 1
                             },
@@ -1540,7 +1568,7 @@
                     "type": "string",
                     "format": "date-time",
                     "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
-                    "description": "Time chosen. Defaults to now."
+                    "description": "Actual time of the decision. Omit if unknown. The recording time is tracked separately."
                   },
                   "delegation": {
                     "type": "string",
@@ -6346,10 +6374,6 @@
                   "minLength": 1
                 }
               },
-              "caveat": {
-                "type": "string",
-                "minLength": 1
-              },
               "options": {
                 "readOnly": true,
                 "minItems": 1,
@@ -6362,6 +6386,38 @@
                       "minLength": 1
                     },
                     "title": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "summary": {
+                      "description": "One or two sentences describing what the option does, separate from why it was chosen or rejected.",
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "references": {
+                      "description": "Named links to material describing this option, such as a design or measurement.",
+                      "readOnly": true,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "title": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "url": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "title",
+                          "url"
+                        ]
+                      }
+                    },
+                    "previewUrl": {
+                      "description": "Verified http(s) link to the screen or prototype at the time of comparison.",
                       "type": "string",
                       "minLength": 1
                     },

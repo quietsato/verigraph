@@ -1,3 +1,4 @@
+import { isUploadedImage } from './optionImages.ts';
 import { comparisonChanges, decisionFields, optionStatus, selectedFirst } from './decision.ts';
 import {
   isConclusion,
@@ -394,6 +395,10 @@ function comparisonTable(c: DecisionComparison, locale: 'ja' | 'en'): string[] {
     row(ja ? '比較基準' : 'Criterion', options.map(o => `${o.id} · ${o.title}`)),
     row('---', options.map(() => '---')),
     row(ja ? '扱い' : 'Status', options.map(o => optionStatus(o.status, locale))),
+    ...(options.some(o => o.summary) ? [row(ja ? '概要' : 'Summary', options.map(o => o.summary ?? ''))] : []),
+    ...(options.some(o => o.previewUrl) ? [row(ja ? '画面例' : 'Preview', options.map(o => isUploadedImage(o.previewUrl) ? (ja ? 'ローカル画像' : 'Local image') : o.previewUrl ?? ''))] : []),
+    ...(options.some(o => o.references?.length) ? [row(ja ? '資料' : 'Sources',
+      options.map(o => o.references?.map(r => isUploadedImage(r.url) ? r.title : formatMdLink(r.title, r.url)).join(' · ') ?? ''))] : []),
     ...c.criteria.map(criterion => row(criterion, options.map(o => {
       const a = o.assessments.find(item => item.criterion === criterion);
       if (!a) return ja ? '記録なし' : 'Not recorded';
@@ -402,7 +407,6 @@ function comparisonTable(c: DecisionComparison, locale: 'ja' | 'en'): string[] {
     row(ja ? '理由' : 'Reason', options.map(o => o.reason)),
   ];
   if (options.some(o => o.revisit)) rows.push(row(ja ? '見直し条件' : 'Revisit when', options.map(o => o.revisit || '—')));
-  if (c.caveat) rows.push('', `> **${ja ? '共通の留保' : 'Shared caveat'}** · ${singleLine(c.caveat)}`);
   return rows;
 }
 

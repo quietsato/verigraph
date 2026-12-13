@@ -1,3 +1,4 @@
+import { isUploadedImage } from './optionImages.ts';
 import {
   CONCLUSION_POLARITIES,
   EDGE_RELATIONS,
@@ -446,7 +447,7 @@ export function isHttpUrl(value: unknown): value is string {
  * non-blank and `url` is `http:` / `https:`. Other schemes such as
  * `javascript:` or `data:` are rejected because the UI turns them into links.
  */
-export function validateReferences(references: unknown, nodeId?: string): DagValidationError[] {
+export function validateReferences(references: unknown, nodeId?: string, allowUpload = false): DagValidationError[] {
   if (references === undefined) return [];
   const on = nodeId ? ` on ${nodeId}` : '';
   const fail = (message: string, value: unknown) =>
@@ -464,7 +465,7 @@ export function validateReferences(references: unknown, nodeId?: string): DagVal
     if (typeof title !== 'string' || title.trim().length === 0) {
       errors.push(fail(`${at}.title must be a non-empty string`, title));
     }
-    if (!isHttpUrl(url)) {
+    if (!isHttpUrl(url) && !(allowUpload && isUploadedImage(url))) {
       errors.push(fail(`${at}.url must be an http(s) URL (got ${JSON.stringify(url)})`, url));
     }
   });
@@ -640,7 +641,7 @@ export function validateNode(node: GraphNode): DagValidationError[] {
           .some(value => value !== undefined)
       : !['human', 'ai', 'unknown'].includes(node.decider ?? '') || !nonempty(node.tradeoff) ||
         (node.decider === 'ai' && !nonempty(node.delegation)) ||
-        !nonempty(node.decidedAt) || !Number.isFinite(Date.parse(node.decidedAt ?? ''));
+        (node.decidedAt !== undefined && (!nonempty(node.decidedAt) || !Number.isFinite(Date.parse(node.decidedAt))));
     if (invalidOutcome || ![node.summary, node.priority].every(nonempty) ||
         !Number.isSafeInteger(node.basisVersion) || node.basisVersion < 0 ||
         !Array.isArray(node.basis) || !node.basis.length ||
@@ -936,7 +937,7 @@ function validComparison(node: import('./types.ts').DecisionNode): boolean {
   const c = node.comparison;
   const text = (v: unknown) => typeof v === 'string' && !!v.trim();
   if (!c || !['review', 'decided'].includes(c.phase) || !text(c.question) ||
-      (c.caveat !== undefined && !text(c.caveat)) || !Array.isArray(c.criteria) ||
+      !Array.isArray(c.criteria) ||
       !c.criteria.length || !c.criteria.every(text) || new Set(c.criteria).size !== c.criteria.length ||
       !Array.isArray(c.options) || !c.options.length) return false;
   const allowed = c.phase === 'review' ? ['recommended', 'considering'] : ['selected', 'rejected', 'deferred'];
@@ -945,6 +946,9 @@ function validComparison(node: import('./types.ts').DecisionNode): boolean {
   let preferred = 0;
   for (const option of c.options) {
     if (!option || !text(option.id) || ids.has(option.id) || !text(option.title) || !text(option.reason) ||
+        (option.summary !== undefined && !text(option.summary)) ||
+        validateReferences(option.references, node.id, true).length > 0 ||
+        (option.previewUrl !== undefined && !isHttpUrl(option.previewUrl) && !isUploadedImage(option.previewUrl)) ||
         !allowed.includes(option.status) || (option.revisit !== undefined && !text(option.revisit)) ||
         !Array.isArray(option.assessments)) return false;
     ids.add(option.id);

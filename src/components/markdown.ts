@@ -1,3 +1,5 @@
+import { isUploadedImage } from '../domain/optionImages.ts';
+
 /**
  * A small, dependency-free Markdown parser for verification summaries.
  *
@@ -59,8 +61,6 @@ export function sanitizeHref(raw: string): string | null {
 
 const SAFE_DATA_IMAGE = /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i;
 const HTTP_URL = /^https?:\/\//i;
-/** Files served by the local asset API; the name pattern rules out `..` and extra path segments. */
-const ASSET_PATH = /^\/api\/assets\/[A-Za-z0-9_-]+\.(png|jpe?g|webp|gif)$/i;
 
 /**
  * Returns an image URL that is safe to put in `<img src>`, otherwise `null`.
@@ -81,7 +81,7 @@ export function sanitizeImageSrc(raw: string): string | null {
       return null;
     }
   }
-  return ASSET_PATH.test(url) ? url : null;
+  return isUploadedImage(url) ? url : null;
 }
 
 // ---------------------------------------------------------------------------

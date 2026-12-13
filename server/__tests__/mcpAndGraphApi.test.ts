@@ -556,7 +556,6 @@ describe('conclusions over REST, MCP and CLI', () => {
       links: [{ fromNodeId: 'C1' }],
       comparison: {
         phase: 'review', question: 'Should we limit retries?', criteria: ['availability', 'cost'],
-        caveat: 'No cost data yet',
         options: [
           { id: 'cap', title: 'Limit retries', status: 'recommended', reason: 'Free connections',
             assessments: [{ criterion: 'availability', text: 'Shorter waits', basis: ['C1'] }] },
@@ -564,6 +563,8 @@ describe('conclusions over REST, MCP and CLI', () => {
         ],
       },
     };
+    const deprecated = { ...review, comparison: { ...review.comparison, caveat: 'No cost data yet' } };
+    expect((await api('POST', '/decisions', deprecated)).status).toBe(400);
     const badBasis = structuredClone(review);
     badBasis.comparison.options[0]!.assessments[0]!.basis = ['H1'];
     expect((await api('POST', '/decisions', badBasis)).status).toBe(400);

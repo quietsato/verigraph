@@ -1860,7 +1860,7 @@ function NodeDetails({
   onSelectField,
 }: NodeDetailsProps) {
   const since = sinceChanges?.get(node.id);
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const Icon = nodeIcon(node);
   const replaced = node.kind === 'decision' && Object.values(graph.nodes).some(n => n.kind === 'decision' && n.replaces === node.id);
   const allEdges = Object.values(graph.edges);
@@ -1941,8 +1941,10 @@ function NodeDetails({
           )}
           {node.kind === 'evidence' && node.retracted && <RetractedPill evidence={node} />}
           <span className="dag-node-spacer" />
-          {node.kind === 'decision' && node.decidedAt
-            ? <time className="inspector-time" dateTime={node.decidedAt} title={node.decidedAt}>{formatTime(node.decidedAt)}</time>
+          {node.kind === 'decision'
+            ? <time className="inspector-time" dateTime={node.createdAt} title={node.createdAt}>
+                {locale === 'ja' ? '記録 ' : 'Recorded '}{formatTime(node.createdAt)}
+              </time>
             : <time className="inspector-time" dateTime={node.updatedAt} title={t.inspector.updated}>{formatTime(node.updatedAt)}</time>}
           {copyScope && <CopyNodeIdsButton target={{ ...copyScope, nodeId: node.id }} />}
           <IconButton className="icon-btn" label={t.inspector.close} onClick={() => onSelect(null)}>
@@ -1950,11 +1952,11 @@ function NodeDetails({
           </IconButton>
         </div>
 
-        <NodeTitle node={node} statusClass={statusClass} onRename={node.kind === 'decision' ? undefined : onRename} />
+        {node.kind !== 'decision' && <NodeTitle node={node} statusClass={statusClass} onRename={onRename} />}
 
         {node.kind === 'conclusion' && summary}
         {node.kind === 'decision'
-          ? <DecisionRecord key={node.id}
+          ? <DecisionRecord key={JSON.stringify([copyScope?.projectId, copyScope?.investigationId, node.id, node.createdAt])}
               onRequest={onRequestAgent && !node.awaitingAgent ? ask => onRequestAgent(node.id, ask) : undefined}
               graph={graph} node={node} loadingHistory={stream?.loadingHistory} events={stream?.events} scope={copyScope} agent={rationaleAgent} />
           : node.kind !== 'conclusion' && <DecisionLinks graph={graph} node={node} />}

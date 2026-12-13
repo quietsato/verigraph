@@ -9,27 +9,27 @@ import { setTimeout as delay } from 'node:timers/promises';
 // Keep option IDs and criteria stable across snapshots. Display names and dispositions
 // alone cannot tell a change of assessment from a choice made for another purpose.
 const assessment = (criterion, text, ...basis) => ({ criterion, text, ...(basis.length ? { basis } : {}) });
-const comparison = (phase, question, criteria, caveat, options) =>
-  JSON.stringify({ comparison: { phase, question, criteria, caveat, options } });
+const comparison = (phase, question, criteria, options) =>
+  JSON.stringify({ comparison: { phase, question, criteria, options } });
 
 const reading = '本文を続けて読めるか';
 const matching = '仮説と証拠を見比べられるか';
-const layoutDecision = (verify) => comparison('decided',
+const layoutDecision = (verify, graphImage) => comparison('decided',
   verify ? '照合時はどの表示を使うか' : '初読時はどの表示で開くか',
-  [reading, matching], '同じ人が文書、分割の順に読んだため、反証の見落とし率は比較できない。', [
+  [reading, matching], [
     {
-      id: 'document', title: '文書', status: verify ? 'rejected' : 'selected',
+      id: 'document', title: '文書', summary: '結論から根拠までを一つの文書で読みます。', status: verify ? 'rejected' : 'selected',
       reason: verify ? '複数の証拠を照合するたびに本文へ戻る手間がかかる。' : '参照のしやすさより本文を読む幅を優先した。',
       assessments: [assessment(reading, '本文を広い幅で読める。', 'C1'), assessment(matching, '関係図を見るには画面を切り替える。', 'C1')],
     },
     {
-      id: 'split', title: '分割', status: verify ? 'selected' : 'deferred',
+      id: 'split', title: '分割', summary: 'グラフと根拠の説明を左右に並べます。', status: verify ? 'selected' : 'deferred',
       reason: verify ? '仮説の位置を確かめながら根拠を読める。' : '初読時に本文を狭めるだけの効果は未確認。',
       assessments: [assessment(reading, '本文が狭く、折り返しが増える。', 'C1'), assessment(matching, '本文と関係図を並べて追える。', 'C1')],
       revisit: verify ? '折り返しが多く照合を妨げるとき。' : '読む順序を変えた追試で反証の見落としが減ったとき。',
     },
     {
-      id: 'graph', title: 'グラフ', status: 'rejected',
+      id: 'graph', title: 'グラフ', references: [{ title: 'グラフ上の選択肢', url: graphImage }], summary: '全体図からノードを選んで詳細を開きます。', status: 'rejected',
       reason: verify ? '証拠に付いた留保を本文と一緒に確認しにくい。' : '長い説明を読むたびに詳細を開く必要がある。',
       assessments: [assessment(reading, '長い論拠を読む欄が狭い。', 'C1'), assessment(matching, '関係を見渡せるが本文との往復が必要。', 'C1')],
     },
@@ -37,7 +37,7 @@ const layoutDecision = (verify) => comparison('decided',
 
 const missed = '反証に気づけるか';
 const initialReview = (followedUp) => comparison('review', '初読時の既定を文書から分割に変えるか',
-  [reading, missed], '反証の見落とし率を比較できるだけの独立した試行はない。', [
+  [reading, missed], [
     {
       id: 'document', title: '文書', status: 'recommended', reason: '幅を確保できる現状を維持する案を推す。',
       assessments: [
@@ -56,8 +56,7 @@ const initialReview = (followedUp) => comparison('review', '初読時の既定�
 
 const waiting = '接続待ち';
 const completion = '決済の完了率';
-const recoveryDecision = (reconsidered) => comparison('decided', '接続枯渇にどう対処するか', [waiting, completion],
-  reconsidered ? '再試行の削減と決済失敗の因果関係は未確定。' : '接続枯渇が完了率に及ぼす影響はまだ分からない。', [
+const recoveryDecision = (reconsidered) => comparison('decided', '接続枯渇にどう対処するか', [waiting, completion], [
     {
       id: 'reduce', title: '再試行を減らす', status: reconsidered ? 'rejected' : 'selected',
       reason: reconsidered ? '決済失敗が続く懸念がある。' : 'AI への委譲範囲内で接続の占有時間を短くできる。',
@@ -96,6 +95,7 @@ try {
   const cli = (...args) => execFileSync(process.execPath, ['scripts/verigraph-cli.mjs', '--url', url,
     '--actor', 'demo-review', '--project', 'demo', ...args], { encoding: 'utf8' });
   const run = (...args) => cli('--investigation', 'layout', ...args);
+  const graphImage = JSON.parse(cli('upload-image', 'docs/images/decision-branches-all.png')).url;
   cli('create-investigation', '--id', 'layout', '--title', '【架空の比較】グラフを常に表示するべきか');
   run('add-objective', '--id', 'O1', '--title', '結論の弱点を見落としにくい配置を選ぶ',
     '--done-when', '初見の人が反証と判断を変える条件を説明できる', '--constraint', '読解速度より説明の正確さを優先する');
@@ -112,18 +112,18 @@ try {
     '--title', '分割表示で反証の見落としが減るかは分からない',
     '--summary', '分割すると仮説と証拠を見比べやすい一方、本文の幅は狭くなる。今の結果では初読時にも分割を勧める根拠が足りない。',
     '--detail', '文書では全体像の確認に操作が増える。グラフ中心では長い論拠を読みづらい。別の事例で順序を入れ替えても分割で反証の見落としが減るなら、既定を見直す。');
-  run('add-decision', '--from', 'C1', '--json', layoutDecision(false), '--title', '初読時は文書を開く', '--decider', 'human',
+  run('add-decision', '--from', 'C1', '--json', layoutDecision(false, graphImage), '--title', '初読時は文書を開く', '--decider', 'human',
     '--decider-name', '製品担当者', '--priority', '長い論拠を続けて読めること',
-    '--summary', '反証の見落としに差があるか分からないため、まず本文の幅を確保する。',
+    '--summary', '分割で反証を見落としにくくなるかは分かりません。初めて読むときは、全体図を別に開く手間よりも、長い論拠を広い幅で読み進められることを重視しました。',
     '--tradeoff', '全体像を見るにはグラフを開く操作が増える。',
     '--alternatives', 'グラフ中心の表示は長い論拠を読む欄が狭いため見送った。',
     '--deferred', '初読時も分割を既定にするかは保留。', '--revisit', '初見の参加者で順序を変えても見落としが減る場合。');
-  run('add-decision', '--from', 'C1', '--json', layoutDecision(true), '--title', '検証時は分割で開く', '--decider', 'human',
+  run('add-decision', '--from', 'C1', '--json', layoutDecision(true, graphImage), '--title', '検証時は分割で開く', '--decider', 'human',
     '--decider-name', '製品担当者', '--priority', '対応する仮説と証拠を見比べること',
-    '--summary', '検証時は参照先との往復が多く、同じ画面で関係を追いたい。', '--tradeoff', '本文が折り返される。');
+    '--summary', '文書では仮説と証拠を照合するたびに画面を切り替えます。分割すると本文の折り返しは増えますが、仮説と証拠を並べて確認できます。', '--tradeoff', '本文が折り返される。');
   run('add-decision', '--id', 'D3', '--from', 'C1', '--json', initialReview(false),
     '--title', '初読時の既定を見直すか', '--priority', '反証の見落としを減らすこと',
-    '--summary', '分割の効果を確かめるまでは文書のままを推奨する。');
+    '--summary', '分割すると本文が狭くなります。反証の見落としが減ると確認できるまでは、本文を広く読める文書を推奨します。');
   cli('create-investigation', '--id', 'recovery', '--title', '【架空の障害】暫定対処後に決済失敗が増えた');
   const recovery = (...args) => cli('--investigation', 'recovery', ...args);
   recovery('add-hypothesis', '--title', '再試行中に接続を占有している');
@@ -132,7 +132,7 @@ try {
   recovery('add-conclusion', '--from', 'H1:接続が返却されず後続処理が待たされる', '--title', '再試行中に接続が枯渇した',
     '--summary', '接続枯渇を確認した時点では、決済の完了率への影響は不明だった。');
   recovery('add-decision', '--from', 'C1', '--decider', 'ai', '--decider-name', '運用エージェント',
-    '--json', recoveryDecision(false), '--title', '再試行を一時的に減らす', '--summary', '接続を早く返し、後続の決済が待たされる時間を減らす。',
+    '--json', recoveryDecision(false), '--title', '再試行を一時的に減らす', '--summary', '再試行を減らすと一部の決済が失敗するおそれがありますが、接続を早く返して後続の決済の待ち時間を減らすことを優先しました。',
     '--delegation', '運用責任者の復旧方針 第2版。再試行回数の一時変更のみ。',
     '--priority', '接続待ちの解消', '--tradeoff', '一部の決済が失敗するおそれがある。',
     '--alternatives', '旧版への切り戻しは委譲範囲外。', '--revisit', '決済の完了率が下がった場合。');
@@ -144,7 +144,7 @@ try {
   recovery('set-status', '--id', 'H2', '--status', 'validated');
   recovery('add-conclusion', '--from', 'H2:前後の観測で因果は特定できない', '--title', '決済の完了率は低下したが原因は未確定');
   recovery('add-decision', '--from', 'C1,C2', '--replaces', 'D1', '--decider', 'human', '--decider-name', '運用責任者',
-    '--json', recoveryDecision(true), '--title', '原因が分かるまで旧版に戻す', '--summary', '失敗が続くリスクを抑えながら再試行の影響を調べる。',
+    '--json', recoveryDecision(true), '--title', '原因が分かるまで旧版に戻す', '--summary', '再試行を減らした後に決済の完了率が下がりました。原因の特定を待つ間も決済の失敗が続くおそれがあるため、新機能を一時停止して旧版に戻します。',
     '--priority', '決済の完了率', '--tradeoff', '新版の機能を一時停止する。', '--alternatives', '現状維持は決済失敗が続く懸念がある。');
   const incident = '/api/projects/demo/investigations/inc-4127/scenario/run-all';
   const res = await fetch(url + incident, { method: 'POST', headers: { Origin: url } });
@@ -170,7 +170,7 @@ try {
         '--title', '文書だけで反証を説明できた例がある', '--summary', '追試で確認したのは一人。分割との差は未確認。');
       run('add-decision', '--id', 'D4', '--from', 'C1,C2', '--replaces', 'D3', '--json', initialReview(true),
         '--title', '初読時の既定を見直すか', '--priority', '反証の見落としを減らすこと',
-        '--summary', '文書で反証を説明できた例はある。分割の効果は未確認のため、文書のままを推奨する。');
+        '--summary', '文書だけで反証を説明できた人もいます。分割で見落としが減るかはまだ分からないため、本文を広く読める文書を引き続き推奨します。');
       console.log('追試後の比較', url + '/?project=demo&investigation=layout&node=D4&trial=B');
       console.log('追試を反映しました。C1 の更新と、調査全体の更新を比べてください。');
     } catch (err) {

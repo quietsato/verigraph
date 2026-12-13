@@ -1,5 +1,6 @@
+import { useDecisionNotes } from './DecisionNotes.tsx';
 import { useOptionFocus } from './OptionBranches.tsx';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, Columns2, FileText, GitPullRequest, History } from 'lucide-react';
 import { MarkdownSummary } from './MarkdownSummary.tsx';
 import { AgentRequestComposer } from './AgentRequest.tsx';
 import { OptionTable, comparisonPrompt } from './DecisionComparison.tsx';
@@ -40,8 +41,10 @@ export function DecisionRecord({ graph, node: d, events, loadingHistory, scope, 
 }) {
   const { locale, t } = useI18n();
   const ja = locale === 'ja';
+  const personal = useDecisionNotes(d, scope);
   const [includePrior, setIncludePrior] = useState(false);
   const [focus, setFocus] = useOptionFocus(d.id);
+  const updates = useRef<HTMLDetailsElement>(null);
   const sections = useRef(new Map<string, HTMLDetailsElement>());
   const review = d.comparison?.phase === 'review';
   const old = useMemo(() => recordedGraph(d, events ?? []), [events, d]);
@@ -123,6 +126,8 @@ export function DecisionRecord({ graph, node: d, events, loadingHistory, scope, 
   const actor = review ? (ja ? '検討中・未決定' : 'In review · undecided') : d.decider === 'ai' ? 'AI' : d.decider === 'human' ? (ja ? '人間' : 'Human') : (ja ? '決定者不明' : 'Unknown');
   const writer = d.createdBy?.label || d.createdBy?.sessionId || (ja ? '記録なし' : 'Not recorded');
   const context = [
+    [ja ? '判断基準' : 'Priority', d.priority],
+    [ja ? 'トレードオフ' : 'Tradeoff', d.tradeoff],
     [ja ? '見直す条件' : 'Revisit when', d.revisit],
     [ja ? '見送った案' : 'Rejected', d.alternatives],
     [ja ? '保留した案' : 'Deferred', d.deferred],
@@ -134,116 +139,127 @@ export function DecisionRecord({ graph, node: d, events, loadingHistory, scope, 
     return n?.kind === 'evidence' && n.retracted;
   });
   const first = withdrawn ?? affected[0];
+  const hasUpdates = changes.size > 0 || !!d.stale;
+  const hasDiff = diffs.length > 0 || !!priorityChange;
+  function reveal(el?: HTMLDetailsElement | null) {
+    if (!el) return;
+    el.open = true;
+    el.querySelector('summary')?.focus();
+    el.scrollIntoView({ block: 'nearest' });
+  }
   return <div className="decision-record" key={d.id}>
+    <div className="inspector-title-row" data-field="title">
+      <h2 className="inspector-title">{personal.title}</h2>
+      {personal.editor}
+    </div>
     <div className="decision-byline decision-links">
-      <span>{[actor, d.deciderName].filter(Boolean).join(' · ')}</span>
-      {successor && <span>{ja ? review ? '次の記録' : '再判断済み' : 'Replaced by'}　{link(successor.id)}</span>}
+      {personal.changed && <span>{ja ? '自分用の表示' : 'Personal view'}</span>}
+      <span className="decision-actor">{!review && d.decider !== 'unknown' && <span>{ja ? '決定者' : 'Decided by'} </span>}{[actor, d.deciderName].filter(Boolean).join(' · ')}</span>
+      {successor && <span>{ja ? successor.comparison?.phase === 'review' ? '後続の検討' : review ? '検討後の判断' : '再判断済み' : 'Replaced by'}　{link(successor.id)}</span>}
+      {d.replaces && <div className="decision-links decision-history">
+        <span>{ja ? prior?.kind === 'decision' && prior.comparison?.phase === 'review' ? '前回の検討' : '前回の判断' : 'Replaces'}</span>　{link(d.replaces)}
+      </div>}
     </div>
-    {d.comparison && <>
-      <div className="option-question">{d.comparison.question !== d.title && <strong>{d.comparison.question}</strong>}
-        <span>{ja ? '優先' : 'Priority'}　{d.priority}</span></div>
-      <OptionTable comparison={d.comparison} focus={focus} select={setFocus}
-        basis={d.basis} changed={changedInputs} prompt={prompt} openBasis={id => {
-          const el = sections.current.get(id);
-          if (!el) return;
-          el.open = true;
-          el.querySelector('summary')?.focus();
-          el.scrollIntoView({ block: 'nearest' });
-        }} />
-    </>}
-    <div className="decision-reason" data-field="summary">
+    <div className="decision-reason decision-part" data-field="summary">
       <span className="visually-hidden">{ja ? '選択の理由' : 'Reason for choosing'}</span>
-      <MarkdownSummary text={d.summary} placement="left" className="summary-text" />
+      <h3><FileText aria-hidden="true" />{review ? (ja ? '検討の要約' : 'Review summary') : (ja ? '判断の要約' : 'Decision summary')}</h3>
+      {personal.summary === d.summary
+        ? <MarkdownSummary text={d.summary} placement="left" className="summary-text" />
+        : <p style={{ whiteSpace: 'pre-wrap' }}>{personal.summary}</p>}
     </div>
-    {(!d.comparison || d.tradeoff) && <dl className="decision-balance">
-      {!d.comparison && <div><dt>{ja ? '優先したこと' : 'Priority'}</dt>
-        <dd>{d.priority}{priorityChange && prior?.kind === 'decision' &&
-          <small>{ja ? prior.id + ' では' : 'Previously (' + prior.id + ')'} {prior.priority}</small>}</dd>
-      </div>}
-      {d.tradeoff && <div><dt>{ja ? '受け入れた欠点' : 'Tradeoff'}</dt><dd>{d.tradeoff}</dd></div>}
-    </dl>}
-    {d.replaces && <div className="decision-links decision-history">
-      <span>{ja ? prior?.kind === 'decision' && prior.comparison?.phase === 'review' ? '前回の検討' : '以前の判断' : 'Replaces'}</span>　{link(d.replaces)}
+    {d.comparison && <div className="decision-part decision-comparison">
+      <h3><Columns2 aria-hidden="true" />{ja ? '選択肢の比較' : 'Option comparison'}</h3>
+      {d.comparison.question !== d.title && <p className="option-question">{d.comparison.question}</p>}
+      <OptionTable comparison={{ ...d.comparison, options: d.comparison.options.map(personal.option) }} focus={focus} select={setFocus}
+        basis={d.basis} changed={changedInputs} prompt={prompt} openBasis={id => reveal(sections.current.get(id))}
+        openUpdates={hasUpdates ? () => reveal(updates.current) : undefined} />
     </div>}
-    {(diffs.length > 0 || (d.comparison && priorityChange)) && <details className="decision-diff">
-      <summary>{ja ? '前回の比較から変わった点' : 'Changes from previous comparison'}</summary>
-      {priorityChange && <p>{priorityChange}</p>}
-      {diffs.map((line, i) => <p key={i}>{line}</p>)}
-    </details>}
-    {first && <div className="decision-impact">
-      <span className="stale-banner-reason">{withdrawn ? (ja ? '取り下げた根拠' : 'Withdrawn evidence') :
-        d.stale?.reason === 'action_evidence_changed' ? (ja ? '実行後の反証' : 'Counterevidence')
-          : (ja ? '根拠の変更' : 'Changed inputs')}</span>
-      <span className="stale-banner-from">{link(first)}</span>
-    </div>}
-    <h3>{ja ? review ? '比較の根拠' : '判断の根拠' : 'Basis'}</h3>
-    {inputs.map(({ b, then, now }) => {
-      const revised = now && (now.conclusion.title !== b.title || now.conclusion.summary !== b.summary);
-      return <section key={b.id}>
-        <details ref={el => { if (el) sections.current.set(b.id, el); else sections.current.delete(b.id); }}>
-          <summary><span>{b.id}</span>{b.title}</summary>
-          {b.summary && <p>{b.summary}</p>}
-          {!old && <small role="status">{loadingHistory ? (ja ? '履歴を読み込んでいます…' : 'Loading history…') : unavailable}</small>}
-          <div className="decision-source" data-revised={revised || undefined}>
-            <NodeRefTag id={b.id} placement="left"><span className="visually-hidden">{b.id} </span>{revised ? (ja ? '更新後の結論' : 'Revised finding') : (ja ? '現在の結論' : 'Current finding')} <ArrowUpRight size={14} aria-hidden /></NodeRefTag>
-          </div>
-          {then?.direct.map(h => <div key={h.id} className="decision-claim">
-            <strong>{t.status[h.status]} · {h.id} {h.title}</strong>
-            {then.edges.filter(e => e.source === h.id && e.target === b.id && e.label).map(e => <div key={e.id}>→ {e.label}</div>)}
-            {then.edges.filter(e => e.target === h.id && (e.relation === 'supports' || e.relation === 'refutes')).map(e => {
-              const evidence = old?.nodes[e.source];
-              if (evidence?.kind !== 'evidence') return null;
-              return <p key={e.id}>{evidence.retracted ? t.evidence.retracted : t.relation[e.relation]} · {e.source} {evidence.title}
-                {evidence.retracted ? ' · ' + (evidence.retractedReason || t.evidence.retractedNoReason) : evidence.summary && ' · ' + evidence.summary}
-                {evidence.source && <small>{evidence.source}</small>}
-              </p>;
-            })}
-          </div>)}
-          {then && !then.direct.length && <p>{ja ? '関連付けられた仮説はありません。' : 'No linked hypotheses.'}</p>}
-        </details>
-      </section>;
-    })}
-    <details className="decision-background">
-      <summary>{ja ? '検討の経緯と記録' : 'Deliberation and record'}</summary>
-      <dl className="decision-context">
-        {d.comparison?.phase === 'decided' && <div className="decision-links">
-          <dt>{ja ? '現在の実行状況' : 'Current actions'}</dt>
-          <dd>{!actions.size && (ja ? '関連する実行記録なし' : 'No linked action')}
-            {[...actions].map(id => {
-              const n = graph.nodes[id];
-              return n?.kind === 'next_action' && <div key={id}>{t.actionStatus[nextActionStatus(n)]}　{link(id)}</div>;
-            })}</dd>
-        </div>}
-        {context.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
-        <div><dt>{ja ? '記録者' : 'Recorded by'}</dt><dd>{writer}</dd></div>
-        <div><dt>{ja ? '記録時の版' : 'Recorded version'}</dt><dd>v{d.basisVersion}</dd></div>
-      </dl>
-    </details>
-    {(changes.size > 0 || d.stale) && <details className="decision-changes">
-      <summary>{ja ? '記録後の変更' : 'Changes since recording'}{changes.size > 0 && ' (' + changes.size + ')'}</summary>
-      {d.stale && <div className="decision-links">
-        {t.stale.reason[d.stale.reason]}
-        {affected.map(id => <div key={id}>{link(id)}</div>)}
+    <div className="decision-part decision-basis">
+      <h3><GitPullRequest aria-hidden="true" />{ja ? review ? '検討の根拠' : '判断の根拠' : 'Basis'}</h3>
+      {first && <div className="decision-impact">
+        <span className="stale-banner-reason">{withdrawn ? (ja ? '取り下げた根拠' : 'Withdrawn evidence') :
+          d.stale?.reason === 'action_evidence_changed' ? (ja ? '実行後の反証' : 'Counterevidence')
+            : (ja ? '根拠の変更' : 'Changed inputs')}</span>
+        <span className="stale-banner-from">{link(first)}</span>
       </div>}
-      {[...changes].map(c => {
-        const outcome = outcomes.get(c);
-        const observation = outcome && graph.nodes[outcome.observation];
-        if (!outcome || observation?.kind !== 'evidence') return <p key={c}>{c}</p>;
-        return <div className="decision-outcome" key={c}>
-          <div>{ja ? '実行' : 'Action'}　{link(outcome.action)}</div>
-          <div>{observation.retracted ? t.evidence.retracted : outcome.relation}　{link(observation.id)}</div>
-          <p>{observation.retracted ? observation.retractedReason : observation.summary}</p>
-          {observation.source && <small>{observation.source}</small>}
-        </div>;
+      {inputs.map(({ b, then, now }) => {
+        const revised = now && (now.conclusion.title !== b.title || now.conclusion.summary !== b.summary);
+        return <section key={b.id}>
+          <details ref={el => { if (el) sections.current.set(b.id, el); else sections.current.delete(b.id); }}>
+            <summary><span>{b.id}</span>{b.title}</summary>
+            {b.summary && <p>{b.summary}</p>}
+            {!old && <small role="status">{loadingHistory ? (ja ? '履歴を読み込んでいます…' : 'Loading history…') : unavailable}</small>}
+            <div className="decision-source" data-revised={revised || undefined}>
+              <NodeRefTag id={b.id} placement="left"><span className="visually-hidden">{b.id} </span>{revised ? (ja ? '更新後の結論' : 'Revised finding') : (ja ? '現在の結論' : 'Current finding')} <ArrowUpRight size={14} aria-hidden /></NodeRefTag>
+            </div>
+            {then?.direct.map(h => <div key={h.id} className="decision-claim">
+              <strong><span>{t.status[h.status]}</span> {h.id} {h.title}</strong>
+              {then.edges.filter(e => e.source === h.id && e.target === b.id && e.label).map(e => <div className="decision-inference" key={e.id}>{e.label}</div>)}
+              {then.edges.filter(e => e.target === h.id && (e.relation === 'supports' || e.relation === 'refutes')).map(e => {
+                const evidence = old?.nodes[e.source];
+                if (evidence?.kind !== 'evidence') return null;
+                return <p key={e.id} className="decision-evidence"><span>{evidence.retracted ? t.evidence.retracted : t.relation[e.relation]} · {e.source}</span> {evidence.title}
+                  {evidence.retracted ? ' · ' + (evidence.retractedReason || t.evidence.retractedNoReason) : evidence.summary && ' · ' + evidence.summary}
+                  {evidence.source && <small>{evidence.source}</small>}
+                </p>;
+              })}
+            </div>)}
+            {then && !then.direct.length && <p>{ja ? '関連付けられた仮説はありません。' : 'No linked hypotheses.'}</p>}
+          </details>
+        </section>;
       })}
-      {outcomes.size > 0 && <small>{ja ? '実行との因果関係は別途確認してください。' : 'An association does not establish causation.'}</small>}
-    </details>}
-    {onRequest && <AgentRequestComposer suggestion={prompt} onRequest={onRequest} />}
-    {(!loadingHistory || old) && <ShareActions version={graph.version} agent={agent} markdown={markdown}
-      sharingOptions={prior?.kind === 'decision' && <label>
-        <input type="checkbox" checked={includePrior} onChange={event => setIncludePrior(event.target.checked)} />
-        {ja ? '前回の記録も含める' : 'Include previous record'} ({prior.id})
-      </label>}
-      chat={() => prompt || [ref, d.title, ...d.basis.map(b => b.id + ' · v' + d.basisVersion + ' ' + b.title)].join('\n')} />}
+    </div>
+    <div className="decision-part decision-timeline">
+      <h3><History aria-hidden="true" />{hasDiff || hasUpdates ? (ja ? '記録と変更履歴' : 'Record and changes') : (ja ? '検討の記録' : 'Record')}</h3>
+      {hasDiff && <details className="decision-diff">
+        <summary>{ja ? '前回からの変更点' : 'Changes from previous comparison'}</summary>
+        {priorityChange && <p>{priorityChange}</p>}
+        {diffs.map((line, i) => <p key={i}>{line}</p>)}
+      </details>}
+      {hasUpdates && <details ref={updates} className="decision-changes">
+        <summary>{ja ? 'その後の更新' : 'Changes since recording'}{changes.size > 0 && ' (' + changes.size + ')'}</summary>
+        {d.stale && <div className="decision-links">
+          {t.stale.reason[d.stale.reason]}
+          {affected.map(id => <div key={id}>{link(id)}</div>)}
+        </div>}
+        {[...changes].map(c => {
+          const outcome = outcomes.get(c);
+          const observation = outcome && graph.nodes[outcome.observation];
+          if (!outcome || observation?.kind !== 'evidence') return <p key={c}>{c}</p>;
+          return <div className="decision-outcome" key={c}>
+            <div>{ja ? '実行' : 'Action'}　{link(outcome.action)}</div>
+            <div>{observation.retracted ? t.evidence.retracted : outcome.relation}　{link(observation.id)}</div>
+            <p>{observation.retracted ? observation.retractedReason : observation.summary}</p>
+            {observation.source && <small>{observation.source}</small>}
+          </div>;
+        })}
+        {outcomes.size > 0 && <small>{ja ? '実行との因果関係は別途確認してください。' : 'An association does not establish causation.'}</small>}
+      </details>}
+      <details className="decision-background">
+        <summary>{ja ? '検討の経緯と記録者' : 'Deliberation and record'}</summary>
+        <dl className="decision-context">
+          {d.comparison?.phase === 'decided' && <div className="decision-links">
+            <dt>{ja ? '現在の実行状況' : 'Current actions'}</dt>
+            <dd>{!actions.size && (ja ? '関連する実行記録なし' : 'No linked action')}
+              {[...actions].map(id => {
+                const n = graph.nodes[id];
+                return n?.kind === 'next_action' && <div key={id}>{t.actionStatus[nextActionStatus(n)]}　{link(id)}</div>;
+              })}</dd>
+          </div>}
+          {context.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
+          <div><dt>{ja ? '記録者' : 'Recorded by'}</dt><dd>{writer}</dd></div>
+          <div><dt>{ja ? '記録時の版' : 'Recorded version'}</dt><dd>v{d.basisVersion}</dd></div>
+        </dl>
+      </details>
+    </div>
+    <div className="decision-actions">
+      {onRequest && <AgentRequestComposer suggestion={prompt} onRequest={onRequest} />}
+      {(!loadingHistory || old) && <ShareActions version={graph.version} agent={agent} markdown={markdown}
+        sharingOptions={prior?.kind === 'decision' && <label>
+          <input type="checkbox" checked={includePrior} onChange={event => setIncludePrior(event.target.checked)} />
+          {ja ? '前回の記録も含める' : 'Include previous record'} ({prior.id})
+        </label>}
+        chat={() => prompt || [ref, d.title, ...d.basis.map(b => b.id + ' · v' + d.basisVersion + ' ' + b.title)].join('\n')} />}
+    </div>
   </div>;
 }

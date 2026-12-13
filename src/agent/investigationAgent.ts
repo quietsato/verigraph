@@ -320,6 +320,9 @@ export class InvestigationAgent {
   addDecision(input: AddDecisionInput, options?: AgentCallOptions): { node: DecisionNode; edges: GraphEdge[] } {
     const now = this.#store.now();
     const graph = this.#store.getGraph();
+    if (input.comparison && 'caveat' in input.comparison) {
+      throw new DagValidationError('INVALID_PATCH', 'Link the affected assessments to a conclusion instead of using comparison.caveat.');
+    }
     const basis = input.links.map(({ fromNodeId }) => {
       const source = graph.nodes[fromNodeId];
       if (source?.kind !== 'conclusion') {
@@ -331,7 +334,7 @@ export class InvestigationAgent {
       kind: 'decision', id: input.id ?? this.#nextNodeId('decision'),
       title: input.title, summary: input.summary, ...defined({
         comparison: input.comparison, decider: input.decider, tradeoff: input.tradeoff,
-        decidedAt: input.decidedAt ?? (input.comparison?.phase === 'review' ? undefined : now),
+        decidedAt: input.decidedAt,
       }),
       priority: input.priority, basis: Object.freeze(basis), basisVersion: graph.version,
       ...defined({ deciderName: input.deciderName, delegation: input.delegation, alternatives: input.alternatives,

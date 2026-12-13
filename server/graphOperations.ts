@@ -218,12 +218,15 @@ export function decisionComparisonSchema(io: 'input' | 'output') {
   });
   const option = object({
     id: text, title: text,
+    summary: text.optional().describe('One or two sentences describing what the option does, separate from why it was chosen or rejected.'),
+    references: list(object({ title: text, url: text })).optional().describe('Named links to material describing this option, such as a design or measurement.'),
+    previewUrl: text.optional().describe('Verified http(s) link to the screen or prototype at the time of comparison.'),
     status: z.enum(['selected', 'deferred', 'rejected', 'recommended', 'considering']),
     reason: text, assessments: list(assessment), revisit: text.optional(),
   });
   return object({
     phase: z.enum(['review', 'decided']), question: text, criteria: list(text, 1),
-    caveat: text.optional(), options: list(option, 1),
+    options: list(option, 1),
   });
 }
 
@@ -970,14 +973,14 @@ export const GRAPH_OPERATIONS = [
     name: 'verigraph_add_decision',
     description: 'Link current conclusions to a decision (requires decider and tradeoff) or an open comparison. Use replaces only to revise the same choice. The writer may differ from the decider. Returns { node, edges, version }.',
     inputSchema: objectSchema({
-      id: idField('D'), title: FIELDS.title, summary: str('Reason for the choice or current assessment.', 1),
+      id: idField('D'), title: FIELDS.title, summary: str('Summarize the comparison in plain language. Explain what mattered most and why it outweighed the accepted cost. For an open review, explain the tradeoff and what remains uncertain without implying a choice.', 1),
       comparison: decisionComparisonSchema('input').describe(
         'review: considering and at most one recommended. Omit decider, deciderName, delegation, decidedAt, tradeoff, alternatives and deferred. decided: one selected, others rejected or deferred. Reuse option IDs across revisions.',
       ),
       detail: FIELDS.detail, references: referencesField(), answers: ANSWERS_FIELD,
       decider: z.enum(['human', 'ai', 'unknown']),
       deciderName: str('Person or agent that chose.', 1),
-      decidedAt: z.iso.datetime({ offset: true }).describe('Time chosen. Defaults to now.'),
+      decidedAt: z.iso.datetime({ offset: true }).describe('Actual time of the decision. Omit if unknown. The recording time is tracked separately.'),
       delegation: str('Required for AI. Delegator, policy version and scope.', 1),
       priority: str('Deciding criterion.', 1), tradeoff: str('Accepted cost or limitation.', 1),
       alternatives: str('Rejected options and reasons.', 1), deferred: str('Options left open.', 1),
