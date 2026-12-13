@@ -18,6 +18,10 @@ try {
       await table.waitFor();
       await record.locator('.rationale-tools').waitFor({ state: 'attached' });
       assert.equal(await record.evaluate(e => e.scrollWidth <= e.clientWidth + 1), true);
+      // The summary is the only explanation before the comparison, including during review.
+      assert.equal(await record.locator('.decision-reason + .decision-comparison').count(), 1);
+      assert.equal(await record.locator('.decision-reason dl').count(), 0);
+      assert.equal(await table.getByText('優先', { exact: true }).count(), 0);
       // Keep criteria in the first column even in the narrow inspector.
       assert.ok(await table.evaluate(el => {
         const columns = Array.from(el.tHead.rows[0].cells, cell => cell.getBoundingClientRect());
