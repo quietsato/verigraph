@@ -58,7 +58,7 @@ AI に調査や判断を委譲した人が、検証を自分で吟味し、誰�
 | recovery の E2 と D1、D2 | E2 から A1 と D1 を確認し、人間による D2 を開く。「説明・共有」で前回の記録も含めると、AI が実行した操作と人が選んだものの実行記録がない対処を区別できる |
 | inc-4127 | 判断がない調査に比較表や記入の要求が出ないことを確認 |
 
-**記録方法**　API 1.0.0 の `POST …/decisions`、MCP の `verigraph_add_decision`、CLI の `add-decision --json @file.json` は共通の `comparison` を受け付ける。[デモデータ](../scripts/review-demo.mjs)に入力例がある。以前の決定済み記録は引き続き読める。読み取り側は検討中に決定者・決定日時・引き受けた欠点がないことを考慮する。
+**記録方法**　API 0.4.0 の `POST …/decisions`、MCP の `verigraph_add_decision`、CLI の `add-decision --json @file.json` は共通の `comparison` を受け付ける。[デモデータ](../scripts/review-demo.mjs)に入力例がある。以前の決定済み記録は引き続き読める。読み取り側は検討中に決定者・決定日時・引き受けた欠点がないことを考慮する。
 
 - `phase: review` では `considering` と最大一件の `recommended` を使う。推奨だけでは実行項目を関連付けられない。
 - `phase: decided` では一件の `selected` と、残りに `deferred` または `rejected` を使う。決定者と引き受けた欠点を記録し、AI の場合は委譲範囲も残す。

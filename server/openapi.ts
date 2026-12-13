@@ -23,7 +23,7 @@ import { decisionComparisonSchema, findOperation, type GraphOperationName } from
  * and that `openapi.json` matches this file.
  *
  * Regenerate with `npm run openapi`. CI runs `scripts/check-api-breaking.sh`, which
- * rejects a change that breaks clients unless `API_VERSION` gets a new major part.
+ * requires a minor bump in 0.x or a major bump thereafter for breaking changes.
  */
 
 const timestamp = z.string().meta({ description: 'ISO 8601 time in UTC with milliseconds.', format: 'date-time' });
@@ -257,7 +257,7 @@ export const ProjectList = z.object({
 
 export const ServerInfo = z
   .object({
-    apiVersion: z.string().meta({ description: 'The version of this document. A client should refuse a major version it does not know.' }),
+    apiVersion: z.string().meta({ description: 'The version of this document. Clients should check the major and minor versions in 0.x and the major version from 1.0.0 onward.' }),
     version: z.string().optional().meta({ description: 'The code the server runs, such as a git commit.' }),
     startedAt: timestamp,
   })
